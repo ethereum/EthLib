@@ -4606,7 +4606,20 @@ The theorem keeps these hypotheses:
 The network model lets an honest store process any message of its view, and lets the adversary deliver older blocks and votes during the slot.
 So the head of a receiver before it takes the block is not fixed by its head at the start of the slot.
 No theorem derives the dependent-root hypothesis from the network model, and no theorem yet gives the head of every up-to-date honest store at the attestation deadline.
-From Gloas the boost and the head work on payload nodes, and no such theorem is stated.
+From Gloas the boost and the head work on payload-status nodes.
+The steps above hold at every fork, and the boost lemma and the two head theorems have Gloas forms, which cover Heze too.
+`Store.getHead_root_eq_of_boost_of_gloas` (`Consensus/Proofs/ForkChoice/ProposerBoost.lean`) is the boost lemma on those nodes.
+The head goes through the boosted block and is never a pending node (`Store.getHead_ne_pending`), so the conclusion is on the root of the head.
+Its weight hypothesis counts the votes whose node is neither in the chain nor in the subtree of the pending node of the block; that stake is zero when every latest vote lies in one of them (`Store.stakeAgainstNode_eq_zero`).
+`getHead_root_eq_of_proposal_of_gloas` and `getHead_root_eq_of_synchronous_proposal_of_gloas` (`Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) keep every hypothesis above, with the weight hypothesis on nodes, and add two on the store of the receiver at the later event:
+
+- the boost applies, which from Gloas fails for a weak parent of the previous slot whose proposer sent another timely block in that slot, and needs the store to hold the parent and the timeliness of the blocks it checks;
+- the block builds on the node of its parent that the store extends; when the parent is of the previous slot, its empty and full nodes weigh nothing and a tiebreaker chooses between them, and a block on the other node loses, as EIP-7732 intends.
+
+The second hypothesis asks nothing when the parent is older, since the store then extends no payload of it.
+The weight hypothesis also counts votes for the other node of a parent of the previous slot.
+That node weighs nothing in the slot, so there the hypothesis is stronger than the head needs.
+No witness covers the Gloas forms: the witness of the receiver hypotheses is before Bellatrix.
 
 `Execution.finalized_prefix_or_accountable` proves the narrower historical family used by those duty proofs: one honest store's later justified checkpoint reads back its earlier finalized checkpoint, or accountable-safety evidence exists.
 `Execution.mem_supportersOf_of_duty_epoch_or_accountable` and `Execution.isAncestor_getHead_of_duty_epoch_or_accountable` compose this family with the duty proofs, leaving the original statements unchanged.

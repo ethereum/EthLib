@@ -8,11 +8,13 @@ import EthLib.Consensus.Proofs.Time
 /-!
 # Proofs: a timely honest block heads an honest store
 
-Before Gloas, take an honest proposal at the start of a slot.
+Take an honest proposal at the start of a slot.
 
 A store that takes it on its head, before the attestations are due, boosts it for the slot.
 
 While the votes against it weigh less than the boost, it is the head of that store.
+
+From Gloas the head is a node of the block, when the boost applies and the parent's payload agrees.
 
 The network model is §2 of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4).
 -/
@@ -192,16 +194,12 @@ theorem ProposalAt.contains_of_synchronous {Δ : ℕ} (sync : e.Synchronous Δ)
   obtain ⟨after, step⟩ := accepted
   exact upToDate.contains_of_onBlock (proposal.mem_view sync honest receiver late) step rooted
 
-/-- Before Gloas, a timely honest block heads an honest store that holds it before the deadline.
+/-- At any fork, a timely honest block that a store holds before the deadline is boosted and a leaf.
 
-The store holds the block before the attestations of the slot are due.
+The assumptions on the store before it holds the block are those of the head theorems.
 
-It assumes that until then, in the slot, nothing is boosted.
-
-It assumes that then the head shares the dependent root of the parent of the block.
-
-It assumes that later in the slot the votes against the block weigh less than the boost. -/
-theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store preset fork}
+Later in the slot, parents lie below children, the block is boosted, and no held block is on it. -/
+theorem boosted_leaf_of_proposal {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
     {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
@@ -228,17 +226,10 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
     -- A later event of the slot.
     {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
-    (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
-    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
-    (justifiedState : ((e.world k).state u).checkpointState
-      ((e.world k).state u).justifiedCheckpoint = .ok state)
-    (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
-    (viable : ⟨root, .pending⟩ ∈ nodes)
-    (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
-    -- The votes against the block weigh less than the boost.
-    (light : ∀ lower, ((e.world k).state u).stakeAgainst lower state root < score.toNat)
-    {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config = .ok head) :
-    head = ⟨root, .pending⟩ := by
+    (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none) :
+    ((e.world k).state u).ParentsBelow ∧ ((e.world k).state u).proposerBoostRoot = root ∧
+      ∀ (child : Root) (block : BeaconBlock preset fork),
+        ((e.world k).state u).blocks[child]? = some block → block.parentRoot ≠ root := by
   have sameSlot := proposal.inSlot
   subst sameSlot
   have positive : 0 < config.SLOT_DURATION_MS := UInt64.lt_of_le_of_lt UInt64.zero_le inSlot
@@ -314,8 +305,123 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
   -- No held block builds on a block of the current slot, so the boosted block is a leaf.
   have leaf := (forward k u receiver).not_parentRoot_of_current positive anchorSlot
     (lower k (Nat.le_refl k)) (e.blocks_of_le later held) stays
-  exact Store.getHead_eq_of_boost (lower := lower k (Nat.le_refl k)) before justifiedState tree
-    viable boosted nonzero proposerScore (light _) leaf found
+  exact ⟨lower k (Nat.le_refl k), boosted, leaf⟩
+
+/-- Before Gloas, a timely honest block heads an honest store that holds it before the deadline.
+
+The store holds the block before the attestations of the slot are due.
+
+It assumes that until then, in the slot, nothing is boosted.
+
+It assumes that then the head shares the dependent root of the parent of the block.
+
+It assumes that later in the slot the votes against the block weigh less than the boost. -/
+theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
+    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
+    {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root)
+    -- The root is not 32 zero bytes, the value that means no boost.
+    (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
+    (dueOk : getAttestationDueMs config fork = .ok due) (duePositive : 0 < due)
+    (inSlot : due < config.SLOT_DURATION_MS)
+    -- The receiver holds the block at an event before the attestations are due.
+    {k₀ : ℕ} (early : (e.world k₀).time < time + due.toNat)
+    (held : ((e.world k₀).state u).blocks[root]? = some signed.message)
+    -- Before it holds the block, in the slot, nothing is boosted.
+    --
+    -- Then its head and the parent of the block have one dependent root for the epoch.
+    (headed : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
+      ((e.world m).state u).getCurrentSlot config = .ok slot →
+      (∃ head dependent, ((e.world m).state u).getHead config = .ok head ∧
+          ((e.world m).state u).getShufflingDependentRoot head.root
+            (computeEpochAtSlot preset slot) = .ok dependent ∧
+          ((e.world m).state u).getShufflingDependentRoot signed.message.parentRoot
+            (computeEpochAtSlot preset slot) = .ok dependent) ∧
+        ((e.world m).state u).proposerBoostRoot = Vector.replicate 32 0)
+    -- A later event of the slot.
+    {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
+    -- An assumption on roots: no block that the store holds has the parent root of the anchor.
+    (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
+    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
+    (justifiedState : ((e.world k).state u).checkpointState
+      ((e.world k).state u).justifiedCheckpoint = .ok state)
+    (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
+    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
+    -- The votes against the block weigh less than the boost.
+    (light : ∀ lower, ((e.world k).state u).stakeAgainst lower state root < score.toNat)
+    {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config = .ok head) :
+    head = ⟨root, .pending⟩ := by
+  obtain ⟨lower, boosted, leaf⟩ := boosted_leaf_of_proposal anchored anchorSlot start honest
+    receiver proposal rooted nonzero dueOk duePositive inSlot early held headed later stays unknown
+  exact Store.getHead_eq_of_boost (lower := lower) before justifiedState tree viable boosted
+    nonzero proposerScore (light _) leaf found
+
+/-- From Gloas, a timely honest block heads an honest store that holds it before the deadline.
+
+Its conclusion is on the root of the head, which is a node of the block.
+
+The assumptions are those before Gloas, with two more on the store at the later event.
+
+The boost applies, and the store extends the payload of the parent as the block builds on it. -/
+theorem getHead_root_eq_of_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
+    {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
+    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
+    {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root)
+    -- The root is not 32 zero bytes, the value that means no boost.
+    (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
+    (dueOk : getAttestationDueMs config fork = .ok due) (duePositive : 0 < due)
+    (inSlot : due < config.SLOT_DURATION_MS)
+    -- The receiver holds the block at an event before the attestations are due.
+    {k₀ : ℕ} (early : (e.world k₀).time < time + due.toNat)
+    (held : ((e.world k₀).state u).blocks[root]? = some signed.message)
+    -- Before it holds the block, in the slot, nothing is boosted.
+    --
+    -- Then its head and the parent of the block have one dependent root for the epoch.
+    (headed : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
+      ((e.world m).state u).getCurrentSlot config = .ok slot →
+      (∃ head dependent, ((e.world m).state u).getHead config = .ok head ∧
+          ((e.world m).state u).getShufflingDependentRoot head.root
+            (computeEpochAtSlot preset slot) = .ok dependent ∧
+          ((e.world m).state u).getShufflingDependentRoot signed.message.parentRoot
+            (computeEpochAtSlot preset slot) = .ok dependent) ∧
+        ((e.world m).state u).proposerBoostRoot = Vector.replicate 32 0)
+    -- A later event of the slot.
+    {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
+    -- An assumption on roots: no block that the store holds has the parent root of the anchor.
+    (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
+    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
+    (justifiedState : ((e.world k).state u).checkpointState
+      ((e.world k).state u).justifiedCheckpoint = .ok state)
+    (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
+    (viable : ⟨root, .pending⟩ ∈ nodes)
+    -- The boost applies, which from Gloas also asks the parent of the block.
+    (applies : ((e.world k).state u).shouldApplyProposerBoost config gloas = .ok true)
+    (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
+    -- An assumption on the proposer: it built on the node of the parent that the store extends.
+    --
+    -- That asks something only of a parent from the previous slot.
+    (decided : ∀ parent extend,
+      ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent →
+      ((e.world k).state u).shouldExtendPayload config gloas signed.message.parentRoot =
+        .ok extend →
+      extend = (Store.parentPayloadStatus signed.message parent == .full))
+    -- The votes against the pending node of the block weigh less than the boost.
+    (light : ∀ lower, ((e.world k).state u).stakeAgainstNode lower state root < score.toNat)
+    {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config = .ok head) :
+    head.root = root := by
+  obtain ⟨lower, boosted, leaf⟩ := boosted_leaf_of_proposal anchored anchorSlot start honest
+    receiver proposal rooted nonzero dueOk duePositive inSlot early held headed later stays unknown
+  -- The block is of the slot of the clock, which is the slot of the proposal.
+  have current : ((e.world k).state u).getCurrentSlot config = .ok signed.message.slot :=
+    proposal.inSlot ▸ stays
+  exact Store.getHead_root_eq_of_boost_of_gloas lower gloas justifiedState tree viable boosted
+    applies proposerScore (e.blocks_of_le later held) current decided (light _) leaf found
 
 /-- A store with no other block of a slot has no boost in that slot before it holds the block.
 
@@ -336,6 +442,33 @@ theorem Execution.proposerBoostRoot_eq_zero_of_unique {root : Root} {slot : Slot
   -- So the boost is the block itself, which the store does not hold yet.
   rw [same, absent] at found
   cases found
+
+/-- Under synchrony, an up-to-date receiver that accepts a proposal holds it or a block at its root.
+
+Otherwise the receiver holds another block at the root of the block. -/
+theorem ProposalAt.held_of_synchronous {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ u ∈ J, e.start u = anchor) {Δ : ℕ} (sync : e.Synchronous Δ)
+    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
+    {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root) {k₀ : ℕ}
+    (arrived : time + Δ ≤ (e.world k₀).time)
+    (upToDate : UpToDate config checks sources (e.world k₀).time ((e.world k₀).view u)
+      ((e.world k₀).state u))
+    (accepted : ∃ after, ((e.world k₀).state u).onBlock config checks sources signed = .ok after) :
+    ((e.world k₀).state u).blocks[root]? = some signed.message ∨
+      ∃ other, ((e.world k₀).state u).blocks[root]? = some other ∧
+        other ≠ signed.message ∧ SszType.hashTreeRoot other = .ok root := by
+  have forward := e.forwardReachable
+    (fun w hw => (start w hw) ▸ Store.ForwardReachable.anchor anchored)
+  -- Under synchrony the receiver holds a block at the root by then.
+  have contains := proposal.contains_of_synchronous sync honest receiver rooted arrived upToDate
+    accepted
+  obtain ⟨other, held⟩ := Option.isSome_iff_exists.mp
+    (Std.TreeMap.contains_eq_isSome_getElem?.symm.trans contains)
+  by_cases same : other = signed.message
+  · exact .inl (same ▸ held)
+  · exact .inr ⟨other, held, same, (forward k₀ u receiver).reachable.root held⟩
 
 /-- Before Gloas, under synchrony, a timely honest block heads an honest store, or roots collide.
 
@@ -395,22 +528,94 @@ theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
       other ≠ signed.message ∧ SszType.hashTreeRoot other = .ok root := by
   have forward := e.forwardReachable
     (fun w hw => (start w hw) ▸ Store.ForwardReachable.anchor anchored)
-  -- The delay is positive and the receiver is up to date before the deadline, so it is positive.
   have duePositive : 0 < due := UInt64.lt_iff_toNat_lt.mpr (by have := sync.1; simp; omega)
-  -- Under synchrony the receiver holds a block at the root by then.
-  have contains := proposal.contains_of_synchronous sync honest receiver rooted arrived upToDate
-    accepted
-  obtain ⟨other, held⟩ := Option.isSome_iff_exists.mp
-    (Std.TreeMap.contains_eq_isSome_getElem?.symm.trans contains)
-  by_cases same : other = signed.message
+  rcases proposal.held_of_synchronous anchored start sync honest receiver rooted arrived upToDate
+    accepted with held | collision
   swap
-  · exact .inr ⟨other, held, same, (forward k₀ u receiver).reachable.root held⟩
-  subst same
+  · exact .inr collision
   -- Before it holds the block, no other block of the slot took the boost.
   refine .inl (getHead_eq_of_proposal before anchored anchorSlot start honest receiver proposal
     rooted nonzero dueOk duePositive inSlot early held (fun m le absent current =>
       ⟨onDependent m le absent current,
         e.proposerBoostRoot_eq_zero_of_unique le (forward m u receiver) unique absent current⟩)
     later stays unknown justifiedState tree viable proposerScore light found)
+
+/-- From Gloas, under synchrony, a timely honest block heads an honest store, or roots collide.
+
+The receiver is up to date after the delay and before the deadline, and accepts the block there.
+
+The boost applies, and the proposer built on the node of the parent that the store extends.
+
+The conclusion is on the root of the head, which is a node of the block. -/
+theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
+    {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
+    {Δ : ℕ} (sync : e.Synchronous Δ)
+    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
+    {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root)
+    -- The root is not 32 zero bytes, the value that means no boost.
+    (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
+    (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
+    -- The receiver is up to date after the delay, before the attestations are due.
+    {k₀ : ℕ} (arrived : time + Δ ≤ (e.world k₀).time)
+    (early : (e.world k₀).time < time + due.toNat)
+    (upToDate : UpToDate config checks sources (e.world k₀).time ((e.world k₀).view u)
+      ((e.world k₀).state u))
+    -- An assumption: the block handler of the receiver then accepts the block.
+    --
+    -- An up-to-date store accepts a block of its view only when it holds a block at its root.
+    (accepted : ∃ after, ((e.world k₀).state u).onBlock config checks sources signed = .ok after)
+    -- An assumption on the adversary: the receiver then holds no other block of the slot.
+    (unique : ∀ other block, ((e.world k₀).state u).blocks[other]? = some block →
+      block.slot = slot → other = root)
+    -- An assumption on the head, before the receiver holds the block, in the slot.
+    --
+    -- The head and the parent have one dependent root for the epoch.
+    (onDependent : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
+      ((e.world m).state u).getCurrentSlot config = .ok slot →
+      ∃ head dependent, ((e.world m).state u).getHead config = .ok head ∧
+        ((e.world m).state u).getShufflingDependentRoot head.root
+          (computeEpochAtSlot preset slot) = .ok dependent ∧
+        ((e.world m).state u).getShufflingDependentRoot signed.message.parentRoot
+          (computeEpochAtSlot preset slot) = .ok dependent)
+    -- A later event of the slot.
+    {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
+    -- An assumption on roots: no block that the store holds has the parent root of the anchor.
+    (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
+    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
+    (justifiedState : ((e.world k).state u).checkpointState
+      ((e.world k).state u).justifiedCheckpoint = .ok state)
+    (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
+    (viable : ⟨root, .pending⟩ ∈ nodes)
+    -- The boost applies, which from Gloas also asks the parent of the block.
+    (applies : ((e.world k).state u).shouldApplyProposerBoost config gloas = .ok true)
+    (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
+    -- An assumption on the proposer: it built on the node of the parent that the store extends.
+    (decided : ∀ parent extend,
+      ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent →
+      ((e.world k).state u).shouldExtendPayload config gloas signed.message.parentRoot =
+        .ok extend →
+      extend = (Store.parentPayloadStatus signed.message parent == .full))
+    -- The votes against the pending node of the block weigh less than the boost.
+    (light : ∀ lower, ((e.world k).state u).stakeAgainstNode lower state root < score.toNat)
+    {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config = .ok head) :
+    -- Otherwise the receiver holds another block at the root of the block: a collision.
+    head.root = root ∨ ∃ other, ((e.world k₀).state u).blocks[root]? = some other ∧
+      other ≠ signed.message ∧ SszType.hashTreeRoot other = .ok root := by
+  have forward := e.forwardReachable
+    (fun w hw => (start w hw) ▸ Store.ForwardReachable.anchor anchored)
+  have duePositive : 0 < due := UInt64.lt_iff_toNat_lt.mpr (by have := sync.1; simp; omega)
+  rcases proposal.held_of_synchronous anchored start sync honest receiver rooted arrived upToDate
+    accepted with held | collision
+  swap
+  · exact .inr collision
+  -- Before it holds the block, no other block of the slot took the boost.
+  refine .inl (getHead_root_eq_of_proposal_of_gloas gloas anchored anchorSlot start honest receiver
+    proposal rooted nonzero dueOk duePositive inSlot early held (fun m le absent current =>
+      ⟨onDependent m le absent current,
+        e.proposerBoostRoot_eq_zero_of_unique le (forward m u receiver) unique absent current⟩)
+    later stays unknown justifiedState tree viable applies proposerScore decided light found)
 
 end EthLib.Consensus.Models.Network
