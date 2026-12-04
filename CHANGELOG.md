@@ -1797,6 +1797,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the earlier proof of the leanXMSS model's bound is removed: 142 modules of `Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/` (the lane, scan and capped-chain proofs, among them `CappedExactFirstLaneBound.lean`, `Interface.lean` and `Scan/`) and `XmssSecurity/CachedSelectionBound.lean`.
+  Their declarations are gone, among them `XmssSecurity.CappedChain.capped_forgeAdvantage_le_of_adversaryBound` and `XmssSecurity.Proof.concreteScheme_afterKeygenSecurity`.
+  `XmssSecurity.Fresh.capped_forgeAdvantage_le_of_adversaryBound` states the same `(2q + 634) / 2^128` bound, and `XmssSecurity.VerifierReserve.afterKeygenSecurity` states `HasAfterKeygenSecurity Concrete.scheme`.
+  Every public leanXMSS theorem keeps its statement; the bridge from EthLib's game to the model (`Proof/Bridge/`, `Proof/Deterministic/`, `Proof/Seeded/`) stays.
+
 - Before Amsterdam, the `traceTransfers` logs of `eth_simulateV1` include a move of ether from an account to itself, by a transaction, a call or SELFDESTRUCT, since the notes of `eth_simulateV1` list no such exception; only EIP-7708 skips it, from Amsterdam.
   A CALLCODE with value logs nothing, since its value stays with the current account; the notes are silent on it, so this is EthLib's choice.
   In Lean, `Message` (`Execution/Evm/Machine/Frame.lean`) gains the field `isCallCode`, false by default, which `callMessage` sets for CALLCODE.

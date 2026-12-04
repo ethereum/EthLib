@@ -39,7 +39,7 @@ The directories follow that route:
 
 `Fresh/Main.lean` proves the own-query bound, `XmssSecurity.Fresh.forgeAdvantage_le_of_adversaryBound`.
 An accepting verification makes exactly `172` calls, so a budget after key generation leaves the adversary at most `r - 172` of its own (`XmssSecurity/VerifierReserve/`).
-The modules of `XmssSecurity/Proof/` that the bridge does not import are an earlier proof of the model's bound, and no public theorem uses them.
+The rest of `XmssSecurity/Proof/` holds the bridge's steps and the model's random-oracle semantics.
 
 The model is a device of the proof, not a second statement.
 It holds every chain value and node in a table, so its signer makes only the calls an adversary can learn from.
@@ -57,7 +57,8 @@ The `Bridge/` files then apply it to EthLib's algorithms directly, one step per 
 - `Game`, `Reduction`, `Seed` and `Model` carry the rest of the game, then reach the model's game.
 - `Security` states the bound.
 
-The argument, its units and its two lanes are explained in leanerVM's [`lean_xmss/README.md`](https://github.com/Verified-zkEVM/leanerVM/blob/c27abd774a274f745921dc1dd14a6a2c1728c3de/lean_xmss/README.md), from the section "The random-oracle step".
+leanerVM's [`lean_xmss/README.md`](https://github.com/Verified-zkEVM/leanerVM/blob/c27abd774a274f745921dc1dd14a6a2c1728c3de/lean_xmss/README.md) explains its own bound on the model, in two lanes, from the section "The random-oracle step".
+`Fresh/` proves the model's bound by another argument, and the lanes are not kept.
 
 ## Source
 
@@ -87,7 +88,7 @@ The changes that follow from this are:
   A key the prepared cache knows keeps that property after each request (`KeyResolves`), and `Deterministic/KeyedErasure.lean` carries each request's erasure to the whole run.
 - `Bridge/Derivation.lean` names its inputs by the model's byte layout.
 - `Bridge/SchemeSeed.lean`, `Reduction.lean`, `Seed.lean`, `Model.lean` and `Security.lean` take EthLib's adversary and state the real game (`realGame`) directly.
-- The codeword count of `LeanXmss/Code.lean`, which `Proof/Scan/Card.lean` needs, is not copied.
+- The codeword count of `LeanXmss/Code.lean` is not copied.
   `XmssSecurity/Code.lean` reads it from the size of the code that `Proofs/Xmss/CodeSize.lean` proves.
 - The Lean documentation follows EthLib's rules for doc comments: one sentence per line, at most 100 characters, and ASCII math.
 
@@ -98,10 +99,6 @@ Declarations the theorem does not use are removed too, about 1,600 lines, among 
 The remaining changes adapt the proof to the versions of Lean, VCVio and EthLib used here:
 
 - leanerVM builds with Lean v4.34.1 and VCVio `afa6593f`, while EthLib builds with Lean v4.36.0 and VCVio `de1c84d`, on the same Mathlib as EthLib.
-- On Lean v4.35.0, unfolding `RevealProbeOracleSimulation.tableHits` at a concrete index type makes Lean evaluate its decision procedure over every index, past 30 GB of memory.
-  So `XmssSecurity/Proof/RevealProbeOracleSimulation.lean` gains `tableHits_eq_true_iff` and `tableHits_eq_false_iff`, proved at a generic index type, and `CappedGlobalChainHighLocalCoupling.lean`, `CappedGlobalChainHighCoverage.lean` and `CappedGlobalChainHighReplay.lean` rewrite with them instead of unfolding.
-- In the PolyFun that this VCVio pins, membership in the support of `pure x` is no longer equality with `x` by definition.
-  So `CappedGlobalChainHighReplay.lean`, `CappedGlobalChainHighCoverage.lean` and `CappedExactFirstLaneTransportReduction.lean` rewrite with `mem_support_pure_iff` before they substitute a result.
 - `lake exe check-decls` rejects `opaque` declarations, which the kernel cannot unfold.
   So the four sampling instances `randomizerOutputsSampleableType` (`Deterministic/TableSigner.lean`), `bottomSampleable`, `topOtsSampleable` and `topRndSampleable` (`Bridge/Program.lean`) are `@[irreducible] noncomputable def` instead.
 - leanSPHINCS uses the same random oracle, and neither scheme imports the other.
