@@ -150,40 +150,53 @@ The share is of the gas that the receipts of the block record. -/
 def rewards (r : BlockRecord) (ps : List Percentile) : List Nat :=
   ps.map fun p => tipAt p (r.sortedTips.map (·.2)).sum 0 r.sortedTips
 
-/-- The fork of the block after a block, at the next number and one second after the block.
+/-- The fork of the block after a block, at the next number and at the time `time`.
 
 The fork is never before the fork of the block itself. -/
+def forkAfter (r : BlockRecord) (config : ChainConfig) (time : Nat) : Fork :=
+  match config.activeFork (r.block.header.number + 1) time with
+  | some fork => if r.fork ≤ fork then fork else r.fork
+  | none => r.fork
+
+/-- The fork of the block after a block in which a submission is checked, one second later. -/
 def nextFork (r : BlockRecord) (config : ChainConfig) : Fork :=
-  -- The child has the next number and comes a second later at least: EthLib takes that time.
+  -- A child has the next number and comes a second later at least.
   --
-  -- The time of the next block is unknown, so its fork is taken at that earliest time.
+  -- A submission takes that earliest time.
+  r.forkAfter config (r.block.header.timestamp.toNat + 1)
+
+/-- The fork that the fee history gives the block after a block.
+
+It is the fork at the next number and at the time of the block itself. -/
+def historyFork (r : BlockRecord) (config : ChainConfig) : Fork :=
+  -- The source derives the entries of the next block from the newest block alone.
+  --
+  -- The time of the next block is not known from it, so EthLib takes the time of the newest block.
   --
   -- That is exact for a fork that activates at a block number, as London does.
   --
-  -- A fork that activates later than that earliest time is not seen.
-  match config.activeFork (r.block.header.number + 1) (r.block.header.timestamp.toNat + 1) with
-  | some fork => if r.fork ≤ fork then fork else r.fork
-  | none => r.fork
+  -- A fork or a blob schedule that activates by time after the newest block is not seen.
+  r.forkAfter config r.block.header.timestamp.toNat
 
 /-- The base fee per gas that the header rule gives to the block after a block, or 0 before London.
 
 The rule gives the initial base fee to the first London block. -/
 def nextBaseFee (r : BlockRecord) (config : ChainConfig) : Nat :=
   -- The base fee of EIP-1559 for the child, the initial one at the first London block.
-  if .london ≤ r.nextFork config then expectedBaseFeeAcross r.block.header else 0
+  if .london ≤ r.historyFork config then expectedBaseFeeAcross r.block.header else 0
 
 /-- The base fee per blob gas of the block after a block, or 0 before Dencun.
 
-It is that of the excess blob gas that the header rule gives to that block.
+It is that of the excess blob gas that the header rule gives to that block, under one schedule.
 
-The blob schedule is that of the chain at the next number and one second after the block. -/
+The blob schedule is that of the chain at the next number and at the time of the block. -/
 def nextBlobBaseFee (r : BlockRecord) (config : ChainConfig) : Nat :=
-  let fork := r.nextFork config
-  -- The blob schedule at the earliest time of the next block, as for its fork.
+  let fork := r.historyFork config
+  -- The blob schedule at the time of the newest block, as for its fork.
   --
-  -- A blob schedule that activates later than that earliest time is not seen.
+  -- When the schedule changes at the next block, the result differs from the fee of that block.
   let schedule := chainBlobSchedule config fork (r.block.header.number + 1)
-    (r.block.header.timestamp.toNat + 1)
+    r.block.header.timestamp.toNat
   if h : .dencun ≤ fork then
     if hLondon : .london ≤ r.fork then
       -- The base fee per blob gas of the excess blob gas that the header rule gives the child.

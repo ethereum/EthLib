@@ -144,13 +144,26 @@ theorem ChainView.call_sendRawTransaction (v : ChainView) (j : Lean.Json) :
       (ChainView.readParam (Serialization.JsonRpc.bytes "transaction") j >>= fun b =>
         hash32Json <$> v.sendRawTransaction b) := rfl
 
-/-- The next block in which a transaction is checked has the next base fee of the fee history. -/
+/-- The next block in which a transaction is checked has the base fee that the header rule gives.
+
+That holds from London, and the base fee is 0 before. -/
 theorem ChainView.baseFeeOf_nextEnvironment (v : ChainView)
     (fits : v.nextExcessBlobGas < 2 ^ 64) :
     baseFeeOf (v.nextEnvironment fits) =
-      if .london ≤ v.head.nextFork v.config then v.baseFee else 0 := by
+      if .london ≤ v.head.nextFork v.config then Blocks.expectedBaseFeeAcross v.head.block.header
+      else 0 := by
   unfold baseFeeOf
-  split <;> simp_all [ChainView.nextEnvironment, ChainView.baseFee]
+  split <;> simp_all [ChainView.nextEnvironment]
+
+/-- When both agree on London, the next block has the base fee that `eth_baseFee` returns. -/
+theorem ChainView.baseFeeOf_nextEnvironment_eq_baseFee (v : ChainView)
+    (fits : v.nextExcessBlobGas < 2 ^ 64)
+    (agree : .london ≤ v.head.nextFork v.config ↔ .london ≤ v.head.historyFork v.config) :
+    baseFeeOf (v.nextEnvironment fits) = v.baseFee := by
+  rw [ChainView.baseFeeOf_nextEnvironment]
+  by_cases h : .london ≤ v.head.nextFork v.config
+  · simp [h, ChainView.baseFee, BlockRecord.nextBaseFee, agree.mp h]
+  · simp [h, ChainView.baseFee, BlockRecord.nextBaseFee, mt agree.mpr h]
 
 /-- The sender has at least the nonce of the transaction in the state of the future nonce. -/
 theorem withFutureNonce_nonce (state : State.TransactionState) (sender : Address)

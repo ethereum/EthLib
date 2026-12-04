@@ -172,8 +172,8 @@ def nextEnvironment (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) :
     -- A field that no check reads: 0, or empty.
     difficulty := 0
     blockHashes := []
-    -- The base fee of EIP-1559 after the head, as the fee history gives it.
-    baseFeePerGas := fun _ => head.nextBaseFee v.config
+    -- The base fee that the header rule of EIP-1559 gives the block after the head.
+    baseFeePerGas := fun _ => expectedBaseFeeAcross header
     -- A field that no check reads: 0.
     prevRandao := fun _ => 0
     -- The excess blob gas after the head, by EIP-4844 and from Fusaka by EIP-7918.
@@ -181,7 +181,7 @@ def nextEnvironment (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) :
     -- A field that no check reads: 0.
     parentBeaconBlockRoot := fun _ => 0
     slotNumber := fun _ => 0
-    -- The blob schedule of the chain at that number and time, as in the fee history.
+    -- The blob schedule of the chain at that number and time.
     blobSchedule := v.nextBlobSchedule }
 
 /-- The hash of a submitted transaction, or the error of the check that it fails.
@@ -194,7 +194,7 @@ No header holds such an excess. -/
 def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Hash32 := do
   -- The fork of the next block.
   --
-  -- The next block is EthLib's choice: one second after the head, as in the fee history.
+  -- The next block is EthLib's choice: one second after the head.
   --
   -- So in the last slot before a fork by time, a transaction is decoded at the fork before it.
   let fork := v.head.nextFork v.config

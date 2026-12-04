@@ -7415,16 +7415,20 @@ The base fee of each block of the range is that of its header, or 0 before Londo
 The last base fee is `expectedBaseFeeAcross` of the newest header, the rule that checks the base fee of a header, or 0 when the next block is before London.
 In a valid view, take a canonical block that is not the head, and a next block and next fork from London on.
 The last base fee is then the base fee in the header of the next block (`ChainView.Valid.nextBaseFee`).
-That covers the first London block, which takes the initial base fee, and every block after a London block (`ChainView.Valid.london_le_next`).
+That covers the first London block when London activates by number, as it does on mainnet, and every block after a London block (`ChainView.Valid.london_le_next`).
 `eth_baseFee` gives the last base fee of the history of the head alone (`ChainView.baseFee_eq_feeHistory`).
 The lists of base fees have one more entry than the list of gas ratios (`ChainView.feeHistory_length`).
 Each reward of a block with transactions, whose receipts match them, is the tip of one of them (`BlockRecord.mem_rewards`).
 A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and the rewards of a block do not decrease along the percentiles (`BlockRecord.rewards_sorted`).
 
 The source leaves several points of the fee history open, and EthLib decides them.
-The next timestamp is unknown, so the fork and the blob schedule of the next block are taken one second after the newest block, its earliest time.
-That is exact for a fork that activates by number, as London does, but it misses a fork or a blob schedule that activates later than that.
-The next base fee per blob gas uses the excess blob gas that the header rule gives to that block.
+The source says only that the entries of the next block "can be derived from the newest block".
+EthLib takes the fork and the blob schedule of the next block at its number and at the time of the newest block (`BlockRecord.historyFork`).
+That is EthLib's reading of the pinned text, and the open [execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004) proposes the same rule for the last base fee per blob gas.
+It holds even when the newest block has a child, whose own time is later.
+So when a fork or a blob schedule activates by time at that child, the last entry can differ from the base fee per blob gas of the child, as that pull request says.
+That is exact for a fork that activates by number, as London does.
+The next base fee per blob gas uses the excess blob gas that the header rule gives to that block, under the blob schedule at the time of the newest block.
 A percentile is a JSON number from 0 to 100, and the list must strictly increase; otherwise the request gets `-32602`.
 The range holds the blocks that the node has, so it is shorter than the count when the node holds fewer blocks, as the source allows.
 A count of 0 gives an empty range, whose oldest block follows the newest one, and an unknown newest block gets `-32001`.
@@ -7453,9 +7457,11 @@ The method checks a transaction with no gas used before it, so the allowance of 
 Which transactions a pool keeps is the choice of the node, and EthLib fixes one simple rule.
 The rule accepts a transaction whose raw form decodes and whose blob counts, versioned hashes and KZG proofs are valid (`ChainView.validateNetwork_of_sendRawTransaction`).
 The transaction must also pass the inclusion checks in the next block, against the state of the head.
-That next block is one second after the head, its earliest time, as in the fee history.
-It takes the fork, the base fees and the blob schedule of the fee history, and the gas limit of the head.
-Its base fee is the last base fee of the fee history (`ChainView.baseFeeOf_nextEnvironment`).
+That next block is one second after the head, its earliest time, an EthLib choice.
+It takes the fork and the blob schedule of the chain at that time, and the gas limit of the head.
+So when a fork or a blob schedule activates by time exactly one second after the head, its fork, its blob schedule and its London gate can differ from those that the fee history gives the next block.
+Its base fee is the one that the header rule gives, from London on (`ChainView.baseFeeOf_nextEnvironment`).
+When both agree on London, it is the base fee of `eth_baseFee` (`ChainView.baseFeeOf_nextEnvironment_eq_baseFee`).
 A nonce above that of the sender is a future transaction, which the rule accepts.
 The checks then read the head with the nonce of the sender raised to that of the transaction (`withFutureNonce_nonce`), so the code 2 never arises.
 From Fusaka, the source lets a node accept proofs per blob and convert them to cell proofs; the rule takes the choice that this "may" leaves, and rejects that form.
