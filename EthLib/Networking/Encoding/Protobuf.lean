@@ -16,8 +16,8 @@ The wire type in the key says how long the value is, so a reader can skip a fiel
 
 A reader rejects field numbers outside 1 to `2^29 - 1`, the range of [the proto2 guide][fields].
 
-[encoding]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/bc2f346991e20631ed0a884e345110738228bfae/content/programming-guides/encoding.md
-[fields]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/bc2f346991e20631ed0a884e345110738228bfae/content/programming-guides/proto2.md#assigning-field-numbers-assigning
+[encoding]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7712b0c36f911534ef07b755900aa142efc39b9f/content/programming-guides/encoding.md
+[fields]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7712b0c36f911534ef07b755900aa142efc39b9f/content/programming-guides/proto2.md#assigning-field-numbers-assigning
 -/
 
 @[expose] public section

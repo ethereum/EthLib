@@ -13,7 +13,7 @@ from raising import raises
 # The control messages are in "Protobuf" of pubsub/gossipsub/gossipsub-v1.0.md and v1.1.md.
 # The IDONTWANT message is in "Protobuf Extension" of pubsub/gossipsub/gossipsub-v1.2.md.
 # The encoding guide is content/programming-guides/encoding.md of protocolbuffers.github.io.
-# That repository is pinned at commit bc2f346991e20631ed0a884e345110738228bfae.
+# That repository is pinned at commit 7712b0c36f911534ef07b755900aa142efc39b9f.
 # Its section "Message Structure" makes a key the varint of 8 * field number + wire type.
 # Wire type 0 is a varint, 1 eight bytes, 2 a length and bytes, 3 and 4 a group, 5 four bytes.
 # The fields of the partial message extension are in the same repository and commit.
