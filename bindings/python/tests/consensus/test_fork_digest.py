@@ -84,12 +84,12 @@ SEPOLIA_RECORD = (
     "MjU2azGhA17lsUg60R776rauYMdrAz383UUgESoaHEzMkvm4K6k6iHN5bmNuZXRzD4N0Y3CCIyiDdWRwgiMo"
 )
 
-# The configuration of Hoodi, as replacements of the configuration "mainnet".
-# Gloas and Heze are not in the file, so they keep the far future of "mainnet".
+# The fork versions, epochs and schedules of Hoodi, as replacements of the configuration "mainnet".
+# Heze is not in the file, so it keeps the far future of "mainnet".
 #
 # File: metadata/config.yaml
 # Repository: eth-clients/hoodi
-# Commit: 2a7efb3c530cce7c71702cc98d0f965df2411c11
+# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
 HOODI: dict[str, Any] = {
     "GENESIS_FORK_VERSION": "0x10000910",
     "ALTAIR_FORK_VERSION": "0x20000910",
@@ -104,15 +104,18 @@ HOODI: dict[str, Any] = {
     "ELECTRA_FORK_EPOCH": 2048,
     "FULU_FORK_VERSION": "0x70000910",
     "FULU_FORK_EPOCH": 50688,
+    "GLOAS_FORK_VERSION": "0x80000910",
+    "GLOAS_FORK_EPOCH": 143616,
     "BLOB_SCHEDULE": [
         {"EPOCH": 52480, "MAX_BLOBS_PER_BLOCK": 15},
         {"EPOCH": 54016, "MAX_BLOBS_PER_BLOCK": 21},
     ],
+    "GAS_LIMIT_SCHEDULE": [{"EPOCH": 143616, "GAS_LIMIT": 200000000}],
 }
 
 # File: metadata/genesis_validators_root.txt
 # Repository: eth-clients/hoodi
-# Commit: 2a7efb3c530cce7c71702cc98d0f965df2411c11
+# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
 HOODI_ROOT = bytes.fromhex("212f13fc4df078b6cb7db228f1c8307566dcecf900867401a92023d7ba99cb5f")
 
 # A bootnode record of Hoodi whose eth2 entry holds the digest of Deneb, named dencun.
@@ -120,7 +123,7 @@ HOODI_ROOT = bytes.fromhex("212f13fc4df078b6cb7db228f1c8307566dcecf900867401a920
 #
 # File: metadata/bootstrap_nodes.yaml
 # Repository: eth-clients/hoodi
-# Commit: 2a7efb3c530cce7c71702cc98d0f965df2411c11
+# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
 HOODI_RECORD = (
     "enr:-LK4QDwhXMitMbC8xRiNL-XGMhRyMSOnxej-zGifjv9Nm5G8EF285phTU-CAsMHRRefZimNI7eNpAluijMQP"
     "7NDC8kEMh2F0dG5ldHOIAAAAAAAABgCEZXRoMpDS8Zl_YAAJEAAIAAAAAAAAgmlkgnY0gmlwhAOIT_SJc2VjcDI1"
@@ -200,7 +203,15 @@ def test_sepolia() -> None:
 
 def test_hoodi() -> None:
     # Altair to Deneb start at genesis, so epoch 0 is listed once.
-    assert digest_epochs("mainnet", HOODI) == [0, 2048, 50688, 52480, 54016, FAR_FUTURE_EPOCH]
+    assert digest_epochs("mainnet", HOODI) == [
+        0,
+        2048,
+        50688,
+        52480,
+        54016,
+        143616,
+        FAR_FUTURE_EPOCH,
+    ]
     eth2 = _eth2(HOODI_RECORD)
     assert (eth2.next_fork_version, eth2.next_fork_epoch) == (bytes.fromhex("60000910"), 2048)
     assert fork_of_digest("mainnet", HOODI_ROOT, eth2.fork_digest, HOODI) == (0, "dencun")

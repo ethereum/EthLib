@@ -291,17 +291,17 @@ def mainnet : ChainConfig where
     (.bpo1, .time 1765290071),
     (.bpo2, .time 1767747671)]
 
-/-- The configuration of the Hoodi test network, from Frontier to BPO2.
+/-- The configuration of the Hoodi test network, from Frontier to Glamsterdam.
 
 The [genesis file][hoodi] gives every value.
 
-No fork follows BPO2: neither the genesis file nor the Hoodi row of [EIP-7773][eip-7773] gives one.
+The genesis file times Glamsterdam, and the Hoodi row of [EIP-7773][eip-7773] gives it no time.
 
 Hoodi sets no blob schedule of its own.
 
-Fusaka keeps the schedule of Pectra, and each other fork keeps that of its EIPs.
+Fusaka keeps the schedule of Pectra, and Glamsterdam that of BPO2.
 
-[hoodi]: https://github.com/eth-clients/hoodi/blob/2a7efb3c530cce7c71702cc98d0f965df2411c11/metadata/genesis.json
+[hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json
 [eip-7773]: https://github.com/ethereum/EIPs/blob/b055feec322fbc37e9d77a393a50b3ff56b31c92/EIPS/eip-7773.md#activation
 -/
 def hoodi : ChainConfig where
@@ -333,7 +333,9 @@ def hoodi : ChainConfig where
     (.pectra, .time 1742999832),
     (.fusaka, .time 1761677592),
     (.bpo1, .time 1762365720),
-    (.bpo2, .time 1762955544)]
+    (.bpo2, .time 1762955544),
+    -- The time of the key `amsterdamTime`.
+    (.glamsterdam, .time 1797361944)]
 
 /-- The configuration of the Sepolia test network, from Frontier to Glamsterdam.
 
