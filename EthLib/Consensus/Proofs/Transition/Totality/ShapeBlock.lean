@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.Totality.Shape
+import EthLib.Consensus.Proofs.Frames
 import EthLib.Consensus.Proofs.Mutators
 import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
@@ -71,20 +72,21 @@ private def Kept (s t : BeaconState preset fork) : Prop :=
     t.historicalRoots = s.historicalRoots ∧ t.historicalSummaries = s.historicalSummaries ∧
     t.depositBalanceToConsume = s.depositBalanceToConsume
 
-private theorem Kept.refl (s : BeaconState preset fork) :
-    Kept s s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+private theorem Kept.laws : KeptLaws (@Kept preset fork) :=
+  (KeptLaws.eq _).and <| (KeptLaws.eq _).and <| (KeptLaws.eq _).and <| (KeptLaws.eq _).and <|
+    (KeptLaws.eq _).and <| (KeptLaws.eq _).and <| (KeptLaws.eq _).and (KeptLaws.eq _)
+
+private theorem Kept.refl (s : BeaconState preset fork) : Kept s s :=
+  laws.refl s
 
 private theorem Kept.trans {u : BeaconState preset fork} (one : Kept s t) (two : Kept t u) :
     Kept s u :=
-  ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
-    two.2.2.2.1.trans one.2.2.2.1, two.2.2.2.2.1.trans one.2.2.2.2.1,
-    two.2.2.2.2.2.1.trans one.2.2.2.2.2.1, two.2.2.2.2.2.2.1.trans one.2.2.2.2.2.2.1,
-    two.2.2.2.2.2.2.2.trans one.2.2.2.2.2.2.2⟩
+  laws.trans one two
 
 private theorem Kept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (kept : ∀ a x b, step a x = .ok b → Kept a b) {items : List α}
     (computed : items.foldlM step s = .ok t) : Kept s t :=
-  foldlM_ok_rel Kept Kept.refl Kept.trans kept computed
+  laws.foldlM kept computed
 
 /-- A step that keeps the registry size and the lists keeps the facts. -/
 private theorem Kept.listed (kept : Kept s t) (listed : Listed s) : Listed t := by
