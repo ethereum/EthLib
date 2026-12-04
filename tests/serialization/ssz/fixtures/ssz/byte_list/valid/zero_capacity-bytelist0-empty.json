@@ -1,0 +1,19 @@
+{
+    "typeName": "ZeroCapacityByteList",
+    "serialized": "0x",
+    "value": "0x",
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 0
+    },
+    "_info": {
+        "hash": "0x56517f8cb606d2d2b969b897d9841455f041d3285e08151ac6af4738c07cda74",
+        "comment": "`ssz-specs` generated test",
+        "testId": "zero_capacity/bytelist0/empty",
+        "generatedBy": "tests/fillers/ssz/test_zero_capacity.py::test_byte_list_bounded_at_zero_bytes",
+        "description": "A byte list bounded at zero bytes holds the empty value.\n\nGiven\n-----\n- a byte list bounded at zero bytes.\n- the empty value, the only one that bound admits.\n\nWhen\n----\n- the value is encoded and merkleized.\n\nThen\n----\n- the declaration stands, the alias reading like the list beside it.\n- an implementation keying its refusal on the kind would refuse this one.\n- it encodes to no bytes, and roots as the list does.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,70 @@
+{
+    "typeName": "SampleNestedOffsets",
+    "serialized": "0x2a09000000aabbccdd341206000000efbefeca",
+    "value": {
+        "head": "42",
+        "inner": {
+            "tag": "4660",
+            "items": [
+                "48879",
+                "51966"
+            ]
+        },
+        "tail": "3721182122"
+    },
+    "root": "0x84e1a1c5bf9ffda7c47c953a99cffe276927cd4fb5aabd6651300af778ecb4bc",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "inner",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "items",
+                            "type": {
+                                "kind": "List",
+                                "limit": 5,
+                                "elementType": {
+                                    "kind": "Uint16",
+                                    "bits": 16
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "tail",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x4b2f49458d96f7a514b8f98cbfdfe29a71c666e253c4674fbb6a4f287554a941",
+        "comment": "`ssz-specs` generated test",
+        "testId": "container_layout/nested_variable_container",
+        "generatedBy": "tests/fillers/ssz/test_container_layouts.py::test_nested_variable_container",
+        "description": "A container holding a variable-size container round-trips unchanged.\n\nGiven\n-----\n- an outer container of a one-byte field, a variable-size container, and a four-byte field.\n- an inner container of a two-byte field and a variable field of two two-byte elements.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the outer offset is nine, and the inner one is six, each counted from its own container.\n- the inner offset is relative to where the inner encoding begins, not to the outer one.",
+        "fixtureFormat": "ssz_test"
+    }
+}

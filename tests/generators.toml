@@ -83,19 +83,19 @@ computes = "the KZG test generator of the consensus-specs Python specification, 
 version = "consensus-specs 63aa303c (1.4.0-beta.2), py_arkworks_bls12381 0.3.4, py_ecc 6.0.0, milagro_bls_binding 1.9.0"
 source = "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/cancun/eip4844_blobs/point_evaluation_vectors/README.md"
 
-[generators."ssz-specs v0.1.0"]
+[generators."ssz-specs v0.2.0"]
 computes = "the filler suite of ssz-specs, with its own eth-ssz-specs package"
-version = "ssz-specs v0.1.0 (7bce07ff), eth-ssz-specs 0.1.0"
-source = "https://github.com/ethereum/ssz-specs/blob/7bce07ff7d51b1a3c66ff4e2bd3233ac248ede70/packages/testing/src/ssz_testing/fixtures.py"
+version = "ssz-specs v0.2.0 (ce349963), eth-ssz-specs 0.2.0"
+source = "https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/packages/testing/src/ssz_testing/fixtures.py"
 
 [generators."cramjam 2.11.0, run once"]
 computes = "cramjam.snappy.decompress_raw, run once by the author of the test, the same library that compressed the files upstream"
 version = "cramjam 2.11.0"
 source = "bindings/python/tests/snappy/test_consensus_spec_tests.py:3-4"
 
-[generators."EthLib script on eth-ssz-specs 0.1.0"]
+[generators."EthLib script on eth-ssz-specs 0.2.0"]
 computes = "a script of EthLib that computes the values with eth-ssz-specs and never calls EthLib"
-version = "eth-ssz-specs 0.1.0"
+version = "eth-ssz-specs 0.2.0"
 source = "the README.md and generate.py of the directory"
 imports = ["ssz"]
 
@@ -406,7 +406,7 @@ generator = "consensus-specs KZG reference tests"
 
 [[directories."tests/serialization/ssz"]]
 cases = ["**"]
-generator = "ssz-specs v0.1.0"
+generator = "ssz-specs v0.2.0"
 
 [[directories."tests/serialization/ssz_generic"]]
 cases = ["**"]
@@ -414,11 +414,11 @@ generator = "pyspec v1.7.0-alpha.13"
 
 [[directories."tests/serialization/ssz_limits"]]
 cases = ["cases.json"]
-generator = "EthLib script on eth-ssz-specs 0.1.0"
+generator = "EthLib script on eth-ssz-specs 0.2.0"
 
 [[directories."tests/serialization/ssz_proofs"]]
 cases = ["cases.json"]
-generator = "EthLib script on eth-ssz-specs 0.1.0"
+generator = "EthLib script on eth-ssz-specs 0.2.0"
 
 # The cryptographic suites.
 

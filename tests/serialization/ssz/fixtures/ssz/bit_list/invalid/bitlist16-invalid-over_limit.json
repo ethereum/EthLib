@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "LIMIT",
+    "typeName": "SampleBitList16",
+    "serialized": "0xffff02",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 16
+    },
+    "_info": {
+        "hash": "0xc8876a71db8a0a8115453b2be46c6018e374821c2247851699d69b0ab4d107b4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist16/invalid/over_limit",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_bitlist16_over_limit",
+        "description": "Decoding a bitlist whose delimiter implies more bits than the limit allows is rejected.\n\nGiven\n-----\n- a bitlist capped at sixteen bits.\n- the input bytes 0xffff02, whose delimiter sits at bit seventeen.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the implied bit-length exceeds the limit.\n- one bit fewer, 0xffff01, is the sixteen-bit encoding the type does admit.",
+        "fixtureFormat": "ssz_test"
+    }
+}

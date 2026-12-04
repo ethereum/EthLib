@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "OFFSET_UNALIGNED",
+    "typeName": "OffsetTableList4",
+    "serialized": "0x06000000aabbccdd",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x1e30d9b0880e9ecfe835e918df837bb68b50e81232348589f0e4ea586e13ccb2",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist8_list4/invalid/first_offset_unaligned",
+        "generatedBy": "tests/fillers/ssz/test_list_offset_rejections.py::test_list_first_offset_unaligned",
+        "description": "Decoding a list whose first offset is not a whole number of offsets is rejected.\n\nGiven\n-----\n- a list whose elements are variable-size.\n- the input bytes 0x06000000aabbccdd, a first offset of six within a budget of eight.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset is not a multiple of the offset width.\n- six is above the table's width and within the budget, so this rule alone is broken.",
+        "fixtureFormat": "ssz_test"
+    }
+}

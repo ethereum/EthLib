@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeByteList96",
+    "serialized": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "value": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "root": "0xb5045df293fec01fe688a936c0ab48da1b447a475b6f993005db9f5e3c4284d6",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 96
+    },
+    "_info": {
+        "hash": "0xe2b3247716c531faa0f645f156aa9a93617e073f5d2f8f1a971da8e9b8474f3c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bytelist96/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_byte_list_filled_to_a_three_chunk_limit",
+        "description": "A byte list filled to a three-chunk limit merkleizes to a stable root.\n\nGiven\n-----\n- a byte list capped at three chunks, filled to its limit.\n- the same bytes the 96-byte vector above holds.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the mixed-in byte count separates this root from the vector's over the same leaves.",
+        "fixtureFormat": "ssz_test"
+    }
+}

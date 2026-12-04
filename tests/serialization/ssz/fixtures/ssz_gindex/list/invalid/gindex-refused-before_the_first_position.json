@@ -1,0 +1,26 @@
+{
+    "rejectionReason": "NO_SUCH_POSITION",
+    "typeName": "GindexUint64List8",
+    "path": [
+        -1
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x954a762f8ccfb9c5a287878073a9a4566671135cd0141bc4d39cf3d95a442568",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/before_the_first_position",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_position_before_the_first_is_refused",
+        "description": "A negative position is arithmetic that resolves, which is worse than one that does not.\n\nGiven\n-----\n- a list of at most eight elements.\n- a path naming element -1, as a caller subtracting one from an empty length would.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_SUCH_POSITION.\n- unchecked, the arithmetic would answer index 3, the mixed-in element count.\n- the caller would be handed a proof of a node it never asked about.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

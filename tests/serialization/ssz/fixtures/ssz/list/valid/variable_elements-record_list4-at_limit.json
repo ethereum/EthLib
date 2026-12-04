@@ -1,0 +1,55 @@
+{
+    "typeName": "VarElemRecordList4",
+    "serialized": "0x1000000019000000210000002c0000000100000008000000a10302010008000000ffffffff08000000b1b2b30700000008000000c1c1c1c1c1c1c1c1",
+    "value": [
+        {
+            "tag": "1",
+            "payload": "0xa1"
+        },
+        {
+            "tag": "66051",
+            "payload": "0x"
+        },
+        {
+            "tag": "4294967295",
+            "payload": "0xb1b2b3"
+        },
+        {
+            "tag": "7",
+            "payload": "0xc1c1c1c1c1c1c1c1"
+        }
+    ],
+    "root": "0x555b09ae73d5c0ae658bfc6ee559488619d5824692590bf9d9e1e28f61a06234",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "Container",
+            "fields": [
+                {
+                    "name": "tag",
+                    "type": {
+                        "kind": "Uint32",
+                        "bits": 32
+                    }
+                },
+                {
+                    "name": "payload",
+                    "type": {
+                        "kind": "ByteList",
+                        "limit": 8
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0xcdda583ffaa925804ca5df3a7de28a8f25624cc6021d3fc3c2aa702e9b69db46",
+        "comment": "`ssz-specs` generated test",
+        "testId": "variable_elements/record_list4/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_variable_size_elements.py::test_list_of_variable_size_containers",
+        "description": "A list of variable-size structs indexes each struct's own fixed part.\n\nGiven\n-----\n- a list of up to four structs, each a four-byte tag and a byte list.\n- four of them, filling the capacity, with distinct tags and payloads of 1, 0, 3 and 8 bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the outer offsets are 16, 25, 33 and 44, one per struct.\n- each struct opens with its tag and one offset of eight, its own fixed part being eight bytes.\n- the struct with an empty payload is still eight bytes, its offset pointing to its own end.\n- the tree is four leaves under a capacity of four, the one shape here that pads nothing.",
+        "fixtureFormat": "ssz_test"
+    }
+}

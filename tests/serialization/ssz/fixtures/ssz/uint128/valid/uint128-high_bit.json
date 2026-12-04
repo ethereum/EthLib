@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint128",
+    "serialized": "0x00000000000000000000000000000080",
+    "value": "170141183460469231731687303715884105728",
+    "root": "0x0000000000000000000000000000008000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint128",
+        "bits": 128
+    },
+    "_info": {
+        "hash": "0x04c50bc0d9a769c3c731d7d04290db4c9c396d2fea9b1576f8b5757ee6dd0810",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint128/high_bit",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint128_mid",
+        "description": "A sixteen-byte uint with its high bit set round-trips unchanged.\n\nGiven\n-----\n- the value 2^127 as a sixteen-byte uint.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the sixteen-byte little-endian layout is preserved.",
+        "fixtureFormat": "ssz_test"
+    }
+}

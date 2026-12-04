@@ -1,0 +1,37 @@
+{
+    "typeName": "OptionBitVector8Union",
+    "serialized": "0x018d",
+    "value": {
+        "selector": "1",
+        "data": "0x8d"
+    },
+    "root": "0xa51fee524ae32d9a39f9b92024db56ae620be948bc87bc797c049daaab5870fd",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "BitVector",
+                    "length": 8
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "BitVector",
+                    "length": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x314646b6f6397cc1b2bef09e79ff117f598f995e1de141d21bad8245852a38ef",
+        "comment": "`ssz-specs` generated test",
+        "testId": "union_option/bitvector",
+        "generatedBy": "tests/fillers/ssz/test_union_option_kinds.py::test_union_over_a_bitvector",
+        "description": "A union holding a fixed-length bitvector round-trips unchanged.\n\nGiven\n-----\n- a union over an eight-bit bitvector.\n- a value whose set bits pack into a single byte.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the selector byte followed by that one packed byte.\n- no length is mixed in below the selector, the capacity being fixed.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

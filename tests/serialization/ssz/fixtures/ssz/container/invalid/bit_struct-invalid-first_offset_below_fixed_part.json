@@ -1,0 +1,54 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "BitsStruct",
+    "serialized": "0x0900000001010c000000550d76",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head_bits",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 5
+                }
+            },
+            {
+                "name": "pair",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 2
+                }
+            },
+            {
+                "name": "single",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 1
+                }
+            },
+            {
+                "name": "tail_bits",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 6
+                }
+            },
+            {
+                "name": "octet",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x4fd454502de5d56824d36f76d951403c7f06cca7bec10a669f91cbff0322d49c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bit_struct/invalid/first_offset_below_fixed_part",
+        "generatedBy": "tests/fillers/ssz/test_packing_densities.py::test_bitfield_only_struct_first_offset_below_fixed_part",
+        "description": "Decoding a bitfield-only struct whose first offset stops short of its fixed part is rejected.\n\nGiven\n-----\n- the encoding above, whose fixed part ends at eleven.\n- a first offset of nine, what rounding each bit vector's bit count down to bytes gives.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset must be the fixed part's width exactly.\n- a decoder measuring the two sub-byte bit vectors as nothing reads the payload early.",
+        "fixtureFormat": "ssz_test"
+    }
+}

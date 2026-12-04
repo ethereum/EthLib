@@ -1,0 +1,53 @@
+{
+    "typeName": "ConversionBodyBounded",
+    "serialized": "0x341200000000000010000000280000000100000000000000020000000000000003000000000000002d03",
+    "value": {
+        "slot": "4660",
+        "attesting_indices": [
+            "1",
+            "2",
+            "3"
+        ],
+        "aggregation_bits": "0x2d03"
+    },
+    "root": "0xc68b1dd24f55b5794187a1883cfe280bb18af5b6dacdf5b0c2403ab02acdccd7",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "attesting_indices",
+                "type": {
+                    "kind": "List",
+                    "limit": 16,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "name": "aggregation_bits",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 2048
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xf774274933a73ca09dbec344feab47929072ce352c0dfbd1f981c860bf8a012d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/container/bounded",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_container_before_the_conversion",
+        "description": "A container over the pre-conversion field types, against the converted one beside it.\n\nGiven\n-----\n- a container holding a slot, a bounded list of indices and a bounded bitlist.\n- the same container with both capacities dropped, holding the same three field values.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the slot, two offsets, then the indices and the aggregation bits.\n- the converted container beside this one writes those very same 42 bytes.\n- EIP-7688 describes that fork step, a node's payload unchanged across it.\n- the root differs, so a verifier holding one root can tell which side of the fork it is on.",
+        "fixtureFormat": "ssz_test"
+    }
+}

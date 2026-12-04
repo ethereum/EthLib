@@ -1,0 +1,28 @@
+{
+    "typeName": "SampleUint64Vector4",
+    "serialized": "0x010000000000000000000000010000000000000000000080ffffffffffffffff",
+    "value": [
+        "1",
+        "4294967296",
+        "9223372036854775808",
+        "18446744073709551615"
+    ],
+    "root": "0x010000000000000000000000010000000000000000000080ffffffffffffffff",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 4,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x4f3b9b1060c51ab8a45b363bbb495ccdf5ab31725dc0ec1f83d7392bdac04480",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint64_vector4/mixed",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint64_vector4_typical",
+        "description": "A four-element uint vector spanning the value range round-trips unchanged.\n\nGiven\n-----\n- a vector of four eight-byte uints spanning the full per-element range.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

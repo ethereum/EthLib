@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "UNION_EMPTY",
+    "typeName": "IllegalOptionlessUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": []
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x16d50c5887574e306606f743ec36e23a634351fd29784b4a4c2bfbb913f7eb32",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/compatible_union/no_options",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_union_declaring_no_option_is_refused",
+        "description": "Declaring a union that offers nothing is refused.\n\nGiven\n-----\n- a union whose option list is empty.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a union declaring at least one option.\n- no byte string decodes into it, since every selector would name no option.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

@@ -1,0 +1,22 @@
+{
+    "typeName": "JsonByteVector4Elementwise",
+    "document": "0x11223344",
+    "serialized": "0x11223344",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 4,
+        "elementType": {
+            "kind": "Byte",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0x0e4b7933fcd8416101a48e1b1d8623a90623f533a7e3d1f6fb794d793d8e63b4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/vector_of_bytes",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_vector_of_bytes",
+        "description": "A vector whose element type is the byte is written as a hex string, not as an array.\n\nGiven\n-----\n- four bytes spelled as a vector of a byte element type.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is \"0x11223344\", the same as the fixed byte array spelling.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

@@ -1,0 +1,34 @@
+{
+    "typeName": "ByteArraySignature",
+    "value": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+    "serialized": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+    "root": "0x17c8d5caa3d7162e8dada90de6e741783f3d73736498c11eba34974fbf5464f3",
+    "path": [
+        {
+            "position": 40
+        }
+    ],
+    "index": "5",
+    "leaf": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    "branch": [
+        "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "0x4b9f39e4934fba2762f30b9c4ee7def57250bfbba2ecaa58c8d854dcc069f181"
+    ],
+    "branchIndices": [
+        "4",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 96
+    },
+    "_info": {
+        "hash": "0x225e9ad5723af4fe56fd8c38608724888b3e431c22fc5462e987ddc1c745364d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/proof/byte_of_a_byte_vector",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_a_proof_of_a_byte_of_a_byte_vector",
+        "description": "A byte of a fixed byte array is proved by the chunk it shares with 31 neighbours.\n\nGiven\n-----\n- a 96-byte array holding the bytes 0 through 95.\n- byte 40, which sits in the second of three chunks.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 5.\n- the leaf is bytes 32 through 63, so the proof reveals the whole chunk.\n- the branch holds two nodes, the second covering the third chunk and its zero pad.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

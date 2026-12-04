@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint128",
+    "serialized": "0x00000000000000000000000000000000",
+    "value": "0",
+    "root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint128",
+        "bits": 128
+    },
+    "_info": {
+        "hash": "0x9dcac48d0c940370aa0703052fa245eaa355aa7dbe0bd41c26c4c1ea085ec272",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint128/zero",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint128_zero",
+        "description": "A sixteen-byte uint at its lower bound round-trips unchanged.\n\nGiven\n-----\n- the value 0 as a sixteen-byte uint.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

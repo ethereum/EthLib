@@ -1,0 +1,19 @@
+{
+    "typeName": "ZeroCapacityBitList",
+    "serialized": "0x01",
+    "value": "0x01",
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 0
+    },
+    "_info": {
+        "hash": "0xf88b6552c957bd443d06cfe241304dc4fb64c9b0b2ae09df918c3d71e945084f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "zero_capacity/bitlist0/delimiter_only",
+        "generatedBy": "tests/fillers/ssz/test_zero_capacity.py::test_bitlist_bounded_at_zero_bits",
+        "description": "A bitlist bounded at zero bits holds the empty value, and encodes to one byte.\n\nGiven\n-----\n- a bitlist bounded at zero bits.\n- the empty value, the only one that bound admits.\n\nWhen\n----\n- the value is encoded and merkleized.\n\nThen\n----\n- the declaration stands, the illegal-types list naming only the bitvector.\n- it encodes to 0x01, the delimiter sitting at position zero.\n- that byte is why a bitvector of zero bits is illegal and this shape is not.\n- the root is one zero leaf under a mixed-in count of zero.",
+        "fixtureFormat": "ssz_test"
+    }
+}

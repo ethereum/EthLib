@@ -1,0 +1,36 @@
+{
+    "typeName": "VarElemOuterList3",
+    "serialized": "0x0c000000120000001200000004000000aabb0800000009000000ccddeeff",
+    "value": [
+        [
+            "0xaabb"
+        ],
+        [],
+        [
+            "0xcc",
+            "0xddeeff"
+        ]
+    ],
+    "root": "0xcf5e9aedea28425b2a022f05346486379b5635f538c4dce729771d64bf194280",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 3,
+        "elementType": {
+            "kind": "List",
+            "limit": 4,
+            "elementType": {
+                "kind": "ByteList",
+                "limit": 8
+            }
+        }
+    },
+    "_info": {
+        "hash": "0x2cc9c300161ce3dca94c568bf31326e3dffcb7e2a2cbfe91ea4b8426f6069d42",
+        "comment": "`ssz-specs` generated test",
+        "testId": "variable_elements/nested_list3/table_of_tables",
+        "generatedBy": "tests/fillers/ssz/test_variable_size_elements.py::test_list_of_lists",
+        "description": "A list whose elements are lists nests one offset table inside another.\n\nGiven\n-----\n- a list of up to three inner lists, holding one element, none, then two.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the outer offsets are 12, 18 and 18, and each body it opens is read as a table of its own.\n- an inner offset is measured from its own body's start, not from the start of the input.\n- the empty inner list is four bytes shorter than one holding an empty element would be.\n- the tree is three leaves under a capacity of three, padded to four, each leaf a list's root.",
+        "fixtureFormat": "ssz_test"
+    }
+}

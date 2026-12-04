@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "NOT_ENTITLED",
+    "stricterThanSpec": "simple-serialize.md names no such illegal type: the surplus key makes a malformed descriptor rather than an illegal SSZ type, and an implementation that ignores it builds the type the rest of the declaration spells",
+    "typeName": "IllegalLengthBearingProgressiveList",
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "length": 2,
+        "elementType": {
+            "kind": "Uint8",
+            "bits": 8
+        }
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x2aeb10ee06354058f15e2d50d8ca2932335365d7686bd58def9fedf50b8be3af",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/progressive_list/declares_a_length",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_progressive_list_declaring_a_length_is_refused",
+        "description": "Declaring a progressive list that pins an exact count is refused.\n\nGiven\n-----\n- a progressive list of bytes declaring a length of two.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, an exact count being a vector's rule.\n- its tree grows with what it holds, so a declared count names no level of the spine.\n- a bound is a different declaration, which this shape carries.\n- this suite is stricter than the specification here, and the vector says so.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

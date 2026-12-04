@@ -1,0 +1,18 @@
+{
+    "typeName": "ProgressiveBitList",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+    "value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+    "root": "0xb3327406854ffab96af59832dfa3f690f72c4f898e2ffd4ef3e90cc2fb876b43",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0xbd9fac73387d861f2c16df660733c03303713cf38b1010660a321ba2a8bd4b82",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_bitlist/fills_one_chunk",
+        "generatedBy": "tests/fillers/ssz/test_progressive_types.py::test_progressive_bitlist_fills_one_chunk",
+        "description": "A progressive bitlist filling exactly one chunk round-trips unchanged.\n\nGiven\n-----\n- a progressive bitlist of 256 data bits, all set.\n- a delimiter bit that spills into a fresh byte.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the packed data occupies one chunk, so only the first level is occupied.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

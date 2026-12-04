@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeBitVector513",
+    "serialized": "0x4992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244900",
+    "value": "0x4992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244900",
+    "root": "0x7659afbf9cde88d7ea67851713acb4d1ddb1cc607dd48fb29894bdbb59585f48",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 513
+    },
+    "_info": {
+        "hash": "0x3ae1b5aef39a55e309074c20cf2e22d9c8cb9a02eb543ee7ff3dda2deb5499f8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bitvector513/every_third_bit",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_bitvector_one_bit_past_two_chunks",
+        "description": "A bitvector one bit past two chunks merkleizes to a stable root.\n\nGiven\n-----\n- a 513-bit vector, its final bit alone in the third leaf.\n- a bit pattern that leaves the three data chunks unequal.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches a four-leaf tree, the fourth leaf zero and no count mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

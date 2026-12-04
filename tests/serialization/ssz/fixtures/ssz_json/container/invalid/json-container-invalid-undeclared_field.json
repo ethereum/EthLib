@@ -1,0 +1,38 @@
+{
+    "rejectionReason": "UNDECLARED_FIELD",
+    "stricterThanSpec": "simple-serialize.md admits an object naming a field the schema does not declare: a parser may ignore the additional field, and one that does is as conformant as one that refuses it",
+    "typeName": "JsonPoint",
+    "document": {
+        "x": "1",
+        "y": "2",
+        "z": "3"
+    },
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "x",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "y",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xf8e6c7198982f201d31170ebdcb65fbad1c50f8a61bc40e03ad80c7270d2bcea",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/container/invalid/undeclared_field",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_a_container_carrying_an_undeclared_field",
+        "description": "An object naming a field the struct does not declare is refused here.\n\nGiven\n-----\n- the two declared fields, and a third named z.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, which the specification permits rather than requires.\n- this suite is stricter than the specification here, and the vector says so.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

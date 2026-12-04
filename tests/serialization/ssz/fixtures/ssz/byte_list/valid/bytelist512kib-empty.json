@@ -1,0 +1,19 @@
+{
+    "typeName": "ByteList512KiB",
+    "serialized": "0x",
+    "value": "0x",
+    "root": "0xe05ac02c0a8f889909fdb5ff44a8267e088b0e7eb6c11bbea096023884da27b8",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 524288
+    },
+    "_info": {
+        "hash": "0xc315d991152d1c0ca5f88b32a800da75233dd9d9f2153d446b4af20daf675891",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist512kib/empty",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytelist_empty",
+        "description": "An empty byte list round-trips unchanged.\n\nGiven\n-----\n- a byte list with no content.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

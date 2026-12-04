@@ -1,0 +1,22 @@
+{
+    "typeName": "SampleProgressiveByteList",
+    "serialized": "0x01",
+    "value": "0x01",
+    "root": "0x905efb51c2764c2c7a4efb0548e372569df06db82115c3b1896c186632f3fe5b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Byte",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0x7a9b16a43f44c50754762803141a1b0410045d17264b32beade2c9690aaf439d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_byte_list/single_byte",
+        "generatedBy": "tests/fillers/ssz/test_progressive_byte_list.py::test_progressive_byte_list_single_byte",
+        "description": "A progressive byte list holding one byte round-trips unchanged.\n\nGiven\n-----\n- a progressive byte list holding a single byte.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is that one byte, with no length prefix.\n- the root hashes one padded chunk against the terminator.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,23 @@
+{
+    "typeName": "SampleBytes32List8",
+    "serialized": "0x",
+    "value": [],
+    "root": "0xe8e527e84f666163a90ef900e013f56b0a4d020148b2224057b719f351b003a6",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0x0d619d3e668b000d17d8ac99d2b3db4d04c101f7fdf32ae11961dda3a20e89d9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes32_list8/empty",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytes32_list_empty",
+        "description": "An empty 32-byte-element list round-trips unchanged.\n\nGiven\n-----\n- a list of 32-byte elements with no entries.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

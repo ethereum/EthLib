@@ -1,0 +1,23 @@
+{
+    "typeName": "ByteArrayBitVector512",
+    "path": [
+        256
+    ],
+    "gindex": "3",
+    "depth": 1,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 512
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xba0f26e35e5eebb60604b4a749be344af1f990c74c6a4603ec47b761f4d261f4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/bit_vector/first_bit_of_the_second_chunk",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_the_first_bit_of_the_second_chunk_of_a_bit_vector",
+        "description": "Bit 256 opens the second chunk, where counting a bit array in bytes would place bit 32.\n\nGiven\n-----\n- the same fixed array of 512 bits.\n- a path naming bit 256.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 3, one past the chunk bit 255 sits in.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

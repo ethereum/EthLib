@@ -1,0 +1,26 @@
+{
+    "rejectionReason": "NO_SUCH_POSITION",
+    "typeName": "GindexUint64List8",
+    "path": [
+        8
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x001c556bef69369586e1364156ac9ca80dff2b5e331921317611adea1ea6a9c6",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/past_the_declared_capacity",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_position_past_the_capacity_is_refused",
+        "description": "A position past what a bounded shape declares would land on a node outside it.\n\nGiven\n-----\n- a list of at most eight elements.\n- a path naming element 8.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_SUCH_POSITION.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

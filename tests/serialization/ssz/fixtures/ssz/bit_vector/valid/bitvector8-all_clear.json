@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleBitVector8",
+    "serialized": "0x00",
+    "value": "0x00",
+    "root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 8
+    },
+    "_info": {
+        "hash": "0xf8eba742f9d2889d3c2a27ceb3e06f80dd6e874a37bb80f257a81b78cc8f0893",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector8/all_clear",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bitvector8_all_zero",
+        "description": "An eight-bit vector with all bits clear round-trips unchanged.\n\nGiven\n-----\n- an eight-bit vector whose bits are all clear.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the encoding is the byte 0x00.",
+        "fixtureFormat": "ssz_test"
+    }
+}

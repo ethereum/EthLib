@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "EMPTY_ENCODING",
+    "typeName": "SampleBitListField",
+    "serialized": "0x2a05000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "flags",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 12
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xdc80b101184670a5250128ceaae78dc16353825b054d28ff4ce85534a8f3e685",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist_field/invalid/empty_span",
+        "generatedBy": "tests/fillers/ssz/test_empty_and_bitlist_fields.py::test_bitlist_field_empty_span",
+        "description": "A container whose offset leaves the bitlist no bytes is rejected.\n\nGiven\n-----\n- a container of a one-byte field and a bitlist capped at twelve bits.\n- the input bytes 0x2a05000000, whose offset of five is where the fixed part ends.\n- nothing after that offset, so the span handed to the bitlist is empty.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that an empty input encodes no value.\n- the refusal names the field the empty span belonged to.\n- the empty bitlist is not spelled this way: it still carries its delimiter, as 0x01.",
+        "fixtureFormat": "ssz_test"
+    }
+}

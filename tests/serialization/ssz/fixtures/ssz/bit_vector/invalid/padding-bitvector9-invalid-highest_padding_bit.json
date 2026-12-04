@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "PaddingBitVector9",
+    "serialized": "0xff80",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 9
+    },
+    "_info": {
+        "hash": "0x1141005f425d4524a9327a7392314754472901245c9b418a84dac87a8a069acf",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/bitvector9/invalid/highest_padding_bit",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_bitvector9_highest_padding_bit",
+        "description": "Decoding a nine-bit vector that sets the highest bit of its second byte is rejected.\n\nGiven\n-----\n- a bitvector of nine bits, whose second byte holds one data bit and seven padding bits.\n- the input bytes 0xff80, whose final byte sets padding bit seven and nothing below it.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the final byte sets a padding bit.\n- the padding fills the byte bar one bit, the widest the gap to the lowest bit gets.",
+        "fixtureFormat": "ssz_test"
+    }
+}

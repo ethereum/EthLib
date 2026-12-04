@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "EmptyFixedPair",
+    "serialized": "0x",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "tail",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x9c5f789a1d7392b778dc1dd25d74aa2283f689fa1016f1bf322775e89b41c9bf",
+        "comment": "`ssz-specs` generated test",
+        "testId": "empty_input/invalid/fixed_container",
+        "generatedBy": "tests/fillers/ssz/test_empty_and_bitlist_fields.py::test_empty_input_fixed_container",
+        "description": "A fixed-size container given no bytes at all is rejected.\n\nGiven\n-----\n- a container of a one-byte field and an eight-byte field, which spans nine bytes.\n- an empty input.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that a budget of nothing is not the nine bytes the container spans.\n- the refusal names the container, the budget being settled before any field is read.",
+        "fixtureFormat": "ssz_test"
+    }
+}

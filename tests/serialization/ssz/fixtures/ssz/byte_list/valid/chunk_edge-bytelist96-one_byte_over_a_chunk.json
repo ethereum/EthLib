@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeByteList96",
+    "serialized": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+    "value": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+    "root": "0x68ad129a5d63fccbe435cdec19876056ac517f6a82be8728371e1c90154a0041",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 96
+    },
+    "_info": {
+        "hash": "0x65640a405e98d27c052fe57e6a5b29c3da7847a8bb8881898c794c8bc672ecf9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bytelist96/one_byte_over_a_chunk",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_byte_list_holding_one_byte_past_a_chunk",
+        "description": "A byte list holding one byte past a chunk merkleizes to a stable root.\n\nGiven\n-----\n- the same byte list holding one byte more than a whole chunk.\n- a second data leaf holding one byte and 31 of padding.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches a four-leaf tree, the last two leaves zero.",
+        "fixtureFormat": "ssz_test"
+    }
+}

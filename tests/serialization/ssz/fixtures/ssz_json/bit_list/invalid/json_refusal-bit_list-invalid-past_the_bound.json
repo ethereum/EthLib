@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "OVER_LIMIT",
+    "typeName": "RefusalBitList4",
+    "document": "0x3f",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 4
+    },
+    "_info": {
+        "hash": "0xe0571e86b820d54988a10d3f8a1e18e21dd0e4760647c35be70083c3849b213a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_refusal/bit_list/invalid/past_the_bound",
+        "generatedBy": "tests/fillers/ssz/test_json_refusals.py::test_a_bitfield_past_its_bound",
+        "description": "A bitfield document holding more bits than its type admits renders no value of it.\n\nGiven\n-----\n- the document \"0x3f\", read against a bit list admitting up to four bits.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, the delimiter putting five data bits under a bound of four.\n- the fault is the one a collection past its limit draws, a bitfield being one.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

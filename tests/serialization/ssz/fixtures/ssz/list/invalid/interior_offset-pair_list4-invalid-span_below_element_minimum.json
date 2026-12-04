@@ -1,0 +1,37 @@
+{
+    "rejectionReason": "SCOPE_TOO_SMALL",
+    "typeName": "InteriorPairList4",
+    "serialized": "0x080000000c000000080000000800000008000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "Container",
+            "fields": [
+                {
+                    "name": "head",
+                    "type": {
+                        "kind": "ByteList",
+                        "limit": 8
+                    }
+                },
+                {
+                    "name": "tail",
+                    "type": {
+                        "kind": "ByteList",
+                        "limit": 8
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0x78521d59444cc63b43ad2a059e58b58f309b603578a61fe399e767f35fd61bf3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "interior_offset/pair_list4/invalid/span_below_element_minimum",
+        "generatedBy": "tests/fillers/ssz/test_interior_offsets.py::test_list_span_below_element_minimum",
+        "description": "Decoding a list whose first two offsets are closer than one element can be is rejected.\n\nGiven\n-----\n- a list of structs whose narrowest encoding is the eight bytes of their own two offsets.\n- a table of 8 and 12 within a budget of 20, so the first body is given four bytes.\n- a second body of eight well-formed bytes, so only the first span is short.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the element needs more bytes than the span between the two offsets.\n- the whole budget is ample, so this is the element's own minimum and not the list's.\n- the position of the element the short span belongs to prefixes the refusal.",
+        "fixtureFormat": "ssz_test"
+    }
+}

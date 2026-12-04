@@ -1,0 +1,35 @@
+{
+    "rejectionReason": "MISSING_FIELD",
+    "typeName": "RefusalPoint",
+    "document": {
+        "x": "1"
+    },
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "x",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "y",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x27720d5d6f8bb8273e8db457c580d02b880ae2da4a6f7b8403f015fac54a7f4c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_refusal/container/invalid/missing_field",
+        "generatedBy": "tests/fillers/ssz/test_json_refusals.py::test_a_container_leaving_out_a_declared_field",
+        "description": "An object naming no value for a declared field is no rendering of a struct.\n\nGiven\n-----\n- the document {\"x\": \"1\"}, read against a struct declaring both x and y.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, every field of the schema being present with a value.\n- a zero standing in for the absent field would read one document as two values.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

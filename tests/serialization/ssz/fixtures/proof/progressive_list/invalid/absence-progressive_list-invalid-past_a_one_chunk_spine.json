@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "PATH_PAST_SPINE",
+    "typeName": "AbsenceUint64ProgressiveList",
+    "value": [
+        "0",
+        "1"
+    ],
+    "serialized": "0x00000000000000000100000000000000",
+    "root": "0x4b9823d0654cb5860d045481116aa5354cb4cbc6812e71d526b9b8df936cde69",
+    "path": [
+        {
+            "position": 4
+        }
+    ],
+    "index": "40",
+    "branchIndices": [],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x9ebc0cd6b9b1454699304a6c6b07ebfb83b035486b5ea420afc27f69223fcd03",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/progressive_list/invalid/past_a_one_chunk_spine",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_a_position_past_a_one_chunk_spine_has_no_node",
+        "description": "A position past the end of a progressive spine is refused rather than read as zero.\n\nGiven\n-----\n- a progressive list of two eight-byte elements, four to a chunk.\n- the spine therefore closes after its first level, whose one chunk holds positions 0 to 3.\n- position 4, the first of the four-chunk second level that this value never reaches.\n\nWhen\n----\n- the path is resolved and the node at that index looked for.\n\nThen\n----\n- the path resolves to generalized index 40, path resolution reading the type alone.\n- position 3 is a node of this tree at index 4, sharing chunk 0 with positions 0 to 2.\n- position 4 is refused for PATH_PAST_SPINE, the spine closing on a zero node.\n- there is no leaf and no branch.\n- a bounded shape would have padded to its capacity and proved that padding as a leaf.",
+        "fixtureFormat": "proof_test"
+    }
+}

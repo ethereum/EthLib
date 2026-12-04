@@ -1,0 +1,98 @@
+{
+    "rejectionReason": "NESTED_INDEX",
+    "stricterThanSpec": "merkle-proofs.md admits an index below another and rebuilds the higher one from its own children, so the lower claim is never checked",
+    "typeName": "SampleMultiproofState",
+    "value": {
+        "slot": "8675309",
+        "parent": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "checkpoint": {
+            "epoch": "4294967297",
+            "root": "0xc0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+        },
+        "extra": "255"
+    },
+    "serialized": "0xed5f840000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10100000001000000c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0ff00000000000000",
+    "root": "0x03b24509be203e26e6746b434fca8fcd3f61629ba2668e97e38120f775d8d544",
+    "paths": [
+        [
+            {
+                "field": "checkpoint"
+            }
+        ],
+        [
+            {
+                "field": "checkpoint"
+            },
+            {
+                "field": "root"
+            }
+        ]
+    ],
+    "indices": [
+        "6",
+        "13"
+    ],
+    "leaves": [
+        "0xba6e0dc47231b9e5e315400e844801d8fbb54395b9f90bd0f6b4f30fa90854f4",
+        "0xc0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+    ],
+    "helperIndices": [],
+    "proof": [],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "parent",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            },
+            {
+                "name": "checkpoint",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "epoch",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "root",
+                            "type": {
+                                "kind": "ByteVector",
+                                "length": 32
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "extra",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x714b85fe9632912aaa19c28034720119b53fc73a3b6c57f93a0a89c3bc119039",
+        "comment": "`ssz-specs` generated test",
+        "testId": "multiproof/container/invalid/nested_index",
+        "generatedBy": "tests/fillers/ssz/test_proof_multiproofs.py::test_an_index_below_another_is_refused",
+        "description": "A claim sitting under another claim is refused rather than left unchecked.\n\nGiven\n-----\n- a four-field struct whose third field is a two-field struct.\n- that field and one of its own fields, which are generalized indices 6 and 13.\n\nWhen\n----\n- the shared nodes the request needs are worked out.\n\nThen\n----\n- the request is refused for NESTED_INDEX, naming the lower of the two.\n- the higher claim would be rebuilt from its children, so the lower one proves nothing.\n- this suite is stricter than the specification here, and the vector says so.",
+        "fixtureFormat": "multiproof_test"
+    }
+}

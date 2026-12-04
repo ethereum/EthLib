@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "BitVector4Choice",
+    "serialized": "0x0210",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "BitVector",
+                    "length": 4
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "BitVector",
+                    "length": 4
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xf14af936f1b604f7e21a2328b00ba2152b874d0fc600ac13b7e911dbd268053f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/option_padding_bit",
+        "generatedBy": "tests/fillers/ssz/test_union_rejections.py::test_union_decode_failure_bitvector_option_padding_bit",
+        "description": "Decoding a union whose bitvector option sets a padding bit is rejected.\n\nGiven\n-----\n- a union over a four-bit bitvector, whose byte has four padding bits.\n- the input bytes 0x0210, which set bit four.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is the bitvector's padding rule, reported under the selector.\n- the payload is one byte wide either way, so only the option's own rule refuses it.",
+        "fixtureFormat": "ssz_test"
+    }
+}

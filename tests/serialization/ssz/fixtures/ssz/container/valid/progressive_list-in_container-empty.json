@@ -1,0 +1,48 @@
+{
+    "typeName": "SampleContainerWithProgressiveList",
+    "serialized": "0xcdab07000000ff",
+    "value": {
+        "a": "43981",
+        "b": [],
+        "c": "255"
+    },
+    "root": "0xc889b4be0e0bca1fe0ffdd0235b1f6b4df7f356f1aa19a2743338a271843057e",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "ProgressiveList",
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "name": "c",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xbfa0c56b76480658911da282692535b3b9ec2a07667f1c7573ea5a3aab656160",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_list/in_container/empty",
+        "generatedBy": "tests/fillers/ssz/test_progressive_types.py::test_container_with_empty_progressive_list_field",
+        "description": "A container embedding an empty progressive list round-trips unchanged.\n\nGiven\n-----\n- a container whose progressive list field holds no elements.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the offset points past the end of the fixed part, with no body following it.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

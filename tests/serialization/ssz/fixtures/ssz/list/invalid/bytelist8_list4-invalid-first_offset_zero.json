@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "OFFSET_BELOW_TABLE",
+    "typeName": "OffsetTableList4",
+    "serialized": "0x00000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0xb49feb8def6a673f7ee4e096bff32a8adcf24f1e9da046573ebe2a9035b8ad3e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist8_list4/invalid/first_offset_zero",
+        "generatedBy": "tests/fillers/ssz/test_list_offset_rejections.py::test_list_first_offset_zero",
+        "description": "Decoding a list whose first offset is zero is rejected.\n\nGiven\n-----\n- a list whose elements are variable-size.\n- the input bytes 0x00000000, one offset of zero.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset is below the table's own width.\n- zero is a multiple of four, so only the below-table rule is broken here.",
+        "fixtureFormat": "ssz_test"
+    }
+}

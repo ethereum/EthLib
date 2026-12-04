@@ -1,0 +1,37 @@
+{
+    "typeName": "OptionBytes4Union",
+    "serialized": "0x01deadbeef",
+    "value": {
+        "selector": "1",
+        "data": "0xdeadbeef"
+    },
+    "root": "0x3e5a25b87585cf4bd1279cc66a3618cf633264cc95953763a4927a38794a3c26",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 4
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 4
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x6c4bd12ca3c532bcefee0153233954740a4e9d88ef40c2c8a0bd125d55556a5c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "union_option/byte_vector",
+        "generatedBy": "tests/fillers/ssz/test_union_option_kinds.py::test_union_over_a_byte_vector",
+        "description": "A union holding a fixed-size byte array round-trips unchanged.\n\nGiven\n-----\n- a union over a four-byte string.\n- a value holding four nonzero bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the selector byte followed by the four bytes, with no offset.\n- the payload roots to one chunk, the four bytes right-padded with zeros.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

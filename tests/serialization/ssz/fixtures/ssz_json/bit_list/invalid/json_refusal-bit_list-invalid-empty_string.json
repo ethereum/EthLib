@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "HEX_PREFIX",
+    "typeName": "RefusalBitList20",
+    "document": "",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 20
+    },
+    "_info": {
+        "hash": "0xa2f77a1102dc28e20d4ad268ba65f41bd3f33fa5a8ce50cb925bddcd6b599723",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_refusal/bit_list/invalid/empty_string",
+        "generatedBy": "tests/fillers/ssz/test_json_refusals.py::test_a_bitfield_written_as_an_empty_string",
+        "description": "The empty string is no rendering of a bitfield, prefix and delimiter both missing from it.\n\nGiven\n-----\n- the document \"\", read against a bit list admitting up to twenty bits.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, the empty bit list being written \"0x01\" and not \"\".\n- a parser reading an empty string as an absent value would render one value two ways.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

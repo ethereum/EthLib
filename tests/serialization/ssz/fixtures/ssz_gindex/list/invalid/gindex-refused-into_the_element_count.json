@@ -1,0 +1,29 @@
+{
+    "rejectionReason": "NO_PARTS_MIXIN",
+    "typeName": "GindexUint64List8",
+    "path": [
+        {
+            "mixin": "elementCount"
+        },
+        0
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x7ae6a39dced5218c450eb071cc141664c744403f40bce835fefabd101ebc88b7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/into_the_element_count",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_path_into_the_element_count_is_refused",
+        "description": "A mixed-in word is one leaf, so a path naming it has nowhere left to go.\n\nGiven\n-----\n- a list of at most eight eight-byte elements.\n- a path naming the element count and then an element position inside it.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_PARTS_MIXIN.\n- dropping the extra step would answer index 3, the count, and not what was asked.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

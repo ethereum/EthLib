@@ -1,0 +1,23 @@
+{
+    "rejectionReason": "NOT_ENTITLED",
+    "stricterThanSpec": "simple-serialize.md names no such illegal type: the surplus key makes a malformed descriptor rather than an illegal SSZ type, and an implementation that ignores it builds the type the rest of the declaration spells",
+    "typeName": "IllegalLimitBearingVector",
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 4,
+        "limit": 4,
+        "elementType": {
+            "kind": "Uint8",
+            "bits": 8
+        }
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x72564da4a947ac7030a966b4fcfeff3ab46defaba78cbfc61e280e135b5524ad",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/vector/declares_a_limit",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_vector_declaring_a_limit_is_refused",
+        "description": "Declaring a vector that also carries a bound is refused.\n\nGiven\n-----\n- a vector of four bytes, which also declares a limit of four.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, the bound being a list's rule.\n- the two agree here, and the declaration is refused anyway.\n- a shape carries the one capacity it has.\n- this suite is stricter than the specification here, and the vector says so.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

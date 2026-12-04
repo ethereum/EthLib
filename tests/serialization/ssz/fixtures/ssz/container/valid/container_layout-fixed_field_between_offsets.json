@@ -1,0 +1,76 @@
+{
+    "typeName": "SampleSpacedOffsets",
+    "serialized": "0x2a0f000000aabbccdd270000003412887766554433221100ffeeddccbbaa990807060504030201efbefeca",
+    "value": {
+        "head": "42",
+        "first": [
+            "1234605616436508552",
+            "11072869122414935808",
+            "72623859790382856"
+        ],
+        "middle": "3721182122",
+        "second": [
+            "48879",
+            "51966"
+        ],
+        "tail": "4660"
+    },
+    "root": "0x92e009fc8858264de5ebb690fe6469083ca1325010a2a52a8e7d1d3ec8372c2d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 6,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "name": "middle",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 5,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "tail",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x9ff91541673e49dcb041a1eec35c0d9aeab2adbb5f9ee63a68bbf6f98a48327a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "container_layout/fixed_field_between_offsets",
+        "generatedBy": "tests/fillers/ssz/test_container_layouts.py::test_fixed_field_between_offsets",
+        "description": "A container with a fixed field between its variable ones round-trips unchanged.\n\nGiven\n-----\n- a container of five fields, the second and fourth variable, its fixed part fifteen bytes.\n- a four-byte field between the two offsets, and a two-byte field after both.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the first offset is fifteen, the width of the whole fixed part and not of the table.\n- the second offset sits at byte nine, four bytes of fixed field away from the first.",
+        "fixtureFormat": "ssz_test"
+    }
+}

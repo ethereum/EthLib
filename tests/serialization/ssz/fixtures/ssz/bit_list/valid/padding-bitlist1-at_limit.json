@@ -1,0 +1,19 @@
+{
+    "typeName": "PaddingBitList1",
+    "serialized": "0x03",
+    "value": "0x03",
+    "root": "0x56d8a66fbae0300efba7ec2c531973aaae22e7a2ed6ded081b5b32d07a32780a",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 1
+    },
+    "_info": {
+        "hash": "0xd46b4218224117e52a6f4de0dc7d22bcb6f92616ad1648ff598c822a6967f8eb",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/bitlist1/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_bitlist1_at_limit",
+        "description": "A bitlist capped at one bit holding that bit puts its delimiter at bit one.\n\nGiven\n-----\n- a bitlist capped at one bit.\n- one data bit, set.\n\nWhen\n----\n- the value is encoded, decoded and merkleized.\n\nThen\n----\n- the encoding is 0x03, the data bit at position zero and the delimiter at one.\n- a cap of one is the smallest a bitlist can carry.\n- it is the only cap whose full list still keeps its delimiter inside the first byte.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,32 @@
+{
+    "rejectionReason": "UNION_INCOMPATIBLE",
+    "typeName": "ClashingBitVectorCapacityUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "BitVector",
+                    "length": 4
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "BitVector",
+                    "length": 8
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x658e416532d09d2e85eea584b09338b36c9e009500af12ac08651f262de5ec7f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/incompatible/bitvector_capacities",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_bitvectors_of_two_capacities_are_refused",
+        "description": "Declaring a union over bitvectors of two capacities is refused.\n\nGiven\n-----\n- a union offering a bitvector of four bits and one of eight.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, two bitvectors agreeing only when they share a capacity.\n- both encode to one byte and root to one chunk.\n- the capacity that separates them reaches neither the wire nor the tree.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

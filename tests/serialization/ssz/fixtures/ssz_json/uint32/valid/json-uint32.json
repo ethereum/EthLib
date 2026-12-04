@@ -1,0 +1,18 @@
+{
+    "typeName": "Uint32",
+    "document": "4294967295",
+    "serialized": "0xffffffff",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint32",
+        "bits": 32
+    },
+    "_info": {
+        "hash": "0x0e59938a6b669cf22bbf6534295e297d5ac8b3778d8f78d6b1919d5fc8212280",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/uint32",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_uint32",
+        "description": "A thirty-two-bit unsigned integer at its maximum is written as decimal digits in a string.\n\nGiven\n-----\n- the value 4294967295, which is the largest a four-byte uint holds.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is the string \"4294967295\".",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

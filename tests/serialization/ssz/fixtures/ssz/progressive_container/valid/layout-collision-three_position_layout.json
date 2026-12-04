@@ -1,0 +1,49 @@
+{
+    "typeName": "LayoutNarrowCollision",
+    "serialized": "0x070500000001000200",
+    "value": {
+        "tag": "7",
+        "values": [
+            "1",
+            "2"
+        ]
+    },
+    "root": "0xabc61ac7614150aaab32d5a8ef1b71baa60a3d7f48a56e33599add004fbaa0ea",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "values",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xb6026601b77a4984252b62390856f6e0167c7bef62f81be06daa8d9c953a183b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "layout/collision/three_position_layout",
+        "generatedBy": "tests/fillers/ssz/test_layout_confusion.py::test_collision_three_position_layout",
+        "description": "Three positions over a one-byte field and a bounded list, against four positions holding both.\n\nGiven\n-----\n- a layout of three positions whose second is vacant.\n- a one-byte field of 7 and a list of the two-byte elements 1 and 2.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the nine bytes 0x070500000001000200.\n- the four-position shape beside this one encodes to those very same nine bytes.\n- each decodes the other's payload without complaint.\n- only the root separates the two, the layout being all that is mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

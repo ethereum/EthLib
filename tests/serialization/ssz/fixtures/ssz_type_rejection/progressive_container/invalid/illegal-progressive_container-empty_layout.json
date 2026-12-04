@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "LAYOUT_WIDTH",
+    "typeName": "IllegalEmptyLayoutContainer",
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [],
+        "fields": []
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x12b77fb7c4c9e1aa436130013d63535e0956b8a5f18c8cb932ab2b2a27511b72",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/progressive_container/empty_layout",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_progressive_container_with_an_empty_layout_is_refused",
+        "description": "Declaring a progressive container whose layout holds no position is refused.\n\nGiven\n-----\n- a progressive container whose active fields are empty, naming no field either.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a layout placing at least one position.\n- it is the progressive counterpart of a field-less container, encoding to zero bytes.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

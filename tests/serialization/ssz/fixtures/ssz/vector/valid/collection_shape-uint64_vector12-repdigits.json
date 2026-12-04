@@ -1,0 +1,36 @@
+{
+    "typeName": "ShapeUint64Vector12",
+    "serialized": "0x111111111111111122222222222222223333333333333333444444444444444455555555555555556666666666666666777777777777777788888888888888889999999999999999aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbcccccccccccccccc",
+    "value": [
+        "1229782938247303441",
+        "2459565876494606882",
+        "3689348814741910323",
+        "4919131752989213764",
+        "6148914691236517205",
+        "7378697629483820646",
+        "8608480567731124087",
+        "9838263505978427528",
+        "11068046444225730969",
+        "12297829382473034410",
+        "13527612320720337851",
+        "14757395258967641292"
+    ],
+    "root": "0x4d7c35b953cfbc6bc9bd903453e01cef170e724f67565a5a62caa20ae112957b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 12,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xc3bad2b9849177952f4e7a66801af3ad752026b3f0d846835b944f6164c2365a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/uint64_vector12/repdigits",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_uint64_vector_with_a_padded_chunk_count",
+        "description": "A 12-element uint64 vector merkleizes to a stable root.\n\nGiven\n-----\n- a uint64 vector of 12 distinct elements with every byte set.\n- 96 bytes of packing, three leaves under a tree padded to four.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is the 96 packed bytes.\n- the root joins the three data leaves against one zero leaf.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "OFFSET_PAST_SCOPE",
+    "typeName": "OffsetTableList4",
+    "serialized": "0x08000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x420b243a5dc9ae15e0708a17889a80a1ea5bea45091711cd0744153996c77466",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist8_list4/invalid/first_offset_past_budget",
+        "generatedBy": "tests/fillers/ssz/test_list_offset_rejections.py::test_list_first_offset_past_budget",
+        "description": "Decoding a list whose first offset runs past the end of the input is rejected.\n\nGiven\n-----\n- a list whose elements are variable-size.\n- the input bytes 0x08000000, a first offset of eight within a budget of four.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the offset runs past the budget.\n- the count of two the offset implies is within the capacity, and is read only after this.\n- the refusal carries no path, the table itself being what broke.",
+        "fixtureFormat": "ssz_test"
+    }
+}

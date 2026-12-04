@@ -1,0 +1,223 @@
+{
+    "typeName": "GindexAltairState",
+    "path": [
+        "f23"
+    ],
+    "gindex": "55",
+    "depth": 5,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "f0",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f1",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f2",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f3",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f4",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f5",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f6",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f7",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f8",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f9",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f10",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f11",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f12",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f13",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f14",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f15",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f16",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f17",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f18",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f19",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f20",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "epoch",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "root",
+                            "type": {
+                                "kind": "ByteVector",
+                                "length": 32
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "f21",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f22",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "pubkey",
+                            "type": {
+                                "kind": "ByteVector",
+                                "length": 32
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "f23",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "pubkey",
+                            "type": {
+                                "kind": "ByteVector",
+                                "length": 32
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 24,
+    "treeWidth": 32,
+    "_info": {
+        "hash": "0x5b08970aaf9bcea75fb45f663f2b7a96abf2aebfc51dc5ad46bc395b78180dee",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/light_client/altair/next_sync_committee",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_altair_next_sync_committee",
+        "description": "The published index for the next sync committee of an altair beacon state.\n\nGiven\n-----\n- the same 24-field struct, whose position 23 holds the second committee struct.\n- a path naming that field, reached whole.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 55, the frozen value consensus clients ship.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

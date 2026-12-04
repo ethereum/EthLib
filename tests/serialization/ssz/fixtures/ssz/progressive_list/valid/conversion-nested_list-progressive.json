@@ -1,0 +1,37 @@
+{
+    "typeName": "ConversionNestedProgressiveList",
+    "serialized": "0x0c000000100000001000000001000200030004000500",
+    "value": [
+        [
+            "1",
+            "2"
+        ],
+        [],
+        [
+            "3",
+            "4",
+            "5"
+        ]
+    ],
+    "root": "0xd77cae5a5c1c9abf94c554bf3136fe87d08a3bf1b0b6269c3fd842e3126d9e8a",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "List",
+            "limit": 4,
+            "elementType": {
+                "kind": "Uint16",
+                "bits": 16
+            }
+        }
+    },
+    "_info": {
+        "hash": "0xa333b8e7fe0595529d662d5f4affa7b4b34fc7a03800c1a78ffc8f5c01816382",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/nested_list/progressive",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_progressive_list_of_variable_size_elements",
+        "description": "The progressive twin over those same variable-size elements.\n\nGiven\n-----\n- a progressive list holding three inner lists of widths two, zero and three.\n- the bounded list of capacity four beside it, holding those same three.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the same 22 bytes the bounded list writes, table and bodies alike.\n- the root differs, the element roots sitting on a spine rather than in four leaves.",
+        "fixtureFormat": "ssz_test"
+    }
+}

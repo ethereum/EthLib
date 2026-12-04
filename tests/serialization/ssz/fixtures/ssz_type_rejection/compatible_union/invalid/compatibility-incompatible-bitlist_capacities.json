@@ -1,0 +1,32 @@
+{
+    "rejectionReason": "UNION_INCOMPATIBLE",
+    "typeName": "ClashingBitListCapacityUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "BitList",
+                    "limit": 4
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "BitList",
+                    "limit": 8
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x9feaf6f4e34a2623fd4b62d77c634da1ca080ac36b886bdd1eb41c6e95a3e91a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/incompatible/bitlist_capacities",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_bitlists_of_two_capacities_are_refused",
+        "description": "Declaring a union over bitlists of two capacities is refused.\n\nGiven\n-----\n- a union offering a bitlist capped at four bits and one capped at eight.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, two bitlists agreeing only when they share a capacity.\n- both options pack into a single chunk and mix their bit count in above it.\n- comparing the emitted tree shape alone would let this pair through.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

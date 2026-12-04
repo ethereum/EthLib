@@ -1,0 +1,24 @@
+{
+    "typeName": "SampleUint64ProgressiveList",
+    "serialized": "0x0100000000000000",
+    "value": [
+        "1"
+    ],
+    "root": "0x905efb51c2764c2c7a4efb0548e372569df06db82115c3b1896c186632f3fe5b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x0a427a407ee9a22c7e8e7ba94ab4ac327dd7c433c01b53664b667d5eedf470f8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_list/single_element",
+        "generatedBy": "tests/fillers/ssz/test_progressive_types.py::test_progressive_list_single_element",
+        "description": "A progressive list holding one element round-trips unchanged.\n\nGiven\n-----\n- a progressive list with a single eight-byte element.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the root hashes one chunk against the terminator.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

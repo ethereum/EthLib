@@ -1,0 +1,73 @@
+{
+    "typeName": "DeepPathGapped",
+    "value": {
+        "tag": "65261",
+        "entry": {
+            "epoch": "4294967297",
+            "root": "0xb7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7"
+        }
+    },
+    "serialized": "0xedfe0000000000000100000001000000b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7",
+    "root": "0x5b8772e796575fe6b531ac974300b18a9b27725b2c71141b5f3fdbf81b268934",
+    "path": [
+        {
+            "mixin": "__active_fields__"
+        }
+    ],
+    "index": "3",
+    "leaf": "0x0500000000000000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0xbc8ef84bba453ef16e648ee8dcfdb085aa236a13994212431d5fea141df0e481"
+    ],
+    "branchIndices": [
+        "2"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "entry",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "epoch",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "root",
+                            "type": {
+                                "kind": "ByteVector",
+                                "length": 32
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xd5b5a59c73e537dcc771f13b511ba8e7a20a9e2603e302e8b60e190fa12b570e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_path/progressive_container/field_layout",
+        "generatedBy": "tests/fillers/ssz/test_progressive_paths.py::test_the_field_layout_of_a_progressive_container",
+        "description": "The field layout mixed into a progressive container's root is a provable leaf.\n\nGiven\n-----\n- the same progressive container, whose layout of (1, 0, 1) leaves position 1 vacant.\n- the reserved step naming the mixed-in field layout.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 3, the right child of the root.\n- the leaf is the layout bits little-endian in a 32-byte word, so it reads 0x05.\n- the one-node branch is the root of the spine, and rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

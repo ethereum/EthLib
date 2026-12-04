@@ -1,0 +1,37 @@
+{
+    "typeName": "SampleLoneOffset",
+    "serialized": "0x04000000887766554433221100ffeeddccbbaa990807060504030201",
+    "value": {
+        "only": [
+            "1234605616436508552",
+            "11072869122414935808",
+            "72623859790382856"
+        ]
+    },
+    "root": "0x91a96852cec47c08f234b26eb7e1dd63efc997e0c7c8c5fb8085f483b0d36b07",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "only",
+                "type": {
+                    "kind": "List",
+                    "limit": 6,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x97ad6aba1974107e4c16a5bbab5d2982497950db391042e3ac07fb72479354e5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "container_layout/lone_offset",
+        "generatedBy": "tests/fillers/ssz/test_container_layouts.py::test_lone_offset",
+        "description": "A container holding one variable field and nothing else round-trips unchanged.\n\nGiven\n-----\n- a container of a single variable field, so its fixed part is one offset.\n- a field of three eight-byte elements.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the offset is four, the width of the offset itself.\n- the payload runs from there to the end of the budget.",
+        "fixtureFormat": "ssz_test"
+    }
+}

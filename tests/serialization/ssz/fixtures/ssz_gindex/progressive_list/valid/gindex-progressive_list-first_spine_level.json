@@ -1,0 +1,24 @@
+{
+    "typeName": "GindexUint64ProgressiveList",
+    "path": [
+        0
+    ],
+    "gindex": "4",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x60799c909fef7d446c43d82cd3e7b8bd51eee27b9b921466c7500670a5d0afba",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/progressive_list/first_spine_level",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_progressive_list_on_the_first_spine_level",
+        "description": "The first chunk of a progressive shape sits alone on the first spine level.\n\nGiven\n-----\n- a progressive list of eight-byte elements, four to a chunk.\n- a path naming element 0.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 4: the count takes the right child and the level-one chunk sits below.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "BITFIELD_PADDING",
+    "typeName": "JsonBitVector5",
+    "document": "0x35",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 5
+    },
+    "_info": {
+        "hash": "0xffac9de430594af56b04a1ac0090a3c6719d93e1570db5475f62c0ccb398ff75",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/bit_vector/invalid/padding_bit",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_a_bitfield_setting_a_padding_bit",
+        "description": "A bit vector whose hex sets a bit past its declared length is refused.\n\nGiven\n-----\n- the document \"0x35\", which is 0b00110101 and sets bit 5 of a five-bit vector.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, a padding bit giving one value a second spelling.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

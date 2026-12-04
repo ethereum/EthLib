@@ -1,0 +1,25 @@
+{
+    "typeName": "VarElemList5",
+    "serialized": "0x04000000",
+    "value": [
+        "0x"
+    ],
+    "root": "0xf089443462ef290c505b748933ae53f9b4f20560c601c1755b401e6f8b9e4498",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 5,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x0db02a996aad3c15dd0c792f9ffe9f324bf9766aed0809222e35a22367d7622c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "variable_elements/bytelist8_list5/one_empty_element",
+        "generatedBy": "tests/fillers/ssz/test_variable_size_elements.py::test_list_one_empty_element",
+        "description": "A list holding one empty element encodes to a table and nothing after it.\n\nGiven\n-----\n- a list of up to five byte lists, holding a single element of zero bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is 0x04000000, one offset of four, with no body after it.\n- this is not the empty list, which writes no table: four bytes and zero bytes differ.\n- the two roots differ too, one leaf against none and a count of one against zero.",
+        "fixtureFormat": "ssz_test"
+    }
+}

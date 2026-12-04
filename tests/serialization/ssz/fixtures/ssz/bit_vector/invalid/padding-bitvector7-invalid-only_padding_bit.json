@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "PaddingBitVector7",
+    "serialized": "0x80",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 7
+    },
+    "_info": {
+        "hash": "0x853dcd3334d5096a2a4ad7aa7e67deee736a4a2918880c9c2ad425a9ed187f04",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/bitvector7/invalid/only_padding_bit",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_bitvector7_only_padding_bit",
+        "description": "Decoding a seven-bit vector that sets its single padding bit is rejected.\n\nGiven\n-----\n- a bitvector of seven bits, one short of filling its byte.\n- the input byte 0x80, which sets the one padding bit that byte has.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the final byte sets a padding bit.\n- a length one below a multiple of eight leaves the padding a single bit.\n- the lowest padding bit and the highest are then the same bit.",
+        "fixtureFormat": "ssz_test"
+    }
+}

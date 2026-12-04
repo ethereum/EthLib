@@ -1,0 +1,41 @@
+{
+    "typeName": "SampleDefaultedShape",
+    "serialized": "0x00000000000000000c00000001",
+    "value": {
+        "weight": "0",
+        "flags": "0x01"
+    },
+    "root": "0x8bc98ebb9223ca00485bd136580c46dc2aaf9d7b610db095d40a48d3143c642a",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "weight",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "flags",
+                "type": {
+                    "kind": "ProgressiveBitList"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x80df2c9e7d623cd531837678e6376587747544b5d86e12ccfc6128d2d7a08df3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/progressive_container",
+        "generatedBy": "tests/fillers/ssz/test_aliases_and_defaults.py::test_default_progressive_container",
+        "description": "The default of a progressive container is one field default per declared field.\n\nGiven\n-----\n- the default value a progressive container of a uint and a progressive bitlist hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is eight zero bytes, an offset of 12, and the bitfield's lone delimiter byte.\n- the gap in the layout costs no byte, the wire format following the declared fields alone.\n- the two fields sit at positions 0 and 2 of the spine, and the layout (1, 0, 1) mixes in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

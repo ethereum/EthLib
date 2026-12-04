@@ -1,0 +1,17 @@
+{
+    "typeName": "ProgressiveBitList",
+    "document": "0x0d",
+    "serialized": "0x0d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0xc46372e8434c5b135b1b3aabc4c31ae42c270db6f88e5ae05b4ae7d6cf1f0b1f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/progressive_bit_list",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_progressive_bit_list",
+        "description": "An unbounded bit list is written the same way a bounded one is.\n\nGiven\n-----\n- the three bits 1, 0, 1 on a progressive spine.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is \"0x0d\", indistinguishable from the bounded spelling.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

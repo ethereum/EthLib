@@ -1,0 +1,23 @@
+{
+    "typeName": "EmptyUint64List4",
+    "serialized": "0x",
+    "value": [],
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xcc4daf9aca5c99b90eacfe6b276f8affe293ae3e3e7afed2999bbd0a9c3a8dc4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "empty_input/list_is_empty",
+        "generatedBy": "tests/fillers/ssz/test_empty_and_bitlist_fields.py::test_empty_input_list",
+        "description": "A list given no bytes at all is the empty list.\n\nGiven\n-----\n- a list of at most four eight-byte elements.\n- the empty list of that type, whose encoding is no bytes at all.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- a list carries no count of its own, so its byte count is what says how many it holds.\n- this is the one shape here that accepts the input every fixed-size shape refuses.",
+        "fixtureFormat": "ssz_test"
+    }
+}

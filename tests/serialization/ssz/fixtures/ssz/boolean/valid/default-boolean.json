@@ -1,0 +1,18 @@
+{
+    "typeName": "Boolean",
+    "serialized": "0x00",
+    "value": false,
+    "root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Boolean"
+    },
+    "_info": {
+        "hash": "0xb2f6d6613a5a7ef33d3c6dfeba84203b5ce34be22398198a59e5bcafecc03118",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/boolean",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_default_boolean",
+        "description": "The default of a boolean is false.\n\nGiven\n-----\n- the default value a boolean hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is the byte 0x00.\n- the single byte fills one chunk, so the root is the zero chunk.",
+        "fixtureFormat": "ssz_test"
+    }
+}

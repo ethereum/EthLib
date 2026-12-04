@@ -1,0 +1,73 @@
+{
+    "rejectionReason": "NO_DEFAULT",
+    "typeName": "RefusalShape",
+    "document": {},
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "x",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "y",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "length",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "y",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xc8ae4b450c9f65d7dacee607bdd8cdb35c497caee559faee231c74812964060f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_refusal/compatible_union/invalid/no_default",
+        "generatedBy": "tests/fillers/ssz/test_json_refusals.py::test_a_union_asked_for_a_default",
+        "description": "An empty object is no rendering of a union value, no option standing above the others.\n\nGiven\n-----\n- the document {}, read against a union declaring selectors 1 and 2.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, the default value of a union being an error in the specification.\n- every other SSZ type answers an empty object with its own zero value, and this one has none.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

@@ -1,0 +1,40 @@
+{
+    "rejectionReason": "UNION_INCOMPATIBLE",
+    "typeName": "ClashingVectorLengthUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Vector",
+                    "length": 4,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Vector",
+                    "length": 8,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0xce0f30957fbf9c688d1284a3dc110316c9be082bd03fdea0d131a49afc080224",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/incompatible/vector_lengths",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_vectors_of_two_lengths_are_refused",
+        "description": "Declaring a union over vectors of one element type at two lengths is refused.\n\nGiven\n-----\n- a union offering four eight-byte integers and eight of them.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a vector answering for its length as well as its element type.\n- a vector mixes no length in, so only the declarations tell the two options apart.\n- a reader that counted chunks alone would find them alike.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

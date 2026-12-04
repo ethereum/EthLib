@@ -1,0 +1,23 @@
+{
+    "typeName": "ByteArraySignature",
+    "path": [
+        40
+    ],
+    "gindex": "5",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 96
+    },
+    "chunkCount": 3,
+    "treeWidth": 4,
+    "_info": {
+        "hash": "0xa104fa5b0e61688af66a9fb800ed0f72f1873a43250488805955efe7368d496b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/byte_vector/byte_in_the_second_chunk",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_a_byte_in_the_second_chunk_of_a_byte_vector",
+        "description": "A byte array counts its leaves in bytes, 32 to a chunk.\n\nGiven\n-----\n- a fixed array of 96 bytes, three chunks padding to a tree four wide.\n- a path naming byte 40.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- byte 40 lands in chunk 1, which is index 5.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

@@ -1,0 +1,50 @@
+{
+    "rejectionReason": "NO_PARTS_MIXIN",
+    "typeName": "GindexSpine",
+    "path": [
+        {
+            "mixin": "fieldLayout"
+        },
+        "f0"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "f0",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f1",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f2",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x665e8357d0f762b3458c3fcb82ae7522d370c70f6d70a471039f29e2f63857bc",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/into_the_field_layout",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_path_into_the_field_layout_is_refused",
+        "description": "The layout word of a progressive container is one leaf too.\n\nGiven\n-----\n- a progressive container of three fields.\n- a path naming the field layout and then a field name.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_PARTS_MIXIN.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

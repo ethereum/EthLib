@@ -1,0 +1,48 @@
+{
+    "typeName": "StabilityHeaderV1",
+    "path": [
+        "body_root"
+    ],
+    "gindex": "41",
+    "depth": 5,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "proposer_index",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body_root",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x18aab0cf47ee719fd739712667ee4fc866a0ec41d5304934ae804b51b635ed44",
+        "comment": "`ssz-specs` generated test",
+        "testId": "stability/progressive_container/body_root_in_the_base_layout",
+        "generatedBy": "tests/fillers/ssz/test_index_stability.py::test_a_field_of_the_base_layout",
+        "description": "A progressive container puts a field at the index its layout position gives it.\n\nGiven\n-----\n- a header of three fields on a gapless layout, its body root at position 2.\n- a path naming that field.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 41, position 2 on the second spine level.\n- the two vectors beside this one resolve the same path, against a variant layout, to 41 again.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

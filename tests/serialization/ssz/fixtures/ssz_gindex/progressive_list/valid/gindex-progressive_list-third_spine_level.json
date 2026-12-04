@@ -1,0 +1,24 @@
+{
+    "typeName": "GindexUint64ProgressiveList",
+    "path": [
+        20
+    ],
+    "gindex": "352",
+    "depth": 8,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x9ae86e9ff5422ca6d1b549825d78ede61f01ec45097090628478e3f77be4cdb7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/progressive_list/third_spine_level",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_progressive_list_on_the_third_spine_level",
+        "description": "Element 20 lands in chunk 5, the first of the sixteen-wide third level.\n\nGiven\n-----\n- the same progressive list, whose levels hold 1, 4 and 16 chunks.\n- a path naming element 20.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 352, two right turns down the spine and then into the level.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

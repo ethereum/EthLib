@@ -1,0 +1,79 @@
+{
+    "typeName": "JsonShape",
+    "document": {
+        "selector": "1",
+        "data": {
+            "x": "1",
+            "y": "2"
+        }
+    },
+    "serialized": "0x0101000200",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "x",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "y",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "length",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "y",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x406a3daf5f9b534867872ccd539d9200f51625aff6dd5d1a1235da790337872c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/compatible_union",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_compatible_union",
+        "description": "A compatible union is written as an object of a selector and the data it names.\n\nGiven\n-----\n- selector 1, naming a struct holding 1 and 2.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is {\"selector\": \"1\", \"data\": {\"x\": \"1\", \"y\": \"2\"}}.\n- reading it back picks the option the selector names, and reads the value through that.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

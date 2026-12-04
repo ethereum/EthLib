@@ -1,0 +1,24 @@
+{
+    "typeName": "GindexUint64ProgressiveList",
+    "path": [
+        4
+    ],
+    "gindex": "40",
+    "depth": 5,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x6d60cf9540a03d0cb11876b9e3ed701609e46e83968202611bdcefa937d53245",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/progressive_list/second_spine_level",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_progressive_list_on_the_second_spine_level",
+        "description": "The fifth element opens chunk 1, the first of the four-wide second level.\n\nGiven\n-----\n- the same progressive list of eight-byte elements.\n- a path naming element 4.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 40, and element 0 keeps index 4 whatever the list goes on to hold.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

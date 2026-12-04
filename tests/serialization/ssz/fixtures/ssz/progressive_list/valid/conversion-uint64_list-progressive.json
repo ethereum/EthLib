@@ -1,0 +1,26 @@
+{
+    "typeName": "ConversionUint64ProgressiveList",
+    "serialized": "0x010000000000000002000000000000000300000000000000",
+    "value": [
+        "1",
+        "2",
+        "3"
+    ],
+    "root": "0x7e0adeccea8b17f07c3d1531a414d0b1f25543d5ddd519604ce30d5af83b1859",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x7268c8236e9a948c56504afa7740a1cfdb4d4a67d8774ff894933434a8538362",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/uint64_list/progressive",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_progressive_list_of_uint64",
+        "description": "The progressive twin of that bounded list, over the same three elements.\n\nGiven\n-----\n- a progressive list of eight-byte elements holding 1, 2 and 3.\n- the bounded list of capacity sixteen beside it, holding those same three.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the same 24 bytes the bounded list writes.\n- the root differs from the bounded list's.\n- the bounded tree pads to four chunks where the spine grows to the one the data fills.\n- a fork widening the capacity this way is therefore free on the wire and visible in the root.",
+        "fixtureFormat": "ssz_test"
+    }
+}

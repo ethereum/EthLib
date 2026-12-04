@@ -1,0 +1,49 @@
+{
+    "typeName": "OptionUint16Vector3Union",
+    "serialized": "0x01111122223333",
+    "value": {
+        "selector": "1",
+        "data": [
+            "4369",
+            "8738",
+            "13107"
+        ]
+    },
+    "root": "0x02bf20fd560c2887d9a8d64f6abc907b431c2adb7db6228262cf2e1a4b54fd61",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Vector",
+                    "length": 3,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Vector",
+                    "length": 3,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x01e381761ebb88658a0198945b9c8fa5300f0d881f0ec6fa67bd577092cb345f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "union_option/vector",
+        "generatedBy": "tests/fillers/ssz/test_union_option_kinds.py::test_union_over_a_fixed_size_vector",
+        "description": "A union holding a fixed-size vector round-trips unchanged.\n\nGiven\n-----\n- a union over three two-byte elements.\n- a value holding all three.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the six element bytes follow the selector, with no offset and no length.\n- the payload packs into one chunk, and the selector is mixed in above it.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

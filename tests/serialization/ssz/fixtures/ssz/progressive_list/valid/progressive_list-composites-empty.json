@@ -1,0 +1,22 @@
+{
+    "typeName": "SampleBytes32ProgressiveList",
+    "serialized": "0x",
+    "value": [],
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0x5d78ff1ef83367c40e2769aa7bfaae596bc39e65abb5ad6603b0eaa5bc3cc31c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_list/composites/empty",
+        "generatedBy": "tests/fillers/ssz/test_progressive_types.py::test_progressive_list_of_composites_empty",
+        "description": "An empty progressive list of composite elements round-trips unchanged.\n\nGiven\n-----\n- a progressive list of 32-byte elements with no entries.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is empty.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

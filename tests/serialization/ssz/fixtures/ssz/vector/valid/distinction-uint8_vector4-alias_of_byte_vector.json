@@ -1,0 +1,28 @@
+{
+    "typeName": "SampleUint8Vector4",
+    "serialized": "0x007f80ff",
+    "value": [
+        "0",
+        "127",
+        "128",
+        "255"
+    ],
+    "root": "0x007f80ff00000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 4,
+        "elementType": {
+            "kind": "Uint8",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0x6690960b3d6bf667b59e05f08038020420c19cb80869a35207ebd90305fb8021",
+        "comment": "`ssz-specs` generated test",
+        "testId": "distinction/uint8_vector4/alias_of_byte_vector",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_uint8_vector_alias_of_byte_vector",
+        "description": "A vector of one-byte uints is the spelled-out form of a byte vector, not a distinct type.\n\nGiven\n-----\n- the bytes 0x00, 0x7f, 0x80, 0xff held in a Vector[Uint8, 4].\n- four bytes that ascend, so a reversed encoding would not read back the same.\n- the two either side of the signed boundary, which a signed element type would swap.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is the four bytes themselves, in the order they were given.\n- the four packed bytes fill one chunk, so the root is that chunk unhashed.\n- both encoding and root equal those of the byte vector beside it.",
+        "fixtureFormat": "ssz_test"
+    }
+}

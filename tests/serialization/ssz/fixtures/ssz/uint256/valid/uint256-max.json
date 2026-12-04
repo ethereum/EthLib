@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint256",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "value": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+    "root": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint256",
+        "bits": 256
+    },
+    "_info": {
+        "hash": "0xe46dfe72f20e8eb4b4c65ae12e1ee8ecc3c70dd0d4015e5fb9e85104c1e3c519",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint256/max",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint256_max",
+        "description": "A thirty-two-byte uint at its upper bound round-trips unchanged.\n\nGiven\n-----\n- the largest thirty-two-byte uint value (2^256 - 1).\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the encoding is thirty-two bytes of 0xff.",
+        "fixtureFormat": "ssz_test"
+    }
+}

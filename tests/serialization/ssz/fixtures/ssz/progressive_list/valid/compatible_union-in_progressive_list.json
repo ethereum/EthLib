@@ -1,0 +1,119 @@
+{
+    "typeName": "SampleShapeProgressiveList",
+    "serialized": "0x080000000c0000000101000202030004",
+    "value": [
+        {
+            "selector": "1",
+            "data": {
+                "side": "1",
+                "color": "2"
+            }
+        },
+        {
+            "selector": "2",
+            "data": {
+                "radius": "3",
+                "color": "4"
+            }
+        }
+    ],
+    "root": "0x4a50402ee5cc21cf58de089711fff4ab8e6a672fd17d5fcf508b76cfe143cc6d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "CompatibleUnion",
+            "options": [
+                {
+                    "selector": 1,
+                    "type": {
+                        "kind": "ProgressiveContainer",
+                        "activeFields": [
+                            1,
+                            0,
+                            1
+                        ],
+                        "fields": [
+                            {
+                                "name": "side",
+                                "type": {
+                                    "kind": "Uint16",
+                                    "bits": 16
+                                }
+                            },
+                            {
+                                "name": "color",
+                                "type": {
+                                    "kind": "Uint8",
+                                    "bits": 8
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "selector": 2,
+                    "type": {
+                        "kind": "ProgressiveContainer",
+                        "activeFields": [
+                            0,
+                            1,
+                            1
+                        ],
+                        "fields": [
+                            {
+                                "name": "radius",
+                                "type": {
+                                    "kind": "Uint16",
+                                    "bits": 16
+                                }
+                            },
+                            {
+                                "name": "color",
+                                "type": {
+                                    "kind": "Uint8",
+                                    "bits": 8
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "selector": 127,
+                    "type": {
+                        "kind": "ProgressiveContainer",
+                        "activeFields": [
+                            1,
+                            0,
+                            1
+                        ],
+                        "fields": [
+                            {
+                                "name": "side",
+                                "type": {
+                                    "kind": "Uint16",
+                                    "bits": 16
+                                }
+                            },
+                            {
+                                "name": "color",
+                                "type": {
+                                    "kind": "Uint8",
+                                    "bits": 8
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0xbb92588b5b5a4186364b598a2443897cc7fd36f5c6ab2830607ff42d71b92948",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/in_progressive_list",
+        "generatedBy": "tests/fillers/ssz/test_compatible_unions.py::test_progressive_list_of_compatible_unions",
+        "description": "A progressive list of unions round-trips unchanged.\n\nGiven\n-----\n- a progressive list whose elements are unions, holding one option each.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the elements are variable-size, so an offset table precedes the bodies.\n- each element hands its own selector-mixed root to the spine as one leaf.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

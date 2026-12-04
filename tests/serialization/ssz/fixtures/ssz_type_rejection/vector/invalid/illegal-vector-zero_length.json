@@ -1,0 +1,21 @@
+{
+    "rejectionReason": "VECTOR_EMPTY",
+    "typeName": "IllegalZeroLengthVector",
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 0,
+        "elementType": {
+            "kind": "Uint8",
+            "bits": 8
+        }
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x46fc59e9c998d96491d6566f19f5e4359e61a97bc1647bb689874aa48103965d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/vector/zero_length",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_vector_of_zero_elements_is_refused",
+        "description": "Declaring a vector whose length is zero is refused.\n\nGiven\n-----\n- a vector of bytes declaring a length of zero.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, an exact count of zero pinning the shape to holding nothing.\n- such a shape spans no bytes, so any number of its values sit at one place.\n- nothing recovers how many were there.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

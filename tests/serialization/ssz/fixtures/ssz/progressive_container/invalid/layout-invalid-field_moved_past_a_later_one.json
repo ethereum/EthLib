@@ -1,0 +1,42 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "LayoutHeadLast",
+    "serialized": "0x07000000000000000c00000001000200",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            0,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "tail",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x6a3ab108fc844636157318b246cea3990962882c1e2552d05157b9b678715e44",
+        "comment": "`ssz-specs` generated test",
+        "testId": "layout/invalid/field_moved_past_a_later_one",
+        "generatedBy": "tests/fillers/ssz/test_layout_confusion.py::test_field_moved_past_a_later_one",
+        "description": "Decoding a shape whose fixed field moved behind its list from the earlier payload is rejected.\n\nGiven\n-----\n- a shape declaring a bounded list first and an eight-byte field after it.\n- the payload of the shape that ordered those two the other way round.\n\nWhen\n----\n- the input is decoded into the shape with the moved field.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the leading four bytes read as an offset that does not end the fixed part.\n- moving a field past another is the one layout edit that changes the write order.",
+        "fixtureFormat": "ssz_test"
+    }
+}

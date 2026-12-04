@@ -1,0 +1,28 @@
+{
+    "typeName": "SampleBytes32ProgressiveList",
+    "serialized": "0x01010101010101010101010101010101010101010101010101010101010101010202020202020202020202020202020202020202020202020202020202020202030303030303030303030303030303030303030303030303030303030303030304040404040404040404040404040404040404040404040404040404040404040505050505050505050505050505050505050505050505050505050505050505",
+    "value": [
+        "0x0101010101010101010101010101010101010101010101010101010101010101",
+        "0x0202020202020202020202020202020202020202020202020202020202020202",
+        "0x0303030303030303030303030303030303030303030303030303030303030303",
+        "0x0404040404040404040404040404040404040404040404040404040404040404",
+        "0x0505050505050505050505050505050505050505050505050505050505050505"
+    ],
+    "root": "0x183886e81b2e887d5960b2fa49b3464eabee62ec55ff5e6ee6f7e0495d8a01d1",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0x6fb7d1f5e619ec99caa38001b3704f1e782df792ed09f378409d74857dc4acca",
+        "comment": "`ssz-specs` generated test",
+        "testId": "spine/progressive_list/composites/fills_second_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_levels.py::test_progressive_list_of_composites_fills_second_level",
+        "description": "A progressive list of five composite elements round-trips unchanged.\n\nGiven\n-----\n- a progressive list of five 32-byte elements.\n- one leaf per element, so five leaves fill levels one and two exactly.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the four-wide second level is full, and no level past it opens.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

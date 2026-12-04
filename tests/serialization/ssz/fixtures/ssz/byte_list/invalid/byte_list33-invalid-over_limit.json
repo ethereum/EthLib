@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "LIMIT",
+    "typeName": "BudgetByteList33",
+    "serialized": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 33
+    },
+    "_info": {
+        "hash": "0x0bc4104324e006a2a6f3ae6b095c21f05c4538aab4f3ea64a71183bdf26812f4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_list33/invalid/over_limit",
+        "generatedBy": "tests/fillers/ssz/test_sequence_budget_rejections.py::test_byte_list_given_one_byte_past_its_limit",
+        "description": "Decoding a byte list from one byte more than its limit allows is rejected.\n\nGiven\n-----\n- a byte list type capped at thirty-three bytes, one past a Merkle chunk.\n- thirty-four input bytes.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the byte count exceeds the limit.",
+        "fixtureFormat": "ssz_test"
+    }
+}

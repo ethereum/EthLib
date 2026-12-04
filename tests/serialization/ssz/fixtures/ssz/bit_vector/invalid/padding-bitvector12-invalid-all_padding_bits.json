@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "PaddingBitVector12",
+    "serialized": "0x00f0",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 12
+    },
+    "_info": {
+        "hash": "0x9299b1088b850e6d2d8f5814a54df85336bc62f29d26c1a56848d5de5660ae58",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/bitvector12/invalid/all_padding_bits",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_bitvector12_all_padding_bits",
+        "description": "Decoding a twelve-bit vector whose whole padding is set is rejected.\n\nGiven\n-----\n- a bitvector of twelve bits, whose second byte splits four data bits and four padding.\n- the input bytes 0x00f0, which set all four padding bits and no data bit.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the final byte sets a padding bit.\n- the twelve bits this would decode to are the all-clear vector, which encodes as 0x0000.",
+        "fixtureFormat": "ssz_test"
+    }
+}

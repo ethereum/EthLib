@@ -1,0 +1,25 @@
+{
+    "typeName": "SampleBytes32List8",
+    "serialized": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": [
+        "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "root": "0x23f61250eb803aed609f6b7b760298c3abfc31c6ef3019271b3fdf4fdb59011f",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0xfb33f156b3d31489a1c42f5e2c587b71419bace4b3c474fb3c5d38b74d70851b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes32_list8/one_element",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytes32_list_single",
+        "description": "A 32-byte-element list with one entry round-trips unchanged.\n\nGiven\n-----\n- a list holding a single 32-byte element.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

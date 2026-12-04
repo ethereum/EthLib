@@ -1,0 +1,33 @@
+{
+    "typeName": "DeepPathBits",
+    "value": "0x1111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "serialized": "0x1111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "root": "0x19fc5fcf5f2e1ecc8e6b0560adb19c2c46e78d7b41686e8fcbd5f3bde6ee17b7",
+    "path": [
+        {
+            "position": 0
+        }
+    ],
+    "index": "4",
+    "leaf": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "branch": [
+        "0x17da1a119c78fa64fa2d4bf07421a1e92299690dfbebfcf93927fa255804968d",
+        "0x2c01000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "5",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0x533495d80221e6abf0c91b07310aed3d19be44de9954b12ba55c7221c928a9eb",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_path/progressive_bit_list/first_bit",
+        "generatedBy": "tests/fillers/ssz/test_progressive_paths.py::test_the_first_bit_of_a_progressive_bitlist",
+        "description": "A bit of a progressive bitlist is proved by the spine chunk that packs it.\n\nGiven\n-----\n- a progressive bitlist holding 300 bits, every fourth one set.\n- bit 0, which sits in chunk 0, alone on the first spine level.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 4, the same index element 0 of any spine gets.\n- the leaf holds bits 0 to 255, so packing eight bits to a chunk would answer elsewhere.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

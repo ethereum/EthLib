@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "OFFSET_BELOW_TABLE",
+    "typeName": "OffsetTableList4",
+    "serialized": "0x01000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x8ef4f27ad72491570db5dd43d21bcbc963b7169823e5f6686a1ef8dbf56b358a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist8_list4/invalid/first_offset_below_table",
+        "generatedBy": "tests/fillers/ssz/test_list_offset_rejections.py::test_list_first_offset_below_table",
+        "description": "Decoding a list whose first offset points into its own table is rejected.\n\nGiven\n-----\n- a list whose elements are variable-size.\n- the input bytes 0x01000000, a first offset of one.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset is below the table's own width.\n- one is also not a multiple of four, and the below-table rule is checked first.",
+        "fixtureFormat": "ssz_test"
+    }
+}

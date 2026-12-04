@@ -1,0 +1,92 @@
+{
+    "typeName": "CompatShapeStreamUnion",
+    "serialized": "0x01030000000000000001040000000000000002",
+    "value": {
+        "selector": "1",
+        "data": [
+            {
+                "side": "3",
+                "color": "1"
+            },
+            {
+                "side": "4",
+                "color": "2"
+            }
+        ]
+    },
+    "root": "0x35b754be00fb6b6b5ba633b4e45507cc1bfdff6bc800190b0d115a47284d171c",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveList",
+                    "elementType": {
+                        "kind": "ProgressiveContainer",
+                        "activeFields": [
+                            1,
+                            0,
+                            1
+                        ],
+                        "fields": [
+                            {
+                                "name": "side",
+                                "type": {
+                                    "kind": "Uint64",
+                                    "bits": 64
+                                }
+                            },
+                            {
+                                "name": "color",
+                                "type": {
+                                    "kind": "Uint8",
+                                    "bits": 8
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveList",
+                    "elementType": {
+                        "kind": "ProgressiveContainer",
+                        "activeFields": [
+                            0,
+                            1,
+                            1
+                        ],
+                        "fields": [
+                            {
+                                "name": "radius",
+                                "type": {
+                                    "kind": "Uint64",
+                                    "bits": 64
+                                }
+                            },
+                            {
+                                "name": "color",
+                                "type": {
+                                    "kind": "Uint8",
+                                    "bits": 8
+                                }
+                            }
+                        ]
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xeda437c7634f1f7547ea7014730ef6c43a4566f4fc98f55d9813dead2f1c4216",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/progressive_list_elements/square",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_union_over_progressive_lists_holding_the_first_element_type",
+        "description": "A union over two progressive lists of compatible elements round-trips the first of them.\n\nGiven\n-----\n- two compatible progressive containers, sharing position 2 and setting 0 and 1.\n- a union whose options are the unbounded runs of those two shapes.\n- a value holding two of the first shape under selector 1.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the declaration stands, a progressive list answering for its element type alone.\n- the two options carry no capacity, so nothing beyond the element rule is asked of them.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

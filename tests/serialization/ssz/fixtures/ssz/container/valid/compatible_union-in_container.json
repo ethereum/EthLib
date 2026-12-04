@@ -1,0 +1,125 @@
+{
+    "typeName": "SampleShapeContainer",
+    "serialized": "0x07000000000000000c00000001341242",
+    "value": {
+        "tag": "7",
+        "body": {
+            "selector": "1",
+            "data": {
+                "side": "4660",
+                "color": "66"
+            }
+        }
+    },
+    "root": "0x6bd1bc8c09046c329cc92f9175aee34f9c8ea3ac39290b4366fc2cc5f4d1ab12",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body",
+                "type": {
+                    "kind": "CompatibleUnion",
+                    "options": [
+                        {
+                            "selector": 1,
+                            "type": {
+                                "kind": "ProgressiveContainer",
+                                "activeFields": [
+                                    1,
+                                    0,
+                                    1
+                                ],
+                                "fields": [
+                                    {
+                                        "name": "side",
+                                        "type": {
+                                            "kind": "Uint16",
+                                            "bits": 16
+                                        }
+                                    },
+                                    {
+                                        "name": "color",
+                                        "type": {
+                                            "kind": "Uint8",
+                                            "bits": 8
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "selector": 2,
+                            "type": {
+                                "kind": "ProgressiveContainer",
+                                "activeFields": [
+                                    0,
+                                    1,
+                                    1
+                                ],
+                                "fields": [
+                                    {
+                                        "name": "radius",
+                                        "type": {
+                                            "kind": "Uint16",
+                                            "bits": 16
+                                        }
+                                    },
+                                    {
+                                        "name": "color",
+                                        "type": {
+                                            "kind": "Uint8",
+                                            "bits": 8
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "selector": 127,
+                            "type": {
+                                "kind": "ProgressiveContainer",
+                                "activeFields": [
+                                    1,
+                                    0,
+                                    1
+                                ],
+                                "fields": [
+                                    {
+                                        "name": "side",
+                                        "type": {
+                                            "kind": "Uint16",
+                                            "bits": 16
+                                        }
+                                    },
+                                    {
+                                        "name": "color",
+                                        "type": {
+                                            "kind": "Uint8",
+                                            "bits": 8
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x602c9a0870d79588103e39d55ad9635f686888476dc88a769770b8a73848d326",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/in_container",
+        "generatedBy": "tests/fillers/ssz/test_compatible_unions.py::test_container_holding_a_compatible_union",
+        "description": "An ordinary container holding a union round-trips unchanged.\n\nGiven\n-----\n- a container with an eight-byte tag and a union field.\n- a union value whose every option happens to be fixed-size.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- one offset follows the fixed part, because a union is always variable-size.\n- the union contributes its selector-mixed root as an ordinary leaf.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

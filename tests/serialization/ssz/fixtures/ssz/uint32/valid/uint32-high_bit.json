@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint32",
+    "serialized": "0x00000080",
+    "value": "2147483648",
+    "root": "0x0000008000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint32",
+        "bits": 32
+    },
+    "_info": {
+        "hash": "0xf06a1682860a48894c62fd22e4c6e3d9e7cf02f45e62043dbfb7b6959c4ca7e3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint32/high_bit",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint32_mid",
+        "description": "A four-byte uint with its high bit set round-trips unchanged.\n\nGiven\n-----\n- the value 2147483648 as a four-byte uint (2^31).\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the four-byte little-endian layout is preserved.",
+        "fixtureFormat": "ssz_test"
+    }
+}

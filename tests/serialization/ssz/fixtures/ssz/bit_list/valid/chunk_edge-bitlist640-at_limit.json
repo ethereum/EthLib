@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeBitList640",
+    "serialized": "0x499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499201",
+    "value": "0x499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499201",
+    "root": "0x436bf50336b8571c4999431b1855ad9e0cccb68b8aa6222a0d18bf50b0d4126a",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 640
+    },
+    "_info": {
+        "hash": "0xd862201d0ff5a2dbfe2e9426125f8ac1fb7fed109209e9d879bd799ca32e306f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bitlist640/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_bitlist_filled_to_a_limit_of_two_chunks_and_a_half",
+        "description": "A bitlist whose limit is no whole number of chunks merkleizes to a stable root.\n\nGiven\n-----\n- a bitlist capped at two chunks and a half of bits, filled to its limit.\n- three data leaves, the last of them half data and half padding.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches a four-leaf tree, the fourth leaf zero.",
+        "fixtureFormat": "ssz_test"
+    }
+}

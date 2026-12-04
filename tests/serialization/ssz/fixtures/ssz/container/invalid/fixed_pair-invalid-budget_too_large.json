@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "BudgetFixedPair",
+    "serialized": "0x010000000200ffff",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x1d0c9c502b332c43a87c7c984a743b4284dcbb6d8d61a0ee5458436277debba8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "fixed_pair/invalid/budget_too_large",
+        "generatedBy": "tests/fillers/ssz/test_sequence_budget_rejections.py::test_fixed_size_container_given_more_bytes_than_its_width",
+        "description": "Decoding a fixed-size container from more bytes than its own width is rejected.\n\nGiven\n-----\n- a container type spanning six bytes, a four-byte field ahead of a two-byte one.\n- eight input bytes, two past that width.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the container reads both fields, then measures the budget against what it read.\n- the reason is that the budget is not the width the container spans.",
+        "fixtureFormat": "ssz_test"
+    }
+}

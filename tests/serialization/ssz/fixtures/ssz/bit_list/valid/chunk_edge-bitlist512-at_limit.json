@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeBitList512",
+    "serialized": "0x4992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244901",
+    "value": "0x4992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244901",
+    "root": "0x9f53020160bf386f14ae64cfdc68b6409327287b7c18258d5bdffb58a73ec596",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 512
+    },
+    "_info": {
+        "hash": "0x2cd8368bd97b90202af9399845731a5d5006a309abcbcdc19194be2eb7486deb",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bitlist512/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_bitlist_filled_to_a_two_chunk_limit",
+        "description": "A bitlist filled to a two-chunk limit merkleizes to a stable root.\n\nGiven\n-----\n- a bitlist capped at two chunks of bits, filled to its limit.\n- a bit pattern that leaves the two data chunks unequal.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected two-leaf layout with the bit count mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

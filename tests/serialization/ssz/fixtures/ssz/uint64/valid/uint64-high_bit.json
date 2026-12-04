@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint64",
+    "serialized": "0x0000000000000080",
+    "value": "9223372036854775808",
+    "root": "0x0000000000000080000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint64",
+        "bits": 64
+    },
+    "_info": {
+        "hash": "0x79964fc771da212ec386e707fe648963dd5be84b41e9d96889aa63507f5da154",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint64/high_bit",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint64_mid",
+        "description": "An eight-byte uint with its high bit set round-trips unchanged.\n\nGiven\n-----\n- the value 2^63 as an eight-byte uint.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the eight-byte little-endian layout is preserved.",
+        "fixtureFormat": "ssz_test"
+    }
+}

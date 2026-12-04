@@ -1,0 +1,62 @@
+{
+    "rejectionReason": "UNION_INCOMPATIBLE",
+    "typeName": "ClashingRenamedFieldUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "amount",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "amount",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "label",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0xfbb99605e4b21a21c4b4d3e11a9e934c58fa6ea1596ca3979695a65fd8eaaaf8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/incompatible/container_field_renamed",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_containers_differing_by_a_field_name_are_refused",
+        "description": "Declaring a union over two structs whose second field is named differently is refused.\n\nGiven\n-----\n- a union offering a struct of an amount and a tag, and one of an amount and a label.\n- the two second fields share a width and a position.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, the rule asking for shared names and not merely for matching types.\n- one value of each option holding the same two numbers encodes and roots identically.\n- nothing but the names distinguishes them.\n- a proof is addressed by name.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

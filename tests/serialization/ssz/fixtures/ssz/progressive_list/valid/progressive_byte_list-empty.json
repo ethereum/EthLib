@@ -1,0 +1,22 @@
+{
+    "typeName": "SampleProgressiveByteList",
+    "serialized": "0x",
+    "value": "0x",
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Byte",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0xbcefc46d39d456e4b60db30078686d7fe75b5d7dff1fc006bc7a1528b2bfbd3f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_byte_list/empty",
+        "generatedBy": "tests/fillers/ssz/test_progressive_byte_list.py::test_progressive_byte_list_empty",
+        "description": "An empty progressive byte list round-trips unchanged.\n\nGiven\n-----\n- a progressive byte list holding no bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is empty.\n- the JSON mapping is the bare hex string `0x`.\n- the root is the zero terminator with a zero count mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

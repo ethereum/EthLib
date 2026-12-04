@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "VECTOR_EMPTY",
+    "typeName": "IllegalZeroLengthBitVector",
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 0
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0xfa740d5736f0740254ce8b463091f8e245e23a916c24ddcb630bf3c3db8a3259",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/bit_vector/zero_length",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_bitvector_of_zero_bits_is_refused",
+        "description": "Declaring a bitvector whose length is zero is refused.\n\nGiven\n-----\n- a bitvector declaring a length of zero.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, for the reason a zero-length vector is.\n- it would encode to no bytes, where every other bitvector encodes to at least one.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

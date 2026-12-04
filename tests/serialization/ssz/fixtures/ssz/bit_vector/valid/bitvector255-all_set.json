@@ -1,0 +1,19 @@
+{
+    "typeName": "BoundaryBitVector255",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "root": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 255
+    },
+    "_info": {
+        "hash": "0x0884b4323ce09aa7454ac09cef06d7d5964a2fd3af90683115030c427c720158",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector255/all_set",
+        "generatedBy": "tests/fillers/ssz/test_merkleization_boundaries.py::test_bitvector_length_255_all_set",
+        "description": "A 255-bit vector merkleizes to a stable root.\n\nGiven\n-----\n- a 255-bit vector with all bits set.\n- one bit shy of a full 32-byte chunk.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected single-chunk layout.",
+        "fixtureFormat": "ssz_test"
+    }
+}

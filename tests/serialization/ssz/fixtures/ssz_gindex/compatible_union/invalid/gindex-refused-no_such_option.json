@@ -1,0 +1,77 @@
+{
+    "rejectionReason": "NO_SUCH_OPTION",
+    "typeName": "GindexShape",
+    "path": [
+        9
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 1,
+    "treeWidth": 1,
+    "_info": {
+        "hash": "0x5327dff322197e05d430e017250d3a53a833cfc57b99695d732b5eb3c6aa80ba",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/no_such_option",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_selector_naming_no_option_is_refused",
+        "description": "A path can only descend through an option the union declares.\n\nGiven\n-----\n- a union declaring selectors 1 and 2.\n- a path naming selector 9.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_SUCH_OPTION.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

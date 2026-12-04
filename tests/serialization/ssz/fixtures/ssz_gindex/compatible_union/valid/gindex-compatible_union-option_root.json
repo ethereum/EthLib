@@ -1,0 +1,78 @@
+{
+    "typeName": "GindexShape",
+    "path": [
+        1
+    ],
+    "gindex": "2",
+    "depth": 1,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 1,
+    "treeWidth": 1,
+    "_info": {
+        "hash": "0xd416b15bf74b95894ccb17bc76c705118d051f4c6338eef2870898f8be069bf3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/compatible_union/option_root",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_union_option_root",
+        "description": "Every option of a compatible union shares the root's left child.\n\nGiven\n-----\n- a union of two options that merkleize alike.\n- a path naming the first option by its selector.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 2, the same node the second option resolves to.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

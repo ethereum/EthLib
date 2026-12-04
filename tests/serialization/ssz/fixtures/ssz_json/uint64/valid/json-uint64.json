@@ -1,0 +1,18 @@
+{
+    "typeName": "Uint64",
+    "document": "18446744073709551615",
+    "serialized": "0xffffffffffffffff",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint64",
+        "bits": 64
+    },
+    "_info": {
+        "hash": "0xde8c0133adf60b163c9fdcfe295da9ee8c8515d854b7f6e42b7331f72d83d93b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/uint64",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_uint64",
+        "description": "A sixty-four-bit unsigned integer at its maximum survives the mapping intact.\n\nGiven\n-----\n- the value 18446744073709551615, which a double rounds to 18446744073709551616.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is the string \"18446744073709551615\", which is why the mapping uses strings.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

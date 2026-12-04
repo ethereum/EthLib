@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "NOT_A_BIT",
+    "typeName": "Boolean",
+    "serialized": "0x02",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Boolean"
+    },
+    "_info": {
+        "hash": "0xd8dc0cbb2551803a476d9c8fbf32edf9402352e597f4c51cd67450eae724e70a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "boolean/invalid/byte_two",
+        "generatedBy": "tests/fillers/ssz/test_basic_type_rejections.py::test_boolean_byte_two",
+        "description": "A boolean encoded as 0x02 is rejected.\n\nGiven\n-----\n- the type Boolean, whose only encodings are 0x00 and 0x01.\n- the input byte 0x02, which a decoder reading the byte for truth accepts as true.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the byte is neither zero nor one.",
+        "fixtureFormat": "ssz_test"
+    }
+}

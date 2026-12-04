@@ -1,0 +1,18 @@
+{
+    "typeName": "Byte",
+    "document": "0xff",
+    "serialized": "0xff",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Byte",
+        "bits": 8
+    },
+    "_info": {
+        "hash": "0xa9cc003b1c4a4acd59c8b65af676d9a954800d58955fe805186e76d955d94b98",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/byte",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_byte",
+        "description": "A byte is written as a hex byte string, where the uint of the same width is written decimal.\n\nGiven\n-----\n- the value 255 as a byte.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is \"0xff\", against the \"255\" the one-byte uint case writes.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

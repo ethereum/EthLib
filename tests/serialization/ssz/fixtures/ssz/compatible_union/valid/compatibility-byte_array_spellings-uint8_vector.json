@@ -1,0 +1,46 @@
+{
+    "typeName": "CompatByteSpellingUnion",
+    "serialized": "0x02deadbeef",
+    "value": {
+        "selector": "2",
+        "data": [
+            "222",
+            "173",
+            "190",
+            "239"
+        ]
+    },
+    "root": "0xc3a9c513bb64e178fd405353efd5bfbf0ff646222aa5b5d01f262502137770a6",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 4
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Vector",
+                    "length": 4,
+                    "elementType": {
+                        "kind": "Uint8",
+                        "bits": 8
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x67af2fa7ee2a04e1a0ac6d43e4a8f32366f1caf1e7504f703131280ed5c00c4c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/byte_array_spellings/uint8_vector",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_union_over_a_byte_array_holding_the_element_spelling",
+        "description": "The same union round-trips the vector spelling of the very same four bytes.\n\nGiven\n-----\n- the same union, and a value holding the four one-byte integers under selector 2.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the payload bytes match the array case exactly, only the selector byte differing.\n- the root differs from the array case, the selector mixing in above the same subtree.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

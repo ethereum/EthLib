@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "TRAILING_ZEROS",
+    "typeName": "ProgressiveBitList",
+    "serialized": "0x2b00",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0xff228cbadd3701c6dd8fa07c2cd3ba032c6e3297705cf75532a8723661bf174f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_bitlist/invalid/trailing_zero_byte",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_progressive_bitlist_trailing_zero_byte",
+        "description": "Decoding a progressive bitlist carrying a zero byte past its delimiter is rejected.\n\nGiven\n-----\n- a progressive bitlist, which caps its bit count at nothing.\n- the input bytes 0x2b00, whose delimiter sits at bit five of the first byte.\n- a second byte of zeros past that delimiter.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that zero bytes past the delimiter give one value a second encoding.\n- the five bits this would decode to already encode canonically as 0x2b.",
+        "fixtureFormat": "ssz_test"
+    }
+}

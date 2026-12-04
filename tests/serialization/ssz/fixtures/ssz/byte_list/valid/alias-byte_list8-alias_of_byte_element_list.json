@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleAliasByteList8",
+    "serialized": "0xdeadbeef",
+    "value": "0xdeadbeef",
+    "root": "0x164d85b968d7ced51ce86b0ec1effa27ba7ebb5b0108b1bcb53997b768cecf03",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 8
+    },
+    "_info": {
+        "hash": "0xf82d47f441e30faa08bfd4c045124dfc6e65142ba2770693b86cbe19266e8ba5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "alias/byte_list8/alias_of_byte_element_list",
+        "generatedBy": "tests/fillers/ssz/test_aliases_and_defaults.py::test_byte_list_alias_of_byte_element_list",
+        "description": "A bounded byte array is the shorthand for a bounded list of byte elements.\n\nGiven\n-----\n- the bytes 0xde, 0xad, 0xbe, 0xef held in a ByteList[8].\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is the four bytes themselves, the count carried by the byte count.\n- the four packed bytes fill one chunk, the limit of eight bytes, and the length 4 mixes in.\n- both encoding and root equal those of the list of byte elements beside it.",
+        "fixtureFormat": "ssz_test"
+    }
+}

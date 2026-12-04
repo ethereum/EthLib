@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleBitVector8",
+    "serialized": "0x8d",
+    "value": "0x8d",
+    "root": "0x8d00000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 8
+    },
+    "_info": {
+        "hash": "0x4a2592491a5bf8bc8439e3c684cf4ee46c16b9cacde9c1c3fac33400f1f9db1f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "distinction/bitvector8/one_bit_per_element",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_bitvector_against_boolean_vector",
+        "description": "A bitvector spends a bit on every element, unlike the boolean vector beside it.\n\nGiven\n-----\n- eight bits, 1, 0, 1, 1, 0, 0, 0, 1, held in a BitVector[8].\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is the single byte 0x8d, the bits packed least significant first.\n- that byte fills one chunk, so the root is that chunk unhashed.\n- the root differs from the boolean vector root over the same bits.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,55 @@
+{
+    "rejectionReason": "SCOPE_TOO_SMALL",
+    "typeName": "SampleSpacedFields",
+    "serialized": "0xff0d000000aabbccdd0d0000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "middle",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x0d658b09dc9c952b295c1f986443323eebc37d15ad8073b923254cee61672bbd",
+        "comment": "`ssz-specs` generated test",
+        "testId": "spaced_fields/invalid/budget_below_fixed_part",
+        "generatedBy": "tests/fillers/ssz/test_struct_offset_rejections.py::test_container_budget_below_fixed_part",
+        "description": "Decoding a container into a budget too small to hold its fixed part is rejected.\n\nGiven\n-----\n- a container whose fixed part is thirteen bytes, two of them offsets.\n- a budget of twelve bytes, one short of that fixed part.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the fixed part alone does not fit the budget.\n- reading the fixed part anyway would take a byte belonging to whatever follows.",
+        "fixtureFormat": "ssz_test"
+    }
+}

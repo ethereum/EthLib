@@ -1,0 +1,39 @@
+{
+    "typeName": "DeepPathBits",
+    "value": "0x1111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "serialized": "0x1111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "root": "0x19fc5fcf5f2e1ecc8e6b0560adb19c2c46e78d7b41686e8fcbd5f3bde6ee17b7",
+    "path": [
+        {
+            "position": 256
+        }
+    ],
+    "index": "40",
+    "leaf": "0x1111111111010000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "0x2c01000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "41",
+        "21",
+        "11",
+        "4",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0xcf865ee28918eb71638a525131bd3a6d6363a0d318f7a786e5d5ba86390f5a52",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_path/progressive_bit_list/first_bit_of_the_second_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_paths.py::test_the_first_bit_of_the_second_spine_level",
+        "description": "Bit 256 opens the second chunk, which is the first of the second spine level.\n\nGiven\n-----\n- the same bitlist of 300 bits, so chunk 1 holds 44 of them.\n- bit 256, the first bit past the chunk boundary.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 40, one right turn down the spine.\n- a bounded bitlist of two chunks would place chunk 1 at index 5, its capacity fixing that.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

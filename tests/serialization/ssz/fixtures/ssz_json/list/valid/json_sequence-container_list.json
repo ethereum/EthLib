@@ -1,0 +1,46 @@
+{
+    "typeName": "JsonSequencePointList4",
+    "document": [
+        {
+            "x": "1",
+            "y": "2"
+        },
+        {
+            "x": "3",
+            "y": "4"
+        }
+    ],
+    "serialized": "0x0100020003000400",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "Container",
+            "fields": [
+                {
+                    "name": "x",
+                    "type": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                },
+                {
+                    "name": "y",
+                    "type": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0xfdcc1442f6700f9daf8dcf55e98d7d502359f354836282852b0044d07b13e9eb",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_sequence/container_list",
+        "generatedBy": "tests/fillers/ssz/test_json_sequences.py::test_a_list_of_containers",
+        "description": "Each struct element keeps its own object, and reads back from it.\n\nGiven\n-----\n- two structs of two numbers each, in a list admitting up to four.\n\nWhen\n----\n- the value is written through the JSON mapping, and the document read back.\n\nThen\n----\n- the document is [{\"x\": \"1\", \"y\": \"2\"}, {\"x\": \"3\", \"y\": \"4\"}].\n- the document reads back as the value it was written from.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

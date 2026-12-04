@@ -1,0 +1,26 @@
+{
+    "typeName": "DensityUint128ProgressiveList",
+    "serialized": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30",
+    "value": [
+        "21345817372864405881847059188222722561",
+        "42696867846335054569745073772176806417",
+        "64047918319805703257643088356130890273"
+    ],
+    "root": "0x46147cf3dc3d14ea3602f0ce40bc7a38edf336170d3c37cf44da087ee31d0181",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint128",
+            "bits": 128
+        }
+    },
+    "_info": {
+        "hash": "0xa62f85a74e21d7c3965da8cfdfed2c800289c8bd5ba793cb9441c10b4f87453b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "density/uint128_progressive_list/partial_chunk",
+        "generatedBy": "tests/fillers/ssz/test_packing_densities.py::test_uint128_progressive_list_spilling_into_half_a_chunk",
+        "description": "A 3-element uint128 progressive list merkleizes to a stable root.\n\nGiven\n-----\n- a progressive list of 3 sixteen-byte elements, the same 48 bytes the vector above holds.\n- two packed chunks, so the spine opens a first level of one and a second level of four.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is the 48 packed bytes.\n- the second level holds one chunk against three zero leaves.\n- the word mixed in is the element count 3, not the chunk count 2.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

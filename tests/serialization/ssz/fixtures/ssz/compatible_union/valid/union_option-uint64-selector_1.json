@@ -1,0 +1,37 @@
+{
+    "typeName": "OptionUint64Union",
+    "serialized": "0x01efcdab9078563412",
+    "value": {
+        "selector": "1",
+        "data": "1311768467294899695"
+    },
+    "root": "0x2c7e0ad74518206a554848c9276be143329dc0c9d97f95ba9f4499c5ca861d27",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "selector": 64,
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x869da132bcaec3afe19292a7ade0d61cdc5a8ec6723696622ee9ebae36b7d67d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "union_option/uint64/selector_1",
+        "generatedBy": "tests/fillers/ssz/test_union_option_kinds.py::test_union_over_a_uint_at_a_low_selector",
+        "description": "A union holding a basic uint option under selector 1 round-trips unchanged.\n\nGiven\n-----\n- a union declaring an eight-byte uint under selectors 1 and 64.\n- a value holding that uint under selector 1.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the selector byte followed by the uint's eight little-endian bytes.\n- the payload roots to one packed chunk, with the selector mixed in above it.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

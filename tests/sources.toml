@@ -177,8 +177,8 @@ commit = "7b1b9d9549787b6bbf538f943304c4cf84f7e39e"
 directories = ["tests/execution/sepolia"]
 
 [repositories."ethereum/ssz-specs"]
-commit = "7bce07ff7d51b1a3c66ff4e2bd3233ac248ede70"
-release = "v0.1.0"
+commit = "ce349963b90f029d510a28279b5042ed199c3bc6"
+release = "v0.2.0"
 directories = ["tests/serialization/ssz"]
 
 [repositories."eth-clients/slashing-protection-interchange-tests"]
@@ -319,8 +319,8 @@ sha256 = "f8e44a31ebf0a6d0734dcb301b0716e2c77f3ae18ed0cab0870fbcc2ca55616f"
 "tests/cryptography/vrf" = "An independent implementation for the known answers, and EthLib"
 "tests/cryptography/sphincs" = "EthLib, and an independent implementation for the known answers"
 "tests/cryptography/xmss" = "EthLib, and an independent implementation for the known answers"
-"tests/serialization/ssz_limits" = "Derived with the Python SSZ of ethereum/ssz-specs release v0.1.0"
-"tests/serialization/ssz_proofs" = "Derived with the Python SSZ of ethereum/ssz-specs release v0.1.0"
+"tests/serialization/ssz_limits" = "Derived with the Python SSZ of ethereum/ssz-specs release v0.2.0"
+"tests/serialization/ssz_proofs" = "Derived with the Python SSZ of ethereum/ssz-specs release v0.2.0"
 "bindings/python/tests/aes/cavp" = "KAT_AES.zip, aesmct.zip and gcmtestvectors.zip of NIST CAVP"
 "bindings/python/tests/keccak/kat" = "KeccakKAT-3.zip of the Keccak team"
 "bindings/python/tests/sha256/cavp" = "shabytetestvectors.zip of NIST CAVP"

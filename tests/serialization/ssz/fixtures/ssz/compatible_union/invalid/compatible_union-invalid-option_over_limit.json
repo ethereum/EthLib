@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "LIMIT",
+    "typeName": "ByteList4Choice",
+    "serialized": "0x02aabbccddee",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 4
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 4
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x7876bd4776f0cd8e905391197f8ca03176760d759b75663d59f1fed5bc1797bd",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/option_over_limit",
+        "generatedBy": "tests/fillers/ssz/test_union_rejections.py::test_union_decode_failure_byte_list_option_over_limit",
+        "description": "Decoding a union whose byte-list option runs past its limit is rejected.\n\nGiven\n-----\n- a union over a byte list capped at four bytes.\n- the input bytes 0x02aabbccddee, whose payload is five bytes.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is the list's limit, counted over the budget the selector left.\n- the selector byte is not part of that count, so the payload alone is measured.",
+        "fixtureFormat": "ssz_test"
+    }
+}

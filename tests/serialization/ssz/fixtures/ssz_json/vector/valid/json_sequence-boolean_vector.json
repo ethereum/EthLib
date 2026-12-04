@@ -1,0 +1,26 @@
+{
+    "typeName": "JsonSequenceBooleanVector4",
+    "document": [
+        true,
+        false,
+        false,
+        true
+    ],
+    "serialized": "0x01000001",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 4,
+        "elementType": {
+            "kind": "Boolean"
+        }
+    },
+    "_info": {
+        "hash": "0x0ccef4ae8e44c83e537a5948db0c257bc65f5a8f1976c26eb86a5402a1a8dbc4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_sequence/boolean_vector",
+        "generatedBy": "tests/fillers/ssz/test_json_sequences.py::test_a_vector_of_booleans",
+        "description": "A fixed sequence of booleans is an array of bare literals too, its length showing nowhere.\n\nGiven\n-----\n- the four bits 1, 0, 0, 1 in a vector of exactly four.\n\nWhen\n----\n- the value is written through the JSON mapping, and the document read back.\n\nThen\n----\n- the document is the array [true, false, false, true].\n- the document reads back as the value it was written from.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

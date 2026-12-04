@@ -1,0 +1,80 @@
+{
+    "typeName": "CrossNoteOrWord",
+    "serialized": "0x010500000007",
+    "value": {
+        "selector": "1",
+        "data": {
+            "text": "0x",
+            "tag": "7"
+        }
+    },
+    "root": "0xc144ab0b8881fff13d2d22c6b8ed04dc8a5318c96586058be86c88b8cc4f6a0d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "text",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "word",
+                            "type": {
+                                "kind": "Uint32",
+                                "bits": 32
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x15bcc145326fec5f42d9ec0eeb8549294877598c51291428ba73fe405121fa2f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "confusion/shared_payload/offset_option",
+        "generatedBy": "tests/fillers/ssz/test_union_confusion.py::test_union_confusion_shared_payload_under_the_offset_selector",
+        "description": "A payload both options admit is accepted under the first of them.\n\nGiven\n-----\n- a union whose first option is variable-size, five bytes when its blob is empty.\n- its second option is fixed at five bytes.\n- a value holding the first option with an empty blob.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the payload is 0x0500000007, an offset of 5 followed by the tag.\n- those five bytes also encode the other option, so no decoder can refuse the pair.\n- the two readings root differently, which is what the selector byte is for.",
+        "fixtureFormat": "ssz_test"
+    }
+}

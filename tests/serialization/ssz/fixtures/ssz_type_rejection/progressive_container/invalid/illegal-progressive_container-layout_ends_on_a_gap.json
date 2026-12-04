@@ -1,0 +1,29 @@
+{
+    "rejectionReason": "LAYOUT_TRAILING_GAP",
+    "typeName": "IllegalTrailingGapContainer",
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0
+        ],
+        "fields": [
+            {
+                "name": "amount",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x42dbc68059bdfa210513520622d7a01997add2d8f563429f58eee8d141a1fc7a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/progressive_container/layout_ends_on_a_gap",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_progressive_container_layout_ending_on_a_gap_is_refused",
+        "description": "Declaring a progressive container whose layout ends on a gap is refused.\n\nGiven\n-----\n- a progressive container with one field, laid out as (1, 0).\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a layout ending on a field.\n- (1, 0) and (1) place the one field alike and mix in different words.\n- a trailing gap would be a second spelling of one shape.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

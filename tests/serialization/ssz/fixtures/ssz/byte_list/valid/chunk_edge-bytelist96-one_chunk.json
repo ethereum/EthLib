@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeByteList96",
+    "serialized": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+    "value": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+    "root": "0xf48ab28fc2f43c1ad037e9ad17096f11c726d9724dca4886b611a1e6d34f145d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 96
+    },
+    "_info": {
+        "hash": "0x8feb274738f0ab6fa3f57f5aac13fffbff9ee4f62e3bcf445153bc7cc9c73aba",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bytelist96/one_chunk",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_byte_list_holding_exactly_one_chunk",
+        "description": "A byte list holding exactly one chunk merkleizes to a stable root.\n\nGiven\n-----\n- the same byte list holding one whole chunk of bytes.\n- a single data leaf under a capacity of three.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches a four-leaf tree, the last three leaves zero.",
+        "fixtureFormat": "ssz_test"
+    }
+}

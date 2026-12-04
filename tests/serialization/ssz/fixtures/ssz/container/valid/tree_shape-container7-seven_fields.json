@@ -1,0 +1,76 @@
+{
+    "typeName": "TreeShapeSevenFields",
+    "serialized": "0x112222333333334444444444444444015566666666",
+    "value": {
+        "a": "17",
+        "b": "8738",
+        "c": "858993459",
+        "d": "4919131752989213764",
+        "e": true,
+        "f": "85",
+        "g": "1717986918"
+    },
+    "root": "0xf3b1143710e70bd707d2a9a1856f802b2ffdee7cb42ade27ca09d3f10475ec2b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "c",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "d",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "e",
+                "type": {
+                    "kind": "Boolean"
+                }
+            },
+            {
+                "name": "f",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "g",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x78e66423b9e8d0ce2454136540629c7645551ac570285564b17a808113a73707",
+        "comment": "`ssz-specs` generated test",
+        "testId": "tree_shape/container7/seven_fields",
+        "generatedBy": "tests/fillers/ssz/test_tree_shapes.py::test_container_with_seven_fields",
+        "description": "A seven-field container merkleizes to a stable root.\n\nGiven\n-----\n- a container of seven fixed-size fields, each holding a distinct value.\n- a field count of seven, padded out to an eight-leaf tree.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- a single zero leaf closes the odd leaf level, and every level above it folds whole.",
+        "fixtureFormat": "ssz_test"
+    }
+}

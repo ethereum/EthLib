@@ -1,0 +1,23 @@
+{
+    "typeName": "SampleAliasByteElementList8",
+    "serialized": "0xdeadbeef",
+    "value": "0xdeadbeef",
+    "root": "0x164d85b968d7ced51ce86b0ec1effa27ba7ebb5b0108b1bcb53997b768cecf03",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Byte",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0xb9c37add57cf1649e4e7b16a9d9fe24b43d919720ba249f8d0ff0da1a6f0c673",
+        "comment": "`ssz-specs` generated test",
+        "testId": "alias/byte_element_list8/alias_of_byte_list",
+        "generatedBy": "tests/fillers/ssz/test_aliases_and_defaults.py::test_byte_element_list_alias_of_byte_list",
+        "description": "A bounded list of byte elements is the spelled-out form of a bounded byte array.\n\nGiven\n-----\n- the bytes 0xde, 0xad, 0xbe, 0xef held in a List[Byte, 8].\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is the four bytes themselves, one byte per element rather than one per index.\n- the elements pack into one chunk, the limit of eight bytes, and the length 4 mixes in.\n- both encoding and root equal those of the byte list beside it, and so does the JSON.",
+        "fixtureFormat": "ssz_test"
+    }
+}

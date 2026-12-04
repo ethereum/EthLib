@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "EMPTY_ENCODING",
+    "typeName": "SampleBitList16",
+    "serialized": "0x",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 16
+    },
+    "_info": {
+        "hash": "0x94532f6e539dc14cb0a15556c68b08d74877fb262518f3d1d5a2334323e6958a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist16/invalid/empty_input",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_bitlist16_empty_input",
+        "description": "Decoding a bitlist from no bytes at all is rejected.\n\nGiven\n-----\n- a bitlist capped at sixteen bits.\n- an empty input.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that an empty input encodes no value.\n- the empty bitlist is not spelled this way: it still carries its delimiter, as 0x01.",
+        "fixtureFormat": "ssz_test"
+    }
+}

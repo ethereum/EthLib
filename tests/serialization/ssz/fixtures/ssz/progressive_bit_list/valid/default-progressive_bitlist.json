@@ -1,0 +1,18 @@
+{
+    "typeName": "ProgressiveBitList",
+    "serialized": "0x01",
+    "value": "0x01",
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0xc1433b89eeaa628b3611c28ca1e4ff2a57c8c483ccc96903c2143bb800cb10dc",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/progressive_bitlist",
+        "generatedBy": "tests/fillers/ssz/test_aliases_and_defaults.py::test_default_progressive_bitlist",
+        "description": "The default of a progressive bitlist is empty, the same as the bounded bitfield beside it.\n\nGiven\n-----\n- the default value a progressive bitlist hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is the single delimiter byte 0x01.\n- the spine holds no level, so the root is the zero terminator with the length 0 mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

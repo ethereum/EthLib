@@ -1,0 +1,27 @@
+{
+    "typeName": "DensityUint128Vector3",
+    "serialized": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30",
+    "value": [
+        "21345817372864405881847059188222722561",
+        "42696867846335054569745073772176806417",
+        "64047918319805703257643088356130890273"
+    ],
+    "root": "0xc2eeebe3698f978911d8e7fee3d1cada347475930ae1b59ce2b2490a957dce79",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "Uint128",
+            "bits": 128
+        }
+    },
+    "_info": {
+        "hash": "0x6be0fc1f1836bd6a4af1228cd7f0cd387a187967cd3422d14c140b6b32e1b648",
+        "comment": "`ssz-specs` generated test",
+        "testId": "density/uint128_vector3/partial_chunk",
+        "generatedBy": "tests/fillers/ssz/test_packing_densities.py::test_uint128_vector_spilling_into_half_a_chunk",
+        "description": "A 3-element uint128 vector merkleizes to a stable root.\n\nGiven\n-----\n- a uint128 vector of 3 distinct elements, 48 bytes at sixteen bytes each.\n- a second chunk holding one element and sixteen bytes of zero padding.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is the 48 packed bytes.\n- the capacity is two chunks, so the root joins the two leaves with no padding leaf.\n- the sixteen trailing zero bytes sit inside the second leaf, not in a leaf of their own.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

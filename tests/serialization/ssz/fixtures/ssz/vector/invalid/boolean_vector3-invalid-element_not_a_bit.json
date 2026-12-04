@@ -1,0 +1,21 @@
+{
+    "rejectionReason": "NOT_A_BIT",
+    "typeName": "BooleanVector3",
+    "serialized": "0x000200",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "Boolean"
+        }
+    },
+    "_info": {
+        "hash": "0x3ef4e57063236e6253192c00b54e74409124be3fe59b53bf0ffccbdfd289caa6",
+        "comment": "`ssz-specs` generated test",
+        "testId": "boolean_vector3/invalid/element_not_a_bit",
+        "generatedBy": "tests/fillers/ssz/test_basic_type_rejections.py::test_boolean_element_of_vector",
+        "description": "A vector holding a byte that is not a boolean is rejected at that element.\n\nGiven\n-----\n- a vector of three booleans.\n- the input bytes 0x000200, whose middle byte is neither zero nor one.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the byte is neither zero nor one.\n- the refusal names the element it came from.",
+        "fixtureFormat": "ssz_test"
+    }
+}

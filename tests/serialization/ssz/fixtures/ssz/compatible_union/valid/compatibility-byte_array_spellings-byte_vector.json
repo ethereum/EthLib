@@ -1,0 +1,41 @@
+{
+    "typeName": "CompatByteSpellingUnion",
+    "serialized": "0x01deadbeef",
+    "value": {
+        "selector": "1",
+        "data": "0xdeadbeef"
+    },
+    "root": "0x3e5a25b87585cf4bd1279cc66a3618cf633264cc95953763a4927a38794a3c26",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 4
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Vector",
+                    "length": 4,
+                    "elementType": {
+                        "kind": "Uint8",
+                        "bits": 8
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x7a730804681c565e278aa6be9994a1c7c1ab8e07bb78f2becd78f6491b7a37a4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/byte_array_spellings/byte_vector",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_union_over_a_byte_array_holding_the_array_spelling",
+        "description": "A union declaring a four-byte array against four one-byte integers round-trips its array.\n\nGiven\n-----\n- a union whose options are a four-byte string and a vector of four one-byte integers.\n- the specification calls those one type under two spellings.\n- a value holding the four-byte string under selector 1.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the declaration stands, the two spellings being compatible rather than merely alike.\n- the encoding is the selector byte followed by the four bytes.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,27 @@
+{
+    "rejectionReason": "NOT_A_POSITION",
+    "stricterThanSpec": "merkle-proofs.md reads an element position as int(step), so it takes the string \"3\" for position 3 and answers a generalized index where this suite refuses the path",
+    "typeName": "ByteArrayUint64List8",
+    "path": [
+        "3"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x87d1a7ba37f5d81c1b52d5f6cb9bd146e346d2a68247808243cd45122c11c4db",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/refused/string_position_in_a_list",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_a_string_position_in_a_list_is_refused",
+        "description": "A position is an integer, and a string spelling one is not coerced into it.\n\nGiven\n-----\n- a list of at most eight eight-byte elements.\n- a path whose one step is the string \"3\".\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NOT_A_POSITION.\n- a resolver that coerced would answer index 4 and never say that it had guessed.\n- the specification is the resolver that coerces, and the vector says so.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

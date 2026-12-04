@@ -1,0 +1,37 @@
+{
+    "typeName": "SampleBitListField",
+    "serialized": "0x2a050000008d0d",
+    "value": {
+        "head": "42",
+        "flags": "0x8d0d"
+    },
+    "root": "0xbe2350769a914cda64bbe6f1e1033711b51c92acd00090e79baf0cc1dd99ad75",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "flags",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 12
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x64157049f48f33b12983b16a55638eafd351425ae275a459d10948d74f1966e8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist_field/behind_offset",
+        "generatedBy": "tests/fillers/ssz/test_empty_and_bitlist_fields.py::test_bitlist_field_behind_offset",
+        "description": "A container holding a bitlist reaches it through an offset.\n\nGiven\n-----\n- a container of a one-byte field and a bitlist capped at twelve bits.\n- a bitlist of eleven bits, whose delimiter spills into a second byte.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the offset is five, the one-byte field plus the four bytes of the offset itself.\n- a bitlist is variable-size, so the struct writes an offset for it and not its bytes.",
+        "fixtureFormat": "ssz_test"
+    }
+}

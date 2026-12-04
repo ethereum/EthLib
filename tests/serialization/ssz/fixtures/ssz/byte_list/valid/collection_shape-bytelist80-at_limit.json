@@ -1,0 +1,19 @@
+{
+    "typeName": "ShapeByteList80",
+    "serialized": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50",
+    "value": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50",
+    "root": "0xb37366403f38115eb6c656c305b08cf489d061700ac8f9ab5fe400c26a2e0267",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 80
+    },
+    "_info": {
+        "hash": "0xd7ecf81b61723c86d8512ec0c96b44d4a8bf2a5b2fa2f45f17df55384a5e19b5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/bytelist80/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_byte_list_filled_to_its_limit",
+        "description": "A byte list filled to its eighty-byte limit merkleizes to a stable root.\n\nGiven\n-----\n- a byte list capped at eighty bytes, holding the ascending bytes 1 through 80.\n- three leaves, the last holding sixteen bytes, under a tree padded to four.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is the 80 bytes themselves.\n- the root joins the three data leaves against one zero leaf, with the length mixed in.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

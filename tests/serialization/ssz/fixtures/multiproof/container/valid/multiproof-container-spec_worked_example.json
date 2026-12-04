@@ -1,0 +1,122 @@
+{
+    "typeName": "SampleMultiproofOctet",
+    "value": {
+        "f0": "100",
+        "f1": "101",
+        "f2": "102",
+        "f3": "103",
+        "f4": "104",
+        "f5": "105",
+        "f6": "106",
+        "f7": "107"
+    },
+    "serialized": "0x6400000000000000650000000000000066000000000000006700000000000000680000000000000069000000000000006a000000000000006b00000000000000",
+    "root": "0xacaed8a1b9b146dc526df2271f86fb8f183587cf55008a56b2be8407a87edbc8",
+    "paths": [
+        [
+            {
+                "field": "f0"
+            }
+        ],
+        [
+            {
+                "field": "f1"
+            }
+        ],
+        [
+            {
+                "field": "f6"
+            }
+        ]
+    ],
+    "indices": [
+        "8",
+        "9",
+        "14"
+    ],
+    "leaves": [
+        "0x6400000000000000000000000000000000000000000000000000000000000000",
+        "0x6500000000000000000000000000000000000000000000000000000000000000",
+        "0x6a00000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "helperIndices": [
+        "15",
+        "6",
+        "5"
+    ],
+    "proof": [
+        "0x6b00000000000000000000000000000000000000000000000000000000000000",
+        "0x3a86168226d5518ab8f9f400260917c91bc6d956f795aeda8af03d2882fb9f40",
+        "0x9576cb377e4138b1b8b77b18ee451ef1cf0ed35eccac24edc2c7b2c4d1148cc9"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "f0",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f1",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f2",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f3",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f4",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f5",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f6",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f7",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x2443b8c7a3bcd182f76883dbf10f78f43a0f5d7462de8238682cb32f3dff9be2",
+        "comment": "`ssz-specs` generated test",
+        "testId": "multiproof/container/spec_worked_example",
+        "generatedBy": "tests/fillers/ssz/test_proof_multiproofs.py::test_the_worked_example_of_the_specification",
+        "description": "The three claims merkle-proofs.md draws are proved by the three nodes it draws.\n\nGiven\n-----\n- an eight-field struct, one field per leaf of a three-level tree.\n- positions 0, 1 and 6 of that tree, which are generalized indices 8, 9 and 14.\n\nWhen\n----\n- the shared nodes the request needs are worked out and read off the tree.\n\nThen\n----\n- the request needs exactly three nodes, 15, 6 and 5, in that descending order.\n- node 4 is not asked for, the verifier rebuilding it from the first two claims.\n- the three leaves and those three nodes rebuild the value's root.",
+        "fixtureFormat": "multiproof_test"
+    }
+}

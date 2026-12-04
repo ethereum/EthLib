@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "BudgetFixedPair",
+    "serialized": "0x0100000002",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x5b4316a3ae991c48a76bae579c938bd2b072e0a0c6ec3a3b0041f952a6dbb485",
+        "comment": "`ssz-specs` generated test",
+        "testId": "fixed_pair/invalid/truncated_field",
+        "generatedBy": "tests/fillers/ssz/test_sequence_budget_rejections.py::test_fixed_size_container_given_fewer_bytes_than_its_width",
+        "description": "Decoding a fixed-size container from fewer bytes than its own width is rejected.\n\nGiven\n-----\n- a container type spanning six bytes, a four-byte field ahead of a two-byte one.\n- five input bytes, one short of that width.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that five bytes are not the six the container spans.\n- the refusal names the container and its width, not the field the byte fell in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

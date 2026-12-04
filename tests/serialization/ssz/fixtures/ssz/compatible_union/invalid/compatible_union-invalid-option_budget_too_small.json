@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "Uint32Choice",
+    "serialized": "0x01010203",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x109dad70dec2ebfd02fd49cf6c42d2d7a2bea35a0421329cb373fd430b6e8b9b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/option_budget_too_small",
+        "generatedBy": "tests/fillers/ssz/test_union_rejections.py::test_union_decode_failure_fixed_option_too_few_bytes",
+        "description": "Decoding a union whose fixed-width option is one byte short is rejected.\n\nGiven\n-----\n- a union over a four-byte integer.\n- the input bytes 0x01010203, which leave the option three bytes.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is a budget mismatch, reported by the option against its own width.\n- the path step is the selector the option was read under.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,58 @@
+{
+    "rejectionReason": "PATH_INTO_GAP",
+    "typeName": "AbsenceDetailList8",
+    "value": [
+        {
+            "lo": "1",
+            "hi": "2"
+        },
+        {
+            "lo": "3",
+            "hi": "4"
+        }
+    ],
+    "serialized": "0x0100020003000400",
+    "root": "0xb7e3b65ad9eaa618a9d24a55118f5c82e4f07caf76deeee3401bb0aa11e88d4a",
+    "path": [
+        {
+            "position": 5
+        },
+        {
+            "field": "lo"
+        }
+    ],
+    "index": "42",
+    "branchIndices": [],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Container",
+            "fields": [
+                {
+                    "name": "lo",
+                    "type": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                },
+                {
+                    "name": "hi",
+                    "type": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0xc722556b5f900e1e92187ad5b237ba13a13ffc8f99b88ed85c2590d91c6be6d9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/list/invalid/into_a_padded_element",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_a_padded_element_of_a_bounded_list_has_no_interior",
+        "description": "That padding is one leaf and not a subtree, so a field of a padded element is refused.\n\nGiven\n-----\n- the same list of at most eight composite elements, two of them filled.\n- the first field of the element at position 5.\n\nWhen\n----\n- the path is resolved and the node at that index looked for.\n\nThen\n----\n- the path resolves to generalized index 42, the left child of the element's own index 21.\n- index 42 is refused for PATH_INTO_GAP, though index 21 is a node this value proves zero.\n- a bounded tree pads with a zero leaf, not with a default element.\n- a default element would have an interior, and its fields would be provable one by one.",
+        "fixtureFormat": "proof_test"
+    }
+}

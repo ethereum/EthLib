@@ -1,0 +1,49 @@
+{
+    "typeName": "SampleMixedContainer",
+    "serialized": "0x00000000000000001000000000000000",
+    "value": {
+        "head": "0",
+        "body": [],
+        "tail": "0x00000000"
+    },
+    "root": "0x145c26db1d0d62f0e00735175ee894995f0af7a9d69c378d539147c2729d536d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body",
+                "type": {
+                    "kind": "List",
+                    "limit": 8,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "name": "tail",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 4
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xa39bcb6ad5ee498f1d5bda0fa525874f9f4ffe39da1c49c35d73f9328d17dc31",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/mixed_container",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_default_container",
+        "description": "The default of a container is one field default per field, variable-size fields included.\n\nGiven\n-----\n- the default value a container of a uint, a list and a byte vector hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is the sixteen-byte fixed part alone, the list contributing only its offset.\n- that offset is 16, pointing one past the fixed part, where the empty list would begin.\n- the three fields are three leaves, padded to four, and the root hashes that tree.",
+        "fixtureFormat": "ssz_test"
+    }
+}

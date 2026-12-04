@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeBytes33",
+    "serialized": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+    "value": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+    "root": "0x862f418d336f400a32dcbec934077f6fbefd4ddffc4f220cadaaa08a479f2f54",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 33
+    },
+    "_info": {
+        "hash": "0x6b46520f9c24d1edabc47ca70af47b5a6ce834caebe71cb7f63af482a67050d4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bytes33/counting",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_byte_vector_one_byte_past_a_chunk",
+        "description": "A 33-byte vector merkleizes to a stable root.\n\nGiven\n-----\n- a byte vector one byte past a chunk.\n- a second leaf holding one data byte and 31 of padding.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected two-leaf layout.",
+        "fixtureFormat": "ssz_test"
+    }
+}

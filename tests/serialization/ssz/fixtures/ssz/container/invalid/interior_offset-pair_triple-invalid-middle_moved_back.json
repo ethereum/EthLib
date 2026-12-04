@@ -1,0 +1,85 @@
+{
+    "rejectionReason": "OFFSET_UNORDERED",
+    "typeName": "InteriorTriple",
+    "serialized": "0x0c000000080000001c000000080000000800000008000000080000000800000008000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "head",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        },
+                        {
+                            "name": "tail",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "middle",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "head",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        },
+                        {
+                            "name": "tail",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "last",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "head",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        },
+                        {
+                            "name": "tail",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xe667b2dddc80522d826854b1325d575193523a92eea028e3dc43ca897889163d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "interior_offset/pair_triple/invalid/middle_moved_back",
+        "generatedBy": "tests/fillers/ssz/test_interior_offsets.py::test_middle_offset_moved_back",
+        "description": "Decoding a struct whose middle offset falls below the one before it is rejected.\n\nGiven\n-----\n- a struct of three variable-size fields, whose table of three offsets spans twelve bytes.\n- a table of 12, 8 and 28 within a budget of 36, the middle entry landing inside the table.\n- three well-formed bodies of eight bytes each, which the table would carve up wrongly.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that an offset stands above the one after it.\n- the pair at fault is the first, whose span would run backwards by four bytes.\n- the name of the field whose body that span belongs to prefixes the refusal.",
+        "fixtureFormat": "ssz_test"
+    }
+}

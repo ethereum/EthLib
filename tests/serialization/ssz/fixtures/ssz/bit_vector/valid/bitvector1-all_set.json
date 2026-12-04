@@ -1,0 +1,19 @@
+{
+    "typeName": "BoundaryBitVector1",
+    "serialized": "0x01",
+    "value": "0x01",
+    "root": "0x0100000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 1
+    },
+    "_info": {
+        "hash": "0xab0cb31c071ccd220632e8f60153588c25509f1f53d0d8c021510db4e60a1abe",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector1/all_set",
+        "generatedBy": "tests/fillers/ssz/test_merkleization_boundaries.py::test_bitvector_length_one_all_set",
+        "description": "A one-bit vector merkleizes to a stable root.\n\nGiven\n-----\n- a one-bit vector with its only bit set.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the minimal single-chunk layout.",
+        "fixtureFormat": "ssz_test"
+    }
+}

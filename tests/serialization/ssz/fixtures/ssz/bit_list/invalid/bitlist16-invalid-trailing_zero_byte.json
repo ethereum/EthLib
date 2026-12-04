@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "TRAILING_ZEROS",
+    "typeName": "SampleBitList16",
+    "serialized": "0x0d00",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 16
+    },
+    "_info": {
+        "hash": "0x00ff6aa952a28d14d1163a2d9003e6789f414c115dee04e49779b2b53c6335aa",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist16/invalid/trailing_zero_byte",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_bitlist16_trailing_zero_byte",
+        "description": "Decoding a bitlist carrying one zero byte past its delimiter is rejected.\n\nGiven\n-----\n- a bitlist capped at sixteen bits.\n- the input bytes 0x0d00, whose delimiter sits at bit three of the first byte.\n- a second byte of zeros past that delimiter.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that zero bytes past the delimiter give one value a second encoding.\n- the three bits this would decode to already encode canonically as 0x0d.",
+        "fixtureFormat": "ssz_test"
+    }
+}

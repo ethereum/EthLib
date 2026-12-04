@@ -1,0 +1,19 @@
+{
+    "typeName": "ShapeBytes32",
+    "serialized": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "value": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "root": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 32
+    },
+    "_info": {
+        "hash": "0xb896bd05052b63bcc99b994b2884f0619a230fcd1a1a77ba7309a950ffe8370f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/bytevector32/ascending",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_byte_vector_matching_the_uint8_vector",
+        "description": "A 32-byte vector merkleizes to the root of the uint8 vector holding the same bytes.\n\nGiven\n-----\n- a 32-byte vector holding the ascending bytes 1 through 32.\n- a uint8 vector of length 32 filled with those same elements.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding equals the uint8 vector's encoding.\n- the root equals the uint8 vector's root, the two being aliases of one type.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

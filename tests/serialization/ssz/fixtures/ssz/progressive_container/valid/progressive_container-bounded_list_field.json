@@ -1,0 +1,49 @@
+{
+    "typeName": "SampleBoundedListField",
+    "serialized": "0x07000000000000000c00000001000200",
+    "value": {
+        "head": "7",
+        "body": [
+            "1",
+            "2"
+        ]
+    },
+    "root": "0xabc61ac7614150aaab32d5a8ef1b71baa60a3d7f48a56e33599add004fbaa0ea",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x92f62fcf493adac4f26800757cdf3e041f5df682748f912b909cc9a7772c889a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/bounded_list_field",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_progressive_container_with_bounded_list_field",
+        "description": "A progressive container holding a bounded list round-trips unchanged.\n\nGiven\n-----\n- a fixed-size field, a gap, and a bounded list of two-byte elements.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- one offset follows the fixed part, pointing at the list body.\n- the list contributes its own length-mixed root as the leaf at position 2.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

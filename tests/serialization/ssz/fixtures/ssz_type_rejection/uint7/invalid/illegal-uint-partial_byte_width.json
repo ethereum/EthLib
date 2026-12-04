@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "UINT_WIDTH",
+    "typeName": "IllegalPartialByteUint",
+    "typeDescriptor": {
+        "kind": "Uint7",
+        "bits": 7
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0xb9607d21b880cff73a6053621c0d4a1edb90f3417016bd416f51130953fe8610",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/uint/partial_byte_width",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_uint_of_a_partial_byte_width_is_refused",
+        "description": "Declaring an unsigned integer seven bits wide is refused.\n\nGiven\n-----\n- an unsigned integer declaring a width of 7 bits.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, simple-serialize.md naming 8, 16, 32, 64, 128 and 256 and no others.\n- seven bits round down to no bytes, leaving values 1 through 127 nowhere to go.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

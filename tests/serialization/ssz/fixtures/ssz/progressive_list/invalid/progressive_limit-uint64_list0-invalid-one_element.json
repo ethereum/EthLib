@@ -1,0 +1,23 @@
+{
+    "rejectionReason": "LIMIT",
+    "stricterThanSpec": "EIP-7916 gives the progressive shapes no capacity: an implementation that ignores the limit key builds the unbounded type the rest of the declaration spells, and accepts this input",
+    "typeName": "ZeroBoundProgressiveList",
+    "serialized": "0x0000000000000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "limit": 0,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xf7864bc8bb16ce58ae329b4748449526c6ebff9a7720afda27be51c0c03c86d1",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_limit/uint64_list0/invalid/one_element",
+        "generatedBy": "tests/fillers/ssz/test_progressive_limits.py::test_a_progressive_list_bounded_at_zero_refuses_one_element",
+        "description": "Decoding a progressive list bounded at zero from one element is rejected.\n\nGiven\n-----\n- a progressive list of eight-byte integers bounded at zero elements.\n- eight bytes, which are one whole element.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- a bound of zero is a count and not an omission, so it bounds.\n- the specification bounds this shape nowhere, and the vector says so.",
+        "fixtureFormat": "ssz_test"
+    }
+}

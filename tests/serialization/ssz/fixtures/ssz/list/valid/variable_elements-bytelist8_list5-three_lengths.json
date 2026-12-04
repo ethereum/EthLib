@@ -1,0 +1,27 @@
+{
+    "typeName": "VarElemList5",
+    "serialized": "0x0c0000000d00000011000000aabbccddee1122",
+    "value": [
+        "0xaa",
+        "0xbbccddee",
+        "0x1122"
+    ],
+    "root": "0xa587122957b50fc80ee131b17bcf7edbd7a13e5c9f765b2064aeb72303bbb2e6",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 5,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0xc0ccab53c9d31a20e4f97960d86ef4e0b187a763947f550f589072757a7e29d5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "variable_elements/bytelist8_list5/three_lengths",
+        "generatedBy": "tests/fillers/ssz/test_variable_size_elements.py::test_list_three_elements_of_different_lengths",
+        "description": "A list of three variable-size elements round-trips through its offset table.\n\nGiven\n-----\n- a list of up to five byte lists, holding elements of one, four and two bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding leads with three offsets of 12, 13 and 17, then the bodies in order.\n- the element count is recovered as the first offset divided by four, nothing else stating it.\n- the tree is three leaves under a capacity of five, padded to eight, with the count mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

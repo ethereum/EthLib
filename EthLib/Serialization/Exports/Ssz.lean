@@ -123,7 +123,49 @@ def descOf : Nat → PyValue → Except String Desc
       let selectors ← entries.mapM fun (selector, _) => natOf selector
       let options ← entries.mapM fun (_, option) => descOf fuel option
       return .compatibleUnion selectors options
+    -- The byte alias is the one-byte integer, which the JSON mapping spells apart.
+    | "byte" => match body with
+      | .none | .failure _ => return .uint 1
+      | _ => throw "the byte alias takes None"
     | _ => throw s!"unknown SSZ type {key}"
+
+/-- Where a type in its tagged form spells the byte alias, reading at most `fuel` levels.
+
+A type that `descOf` reads has one spelling for each declaration it holds. -/
+def spellingOf : Nat → PyValue → Spelling
+  | 0, _ => .opaque
+  | fuel + 1, document =>
+    match tagged document with
+    | .ok ("byte", _) => .byte
+    | .ok ("vector", body) | .ok ("list", body) | .ok ("progressive_list", body) =>
+      match pair body with
+      | .ok (element, _) => .plain [spellingOf fuel element]
+      | .error _ => .opaque
+    | .ok ("container", body) =>
+      match itemsOf body with
+      | .ok entries => .plain (entries.toList.map fun entry =>
+          match pair entry with
+          | .ok (_, type) => spellingOf fuel type
+          | .error _ => .opaque)
+      | .error _ => .opaque
+    | .ok ("progressive_container", body) =>
+      match pair body with
+      | .ok (_, fields) =>
+        match itemsOf fields with
+        | .ok entries => .plain (entries.toList.map fun entry =>
+            match pair entry with
+            | .ok (_, type) => spellingOf fuel type
+            | .error _ => .opaque)
+        | .error _ => .opaque
+      | .error _ => .opaque
+    | .ok ("compatible_union", body) =>
+      match itemsOf body with
+      | .ok entries => .plain (entries.toList.map fun entry =>
+          match pair entry with
+          | .ok (_, type) => spellingOf fuel type
+          | .error _ => .opaque)
+      | .error _ => .opaque
+    | _ => .opaque
 
 /-- The value that a tagged value writes, reading at most `fuel` levels of nesting.
 
@@ -227,7 +269,7 @@ A container takes the names of its fields only; a position given for a field is 
 def pathStep (shape : Option Desc) (part : PyValue) : Result PathStep :=
   match part, shape with
   | .int position, some (.container _ _) | .int position, some (.progressiveContainer _ _ _) =>
-    rejectArgument "path" s!"no field {position}"
+    toResult "path rejected" (.error (Err.noSuchField position) : Except Err PathStep)
   | .int position, _ => return .position position
   -- The word `__len__` names the length.
   | .str "__len__", _ => return .length
@@ -237,8 +279,14 @@ def pathStep (shape : Option Desc) (part : PyValue) : Result PathStep :=
   | .str "__selector__", _ => return .selector
   | .str name, some (.container names _) | .str name, some (.progressiveContainer _ names _) =>
     if names.contains name then return .position (names.idxOf name)
-    else rejectArgument "path" s!"no field {name}"
-  | .str name, _ => rejectArgument "path" s!"no field {name}"
+    -- A field that the struct does not declare; a name has no position, so the fault carries 0.
+    else toResult "path rejected" (.error (Err.noSuchField 0) : Except Err PathStep)
+  -- A name on a basic value, which has no parts to address.
+  | .str _, some .bool | .str _, some (.uint _) =>
+    toResult "path rejected" (.error Err.noParts : Except Err PathStep)
+  -- A name on another shape: a position spelled as something other than an integer.
+  | .str _, some _ => toResult "path rejected" (.error Err.notAPosition : Except Err PathStep)
+  | .str name, none => rejectArgument "path" s!"no field {name}"
   | _, _ => rejectArgument "path" "a part must be an int or a str"
 
 /-- The steps that the parts of a path name, in path order, after the steps read (held last first).
@@ -308,5 +356,81 @@ The width is the limit if one is given, and the number of chunks otherwise.
 A limit below the number of chunks is refused, and so is a chunk of another width. -/
 @[export eth_ssz_merkleize_chunks]
 def merkleizeChunksExport (args : PyValue) : Result PyValue := pyExport merkleizeChunksOf args
+
+/-- Whether one leaf and its branch rebuild a root, at a generalized index. -/
+def verifyMerkleProofOf (args : ByteArray × List ByteArray × Nat × ByteArray) : Result Bool := do
+  let (leaf, branch, index, root) := args
+  toResult "proof rejected" (verifyMerkleProof leaf branch index root)
+
+/-- Whether one leaf and its branch rebuild a root, at a generalized index.
+
+The branch lists the sibling of each node on the path, from the leaf up.
+
+A malformed request, such as index 1 or a node of another width than 32 bytes, is refused. -/
+@[export eth_ssz_verify_merkle_proof]
+def verifyMerkleProofExport (args : PyValue) : Result PyValue := pyExport verifyMerkleProofOf args
+
+/-- The nodes that prove several generalized indices of a value at once. -/
+def merkleMultiproofOf (args : PyValue × PyValue × List Nat) : Result (List ByteArray) := do
+  let (type, value, indices) := args
+  let shape ← readType type
+  let value ← readValue "value" value (valueOf MAX_NESTING)
+  let _ ← toResult "value rejected" (serialize shape value)
+  toResult "proof rejected" (buildMultiproof shape value indices)
+
+/-- The nodes that prove several generalized indices of a value at once.
+
+The type and the value are in their tagged form.
+
+The nodes are those of the helper indices, in descending order of index. -/
+@[export eth_ssz_merkle_multiproof]
+def merkleMultiproofExport (args : PyValue) : Result PyValue := pyExport merkleMultiproofOf args
+
+/-- Whether several leaves and the nodes they need rebuild a root. -/
+def verifyMerkleMultiproofOf (args : List ByteArray × List ByteArray × List Nat × ByteArray) :
+    Result Bool := do
+  let (leaves, proof, indices, root) := args
+  toResult "proof rejected" (verifyMerkleMultiproof leaves proof indices root)
+
+/-- Whether several leaves and the nodes they need rebuild a root.
+
+There is one leaf for each index, and one node for each helper index, in descending order.
+
+A malformed request, such as no index, a repeated index or an index below another, is refused. -/
+@[export eth_ssz_verify_merkle_multiproof]
+def verifyMerkleMultiproofExport (args : PyValue) : Result PyValue :=
+  pyExport verifyMerkleMultiproofOf args
+
+/-- The value in its tagged form that a JSON document writes, for a type in its tagged form. -/
+def valueOfJsonOf (args : PyValue × PyValue) : Result PyValue := do
+  let (type, document) := args
+  let shape ← readType type
+  let value ← toResult "document rejected"
+    (EthLib.Serialization.Ssz.valueOf shape (spellingOf MAX_NESTING type) document.toJson)
+  return pyOfValue value
+
+/-- The value in its tagged form that a JSON document writes, under the JSON mapping of SSZ.
+
+The type is in its tagged form, where `{"byte": None}` is the byte alias of `{"uint": 1}`.
+
+The document is the parsed JSON: a `dict`, a `list`, a `str`, an `int`, a `bool` or `None`. -/
+@[export eth_ssz_value_of_json]
+def valueOfJsonExport (args : PyValue) : Result PyValue := pyExport valueOfJsonOf args
+
+/-- The JSON document of a value, under the JSON mapping of SSZ. -/
+def jsonOfValueOf (args : PyValue × PyValue) : Result PyValue := do
+  let (type, value) := args
+  let shape ← readType type
+  let value ← readValue "value" value (valueOf MAX_NESTING)
+  let _ ← toResult "value rejected" (serialize shape value)
+  let document ← toResult "value rejected"
+    (EthLib.Serialization.Ssz.jsonOf shape (spellingOf MAX_NESTING type) value)
+  return PyValue.ofJson document
+
+/-- The JSON document of a value, under the JSON mapping of SSZ, parsed.
+
+The type and the value are in their tagged form, and the type may spell the byte alias. -/
+@[export eth_ssz_json_of_value]
+def jsonOfValueExport (args : PyValue) : Result PyValue := pyExport jsonOfValueOf args
 
 end EthLib.Serialization.Ssz.Exports

@@ -1,0 +1,23 @@
+{
+    "typeName": "GindexBitList512",
+    "path": [
+        255
+    ],
+    "gindex": "4",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 512
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xc91f9c078bf90b33f373029ae4f9957e9287cf78241415c00147dda4114980c3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/bit_list/last_bit_of_the_first_chunk",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_last_bit_of_the_first_chunk",
+        "description": "A bitfield packs 256 positions per chunk, not 32.\n\nGiven\n-----\n- a bitlist of at most 512 bits, two chunks of capacity.\n- a path naming bit 255.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 4, the first chunk, which holds bits 0 through 255.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

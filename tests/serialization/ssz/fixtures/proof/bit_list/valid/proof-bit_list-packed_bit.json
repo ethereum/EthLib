@@ -1,0 +1,36 @@
+{
+    "typeName": "SampleBranchBitList1024",
+    "value": "0x499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499201",
+    "serialized": "0x499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499201",
+    "root": "0x814ee1eeaaff6e557c70ff1deb221a5b867f8f4ab217874efdfc142bfc9d861e",
+    "path": [
+        {
+            "position": 300
+        }
+    ],
+    "index": "9",
+    "leaf": "0x2449922449922449922449922449922449920000000000000000000000000000",
+    "branch": [
+        "0x4992244992244992244992244992244992244992244992244992244992244992",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0x9001000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "8",
+        "5",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 1024
+    },
+    "_info": {
+        "hash": "0x48fa362611900516900313262a0a59044a98b3d7245cfe52d7239ebd4c17735f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "proof/bit_list/packed_bit",
+        "generatedBy": "tests/fillers/ssz/test_proof_branches.py::test_a_bit_of_a_bitlist",
+        "description": "A bit of a bitlist is proved by the leaf that packs it.\n\nGiven\n-----\n- a bitlist of at most 1024 bits, holding 400 of them.\n- bit 300, which sits in the second of the four declared leaves.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 9.\n- the leaf holds bits 256 to 511, of which only the first 144 are data.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

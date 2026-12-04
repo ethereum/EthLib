@@ -1,0 +1,21 @@
+{
+    "typeName": "JsonByteProgressiveList",
+    "document": "0x1122",
+    "serialized": "0x1122",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Byte",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0xe768f64bc7710b99c32284f99458db42daf5aad7f579104ec2aa2ebdd9d03c7e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/progressive_list_of_bytes",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_progressive_list_of_bytes",
+        "description": "An unbounded list whose element type is the byte is written as a hex string.\n\nGiven\n-----\n- two bytes on a progressive spine.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is \"0x1122\", which is the only spelling this shape has.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

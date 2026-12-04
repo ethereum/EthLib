@@ -1,0 +1,31 @@
+{
+    "typeName": "SampleBooleanList8",
+    "serialized": "0x0100010100000001",
+    "value": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        true
+    ],
+    "root": "0x4ca13cb96bf2331ec8e3dd94626d180e7a17c99c4117e0a6fd2de1e111fbe806",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Boolean"
+        }
+    },
+    "_info": {
+        "hash": "0x7a2a633c9b081018ca07318236e64f6d4946cfd92de8ba662167bbe73565c304",
+        "comment": "`ssz-specs` generated test",
+        "testId": "distinction/boolean_list8/one_byte_per_element",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_boolean_list_against_bitlist",
+        "description": "A list of booleans spends a byte on every element, and needs no delimiter.\n\nGiven\n-----\n- eight booleans, the bits 1, 0, 1, 1, 0, 0, 0, 1, held in a List[Boolean, 8].\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is eight bytes, one per element, with the length carried by the byte count.\n- the eight packed bytes fill one chunk, the limit of a list of eight booleans.\n- the length 8 is mixed into that chunk, and the root differs from the bitlist root.",
+        "fixtureFormat": "ssz_test"
+    }
+}

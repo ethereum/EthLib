@@ -1,0 +1,26 @@
+{
+    "rejectionReason": "OFFSET_PAST_SCOPE",
+    "typeName": "SampleListVector3",
+    "serialized": "0x0c000000100000001400000011112222",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "List",
+            "limit": 4,
+            "elementType": {
+                "kind": "Uint16",
+                "bits": 16
+            }
+        }
+    },
+    "_info": {
+        "hash": "0x42ca58795777a775fe6bdf8105e8b5a487b0967baad1426d7c4dad661bfb5e7f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "list_vector3/invalid/last_offset_past_budget",
+        "generatedBy": "tests/fillers/ssz/test_struct_offset_rejections.py::test_vector_last_offset_past_budget",
+        "description": "Decoding a vector whose last offset runs past the budget is rejected.\n\nGiven\n-----\n- a vector of three variable-size elements, in a budget of sixteen bytes.\n- an ascending table of twelve, sixteen and twenty, whose last entry is outside.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the last offset runs past the budget that closes the table.\n- the table ascends, so the budget is the only boundary it breaks.",
+        "fixtureFormat": "ssz_test"
+    }
+}

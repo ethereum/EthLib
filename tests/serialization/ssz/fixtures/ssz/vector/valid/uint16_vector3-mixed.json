@@ -1,0 +1,27 @@
+{
+    "typeName": "SampleUint16Vector3",
+    "serialized": "0x6400c800ffff",
+    "value": [
+        "100",
+        "200",
+        "65535"
+    ],
+    "root": "0x6400c800ffff0000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "Uint16",
+            "bits": 16
+        }
+    },
+    "_info": {
+        "hash": "0x1747cc5acff54694f026728a73ab2bc1dcfe796fb80367e81d460e26513c8a70",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint16_vector3/mixed",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint16_vector3_typical",
+        "description": "A three-element uint vector with mixed values round-trips unchanged.\n\nGiven\n-----\n- a vector of three two-byte uints with mixed values.\n- the last element at the maximum value (65535).\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

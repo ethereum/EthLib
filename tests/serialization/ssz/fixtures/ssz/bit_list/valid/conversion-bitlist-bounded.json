@@ -1,0 +1,19 @@
+{
+    "typeName": "ConversionBitList2048",
+    "serialized": "0x2d03",
+    "value": "0x2d03",
+    "root": "0xa8765ed64f47f80966b0f8f369f2b8ba9f054968ae8676392280b148ac503409",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 2048
+    },
+    "_info": {
+        "hash": "0x4f31e55fa9e6ab12c9c783dd7d38ec2b63fc6f93161c4ac1ead92a10aacfb072",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/bitlist/bounded",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_bounded_bitlist",
+        "description": "A bounded bitlist at the committee size, against the progressive bitlist beside it.\n\nGiven\n-----\n- a bitlist of capacity 2048 holding the nine bits 1, 0, 1, 1, 0, 1, 0, 0, 1.\n- a progressive bitlist holding those same nine.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the two bytes 0x2d03, the ninth bit and the delimiter above it.\n- the progressive bitlist beside this one writes those very same two bytes.\n- only the root separates the two, the capacity being all that shapes the tree here.",
+        "fixtureFormat": "ssz_test"
+    }
+}

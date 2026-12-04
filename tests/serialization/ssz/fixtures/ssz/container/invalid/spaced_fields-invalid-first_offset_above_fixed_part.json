@@ -1,0 +1,55 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "SampleSpacedFields",
+    "serialized": "0xff0e000000aabbccdd0e00000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "middle",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x231adf09831589805d527d30983f82374efddf712e0cd70f8a497959e07451a8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "spaced_fields/invalid/first_offset_above_fixed_part",
+        "generatedBy": "tests/fillers/ssz/test_struct_offset_rejections.py::test_container_first_offset_above_fixed_part",
+        "description": "Decoding a container whose first offset skips past its fixed part is rejected.\n\nGiven\n-----\n- a container whose fixed part is thirteen bytes, two of them offsets.\n- a first offset of fourteen, leaving a byte belonging to no field.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset must end the fixed part exactly.\n- both offsets agree on fourteen, so only the gap before them is at fault.",
+        "fixtureFormat": "ssz_test"
+    }
+}

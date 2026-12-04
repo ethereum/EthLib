@@ -1,0 +1,65 @@
+{
+    "typeName": "SampleOuterShape",
+    "serialized": "0x01030204",
+    "value": {
+        "head": "1",
+        "inner": {
+            "x": "515",
+            "y": "4"
+        }
+    },
+    "root": "0xccf454ac88b0e70221c4458d2df7f53ff547eacfd8d15b00a3077bd611b7f6a1",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "inner",
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "x",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "y",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x685f66b584bfe5f93f4c6cc9a9c12af72ae0c638c8570f5cef032d6dc21f2596",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/nested",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_nested_progressive_containers",
+        "description": "A progressive container holding another one round-trips unchanged.\n\nGiven\n-----\n- an outer layout with a gap, whose second field is a fixed-size progressive container.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the inner shape inlines, since it is fixed-size.\n- the inner shape's own layout-mixed root is the outer leaf at position 2.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

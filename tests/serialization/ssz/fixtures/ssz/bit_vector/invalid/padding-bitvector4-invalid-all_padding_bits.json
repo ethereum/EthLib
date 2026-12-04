@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "PaddingBitVector4",
+    "serialized": "0xf0",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 4
+    },
+    "_info": {
+        "hash": "0x7be03d4f8275969194f786d23e134315e685b204bf6a365e24460d28f6428fef",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/bitvector4/invalid/all_padding_bits",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_bitvector4_all_padding_bits",
+        "description": "Decoding a four-bit vector whose whole padding is set is rejected.\n\nGiven\n-----\n- a bitvector of four bits, whose byte holds four data bits and four padding bits.\n- the input byte 0xf0, which sets all four padding bits and no data bit.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the final byte sets a padding bit.\n- the four bits this would decode to are the all-clear vector, which encodes as 0x00.",
+        "fixtureFormat": "ssz_test"
+    }
+}

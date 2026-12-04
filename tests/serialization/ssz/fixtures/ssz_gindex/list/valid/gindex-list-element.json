@@ -1,0 +1,27 @@
+{
+    "typeName": "GindexUint64List8",
+    "path": [
+        7
+    ],
+    "gindex": "5",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xbec38d6e8e35e6e6a2e01c712ec2ae0bc6112c00a05d4b8324d8eb44e0de6133",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/list/element",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_element_of_a_list",
+        "description": "An element of a bounded list sits one level below the root, past the mixed-in count.\n\nGiven\n-----\n- a list of at most eight eight-byte elements, two chunks of capacity.\n- a path naming the last element.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the element count takes the right child, so the data starts at index 2.\n- element 7 lands in chunk 1, which is index 5.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

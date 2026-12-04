@@ -1,0 +1,18 @@
+{
+    "typeName": "Uint16",
+    "document": "4660",
+    "serialized": "0x3412",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint16",
+        "bits": 16
+    },
+    "_info": {
+        "hash": "0x9a583a00368ccbbe34e3fe7720eb9d3a52d658a79b840fb4ce325026309ea144",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/uint16",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_uint16",
+        "description": "A sixteen-bit unsigned integer is written as its decimal digits in a string.\n\nGiven\n-----\n- the value 4660 as a two-byte uint.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is the string \"4660\", never the hex the wire format uses.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

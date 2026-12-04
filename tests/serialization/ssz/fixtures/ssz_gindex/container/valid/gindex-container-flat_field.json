@@ -1,0 +1,38 @@
+{
+    "typeName": "GindexPair",
+    "path": [
+        "b"
+    ],
+    "gindex": "3",
+    "depth": 1,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xe2b0d3c396be7950f5c5b8b53098a09dc7edb61bf872e7ea1d927b6c4ad3acb2",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/container/flat_field",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_field_of_a_flat_container",
+        "description": "A field of a two-field struct is one of the root's two children.\n\nGiven\n-----\n- a struct of two eight-byte fields, each merkleizing into a leaf of its own.\n- a path naming the second field.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- two leaves pad to a tree two wide, so the second field is index 3.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}
