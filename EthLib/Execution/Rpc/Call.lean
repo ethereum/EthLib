@@ -230,11 +230,13 @@ The gas past the intrinsic gas `intrinsic` splits between execution gas and a re
 
 These are the steps that a transaction takes between buying its gas and running its message. -/
 def transactionStart {fork : Fork} (env : BlockEnvironment fork) (sender target : Address)
-    (gasPrice intrinsic : Nat) (tx : Transaction) :
+    (gasPrice intrinsic : Nat) (tx : Transaction) (precompiles : Address → Option Address := some) :
     Except EvmError (Message fork × Substate) := do
   -- The environment of the transaction: the Yellow Paper's `I_o` is the sender, `I_p` the price.
+  --
+  -- Each call runs the precompile that `precompiles` assigns to its code address.
   let txEnv : TransactionEnvironment fork :=
-    { origin := sender, gasPrice, blobVersionedHashes := fun _ => tx.blobHashes }
+    { origin := sender, gasPrice, blobVersionedHashes := fun _ => tx.blobHashes, precompiles }
   -- The gas past the intrinsic gas: execution gas, and from Glamsterdam a reservoir, by EIP-8037.
   let gas := allocateGas fork tx intrinsic
   let message ← transactionMessage env txEnv sender target gas.execution tx
@@ -245,22 +247,26 @@ def transactionStart {fork : Fork} (env : BlockEnvironment fork) (sender target 
 def callInternalError (reason : String) : RpcError :=
   internalError.toRpcError (some s!"call: {reason}")
 
-/-- The call of a request on the state after a block, ready to run, or the error that stops it.
+/-- The call of a request in the environment `ce` and on the state `state`, or the error.
 
-The block is the one that `p` names, and `choices` are the choices of the node.
+The state is that after a block, with any overrides, and `choices` are the choices of the node.
+
+The error is the one that stops the call before its message.
+
+`precompiles` gives the precompile that a call to each address runs.
 
 The call ignores the field `type`, as the [text of the method][rules] requires.
 
 [rules]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L11-L24
 -/
-def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
-    (choices : CallChoices) : Except RpcError CallSetup :=
+def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : State.State)
+    (choices : CallChoices) (precompiles : Address → Option Address := some) :
+    Except RpcError CallSetup :=
   -- The text of the method ignores the type of the request, so the other fields decide the kind.
   --
   -- So any type gives the answer of no type.
   let tx : GenericTransaction := { tx with type := none }
-  v.ofBlock p fun r => do
-    let ce := choices.environment v r
+  do
     let fork := ce.fork
     -- A request that names no fee falls under a rule of the source.
     --
@@ -287,7 +293,7 @@ def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockPa
     -- The sender of the request, else the node's choice.
     let sender := tx.sender.getD choices.sender
     -- The state after the block, with no write yet.
-    let state := TransactionState.ofBlock ⟨r.state, ∅, ∅, ∅, ∅⟩
+    let state := TransactionState.ofBlock ⟨state, ∅, ∅, ∅, ∅⟩
     let account := state.getAccount sender
     -- The gas limit of the request, else the node's choice, else that of the environment.
     --
@@ -350,24 +356,41 @@ def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockPa
     --
     -- A code that the state lacks aborts the run of the call instead.
     let (message, substate) ←
-      (transactionStart env sender target price (intrinsicGas fork sender t) t).mapError
+      (transactionStart env sender target price (intrinsicGas fork sender t) t precompiles).mapError
         fun _ => callInternalError "the message of the call"
     return { fork, env, sender, transaction := t, state, message, substate }
 
+/-- The call of a request on the state after a block, ready to run, or the error that stops it.
+
+The block is the one that `p` names, and `choices` are the choices of the node. -/
+def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
+    (choices : CallChoices) : Except RpcError CallSetup :=
+  v.ofBlock p fun r => prepareCallIn tx (choices.environment v r) r.state choices
+
 /-- Run the message of a call as the state transition runs the message of a transaction.
 
-From Glamsterdam, the gas meter also meters state gas.
+It runs in the monad `M`, and the observer sees each event of the run of its frames.
 
-The run stops when BLOCKHASH reads a hash of its window that the environment lacks. -/
-def CallSetup.run (s : CallSetup) : Except EvmError CallOutput :=
+`authorized` sees the refund of the authorizations before the first frame runs.
+
+From Glamsterdam, the gas meter also meters state gas. -/
+def CallSetup.runWith {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] (s : CallSetup)
+    (observe : TransactionObserver M s.fork) (authorized : Nat → M Unit := fun _ => pure ()) :
+    M CallOutput :=
   let paid := paidWrites s.sender s.message.currentTarget s.transaction
   -- From Glamsterdam, the meter of EIP-8037; before, one counter of gas.
   if s.fork ≥ .glamsterdam then
-    processMessageCallWith (Meter := StateGasMeter) hashGuard s.env.chainId.toNat
-      s.message s.state s.substate s.transaction.authorizations paid
+    processMessageCallWith (Meter := StateGasMeter) observe s.env.chainId.toNat
+      s.message s.state s.substate s.transaction.authorizations paid authorized
   else
-    processMessageCallWith (Meter := Nat) hashGuard s.env.chainId.toNat s.message s.state
-      s.substate s.transaction.authorizations paid
+    processMessageCallWith (Meter := Nat) observe s.env.chainId.toNat s.message s.state
+      s.substate s.transaction.authorizations paid authorized
+
+/-- Run the message of a call as the state transition runs the message of a transaction.
+
+The run stops when BLOCKHASH reads a hash of its window that the environment lacks. -/
+def CallSetup.run (s : CallSetup) : Except EvmError CallOutput :=
+  s.runWith hashGuard
 
 /-- The error of a call that reverts, code 3, with the output of the revert as its data. -/
 def revertError (output : ByteArray) : RpcError :=

@@ -7813,7 +7813,7 @@ A block whose transactions run after the start of its body has a trace (`traceBl
 So a block that passes its transition has a trace with one entry per receipt, and from Byzantium each entry failed exactly when its receipt says so (`stateTransition_traceBlock`).
 Before it traces, a method runs the transactions once more with the observer `hashGuard`.
 When BLOCKHASH there reads a hash of its window that the view lacks, the method answers `4444`, as `eth_call` does.
-The Python suite runs the 15 vendored fixtures under `bindings/python/tests/rpc/fixtures/debug_trace*`, and EthLib matches each success fixture field for field, `speconly` or not, apart from the text of an error.
+The Python suite runs the 15 fixtures of the opcode logger of these three methods, under `bindings/python/tests/rpc/fixtures/`, and EthLib matches each success fixture field for field, `speconly` or not, apart from the text of an error.
 The [schema of an entry](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
 The schema fixes `refund` as the refund counter of the transaction before the step.
@@ -7837,11 +7837,28 @@ The source leaves these points open, and EthLib picks:
 - The text of `error` is EthLib's own; the source fixes none.
 - `gas` of the trace is the gas used after the refund.
 - Block 0 fails with `-32000`, the code of the fixture `trace-genesis.io`; a block whose parent is not a canonical block of the view, and a number below its lowest block, fail with `4444`; an unknown block or transaction fails with `-32000`.
-- A named tracer other than `callTracer` fails as an invalid parameter, since the source puts its output out of its scope; `timeout`, `debug` and `tracerConfig` change no answer.
+- A named tracer other than `callTracer` fails as an invalid parameter, since the source puts its output out of its scope; `timeout` and `debug` change no answer, nor does `tracerConfig` of the opcode logger.
 - The traced block replays the start of the body, then each transaction twice, once traced and once plain.
 
-The source also specifies the call tracer and `debug_traceCall` ([`call-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/call-tracer.yaml)), which EthLib does not serve yet ([#5347](https://github.com/ethereum/EthLib/issues/5347)).
-A request for `callTracer` fails as an invalid parameter, and `debug_traceCall` is an unknown method.
+With `tracer` set to `callTracer`, the three methods return the call trace of [`call-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/call-tracer.yaml) (`Execution/Rpc/CallTracer.lean`).
+The call tracer is a second observer of the one interpreter: it opens a frame at each step that starts a message, and closes it at the end of that message, which the interpreter shows its observers.
+A call or a creation that starts no message, and a SELFDESTRUCT, give their frame from their step, with the charges that the step reports.
+A run with the call tracer gives what the run gives (`callTraceRun_output`, `Proofs/Rpc/CallTracer.lean`), and the call trace of a block is the trace of each transaction after those before it (`callTraceBlock_eq_ok`).
+`debug_traceCall` traces a call on the state after a block, prepared as `eth_call` prepares it, with either tracer (`Execution/Rpc/TraceCall.lean`).
+Its state overrides and its moves of precompiles follow `eth_simulateV1`, and a block override of withdrawals fails with `-32602`, as the method requires.
+The Python suite runs the 13 `calltracer-*` fixtures of the three methods and the 108 fixtures of `debug_traceCall`, and EthLib matches each one field for field, apart from the texts that the source leaves free.
+
+The source leaves these points of the call tracer open, and EthLib picks:
+- The text of `error` is EthLib's own, but for a revert, which is `execution reverted` as the source requires; the text of a `Panic(uint256)` reason is `panic code 0x<code>`.
+- `revertReason` reads `Error(string)` by the ABI rules, with the offset of the string anywhere in the data, and gives none for bytes that are not UTF-8.
+  `Panic(uint256)` needs at least the 32 bytes of its code, and bytes past them are left aside.
+- A frame that fails with any error, not only a revert, has no logs, nor have its frames, since their logs never take effect; [ethereum/execution-apis#1057](https://github.com/ethereum/execution-apis/pull/1057) proposes that reading.
+- A frame that halts with an error other than a revert has no `output`: before Byzantium, a creation that cannot pay for its code keeps the output of its init code, which no account receives.
+- The error of a call or a creation that starts no message names its check: the balance, the depth, or for a creation the nonce of EIP-2681.
+  The frame of such a creation, before Glamsterdam, has the gas that its message would have had.
+- From Glamsterdam, `gas` and `gasUsed` of a nested frame count execution gas only, as the opcode logger does, and a frame holds only the logs of LOG0 to LOG4.
+  The place of the transfer logs of EIP-7708 is open upstream ([ethereum/execution-apis#1050](https://github.com/ethereum/execution-apis/issues/1050)); their indices still count in the `index` of the other logs.
+- A block override of `debug_traceCall` keeps the fork of the block, and BLOCKHASH still reads the hashes before the block.
 
 The same entries also give the lines of [EIP-3155](https://github.com/ethereum/EIPs/blob/b055feec322fbc37e9d77a393a50b3ff56b31c92/EIPS/eip-3155.md#specification) (`Execution/Rpc/Eip3155.lean`).
 The line of a step has the required fields in the order of the EIP, then the optional ones that the logger recorded (`eip3155Fields_keys`, `Proofs/Rpc/Eip3155.lean`).

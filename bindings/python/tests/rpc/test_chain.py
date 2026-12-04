@@ -16,7 +16,15 @@ from ethlib.serialization import rlp
 from raising import raises
 from rlp_items import as_bytes, as_list
 
-from .chain import FIXTURES, ReplayChain, block_hash, read_fixture, replay_chain, with_detail
+from .chain import (
+    FIXTURES,
+    ReplayChain,
+    block_hash,
+    check_call_frame,
+    read_fixture,
+    replay_chain,
+    with_detail,
+)
 
 # Each method that the view serves, with the schema of its result in `src/eth` of the source.
 # A result that is an object has no reader of its schema, so it maps to None.
@@ -54,6 +62,7 @@ RESULT_SCHEMAS: Final[dict[str, rpc.Schema | None]] = {
     "debug_traceTransaction": None,
     "debug_traceBlockByNumber": None,
     "debug_traceBlockByHash": None,
+    "debug_traceCall": None,
 }
 
 
@@ -144,23 +153,32 @@ def _check_trace_result(result: object) -> None:
         _check_struct_log(entry)
 
 
+def _check_any_trace(result: object) -> None:
+    """Raise unless the result is an opcode trace or a call trace of the source."""
+    if isinstance(result, dict) and "structLogs" in result:
+        _check_trace_result(result)
+    else:
+        check_call_frame(result)
+
+
 def _check_block_trace_result(result: object) -> None:
-    """Raise unless the result is an array of OpcodeBlockTransactionTrace of the source."""
+    """Raise unless the result is an array of block entries of the source, one per transaction."""
     if not isinstance(result, list):
         raise ValueError("result: not an array")
     for item in result:
         if not isinstance(item, dict) or set(item) != {"txHash", "result"}:
             raise ValueError("result: an entry is not an object of txHash and result")
         rpc.read_param("hash32", item["txHash"])
-        _check_trace_result(item["result"])
+        _check_any_trace(item["result"])
 
 
 # The methods whose result is an object, with a check of its schema.
 RESULT_CHECKS: Final[dict[str, Callable[[object], None]]] = {
     "eth_createAccessList": _check_access_list_result,
-    "debug_traceTransaction": _check_trace_result,
+    "debug_traceTransaction": _check_any_trace,
     "debug_traceBlockByNumber": _check_block_trace_result,
     "debug_traceBlockByHash": _check_block_trace_result,
+    "debug_traceCall": _check_any_trace,
 }
 
 # The trace methods, whose speconly fixtures EthLib still matches value for value.
@@ -169,14 +187,34 @@ TRACE_METHODS: Final = frozenset(
         "debug_traceTransaction",
         "debug_traceBlockByNumber",
         "debug_traceBlockByHash",
+        "debug_traceCall",
     }
 )
 
 
+# The selector of `Panic(uint256)`, whose revert reason has a text that each client chooses.
+_PANIC: Final = "0x4e487b71"
+
+
+def _without_frame_text(frame: dict[str, Any]) -> dict[str, Any]:
+    """A call frame with the texts that the source leaves free replaced, in it and its frames."""
+    masked = dict(frame)
+    # Only a revert has a fixed text, `execution reverted`.
+    if "error" in masked and masked["error"] != "execution reverted":
+        masked["error"] = ""
+    if "revertReason" in masked and masked.get("output", "").startswith(_PANIC):
+        masked["revertReason"] = ""
+    if "calls" in masked:
+        masked["calls"] = [_without_frame_text(child) for child in masked["calls"]]
+    return masked
+
+
 def _without_error_text(result: Any) -> Any:
-    """A trace result with the text of each step error replaced, as the source leaves it free."""
+    """A trace result with each text that the source leaves free replaced."""
     if isinstance(result, list):
         return [{**item, "result": _without_error_text(item["result"])} for item in result]
+    if "structLogs" not in result:
+        return _without_frame_text(result)
     # The schema check has already required each error to be a non-empty string.
     steps = [{**step, "error": ""} if "error" in step else step for step in result["structLogs"]]
     return {**result, "structLogs": steps}
@@ -213,6 +251,8 @@ def test_fixture(path: Path, answers: dict[str, dict[str, Any]]) -> None:
     fixture = read_fixture(path)
     for exchange in fixture.exchanges:
         got, expected = answers[exchange.request], exchange.response
+        # A trace fixture may also read the receipt of the transaction that it traces.
+        method = json.loads(exchange.request)["method"]
         assert got["jsonrpc"] == "2.0"
         assert got["id"] == expected["id"]
         if "error" in expected:
@@ -227,10 +267,10 @@ def test_fixture(path: Path, answers: dict[str, dict[str, Any]]) -> None:
             continue
         assert set(got) == {"jsonrpc", "id", "result"}
         # Every result reads under the schema of its method, when a reader has one.
-        schema = RESULT_SCHEMAS[fixture.method]
+        schema = RESULT_SCHEMAS[method]
         if schema is not None:
             rpc.read_param(schema, got["result"])
-        check = RESULT_CHECKS.get(fixture.method)
+        check = RESULT_CHECKS.get(method)
         if check is not None:
             check(got["result"])
         # A fixture marked speconly is checked against the schema only, as the source says.
@@ -238,10 +278,10 @@ def test_fixture(path: Path, answers: dict[str, dict[str, Any]]) -> None:
         assert schema is not None or check is not None or not fixture.speconly
         if not fixture.speconly:
             assert got["result"] == expected["result"]
-        elif fixture.method in TRACE_METHODS:
+        elif method in TRACE_METHODS:
             # The trace leaves out a refund counter of zero, as the source requires.
             #
-            # The source fixes every value but the text of an error, which each client chooses.
+            # The source fixes every value but the text of an error and of a Panic revert reason.
             assert _without_error_text(got["result"]) == _without_error_text(expected["result"])
 
 
@@ -321,19 +361,36 @@ def test_trace_flags() -> None:
     ] == full["structLogs"]
 
 
+def test_opcode_logger_ignores_the_call_tracer_options() -> None:
+    """The options of the call tracer, and any tracerConfig, leave the opcode trace as it is."""
+    config = {"tracerConfig": {"onlyTopCall": 1, "withLog": "yes"}}
+    assert _call("debug_traceTransaction", [_TRACED, config]) == _call(
+        "debug_traceTransaction", [_TRACED]
+    )
+
+
 @pytest.mark.parametrize(
     ("config", "data"),
     [
-        ({"tracer": "callTracer"}, "tracer: the call tracer is not supported"),
         ({"tracer": "prestateTracer"}, "tracer: named tracers are not supported"),
+        (
+            {"tracer": "callTracer", "tracerConfig": {"withLog": 1}},
+            "withLog: not a boolean",
+        ),
         ({"limit": -1}, "limit: negative"),
         ({"limit": 1.5}, "limit: not an integer"),
         ({"disableStack": 1}, "disableStack: not a boolean"),
     ],
-    ids=["call-tracer", "named-tracer", "negative-limit", "fractional-limit", "flag-not-boolean"],
+    ids=[
+        "named-tracer",
+        "call-tracer-flag-not-boolean",
+        "negative-limit",
+        "fractional-limit",
+        "flag-not-boolean",
+    ],
 )
 def test_trace_bad_config(config: dict[str, object], data: str) -> None:
-    """A named tracer, the call tracer included, and a malformed configuration are invalid."""
+    """A named tracer other than the call tracer, and a malformed configuration, are invalid."""
     request = {"jsonrpc": "2.0", "id": 1, "method": "debug_traceTransaction"}
     answer = _error(json.dumps({**request, "params": [_TRACED, config]}))
     assert answer["error"] == {"code": -32602, "message": f"Invalid params: {data}"}

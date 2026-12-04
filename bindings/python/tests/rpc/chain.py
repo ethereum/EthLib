@@ -239,3 +239,68 @@ def read_fixture(path: Path) -> Fixture:
 def with_detail(error: Mapping[str, Any], detail: str) -> dict[str, Any]:
     """The error object of a code with a detail, which goes in its message and never in its data."""
     return {"code": error["code"], "message": f"{error['message']}: {detail}"}
+
+
+# The fields of a CallFrame and of a CallLog in `call-tracer.yaml` of the source.
+_FRAME_REQUIRED: Final = frozenset({"type", "from", "gas", "gasUsed", "input"})
+_FRAME_OPTIONAL: Final = frozenset(
+    {"to", "value", "output", "error", "revertReason", "calls", "logs"}
+)
+_FRAME_TYPES: Final = frozenset(
+    {"CALL", "CALLCODE", "DELEGATECALL", "STATICCALL", "CREATE", "CREATE2", "SELFDESTRUCT"}
+)
+_LOG_FIELDS: Final = frozenset({"address", "topics", "data", "position", "index"})
+
+
+def check_call_frame(frame: object) -> None:
+    """Raise unless the frame fits the CallFrame schema of the source, with its frames."""
+    if not isinstance(frame, dict):
+        raise ValueError("frame: not an object")
+    if not _FRAME_REQUIRED <= set(frame) <= _FRAME_REQUIRED | _FRAME_OPTIONAL:
+        raise ValueError("frame: lacks a required field or has an unknown one")
+    if frame["type"] not in _FRAME_TYPES:
+        raise ValueError("type: not an opcode of the schema")
+    for name in ("from", "to"):
+        if name in frame:
+            rpc.read_param("address", frame[name])
+    for name in ("gas", "gasUsed"):
+        rpc.read_param("uint", frame[name])
+    if "value" in frame:
+        rpc.read_param("uint256", frame["value"])
+    for name in ("input", "output"):
+        if name in frame:
+            rpc.read_param("bytes", frame[name])
+    # The source omits an empty output, an empty list and an absent error, never as null.
+    if frame.get("output") == "0x" or frame.get("calls") == [] or frame.get("logs") == []:
+        raise ValueError("frame: an empty field that the source omits")
+    for name in ("error", "revertReason"):
+        if name in frame and (not isinstance(frame[name], str) or not frame[name]):
+            raise ValueError(f"{name}: not a non-empty string")
+    if "revertReason" in frame and frame.get("error") != "execution reverted":
+        raise ValueError("revertReason: on a frame that did not revert")
+    # Only STATICCALL has no value, and only a creation that failed has no recipient.
+    if ("value" in frame) == (frame["type"] == "STATICCALL"):
+        raise ValueError("value: present on STATICCALL, or absent on another frame")
+    if "to" not in frame and not (frame["type"] in {"CREATE", "CREATE2"} and "error" in frame):
+        raise ValueError("to: absent on a frame that is not a failed creation")
+    if frame["type"] == "SELFDESTRUCT" and (frame["gas"], frame["gasUsed"]) != ("0x0", "0x0"):
+        raise ValueError("SELFDESTRUCT: gas or gasUsed not 0x0")
+    # The logs of a failed frame never take effect.
+    if "logs" in frame and "error" in frame:
+        raise ValueError("logs: on a frame that failed")
+    for name in ("calls", "logs"):
+        if not isinstance(frame.get(name, []), list):
+            raise ValueError(f"{name}: not an array")
+    for log in frame.get("logs", []):
+        if not isinstance(log, dict) or set(log) != _LOG_FIELDS:
+            raise ValueError("logs: an entry is not a CallLog")
+        rpc.read_param("address", log["address"])
+        if not isinstance(log["topics"], list):
+            raise ValueError("topics: not an array")
+        for topic in log["topics"]:
+            rpc.read_param("bytes32", topic)
+        rpc.read_param("bytes", log["data"])
+        rpc.read_param("uint", log["position"])
+        rpc.read_param("uint", log["index"])
+    for child in frame.get("calls", []):
+        check_call_frame(child)
