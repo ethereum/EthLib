@@ -1,3 +1,5 @@
+module
+
 import EthLib.Cryptography.Proofs.Xmss.Unforgeability
 
 /-! Downstream statement checks for the adversary that observes signing errors. -/

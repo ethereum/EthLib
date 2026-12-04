@@ -1,3 +1,5 @@
+module
+
 import EthLib.Cryptography.Proofs.Xmss.Unforgeability.Game
 import EthLib.Cryptography.Proofs.Xmss.Unforgeability.AdversaryBudget
 import EthLib.Cryptography.Proofs.Xmss.Unforgeability.Permutation
