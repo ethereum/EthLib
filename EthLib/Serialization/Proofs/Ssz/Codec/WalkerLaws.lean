@@ -162,7 +162,8 @@ theorem nodeRoot_closed (shape : Desc) (value : Value) (root : Bytes)
         change Nat.log2 index = _ at parent
         omega
       rw [← nodeRootAt_eq_nodeRoot shape value index (budget + 1) (by dsimp [budget]; omega)]
-      simp only [nodeRootAt, show ¬index < 1 by omega, ↓reduceIte, beq_iff_eq, notRoot,
+      simp only [nodeRootAt, layoutNodeRoot, show ¬index < 1 by omega, ↓reduceIte, beq_iff_eq,
+        notRoot,
         laid, Bind.bind, Except.bind, gindexLength, gindexDepth]
       simp only [↓reduceIte, logarithm]
       cases layout.mixin <;> simp [contents, Pure.pure, Except.pure, throw, throwThe,

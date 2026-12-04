@@ -24,7 +24,8 @@ theorem buildProof_rebuilds_value_root (shape : Desc) (value : Value) (root : By
   -- The final ancestor is the value’s own root, not merely an unrelated readable node.
   rw [nodeRoot_root, rooted] at readRoot
   cases readRoot
-  exact ⟨branch, by simpa only [buildProof, indexed, Bind.bind, Except.bind] using built, correct⟩
+  exact ⟨branch, by simpa only [buildProof, nodeRoots_eq_mapM, indexed, Bind.bind,
+    Except.bind] using built, correct⟩
 
 /-- Every constructed branch for a readable node passes verification against the value's root. -/
 theorem buildProof_verifies (shape : Desc) (value : Value) (root : Bytes)
@@ -41,7 +42,7 @@ theorem buildProof_verifies (shape : Desc) (value : Value) (root : Bytes)
     ⟨widths index leaf readLeaf, ?_, rebuilt⟩⟩
   -- Every generated sibling inherits its width from a successful node read.
   have read : indices.mapM (nodeRoot shape value) = .ok branch := by
-    simpa only [buildProof, indexed, Bind.bind, Except.bind] using built
+    simpa only [buildProof, nodeRoots_eq_mapM, indexed, Bind.bind, Except.bind] using built
   intro node member
   obtain ⟨position, _, ok⟩ := Base.mapM_ok_mem read node member
   exact widths position node ok

@@ -93,7 +93,7 @@ theorem buildMultiproof_rebuilds_value_root (shape : Desc) (value : Value) (root
     calculateMultiMerkleRootUnchecked leaves proof indices = .ok root := by
   -- The finite value walker supplies the parent equations only at positions actually reconstructed.
   have helperReads : helpers.mapM (nodeRoot shape value) = .ok proof := by
-    simpa only [buildMultiproof, indexed, Bind.bind, Except.bind] using built
+    simpa only [buildMultiproof, nodeRoots_eq_mapM, indexed, Bind.bind, Except.bind] using built
   obtain ⟨result, reconstructed, rootRead⟩ := closed_multiproof_rebuilds_root
     (nodeRoot_closed shape value root rooted) indexed leafReads helperReads
   rw [nodeRoot_root, rooted] at rootRead
@@ -135,7 +135,8 @@ theorem buildMultiproof_correct (shape : Desc) (value : Value) (root : Bytes)
   have closed := nodeRoot_closed shape value root rooted
   obtain ⟨proof, helperReads⟩ := closed_helper_reads closed indexed leafReads
   have built : buildMultiproof shape value indices = .ok proof := by
-    simpa only [buildMultiproof, indexed, Bind.bind, Except.bind] using helperReads
+    simpa only [buildMultiproof, nodeRoots_eq_mapM, indexed, Bind.bind,
+      Except.bind] using helperReads
   exact ⟨proof, built,
     buildMultiproof_rebuilds_value_root shape value root rooted indices helpers indexed leaves
       leafReads proof built⟩
@@ -163,7 +164,7 @@ theorem buildMultiproof_verifies (shape : Desc) (value : Value) (root : Bytes)
   obtain ⟨proof, built, rebuilt⟩ :=
     buildMultiproof_correct shape value root rooted indices helpers indexed leaves leafReads
   have helperReads : helpers.mapM (nodeRoot shape value) = .ok proof := by
-    simpa only [buildMultiproof, indexed, Bind.bind, Except.bind] using built
+    simpa only [buildMultiproof, nodeRoots_eq_mapM, indexed, Bind.bind, Except.bind] using built
   -- Claimed leaves and generated helpers must separately satisfy the 32-byte node-width requirement.
   have leafWidths := (checkChunks_ok_iff leaves).mpr (value_reads_width shape value indices leaves leafReads)
   have proofWidths := (checkChunks_ok_iff proof).mpr (value_reads_width shape value helpers proof helperReads)

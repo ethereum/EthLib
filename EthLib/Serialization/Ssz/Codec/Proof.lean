@@ -71,24 +71,32 @@ def nodeRootAt : Nat → Desc → Value → Nat → Except Err Bytes
     if index < 1 then throw (.notAGindex index)
     -- The root sits on no branch, but it is still a node, so this walk answers for it.
     if index == 1 then return (← hashTreeRoot shape value)
-    let layout ← merkleLayout shape value
-    -- Every bit below the leading one is a turn, so the bit width is the depth to walk.
-    let full ← gindexLength index
-    -- A mixed-in word is the right child, which puts the contents one level down on the left.
-    let depth := if layout.mixin.isSome then full - 1 else full
-    -- Under a root `H(r || w)`, the word `w` is node 3 and the contents `r` node 2.
-    match layout.mixin with
-    | some word =>
-      if gindexBit index depth then
-        -- A word is one leaf, so a turn below it descends into something with no parts.
-        if depth != 0 then throw .pathIntoMixin
-        return word
-    | none => pure ()
-    match layout.limit with
-    | some capacity => boundedNode budget layout index depth 0 capacity
-    -- A progressive shape spreads its leaves down a spine of widening subtrees.
-    | none => progressiveNode budget layout index depth 0 1
+    layoutNodeRoot budget (← merkleLayout shape value) index
 termination_by budget => (budget, 0)
+
+/--
+Root of the node at an index below the root of a value, read against the value's layout.
+
+So a walk that reads many nodes of one value can lay the value out once.
+-/
+def layoutNodeRoot (budget : Nat) (layout : MerkleLayout) (index : Nat) : Except Err Bytes := do
+  -- Every bit below the leading one is a turn, so the bit width is the depth to walk.
+  let full ← gindexLength index
+  -- A mixed-in word is the right child, which puts the contents one level down on the left.
+  let depth := if layout.mixin.isSome then full - 1 else full
+  -- Under a root `H(r || w)`, the word `w` is node 3 and the contents `r` node 2.
+  match layout.mixin with
+  | some word =>
+    if gindexBit index depth then
+      -- A word is one leaf, so a turn below it descends into something with no parts.
+      if depth != 0 then throw .pathIntoMixin
+      return word
+  | none => pure ()
+  match layout.limit with
+  | some capacity => boundedNode budget layout index depth 0 capacity
+  -- A progressive shape spreads its leaves down a spine of widening subtrees.
+  | none => progressiveNode budget layout index depth 0 1
+termination_by (budget, 3)
 
 /--
 Root of a node of the subtree a walk ended in, or of something inside one leaf.
@@ -151,13 +159,26 @@ def nodeRoot (shape : Desc) (value : Value) (index : Nat) : Except Err Bytes :=
   nodeRootAt (shape.nesting + index) shape value index
 
 /--
+Roots of several nodes of a value's own Merkle tree, each under the budget of its index.
+
+The value is laid out once, and every node below the root is read against that layout.
+-/
+def nodeRoots (shape : Desc) (value : Value) (indices : List Nat) : Except Err (List Bytes) :=
+  -- The layout is the one each node would lay out again, so it is computed once here.
+  let laid := merkleLayout shape value
+  indices.mapM fun index =>
+    -- The root and a non-index are answered without the layout.
+    if index ≤ 1 then nodeRoot shape value index
+    else do layoutNodeRoot (shape.nesting + index - 1) (← laid) index
+
+/--
 Branch that authenticates one generalized index of a value against its root.
 
 Every node on the path contributes its sibling, bottom-up, as a verifier reads it.
 -/
 def buildProof (shape : Desc) (value : Value) (index : Nat) : Except Err (List Bytes) := do
   -- The node at each branch index, the sibling of each path node from the bottom up.
-  (← getBranchIndices index).mapM (nodeRoot shape value)
+  nodeRoots shape value (← getBranchIndices index)
 
 /--
 Nodes that authenticate several generalized indices of a value at once.
@@ -169,6 +190,6 @@ Branches that meet share every node above the meeting point, and those are dropp
 def buildMultiproof (shape : Desc) (value : Value) (indices : List Nat) :
     Except Err (List Bytes) := do
   -- The node at each helper index, in the order of those indices.
-  (← getHelperIndices indices).mapM (nodeRoot shape value)
+  nodeRoots shape value (← getHelperIndices indices)
 
 end EthLib.Serialization.Ssz

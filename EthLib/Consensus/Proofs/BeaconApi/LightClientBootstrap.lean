@@ -58,7 +58,8 @@ theorem computeMerkleProof_length {α : Type} [SszType α] (value : α) {gindex 
   have measured : gindexLength gindex = .ok (Nat.log2 gindex) := by
     have indexed : ¬gindex < 1 := by omega
     simp [gindexLength, gindexDepth, indexed, positive, bind, Except.bind]
-  simp only [computeMerkleProof, buildProof, getBranchIndices, getPathIndices, measured,
+  simp only [computeMerkleProof, buildProof, nodeRoots_eq_mapM, getBranchIndices, getPathIndices,
+    measured,
     bind_ok_iff, pure, Except.pure, Except.ok.injEq, exists_eq_left'] at built
   obtain ⟨nodes, read, chunked⟩ := built
   rw [Base.mapM_ok_length chunked, Base.mapM_ok_length read]
