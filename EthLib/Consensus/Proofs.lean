@@ -82,6 +82,7 @@ public import EthLib.Consensus.Proofs.KeymanagerApi.Run
 public import EthLib.Consensus.Proofs.KeymanagerApi.Settings
 public import EthLib.Consensus.Proofs.KeymanagerApi.Types
 public import EthLib.Consensus.Proofs.KeymanagerApi.VoluntaryExit
+public import EthLib.Consensus.Proofs.Frames
 public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Proofs.Participation
 public import EthLib.Consensus.Proofs.PayloadTimeliness
@@ -322,6 +323,7 @@ public import EthLib.Consensus.Proofs.Transition.ProposerBalance
 public import EthLib.Consensus.Proofs.Transition.ProposerLookahead
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
+public import EthLib.Consensus.Proofs.Transition.RegistryWrites
 public import EthLib.Consensus.Proofs.Transition.Requests
 public import EthLib.Consensus.Proofs.Transition.RetiredValidator
 public import EthLib.Consensus.Proofs.Transition.RewardDeltas

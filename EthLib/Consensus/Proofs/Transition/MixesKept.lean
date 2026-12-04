@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Frames
 
 /-!
 # Proofs: a block and a slot write at most one RANDAO mix, at every fork
@@ -29,14 +30,9 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 private def Kept (state after : BeaconState preset fork) : Prop :=
   after.randaoMixes = state.randaoMixes ∧ after.slot = state.slot
 
-/-- Every state keeps its own mixes and slot. -/
-private theorem Kept.refl (state : BeaconState preset fork) : Kept state state :=
-  ⟨rfl, rfl⟩
-
-/-- Two steps in a row that keep the mixes and the slot keep them. -/
-private theorem Kept.trans {first second third : BeaconState preset fork}
-    (one : Kept first second) (two : Kept second third) : Kept first third :=
-  ⟨two.1.trans one.1, two.2.trans one.2⟩
+/-- Each state keeps its own mixes and slot, and two steps that keep them keep them. -/
+private theorem Kept.laws : KeptLaws (@Kept preset fork) :=
+  (KeptLaws.eq _).and (KeptLaws.eq _)
 
 /-- A step that keeps the inputs of a payload keeps the mixes and the slot. -/
 private theorem Kept.of_payloadInputs (inputs : PayloadInputs state after) : Kept state after :=
@@ -57,7 +53,7 @@ private theorem Kept.of_action {stage : EpochStage} {a b : BeaconState preset fo
         Except.ok.injEq] at edge
       obtain ⟨_, _, _, _, rfl⟩ := edge
       exact ⟨rfl, rfl⟩
-    · exact edge ▸ Kept.refl _
+    · exact edge ▸ Kept.laws.refl _
   · exact Kept.of_payloadInputs (edge.payloadInputs ⟨other, look⟩)
 
 /-- An epoch one above another, as natural numbers, is its successor. -/
@@ -74,9 +70,9 @@ private theorem processEpochAltair_mixesKeptBut {altair : .altair ≤ fork}
     rwa [processEpoch_of_altair altair]
   obtain ⟨cleared, mixed, initial, mixedOk, rest⟩ := processEpoch_cut .randaoReset epochOk
   -- The stages before and after the RANDAO reset keep the mixes and the slot.
-  have head : Kept state cleared := initial.transport Kept Kept.refl (fun one two => one.trans two)
+  have head : Kept state cleared := initial.transport Kept Kept.laws.refl Kept.laws.trans
     fun _ member _ _ ok => Kept.of_action (ne_of_mem_of_not_mem member (by decide)) ok
-  have tail : Kept mixed after := rest.transport Kept Kept.refl (fun one two => one.trans two)
+  have tail : Kept mixed after := rest.transport Kept Kept.laws.refl Kept.laws.trans
     fun _ member _ _ ok => Kept.of_action (ne_of_mem_of_not_mem member (by decide)) ok
   have mixedOk : processRandaoMixesReset cleared = .ok mixed := EpochStage.action_cases.mp mixedOk
   have epoch : getCurrentEpoch cleared = getCurrentEpoch state := by
