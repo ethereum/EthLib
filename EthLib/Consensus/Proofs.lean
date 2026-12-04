@@ -65,6 +65,8 @@ public import EthLib.Consensus.Proofs.DirectSafety.FundingEpoch
 public import EthLib.Consensus.Proofs.DirectSafety.FundingSlot
 public import EthLib.Consensus.Proofs.DirectSafety.Includable
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalBounds
+public import EthLib.Consensus.Proofs.DirectSafety.LeakBudget
+public import EthLib.Consensus.Proofs.DirectSafety.LeakFloor
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 public import EthLib.Consensus.Proofs.DirectSafety.DepositProofOfPossession
 public import EthLib.Consensus.Proofs.DirectSafety.Safety

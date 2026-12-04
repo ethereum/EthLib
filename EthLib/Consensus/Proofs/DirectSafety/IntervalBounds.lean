@@ -2367,7 +2367,8 @@ private theorem intervalLoss_sum_departures {g x y : ForkedBeaconState preset}
     at initial
   omega
 
-private theorem intervalLoss_recent_between {f h j : Fork}
+/-- A key active at a state and in the recent support of a later one is in it in between. -/
+theorem recent_between_of_active {f h j : Fork}
     (s : BeaconState preset f) (middle : BeaconState preset h) (t : BeaconState preset j)
     (v w z : Validator) (first : ValidatorLifecycle v w) (last : ValidatorLifecycle w z)
     (epochsBefore : (getCurrentEpoch s).toNat ≤ (getCurrentEpoch middle).toNat)
@@ -2456,7 +2457,7 @@ private theorem intervalLoss_supported_events {g x y : ForkedBeaconState preset}
   obtain ⟨final, finalFound, lastLife⟩ := (during.trans last).validators i w middle
   have same := Option.some.inj (finalFound.symm.trans located)
   subst final
-  exact ⟨w, middle, intervalLoss_recent_between x.state event.before.state y.state
+  exact ⟨w, middle, recent_between_of_active x.state event.before.state y.state
     v w z firstLife lastLife lo hi active recent⟩
 
 private theorem intervalLoss_filtered_coverage {x y : ForkedBeaconState preset}

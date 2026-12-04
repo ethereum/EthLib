@@ -1662,7 +1662,7 @@ private theorem FloorTrace.withdrawal_site {x y : ForkedBeaconState preset}
   · simpa only [cap] using capped
 
 /-- Non-slashing sites charge only routed penalties and pending partial payments. -/
-private theorem FloorTrace.event {x y : ForkedBeaconState preset}
+theorem FloorTrace.event {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (caps : CapOrder preset)
     (early : y.fork < .glamsterdam) (holds : Invariant x.state)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
