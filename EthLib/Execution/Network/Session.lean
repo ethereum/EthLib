@@ -15,7 +15,8 @@ The source leaves some reactions open, and the session decides none of them:
 - a second Status from the peer gets its own error;
 - a response that answers no pending request gets its own error;
 - a snap message on a connection without eth is only flagged, by the check of shared capabilities;
-- a peer that sends a transaction twice, or back to this node, is accepted.
+- a peer that sends a transaction twice, or back to this node, is accepted;
+- a peer that sends a blob transaction in Transactions, against EIP-4844, is accepted.
 -/
 
 @[expose] public section
