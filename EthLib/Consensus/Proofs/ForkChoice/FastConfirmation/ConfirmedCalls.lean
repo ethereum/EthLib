@@ -781,6 +781,86 @@ theorem justified_eq_observed (ctx : CallsCtx (e := e) anchor u events firstSlot
   exact selected w receiver u ctx.caller k m bounded mBound _ _ (.inl rfl) (.inr rfl) sameEpoch
     inHorizon
 
+/-- A near receiver justified from a call's source epoch to its target epoch reads the source.
+
+Otherwise two honest stores collide.
+
+It assumes selected agreement and bounded honest store epochs up to the limit.
+
+At the source's epoch the receiver then holds the source checkpoint.
+
+The call's current target reads the source through the caller's head chain.
+
+Any other justified checkpoint of those epochs reads it by the assumption `early`. -/
+theorem justifiedRead_of_call (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
+    {horizon : Epoch} (selected : SelectedCheckpointsAgree (e := e) horizon limit)
+    (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
+    (callBound : (e.world n).time ≤ limit)
+    -- The call's source is on the parent's chain, and the call's head descends from the parent.
+    {parentRoot head : Root} {parent : BeaconBlock preset fork}
+    (onChain : SourceOnParentChain ((e.world n).state u)
+      after.currentEpochObservedJustifiedCheckpoint parentRoot parent)
+    (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
+    (descends : ((e.world n).state u).isAncestor ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ =
+      .ok true)
+    {target : Checkpoint}
+    (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
+    -- An assumption on the run: the other early justified checkpoints read the source.
+    (early : EarlyJustifiedReadsSource (e := e) parentRoot parent n limit
+      after.currentEpochObservedJustifiedCheckpoint target)
+    -- The receiver is one that the drift bound reads.
+    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} {receiverHead : ForkChoiceNode}
+    {epoch : Epoch} (afterCall : (e.world n).time ≤ (e.world k).time)
+    (receiveBound : (e.world k).time ≤ limit)
+    (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
+      ((e.world k).state w))
+    (receiverHeadOk : ((e.world k).state w).getHead config = .ok receiverHead)
+    (receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent)
+    (receiverDescends : ((e.world k).state w).isAncestor receiverHead ⟨parentRoot, .pending⟩ =
+      .ok true)
+    (epochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch)
+    (near : epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
+    -- Its justified epoch is from the source's to the target's.
+    (ordered : after.currentEpochObservedJustifiedCheckpoint.epoch ≤
+      ((e.world k).state w).justifiedCheckpoint.epoch)
+    (notLate : ((e.world k).state w).justifiedCheckpoint.epoch ≤ target.epoch) :
+    ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
+      after.currentEpochObservedJustifiedCheckpoint.epoch =
+        .ok after.currentEpochObservedJustifiedCheckpoint.root ∨
+      HonestCollision (e := e) limit := by
+  by_cases sameEpoch : ((e.world k).state w).justifiedCheckpoint.epoch =
+      after.currentEpochObservedJustifiedCheckpoint.epoch
+  · -- At the source's epoch, the receiver holds the source checkpoint itself.
+    obtain ⟨callerEpoch, block, callerEpochOk, -, -⟩ := Store.getCurrentTarget_eq_ok_iff.mp targetOk
+    have targetEpoch := Store.epoch_eq_of_getCurrentTarget callerEpochOk targetOk
+    have inHorizon : ((e.world k).state w).justifiedCheckpoint.epoch ≤ horizon :=
+      UInt64.le_trans (targetEpoch ▸ notLate)
+        (bounded u ctx.caller n callerEpoch callBound callerEpochOk)
+    rw [justified_eq_observed ctx selected calls callBound receiver receiveBound sameEpoch
+      inHorizon]
+    exact Execution.getCheckpointBlock_of_aboveParent ctx.anchored ctx.start ctx.anchorSlot
+      ctx.positive ctx.caller receiver callBound receiveBound onChain receiverParent (.inr rfl)
+  by_cases isTarget : ((e.world k).state w).justifiedCheckpoint = target
+  · -- The call's current target reads the source through the caller's head chain.
+    obtain ⟨justifiedBlock, justifiedHeld⟩ :=
+      Store.held_of_isAncestor (Store.isAncestor_getHead receiverHeadOk)
+    rw [isTarget] at justifiedHeld ordered ⊢
+    exact Execution.getCheckpointBlock_of_currentTarget ctx.anchored ctx.start ctx.anchorSlot
+      ctx.caller receiver callBound receiveBound onChain callerParent descends targetOk ordered
+      justifiedHeld
+  · -- Any other justified checkpoint of those epochs reads the source by the assumption.
+    have after' : after.currentEpochObservedJustifiedCheckpoint.epoch <
+        ((e.world k).state w).justifiedCheckpoint.epoch := by
+      have le := UInt64.le_iff_toNat_le.mp ordered
+      have ne : ((e.world k).state w).justifiedCheckpoint.epoch.toNat ≠
+          after.currentEpochObservedJustifiedCheckpoint.epoch.toNat :=
+        fun eq => sameEpoch (UInt64.toNat_inj.mp eq)
+      exact UInt64.lt_iff_toNat_lt.mpr (by omega)
+    exact early w receiver k receiverHead epoch afterCall receiveBound upToDate
+      receiverHeadOk receiverParent receiverDescends epochOk near after' notLate isTarget
+
 /-- The anchor block's epoch is the anchor state's. -/
 private theorem anchor_epoch {store : Store preset fork}
     (reached : Store.Reachable config anchorState anchorBlock store)
