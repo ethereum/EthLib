@@ -277,9 +277,11 @@ PATH = "m/12381/3600/0/0/0"
 # Bounds on key derivation that every keystore of the tests meets.
 MEMORY, WORK = 2**20, 2**20
 # The genesis validators root of the slashing protection example of the source.
-GENESIS = json.loads(_load("types/slashing_protection.yaml")["example"])["metadata"][
+_GENESIS = json.loads(_load("types/slashing_protection.yaml")["example"])["metadata"][
     "genesis_validators_root"
 ]
+assert isinstance(_GENESIS, str)
+GENESIS: Final[str] = _GENESIS
 # The defaults of the client: the examples of the address, the integer and the graffiti.
 DEFAULT_FEE_RECIPIENT = _load("types/eth_address.yaml")["example"].lower()
 DEFAULT_GAS_LIMIT = int(_load("types/uint.yaml")["Uint64"]["example"])
