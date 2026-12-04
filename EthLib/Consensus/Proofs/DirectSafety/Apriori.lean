@@ -83,4 +83,74 @@ theorem stateDrift_le_drift {g x y : ForkedBeaconState preset}
   stateProducer_proved g x y shared tail high
     ⟨genesis, parameters, caps, aligned, early, window, guard⟩ twoSlots
 
+/-- The observed drift of a branch is at most the a priori drift of its window, before Gloas.
+
+It bounds the drift at every state of the branch through epoch `high + 1`.
+
+The a priori drift is read at `x` with `high`. -/
+theorem derivedDrift_le_drift {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (early : y.fork < .glamsterdam) {high : Nat}
+    -- The epoch of `x` is at most `high + 1`, and the guard of the bound holds at `x` and `high`.
+    (startEpoch : (getCurrentEpoch x.state).toNat ≤ high + 1)
+    (guard : aprioriGuardAt config x high) :
+    derivedDrift high tail ≤ drift (config := config) x high :=
+  derivedProducer_of_state (fun {u} => stateProducer_proved g x u) shared tail genesis parameters
+    caps aligned twoSlots early high startEpoch guard
+
+open Classical in
+/-- Direct-safety evidence from `x` gives the bound with the a priori drift, before Gloas.
+
+The drift is read at `x` with `high`, and bounds the drift of each tail through epoch `high + 1`.
+
+When the guard fails, the drift is the unslashed stake at `x`, and the bound is trivial.
+
+Otherwise the runs contain hash evidence. -/
+theorem AccountableOrHashEvidence.apriori {g x a b : ForkedBeaconState preset}
+    {shared : Run config checks g x} {left : Run config checks x a}
+    {right : Run config checks x b} {high : Nat}
+    -- Two runs from `x` give the direct-safety bound up to `high`, or hash evidence.
+    (evidence : AccountableOrHashEvidence shared left right high)
+    -- The shared run starts at a genesis state `g`.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Both runs end before Gloas, and the epoch of `x` is at most `high + 1`.
+    (earlyA : a.fork < .glamsterdam) (earlyB : b.fork < .glamsterdam)
+    (startEpoch : (getCurrentEpoch x.state).toNat ≤ high + 1) :
+    -- The unslashed stake at `x` is at most three times the accountable stake.
+    --
+    -- The bound adds twice the a priori drift.
+    Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
+          2 * drift (config := config) x high ∨
+      HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
+  by_cases guard : aprioriGuardAt config x high
+  · rcases evidence with bound | hashes
+    · -- Each observed drift is at most the a priori drift of the window.
+      have driftA := derivedDrift_le_drift shared left genesis parameters caps aligned twoSlots
+        earlyA startEpoch guard
+      have driftB := derivedDrift_le_drift shared right genesis parameters caps aligned twoSlots
+        earlyB startEpoch guard
+      exact .inl (bound.trans
+        (Nat.add_le_add_left (Nat.mul_le_mul_left 2 (max_le driftA driftB)) _))
+    · exact .inr hashes
+  · -- The drift is then the unslashed stake itself.
+    have small := stake_eq_drift_of_not_guard x high guard
+    exact .inl (by omega)
+
 end EthLib.Consensus.DirectSafety
