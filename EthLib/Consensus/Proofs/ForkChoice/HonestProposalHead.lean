@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.HonestProposal
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerBoost
+import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.Time
 
 /-!
@@ -17,6 +18,154 @@ The network model is §2 of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.0054
 -/
 
 @[expose] public section
+
+namespace EthLib.Consensus.Store
+
+open Base Serialization.Ssz
+
+variable {preset : Preset} {fork : Fork} {config : Config} {anchorState : BeaconState preset fork}
+  {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+
+/-- The block handler keeps the boost, or gives it to the block when the clock is in its slot. -/
+theorem onBlock_proposerBoostRoot_cases {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    {after : Store preset fork} (added : store.onBlock config checks sources signed = .ok after) :
+    after.proposerBoostRoot = store.proposerBoostRoot ∨
+      (after.blocks[after.proposerBoostRoot]? = some signed.message ∧
+        store.getCurrentSlot config = .ok signed.message.slot) := by
+  cases root : SszType.hashTreeRoot signed.message with
+  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
+  | ok blockRoot =>
+    by_cases known : store.blocks.contains blockRoot
+    · rw [onBlock_known root known] at added
+      cases added
+      exact .inl rfl
+    have held := (onBlock_new root known added).2.1
+    simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
+      Bool.false_eq_true] at added
+    unfold addBlock at added
+    simp only [bind_ok_iff] at added
+    obtain ⟨_, _, read, -, voted, vote, recorded, record, boosted, boost, final⟩ := added
+    rw [computePulledUpTip_boost final, updateCheckpoints_boost]
+    obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
+    -- The record reads the clock of the store, and the boost update reads the record.
+    obtain ⟨block, now, elapsed, limit, found, nowOk, -, -, timely⟩ :=
+      recordBlockTimeliness_blockTimeliness record
+    have kept := recordBlockTimeliness_boost record
+    simp only [getElem?_insert_root, ↓reduceIte, Option.some.injEq] at found
+    subst found
+    unfold updateProposerBoostRoot at boost
+    rw [timely] at boost
+    simp only [bind_ok_iff, pure_bind] at boost
+    obtain ⟨epoch, epochOk, headRoot, headRootOk, blockDependent, blockDependentOk, boost⟩ := boost
+    split at boost
+    · -- The block takes the boost only when it is timely, so the clock is in its slot.
+      rename_i taken
+      simp only [pure, Except.pure, Except.ok.injEq] at boost
+      subst boost
+      refine .inr ⟨held, ?_⟩
+      have same : now = signed.message.slot := (of_decide_eq_true taken.1).1
+      rw [← same, ← nowOk]
+      rfl
+    · simp only [pure, Except.pure, Except.ok.injEq] at boost
+      subst boost
+      exact .inl kept
+
+/-- A nonzero boost names a held block of the current slot, in a store with a forward clock. -/
+theorem ForwardReachable.proposerBoostRoot_current
+    (forward : ForwardReachable config anchorState anchorBlock store)
+    (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0) :
+    ∃ block, store.blocks[store.proposerBoostRoot]? = some block ∧
+      store.getCurrentSlot config = .ok block.slot := by
+  -- A move that keeps the boost, the blocks and the clock keeps the fact.
+  have frame {store after : Store preset fork}
+      (boost : after.proposerBoostRoot = store.proposerBoostRoot)
+      (blocks : after.blocks = store.blocks) (clock : SameClock store after)
+      (holds : store.proposerBoostRoot ≠ Vector.replicate 32 0 → ∃ block,
+        store.blocks[store.proposerBoostRoot]? = some block ∧
+          store.getCurrentSlot config = .ok block.slot)
+      (boosted : after.proposerBoostRoot ≠ Vector.replicate 32 0) :
+      ∃ block, after.blocks[after.proposerBoostRoot]? = some block ∧
+        after.getCurrentSlot config = .ok block.slot := by
+    rw [boost, blocks, clock.getCurrentSlot]
+    exact holds (boost ▸ boosted)
+  induction forward with
+  | anchor made =>
+    -- The anchor store holds no boost.
+    obtain ⟨_, _, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+    simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+      pure, Except.pure] at made
+    subst made
+    exact absurd rfl boosted
+  | @tick prior _ _ _ forward ticked holds =>
+    -- A tick reads the slot of the clock first.
+    obtain ⟨old, oldOk⟩ : ∃ old, prior.getCurrentSlot config = .ok old := by
+      obtain ⟨_, _, -, caughtOk, -⟩ := onTick_ok ticked
+      rw [catchUp.eq_1, bind_ok_iff] at caughtOk
+      obtain ⟨old, oldOk, -⟩ := caughtOk
+      exact ⟨old, oldOk⟩
+    -- Each tick in one slot keeps the boost and the blocks, and a tick to a new slot drops it.
+    obtain ⟨now, nowOk, -, kept⟩ := onTick_slot_induction
+      (P := fun t slot => t.proposerBoostRoot ≠ Vector.replicate 32 0 →
+        ∃ block, t.blocks[t.proposerBoostRoot]? = some block ∧ block.slot = slot)
+      (fun {s t time old new} sOk tOk _ _ holds step => by
+        intro boosted
+        have blocks := (onTickPerSlot_frame step).2.2.2.1
+        have clock := onTickPerSlot_frame step
+        unfold onTickPerSlot at step
+        simp only [bind_ok_iff] at step
+        obtain ⟨previous, previousOk, current, currentOk, step⟩ := step
+        rw [sOk, Except.ok.injEq] at previousOk
+        subst previousOk
+        -- The slot read after the time moves is the slot of the store after the tick.
+        have sameSlot : t.getCurrentSlot config = .ok current := by
+          rw [← currentOk]
+          unfold Store.getCurrentSlot
+          rw [clock.1, clock.2.1]
+        rw [tOk, Except.ok.injEq] at sameSlot
+        subst sameSlot
+        obtain ⟨_, -, step⟩ := step
+        split at step <;> simp only [pure, Except.pure, Except.ok.injEq] at step <;> subst step
+        · -- A tick to a new slot drops the boost.
+          rename_i moved
+          simp [updateCheckpoints_boost, moved.1] at boosted
+        · by_cases moved : old < new
+          · simp [moved] at boosted
+          · -- A tick in the slot keeps the boost and the blocks.
+            simp only [moved, ↓reduceIte] at boosted ⊢
+            obtain ⟨block, found, inSlot⟩ := holds boosted
+            exact ⟨block, found, inSlot.trans (UInt64.le_antisymm ‹_› (UInt64.not_lt.mp moved))⟩)
+      oldOk forward
+      (fun boosted => by
+        obtain ⟨block, found, current⟩ := holds boosted
+        rw [oldOk, Except.ok.injEq] at current
+        exact ⟨block, found, current.symm⟩)
+      ticked
+    obtain ⟨block, found, same⟩ := kept boosted
+    exact ⟨block, found, same ▸ nowOk⟩
+  | block _ added holds =>
+    rcases onBlock_proposerBoostRoot_cases added with kept | ⟨held, current⟩
+    · obtain ⟨block, found, current⟩ := holds (kept ▸ boosted)
+      exact ⟨block, kept ▸ onBlock_blocks_of_found added found,
+        (onBlock_sameClock added).getCurrentSlot ▸ current⟩
+    · exact ⟨_, held, (onBlock_sameClock added).getCurrentSlot ▸ current⟩
+  | attestation _ attested holds =>
+    exact frame (onAttestation_boost attested) (onAttestation_frame attested).2.1
+      (onAttestation_sameClock attested) holds boosted
+  | attesterSlashing _ slashed holds =>
+    exact frame (onAttesterSlashing_boost slashed) (onAttesterSlashing_frame slashed).2.1
+      (onAttesterSlashing_sameClock slashed) holds boosted
+  | payloadAttestation _ voted holds =>
+    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
+    exact holds boosted
+  | envelope _ accepted holds =>
+    obtain ⟨_, _, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
+    exact holds boosted
+  | inclusionList _ accepted holds =>
+    obtain ⟨_, _, rfl⟩ := onInclusionList_ok ‹_› accepted
+    exact holds boosted
+
+end EthLib.Consensus.Store
 
 namespace EthLib.Consensus.Models.Network
 
@@ -43,11 +192,13 @@ theorem ProposalAt.contains_of_synchronous {Δ : ℕ} (sync : e.Synchronous Δ)
   obtain ⟨after, step⟩ := accepted
   exact upToDate.contains_of_onBlock (proposal.mem_view sync honest receiver late) step rooted
 
-/-- Before Gloas, a timely honest block heads an honest store that took it on its head.
+/-- Before Gloas, a timely honest block heads an honest store that holds it before the deadline.
 
 The store holds the block before the attestations of the slot are due.
 
-It assumes that until then, in the slot, its head is the parent and nothing is boosted.
+It assumes that until then, in the slot, nothing is boosted.
+
+It assumes that then the head shares the dependent root of the parent of the block.
 
 It assumes that later in the slot the votes against the block weigh less than the boost. -/
 theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store preset fork}
@@ -63,11 +214,16 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
     -- The receiver holds the block at an event before the attestations are due.
     {k₀ : ℕ} (early : (e.world k₀).time < time + due.toNat)
     (held : ((e.world k₀).state u).blocks[root]? = some signed.message)
-    -- Before it holds the block, in the slot, its head is the parent and nothing is boosted.
+    -- Before it holds the block, in the slot, nothing is boosted.
+    --
+    -- Then its head and the parent of the block have one dependent root for the epoch.
     (headed : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
-      (∃ head, ((e.world m).state u).getHead config = .ok head ∧
-          head.root = signed.message.parentRoot) ∧
+      (∃ head dependent, ((e.world m).state u).getHead config = .ok head ∧
+          ((e.world m).state u).getShufflingDependentRoot head.root
+            (computeEpochAtSlot preset slot) = .ok dependent ∧
+          ((e.world m).state u).getShufflingDependentRoot signed.message.parentRoot
+            (computeEpochAtSlot preset slot) = .ok dependent) ∧
         ((e.world m).state u).proposerBoostRoot = Vector.replicate 32 0)
     -- A later event of the slot.
     {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
@@ -160,5 +316,101 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
     (lower k (Nat.le_refl k)) (e.blocks_of_le later held) stays
   exact Store.getHead_eq_of_boost (lower := lower k (Nat.le_refl k)) before justifiedState tree
     viable boosted nonzero proposerScore (light _) leaf found
+
+/-- A store with no other block of a slot has no boost in that slot before it holds the block.
+
+It holds no block of the slot at a later event, save at the root of the block. -/
+theorem Execution.proposerBoostRoot_eq_zero_of_unique {root : Root} {slot : Slot} {m k : ℕ}
+    {u : ValidatorIndex} (le : m ≤ k)
+    (forward : Store.ForwardReachable config anchorState anchorBlock ((e.world m).state u))
+    (unique : ∀ other block, ((e.world k).state u).blocks[other]? = some block →
+      block.slot = slot → other = root)
+    (absent : ((e.world m).state u).blocks[root]? = none)
+    (current : ((e.world m).state u).getCurrentSlot config = .ok slot) :
+    ((e.world m).state u).proposerBoostRoot = Vector.replicate 32 0 := by
+  by_contra boosted
+  -- A boost names a held block of the slot, which the store still holds later.
+  obtain ⟨block, found, inSlot⟩ := forward.proposerBoostRoot_current boosted
+  rw [current, Except.ok.injEq] at inSlot
+  have same := unique _ block (e.blocks_of_le le found) inSlot.symm
+  -- So the boost is the block itself, which the store does not hold yet.
+  rw [same, absent] at found
+  cases found
+
+/-- Before Gloas, under synchrony, a timely honest block heads an honest store, or roots collide.
+
+It assumes that the receiver is up to date after the delay and before the deadline.
+
+It assumes that the block handler of the receiver then accepts the block.
+
+Later in the slot, the votes against the block must weigh less than the boost. -/
+theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
+    {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
+    {Δ : ℕ} (sync : e.Synchronous Δ)
+    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
+    {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root)
+    -- The root is not 32 zero bytes, the value that means no boost.
+    (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
+    (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
+    -- The receiver is up to date after the delay, before the attestations are due.
+    {k₀ : ℕ} (arrived : time + Δ ≤ (e.world k₀).time)
+    (early : (e.world k₀).time < time + due.toNat)
+    (upToDate : UpToDate config checks sources (e.world k₀).time ((e.world k₀).view u)
+      ((e.world k₀).state u))
+    -- An assumption: the block handler of the receiver then accepts the block.
+    --
+    -- An up-to-date store accepts a block of its view only when it holds a block at its root.
+    (accepted : ∃ after, ((e.world k₀).state u).onBlock config checks sources signed = .ok after)
+    -- An assumption on the adversary: the receiver then holds no other block of the slot.
+    (unique : ∀ other block, ((e.world k₀).state u).blocks[other]? = some block →
+      block.slot = slot → other = root)
+    -- An assumption on the head, before the receiver holds the block, in the slot.
+    --
+    -- The head and the parent have one dependent root for the epoch.
+    (onDependent : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
+      ((e.world m).state u).getCurrentSlot config = .ok slot →
+      ∃ head dependent, ((e.world m).state u).getHead config = .ok head ∧
+        ((e.world m).state u).getShufflingDependentRoot head.root
+          (computeEpochAtSlot preset slot) = .ok dependent ∧
+        ((e.world m).state u).getShufflingDependentRoot signed.message.parentRoot
+          (computeEpochAtSlot preset slot) = .ok dependent)
+    -- A later event of the slot.
+    {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
+    -- An assumption on roots: no block that the store holds has the parent root of the anchor.
+    (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
+    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
+    (justifiedState : ((e.world k).state u).checkpointState
+      ((e.world k).state u).justifiedCheckpoint = .ok state)
+    (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
+    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
+    -- The votes against the block weigh less than the boost.
+    (light : ∀ lower, ((e.world k).state u).stakeAgainst lower state root < score.toNat)
+    {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config = .ok head) :
+    -- Otherwise the receiver holds another block at the root of the block: a collision.
+    head = ⟨root, .pending⟩ ∨ ∃ other, ((e.world k₀).state u).blocks[root]? = some other ∧
+      other ≠ signed.message ∧ SszType.hashTreeRoot other = .ok root := by
+  have forward := e.forwardReachable
+    (fun w hw => (start w hw) ▸ Store.ForwardReachable.anchor anchored)
+  -- The delay is positive and the receiver is up to date before the deadline, so it is positive.
+  have duePositive : 0 < due := UInt64.lt_iff_toNat_lt.mpr (by have := sync.1; simp; omega)
+  -- Under synchrony the receiver holds a block at the root by then.
+  have contains := proposal.contains_of_synchronous sync honest receiver rooted arrived upToDate
+    accepted
+  obtain ⟨other, held⟩ := Option.isSome_iff_exists.mp
+    (Std.TreeMap.contains_eq_isSome_getElem?.symm.trans contains)
+  by_cases same : other = signed.message
+  swap
+  · exact .inr ⟨other, held, same, (forward k₀ u receiver).reachable.root held⟩
+  subst same
+  -- Before it holds the block, no other block of the slot took the boost.
+  refine .inl (getHead_eq_of_proposal before anchored anchorSlot start honest receiver proposal
+    rooted nonzero dueOk duePositive inSlot early held (fun m le absent current =>
+      ⟨onDependent m le absent current,
+        e.proposerBoostRoot_eq_zero_of_unique le (forward m u receiver) unique absent current⟩)
+    later stays unknown justifiedState tree viable proposerScore light found)
 
 end EthLib.Consensus.Models.Network

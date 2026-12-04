@@ -5073,25 +5073,35 @@ The other hypotheses are small: the anchor is at slot zero, the block carries no
 No concrete anchor and block are yet shown to meet the four root facts, so the gap of a witnessed proposal narrows to them.
 Under synchrony, `ProposalAt.mem_view` puts the block in the view of every honest validator `Δ` after the start of the slot.
 `Execution.blockTimeliness_eq_true` shows that a store whose clock is in the slot of a held block, before the attestations are due, has recorded that block as timely; the store must not hold the block at the start.
-`Store.addBlock_proposerBoostRoot` shows that such a timely block takes the boost when no block holds it, the head of the store is its parent, and the store holds that parent at an earlier slot; and `Execution.proposerBoostRoot_of_le` keeps a nonzero boost while the clock stays in one slot.
+`Store.addBlock_proposerBoostRoot` shows that such a timely block takes the boost when no block holds it, the head of the store and the parent of the block have one shuffling dependent root for the epoch of the slot, and the store holds that parent at an earlier slot but not the block; and `Execution.proposerBoostRoot_of_le` keeps a nonzero boost while the clock stays in one slot.
+That dependent root is the condition of the boost itself.
+A head equal to the parent meets it whenever the block handler can add the block, and so does a head on a rival branch that forks after the dependent slot.
+`Store.ForwardReachable.proposerBoostRoot_current` shows that in a store with a forward clock a nonzero boost names a held block of the current slot, since a tick to a new slot drops the boost.
 `Store.ForwardReachable.not_parentRoot_of_current` shows that no held block builds on a block of the current slot, which is the leaf condition of `Store.getHead_eq_of_boost`.
 `Execution.proposerBoostRoot_of_held` follows the store of one validator through an execution: a store that holds a block in its slot, before the attestations are due, boosted it when it took it and keeps the boost for the rest of the slot.
-It assumes that before the store held the block, whenever its clock was in that slot, its head was the parent of the block and nothing was boosted.
+It assumes that before the store held the block, whenever its clock was in that slot, nothing was boosted and its head shared the dependent root of the parent of the block.
+`Execution.proposerBoostRoot_eq_zero_of_unique` derives the first part: a store that holds no other block of the slot had no boost in the slot before it held the block.
 `getHead_eq_of_proposal` (`Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) joins the steps above before Gloas.
 Take an honest proposal and an honest receiver that holds the block before the attestations of the slot are due.
 Later in the slot, the head of the receiver is the block, when the votes against it weigh less than the proposer score and the block is viable.
-As a separate step toward the hypothesis that the receiver holds the block, `ProposalAt.contains_of_synchronous` shows that under synchrony an up-to-date receiver, `Δ` after the start, holds a block at the root of the proposal when its handler accepts the proposal.
+`getHead_eq_of_synchronous_proposal` replaces the hypothesis that the receiver holds the block itself.
+Under synchrony with delay `Δ`, it assumes instead that the receiver is up to date at an event after `Δ` and before the deadline, and that its block handler accepts the block there.
+It concludes that later in the slot the head of the receiver is the block, or that the receiver holds another block at the root of the block, which is a hash collision.
+`exists_synchronous_receiver_execution` (`Consensus/Proofs/ForkChoice/HonestProposal.lean`) shows that its hypotheses on the receiver hold together, under the root facts of the witness of a proposal and a delay shorter than the deadline.
+Its execution has one validator, which takes its own block at the start of the slot, so it does not witness a receiver other than the proposer, nor the hypotheses on the later event.
 The theorem keeps these hypotheses:
 
-- the receiver holds the block itself at its root, which another block with the same root would break;
-- before it holds the block, in the slot, the head of the receiver is the parent and nothing is boosted, which rules out another block of the slot that took the boost first;
+- the block handler of the receiver accepts the block at that event, which assumes that the receiver takes the block, since an up-to-date store accepts a block of its view only when it holds a block at its root (no theorem derives it from the acceptance of the proposer);
+- the receiver holds no other block of the slot at that event, an assumption on the adversary;
+- before it holds the block, in the slot, the head of the receiver shares the dependent root of the parent of the block;
 - the root of the block is not 32 zero bytes, the value that means no boost;
 - the attestation deadline lies strictly inside the slot;
 - the store holds the state of the justified checkpoint, the block is viable, and the votes against it weigh less than the proposer score;
 - the receiver holds no block at the parent root of the anchor.
 
-No theorem yet derives, from the network model, that the head of the receiver is the parent with nothing boosted before it takes the block, or that it takes the block before the deadline.
-So the theorem covers each honest store that meets these hypotheses separately, and no theorem yet gives the head of every up-to-date honest store at the attestation deadline.
+The network model lets an honest store process any message of its view, and lets the adversary deliver older blocks and votes during the slot.
+So the head of a receiver before it takes the block is not fixed by its head at the start of the slot.
+No theorem derives the dependent-root hypothesis from the network model, and no theorem yet gives the head of every up-to-date honest store at the attestation deadline.
 From Gloas the boost and the head work on payload nodes, and no such theorem is stated.
 
 `Execution.finalized_prefix_or_accountable` proves the narrower historical family used by those duty proofs: one honest store's later justified checkpoint reads back its earlier finalized checkpoint, or accountable-safety evidence exists.
