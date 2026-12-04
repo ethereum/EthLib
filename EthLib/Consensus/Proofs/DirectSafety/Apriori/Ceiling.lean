@@ -986,55 +986,6 @@ theorem newly_slashed_count_le {g x y : ForkedBeaconState preset}
         ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp before).1,
           by simp [before, unslashed, exited, withdrawn]⟩)
 
-/-- Before Electra, the active validators at each state of a branch from `x` follow `A_t`.
-
-Each of them is given an activation epoch, and it had not exited at `x`.
-
-So it is one of the validators given an activation epoch in the window.
-
-Their count follows `A_t`. -/
-theorem activeCount_le_countPath {g x z : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x z) (early : z.fork < .pectra) :
-    activeCount z.state ≤ activeCountPath config (referenceCount x + scheduledActivationCount x)
-      ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) := by
-  have within := z.state.validators.bound (Nat.lt_trans early (by decide))
-  have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-  have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
-  have life := tail.registryLifecycle
-  refine Nat.le_trans ?_ (windowActivations_le_countPath shared genesis tail early)
-  have nodup : (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).Nodup :=
-    (getActiveValidatorIndices_sorted within _).imp fun {a b} less (same : a = b) => by
-      subst same; exact UInt64.lt_irrefl _ less
-  rw [activeCount, ← List.toFinset_card_of_nodup nodup,
-    ← Finset.card_image_of_injective _ (fun a b same => UInt64.toNat_inj.mp same)]
-  refine Finset.card_le_card fun i member => ?_
-  obtain ⟨j, chosen, rfl⟩ := Finset.mem_image.mp member
-  obtain ⟨v, found, active⟩ := (mem_getActiveValidatorIndices within).mp
-    (List.mem_toFinset.mp chosen)
-  have activated := Consensus.Internal.assigned_of_active active
-  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
-    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt] at active
-  have exitBound := v.exitEpoch.toNat_lt
-  simp only [Finset.mem_filter, Finset.mem_range, found, Option.any_some, bne_iff_ne, ne_eq,
-    Bool.and_eq_true]
-  refine ⟨(Array.getElem?_eq_some_iff.mp found).1, activated, ?_⟩
-  -- A validator that had exited at `x` keeps its exit epoch, so it is not active at `z`.
-  cases old : x.state.validators.data[j.toNat]? with
-  | none => rfl
-  | some w =>
-    obtain ⟨v', found', kept⟩ := life.validators _ w old
-    obtain rfl : v' = v := Option.some.inj (found'.symm.trans found)
-    simp only [Option.all_some, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
-    by_cases assigned : w.exitEpoch = FAR_FUTURE_EPOCH
-    · right
-      rw [UInt64.lt_iff_toNat_lt, assigned, far]
-      omega
-    · right
-      have same := kept.exitEpoch assigned
-      rw [UInt64.lt_iff_toNat_lt, ← same]
-      omega
-
 /-- The consolidation churn of a state before Gloas is at most `C` of its total active balance.
 
 It rounds the balance churn down to an increment, then takes off the activation and exit part.
