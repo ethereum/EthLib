@@ -396,6 +396,19 @@ theorem splitLast_eq_some {rs front : List Record} {last : Record}
     simp
   · cases h
 
+/-- The split gives a prefix and a last record exactly when they form the input. -/
+theorem splitLast_eq_some_iff {rs front : List Record} {last : Record} :
+    splitLast rs = some (front, last) ↔ rs = front ++ [last] := by
+  refine ⟨splitLast_eq_some, ?_⟩
+  rintro rfl
+  simp [splitLast]
+
+/-- The split returns no result exactly when the input is empty. -/
+theorem splitLast_eq_none_iff {rs : List Record} : splitLast rs = none ↔ rs = [] := by
+  unfold splitLast
+  rw [← (List.reverse_eq_nil_iff : rs.reverse = [] ↔ rs = [])]
+  cases rs.reverse <;> simp
+
 /-! ### Index records -/
 
 /-- The data of an index that reads has 16 bytes plus 8 bytes per offset. -/
