@@ -118,8 +118,7 @@ theorem mayBroadcastWire_of_encodeTransaction {t : Transaction} {bytes raw : Byt
   have hget : bytes.data[0]? = some bytes[0] := Array.getElem?_eq_getElem (by simpa using h0)
   have hiff := type_eq_three_iff_of_encodeTransaction h
   rw [hget, Option.some.injEq] at hiff
-  simp only [mayBroadcastWire, mayBroadcastWhole, mayBroadcastType, hget, Option.map_some,
-    Option.getD_some]
+  simp only [mayBroadcastWire, mayBroadcastWhole, mayBroadcastType, hget]
   -- Both sides compare a type with 3, and the two types are 3 together.
   rw [Bool.eq_iff_iff]
   simp only [bne_iff_ne, ne_eq, BLOB_TX_TYPE]

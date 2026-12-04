@@ -168,7 +168,11 @@ def mayBroadcastWire (tx : Encoded) : Bool :=
   -- EIP-2976: a typed transaction is the byte array `TransactionType || TransactionPayload`.
   --
   -- Only the type byte is read, so a malformed payload after the type 3 is also held back.
-  | .bytes b => (b.data[0]?.map mayBroadcastType).getD true
+  | .bytes b =>
+    match b.data[0]? with
+    | some type => mayBroadcastType type
+    -- An empty byte array has no type byte, so nothing marks it as a blob transaction.
+    | none => true
   -- EIP-2976: a legacy transaction is an RLP list, with no type byte.
   | .list _ => true
 
