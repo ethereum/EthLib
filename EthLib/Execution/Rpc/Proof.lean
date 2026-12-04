@@ -56,8 +56,17 @@ def storageKeyJson (key : StorageKey) : Json :=
 def proofNodes (what : String) (j : Json) : Read (List ByteArray) :=
   array what (bytes what) j
 
+/-- The properties of the `StorageProof` schema, which allows no other. -/
+def storageProofKeys : List String := ["key", "value", "proof"]
+
+/-- The properties of the `AccountProof` schema, which allows no other. -/
+def accountProofKeys : List String :=
+  ["address", "accountProof", "balance", "codeHash", "nonce", "storageHash", "storageProof"]
+
 /-- One slot of an answer: its key, its word and the nodes of its proof. -/
 def storageProofOfJson (j : Json) : Read StorageProof := do
+  -- The `StorageProof` schema: `key`, `value` and `proof`, and no other property.
+  onlyKeys "slot" storageProofKeys j
   let fs ← fields "slot" j
   return ⟨← answerKey "key" (← field "slot" fs "key"),
     BitVec.ofNat 256 (← quantity "value" 256 (← field "slot" fs "value")),
@@ -67,6 +76,8 @@ def storageProofOfJson (j : Json) : Read StorageProof := do
 
 Its fields are those of the `AccountProof` schema. -/
 def accountProofOfJson (j : Json) : Read AccountProof := do
+  -- The `AccountProof` schema: its seven properties, and no other property.
+  onlyKeys "answer" accountProofKeys j
   let fs ← fields "answer" j
   let field := field "answer" fs
   -- The schema: an address of 20 bytes, a nonce below `2^64`, and a balance below `2^256`.

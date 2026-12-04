@@ -1194,6 +1194,36 @@ theorem fields_mkObj (what : String) {pairs : List (String × Lean.Json)}
       fun l h => h.imp_of_mem (fun {a b} _ _ hne heq => hne (by rw [heq]))
     exact (List.perm_ext_iff_of_nodup (nodup _ hd) (nodup _ distinct)).mpr hmem
 
+/-- An object with a key outside the given keys is rejected. -/
+theorem onlyKeys_rejects {kvs : Std.TreeMap.Raw String Lean.Json compare} {name : String}
+    {value : Lean.Json} {keys : List String} (what : String) (hmem : (name, value) ∈ kvs.toList)
+    (hk : name ∉ keys) : ∃ e, onlyKeys what keys (.obj kvs) = .error e := by
+  unfold onlyKeys
+  cases h : kvs.toList.find? fun (name, _) => !keys.contains name with
+  | none =>
+    have := List.find?_eq_none.1 h _ hmem
+    simp_all
+  | some p =>
+    obtain ⟨n, v⟩ := p
+    exact ⟨_, by simp only [h]; rfl⟩
+
+/-- An object built from pairs with distinct names holds only the given keys, when each name is one.
+-/
+theorem onlyKeys_mkObj (what : String) {keys : List String} {pairs : List (String × Lean.Json)}
+    (distinct : pairs.Pairwise fun a b => a.1 ≠ b.1) (named : ∀ p ∈ pairs, p.1 ∈ keys) :
+    onlyKeys what keys (Lean.Json.mkObj pairs) = .ok () := by
+  obtain ⟨kvs, hobj, -, hmem, -⟩ := toList_mkObj distinct
+  rw [hobj]
+  unfold onlyKeys
+  dsimp only
+  split
+  -- A pair that the search finds is a pair of the list, so its name is among the keys.
+  · rename_i name value hfind
+    have hkey := List.find?_some hfind
+    have hin := named _ ((hmem _).mp (List.mem_of_find?_eq_some hfind))
+    simp_all
+  · rfl
+
 /-- An object built from pairs with distinct names has the pairs that are not `null` as fields.
 
 They may come in another order. -/

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Rpc.Simulate
+import EthLib.Serialization.Proofs.JsonRpc
 
 /-!
 # Proofs: the request of `eth_simulateV1`
@@ -29,18 +30,6 @@ open EthLib.Execution.State (State Account EMPTY_ACCOUNT StorageMap)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-! ## The reader -/
-
-private theorem onlyKeys_rejects {kvs : Std.TreeMap.Raw String Json compare} {name : String}
-    {value : Json} {keys : List String} (what : String) (hmem : (name, value) ∈ kvs.toList)
-    (hk : name ∉ keys) : ∃ e, onlyKeys what keys (.obj kvs) = .error e := by
-  unfold onlyKeys
-  cases h : kvs.toList.find? fun (name, _) => !keys.contains name with
-  | none =>
-    have := List.find?_eq_none.1 h _ hmem
-    simp_all
-  | some p =>
-    obtain ⟨n, v⟩ := p
-    exact ⟨_, by simp only [h]; rfl⟩
 
 /-- Block overrides with a key outside their schema are rejected. -/
 theorem blockOverrides_unknown_key {kvs : Std.TreeMap.Raw String Json compare} {name : String}

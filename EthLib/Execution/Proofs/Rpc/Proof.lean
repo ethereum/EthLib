@@ -161,6 +161,11 @@ private theorem storageProofOfJson_storageProofJson {s : StorageProof}
       cases hb : s.key.asBytes <;>
         simp [Base.Toolchain.Json.isNull_eq, storageKeyJson, hb, quantityJson, proofNodesJson,
           listJson, dataJson])
+  -- The writer writes the three properties of the schema, and no other.
+  have honly : onlyKeys "slot" storageProofKeys (Lean.Json.mkObj [
+      ("key", storageKeyJson s.key), ("value", quantityJson s.value.toNat),
+      ("proof", proofNodesJson s.proof)]) = .ok () :=
+    onlyKeys_mkObj "slot" (by simp) (by simp [storageProofKeys])
   have f1 : field "slot" fs "key" = .ok (storageKeyJson s.key) :=
     field_eq_ok_iff.mpr (hl "key" _ (by simp))
   have f2 : field "slot" fs "value" = .ok (quantityJson s.value.toNat) :=
@@ -169,7 +174,7 @@ private theorem storageProofOfJson_storageProofJson {s : StorageProof}
     field_eq_ok_iff.mpr (hl "proof" _ (by simp))
   unfold storageProofOfJson
   rw [storageProofJson, hfs]
-  simp only [bind, Except.bind, f1, f2, f3, answerKey_storageKeyJson _ hkey,
+  simp only [bind, Except.bind, honly, f1, f2, f3, answerKey_storageKeyJson _ hkey,
     quantity_toDigits _ (bits := 256) (by simpa using s.value.isLt), proofNodes_proofNodesJson]
   simp [pure, Except.pure]
 
@@ -199,6 +204,13 @@ theorem accountProofOfJson_accountProofJson {p : AccountProof} (hnonce : p.nonce
     ("nonce", quantityJson p.nonce), ("storageHash", dataJson p.storageHash.toList),
     ("storageProof", listJson storageProofJson p.storageProof)]) (by simp)
     (by simp [Base.Toolchain.Json.isNull_eq, quantityJson, proofNodesJson, listJson, dataJson])
+  -- The writer writes the seven properties of the schema, and no other.
+  have honly : onlyKeys "answer" accountProofKeys (Lean.Json.mkObj [
+        ("address", dataJson p.address.toList), ("accountProof", proofNodesJson p.accountProof),
+        ("balance", quantityJson p.balance.toNat), ("codeHash", dataJson p.codeHash.toList),
+        ("nonce", quantityJson p.nonce), ("storageHash", dataJson p.storageHash.toList),
+        ("storageProof", listJson storageProofJson p.storageProof)]) = .ok () :=
+    onlyKeys_mkObj "answer" (by simp) (by simp [accountProofKeys])
   have f1 : field "answer" fs "address" = .ok (dataJson p.address.toList) :=
     field_eq_ok_iff.mpr (hl "address" _ (by simp))
   have f2 : field "answer" fs "accountProof" = .ok (proofNodesJson p.accountProof) :=
@@ -215,12 +227,28 @@ theorem accountProofOfJson_accountProofJson {p : AccountProof} (hnonce : p.nonce
     field_eq_ok_iff.mpr (hl "storageProof" _ (by simp))
   unfold accountProofOfJson
   rw [accountProofJson, hfs]
-  simp only [bind, Except.bind, f1, f2, f3, f4, f5, f6, f7, proofNodes_proofNodesJson,
+  simp only [bind, Except.bind, honly, f1, f2, f3, f4, f5, f6, f7, proofNodes_proofNodesJson,
     array_storageProofOfJson _ hkeys, quantity_toDigits _ hnonce,
     quantity_toDigits _ (bits := 256) (by simpa using p.balance.isLt)]
   unfold dataJson
   simp only [fixed_hexString, address]
   simp [pure, Except.pure]
+
+/-- A slot of an answer with a key outside the `StorageProof` schema is rejected. -/
+theorem storageProofOfJson_unknown_key {kvs : Std.TreeMap.Raw String Lean.Json compare}
+    {name : String} {value : Lean.Json} (hmem : (name, value) ∈ kvs.toList)
+    (hk : name ∉ storageProofKeys) (s : StorageProof) : storageProofOfJson (.obj kvs) ≠ .ok s := by
+  obtain ⟨e, he⟩ := onlyKeys_rejects "slot" hmem hk
+  intro hs
+  simp [storageProofOfJson, he, bind, Except.bind] at hs
+
+/-- An answer with a key outside the `AccountProof` schema is rejected. -/
+theorem accountProofOfJson_unknown_key {kvs : Std.TreeMap.Raw String Lean.Json compare}
+    {name : String} {value : Lean.Json} (hmem : (name, value) ∈ kvs.toList)
+    (hk : name ∉ accountProofKeys) (p : AccountProof) : accountProofOfJson (.obj kvs) ≠ .ok p := by
+  obtain ⟨e, he⟩ := onlyKeys_rejects "answer" hmem hk
+  intro hp
+  simp [accountProofOfJson, he, bind, Except.bind] at hp
 
 /-- The word of the storage map that the state gives is the word that the proof reads. -/
 private theorem getD_storage (state : State) (a : Address) (key : Bytes32) :

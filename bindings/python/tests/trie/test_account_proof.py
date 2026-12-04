@@ -326,6 +326,10 @@ _SLOT = {"key": "0x0", "value": "0x0", "proof": []}
         ({"storageProof": [dict(_SLOT, key="0x" + "1" * 65)]}, "key: more than 64 hex digits"),
         ({"storageProof": [dict(_SLOT, key="0xA")]}, "key: not a hex digit"),
         ({"storageProof": [dict(_SLOT, key="00")]}, "key: no 0x marker"),
+        # The schemas AccountProof and StorageProof allow no other property, even of value null.
+        ({"extra": "0x0"}, "answer: unknown key extra"),
+        ({"extra": None}, "answer: unknown key extra"),
+        ({"storageProof": [dict(_SLOT, extra="0x0")]}, "slot: unknown key extra"),
     ],
 )
 def test_field_out_of_its_pattern(change: dict[str, Any], message: str) -> None:
