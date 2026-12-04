@@ -1206,6 +1206,40 @@ def test_notification() -> None:
     assert replay_chain().serve(['{"jsonrpc":"2.0","method":"eth_chainId"}']) == [None]
 
 
+def test_notification_params_by_name() -> None:
+    """A notification may give its parameters by name, and gets no response."""
+    request = '{"jsonrpc":"2.0","method":"eth_chainId","params":{}}'
+    assert replay_chain().serve([request]) == [None]
+
+
+# JSON-RPC 2.0, section 4.2: parameters, when present, are an array or an object.
+# Section 7 answers an object without an id and with the params "bar" with -32600 and the id null.
+@pytest.mark.parametrize("params", ['"bar"', "1", "true", "null"])
+def test_unstructured_params_not_a_notification(params: str) -> None:
+    """An object without an id whose params is no array or object gets -32600."""
+    answer = _error('{"jsonrpc":"2.0","method":"eth_chainId","params":' + params + "}")
+    assert answer["id"] is None
+    assert answer["error"] == {
+        "code": -32600,
+        "message": "Invalid Request: request: no field id",
+    }
+
+
+def test_batch_with_unstructured_params() -> None:
+    """In a batch, an object without an id whose params is a string gets -32600."""
+    batch = (
+        '[{"jsonrpc":"2.0","method":"eth_chainId","params":"bar"},'
+        '{"jsonrpc":"2.0","method":"eth_blockNumber"}]'
+    )
+    assert _answer(batch) == [
+        {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {"code": -32600, "message": "Invalid Request: request: no field id"},
+        },
+    ]
+
+
 def test_batch() -> None:
     """A batch gets the responses to its requests, without those of its notifications."""
     batch = (

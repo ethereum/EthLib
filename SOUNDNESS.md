@@ -7345,6 +7345,8 @@ Take a forkchoice update that sets a new head, and a view whose canonical chain 
 The head of the view is the head of the update (`head_hash_of_forkchoiceUpdated`, `Engine/Proofs/RpcView.lean`).
 The view resolves `safe` and `finalized` to the blocks that the update named, when their hashes are not zero (`resolve_safe_of_forkchoiceUpdated`, `resolve_finalized_of_forkchoiceUpdated`).
 A notification gets no response (`answerJson_notification`).
+Section 4.2 of JSON-RPC 2.0 asks for parameters that are an array or an object.
+So an object without an identifier whose parameters are another value is no notification, and it gets a response (`answerJson_isSome_of_params`).
 
 `eth_config` reports the current, next and last scheduled configurations of EIP-7910 (`Execution/Rpc/Config.lean`).
 The current configuration is the last one the head has reached.

@@ -299,13 +299,21 @@ def idOf : Json → RequestId
     | none => .null
   | _ => .null
 
-/-- Whether a JSON value is a notification: an object of version `2.0` with a method, no id. -/
+/-- Whether a JSON value is a notification: an object of version `2.0` with a method, no id.
+
+Its parameters, when present, are an array or an object. -/
 def isNotification : Json → Bool
   | .obj kvs =>
     let members := kvs.toList
     (members.lookup "id").isNone && jsonrpcVersion members &&
-      match members.lookup "method" with
+      (match members.lookup "method" with
       | some (.str _) => true
+      | _ => false) &&
+      -- JSON-RPC 2.0, section 4.2: parameters, when present, are a structured value.
+      --
+      -- An object with other parameters is no Request object, so it is no notification.
+      match members.lookup "params" with
+      | none | some (.arr _) | some (.obj _) => true
       | _ => false
   | _ => false
 

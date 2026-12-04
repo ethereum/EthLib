@@ -28,6 +28,18 @@ theorem answerJson_notification (v : ChainView) {j : Json} (h : isNotification j
     v.answerJson j = none := by
   simp [answerJson, h]
 
+/-- An object whose parameters are neither an array nor an object gets a response.
+
+Section 4.2 of JSON-RPC 2.0 asks for structured parameters, so the object is no notification. -/
+theorem answerJson_isSome_of_params (v : ChainView) {kvs : Std.TreeMap.Raw String Json}
+    {params : Json} (hp : kvs.toList.lookup "params" = some params)
+    (harr : ∀ items, params ≠ .arr items) (hobj : ∀ fields, params ≠ .obj fields) :
+    (v.answerJson (.obj kvs)).isSome := by
+  -- The match on the parameters fails, so the conjunction of the notification is false.
+  have hn : isNotification (.obj kvs) = false := by
+    cases params <;> simp_all [isNotification]
+  simp [answerJson, hn]
+
 /-- A request of a method that the view does not serve fails with the code of a method not found. -/
 theorem call_unknown (v : ChainView) {method : String} (params : List Json)
     (h : method ∉ ["eth_blockNumber", "eth_chainId", "eth_config", "net_version",
