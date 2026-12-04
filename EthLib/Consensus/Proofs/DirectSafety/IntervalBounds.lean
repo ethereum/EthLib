@@ -796,19 +796,39 @@ A credit offsets only the debits after it, so rewards that a withdrawal takes co
 abbrev referenceDrop (i : Nat) (events : List (BalanceEvent preset)) : Nat :=
   runningDrop (referenceDebit i) (referenceCredit i) events
 
-/-- A key is charged when its balance is, or falls, below its effective balance at `x`.
+/-- The loss charged to a reference key: its deficit and one increment less one Gwei, or nothing.
 
-The fall nets each credit against the debits after it, and is taken at its deepest point.
+The deficit is how far its balance is, or falls, below its effective balance at `x`.
 
-An aligned effective balance cannot fall below its starting value without such a deficit. -/
+The fall nets each credit against the debits after it, and is taken at its deepest point. -/
+def keyLoss (x : ForkedBeaconState preset) (i : Nat) (events : List (BalanceEvent preset)) :
+    Nat :=
+  let deficit := effectiveAt x i + referenceDrop i events - actualBalanceAt x i
+  -- An aligned effective balance at or below every later balance does not fall.
+  if deficit = 0 then 0
+  -- Inside both bands of hysteresis around its value at `x`, the effective balance stays.
+  else if deficit ≤ preset.downwardBand ∧
+      actualBalanceAt x i + balanceRise i events ≤ effectiveAt x i + preset.upwardBand then 0
+  else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1
+
+/-- The losses charged to the unslashed keys active at `x`. -/
 def lossCorrection (x : ForkedBeaconState preset) (events : List (BalanceEvent preset)) : Nat :=
   ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
     match x.state.validators.data[i.toNat]? with
     | none => 0
-    | some v => if v.slashed then 0 else
-      let deficit := effectiveAt x i.toNat +
-        referenceDrop i.toNat events - actualBalanceAt x i.toNat
-      if deficit = 0 then 0 else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1).sum
+    | some v => if v.slashed then 0 else keyLoss x i.toNat events).sum
+
+/-- More events never lower the charge of a key: its deficit and its rise only grow. -/
+theorem keyLoss_le_append (x : ForkedBeaconState preset) (i : Nat)
+    (first second : List (BalanceEvent preset)) :
+    keyLoss x i first ≤ keyLoss x i (first ++ second) := by
+  have drop : referenceDrop i first ≤ referenceDrop i (first ++ second) :=
+    runningDrop_le_append _ _ first second
+  have rise : balanceRise i first ≤ balanceRise i (first ++ second) :=
+    runningDrop_le_append _ _ first second
+  unfold keyLoss
+  dsimp only
+  split <;> split <;> (try split) <;> (try split) <;> omega
 
 private structure intervalLoss_SiteStep (a b : ForkedBeaconState preset) : Prop where
   lifecycle : RegistryLifecycle a.state b.state
@@ -2180,9 +2200,7 @@ private theorem intervalLoss_sum_bound {g x y : ForkedBeaconState preset}
       effectiveWeight x.state v.pubkey -
           Models.supported (recentKeys y.state) (effectiveWeight y.state) v.pubkey ≤
         departure i +
-          (let deficit := effectiveAt x i.toNat +
-            referenceDrop i.toNat events - actualBalanceAt x i.toNat
-           if deficit = 0 then 0 else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1)) :
+          keyLoss x i.toNat events) :
     referenceLoss x y ≤
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map departure).sum +
         lossCorrection x events := by
@@ -2324,9 +2342,7 @@ private theorem intervalLoss_sum_departures {g x y : ForkedBeaconState preset}
         (match tail.departureCharges.find? (fun c => c.index == i.toNat) with
         | some c => if c.epoch ≤ high + 1 then c.amount else 0
         | none => 0) +
-        (let deficit := effectiveAt x i.toNat +
-          referenceDrop i.toNat events - actualBalanceAt x i.toNat
-         if deficit = 0 then 0 else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1)) :
+        keyLoss x i.toNat events) :
     referenceLoss x y ≤ scheduledExitCarry x high +
       ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum +
       lossCorrection x events := by
@@ -3088,11 +3104,10 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
     (events : List (BalanceEvent preset))
     (covered : ∀ p ∈ tail.balancePath,
-      actualBalanceAt x i ≤ actualBalanceAt p i + referenceDrop i events) :
-    let deficit := effectiveAt x i + referenceDrop i events - actualBalanceAt x i
-    effectiveAt x i - effectiveAt y i ≤
-      if deficit = 0 then 0 else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1 := by
-  intro deficit
+      actualBalanceAt x i ≤ actualBalanceAt p i + referenceDrop i events)
+    (risen : ∀ p ∈ tail.balancePath,
+      actualBalanceAt p i ≤ actualBalanceAt x i + balanceRise i events) :
+    effectiveAt x i - effectiveAt y i ≤ keyLoss x i events := by
   have first := reachable_effective_alignment shared genesis aligned v
     (by simpa using Array.mem_of_getElem? found)
   obtain ⟨w, located, _⟩ := tail.registryLifecycle.validators i v found
@@ -3106,10 +3121,23 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
     exact Nat.zero_le _
   have bound := effective_loss_from_floor shared tail genesis caps increment early i v found
     activated _ covered
-  apply intervalLoss_rounding _ _ _ _ increment
-  · simpa [effectiveAt, found] using first
-  · simpa [effectiveAt, located] using last
-  · omega
+  have rounded := intervalLoss_rounding (effectiveAt x i) (effectiveAt y i)
+    (effectiveAt x i + referenceDrop i events - actualBalanceAt x i) _ increment
+    (by simpa [effectiveAt, found] using first) (by simpa [effectiveAt, located] using last)
+    (by omega)
+  unfold keyLoss
+  dsimp only
+  split
+  · simpa [*] using rounded
+  · split
+    · -- Inside both bands, the effective balance at `y` is the one at `x`.
+      rename_i inside
+      have kept := tail.effectiveAt_eq_of_balanceBand early i v found activated
+        fun p member => ⟨by have := covered p member; omega,
+          (risen p member).trans inside.2⟩
+      omega
+    · rename_i positive _
+      simpa [positive] using rounded
 
 private theorem intervalLoss_effective_loss_prefix {g x a y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x a)
@@ -3122,19 +3150,16 @@ private theorem intervalLoss_effective_loss_prefix {g x a y : ForkedBeaconState 
     (events : List (BalanceEvent preset))
     (replayed : (pre.append post).balanceEvents high = .ok events)
     (covered : ∀ prior, pre.balanceEvents high = .ok prior → ∀ p ∈ pre.balancePath,
-      actualBalanceAt x i ≤ actualBalanceAt p i + referenceDrop i prior) :
-    let deficit := effectiveAt x i + referenceDrop i events - actualBalanceAt x i
-    effectiveAt x i - effectiveAt a i ≤
-      if deficit = 0 then 0 else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1 := by
+      actualBalanceAt x i ≤ actualBalanceAt p i + referenceDrop i prior)
+    (risen : ∀ prior, pre.balanceEvents high = .ok prior → ∀ p ∈ pre.balancePath,
+      actualBalanceAt p i ≤ actualBalanceAt x i + balanceRise i prior) :
+    effectiveAt x i - effectiveAt a i ≤ keyLoss x i events := by
   obtain ⟨prior, priorOk, initialEvents⟩ := pre.balanceEvents_prefix post high events replayed
   have bounded := intervalLoss_effective_loss shared pre genesis caps aligned
     (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early)
-    i v found activated prior (covered prior priorOk)
+    i v found activated prior (covered prior priorOk) (risen prior priorOk)
   obtain ⟨rest, rfl⟩ := initialEvents
-  have longer : referenceDrop i prior ≤ referenceDrop i (prior ++ rest) :=
-    runningDrop_le_append _ _ prior rest
-  dsimp only at bounded ⊢
-  split <;> split at bounded <;> omega
+  exact bounded.trans (keyLoss_le_append x i prior rest)
 
 private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -3152,11 +3177,9 @@ private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
     (slashings : ∀ event ∈ events, event.source = .slashings →
       actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat)
     (unslashed : ¬ SlashedAt y.state v.pubkey) :
-    let deficit := effectiveAt x i.toNat +
-      referenceDrop i.toNat events - actualBalanceAt x i.toNat
     effectiveWeight x.state v.pubkey -
         Models.supported (recentKeys y.state) (effectiveWeight y.state) v.pubkey ≤
-      if deficit = 0 then 0 else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1 := by
+      keyLoss x i.toNat events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   have supported := intervalLoss_supported_events shared tail genesis early high
     endEpoch events replayed i.toNat v w found located active recent
@@ -3176,6 +3199,7 @@ private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
       i w located recent (by rw [key]; exact unslashed)]
   exact intervalLoss_effective_loss shared tail genesis caps aligned
     early i.toNat v found activated events covered
+    (balance_le_add_balanceRise tail early high endEpoch replayed i.toNat)
 
 private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -3192,10 +3216,7 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
       pre.append post = tail → ∀ prior, pre.balanceEvents high = .ok prior →
       ∀ event ∈ prior, event.source = .slashings →
         actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat) :
-    let deficit := effectiveAt x i.toNat +
-      referenceDrop i.toNat events - actualBalanceAt x i.toNat
-    effectiveWeight x.state v.pubkey ≤ charge.amount +
-      (if deficit = 0 then 0 else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) := by
+    effectiveWeight x.state v.pubkey ≤ charge.amount + keyLoss x i.toNat events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   obtain ⟨a, b, pre, step, post, equal, first, last, before, after, unset,
     assigned, amount, epoch⟩ := tail.departure_charge_site charge member
@@ -3221,6 +3242,7 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
         (intervalLoss_supported_events shared pre genesis earlyA high lastEpoch
           prior priorOk i.toNat v first found before active recent)
         (slashings a pre rest decomposed prior priorOk))
+    (fun prior priorOk => balance_le_add_balanceRise pre earlyA high lastEpoch priorOk i.toNat)
   have uniqueX := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
       shared.chainSteps).2
   rw [effectiveWeight_at x.state uniqueX i.toNat v found]
@@ -3228,7 +3250,6 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
     simp [effectiveAt, before, amount]
   rw [baseline] at bound
   change effectiveAt x i.toNat ≤ _
-  dsimp only at bound ⊢
   omega
 
 private theorem intervalLoss_pointwise {g x y : ForkedBeaconState preset}
@@ -3245,8 +3266,6 @@ private theorem intervalLoss_pointwise {g x y : ForkedBeaconState preset}
       ∀ event ∈ prior, event.source = .slashings →
         actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat)
     (unslashed : ¬ SlashedAt y.state v.pubkey) :
-    let deficit := effectiveAt x i.toNat +
-      referenceDrop i.toNat events - actualBalanceAt x i.toNat
     effectiveWeight x.state v.pubkey -
         Models.supported (recentKeys y.state) (effectiveWeight y.state) v.pubkey ≤
       (if v.exitEpoch != FAR_FUTURE_EPOCH && v.exitEpoch.toNat ≤ high + 1 then
@@ -3254,7 +3273,7 @@ private theorem intervalLoss_pointwise {g x y : ForkedBeaconState preset}
       (match tail.departureCharges.find? (fun c => c.index == i.toNat) with
       | some c => if c.epoch ≤ high + 1 then c.amount else 0
       | none => 0) +
-      (if deficit = 0 then 0 else deficit + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) := by
+      keyLoss x i.toNat events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   obtain ⟨w, located, life⟩ := tail.registryLifecycle.validators i.toNat v found
   by_cases recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
@@ -3262,7 +3281,6 @@ private theorem intervalLoss_pointwise {g x y : ForkedBeaconState preset}
   · have bound := intervalLoss_retained shared tail genesis caps aligned early high
       endEpoch events replayed i v w found located active recent
       (slashings y tail .nil rfl events replayed) unslashed
-    dsimp only at bound ⊢
     omega
   · have epochs : (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
@@ -3279,7 +3297,6 @@ private theorem intervalLoss_pointwise {g x y : ForkedBeaconState preset}
         index slashings
       have within : charge.epoch ≤ high + 1 := by omega
       simp only [within, ↓reduceIte]
-      dsimp only at bound ⊢
       omega
     | none =>
       rw [chosen] at baseline
@@ -4573,10 +4590,8 @@ private theorem sourceDrift_le_of_prefix (x : ForkedBeaconState preset) (high : 
       | true => simp [slashed]
       | false =>
         simp only [slashed, Bool.false_eq_true, ↓reduceIte]
-        have monotone : referenceDrop i.toNat before ≤ referenceDrop i.toNat after := by
-          obtain ⟨rest, rfl⟩ := initial
-          exact runningDrop_le_append _ _ before rest
-        split <;> split <;> omega
+        obtain ⟨rest, rfl⟩ := initial
+        exact keyLoss_le_append x i.toNat before rest
   have active : activeStakeWindow (config := config) x high before ≤
       activeStakeWindow (config := config) x high after := by
     unfold activeStakeWindow

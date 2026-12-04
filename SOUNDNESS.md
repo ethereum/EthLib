@@ -6409,15 +6409,19 @@ From a state before Electra, it adds once one count churn per epoch.
 It charges twice the deficits of the unslashed keys active at `x`.
 A deficit is the deepest fall of the balance below the effective balance at `x`, plus about one increment of rounding.
 The fall nets each credit other than slashings against the debits after it, so rewards that a withdrawal takes are not a loss.
+A key is charged nothing while its netted fall stays within the downward threshold below its effective balance at `x`, and its balance at every event within the upward threshold above it.
+The update of effective balances then keeps that value.
+These thresholds of hysteresis are 0.25 and 1.25 ether on mainnet.
 It charges once the credits of the replay that no churn limits, and twice the largest exit cohort.
 For a window that reaches Electra, it charges once the balance above the effective balance at `x`.
 For a window that ends before Electra, it charges each key active at `x` its excess and its deposits, at most its room below the cap.
 Each tail must end before Gloas, `x` at most one epoch past the finalized epoch of `b`, and the withdrawal delay positive.
 The preset must meet the parameters of `accountable_safety`, have at least two slots per epoch, order its caps and keep its largest effective balances whole numbers of increments; both presets do.
 The envelope is an upper bound, and nothing says that a run attains it.
-The rounding increment remains for every key whose balance dips below its effective balance at `x`, even by one penalty.
-A key whose balance the sweep has just brought down to its effective balance, and which then misses attestations, is charged about one ether.
-The sweep reaches about 115,000 keys a day, so this can still add about 1.3% of a stake of 36 million ether, and a tighter rounding charge is open.
+A key whose balance the sweep has just brought down to its effective balance, and which then misses attestations, is charged nothing while it loses at most 0.25 ether.
+The rounding increment remains for a key that falls further than the downward threshold, or whose balance at some event rises above the upward threshold.
+On mainnet the increment is then less than four times the fall, or less than the credits of the key in the window plus its balance above its effective balance at `x`.
+No theorem yet bounds the sum of these charges from the state at `x` alone.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.

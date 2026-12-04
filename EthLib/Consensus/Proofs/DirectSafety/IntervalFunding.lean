@@ -2444,6 +2444,29 @@ private theorem BalanceChain.drop {x y : ForkedBeaconState preset}
       Bool.false_eq_true] at later ⊢
     omega
 
+/-- The running rise of validator `i`, from the balance changes that the events record. -/
+abbrev balanceRise (i : Nat) : List (BalanceEvent preset) → Nat :=
+  runningDrop (fun e => coverageDelta false e.before e.after i)
+    (fun e => coverageDelta true e.before e.after i)
+
+/-- Events in order from `x` to `y`, then any events: the rise from `x` covers the gain to `y`. -/
+private theorem BalanceChain.rise {x y : ForkedBeaconState preset}
+    {first : List (BalanceEvent preset)} (chain : BalanceChain x y first)
+    (second : List (BalanceEvent preset)) (i : Nat) :
+    actualBalanceAt y i + balanceRise i second ≤
+      actualBalanceAt x i + balanceRise i (first ++ second) := by
+  induction first generalizing x with
+  | nil =>
+    have same : actualBalanceAt y i = actualBalanceAt x i := chain i
+    simp only [List.nil_append]
+    omega
+  | cons event rest ih =>
+    have start := chain.1 i
+    have later := ih chain.2
+    simp only [List.cons_append, balanceRise, runningDrop, coverageDelta, ↓reduceIte,
+      Bool.false_eq_true] at later ⊢
+    omega
+
 private theorem run_balanceChain_prefixes {x y : ForkedBeaconState preset}
     (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -2503,6 +2526,22 @@ theorem balance_le_add_balanceDrop {x y : ForkedBeaconState preset}
   obtain ⟨first, second, split, chain⟩ :=
     (run_balanceChain_prefixes run early high endEpoch replayed).2 p member
   have bound := chain.drop second i
+  rw [← split] at bound
+  omega
+
+/-- At each state that an update of the effective balances reads, the balance is within the rise.
+
+That is, it has grown from its value at `x` by at most the running rise of the events. -/
+theorem balance_le_add_balanceRise {x y : ForkedBeaconState preset}
+    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events)
+    (i : Nat) :
+    ∀ p ∈ run.balancePath, actualBalanceAt p i ≤ actualBalanceAt x i + balanceRise i events := by
+  intro p member
+  obtain ⟨first, second, split, chain⟩ :=
+    (run_balanceChain_prefixes run early high endEpoch replayed).2 p member
+  have bound := chain.rise second i
   rw [← split] at bound
   omega
 
