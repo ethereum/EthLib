@@ -176,17 +176,18 @@ def verifyDataColumnSidecar (preset : Preset) (config : Config) {fork : Fork}
 
 /-- Whether the cells of a sidecar match its commitments, by their proofs.
 
-The batch check fails with an error on inputs it cannot read, such as unequal counts. -/
+An input that the batch check cannot read, such as unequal counts, gives false. -/
 def verifyDataColumnSidecarKzgProofs {preset : Preset} {fork : Fork} (setup : TrustedSetup)
     (sidecar : DataColumnSidecar preset fork)
-    (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)) :
-    Except KzgError Bool :=
+    (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)) : Bool :=
   -- Cell `j` of the column answers to commitment `j`, with proof `j`.
   --
   -- Every cell sits at the index of the column in the extended blob of its row.
-  verifyCellKzgProofBatch setup ((sidecar.commitments bidCommitments).data.map (·.bytes))
+  --
+  -- An error of the batch check gives false.
+  (verifyCellKzgProofBatch setup ((sidecar.commitments bidCommitments).data.map (·.bytes))
     (Array.replicate sidecar.column.data.size sidecar.index.toNat) sidecar.column.data
-    (sidecar.kzgProofs.data.map (·.bytes))
+    (sidecar.kzgProofs.data.map (·.bytes))).toOption.getD false
 
 /-- From Gloas: the largest size of a serialized data column sidecar.
 
@@ -560,22 +561,23 @@ def PartialDataColumnSidecar.blobIndices {preset : Preset} {fork : Fork}
 
 /-- Whether the cells of a partial sidecar match the commitments of their blobs, by their proofs.
 
-A set bit with no commitment fails with an error, and so do unequal counts. -/
+A set bit with no commitment gives false, and so do unequal counts. -/
 def verifyPartialDataColumnSidecarKzgProofs {preset : Preset} {fork : Fork}
     (setup : TrustedSetup) (sidecar : PartialDataColumnSidecar preset fork)
-    (allCommitments : BlobKZGCommitments preset fork) (columnIndex : ColumnIndex) :
-    Except KzgError Bool := do
+    (allCommitments : BlobKZGCommitments preset fork) (columnIndex : ColumnIndex) : Bool :=
   -- The indices of the blobs whose bit is set, in increasing order.
   let indices := sidecar.blobIndices
-  -- The commitment of each of those blobs.
-  let commitments ← indices.mapM fun index =>
-    if inside : index < allCommitments.data.size then pure allCommitments.data[index]
-    else throw (.commitmentIndexOutOfBounds index allCommitments.data.size)
-  -- The `j`-th cell present answers to the commitment of the `j`-th set bit, with proof `j`.
-  --
-  -- Every cell sits at the index of the column in the extended blob of its row.
-  verifyCellKzgProofBatch setup (commitments.map (·.bytes))
-    (Array.replicate indices.size columnIndex.toNat)
-    sidecar.partialColumn.data (sidecar.kzgProofs.data.map (·.bytes))
+  -- The commitment of each of those blobs; a set bit with no commitment gives false.
+  match indices.mapM (allCommitments.data[·]?) with
+  | none => false
+  | some commitments =>
+    -- The `j`-th cell present answers to the commitment of the `j`-th set bit, with proof `j`.
+    --
+    -- Every cell sits at the index of the column in the extended blob of its row.
+    --
+    -- An error of the batch check gives false.
+    (verifyCellKzgProofBatch setup (commitments.map (·.bytes))
+      (Array.replicate indices.size columnIndex.toNat)
+      sidecar.partialColumn.data (sidecar.kzgProofs.data.map (·.bytes))).toOption.getD false
 
 end EthLib.Consensus

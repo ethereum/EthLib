@@ -112,7 +112,7 @@ def verifyDataColumnSidecarKzgProofsExport (name fork data block : ByteArray) : 
       UnreadArgument.mk s!"input rejected: {reprStr e}")
   let commitments ← toResult none ((bidCommitmentsOf sidecar block).mapError fun (_, message) =>
     UnreadArgument.mk message)
-  runKzgWithSetup fun setup => verifyDataColumnSidecarKzgProofs setup sidecar commitments
+  runKzgWithSetup fun setup => pure (verifyDataColumnSidecarKzgProofs setup sidecar commitments)
 
 /-- At Fulu: whether the branch of a partial header, given as bytes, climbs to its body root. -/
 @[export eth_consensus_verify_partial_data_column_header_inclusion_proof]
@@ -139,7 +139,7 @@ def verifyPartialDataColumnSidecarKzgProofsExport (name fork data commitments : 
     ((SszType.deserialize (BlobKZGCommitments preset fork) commitments).mapError fun e =>
       UnreadArgument.mk s!"commitments rejected: {reprStr e}")
   runKzgWithSetup fun setup =>
-    verifyPartialDataColumnSidecarKzgProofs setup sidecar commitments columnIndex
+    pure (verifyPartialDataColumnSidecarKzgProofs setup sidecar commitments columnIndex)
 
 /-- The SSZ bytes of each value of a list. -/
 def encodeEach {α : Type} [SszType α] (what : String) (values : List α) :

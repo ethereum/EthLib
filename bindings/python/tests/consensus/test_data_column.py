@@ -151,14 +151,9 @@ def run_gossip_case(case: Path, preset: str) -> None:
             if block is None:
                 assert reason in BEFORE_BLOCK, message
                 continue
-        try:
-            kzg = consensus.verify_data_column_sidecar_kzg_proofs(preset, fork, data, block)
-        except KzgError:
-            # The batch check raises on inputs it cannot read, which rejects the sidecar.
-            kzg = False
         results = {
             "shape": consensus.verify_data_column_sidecar(preset, fork, data, block, config),
-            "kzg": kzg,
+            "kzg": consensus.verify_data_column_sidecar_kzg_proofs(preset, fork, data, block),
         }
         if fork not in GLOAS:
             results["inclusion"] = consensus.verify_data_column_sidecar_inclusion_proof(

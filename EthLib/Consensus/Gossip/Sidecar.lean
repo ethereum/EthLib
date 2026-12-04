@@ -32,7 +32,7 @@ From Gloas a column sidecar names its block by its root, and has no header.
 
 Its commitments are those of the bid of that block, which must be known and valid.
 
-A proof that the KZG checks cannot read is an error, since the rule raises there.
+An input that the KZG checks cannot read rejects the sidecar, as a failed proof does.
 
 At Fulu a partial column sidecar carries some cells of a column, its header, or both.
 
@@ -121,9 +121,9 @@ def blobSidecarProofs (setup : TrustedSetup) (fork : Fork) (sidecar : BlobSideca
     "invalid blob sidecar inclusion proof").andThenM fun _ => do
   -- Reject it unless its KZG proof shows that its blob matches its commitment.
   --
-  -- An input that the KZG check cannot read is an error.
-  let valid ← (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
-    sidecar.kzgProof.bytes).mapError .kzg
+  -- An input that the KZG check cannot read rejects it too.
+  let valid := (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+    sidecar.kzgProof.bytes).toOption.getD false
   return rejectUnless valid "invalid blob kzg proof"
 
 /-- At Deneb and Electra: the checks of a blob sidecar on a subnet, at a time in milliseconds. -/
@@ -169,8 +169,7 @@ def dataColumnSidecarProofs (setup : TrustedSetup) (before : fork < .glamsterdam
   -- Reject it unless its KZG proofs show that each cell matches the commitment of its blob.
   --
   -- Each cell sits at the index of the column in its extended blob.
-  let valid ← (verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas before)).mapError
-    .kzg
+  let valid := verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas before)
   return rejectUnless valid "invalid sidecar kzg proofs"
 
 /-- From Fulu, before Gloas: the checks of a column sidecar on a subnet, at a time in milliseconds.
@@ -251,7 +250,7 @@ def validateGloasDataColumnSidecar (config : Config) (setup : TrustedSetup) (see
   (rejectUnless (verifyDataColumnSidecar preset config sidecar block.bidCommitments)
     "invalid sidecar").andThenM fun _ => do
   -- Reject it unless its KZG proofs show that each cell matches its element of `C`.
-  let valid ← (verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments).mapError .kzg
+  let valid := verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments
   return rejectUnless valid "invalid sidecar kzg proofs"
 
 /-- From Gloas: the keys after a valid column sidecar, its block root and its column. -/
@@ -362,8 +361,8 @@ def partialCellsOutcome (config : Config) (setup : TrustedSetup)
   -- Reject it unless its KZG proofs show that each cell matches the commitment of its set bit.
   --
   -- Each cell sits at the index of the column in its extended blob.
-  let valid ← (verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
-    columnIndex).mapError .kzg
+  let valid := verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
+    columnIndex
   return rejectUnless valid "invalid sidecar kzg proofs"
 
 /-- The checks of the counts of a partial sidecar, which read nothing else. -/
@@ -443,8 +442,7 @@ def validateGloasPartialDataColumnSidecar (setup : TrustedSetup) (store : Store 
   (rejectUnless (sidecar.cellsPresentBitmap.bits.size == commitments.data.size)
     "bitmap length does not match commitments length").andThenM fun _ => do
   -- Reject it unless its KZG proofs show that each cell matches the element of `C` of its set bit.
-  let valid ←
-    (verifyPartialDataColumnSidecarKzgProofs setup sidecar commitments columnIndex).mapError .kzg
+  let valid := verifyPartialDataColumnSidecarKzgProofs setup sidecar commitments columnIndex
   return rejectUnless valid "invalid sidecar kzg proofs"
 
 end EthLib.Consensus

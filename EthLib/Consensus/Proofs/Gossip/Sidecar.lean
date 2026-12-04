@@ -216,17 +216,40 @@ variable {subnet : SubnetID} {future : Bool} {finalizedSlot : Slot}
   {proposer : Validator} {valid kzgValid : Bool} {finalizedBlock : Root}
   {expected : ValidatorIndex}
 
-/-- Once its KZG check is computed, the proofs of a blob sidecar are a chain of two checks. -/
+/-- Once its KZG check is computed, the proofs of a blob sidecar are a chain of two checks.
+
+An input that the KZG check cannot read counts as a failed check. -/
 theorem blobSidecarProofs_eq
-    (kzg : verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
-      sidecar.kzgProof.bytes =
-      .ok kzgValid) :
+    (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes).toOption.getD false = kzgValid) :
     blobSidecarProofs setup fork sidecar =
       .ok ((rejectUnless (verifyBlobSidecarInclusionProof preset fork sidecar)
         "invalid blob sidecar inclusion proof").andThen fun _ =>
         rejectUnless kzgValid "invalid blob kzg proof") := by
-  simp only [blobSidecarProofs, kzg, bind, Except.bind, pure, Except.pure, Except.mapError,
+  simp only [blobSidecarProofs, kzg, pure, Except.pure,
     rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
+
+/-- A blob sidecar whose KZG check cannot read its inputs is rejected, once its branch passes.
+
+The source catches the error of the check, so the sidecar is rejected and nothing fails. -/
+theorem blobSidecarProofs_of_error {error : Cryptography.Kzg.KzgError}
+    (kzg : verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes = .error error)
+    (included : verifyBlobSidecarInclusionProof preset fork sidecar = true) :
+    blobSidecarProofs setup fork sidecar = .ok (.reject "invalid blob kzg proof") := by
+  rw [blobSidecarProofs_eq (kzgValid := false) (by simp [kzg, Except.toOption])]
+  simp [included, rejectUnless, ValidationResult.andThen]
+
+/-- A blob sidecar whose commitment is not a point of `G1` is rejected, once its branch passes.
+
+The KZG check reads the commitment first, and fails on it. -/
+theorem blobSidecarProofs_of_invalid_commitment
+    (invalid : Cryptography.Kzg.validateKzgG1 sidecar.kzgCommitment.bytes = false)
+    (included : verifyBlobSidecarInclusionProof preset fork sidecar = true) :
+    blobSidecarProofs setup fork sidecar = .ok (.reject "invalid blob kzg proof") :=
+  blobSidecarProofs_of_error (error := .invalidCommitment none)
+    (by simp [verifyBlobKzgProof, Cryptography.Kzg.bytesToKzgCommitment, invalid, bind,
+      Except.bind]) included
 
 /-- The outcome of a blob sidecar is its chain of checks, in order.
 
@@ -247,9 +270,8 @@ theorem validateBlobSidecar_eq
       sidecar.signedBlockHeader.signature = .ok valid)
     (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
-    (kzg : verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
-      sidecar.kzgProof.bytes =
-      .ok kzgValid)
+    (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
     (proposerOf : expectedProposer config checks parentState
       sidecar.signedBlockHeader.message.slot = .ok expected) :
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
@@ -298,9 +320,8 @@ theorem validateBlobSidecar_eq_accept
       sidecar.signedBlockHeader.signature = .ok valid)
     (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
-    (kzg : verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
-      sidecar.kzgProof.bytes =
-      .ok kzgValid)
+    (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
     (proposerOf : expectedProposer config checks parentState
       sidecar.signedBlockHeader.message.slot = .ok expected) :
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
@@ -336,9 +357,8 @@ theorem validateBlobSidecar_ignored
       sidecar.signedBlockHeader.signature = .ok valid)
     (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
-    (kzg : verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
-      sidecar.kzgProof.bytes =
-      .ok kzgValid)
+    (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
     (proposerOf : expectedProposer config checks parentState
       sidecar.signedBlockHeader.message.slot = .ok expected) :
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
@@ -372,9 +392,8 @@ theorem validateBlobSidecar_rejected
       sidecar.signedBlockHeader.signature = .ok valid)
     (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
-    (kzg : verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
-      sidecar.kzgProof.bytes =
-      .ok kzgValid)
+    (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
     (proposerOf : expectedProposer config checks parentState
       sidecar.signedBlockHeader.message.slot = .ok expected) :
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
@@ -416,14 +435,14 @@ theorem validateBlobSidecar_accept
   obtain ⟨unseen, inside, _, -, -, header⟩ := accepted
   have proved := validateSidecarHeader_accept header
   unfold blobSidecarProofs at proved
-  simp only [bind_ok_iff, andThenM_eq_ok_accept, rejectUnless_eq_accept] at proved
-  obtain ⟨included, valid, kzg, final⟩ := proved
-  simp [pure, Except.pure] at final
-  subst final
+  simp only [andThenM_eq_ok_accept, rejectUnless_eq_accept, pure, Except.pure,
+    Except.ok.injEq] at proved
+  obtain ⟨included, valid⟩ := proved
   refine ⟨by simpa using unseen, by simpa using inside, included, ?_⟩
-  cases checked :
-      verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes sidecar.kzgProof.bytes <;>
-    simp_all [Except.mapError]
+  -- An error of the check reads as false, so the check returned true.
+  revert valid
+  cases verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes sidecar.kzgProof.bytes <;>
+    simp [Except.toOption]
 
 end Blob
 
@@ -505,12 +524,12 @@ variable {signed : SignedBeaconBlockHeader} {subnet : SubnetID} {future : Bool}
 /-- Once its KZG check is computed, the proofs of a column sidecar are a chain of two checks. -/
 theorem dataColumnSidecarProofs_eq {before : fork < .glamsterdam}
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas before) =
-      .ok kzgValid) :
+      kzgValid) :
     dataColumnSidecarProofs setup before sidecar =
       .ok ((rejectUnless (verifyDataColumnSidecarInclusionProof preset before sidecar)
         "invalid sidecar inclusion proof").andThen fun _ =>
         rejectUnless kzgValid "invalid sidecar kzg proofs") := by
-  simp only [dataColumnSidecarProofs, kzg, bind, Except.bind, pure, Except.pure, Except.mapError,
+  simp only [dataColumnSidecarProofs, kzg, pure, Except.pure,
     rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- The outcome of a column sidecar is its chain of checks, in order.
@@ -530,7 +549,7 @@ theorem validateDataColumnSidecar_eq
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
-      .ok kzgValid)
+      kzgValid)
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
     validateDataColumnSidecar config checks setup seen store columns sidecar currentTimeMs
         subnetId =
@@ -581,7 +600,7 @@ theorem validateDataColumnSidecar_eq_accept
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
-      .ok kzgValid)
+      kzgValid)
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
     validateDataColumnSidecar config checks setup seen store columns sidecar currentTimeMs
         subnetId = .ok accept ↔
@@ -615,7 +634,7 @@ theorem validateDataColumnSidecar_ignored
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
-      .ok kzgValid)
+      kzgValid)
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
     (∃ reason, validateDataColumnSidecar config checks setup seen store columns sidecar
         currentTimeMs subnetId = .ok (.ignore reason)) ↔
@@ -647,7 +666,7 @@ theorem validateDataColumnSidecar_rejected
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
-      .ok kzgValid)
+      kzgValid)
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
     (∃ reason, validateDataColumnSidecar config checks setup seen store columns sidecar
         currentTimeMs subnetId = .ok (.reject reason)) ↔
@@ -682,20 +701,17 @@ theorem validateDataColumnSidecar_accept
     dataColumnSidecarKey columns.2 sidecar ∉ seen.dataColumnSidecarTuples ∧
       verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2) = true ∧
       verifyDataColumnSidecarInclusionProof preset columns.2 sidecar = true ∧
-      verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) = .ok true := by
+      verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) = true := by
   unfold validateDataColumnSidecar at accepted
   simp only [bind_ok_iff, andThenM_eq_ok_accept, ignoreUnless_eq_accept,
     rejectUnless_eq_accept] at accepted
   obtain ⟨unseen, shape, _, -, -, header⟩ := accepted
   have proved := validateSidecarHeader_accept header
   unfold dataColumnSidecarProofs at proved
-  simp only [bind_ok_iff, andThenM_eq_ok_accept, rejectUnless_eq_accept] at proved
-  obtain ⟨included, valid, kzg, final⟩ := proved
-  simp [pure, Except.pure] at final
-  subst final
-  refine ⟨by simpa using unseen, shape, included, ?_⟩
-  cases checked : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) <;>
-    simp_all [Except.mapError]
+  simp only [andThenM_eq_ok_accept, rejectUnless_eq_accept, pure, Except.pure,
+    Except.ok.injEq] at proved
+  obtain ⟨included, valid⟩ := proved
+  exact ⟨by simpa using unseen, shape, included, by simpa [rejectUnless] using valid⟩
 
 /-- A valid column sidecar names a column of the extended matrix. -/
 theorem validateDataColumnSidecar_index_lt
@@ -746,7 +762,7 @@ theorem validateGloasDataColumnSidecar_eq
     (clock : store.isFutureSlot config (sidecar.slot gloas) currentTimeMs = .ok future)
     (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
     (held : store.blockStates[sidecar.beaconBlockRoot gloas]? = some state)
-    (proofs : verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments = .ok valid) :
+    (proofs : verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments = valid) :
     validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs subnetId =
       .ok ((ignoreUnless (!seen.dataColumnSidecarRoots.contains
           (sidecar.beaconBlockRoot gloas, sidecar.index))
@@ -770,7 +786,7 @@ theorem validateGloasDataColumnSidecar_eq_accept
     (clock : store.isFutureSlot config (sidecar.slot gloas) currentTimeMs = .ok future)
     (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
     (held : store.blockStates[sidecar.beaconBlockRoot gloas]? = some state)
-    (proofs : verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments = .ok valid) :
+    (proofs : verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments = valid) :
     validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs subnetId =
         .ok accept ↔
       (sidecar.beaconBlockRoot gloas, sidecar.index) ∉ seen.dataColumnSidecarRoots ∧
@@ -1141,7 +1157,7 @@ theorem partialCellsOutcome_eq
       .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (kzg : verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
-      columnIndex = .ok kzgValid) :
+      columnIndex = kzgValid) :
     partialCellsOutcome config setup headers store root sidecar currentTimeMs columnIndex =
       .ok ((ignoreUnless (!future) "corresponding header is from a future slot").andThen fun _ =>
         (ignoreUnless (decide (finalizedSlot < header.signedBlockHeader.message.slot))
@@ -1162,7 +1178,7 @@ theorem partialCellsOutcome_eq_accept
       .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (kzg : verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
-      columnIndex = .ok kzgValid) :
+      columnIndex = kzgValid) :
     partialCellsOutcome config setup headers store root sidecar currentTimeMs columnIndex =
         .ok accept ↔
       future = false ∧ finalizedSlot < header.signedBlockHeader.message.slot ∧
@@ -1181,7 +1197,7 @@ theorem partialCellsOutcome_ignored
       .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (kzg : verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
-      columnIndex = .ok kzgValid) :
+      columnIndex = kzgValid) :
     (∃ reason, partialCellsOutcome config setup headers store root sidecar currentTimeMs
         columnIndex = .ok (.ignore reason)) ↔
       future = true ∨ header.signedBlockHeader.message.slot ≤ finalizedSlot := by
@@ -1200,7 +1216,7 @@ theorem partialCellsOutcome_rejected
       .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (kzg : verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
-      columnIndex = .ok kzgValid) :
+      columnIndex = kzgValid) :
     (∃ reason, partialCellsOutcome config setup headers store root sidecar currentTimeMs
         columnIndex = .ok (.reject reason)) ↔
       future = false ∧ finalizedSlot < header.signedBlockHeader.message.slot ∧
@@ -1324,7 +1340,7 @@ theorem validateGloasPartialDataColumnSidecar_eq
     (known : store.blocks[group.beaconBlockRoot]? = some block)
     (held : store.blockStates[group.beaconBlockRoot]? = some state)
     (proofs : verifyPartialDataColumnSidecarKzgProofs setup sidecar (block.bidCommitments gloas)
-      columnIndex = .ok valid) :
+      columnIndex = valid) :
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
       .ok ((partialCountsOutcome sidecar).andThen fun _ =>
         (rejectUnless (group.slot gloas == block.slot)
@@ -1336,7 +1352,7 @@ theorem validateGloasPartialDataColumnSidecar_eq
   unfold validateGloasPartialDataColumnSidecar
   by_cases counts : partialCountsOutcome sidecar = .accept
   · simp only [counts, known, held, proofs, ValidationResult.accept_andThenM,
-      ValidationResult.accept_andThen, bind, Except.bind, pure, Except.pure, Except.mapError,
+      ValidationResult.accept_andThen, pure, Except.pure,
       rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
   · simp only [ValidationResult.andThenM_of_ne_accept counts, ValidationResult.andThen_of_ne_accept
       counts, pure, Except.pure]
@@ -1347,7 +1363,7 @@ theorem validateGloasPartialDataColumnSidecar_eq_accept
     (known : store.blocks[group.beaconBlockRoot]? = some block)
     (held : store.blockStates[group.beaconBlockRoot]? = some state)
     (proofs : verifyPartialDataColumnSidecarKzgProofs setup sidecar (block.bidCommitments gloas)
-      columnIndex = .ok valid) :
+      columnIndex = valid) :
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
         .ok accept ↔
       partialCountsOutcome sidecar = .accept ∧ group.slot gloas = block.slot ∧
@@ -1375,16 +1391,13 @@ theorem validateGloasPartialDataColumnSidecar_eq_ignore :
       | none => simp [pure, Except.pure]
       | some state =>
         simp only [reduceCtorEq, false_and, iff_false]
-        simp only [bind, Except.bind, pure, Except.pure, Except.mapError, rejectUnless_andThenM]
+        simp only [pure, Except.pure, rejectUnless_andThenM]
         -- The slot check and the bitmap check reject, so they never ignore.
         split
         · split
-          · cases verifyPartialDataColumnSidecarKzgProofs setup sidecar
-                (block.bidCommitments gloas) columnIndex with
-            | error e => simp
-            | ok verdict =>
-              -- The KZG check accepts or rejects, and never ignores.
-              cases verdict <;> simp [rejectUnless]
+          · -- The KZG check accepts or rejects, and never ignores.
+            cases verifyPartialDataColumnSidecarKzgProofs setup sidecar
+                (block.bidCommitments gloas) columnIndex <;> simp [rejectUnless]
           · simp
         · simp
   · simp only [ValidationResult.andThenM_of_ne_accept counts, pure, Except.pure, Except.ok.injEq]

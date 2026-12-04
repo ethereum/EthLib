@@ -126,7 +126,7 @@ def columnsAvailable (config : Config) (sources : BlockSources preset fork) (roo
   sidecars.allM fun sidecar =>
     if isDataColumnSidecarOfBlock preset sidecar root &&
         verifyDataColumnSidecar preset config sidecar bidCommitments then
-      (verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments).mapError .kzg
+      pure (verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments)
     else pure false
 
 /-- From Fulu: whether the source returns every column of a block that the node samples.
