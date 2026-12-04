@@ -167,13 +167,69 @@ theorem tx_of_decodeNetwork {fork : Fork} {bytes : ByteArray} {w : NetworkBlobTr
 
 /-! ## The check of the blobs -/
 
+/-- The search finds no mismatch exactly when the commitments match. -/
+theorem firstHashMismatch_eq_none_iff {hashes : List VersionedHash}
+    {commitments : List KZGCommitment} :
+    firstHashMismatch hashes commitments = none ↔ hashesMatch hashes commitments = true := by
+  simp [hashesMatch]
+
+/--
+A mismatch that the search finds is real, and it is the first one.
+
+The two hashes are those of the commitment and of the versioned hash at that index.
+-/
+theorem firstHashMismatch_eq_some {hashes : List VersionedHash}
+    {commitments : List KZGCommitment} {index : Nat} {expected actual : VersionedHash}
+    (h : firstHashMismatch hashes commitments = some (index, expected, actual)) :
+    ∃ (hh : index < hashes.length) (hc : index < commitments.length),
+      expected = kzgCommitmentToVersionedHash commitments[index] ∧ actual = hashes[index] ∧
+        expected ≠ actual ∧
+        ∀ (j : Nat) (hj : j < index),
+          kzgCommitmentToVersionedHash (commitments[j]'(by omega)) = hashes[j]'(by omega) := by
+  induction hashes generalizing commitments index with
+  | nil => cases commitments <;> simp [firstHashMismatch] at h
+  | cons x xs ih =>
+    cases commitments with
+    | nil => simp [firstHashMismatch] at h
+    | cons c cs =>
+      by_cases hx : kzgCommitmentToVersionedHash c = x
+      -- The first pair matches, so the mismatch is in the rest, one index further.
+      · simp only [firstHashMismatch, hx, ite_true, Option.map_eq_some_iff, Prod.exists,
+          Prod.mk.injEq] at h
+        obtain ⟨i, e, a, hi, rfl, rfl, rfl⟩ := h
+        obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := ih hi
+        refine ⟨by simp; omega, by simp; omega, by simpa using h₃, by simpa using h₄, h₅, ?_⟩
+        intro j hj
+        cases j with
+        | zero => simpa using hx
+        | succ j => simpa using h₆ j (by omega)
+      -- The first pair is the mismatch.
+      · simp only [firstHashMismatch, hx, ite_false, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        exact ⟨by simp, by simp, rfl, rfl, hx, fun j hj => absurd hj (Nat.not_lt_zero _)⟩
+
+/-- The commitments match exactly when each pair up to the shorter list matches. -/
+theorem hashesMatch_eq_all (hashes : List VersionedHash) (commitments : List KZGCommitment) :
+    hashesMatch hashes commitments =
+      (hashes.zip commitments).all fun (h, c) => decide (kzgCommitmentToVersionedHash c = h) := by
+  induction hashes generalizing commitments with
+  | nil => cases commitments <;> rfl
+  | cons x xs ih =>
+    cases commitments with
+    | nil => rfl
+    | cons c cs =>
+      by_cases hx : kzgCommitmentToVersionedHash c = x
+      · simp only [hashesMatch, firstHashMismatch, hx, ite_true, Option.isNone_map] at ih ⊢
+        simp [ih, hx]
+      · simp [hashesMatch, firstHashMismatch, hx]
+
 /-- The commitments match exactly when each one hashes to the versioned hash at its position. -/
 theorem hashesMatch_iff {hashes : List VersionedHash} {commitments : List KZGCommitment}
     (hlen : hashes.length = commitments.length) :
     hashesMatch hashes commitments = true ↔
       ∀ (i : Nat) (hi : i < hashes.length),
         kzgCommitmentToVersionedHash (commitments[i]'(hlen ▸ hi)) = hashes[i] := by
-  simp only [hashesMatch, List.all_eq_true, decide_eq_true_eq, Prod.forall]
+  simp only [hashesMatch_eq_all, List.all_eq_true, decide_eq_true_eq, Prod.forall]
   constructor
   · intro H i hi
     exact H _ _ (List.mem_iff_getElem.mpr ⟨i, by simp [← hlen, hi], List.getElem_zip⟩)
@@ -197,24 +253,6 @@ theorem hashesMatch_iff_map {hashes : List VersionedHash} {commitments : List KZ
   · intro ⟨_, H⟩ i hi
     exact H i (hlen ▸ hi) hi
 
-/-- No commitment fails its versioned hash exactly when the commitments match. -/
-theorem firstHashMismatch_eq_none_iff {hashes : List VersionedHash}
-    {commitments : List KZGCommitment} :
-    firstHashMismatch hashes commitments = none ↔ hashesMatch hashes commitments = true := by
-  induction hashes generalizing commitments with
-  | nil => cases commitments <;> simp [firstHashMismatch, hashesMatch]
-  | cons h hs ih =>
-    cases commitments with
-    | nil => simp [firstHashMismatch, hashesMatch]
-    | cons c cs =>
-      -- The first pair decides, then the rest of both lists.
-      have hrest : hashesMatch hs cs = (hs.zip cs).all fun (h, c) =>
-          decide (kzgCommitmentToVersionedHash c = h) := rfl
-      by_cases hc : kzgCommitmentToVersionedHash c = h
-      · simp only [firstHashMismatch, hc, ite_true, Option.map_eq_none_iff, ih, hrest]
-        simp [hashesMatch, hc]
-      · simp [firstHashMismatch, hashesMatch, hc]
-
 /--
 The check of blobs succeeds exactly when three conditions hold.
 
@@ -233,6 +271,16 @@ theorem validateBlobs_eq_ok_iff (setup : TrustedSetup) (fork : Fork) (hashes : L
     cases verifyBlobBundle setup fork blobs commitments proofs <;>
     simp [Except.mapError, bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
+
+/-- With the counts right, the check of blobs rejects the first mismatch that the search finds. -/
+theorem validateBlobs_of_firstHashMismatch {setup : TrustedSetup} {fork : Fork}
+    {hashes : List VersionedHash} {blobs : List Blob} {commitments : List KZGCommitment}
+    {proofs : List KZGProof} {index : Nat} {expected actual : VersionedHash}
+    (hc : blobCountsMatch fork hashes blobs commitments proofs = true)
+    (hm : firstHashMismatch hashes commitments = some (index, expected, actual)) :
+    validateBlobs setup fork hashes blobs commitments proofs =
+      .error (.versionedHashMismatch index expected actual) := by
+  simp [validateBlobs, hc, hm, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- The counts match exactly with one hash and one commitment per blob, and the fork's proofs. -/
 theorem blobCountsMatch_iff (fork : Fork) (hashes : List VersionedHash) (blobs : List Blob)
@@ -257,25 +305,51 @@ theorem validateNetwork_eq_ok_iff (setup : TrustedSetup) (fork : Fork)
 /--
 The check of the elided form succeeds exactly when four conditions hold.
 
-The blobs are empty, and the commitments and the proofs have the counts of the versioned hashes.
+The blobs are empty, and each versioned hash has one commitment and 128 cell proofs.
 
 Each commitment hashes to its versioned hash.
 -/
 theorem validateElided_eq_ok_iff (w : NetworkBlobTransaction) :
     validateElided w = .ok () ↔
       w.blobs = [] ∧ w.commitments.length = w.tx.blobVersionedHashes.length ∧
-        w.proofs.length = Constants.CELLS_PER_EXT_BLOB * w.tx.blobVersionedHashes.length ∧
+        w.proofs.length = proofCount .fusaka w.tx.blobVersionedHashes.length ∧
         hashesMatch w.tx.blobVersionedHashes w.commitments = true := by
   rw [← firstHashMismatch_eq_none_iff]
   unfold validateElided
-  -- Each check passes or fails on its own, in the order of the definition.
+  -- Case on each check, in the order of the definition.
   cases hb : w.blobs.isEmpty <;>
     cases hc : (w.commitments.length == w.tx.blobVersionedHashes.length &&
-      w.proofs.length == Constants.CELLS_PER_EXT_BLOB * w.tx.blobVersionedHashes.length) <;>
+      w.proofs.length == proofCount .fusaka w.tx.blobVersionedHashes.length) <;>
     cases hm : firstHashMismatch w.tx.blobVersionedHashes w.commitments <;>
     simp_all [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] <;>
-    -- With a mismatch, both branches of the count check fail.
     split <;> simp
+
+/-- The check of the elided form rejects a form that holds blobs. -/
+theorem validateElided_of_blobs_ne_nil {w : NetworkBlobTransaction} (hb : w.blobs ≠ []) :
+    validateElided w = .error (.blobsNotElided w.blobs.length) := by
+  have hb : w.blobs.isEmpty = false := by simpa [List.isEmpty_iff] using hb
+  simp [validateElided, hb, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+
+/-- With no blob, the check of the elided form rejects wrong counts. -/
+theorem validateElided_of_counts {w : NetworkBlobTransaction} (hb : w.blobs = [])
+    (hc : ¬(w.commitments.length = w.tx.blobVersionedHashes.length ∧
+      w.proofs.length = proofCount .fusaka w.tx.blobVersionedHashes.length)) :
+    validateElided w = .error (.countMismatch w.tx.blobVersionedHashes.length 0
+      w.commitments.length w.proofs.length) := by
+  have hc : (w.commitments.length == w.tx.blobVersionedHashes.length &&
+      w.proofs.length == proofCount .fusaka w.tx.blobVersionedHashes.length) = false := by
+    simpa using hc
+  simp [validateElided, hb, hc, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+
+/-- With no blob and the right counts, the check rejects the first mismatch the search finds. -/
+theorem validateElided_of_firstHashMismatch {w : NetworkBlobTransaction} {index : Nat}
+    {expected actual : VersionedHash} (hb : w.blobs = [])
+    (hc : w.commitments.length = w.tx.blobVersionedHashes.length ∧
+      w.proofs.length = proofCount .fusaka w.tx.blobVersionedHashes.length)
+    (hm : firstHashMismatch w.tx.blobVersionedHashes w.commitments =
+      some (index, expected, actual)) :
+    validateElided w = .error (.versionedHashMismatch index expected actual) := by
+  simp [validateElided, hb, hc, hm, throw, throwThe, MonadExceptOf.throw]
 
 /-! ## Error codes -/
 

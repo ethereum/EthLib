@@ -16939,7 +16939,7 @@
    "docstring":
    "Check the network form of a blob transaction at the named fork.\n\nIt returns the bytes of the transaction alone, as a block holds it."},
   {"summary":
-   "Check the network form of a blob transaction of eth/72, with its blobs elided, at the named fork.",
+   "Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.",
    "signature": "(fork: str, network: bytes) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Transactions.Exports.elidedCheckExport",
@@ -16956,7 +16956,7 @@
       {"constructor": "blobsNotElided", "code": 106}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Check the network form of a blob transaction of eth/72, with its blobs elided, at the named fork.\n\nIt returns the bytes of the transaction alone, as a block holds it."},
+   "Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.\n\nIt returns the bytes of the transaction alone, as a block holds it.\n\nThe cell proofs are not verified, since they need the cells, and the transaction is not checked."},
   {"summary":
    "The packet `auth` from the initiator to the recipient's public key.",
    "signature":

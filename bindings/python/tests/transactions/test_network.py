@@ -4,6 +4,7 @@
 # The KZG bindings that make the commitments and the proofs run their own pinned vectors.
 
 import hashlib
+from collections.abc import Callable
 from functools import cache
 
 from ethlib.cryptography import keccak, kzg
@@ -79,9 +80,16 @@ def _fusaka(
     return b"\x03" + rlp.encode([body, _int(version), blobs, commitments, proofs])
 
 
-def _check_raises(fork: str, network: bytes, code: int, message: str) -> None:
+def _check_raises(
+    fork: str,
+    network: bytes,
+    code: int,
+    message: str,
+    *,
+    check: Callable[[str, bytes], bytes] = transactions.network_check,
+) -> None:
     with raises(transactions.TransactionError, message) as info:
-        transactions.network_check(fork, network)
+        check(fork, network)
     assert info.value.code == code
 
 
@@ -194,11 +202,11 @@ def test_proof_rejected() -> None:
 
 
 # EIP-8070: PooledTransactions of eth/72 writes the blobs of the network form as [], 0xc0.
-# The commitments and the cell proofs are sent as before, so they keep the counts of EIP-7594.
+# The commitments and the cell proofs are sent unchanged, so they keep the counts of EIP-7594.
+
+
 def _elided_check_raises(fork: str, network: bytes, code: int, message: str) -> None:
-    with raises(transactions.TransactionError, message) as info:
-        transactions.elided_check(fork, network)
-    assert info.value.code == code
+    _check_raises(fork, network, code, message, check=transactions.elided_check)
 
 
 def test_elided() -> None:
@@ -210,6 +218,7 @@ def test_elided() -> None:
 
 def test_elided_blobs_as_a_byte_string() -> None:
     # EIP-8070: the blobs must not be the empty byte string, 0x80.
+    # The list of blobs then fails to decode, before any check of eth/72.
     _, commitments = _blobs()
     body = _body([_versioned_hash(c) for c in commitments])
     network = b"\x03" + rlp.encode([body, _int(1), b"", commitments, _cell_proofs()])
@@ -256,12 +265,29 @@ def test_elided_versioned_hash_mismatch() -> None:
     )
 
 
+def test_elided_first_versioned_hash_mismatch() -> None:
+    # The first pair matches, so the error names the second commitment.
+    _, commitments = _blobs()
+    body = _body([_versioned_hash(commitments[0])] * 2)
+    _elided_check_raises(
+        "fusaka",
+        _fusaka(body, [], commitments, _cell_proofs()),
+        103,
+        f"commitment 1 hashes to 0x{_versioned_hash(commitments[1]).hex()}, "
+        f"not to 0x{_versioned_hash(commitments[0]).hex()}",
+    )
+
+
 def test_elided_before_fusaka() -> None:
     _, commitments = _blobs()
     body = _body([_versioned_hash(c) for c in commitments])
-    _elided_check_raises(
-        "dencun",
-        _fusaka(body, [], commitments, _cell_proofs()),
-        0,
-        "no elided blob transaction at dencun",
-    )
+    network = _fusaka(body, [], commitments, _cell_proofs())
+    _elided_check_raises("dencun", network, 0, "no elided blob transaction at dencun")
+    _elided_check_raises("pectra", network, 0, "no elided blob transaction at pectra")
+
+
+def test_elided_after_bpo5() -> None:
+    _, commitments = _blobs()
+    body = _body([_versioned_hash(c) for c in commitments])
+    network = _fusaka(body, [], commitments, _cell_proofs())
+    _elided_check_raises("glamsterdam", network, 0, "fork glamsterdam not yet specified")

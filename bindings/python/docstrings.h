@@ -1590,7 +1590,7 @@
   "Check the network form of a blob transaction at the named fork."
 
 #define DOC_tx_elided_check \
-  "Check the network form of a blob transaction of eth/72, with its blobs elided, at the named fork."
+  "Check the network form of a blob transaction with its blobs elided, as eth/72 sends it."
 
 #define DOC_rlpx_make_auth \
   "The packet `auth` from the initiator to the recipient's public key."

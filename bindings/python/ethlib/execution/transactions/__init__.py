@@ -34,7 +34,7 @@ def network_check(fork: str, network: bytes) -> bytes:
 
 
 def elided_check(fork: str, network: bytes) -> bytes:
-    """Check the network form of eth/72 with the blobs elided, and return the transaction alone."""
+    """Check the counts and hashes of an elided form of eth/72, and return the transaction alone."""
     return _native.tx_elided_check(fork, network)
 
 

@@ -391,16 +391,18 @@ def networkCheckExport (fork bytes : ByteArray) : Result ByteArray := do
   toResult none ((encodeTransaction (.blob w.tx)).mapError (NetworkError.transaction ∘ .encoding))
 
 /--
-Check the network form of a blob transaction of eth/72, with its blobs elided, at the named fork.
+Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.
 
 It returns the bytes of the transaction alone, as a block holds it.
+
+The cell proofs are not verified, since they need the cells, and the transaction is not checked.
 -/
 @[export eth_tx_elided_check]
 def elidedCheckExport (fork bytes : ByteArray) : Result ByteArray := do
   -- The network form holds up to BPO5.
   let fork ← forkUpTo .bpo5 fork
-  -- EIP-8070 elides the blobs of the form of EIP-7594, which holds from Fusaka.
-  unless .fusaka ≤ fork do rejectArgument none s!"no elided blob transaction at {fork.name}"
+  -- EIP-8070 sets no fork; it elides the blobs of the form of EIP-7594, which holds from Fusaka.
+  unless fork ≥ .fusaka do rejectArgument none s!"no elided blob transaction at {fork.name}"
   let w ← toResult none (decodeNetwork fork bytes)
   toResult none (validateElided w)
   toResult none ((encodeTransaction (.blob w.tx)).mapError (NetworkError.transaction ∘ .encoding))

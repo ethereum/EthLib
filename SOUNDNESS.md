@@ -4312,13 +4312,6 @@ A kept transaction whose nonce is ahead of its sender's can enter no block at th
 A node disconnects a peer only for a transaction of a type that no fork defines (`peerAction_eq_disconnect_iff`).
 The transactions that it may send whole hold no blob transaction, as [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) requires (`transactions_no_blob`).
 
-In PooledTransactions of eth/72, a blob transaction comes in its network form with the blobs elided, as [EIP-8070](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#specification) asks.
-The blobs are the empty list, and the commitments and the cell proofs are sent as before.
-`validateElided` (`Execution/Transactions/Network.lean`) checks that form.
-It passes exactly when there is no blob, one commitment and `CELLS_PER_EXT_BLOB` cell proofs for each versioned hash, and each commitment hashes to its versioned hash (`validateElided_eq_ok_iff`, `Execution/Proofs/Transactions/Network.lean`).
-EIP-8070 says only that the commitments and the cell proofs are unaffected, so the counts of [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594#networking) per versioned hash are EthLib's reading.
-The cell proofs need the cells, which GetCells fetches, so the check leaves them to the cells, and it checks the transaction itself apart.
-
 EthLib takes three readings:
 
 - The source writes the cost as `gas-limit * gas-price + value`, for a legacy transaction.
@@ -4327,6 +4320,22 @@ EthLib takes three readings:
   The source allows a node to enforce other rules, and a transaction that fails them never enters a block.
 - The source lets a node consider valid a type that a later fork defines, and EthLib requires the type to be active at the fork.
   The peer of such a transaction is kept, since only a type that no fork defines disconnects it.
+
+In PooledTransactions of eth/72, a blob transaction comes in its network form with the blobs elided, as [EIP-8070](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#specification) requires.
+The blobs are the empty list, and the commitments and the cell proofs are sent unchanged.
+`validateElided` (`Execution/Transactions/Network.lean`) checks that form.
+It passes exactly when there is no blob, one commitment and `CELLS_PER_EXT_BLOB` (128) cell proofs for each versioned hash, and each commitment hashes to its versioned hash.
+`validateElided_eq_ok_iff` (`Execution/Proofs/Transactions/Network.lean`) states this, and one theorem for each rejection names its error.
+`firstHashMismatch_eq_some` states that a rejected commitment is the first one that does not hash to its versioned hash.
+Verifying the cell proofs needs the cells, which come later in answer to GetCells, so the check leaves the proofs to that step.
+The check does not apply the rules of the transaction itself; they are checked apart.
+
+For this form, EthLib takes two readings:
+
+- [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594#networking) counts the commitments and the cell proofs against the blobs, and EIP-8070 says only that they are unaffected.
+  With the blobs elided, EthLib counts them against the versioned hashes.
+- EIP-8070 sets no fork.
+  The export accepts the form from Fusaka, where the form of EIP-7594 begins.
 
 ### The block headers of the eth protocol
 
