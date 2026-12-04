@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1378 | 14 |
-| altair | 1395 | 14 |
-| bellatrix | 1396 | 14 |
-| shapella | 1407 | 14 |
-| dencun | 1416 | 14 |
-| pectra | 1438 | 14 |
-| fusaka | 1445 | 14 |
-| glamsterdam | 1571 | 16 |
-| hegota | 1559 | 16 |
+| phase0 | 1384 | 14 |
+| altair | 1401 | 14 |
+| bellatrix | 1402 | 14 |
+| shapella | 1413 | 14 |
+| dencun | 1422 | 14 |
+| pectra | 1444 | 14 |
+| fusaka | 1451 | 14 |
+| glamsterdam | 1577 | 16 |
+| hegota | 1565 | 16 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -8793,6 +8793,31 @@ It leaves out the cases whose reason is a wrong subnet, since the node picks the
 No case submits a sync committee message from a validator with no seat; only the theorems above cover it.
 Every case of the bid topic also sends the envelopes of payloads, so those cases run in the suite of the publish endpoints.
 
+The GET pool endpoints list the objects of the operations pool of the node, which the caller gives (`Consensus/BeaconApi/Pool.lean`).
+`mem_selectPoolAttestations` (`Consensus/Proofs/BeaconApi/Pool.lean`) shows that the attestations answer lists an attestation exactly when the pool holds it and it matches each filter that is present.
+A slot filter matches the slot of its data, and a committee filter one of the committees that `attestationCommittees` gives.
+`attestationCommittees_of_lt` shows that before Electra these are the one index of the data.
+`attestationCommittees_of_electra` shows that from Electra they are the committees whose bits are set, as `getCommitteeIndices` reads them.
+`mem_selectPoolAttestations_of_electra` states the committee filter from Electra on the bits themselves, through `mem_getCommitteeIndices_iff`: an index matches exactly when it is below `MAX_COMMITTEES_PER_SLOT` and its bit is set.
+`mem_selectPoolPayloadAttestations` shows the same for the payload attestations answer and its slot filter.
+`selectPoolAttestations_sublist` and `selectPoolPayloadAttestations_sublist` show that both answers keep the order of the pool, and `selectPoolAttestations_none` and `selectPoolPayloadAttestations_none` that with no filter they list the whole pool.
+`poolAttestationsResponse_eq` and `poolPayloadAttestationsResponse_of_gloas` state each response as the version of the fork and the JSON of the listed objects, and `poolPayloadAttestationsResponse_of_lt` gives code 400 before Gloas.
+The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/pool/attestations.v2.yaml#L5-L15) names the two filters but does not define them, and EthLib reads them as follows.
+- The slot filter keeps the attestations whose data has that slot.
+- Before Electra, the committee filter keeps the attestations whose data has that index.
+- From Electra, the index of the data is 0, and from Gloas it signals the payload, so it names no committee.
+  The committee filter then keeps the attestations whose committee bits include the index.
+  An aggregate that names several committees matches each of them.
+- With both filters, an attestation must match both.
+The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/pool/payload_attestations.yaml#L1-L47) names only the version `gloas` and no error for an earlier fork, so EthLib gives code 400 before Gloas.
+Its SSZ body is not modelled.
+The endpoints of attester slashings, proposer slashings, voluntary exits and credential changes take no filter, so their answers list the whole pool, in its order; only the attester slashings answer names a version.
+The source names no version from Hegota yet, so from Hegota the versioned answers have none, as the other versioned answers of EthLib do.
+The credential changes answer has no error before Capella, since the source names none, so it lists what the caller gives.
+The Python suite (`bindings/python/tests/consensus/test_beacon_api_pool_get.py`) fills each pool with the pinned SSZ static cases of its type.
+It reads the slot, the index and the committee bits of each attestation from its bytes, and checks each answer for every combination of the slots and committees of the pool, and of a slot and an index that the pool does not hold, before and from Electra.
+It checks the payload attestations by their slots in the same way, and the unfiltered answers against the whole pool.
+
 The publish endpoints of blocks and of payload envelopes check an object at the level that the client asks, before the node broadcasts it (`Consensus/BeaconApi/Publish.lean`).
 The gossip checks of its topic run at every level, through the same dispatch as gossip.
 The consensus level adds the checks of the object against the state before it, with its signatures.
@@ -10360,12 +10385,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 582 operations and 50 size constants.
-The Python extension calls 582 of the operations and 50 of the constants.
+Lean exports 583 operations and 50 size constants.
+The Python extension calls 583 of the operations and 50 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12958 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2794), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1675), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (888), `x25519.c` (21), `xmss.c` (344).
+12971 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2805), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1676), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (889), `x25519.c` (21), `xmss.c` (344).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

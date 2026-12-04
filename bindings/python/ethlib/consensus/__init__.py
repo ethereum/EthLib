@@ -1273,6 +1273,22 @@ def api_columns_ssz(
     return _native.consensus_api_columns_ssz(name, fork, list(sidecars), chosen)
 
 
+def api_pool(
+    name: str,
+    fork: str,
+    endpoint: str,
+    items: Sequence[bytes],
+    *,
+    slot: int | None = None,
+    committee_index: int | None = None,
+) -> dict[str, Any]:
+    """The Beacon API answer of a GET pool endpoint, or ConsensusError."""
+    # The endpoint is the last part of its path, such as "attestations" or "voluntary_exits".
+    # The items are the SSZ of the objects of the pool, and the answer keeps their order.
+    # Only attestations filter on a committee index; they and payload attestations filter on a slot.
+    return _native.consensus_api_pool(name, fork, endpoint, list(items), slot, committee_index)
+
+
 def api_payload_envelope(
     name: str,
     fork: str,
@@ -2527,6 +2543,7 @@ __all__ = [
     "api_header",
     "api_headers",
     "api_columns",
+    "api_pool",
     "api_columns_ssz",
     "api_payload_envelope",
     "api_payload_envelope_ssz",

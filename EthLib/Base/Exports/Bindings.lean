@@ -1224,6 +1224,10 @@ def bindings : List Binding := [
       "steps: list[ForkChoiceStep], verify: bool, headers: list[bytes], slot: int | None, " ++
       "parent_root: bytes | None) -> dict[str, Any]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
+  ⟨"consensus_api_pool", `EthLib.Consensus.Exports.apiPoolExport,
+    "(name: str, fork: str, endpoint: str, items: list[bytes], slot: int | None, " ++
+      "committee_index: int | None) -> dict[str, Any]",
+    [], some "ConsensusError"⟩,
   ⟨"consensus_api_columns", `EthLib.Consensus.Exports.apiColumnsExport,
     "(name: str, fork: str, sidecars: list[bytes], indices: list[int] | None) -> dict[str, Any]",
     [], some "ConsensusError"⟩,

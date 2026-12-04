@@ -786,6 +786,10 @@ def consensus_api_headers(name: str, fork: str, anchor_state: bytes, anchor_bloc
     """The JSON response of the headers endpoint, as a `dict`."""
     ...
 
+def consensus_api_pool(name: str, fork: str, endpoint: str, items: list[bytes] | tuple[bytes, ...], slot: int | None, committee_index: int | None, /) -> dict[str, Any]:
+    """The JSON response of a GET pool endpoint, as a `dict`."""
+    ...
+
 def consensus_api_columns(name: str, fork: str, sidecars: list[bytes] | tuple[bytes, ...], indices: list[int] | tuple[int, ...] | None, /) -> dict[str, Any]:
     """The JSON response of the columns endpoint, as a `dict`."""
     ...

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean and Python, the GET pool endpoints of the Beacon API are new (`Consensus/BeaconApi/Pool.lean`, `consensus.api_pool`): attestations, payload attestations from Gloas, attester and proposer slashings, voluntary exits and credential changes.
+  The attestations answer keeps the attestations whose data has the requested slot and that name the requested committee.
+  Before Electra the committee is the index of the data; from Electra it is one whose committee bit is set.
+  `mem_selectPoolAttestations` (`Consensus/Proofs/BeaconApi/Pool.lean`) states exactly which attestations the answer lists, `mem_selectPoolAttestations_of_electra` states the committee filter on the bits from Electra, and `mem_selectPoolPayloadAttestations` states the slot filter of the payload attestations.
+
 - In Lean and Python, the syncing endpoint of the Beacon API, `GET /eth/v1/node/syncing`, is new (`Consensus/BeaconApi/Syncing.lean`, `consensus.api_syncing`).
   The head slot is the slot of the head block of the fork choice, and the distance runs from it to the current slot of the store, 0 for a head not behind.
   The optimistic flag is that of the head node, and the caller gives the syncing flag and the offline flag of the execution client.

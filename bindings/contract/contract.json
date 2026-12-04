@@ -4331,6 +4331,16 @@
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the headers endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the SSZ bytes of the signed headers that the node holds, the slot and the parent root."},
+  {"summary": "The JSON response of a GET pool endpoint, as a `dict`.",
+   "signature":
+   "(name: str, fork: str, endpoint: str, items: list[bytes] | tuple[bytes, ...], slot: int | None, committee_index: int | None) -> dict[str, Any]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Consensus.Exports.apiPoolExport",
+   "method": "consensus_api_pool",
+   "errors": [],
+   "error_class": "ConsensusError",
+   "docstring":
+   "The JSON response of a GET pool endpoint, as a `dict`.\n\nThe arguments are the preset, the fork and the name of the endpoint.\n\nThen come the SSZ bytes of each object of the pool, the slot and the committee index.\n\nA filter that is absent is None."},
   {"summary": "The JSON response of the columns endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, sidecars: list[bytes] | tuple[bytes, ...], indices: list[int] | tuple[int, ...] | None) -> dict[str, Any]",
