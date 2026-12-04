@@ -4873,8 +4873,13 @@ That reserve is `exitReserveNear`, the active source stake already scheduled to 
 Under `Preset.SeedLookaheadAtLeastThree`, `Execution.receiverWindowExitsNear_of_sourceOnParentChain` bounds each near receiver's exits by it.
 An exit that starts at the source's epoch or later lands at least `MAX_SEED_LOOKAHEAD + 1` epochs after it.
 The near window reaches three epochs past the source, so the proof needs a lookahead of three to keep each such exit out of it.
-No theorem derives the margin's drift bound, `WindowMarginDrift`, yet.
-A planned follow-up charges it from the source state, for the receivers that the proof reads.
+No theorem derives the margin's drift bound, `WindowMarginDriftNear`, yet; it is an assumption on the run.
+It asks the bound only of the receivers that the proof reads, for every pair of honest sets.
+The receivers it keeps are near the parent; how far the source lags the parent is left to the rule's recency checks.
+Such a receiver is up to date, its head descends from the tested block's parent, and its epoch is at most two epochs after the parent's.
+The window runs from the slot after the parent to the slot before the receiver's current slot.
+A bound for every receiver could not hold for any excess read from the source alone.
+For a receiver far after the source, deposits activated after the source raise its window's weight by up to one activation churn per epoch, at most 256 ETH on mainnet from Deneb on.
 With a positive excess, the member's margin asks more than the rule's one-confirmation test.
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.

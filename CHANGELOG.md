@@ -2026,6 +2026,14 @@ Not yet released.
   So are `Proofs/Hash/Keccak/Duplex.lean`, `Extract.lean`, `Transcript.lean`, `Unfold.lean` and `Verifier.lean`.
   Three modules that only these proofs used are removed too: `Proofs/Derandomization.lean`, `Proofs/DerivationTable.lean` and `Proofs/LoggedUntilBad.lean`.
   The functional correctness of Keccak against FIPS 202 stays, and so does the indifferentiability of the sponge and of Keccak-256 from a random oracle.
+- In Lean, `MemberObligations` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) assumes a weaker drift bound of the member's margin.
+  `WindowMarginDriftNear` (`FastConfirmation/HistoricalStatements.lean`) replaces `WindowMarginDrift`.
+  It asks the bound only of an up-to-date receiver whose head descends from the tested block's parent.
+  The receiver's epoch is at most two epochs after the parent's, and the window starts at the slot after the parent.
+  The old premise failed for far receivers under any excess read from the source alone, since later deposits raise a far window's weight by up to one activation churn per epoch.
+  `ancestor_head_of_window_margin` (`FastConfirmation/HistoricalTransport.lean`) takes the receiver's up-to-date store as a new argument.
+  Migration: pass `WindowMarginDriftNear` with the tested block's parent root and parent where `WindowMarginDrift` was passed, and narrow a proof of it with `WindowMarginDriftNear.of_le`.
+
 - In Lean, `CallObligations` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) no longer assumes the source reads of the later windows.
   `Execution.sourceWindowReadsAbove_of_sourceOnParentChain` (`FastConfirmation/ReceiverExits.lean`) derives them, or names a block collision between honest stores.
   It reads the call's source on the parent's chain, `CheckpointStakeCeiling` and `Preset.SeedLookaheadAtLeastThree`, which the endpoints already take.

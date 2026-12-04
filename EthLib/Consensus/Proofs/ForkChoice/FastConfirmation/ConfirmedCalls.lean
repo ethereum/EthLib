@@ -88,7 +88,7 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
       -- The excess `shift` pays for the drift of each later window from the source's balances.
       --
       -- An assumption on the run: the drift bound of the excess.
-      WindowMarginDrift (e := e) n limit source shift ∧
+      WindowMarginDriftNear (e := e) block.parentRoot parent n limit source shift ∧
       -- Each later window keeps the near exit reserve of the source.
       --
       -- The reserve of each later window is an assumption on the run too.
@@ -1682,8 +1682,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
         sourceOk)
       ctx.increment supportOk discountOk adversaryOk margin callerTime
       sourceReads
-      (fun w hw k hd st sc ss f fi mx smx lo hi =>
-        drift w hw k hd st sc ss f fi mx smx lo (hi.trans hT))
+      (drift.of_le hT)
       (reserveAll x hx mRef referenceSlot finish referenceTime referenceUpToDate referenceSlotOk
         finishOk)
       hx (hT.trans referenceTime) referenceUpToDate referenceSlotOk finishOk
