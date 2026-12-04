@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1373 | 14 |
-| altair | 1390 | 14 |
-| bellatrix | 1391 | 14 |
-| shapella | 1402 | 14 |
-| dencun | 1411 | 14 |
-| pectra | 1433 | 14 |
-| fusaka | 1440 | 14 |
-| glamsterdam | 1566 | 16 |
-| hegota | 1554 | 16 |
+| phase0 | 1378 | 14 |
+| altair | 1395 | 14 |
+| bellatrix | 1396 | 14 |
+| shapella | 1407 | 14 |
+| dencun | 1416 | 14 |
+| pectra | 1438 | 14 |
+| fusaka | 1445 | 14 |
+| glamsterdam | 1571 | 16 |
+| hegota | 1559 | 16 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -8750,6 +8750,26 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_debug.py`) bu
 It checks the blocks, slots and parent roots against the bytes of the cases, the checkpoints, the full nodes and the committee counts against their steps and checks, the heads before Gloas against the blocks without children, and the validity of an optimistic block.
 It checks that the weights before Gloas lead from the justified block to the head of the case.
 
+The syncing answer reads the head of the fork choice and the clock of the store (`Consensus/BeaconApi/Syncing.lean`).
+`syncingStatus_eq` (`Consensus/Proofs/BeaconApi/Syncing.lean`) states the answer whole on a store that gives its head, the block of the head and its current slot.
+The head slot is the slot of the head block, and the distance runs from it to the current slot.
+The optimistic flag is that of the head node, with its payload status from Gloas, and the two other flags are those that the caller gives.
+`toNat_syncDistance` states the distance as the current slot minus the head slot, and `syncDistance_eq_zero_iff` that it is 0 exactly when the head is at or past the current slot.
+`syncingStatus_of_getHead_error`, `syncingStatus_of_unknown_head` and `syncingStatus_of_getCurrentSlot_error` show that the answer fails with code 500 in each of the three other cases, and `syncingResponse_eq` that the response holds the data alone and fails as the data does.
+The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/node/syncing.yaml#L22-L36) leaves four points open, and EthLib reads them as follows.
+- The head slot is "the head slot node is trying to reach", and the distance is the number of slots that the node needs to process to reach the head.
+  EthLib reads the head slot as the slot of the head block that the node has reached, and the distance as the current slot minus that slot.
+  So both fields come from the store, and the distance is 0 exactly when the head block is at the current slot or past it.
+- The source says that the distance is 0 when the node is synced.
+  A synced node whose latest slots have no block has a positive distance by this reading, so EthLib does not derive the syncing flag from the distance.
+- The optimistic flag is set "if the node is optimistically tracking head".
+  EthLib reads it at the head node of the fork choice, with its payload status from Gloas, not at the head that the optimistic store records.
+- Whether the node is syncing, and whether its execution client is offline, depend on the sync process and on the connection of the node, which the store does not hold.
+  The caller gives both flags.
+The Python suite (`bindings/python/tests/consensus/test_beacon_api_syncing.py`) builds the stores of pinned fork choice cases of Capella, Electra, Fulu and Gloas.
+It checks the head slot against the head of each check, and the distance against the time of the check, with reads where the head is behind the clock.
+It checks that the optimistic flag follows the head block before Gloas, and the full node of the head block from Gloas.
+
 The pool endpoints validate each submitted object by the gossip rules of its topic (`Consensus/BeaconApi/Submit.lean`).
 They call the same dispatch as gossip, `validateGossipMessage` (`Consensus/Gossip/Message.lean`).
 `validateGossipMessage_outcome` and `validateGossipMessage_eq_error` (`Consensus/Proofs/Gossip/Message.lean`) show that the dispatch returns the outcome of the validator of the topic, and fails only when that validator fails.
@@ -10340,12 +10360,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 581 operations and 50 size constants.
-The Python extension calls 581 of the operations and 50 of the constants.
+Lean exports 582 operations and 50 size constants.
+The Python extension calls 582 of the operations and 50 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12944 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2783), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1673), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (887), `x25519.c` (21), `xmss.c` (344).
+12958 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2794), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1675), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (888), `x25519.c` (21), `xmss.c` (344).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

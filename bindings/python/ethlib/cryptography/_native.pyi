@@ -850,6 +850,10 @@ def consensus_api_chain_heads(name: str, fork: str, anchor_state: bytes, anchor_
     """The JSON response of the heads endpoint, as a `dict`."""
     ...
 
+def consensus_api_syncing(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, optimistic_roots: list[bytes] | tuple[bytes, ...], is_syncing: bool, el_offline: bool, config: dict[str, Any] | None, /) -> dict[str, Any]:
+    """The JSON response of the syncing endpoint, as a `dict`."""
+    ...
+
 def consensus_api_chain_events(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, first: int, genesis_root: bytes, optimistic_roots: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None, /) -> list[tuple[str, str]]:
     """The events of the fork choice between two stores of a case."""
     ...

@@ -581,6 +581,9 @@
 #define DOC_consensus_api_chain_heads \
   "The JSON response of the heads endpoint, as a `dict`."
 
+#define DOC_consensus_api_syncing \
+  "The JSON response of the syncing endpoint, as a `dict`."
+
 #define DOC_consensus_api_chain_events \
   "The events of the fork choice between two stores of a case."
 
