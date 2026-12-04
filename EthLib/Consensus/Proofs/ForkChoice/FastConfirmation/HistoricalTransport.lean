@@ -1217,6 +1217,8 @@ private theorem guarded_parentVoters_le [DecidablePred (· ∈ J)]
 
 The voters below the parent lie in the head's window by the window-membership premise.
 
+The drift bound asks the receiver's store to be up to date.
+
 From Gloas, honest justified states' registries must stay within the limit through `last`. -/
 public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
     {anchor : Store preset fork}
@@ -1239,7 +1241,9 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
     (callerHonest : caller ∈ J) (callerTime : (e.world call).time ≤ last)
     (later : (e.world call).time ≤ (e.world n).time)
     {source : BeaconState preset fork} {shift : Nat}
-    (drift : WindowMarginDrift (e := e) call last source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent call last source shift)
+    (upToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
+      ((e.world n).state u))
     (callerParentFound : ((e.world call).state caller).blocks[block.parentRoot]? = some parent)
     (slotRead : ((e.world n).state u).getCurrentSlot config = .ok current)
     (epochRead : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
@@ -1298,8 +1302,9 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
     exact .inr ⟨caller, callerHonest, u, honest, call, n, callerTime, time, block.parentRoot,
       (block.parentRoot, leftBlock, rightBlock), searched⟩
   left
-  have transported := drift u honest n head state score sourceScore first finish maximum
-    sourceMaximum later time headRead stateRead scoreOk sourceScoreOk maximumOk sourceMaximumOk
+  have transported := drift u honest n head state score sourceScore current epoch first finish
+    maximum sourceMaximum later time upToDate headRead parentFound descends slotRead epochRead
+    horizon firstOk lastOk stateRead scoreOk sourceScoreOk maximumOk sourceMaximumOk
     {v ∈ store.supportersOf source ⟨root, .pending⟩ | v ∈ J}
     {v ∈ store.parentVotersOf source participants block parent | v ∈ J}
     (fun _ member => (Finset.mem_filter.mp member).2)

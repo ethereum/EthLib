@@ -79,7 +79,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDrift (e := e) n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
     {receiverLast : Slot} {exitAllowance : ℕ}
     (reserve : SourceWindowReserveWith (J := J) (config := config) ((e.world n).state u) head
       source first receiverLast exitAllowance) {horizon : Epoch}
@@ -148,7 +148,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     participantsOk exit absent registries
   have applyHead (headRoute) := ancestor_head_of_window_margin anchored start membership
     receiver (by rw [atTime]) (UInt64.le_of_eq anchorSlot) absent receiverHeadOk stateOk
-    tree known caller callerTime (by rw [atTime]; exact callerTime) drift
+    tree known caller callerTime (by rw [atTime]; exact callerTime) drift upToDate
     (Store.block_ok_iff.mp parentOk) currentOk receiverEpochOk receiverNear firstOk receiverLastOk
     windowOk participantsOk beforeOk headRoute scoreOk
     (fun gloas w hw k hk => (registries gloas w hw k hk).2)
@@ -214,7 +214,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDrift (e := e) n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
     {receiverLast : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first receiverLast) {horizon : Epoch}

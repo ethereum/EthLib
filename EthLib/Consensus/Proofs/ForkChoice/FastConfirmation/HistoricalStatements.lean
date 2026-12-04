@@ -182,12 +182,26 @@ def AnchorParentAbsent (last : Nat) : Prop :=
   ∀ a ∈ J, ∀ i, (e.world i).time ≤ last →
     ((e.world i).state a).blocks[anchorBlock.parentRoot]? = none
 
-/-- The approved drift bound compares honest finite stakes in source and receiver balances. -/
-def WindowMarginDrift (call last : Nat) (source : BeaconState preset fork)
-    (shift : Nat) : Prop :=
-  ∀ w ∈ J, ∀ k (head : ForkChoiceNode) state score sourceScore first finish maximum sourceMaximum,
+/-- The drift bound compares honest source and receiver stakes in the windows after a parent.
+
+It asks only of an up-to-date receiver whose head descends from the parent, which it holds.
+
+The receiver's epoch is at most two epochs after the parent's.
+
+The window starts at the slot after the parent and ends at the slot before the receiver's slot. -/
+def WindowMarginDriftNear (parentRoot : Root) (parent : BeaconBlock preset fork)
+    (call last : Nat) (source : BeaconState preset fork) (shift : Nat) : Prop :=
+  ∀ w ∈ J, ∀ k (head : ForkChoiceNode) state score sourceScore current epoch first finish maximum
+    sourceMaximum,
     (e.world call).time ≤ (e.world k).time → (e.world k).time ≤ last →
+    UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
     ((e.world k).state w).getHead config = .ok head →
+    ((e.world k).state w).blocks[parentRoot]? = some parent →
+    ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true →
+    ((e.world k).state w).getCurrentSlot config = .ok current →
+    ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch →
+    epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2 →
+    addChecked parent.slot 1 = .ok first → subChecked current 1 = .ok finish →
     ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint = .ok state →
     computeProposerScore config state = .ok score →
     computeProposerScore config source = .ok sourceScore →
@@ -203,6 +217,16 @@ def WindowMarginDrift (call last : Nat) (source : BeaconState preset fork)
     2 * stake sourceWeight p + stake sourceWeight q + maximum.toNat + score.toNat ≤
       2 * stake receiverWeight p + stake receiverWeight q + sourceMaximum.toNat +
         sourceScore.toNat + shift
+
+/-- The drift bound above a parent up to a horizon holds up to any earlier horizon. -/
+theorem WindowMarginDriftNear.of_le {parentRoot : Root} {parent : BeaconBlock preset fork}
+    {call last earlier : Nat} {source : BeaconState preset fork} {shift : Nat}
+    (drift : WindowMarginDriftNear (e := e) parentRoot parent call last source shift)
+    (le : earlier ≤ last) :
+    WindowMarginDriftNear (e := e) parentRoot parent call earlier source shift :=
+  fun w hw k head state score sourceScore current epoch first finish maximum sourceMaximum low
+    high => drift w hw k head state score sourceScore current epoch first finish maximum
+    sourceMaximum low (high.trans le)
 
 /-- The active stake of a balance state is bounded by the supplied cap. -/
 def ActiveStakeAtMost (cap : Nat) (state : BeaconState preset fork) : Prop :=

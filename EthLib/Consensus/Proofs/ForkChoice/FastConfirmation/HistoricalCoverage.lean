@@ -543,7 +543,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDrift (e := e) n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
     {finish : Slot} {exitAllowance : ℕ}
     -- The window reserve and the receivers' exits read one reserve value.
     (reserve : SourceWindowReserveWith (J := J) (config := config) ((e.world n).state u) head
@@ -754,8 +754,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
           parentParticipantsOk registry aligned increment supportOk discountOk adversaryOk margin
           low
           (sourceReads.of_le (by omega))
-          (fun w hw j hd st sc ssc fs fn mx smx a b => drift w hw j hd st sc ssc fs fn mx smx a
-            (by omega))
+          (drift.of_le (by omega))
           (receiverLast := receiverLast)
           (fun lo hi ps a b c => reserve lo hi ps a b (UInt64.le_trans c lastLe))
           (fun w hw j ep hj => bounded w hw j ep (by omega))
@@ -861,7 +860,7 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDrift (e := e) n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
     {finish : Slot}
     -- The reserve is read up to the slot before the current slot of an honest reference store.
     --
@@ -1006,7 +1005,7 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDrift (e := e) n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
     {finish : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first finish)
@@ -1167,7 +1166,7 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDrift (e := e) n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
     {finish : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first finish)
@@ -1475,7 +1474,7 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDrift (e := e) n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
     {finish : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first finish)
@@ -1634,7 +1633,7 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDrift (e := e) n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
     {finish : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first finish)
