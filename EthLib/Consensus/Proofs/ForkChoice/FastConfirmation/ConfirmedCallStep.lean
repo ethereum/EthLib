@@ -43,148 +43,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-! ## The finalized order of honest stores -/
-
 /-! ## The observed start of a call -/
-
-/-- A delay after an earlier call, each up-to-date honest store has justified the observed epoch.
-
-That epoch is the one of the caller's unrealized justified checkpoint at the earlier call. -/
-private theorem observedOrder {Δ : ℕ} {anchor : Store preset fork} {last : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (admitted : BlocksAdmitted e 0 Δ last)
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (start : ∀ w ∈ J, e.start w = anchor)
-    (aboveAnchor : ∀ epoch : Epoch, getCurrentEpoch anchorState ≤ epoch →
-      ∀ s, computeStartSlotAtEpoch preset epoch = .ok s → anchorBlock.slot ≤ s)
-    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
-    (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
-      ∀ (r : Root) (left right : BeaconBlock preset fork),
-      ((e.world i).state a).blocks[r]? = some left →
-      ((e.world j).state b).blocks[r]? = some right → left = right)
-    -- The finalized checkpoint of each receiver must be read at the justified root of each sender.
-    (crossFinal : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
-      ((e.world i).state a).finalizedCheckpoint.epoch ≤
-        ((e.world j).state b).justifiedCheckpoint.epoch →
-      ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
-        ((e.world i).state a).finalizedCheckpoint.epoch =
-          .ok ((e.world i).state a).finalizedCheckpoint.root)
-    {u w : ValidatorIndex} (sender : u ∈ J) (receiver : w ∈ J) {m n k : ℕ}
-    (order : m ≤ n) (nBound : (e.world n).time ≤ last)
-    (late : (e.world m).time + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
-    (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
-      ((e.world k).state w))
-    -- A later call must hold that checkpoint as the caller's justified checkpoint.
-    (realized : ((e.world n).state u).justifiedCheckpoint =
-      ((e.world m).state u).unrealizedJustifiedCheckpoint)
-    -- Each receiver must be in a later epoch than the earlier call.
-    (laterEpoch : ∀ current currentW, ((e.world m).state u).getCurrentSlot config = .ok current →
-      ((e.world k).state w).getCurrentSlot config = .ok currentW →
-      computeEpochAtSlot preset current < computeEpochAtSlot preset currentW) :
-    ((e.world m).state u).unrealizedJustifiedCheckpoint.epoch ≤
-      ((e.world k).state w).justifiedCheckpoint.epoch := by
-  have forward (v : ValidatorIndex) (honest : v ∈ J) (i : ℕ) :=
-    e.forwardReachable (fun x hx => (start x hx).symm ▸ Store.ForwardReachable.anchor anchored)
-      i v honest
-  have reachedM := (forward u sender m).reachable
-  have reachedN := (forward u sender n).reachable
-  have reachedW := (forward w receiver k).reachable
-  have mBound : (e.world m).time ≤ last := by omega
-  have aligned : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq anchorSlot
-  -- The receiver may have finalized the epoch already.
-  by_cases covered : ((e.world m).state u).unrealizedJustifiedCheckpoint.epoch ≤
-      ((e.world k).state w).finalizedCheckpoint.epoch
-  · exact UInt64.le_trans covered (reachedW.finalized_le_justified sound)
-  have below := UInt64.not_le.mp covered
-  have anchorLe := reachedW.anchor_le_finalized
-  have later : getCurrentEpoch anchorState <
-      ((e.world m).state u).unrealizedJustifiedCheckpoint.epoch :=
-    UInt64.lt_of_le_of_lt anchorLe below
-  have notZero := anchorState_hash_nonzero anchored start nonzero sender mBound
-  -- At the later call, the caller reads the receiver's finalized checkpoint at the observed root.
-  have crossRead := crossFinal w receiver u sender k n bounded nBound
-    (by rw [realized]; exact UInt64.le_of_lt below)
-  rw [realized] at crossRead
-  -- The block that gives the observed checkpoint at the earlier call reaches the receiver.
-  have carry {root : Root} {state : BeaconState preset fork} {block : BeaconBlock preset fork}
-      (stored : ((e.world m).state u).blockStates[root]? = some state)
-      (known : ((e.world m).state u).blocks[root]? = some block)
-      (member : ((e.world m).state u).unrealizedJustifiedCheckpoint ∈
-          [state.currentJustifiedCheckpoint, state.previousJustifiedCheckpoint,
-            state.finalizedCheckpoint] ∨
-        ∃ pulled, processJustificationAndFinalization state = .ok pulled ∧
-          ((e.world m).state u).unrealizedJustifiedCheckpoint ∈
-            [pulled.currentJustifiedCheckpoint, pulled.previousJustifiedCheckpoint,
-              pulled.finalizedCheckpoint]) :
-      ((e.world k).state w).blocks[root]? = some block ∧
-        ((e.world k).state w).blockStates[root]? = some state := by
-    -- The later call still holds the block, with the same state.
-    obtain ⟨post, storedN, -, -⟩ := reachedN.blockStatesFromParents (e.blocks_of_le order known)
-    have same := e.blockStates_eq anchored (start u sender) (start u sender)
-      (agree u sender u sender m n mBound nBound) stored storedN
-    subst post
-    have readN := (reachedN.getCheckpointBlock_of_blockState sound aligned positive window
-      storedN member later).resolve_right notZero
-    -- That read at the later call moves to the block that gives the observed checkpoint.
-    have finalN : ((e.world n).state u).getCheckpointBlock root
-        ((e.world k).state w).finalizedCheckpoint.epoch =
-          .ok ((e.world k).state w).finalizedCheckpoint.root := by
-      rw [Store.getCheckpointBlock_trans readN.1 (UInt64.le_of_lt below)]
-      exact crossRead
-    -- The read moves back to the earlier call, which delivers the block.
-    have boundaryOf := finalN
-    unfold Store.getCheckpointBlock at boundaryOf
-    simp only [bind_ok_iff] at boundaryOf
-    obtain ⟨boundary, boundaryOk, -⟩ := boundaryOf
-    have boundaryOk := mapError_ok_iff.mp boundaryOk
-    -- The read then moves back to the earlier call, which holds the block and delivers it.
-    exact Execution.carrier_delivered sync positive window admitted anchored sound anchorSlot start
-      nonzero agree sender receiver mBound late bounded upToDate known stored
-      (Store.getCheckpointBlock_of_same_blocks reachedM
-        (agree u sender u sender n m nBound mBound) boundaryOk
-        (aboveAnchor _ anchorLe _ boundaryOk) ⟨block, known⟩ finalN)
-  rcases reachedM.justified_origins _ (.inr rfl) with
-    ⟨root, _, same⟩ | ⟨root, state, stored, same⟩ | ⟨root, state, pulled, stored, run, same⟩
-  · rw [same] at later
-    exact (UInt64.lt_irrefl _ later).elim
-  · obtain ⟨block, known⟩ := reachedM.known_of_blockState stored
-    obtain ⟨_, held⟩ := carry stored known (.inl (by simp [same]))
-    rw [same]
-    exact reachedW.justified_le_of_blockState sound held
-  · obtain ⟨block, known⟩ := reachedM.known_of_blockState stored
-    obtain ⟨blockHeld, stateHeld⟩ := carry stored known (.inr ⟨pulled, run, by simp [same]⟩)
-    obtain ⟨currentM, currentMOk, blocksM, -⟩ := (forward u sender m).slots_le_current slots
-      aligned
-    obtain ⟨currentW, currentWOk⟩ := (forward w receiver k).exists_getCurrentSlot slots
-    have blockLe : computeEpochAtSlot preset block.slot ≤ computeEpochAtSlot preset currentM :=
-      UInt64.le_iff_toNat_le.mpr
-        (epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp (blocksM root block known)))
-    rw [same]
-    exact (forward w receiver k).justified_le_of_pulledUp sound positive slots currentWOk
-      blockHeld stateHeld run
-      (UInt64.lt_of_le_of_lt blockLe (laterEpoch currentM currentW currentMOk currentWOk))
-
-/-- The anchor block is at or before the first slot of each epoch from the anchor state's on.
-
-The anchor block must be at its state's slot, and that slot must start an epoch. -/
-private theorem anchor_le_epochStart (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true) :
-    ∀ epoch : Epoch, getCurrentEpoch anchorState ≤ epoch →
-      ∀ s, computeStartSlotAtEpoch preset epoch = .ok s → anchorBlock.slot ≤ s := by
-  intro epoch le s sOk
-  rw [isStartSlotAtEpoch_eq, Except.ok.injEq, decide_eq_true_eq] at anchorBoundary
-  have sNat := (computeStartSlotAtEpoch_ok_iff.mp sOk).2
-  have leNat := UInt64.le_iff_toNat_le.mp le
-  rw [getCurrentEpoch_toNat, ← anchorSlot] at leNat
-  have modNat := Nat.mod_add_div anchorBlock.slot.toNat preset.SLOTS_PER_EPOCH.toNat
-  have mul := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat leNat
-  apply UInt64.le_iff_toNat_le.mpr
-  rw [sNat]
-  rw [Nat.mul_comm] at modNat
-  omega
 
 /-- At an epoch's first slot, a call after the first one starts from the earlier call's view. -/
 private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
@@ -382,17 +241,16 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
   have realized := selected u caller u caller n m callBound mBound _ _ (.inl rfl) (.inr rfl)
     epochsEq (epochsEq ▸ uHorizon)
   refine ⟨realized, ?_⟩
-  -- Each receiver is in a later epoch than the previous call, so it has justified the epoch.
+  -- Each receiver from the call on has justified the observed epoch.
   intro w receiver k afterCall kBound current
-  refine observedOrder sync slots positive window admitted anchored sound anchorSlot
-    start (anchor_le_epochStart anchorSlot anchorBoundary) nonzero agree crossFinal caller
-    receiver order callBound (by omega) kBound current realized ?_
-  intro currentM currentW currentMOk currentWOk
-  obtain rfl : slotM = currentM := Except.ok.inj (slotMOk.symm.trans currentMOk)
-  have slotLe := e.currentSlot_le_of_time_le start caller receiver afterCall current slotNOk
-    currentWOk
-  have epochLe := epoch_le_of_slot_le (preset := preset) _ _ (UInt64.le_iff_toNat_le.mp slotLe)
-  exact UInt64.lt_iff_toNat_lt.mpr (by omega)
+  rw [← observedEq]
+  refine observed_epoch_le_justified ctx sync admitted fits agree calls receiver afterCall kBound
+    current ?_
+  -- The call's justified checkpoint is the observed one, which reads each receiver's finality.
+  intro below
+  have crossRead := crossFinal w receiver u caller k n kBound callBound
+    (by rw [realized, ← observedEq]; exact UInt64.le_of_lt below)
+  rwa [realized, ← observedEq] at crossRead
 
 /-! ## The anchor facts and the carried facts of a call -/
 

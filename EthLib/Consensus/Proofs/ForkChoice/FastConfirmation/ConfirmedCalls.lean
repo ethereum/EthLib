@@ -598,6 +598,137 @@ theorem call_succ (ctx : CallsCtx (e := e) anchor u events firstSlot limit) {j n
       simp [zero]
     exact .inr ⟨st, (notStart st).1⟩
 
+/-- A call's observed checkpoint is the anchor's finalized one, or an earlier call's pending one.
+
+That earlier call is at an earlier slot, of an earlier epoch. -/
+theorem call_observed_origin (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after) :
+    after.currentEpochObservedJustifiedCheckpoint = anchor.finalizedCheckpoint ∨
+      ∃ (j m : ℕ) (fcr' after' : FastConfirmationStore) (earlier current : Slot),
+        CallAt (e := e) u events (getFastConfirmationStore anchor) j m fcr' after' ∧ j < i ∧
+        ((e.world m).state u).getCurrentSlot config = .ok earlier ∧
+        ((e.world n).state u).getCurrentSlot config = .ok current ∧
+        earlier < current ∧
+        computeEpochAtSlot preset earlier < computeEpochAtSlot preset current ∧
+        after.currentEpochObservedJustifiedCheckpoint =
+          ((e.world m).state u).unrealizedJustifiedCheckpoint := by
+  induction i generalizing n fcr after with
+  | zero => exact .inl (call_zero ctx.long calls).2
+  | succ i ih =>
+    obtain ⟨m, fcr', prev, -, -, slot, slotOk, slotNat, cases'⟩ := call_succ ctx calls
+    obtain ⟨slotM, slotMOk, slotMNat, -⟩ := call_slot ctx prev.1
+    have succ : (slotM.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat =
+        slotM.toNat / preset.SLOTS_PER_EPOCH.toNat +
+          if (slotM.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 then 1 else 0 := by
+      rw [Nat.succ_div]
+      simp [Nat.dvd_iff_mod_eq_zero]
+    have slotEq : slot.toNat = slotM.toNat + 1 := by omega
+    have epochNat (s : Slot) : (computeEpochAtSlot preset s).toNat =
+        s.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+      simp only [computeEpochAtSlot, UInt64.toNat_div]
+    rcases cases' with ⟨st, same⟩ | ⟨st, same⟩
+    · -- At an epoch's first slot, the observed checkpoint is the previous call's pending one.
+      rw [isStartSlotAtEpoch_eq, Except.ok.injEq, decide_eq_true_eq, slotEq] at st
+      simp only [st, ↓reduceIte] at succ
+      refine .inr ⟨i, m, fcr', fcr, slotM, slot, prev, by omega, slotMOk, slotOk,
+        UInt64.lt_iff_toNat_lt.mpr (by omega), UInt64.lt_iff_toNat_lt.mpr ?_, same⟩
+      rw [epochNat, epochNat, slotEq]
+      omega
+    · -- Elsewhere the call keeps the observed checkpoint of the previous call, of the same epoch.
+      rw [isStartSlotAtEpoch_eq, Except.ok.injEq, decide_eq_false_iff_not, slotEq] at st
+      simp only [st, ↓reduceIte, Nat.add_zero] at succ
+      rcases ih prev with anchored | ⟨j, m', fcr'', after', earlier, current, call', lt,
+          earlierOk, currentOk, slotLt, epochLt, eq⟩
+      · exact .inl (same.trans anchored)
+      obtain rfl : current = slotM := Except.ok.inj (currentOk.symm.trans slotMOk)
+      refine .inr ⟨j, m', fcr'', after', earlier, slot, call', by omega, earlierOk, slotOk,
+        UInt64.lt_iff_toNat_lt.mpr ?_, UInt64.lt_iff_toNat_lt.mpr ?_, same.trans eq⟩
+      · have := UInt64.lt_iff_toNat_lt.mp slotLt
+        omega
+      · have := UInt64.lt_iff_toNat_lt.mp epochLt
+        simp only [epochNat] at this ⊢
+        rw [slotEq, succ]
+        exact this
+
+/-- An up-to-date honest receiver's justified epoch is at least a call's observed epoch.
+
+The receiver's event is at or after the call, and by the limit.
+
+In the caller's store at the call, the observed root reads the receiver's older finalized one. -/
+theorem observed_epoch_le_justified
+    (ctx : CallsCtx (e := e) anchor u events firstSlot limit) {Δ : ℕ} (sync : e.Synchronous Δ)
+    (admitted : BlocksAdmitted e 0 Δ limit) (fits : DelayFits fork config genesisTimeMs Δ)
+    -- Honest stores agree on their blocks by the limit.
+    (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
+      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ((e.world i).state a).blocks[r]? = some left →
+      ((e.world j).state b).blocks[r]? = some right → left = right)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ}
+    (afterCall : (e.world n).time ≤ (e.world k).time) (bounded : (e.world k).time ≤ limit)
+    (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
+      ((e.world k).state w))
+    -- In the caller's store, the observed root reads the receiver's older finalized checkpoint.
+    --
+    -- At an epoch's first call, the observed root is the caller's justified root.
+    (reads : ((e.world k).state w).finalizedCheckpoint.epoch <
+        after.currentEpochObservedJustifiedCheckpoint.epoch →
+      ((e.world n).state u).getCheckpointBlock after.currentEpochObservedJustifiedCheckpoint.root
+        ((e.world k).state w).finalizedCheckpoint.epoch =
+          .ok ((e.world k).state w).finalizedCheckpoint.root) :
+    after.currentEpochObservedJustifiedCheckpoint.epoch ≤
+      ((e.world k).state w).justifiedCheckpoint.epoch := by
+  have forwardW := e.forwardReachable
+    (fun x hx => (ctx.start x hx).symm ▸ Store.ForwardReachable.anchor ctx.anchored) k w receiver
+  have reachedW := forwardW.reachable
+  rcases call_observed_origin ctx calls with anchorCase | ⟨j, m, fcr', after', earlier, current,
+      call', -, earlierOk, currentOk, slotLt, epochLt, same⟩
+  · -- The anchor's finalized checkpoint is at the anchor epoch, which every store has reached.
+    obtain ⟨anchorRoot, -, -, -, -, finalizedEq, -, -⟩ := getForkchoiceStore_anchor ctx.anchored
+    rw [anchorCase, finalizedEq]
+    exact UInt64.le_trans reachedW.anchor_le_finalized (reachedW.finalized_le_justified ctx.sound)
+  -- The earlier call's start is more than a delay before this call's start.
+  obtain ⟨slotM, beginM, slotMOk, -, beginMOk, timeM⟩ := ctx.atSlots j m call'.1
+  obtain ⟨slotN, beginN, slotNOk, -, beginNOk, timeN⟩ := ctx.atSlots i n calls.1
+  obtain rfl : slotM = earlier := Except.ok.inj (slotMOk.symm.trans earlierOk)
+  obtain rfl : slotN = current := Except.ok.inj (slotNOk.symm.trans currentOk)
+  have gap := fits.start_add_lt_of_lt ctx.slots slotLt beginMOk beginNOk
+  have mBound : (e.world m).time ≤ limit := by omega
+  -- The receiver's epoch is at least the call's, so after the earlier call's.
+  obtain ⟨currentW, currentWOk⟩ := forwardW.exists_getCurrentSlot ctx.slots
+  have slotLe := e.currentSlot_le_of_time_le ctx.start ctx.caller receiver afterCall upToDate
+    currentOk currentWOk
+  have epochLe : computeEpochAtSlot preset slotN ≤ computeEpochAtSlot preset currentW :=
+    UInt64.le_iff_toNat_le.mpr (epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp slotLe))
+  rw [same] at reads ⊢
+  refine e.unrealized_epoch_le_justified_of_late sync ctx.slots ctx.positive ctx.window admitted
+    ctx.anchored ctx.sound ctx.anchorSlot ctx.start ctx.roots agree ctx.caller receiver
+    (by omega) bounded upToDate earlierOk currentWOk (UInt64.lt_of_lt_of_le epochLt epochLe) ?_
+  -- The earlier call's store holds the pending root, so it reads the same as the call's store.
+  intro older
+  have read := reads older
+  have reachedM := (ctx.forward m).reachable
+  have nBound : (e.world n).time ≤ limit := by omega
+  have notZero := anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots ctx.caller mBound
+  obtain ⟨boundary, finalBlock, boundaryOk, finalFound, finalLe, -⟩ :=
+    Store.isAncestor_of_getCheckpointBlock read
+  have aboveAnchor : anchorBlock.slot ≤ boundary :=
+    UInt64.le_trans ((ctx.forward n).reachable.anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
+      finalFound) finalLe
+  have known : ∃ block, ((e.world m).state u).blocks[
+      ((e.world m).state u).unrealizedJustifiedCheckpoint.root]? = some block := by
+    rcases reachedM.checkpoints_known ctx.sound (UInt64.le_of_eq ctx.anchorSlot) ctx.positive
+        ctx.window (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint)
+        (by simp) with ⟨-, -, held⟩ | ⟨-, held⟩ | zero
+    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
+    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
+    · exact absurd zero notZero
+  exact Store.getCheckpointBlock_of_same_blocks reachedM
+    (fun r left right one two => agree u ctx.caller u ctx.caller n m nBound mBound r left right
+      one two) boundaryOk aboveAnchor known read
+
 /-- The anchor block's epoch is the anchor state's. -/
 private theorem anchor_epoch {store : Store preset fork}
     (reached : Store.Reachable config anchorState anchorBlock store)

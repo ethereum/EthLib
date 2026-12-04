@@ -1694,6 +1694,29 @@ theorem Store.ForwardReachable.justified_origins_epoch
   cases Except.ok.inj (currentOk.symm.trans nowOk)
   exact origins
 
+/-- The pending justified checkpoint of a forward-reachable store comes from one of three places. -/
+theorem Store.ForwardReachable.unrealizedJustified_origins_epoch
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
+    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current) :
+    -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
+    (∃ root, hashTreeRoot anchorBlock = .ok root ∧
+      store.unrealizedJustifiedCheckpoint =
+        (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
+    -- The second is the current justified checkpoint of a held state.
+    (∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some state ∧
+      store.unrealizedJustifiedCheckpoint = state.currentJustifiedCheckpoint) ∨
+    -- The third is that checkpoint after justification and finalization on a held block's state.
+    ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
+      store.blocks[root]? = some block ∧ store.blockStates[root]? = some state ∧
+      processJustificationAndFinalization state = .ok pulled ∧
+      store.unrealizedJustifiedCheckpoint = pulled.currentJustifiedCheckpoint ∧
+      -- That block is of the current epoch of the store or earlier.
+      computeEpochAtSlot preset block.slot ≤ computeEpochAtSlot preset current := by
+  obtain ⟨now, nowOk, _, origins⟩ := origins_forward positive slots forward
+  cases Except.ok.inj (currentOk.symm.trans nowOk)
+  exact origins
+
 /-- The justified epoch of a forward store is the anchor state's, or before the current epoch.
 
 The current epoch must not be the first one. -/
