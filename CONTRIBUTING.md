@@ -192,6 +192,10 @@ The specification and the exports import nothing beyond the Lean toolchain.
   Take its test vectors from the source's own suite when one holds them.
   Otherwise take the expected value of each one from that rule, never from EthLib.
   Describe what each vector pins, and record its origin next to it, as [Known answers](#known-answers) asks.
+- Do not add an explicit index default, such as `xs.getD i d`, `xs[i]?.getD d`, `headD` or `setIfInBounds`, for the same reason.
+  Past the end it returns the default or changes nothing, as a `!` accessor does, and compiled code prints no message.
+  Use one only where a source defines the value past the end, such as a jump past the end of the code, which is never valid.
+  `lake exe check-accessors` fails on a new one, unless it joins the list of the sources with that rule.
 - Prefer structural recursion, `map` and folds to `Id.run do` with mutable variables.
   A proof then follows the shape of the definition.
   A theorem about a `do` loop restates its elaborated body, so any edit of the loop breaks the statement.
@@ -529,8 +533,12 @@ lake exe check-accessors
 ```
 
 It lists each use of a `!` accessor, such as `xs[i]!`, `get!` or `set!`, or of `panic`, in the elaborated declarations of the specification, with its count.
-`scripts/check_accessors_baseline.txt` is the exact list of sites, and it is empty.
-A new site is fixed, never added to the list.
+It also lists each explicit index default, such as `xs.getD i d`, `xs[i]?.getD d`, `headD` or `setIfInBounds`.
+`scripts/check_accessors_baseline.txt` is the exact list of the sites that remain to fix, and it holds no `!` accessor.
+`scripts/check_accessors_sources.txt` is the exact list of the index defaults whose value past the end a source defines.
+Each of its entries gives that rule and its source after `#`.
+A new site is fixed, never added to the baseline.
+It joins the list of the sources only with the rule of its source.
 
 When you change the check, also run `scripts/test_check_accessors.sh`.
 

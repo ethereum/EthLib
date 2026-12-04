@@ -48,8 +48,9 @@ def build_checks(*, with_bindings: bool = False) -> list[Check]:
         # Each pair of a consensus rule and a beacon fork keeps its tier in the baseline.
         # The baseline is scripts/proof_coverage_baseline.txt, so a change of coverage is reviewed.
         Check("proof coverage", ("lake", "env", ".lake/build/bin/proof-coverage", "--check")),
-        # Every defaulting accessor of the specification, such as xs[i]!.
-        # Only the sites listed in scripts/check_accessors_baseline.txt pass.
+        # Every defaulting accessor of the specification, such as xs[i]! or xs.getD i d.
+        # Only the sites that scripts/check_accessors_baseline.txt lists pass.
+        # So do the sites that scripts/check_accessors_sources.txt lists with their rules.
         Check("defaulting accessors", ("lake", "env", ".lake/build/bin/check-accessors")),
         Check("specification theorems", ("lake", "env", ".lake/build/bin/check-theorems")),
         # Each fork-indexed rule must compute the values in tests/execution/history/rules.tsv.

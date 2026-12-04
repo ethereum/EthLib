@@ -1,5 +1,7 @@
 module
 
+public import Std.Data.HashMap
+
 /-!
 # Sites that the accessor check counts, and constructs that it must skip
 
@@ -75,8 +77,51 @@ def at0 (xs : Array Nat) : Nat := xs[0]!
 /-- The callers of a wrapper are not counted, so this declaration has no entry. -/
 def useAt0 (xs : Array Nat) : Nat := at0 xs + at0 xs
 
-/-- An explicit default is no site, so this declaration has no entry. -/
-def safe (xs : Array Nat) : Nat := xs.getD 0 0
+/-- A read in range by its type is no site, so this declaration has no entry. -/
+def safe (xs : Array Nat) (h : 0 < xs.size) : Nat := xs[0]
+
+/-- An explicit index default: `Array.getD`, once. -/
+def withDefault (xs : Array Nat) : Nat := xs.getD 0 0
+
+/-- An index read with a default: `Option.getD`, once. -/
+def readOrZero (xs : Array Nat) : Nat := xs[0]?.getD 0
+
+/-- An index read of bytes with a default: `Option.getD`, once. -/
+def byteOrZero (b : ByteArray) : UInt8 := b[0]?.getD 0
+
+/-- A row of a table: a name for a sequence. -/
+abbrev Row := Array Nat
+
+/-- An index read of a named sequence: `Option.getD`, once. -/
+def cellOrZero (r : Row) : Nat := r[0]?.getD 0
+
+/-- A read of an end with a default: `Option.getD`, once. -/
+def headOrZero (xs : List Nat) : Nat := xs.head?.getD 0
+
+/-- An explicit default of an end: `List.headD`, once. -/
+def headOrOne (xs : List Nat) : Nat := xs.headD 1
+
+/-- A write that changes nothing past the end: `Array.setIfInBounds`, once. -/
+def setFirst (xs : Array Nat) : Array Nat := xs.setIfInBounds 0 1
+
+/-- Another write that changes nothing past the end: `Array.modify`, once. -/
+def bumpFirst (xs : Array Nat) : Array Nat := xs.modify 0 (· + 1)
+
+/-- An index read through `Option.map`, with a default: `Option.getD`, once. -/
+def nextOrZero (xs : Array Nat) : Nat := (xs[0]?.map (· + 1)).getD 0
+
+/-- An index read through `Option.bind`, with a default: `Option.getD`, once. -/
+def keptOrZero (xs : Array Nat) : Nat :=
+  (xs[0]?.bind fun n => if n = 0 then none else some n).getD 0
+
+/-- The default of a key absent from a map reads no index, so this has no entry. -/
+def mapOrZero (m : Std.HashMap Nat Nat) : Nat := m[0]?.getD 0
+
+/-- The default of a key absent from a list of pairs reads no index, so this has no entry. -/
+def lookupOrZero (xs : List (Nat × Nat)) : Nat := (xs.lookup 0).getD 0
+
+/-- The default of an optional value reads no index, so this declaration has no entry. -/
+def orZero (o : Option Nat) : Nat := o.getD 0
 
 /-- A string that spells `xs[0]!` is no site, so this declaration has no entry. -/
 def spelled : String := "xs[0]!"

@@ -195,9 +195,9 @@ lean_lib «CheckDeclsTest» where
   -- The classic root checks findings behind ordinary module boundaries.
   allowNonModules := true
 
-/-- Lists the defaulting accessors of the specification, such as `xs[i]!`, `set!` and `get!`.
+/-- Lists the defaulting accessors of the specification, such as `xs[i]!`, `set!` and `xs.getD i d`.
 
-It compares them with an exact list that may only shrink.
+It compares them with an exact list that may only shrink, and with the list of the sources.
 
 Run it after `lake build` with `lake exe check-accessors`. -/
 lean_exe «check-accessors» where
