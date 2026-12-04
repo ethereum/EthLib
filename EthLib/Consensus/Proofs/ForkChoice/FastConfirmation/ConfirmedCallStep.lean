@@ -57,9 +57,10 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
     (agreement : SelectedCheckpointsAgree (e := e) horizon limit ∨
       CrossStoreJustifiedEvidence (e := e) pre limit)
     (finality : (∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
-      ((e.world i).state a).finalizedCheckpoint.epoch ≤
-        ((e.world j).state b).justifiedCheckpoint.epoch →
-      ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
+      ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
+        second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
+      ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
+      ((e.world j).state b).getCheckpointBlock second.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root) ∨
       CrossStoreDirectSafetyEvidence (e := e) pre limit)
@@ -250,7 +251,7 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
     current ?_
   -- The call's justified checkpoint is the observed one, which reads each receiver's finality.
   intro below
-  have crossRead := crossFinal w receiver u caller k n kBound callBound
+  have crossRead := crossFinal w receiver u caller k n kBound callBound _ (.inl rfl)
     (by rw [realized, ← observedEq]; exact UInt64.le_of_lt below)
   rwa [realized, ← observedEq] at crossRead
 
@@ -494,7 +495,8 @@ private theorem finalized_invariant {Δ : ℕ} {anchor : Store preset fork}
     have sameSlot : slot' = slot := Except.ok.inj (slotOk'.symm.trans slotOk)
     subst sameSlot
     exact e.finalized_ancestor_of_heads ctx.sync ctx.slots ctx.positive ctx.window ctx.admitted
-      ctx.fits ctx.anchored ctx.sound ctx.anchorSlot ctx.start ctx.roots good.blocks good.finality
+      ctx.fits ctx.anchored ctx.sound ctx.anchorSlot ctx.start ctx.roots good.blocks
+      (fun a ha b hb i j ti tj => good.finality a ha b hb i j ti tj _ (.inl rfl))
       ctx.caller honest beginOk atSlot nextOk followingOk (by omega) (by omega) upToDate headOk
   · intro epoch rootEpoch epochOk rootOk recent
     obtain ⟨other, otherOk, low, lagged⟩ := old epoch epochOk
@@ -569,9 +571,10 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
     (agreement : SelectedCheckpointsAgree (e := e) horizon limit ∨
       CrossStoreJustifiedEvidence (e := e) pre limit)
     (finality : (∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
-      ((e.world i).state a).finalizedCheckpoint.epoch ≤
-        ((e.world j).state b).justifiedCheckpoint.epoch →
-      ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
+      ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
+        second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
+      ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
+      ((e.world j).state b).getCheckpointBlock second.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root) ∨
       CrossStoreDirectSafetyEvidence (e := e) pre limit)
@@ -1180,7 +1183,8 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
         fun evidence => bad (.inr (.inr (.inl evidence)))
       exact justifiedPinned_of_setting bls anchored start anchorSlot anchorEpochOk anchorHeader
         anchorZero parameters delay genesis pre roots absent bounded enough terminal unslashed
-        finality guarded window.2 window.1 forkWindow band caps exitWindow maxAligned long facts
+        (fun a ha b hb i j ti tj => finality a ha b hb i j ti tj _ (.inl rfl)) guarded window.2
+        window.1 forkWindow band caps exitWindow maxAligned long facts
     · exact pinned window
   -- Two epochs of slots fit in the ring of historical roots.
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
