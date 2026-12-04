@@ -2431,7 +2431,8 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
       .ok adversary)
     (margin : maximum.toNat + boost.toNat + 2 * adversary.toNat + shift <
       discount.toNat + 2 * support.toNat)
-    (callerTime : (e.world n).time ≤ time) (sourceReads : SourceWindowReads (e := e) n time source)
+    (callerTime : (e.world n).time ≤ time)
+    (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
     {receiverLast : Slot} {exitAllowance : ℕ}
     -- The caller's window reserve and the receiver's exit bound read one reserve value.
     (reserve : SourceWindowReserveWith (J := J) (config := config) ((e.world n).state u) head
@@ -2549,8 +2550,8 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
   have finishLt : receiverLast < current := UInt64.lt_iff_toNat_lt.mpr (by omega)
   obtain ⟨sourceMaximum, sourceMaximumOk⟩ :=
     sourceReads w receiver k receiverHead state current first receiverLast receiverMaximum
-      (by rw [atTime]; exact callerTime) receiverTime receiverHeadOk currentOk finishLt stateOk
-      receiverMaximumOk
+      (by rw [atTime]; exact callerTime) receiverTime receiverHeadOk receiverParent currentOk
+      firstOk receiverLastOk stateOk receiverMaximumOk
   -- Each remaining alternative is a disjunct of the conclusion.
   by_cases alternative : receiverStore.isAncestor
       ⟨receiverStore.justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
@@ -2859,7 +2860,8 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
       .ok adversary)
     (margin : maximum.toNat + boost.toNat + 2 * adversary.toNat + shift <
       discount.toNat + 2 * support.toNat)
-    (callerTime : (e.world n).time ≤ time) (sourceReads : SourceWindowReads (e := e) n time source)
+    (callerTime : (e.world n).time ≤ time)
+    (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
     {receiverLast : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first receiverLast) {horizon : Epoch}

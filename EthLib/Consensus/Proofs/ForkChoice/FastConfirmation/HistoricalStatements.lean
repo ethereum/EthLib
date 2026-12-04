@@ -97,20 +97,36 @@ def AssignmentWindowAgreement (last : Nat) : Prop :=
     ∀ v ∈ J, v ∈ participants ↔ ∃ slot committeeIndex, first ≤ slot ∧ slot ≤ finish ∧
       assignment.committee v slot = some committeeIndex
 
-/-- Each later successful window weight read also succeeds with the source state's balances.
+/-- Each later window weight read above a parent also succeeds with the source state's balances.
 
-With positive `SLOTS_PER_EPOCH`, only a member missing from the source, or overflow, breaks it. -/
-def SourceWindowReads (call last : Nat) (source : BeaconState preset fork) : Prop :=
+The receiver's head descends from the parent, and the window starts at the slot after the parent.
+
+The window ends at the slot before the receiver's current slot.
+
+A theorem derives it from a source on the parent's chain, or two honest stores collide. -/
+def SourceWindowReadsAbove (parentRoot : Root) (parent : BeaconBlock preset fork)
+    (call last : Nat) (source : BeaconState preset fork) : Prop :=
   ∀ w ∈ J, ∀ k (head : ForkChoiceNode) state current first finish maximum,
     (e.world call).time ≤ (e.world k).time → (e.world k).time ≤ last →
     ((e.world k).state w).getHead config = .ok head →
-    ((e.world k).state w).getCurrentSlot config = .ok current → finish < current →
+    ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true →
+    ((e.world k).state w).getCurrentSlot config = .ok current →
+    addChecked parent.slot 1 = .ok first → subChecked current 1 = .ok finish →
     ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint = .ok state →
     ((e.world k).state w).computeCommitteeWeightBetweenSlots head.root state first finish =
       .ok maximum →
     ∃ sourceMaximum,
       ((e.world k).state w).computeCommitteeWeightBetweenSlots head.root source first finish =
         .ok sourceMaximum
+
+/-- The source reads above a parent up to a horizon hold up to any earlier horizon. -/
+theorem SourceWindowReadsAbove.of_le {parentRoot : Root} {parent : BeaconBlock preset fork}
+    {call last earlier : Nat} {source : BeaconState preset fork}
+    (reads : SourceWindowReadsAbove (e := e) parentRoot parent call last source)
+    (le : earlier ≤ last) :
+    SourceWindowReadsAbove (e := e) parentRoot parent call earlier source :=
+  fun w hw k head state current first finish maximum low high =>
+    reads w hw k head state current first finish maximum low (high.trans le)
 
 /-- Honest stores have current epochs within the approved horizon. -/
 def HonestStoreEpochsBounded (horizon : Epoch) (last : Nat) : Prop :=
