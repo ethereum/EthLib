@@ -229,9 +229,9 @@ theorem processLightClientUpdate_finalized_agree {config : Config} {checks : Sig
     obtain ⟨gindex, root, indexed, named, valid⟩ := validateFinality_proves
       (validateLightClientUpdate_proves (processLightClientUpdate_eq_ok_iff.mp computed).1).2.1
       (processLightClientUpdate_isFinalityUpdate computed moved)
-    -- The finalized slot is above the slot of the store, so it is not the genesis slot.
-    rcases named with ⟨genesis, -⟩ | ⟨-, rooted⟩
-    · rw [genesis] at newer
+    -- The finalized slot is above the slot of the store, so the header is not the empty one.
+    rcases named with ⟨empty, -⟩ | ⟨-, rooted⟩
+    · rw [LightClientHeader.beacon_eq_of_sameSszValue empty] at newer
       exact (UInt64.not_lt_zero newer).elim
     · exact ⟨gindex, root, indexed, rooted, valid⟩
   obtain ⟨gindex, root₁, indexed₁, rooted₁, valid₁⟩ :=

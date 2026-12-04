@@ -624,16 +624,17 @@ Both read the index of the committee at the slot, as the checks do.
 
 `Consensus/Proofs/LightClient/FinalityRandomOracle.lean` composes the branch bound with the finality check of the light client, from Altair.
 `validateFinality` proves the finalized header of an update by a normalized branch against the attested state root.
-Its leaf is the root of the beacon header, or zero bytes when that header is at the genesis slot.
+Its leaf is the root of the beacon header, or zero bytes when the light client header is the empty one.
 The generalized index is fixed before the run, and an adversary outputs a state root and two beacon headers with a branch each.
+Each header comes with whether its light client header is the empty one.
 The extraction reads both leaves as the check does, and climbs the last nodes of each branch, as many as the depth of the index.
 The adversary wins when the headers differ, both branches end in that many nodes after zero nodes, and both climbs reach the state root.
-The zero leaf of the genesis slot is no oracle answer.
-A win with a header at that slot also needs two different leaves.
+The zero leaf of the empty header is no oracle answer.
+A win with an empty header also needs two different leaves.
 
 `collision_of_extractFinality` shows that every win leaves two different cached inputs with one answer.
 By `hashTreeRootM_beaconBlockHeader`, the root of a beacon header is seven hashes over its five fields.
-So one leaf of two different headers past genesis gives two such inputs, which a chase from the root down finds with `collision_or_eq_of_queryHash`.
+So one leaf of two different headers that are not empty gives two such inputs, which a chase from the root down finds with `collision_or_eq_of_queryHash`.
 Two different leaves that climb to one state root give the inputs that `collision_of_extractBranches` finds.
 `prEvent_experimentWith_le` then gives `prEvent_finalityWins_le`, which bounds a win by `Q^2 / N`.
 `extractFinality_queryBound` shows that the extraction makes at most `14 + 2 * depth` queries, seven per leaf and one per climbed node.
@@ -641,15 +642,16 @@ Two different leaves that climb to one state root give the inputs that `collisio
 `prEvent_finalityWins_le_of_adversary` states the bound with `N = 2^256`, for an adversary of `q` queries.
 The depth of the index is 6 before Electra, 7 from Electra and 9 from Gloas.
 With SHA-256 in place of the oracle, `finalityWins_sha256_iff` shows that a win is two different headers whose branches `isValidNormalizedMerkleBranch` accepts.
-Its leaves are the ones the check reads, and they must differ when a header is at the genesis slot.
+Its leaves are the ones the check reads, and they must differ when a header is the empty one.
 It holds at every index.
 `finalityWins_of_validateFinality` gives such a win for two updates that prove finality and pass `validateFinality`, by `validateFinality_proves`.
 It needs one attested state root and slot, and different finalized headers.
 It reads the index of the finalized root at that slot, as the check does.
 It also needs the root of neither finalized header to be zero bytes.
-That need serves only when one header is at the genesis slot and the other is not.
-Two finalized headers at the genesis slot have one beacon header, since the check holds both to the empty header there, by `validateFinality_beacon_of_genesis` (`Consensus/Proofs/LightClient/Authenticate.lean`).
-A header past genesis whose root is zero bytes would share the leaf of the genesis slot, and no theorem bounds that case.
+That need serves only when one header is the empty one and the other is not.
+Two empty finalized headers have one beacon header, by `LightClientHeader.beacon_eq_of_sameSszValue`.
+A header that is not empty could still have zero bytes as its root.
+It would share the leaf of the empty header, and no theorem bounds that case.
 Such a header is a preimage of zero bytes under SHA-256.
 
 `isValidLightClientHeader` checks the execution branch of a header, from Capella, which also hashes with SHA-256.
@@ -6062,7 +6064,7 @@ A carried committee from an attested slot in that period is the next committee t
 
 `validateLightClientUpdate_finalized` takes any value whose root is that state root, such as the beacon state of the attested block.
 Its node at the index of the finality branch is the root that the update proves.
-That root is the root of the finalized beacon header, or zero at the genesis slot.
+That root is the root of the finalized beacon header, or zero for the empty header.
 Otherwise the search `findBranchCollision` over the two climbs returns two different messages with one SHA-256 hash.
 `validateLightClientUpdate_nextSyncCommittee` states the same for the root of the next committee.
 `lightClientGindices_eq` shows that each index is the generalized index of the path of its field in the type of the beacon state, at every fork from Altair and at every preset.
@@ -6123,11 +6125,11 @@ From Gloas, `isValidLightClientHeader_parentBlockHash` binds the block hash of a
 For such a slot, `getLcExecutionRoot_rebuild` shows that the execution root is rebuilt from the block hash.
 The rebuilt execution header is a Deneb header for a slot from Deneb, and a Capella header before Deneb.
 `rebuildLcExecutionRoot_eq` states the rebuilt root on every input.
-At the genesis slot it is the root of the empty execution header of that fork.
+For the empty header it is the root of the empty execution header of that fork.
 Otherwise the block hash climbs as field 12 of the execution header, through a slice of the branch that ends before its last 4 nodes.
 The slice has the 5 nodes before them from Deneb, and the 4 before them before Deneb; a shorter branch gives a length error.
 These two are rewrite lemmas: no theorem yet binds the rebuilt root to the payload of a body.
-The headers that the client checks are valid: `initializeLightClientStore_header_valid`, `validateLightClientUpdate_attestedHeader_valid`, and `validateLightClientUpdate_finalizedHeader_valid` after the genesis slot.
+The headers that the client checks are valid: `initializeLightClientStore_header_valid`, `validateLightClientUpdate_attestedHeader_valid`, and `validateLightClientUpdate_finalizedHeader_valid` for a header other than the empty one.
 The index theorems `executionPayloadGindex_eq`, `payloadHeaderBlockHashGindex_eq`, `executionBlockHashGindex_eq` and `executionBlockHashGindexGloas_eq` hold at every preset.
 
 The signature theorems assume `SignatureChecks.AggregateSoundOn` (`Consensus/Proofs/SignatureChecks.lean`), listed in A4.

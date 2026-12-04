@@ -32,16 +32,22 @@ open Cryptography.Merkle.RandomOracle (Collision experimentWith experimentWith_q
 
 variable {preset : Preset}
 
-/-- What the adversary outputs: one state root, and two finalized headers with a branch each. -/
+/-- What the adversary outputs: one state root, and two finalized headers with a branch each.
+
+Each header comes with whether its light client header is the empty one. -/
 structure FinalityClaim where
   /-- The state root that both branches must reach. -/
   root : Root
   /-- The first finalized header. -/
   first : BeaconBlockHeader
+  /-- Whether the light client header of the first header is the empty one. -/
+  firstEmpty : Bool
   /-- The nodes of the branch of the first header, from its leaf up. -/
   firstBranch : List Bytes32
   /-- The second finalized header. -/
   second : BeaconBlockHeader
+  /-- Whether the light client header of the second header is the empty one. -/
+  secondEmpty : Bool
   /-- The nodes of the branch of the second header, from its leaf up. -/
   secondBranch : List Bytes32
 
@@ -56,10 +62,10 @@ structure FinalityOutcome where
 
 /-- The leaf of a finalized header as the finality check reads it, with a node hash in any monad.
 
-It is zero bytes at the genesis slot, and the root of the header at any later slot. -/
-def finalizedLeafM {m : Type → Type} [Monad m] (hash : ByteArray → m ByteArray)
+It is zero bytes for the empty light client header, and the root of the header otherwise. -/
+def finalizedLeafM {m : Type → Type} [Monad m] (hash : ByteArray → m ByteArray) (empty : Bool)
     (header : BeaconBlockHeader) : m (Except Err Bytes) :=
-  if header.slot = GENESIS_SLOT then pure (.ok ⟨ZERO_HASH.toArray⟩)
+  if empty then pure (.ok ⟨ZERO_HASH.toArray⟩)
   else (hashTreeRootM (Hasher.ofHash hash) (SszType.desc BeaconBlockHeader)
     (SszType.toValue header)).run
 
@@ -70,8 +76,8 @@ It reads both leaves, then climbs the last nodes of each branch, as many as the 
 The depth is the base-2 logarithm of the index, as in the check of a normalized branch. -/
 def extractFinality {m : Type → Type} [Monad m] (hash : ByteArray → m ByteArray)
     (gindex : Nat) (claim : FinalityClaim) : m FinalityOutcome := do
-  let firstRoot ← finalizedLeafM hash claim.first
-  let secondRoot ← finalizedLeafM hash claim.second
+  let firstRoot ← finalizedLeafM hash claim.firstEmpty claim.first
+  let secondRoot ← finalizedLeafM hash claim.secondEmpty claim.second
   let climbs ← (match getSubtreeIndex gindex, firstRoot >>= toChunk, secondRoot >>= toChunk with
     | .ok index, .ok firstLeaf, .ok secondLeaf => do
       let climbs ← extractBranches hash (Nat.log2 gindex)
@@ -85,7 +91,7 @@ def extractFinality {m : Type → Type} [Monad m] (hash : ByteArray → m ByteAr
 
 Each branch needs at least as many nodes as the depth, and zero nodes in front of that many.
 
-The two leaves must differ, unless neither header is at the genesis slot. -/
+The two leaves must differ, unless neither light client header is the empty one. -/
 def FinalityWins (gindex : Nat) (outcome : FinalityOutcome) : Prop :=
   outcome.claim.first ≠ outcome.claim.second ∧
     Nat.log2 gindex ≤ outcome.claim.firstBranch.length ∧
@@ -96,7 +102,7 @@ def FinalityWins (gindex : Nat) (outcome : FinalityOutcome) : Prop :=
       (outcome.claim.secondBranch.length - Nat.log2 gindex), node = Vector.replicate 32 0) ∧
     ∃ climbs, outcome.climbs = some climbs ∧
       (climbs.claim.firstLeaf ≠ climbs.claim.secondLeaf ∨
-        outcome.claim.first.slot ≠ GENESIS_SLOT ∧ outcome.claim.second.slot ≠ GENESIS_SLOT) ∧
+        outcome.claim.firstEmpty = false ∧ outcome.claim.secondEmpty = false) ∧
       climbs.firstRoot = .ok outcome.claim.root ∧ climbs.secondRoot = .ok outcome.claim.root
 
 /-- The root of a beacon block header is seven hashes.
@@ -250,14 +256,13 @@ theorem collision_of_extractFinality {gindex : Nat} {cache : HashOracle.QueryCac
       evalWithAnswerFn_pure] at hout
     subst hout
     by_cases sameLeaf : firstLeaf = secondLeaf
-    · -- One leaf, so neither header is at the genesis slot, and the leaf roots both headers.
+    · -- One leaf, so neither light client header is empty, and the leaf roots both headers.
       subst sameLeaf
       obtain ⟨firstLater, secondLater⟩ := leaves.resolve_left (not_not.mpr rfl)
       rw [eq_ok_of_bind_toChunk hfirstLeaf] at hfirst
       rw [eq_ok_of_bind_toChunk hsecondLeaf] at hsecond
       unfold finalizedLeafM at hfirst hsecond
-      rw [ite_eq_right firstLater] at hfirst
-      rw [ite_eq_right secondLater] at hsecond
+      simp only [firstLater, secondLater, Bool.false_eq_true, ↓reduceIte] at hfirst hsecond
       exact (collision_or_eq_of_hashTreeRootM_beaconBlockHeader hfirst hsecond).elim id
         fun same => absurd same differ
     · -- Two different leaves climb to one state root, so the climbs collide.
@@ -266,9 +271,9 @@ theorem collision_of_extractFinality {gindex : Nat} {cache : HashOracle.QueryCac
   · simp only [simulateQ_pure] at hclimbs
     cases hclimbs
 
-/-- The leaf of a finalized header makes at most seven oracle calls, and none at genesis. -/
-private theorem finalizedLeafM_queryBound (header : BeaconBlockHeader) :
-    IsQueryBoundP (finalizedLeafM queryHash header) (fun _ => True) 7 := by
+/-- The leaf of a finalized header makes at most seven oracle calls, and none when empty. -/
+private theorem finalizedLeafM_queryBound (empty : Bool) (header : BeaconBlockHeader) :
+    IsQueryBoundP (finalizedLeafM queryHash empty header) (fun _ => True) 7 := by
   unfold finalizedLeafM
   split
   · exact isQueryBoundP_pure _ _ _
@@ -284,8 +289,8 @@ theorem extractFinality_queryBound (gindex : Nat) (claim : FinalityClaim) :
     IsQueryBoundP (extractFinality queryHash gindex claim) (fun _ => True)
       (14 + 2 * Nat.log2 gindex) := by
   unfold extractFinality
-  refine (isQueryBoundP_bind (finalizedLeafM_queryBound _) fun _ _ =>
-    isQueryBoundP_bind (finalizedLeafM_queryBound _) fun _ _ =>
+  refine (isQueryBoundP_bind (finalizedLeafM_queryBound _ _) fun _ _ =>
+    isQueryBoundP_bind (finalizedLeafM_queryBound _ _) fun _ _ =>
       isQueryBoundP_bind (n := 2 * Nat.log2 gindex) (m := 0) ?_
         fun _ _ => isQueryBoundP_pure _ _ 0).mono (by omega)
   split
@@ -307,7 +312,7 @@ theorem experimentWith_extractFinality_queryBound (gindex : Nat)
 
 A win is two different headers whose branches, past zero front nodes, climb to the root.
 
-The leaves must also differ, when a header is at the genesis slot.
+The leaves must also differ, when a header is the empty one.
 
 `Q` bounds the oracle calls of the whole experiment, repeats included.
 
@@ -348,20 +353,18 @@ theorem prEvent_finalityWins_le_of_adversary (gindex : Nat)
 theorem extractFinality_sha256 (gindex : Nat) (claim : FinalityClaim) :
     (extractFinality (m := Id) Cryptography.Hash.Sha256.hash gindex claim).run =
       ⟨claim, match getSubtreeIndex gindex,
-          (if claim.first.slot = GENESIS_SLOT then .ok ZERO_HASH
-            else SszType.hashTreeRoot claim.first),
-          (if claim.second.slot = GENESIS_SLOT then .ok ZERO_HASH
-            else SszType.hashTreeRoot claim.second) with
+          (if claim.firstEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.first),
+          (if claim.secondEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.second) with
         | .ok index, .ok firstLeaf, .ok secondLeaf =>
           some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash (Nat.log2 gindex)
             ⟨index, firstLeaf, claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex),
               secondLeaf,
               claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex)⟩).run
         | _, _, _ => none⟩ := by
-  have read : ∀ header : BeaconBlockHeader,
-      (finalizedLeafM (m := Id) Cryptography.Hash.Sha256.hash header).run >>= toChunk =
-        if header.slot = GENESIS_SLOT then .ok ZERO_HASH else SszType.hashTreeRoot header := by
-    intro header
+  have read : ∀ (empty : Bool) (header : BeaconBlockHeader),
+      (finalizedLeafM (m := Id) Cryptography.Hash.Sha256.hash empty header).run >>= toChunk =
+        if empty then .ok ZERO_HASH else SszType.hashTreeRoot header := by
+    intro empty header
     unfold finalizedLeafM
     split
     · show toChunk ⟨ZERO_HASH.toArray⟩ = .ok ZERO_HASH
@@ -373,21 +376,20 @@ theorem extractFinality_sha256 (gindex : Nat) (claim : FinalityClaim) :
 
 /-- With SHA-256 as the node hash, a win is two different headers whose branches the check accepts.
 
-Each leaf is read as the check reads it, zero bytes at the genesis slot and the root otherwise.
+Each leaf is read as the check reads it, zero bytes for the empty header and the root otherwise.
 
-The two leaves must differ, unless neither header is at the genesis slot.
+The two leaves must differ, unless neither light client header is the empty one.
 
 The step from SHA-256 to the oracle is the idealisation of the model, not a theorem. -/
 theorem finalityWins_sha256_iff {gindex : Nat} {claim : FinalityClaim} :
     FinalityWins gindex
         (extractFinality (m := Id) Cryptography.Hash.Sha256.hash gindex claim).run ↔
       claim.first ≠ claim.second ∧ ∃ firstLeaf secondLeaf,
-        (if claim.first.slot = GENESIS_SLOT then .ok ZERO_HASH
-          else SszType.hashTreeRoot claim.first) = .ok firstLeaf ∧
-        (if claim.second.slot = GENESIS_SLOT then .ok ZERO_HASH
-          else SszType.hashTreeRoot claim.second) = .ok secondLeaf ∧
-        (firstLeaf ≠ secondLeaf ∨
-          claim.first.slot ≠ GENESIS_SLOT ∧ claim.second.slot ≠ GENESIS_SLOT) ∧
+        (if claim.firstEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.first) =
+          .ok firstLeaf ∧
+        (if claim.secondEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.second) =
+          .ok secondLeaf ∧
+        (firstLeaf ≠ secondLeaf ∨ claim.firstEmpty = false ∧ claim.secondEmpty = false) ∧
         isValidNormalizedMerkleBranch firstLeaf claim.firstBranch gindex claim.root = .ok true ∧
         isValidNormalizedMerkleBranch secondLeaf claim.secondBranch gindex claim.root =
           .ok true := by
@@ -401,9 +403,9 @@ theorem finalityWins_sha256_iff {gindex : Nat} {claim : FinalityClaim} :
     fun _ => List.take_of_length_le (by simp only [List.length_drop]; omega)
   have long : ∀ length : Nat, length - (length - Nat.log2 gindex) = Nat.log2 gindex ↔
       Nat.log2 gindex ≤ length := fun _ => by omega
-  generalize (if claim.first.slot = GENESIS_SLOT then (.ok ZERO_HASH : Except Err Bytes32)
+  generalize (if claim.firstEmpty then (.ok ZERO_HASH : Except Err Bytes32)
     else SszType.hashTreeRoot claim.first) = first
-  generalize (if claim.second.slot = GENESIS_SLOT then (.ok ZERO_HASH : Except Err Bytes32)
+  generalize (if claim.secondEmpty then (.ok ZERO_HASH : Except Err Bytes32)
     else SszType.hashTreeRoot claim.second) = second
   by_cases zero : gindex = 0
   · subst zero
@@ -422,7 +424,7 @@ theorem finalityWins_sha256_iff {gindex : Nat} {claim : FinalityClaim} :
 
 It needs both to prove finality and to pass the finality check.
 
-It needs the root of neither finalized header to be zero bytes, the leaf of the genesis slot.
+It needs the root of neither finalized header to be zero bytes, the leaf of the empty header.
 
 The node hash is SHA-256, at the index of the finalized root at that slot. -/
 theorem finalityWins_of_validateFinality {fork : Fork} {config : Config}
@@ -440,7 +442,9 @@ theorem finalityWins_of_validateFinality {fork : Fork} {config : Config}
         first.attestedHeader.beacon.slot = .ok gindex ∧
       FinalityWins gindex (extractFinality (m := Id) Cryptography.Hash.Sha256.hash gindex
         ⟨first.attestedHeader.beacon.stateRoot, first.finalizedHeader.beacon,
+          sameSszValue first.finalizedHeader (LightClientHeader.empty preset fork),
           first.finalityBranch.toList, second.finalizedHeader.beacon,
+          sameSszValue second.finalizedHeader (LightClientHeader.empty preset fork),
           second.finalityBranch.toList⟩).run := by
   obtain ⟨gindex, firstLeaf, indexed, firstRead, firstValid⟩ :=
     validateFinality_proves firstAccepted firstFinality
@@ -451,17 +455,17 @@ theorem finalityWins_of_validateFinality {fork : Fork} {config : Config}
   rw [← sameRoot] at secondValid
   refine ⟨gindex, indexed, finalityWins_sha256_iff.mpr ⟨differ, firstLeaf, secondLeaf, ?_, ?_, ?_,
     firstValid, secondValid⟩⟩
-  · rcases firstRead with ⟨genesis, rfl⟩ | ⟨later, rooted⟩
-    · simp [genesis]
+  · rcases firstRead with ⟨empty, rfl⟩ | ⟨later, rooted⟩
+    · simp [empty]
     · simp [later, rooted]
-  · rcases secondRead with ⟨genesis, rfl⟩ | ⟨later, rooted⟩
-    · simp [genesis]
+  · rcases secondRead with ⟨empty, rfl⟩ | ⟨later, rooted⟩
+    · simp [empty]
     · simp [later, rooted]
-  -- One leaf with a header at the genesis slot needs a zero root, or the two empty headers.
-  rcases firstRead with ⟨firstGenesis, rfl⟩ | ⟨firstLater, firstRooted⟩ <;>
-    rcases secondRead with ⟨secondGenesis, rfl⟩ | ⟨secondLater, secondRooted⟩
-  · exact absurd ((validateFinality_beacon_of_genesis firstAccepted firstGenesis).trans
-      (validateFinality_beacon_of_genesis secondAccepted secondGenesis).symm) differ
+  -- One leaf with an empty header needs a zero root, or the two empty headers.
+  rcases firstRead with ⟨firstEmpty, rfl⟩ | ⟨firstLater, firstRooted⟩ <;>
+    rcases secondRead with ⟨secondEmpty, rfl⟩ | ⟨secondLater, secondRooted⟩
+  · exact absurd ((LightClientHeader.beacon_eq_of_sameSszValue firstEmpty).trans
+      (LightClientHeader.beacon_eq_of_sameSszValue secondEmpty).symm) differ
   · exact .inl fun same => secondNonzero (same ▸ secondRooted)
   · exact .inl fun same => firstNonzero (same.symm ▸ firstRooted)
   · exact .inr ⟨firstLater, secondLater⟩

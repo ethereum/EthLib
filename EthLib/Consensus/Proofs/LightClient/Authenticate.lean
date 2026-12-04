@@ -56,7 +56,7 @@ variable {preset : Preset} {fork : Fork}
 
 /-- An accepted finality check of an update that proves finality verifies its finality branch.
 
-The leaf is the root of the finalized beacon header, or zero at the genesis slot.
+The leaf is the root of the finalized beacon header, or zero for the empty header.
 
 The index is the index of the finalized root in the state at the attested slot. -/
 theorem validateFinality_proves {config : Config} {update : LightClientUpdate preset fork}
@@ -64,23 +64,24 @@ theorem validateFinality_proves {config : Config} {update : LightClientUpdate pr
     (finality : update.isFinalityUpdate = true) :
     ∃ gindex leaf, finalizedRootGindexAtSlot (preset := preset) (fork := fork) config
         update.attestedHeader.beacon.slot = .ok gindex ∧
-      (update.finalizedHeader.beacon.slot = GENESIS_SLOT ∧ leaf = ZERO_HASH ∨
-        update.finalizedHeader.beacon.slot ≠ GENESIS_SLOT ∧
+      (sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = true ∧
+          leaf = ZERO_HASH ∨
+        sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = false ∧
           SszType.hashTreeRoot update.finalizedHeader.beacon = .ok leaf) ∧
       isValidNormalizedMerkleBranch leaf update.finalityBranch.toList gindex
         update.attestedHeader.beacon.stateRoot = .ok true := by
   unfold validateFinality at accepted
   simp only [finality, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at accepted
   split at accepted
-  · rename_i genesis
-    obtain ⟨_, -, rest⟩ := Base.bind_ok_iff.mp accepted
-    obtain ⟨_, zero, rest⟩ := Base.bind_ok_iff.mp rest
+  · rename_i empty
+    obtain ⟨_, zero, rest⟩ := Base.bind_ok_iff.mp accepted
     cases zero
     obtain ⟨gindex, indexed, rest⟩ := Base.bind_ok_iff.mp rest
     obtain ⟨verdict, checked, rest⟩ := Base.bind_ok_iff.mp rest
     obtain rfl := Base.ensure_ok_iff.mp rest
-    exact ⟨gindex, _, indexed, .inl ⟨genesis, rfl⟩, LightClientError.liftRoot_ok.mp checked⟩
+    exact ⟨gindex, _, indexed, .inl ⟨empty, rfl⟩, LightClientError.liftRoot_ok.mp checked⟩
   · rename_i later
+    simp only [Bool.not_eq_true] at later
     obtain ⟨_, -, rest⟩ := Base.bind_ok_iff.mp accepted
     obtain ⟨_, -, rest⟩ := Base.bind_ok_iff.mp rest
     obtain ⟨leaf, rooted, rest⟩ := Base.bind_ok_iff.mp rest
@@ -89,23 +90,6 @@ theorem validateFinality_proves {config : Config} {update : LightClientUpdate pr
     obtain rfl := Base.ensure_ok_iff.mp rest
     exact ⟨gindex, leaf, indexed, .inr ⟨later, LightClientError.liftRoot_ok.mp rooted⟩,
       LightClientError.liftRoot_ok.mp checked⟩
-
-/-- At the genesis slot, an accepted finality check gives the beacon header of the empty header.
-
-It needs the check to accept the update, and the finalized header to be at the genesis slot.
-
-There the check asks the finalized header to have the SSZ value of the empty one. -/
-theorem validateFinality_beacon_of_genesis {config : Config}
-    {update : LightClientUpdate preset fork}
-    (accepted : validateFinality config update = .ok ())
-    (genesis : update.finalizedHeader.beacon.slot = GENESIS_SLOT) :
-    update.finalizedHeader.beacon = (LightClientHeader.empty preset fork).beacon := by
-  refine LightClientHeader.beacon_eq_of_sameSszValue ?_
-  unfold validateFinality at accepted
-  split at accepted
-  · exact Base.ensure_ok_iff.mp accepted
-  · obtain ⟨_, same, -⟩ := Base.bind_ok_iff.mp accepted
-    exact Base.ensure_ok_iff.mp same
 
 /-- An accepted committee branch verifies the root of the next committee of an update.
 
@@ -240,9 +224,10 @@ theorem validateLightClientUpdate_finalized {config : Config} {checks : Signatur
     (state : α) (rooted : SszType.hashTreeRoot state = .ok update.attestedHeader.beacon.stateRoot) :
     ∃ gindex leaf, finalizedRootGindexAtSlot (preset := preset) (fork := fork) config
         update.attestedHeader.beacon.slot = .ok gindex ∧
-      -- The leaf is the root of the finalized beacon header, or zero at the genesis slot.
-      (update.finalizedHeader.beacon.slot = GENESIS_SLOT ∧ leaf = ZERO_HASH ∨
-        update.finalizedHeader.beacon.slot ≠ GENESIS_SLOT ∧
+      -- The leaf is the root of the finalized beacon header, or zero for the empty header.
+      (sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = true ∧
+          leaf = ZERO_HASH ∨
+        sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = false ∧
           SszType.hashTreeRoot update.finalizedHeader.beacon = .ok leaf) ∧
       ∀ node : Bytes32,
         nodeRoot (SszType.desc α) (SszType.toValue state) gindex = .ok ⟨node.toArray⟩ →
@@ -355,9 +340,10 @@ theorem validateLightClientUpdate_finalizedCheckpoint {config : Config}
     (layout : finalizedRootGindexAtSlot (preset := preset) (fork := fork) config
       update.attestedHeader.beacon.slot = .ok (finalizedRootGindex stateFork)) :
     ∃ leaf node,
-      -- The proved root is the root of the finalized beacon header, or zero at the genesis slot.
-      (update.finalizedHeader.beacon.slot = GENESIS_SLOT ∧ leaf = ZERO_HASH ∨
-        update.finalizedHeader.beacon.slot ≠ GENESIS_SLOT ∧
+      -- The proved root is the root of the finalized beacon header, or zero for the empty header.
+      (sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = true ∧
+          leaf = ZERO_HASH ∨
+        sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = false ∧
           SszType.hashTreeRoot update.finalizedHeader.beacon = .ok leaf) ∧
       -- It is the root in the finalized checkpoint of the state.
       SszType.hashTreeRoot state.finalizedCheckpoint.root = .ok node ∧
