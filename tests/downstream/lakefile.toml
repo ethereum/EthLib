@@ -16,5 +16,5 @@ leanOptions = { autoImplicit = false }
 # The statements of the leanXMSS security theorems, each checked against its exact type.
 [[lean_lib]]
 name = "Contracts"
-roots = ["EthLibContracts", "SigningErrorContracts", "RetirementContracts"]
+roots = ["XmssSecurityContracts"]
 leanOptions = { autoImplicit = false }

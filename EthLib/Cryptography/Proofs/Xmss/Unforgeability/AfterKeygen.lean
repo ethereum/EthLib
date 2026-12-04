@@ -40,14 +40,14 @@ private theorem keyGenQueries_eq_keygenQueries : keyGenQueries = keygenQueries :
 /-- The forgery bound with its three terms, for `r = q - K` calls left after key generation.
 
 The model term is `0` below the verifier's `172` calls and `r / 2^127` from there on. -/
-theorem advantage_le_afterKeygen_fresh (q : Nat) (a : Adversary)
+theorem advantage_le_afterKeygen_piecewise (q : Nat) (a : Adversary)
     (hb : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) a q) :
     SufCma.advantage scheme (SufCma.randomOracleModel HashSpec) a ≤
-      (if q - keygenQueries < 172 then 0 else
-        ((q - keygenQueries : Nat) : ℝ≥0∞) / ((2 ^ 127 : Nat) : ℝ≥0∞)) +
-        ((q - keygenQueries : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) +
+      (if q - keyGenQueries < 172 then 0 else
+        ((q - keyGenQueries : Nat) : ℝ≥0∞) / ((2 ^ 127 : Nat) : ℝ≥0∞)) +
+        ((q - keyGenQueries : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) +
         ((q - 1 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) := by
-  rw [advantage_eq]
+  rw [advantage_eq, keyGenQueries_eq_keygenQueries]
   have hk := XmssSecurity.Bridge.keygenQueries_eq
   by_cases small : q - keygenQueries < 2 ^ 127
   · have hq : q < 2 ^ 256 := by omega
@@ -69,7 +69,7 @@ theorem advantage_le_afterKeygen_fresh (q : Nat) (a : Adversary)
 /-- The forgery bound is `(q - K + 1) / 2^127`, where `K` counts key generation's calls.
 
 The two seed terms cost at most one unit of `2^-128` each while the bound is below one. -/
-theorem advantage_le_afterKeygen_one (q : Nat) (a : Adversary)
+theorem advantage_le_afterKeygen_add_one (q : Nat) (a : Adversary)
     (hb : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) a q) :
     SufCma.advantage scheme (SufCma.randomOracleModel HashSpec) a ≤
       ((q - keyGenQueries + 1 : Nat) : ℝ≥0∞) / ((2 ^ 127 : Nat) : ℝ≥0∞) := by
@@ -85,7 +85,9 @@ theorem advantage_le_afterKeygen_one (q : Nat) (a : Adversary)
       split
       · exact bot_le
       · exact le_rfl
-    refine (advantage_le_afterKeygen_fresh q a hb).trans
+    have piecewise := advantage_le_afterKeygen_piecewise q a hb
+    rw [keyGenQueries_eq_keygenQueries] at piecewise
+    refine piecewise.trans
       ((add_le_add (add_le_add piece (XmssSecurity.Bridge.guesses_le hr))
         (XmssSecurity.Bridge.guesses_le hq)).trans ?_)
     change (r : ℝ≥0∞) / ↑(2 ^ 127 : Nat) + _ + _ ≤ ↑(r + 1) / ↑(2 ^ 127 : Nat)
@@ -110,7 +112,9 @@ theorem advantage_le_afterKeygen_terms (q : Nat) (a : Adversary)
         ((q - keyGenQueries : Nat) : ENNReal) / ((2 ^ 256 : Nat) : ENNReal) +
         ((q - 1 : Nat) : ENNReal) / ((2 ^ 256 : Nat) : ENNReal) := by
   rw [keyGenQueries_eq_keygenQueries]
-  refine (advantage_le_afterKeygen_fresh q a budget).trans
+  have piecewise := advantage_le_afterKeygen_piecewise q a budget
+  rw [keyGenQueries_eq_keygenQueries] at piecewise
+  refine piecewise.trans
     (add_le_add (add_le_add ?_ le_rfl) le_rfl)
   split
   · exact bot_le
@@ -126,7 +130,7 @@ theorem advantage_le_afterKeygen (q : Nat) (a : Adversary)
     (budget : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) a q) :
     SufCma.advantage scheme (SufCma.randomOracleModel HashSpec) a ≤
       ((q - keyGenQueries + 146 : Nat) : ENNReal) / ((2 ^ 127 : Nat) : ENNReal) :=
-  (advantage_le_afterKeygen_one q a budget).trans (ENNReal.div_le_div_right
+  (advantage_le_afterKeygen_add_one q a budget).trans (ENNReal.div_le_div_right
     (by exact_mod_cast (show q - keyGenQueries + 1 ≤ q - keyGenQueries + 146 by omega)) _)
 
 end EthLib.Cryptography.Xmss.Unforgeability
