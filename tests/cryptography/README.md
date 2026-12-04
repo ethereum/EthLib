@@ -61,7 +61,7 @@ They never rewrite them.
 
 ## secp256k1
 
-The `secp256k1/` cases come from the Wycheproof ECDSA sets of `C2SP/wycheproof`, at commit `d17cc89fa5c8f4f4d378b5385ebf75da5d0926c9`.
+The `secp256k1/` cases come from the Wycheproof ECDSA sets of `C2SP/wycheproof`, at commit `c0cfeee0654850a5f407628a00381e6e685227cd`.
 The `verify` and `verify_low_s` outputs are Wycheproof's, so they check EthLib against an independent source.
 The `recover` outputs come from EthLib, checked against Wycheproof's keys, as `recover/format.md` explains.
 The cases keep Wycheproof's licence, the Apache License 2.0, in `secp256k1/LICENSE`.

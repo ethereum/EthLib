@@ -14,7 +14,7 @@ from raising import raises
 #
 # File: testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json
 # Repository: C2SP/wycheproof
-# Commit: d17cc89fa5c8f4f4d378b5385ebf75da5d0926c9
+# Commit: c0cfeee0654850a5f407628a00381e6e685227cd
 # Licence: Apache 2.0 (wycheproof/LICENSE)
 #
 # The expected result of each case is Wycheproof's.

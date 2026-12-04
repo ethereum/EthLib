@@ -14,7 +14,7 @@ from json_values import as_int, as_list, as_object, as_str, load
 #
 # Files: testvectors_v1/bls_sig_g2_pop_verify_test.json, testvectors_v1/bls_hash_to_g2_test.json
 # Repository: C2SP/wycheproof
-# Commit: d17cc89fa5c8f4f4d378b5385ebf75da5d0926c9
+# Commit: c0cfeee0654850a5f407628a00381e6e685227cd
 # Licence: Apache 2.0 (wycheproof/LICENSE)
 DIR = Path(__file__).resolve().parent / "wycheproof"
 
