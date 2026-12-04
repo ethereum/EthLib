@@ -281,6 +281,8 @@ mutual
 
 The observer sees each step of its frame and of the frames of its messages.
 
+It sees the frame that ends each message of a step, before the step goes on from it.
+
 Its frame starts with a new meter, or with `meter`, which holds at most the gas of the message.
 
 The frame that ends the message has at most the gas of the message.
@@ -288,7 +290,7 @@ The frame that ends the message has at most the gas of the message.
 If the observer never fails, the run fails only with an error that aborts the whole execution. -/
 @[specialize]
 def processMessageWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M]
-    [MonadExceptOf EvmError M] (fork : Fork) (observe : StepObserver M fork Meter)
+    [MonadExceptOf EvmError M] (fork : Fork) (observe : RunObserver M fork Meter)
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (meter : Meter := GasMeter.start message.gas message.reservoir)
     (held : GasMeter.gasHeld meter ≤ message.gas := by
@@ -363,12 +365,14 @@ termination_by (message.gas, 0)
 
 The observer sees each step of its frame and of the frames of its messages.
 
+It sees the frame that ends each message of a step, before the step goes on from it.
+
 Its frame starts with a new meter, or with `meter`, which holds at most the gas of the message.
 
 The frame that ends the creation has at most the gas of the message. -/
 @[specialize]
 def processCreateMessageWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M]
-    [MonadExceptOf EvmError M] (fork : Fork) (observe : StepObserver M fork Meter)
+    [MonadExceptOf EvmError M] (fork : Fork) (observe : RunObserver M fork Meter)
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (meter : Meter := GasMeter.start message.gas message.reservoir)
     (held : GasMeter.gasHeld meter ≤ message.gas := by
@@ -400,7 +404,7 @@ def processMessage [LawfulGasMeter Meter] (fork : Fork) (message : Message fork)
     (held : GasMeter.gasHeld meter ≤ message.gas := by
       exact Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) :
     Except EvmError { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } :=
-  processMessageWith fork (fun _ _ => pure ()) message state substate meter held
+  processMessageWith fork (fun _ => pure ()) message state substate meter held
 
 /-- Run the creation `message` at fork `fork`, from the state and the substate it starts from.
 
@@ -415,6 +419,6 @@ def processCreateMessage [LawfulGasMeter Meter] (fork : Fork) (message : Message
     (held : GasMeter.gasHeld meter ≤ message.gas := by
       exact Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) :
     Except EvmError { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } :=
-  processCreateMessageWith fork (fun _ _ => pure ()) message state substate meter held
+  processCreateMessageWith fork (fun _ => pure ()) message state substate meter held
 
 end EthLib.Execution.Evm

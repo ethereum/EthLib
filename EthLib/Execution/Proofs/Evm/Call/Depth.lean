@@ -165,11 +165,14 @@ theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Messa
 
 The record must keep the invariant at each frame whose message has `Q`, given its gas bound.
 
+It must keep it at the end of every message too.
+
 Each message that such a frame sends must have `Q`, and keep the invariant when it runs. -/
 private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
-    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, Q evm.message → GasMeter.gasHeld evm.gas ≤ evm.message.gas →
-      inv s → inv (f evm result s))
+      inv s → inv (f (.step evm result) s))
+    (ends : ∀ child s, inv s → inv (f (.ended child) s))
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
       GasMeter.gasHeld evm.gas ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → Q message)
@@ -179,14 +182,14 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
     (hbound : evm.message.gas = bound) (holds : Q evm.message) {s : σ} (start : inv s)
     {r : { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound } × σ}
-    (run : runFrameWith (fun evm result => modify (f evm result)) (step fork)
+    (run : runFrameWith (fun event => modify (f event)) (step fork)
       (step_decreases fork) bound runChild evm within s = .ok r) :
     inv r.2 := by
   induction h : measure evm using Nat.strongRecOn generalizing evm s r with
   | _ n ih =>
   subst h
   have held : GasMeter.gasHeld evm.gas ≤ evm.message.gas := hbound ▸ within
-  generalize hm : runFrameWith (fun evm result => modify (f evm result)) (step fork)
+  generalize hm : runFrameWith (fun event => modify (f event)) (step fork)
     (step_decreases fork) bound runChild evm within = m at run
   rw [runFrameWith] at hm
   by_cases running : evm.running
@@ -211,12 +214,13 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
         StateT.modifyGet, pure, Except.bind, Except.pure] at run
       generalize Nat.lt_of_lt_of_le (step_decreases fork running hs).1 within = lt at run
       have mid := keeps evm (.ok (.child caller message resume)) s holds held start
-      cases hr : runChild caller message lt (f evm (.ok (.child caller message resume)) s)
+      cases hr : runChild caller message lt (f (.step evm (.ok (.child caller message resume))) s)
       all_goals rw [hr] at run
       · cases run
       rename_i a
       obtain ⟨⟨child, used⟩, s'⟩ := a
       have back : inv s' := children _ _ _ _ _ (closed _ _ _ _ holds held hs) mid hr
+      have back := ends child s' back
       dsimp only at run
       cases hres : resume child with
       | error e =>
@@ -263,27 +267,28 @@ private theorem deposit_match_state {α : Type} {x : Except EvmError (Evm fork M
 
 The message has gas `n`, the measure of the induction. -/
 private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
-    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, Q evm.message → GasMeter.gasHeld evm.gas ≤ evm.message.gas →
-      inv s → inv (f evm result s))
+      inv s → inv (f (.step evm result) s))
+    (ends : ∀ child s, inv s → inv (f (.ended child) s))
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
       GasMeter.gasHeld evm.gas ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → Q message) (n : Nat) :
     ∀ message : Message fork, message.gas = n → Q message →
       (∀ state substate (meter : Meter) held s r, inv s →
         processMessageWith (M := StateT σ (Except EvmError)) fork
-          (fun evm result => modify (f evm result)) message state substate meter held s =
+          (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) ∧
       (∀ state substate (meter : Meter) held s r, inv s →
         processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-          (fun evm result => modify (f evm result)) message state substate meter held s =
+          (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
   intro message gas within
   have call : ∀ state substate (meter : Meter) held s r, inv s →
       processMessageWith (M := StateT σ (Except EvmError)) fork
-        (fun evm result => modify (f evm result)) message state substate meter held s =
+        (fun event => modify (f event)) message state substate meter held s =
           .ok r → inv r.2 := by
     intro state substate meter held s r start run
     rw [processMessageWith] at run
@@ -305,7 +310,7 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     all_goals
       rcases hp : precompileAddress fork message with _ | address
       · simp only [hp] at run
-        refine runFrameWith_inv (bound := message.gas) Q inv f keeps closed
+        refine runFrameWith_inv (bound := message.gas) Q inv f keeps ends closed
           (fun caller child lt s' r'' depth st h => ?_) _ held rfl within start run
         have lt' : child.gas < n := gas ▸ lt
         cases ht : child.target <;> simp only [ht] at h
@@ -329,7 +334,7 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
   simp only [hpc, liftExcept, pure, bind, StateT.bind, StateT.pure, Except.bind,
     Except.pure] at run
   cases hpm : processMessageWith (M := StateT σ (Except EvmError)) fork
-    (fun evm result => modify (f evm result)) message prepared substate meter held s
+    (fun event => modify (f event)) message prepared substate meter held s
   · rw [hpm] at run
     cases run
   rename_i ended
@@ -344,39 +349,45 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
 
 The record needs to keep the invariant only at frames within the limit.
 
+It must keep it at the end of every message too.
+
 So no step that the observer sees is on a frame deeper than the limit. -/
 theorem processMessageWith_inv_of_depth_le (inv : σ → Prop)
-    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, evm.message.depth ≤ STACK_DEPTH_LIMIT → inv s →
-      inv (f evm result s))
+      inv (f (.step evm result) s))
+    (ends : ∀ child s, inv s → inv (f (.ended child) s))
     {message : Message fork} (within : message.depth ≤ STACK_DEPTH_LIMIT)
     (state : TransactionState) (substate : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
     (run : processMessageWith (M := StateT σ (Except EvmError)) fork
-      (fun evm result => modify (f evm result)) message state substate meter held s = .ok r) :
+      (fun event => modify (f event)) message state substate meter held s = .ok r) :
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
-    (fun evm result s depth _ start => keeps evm result s depth start)
+    (fun evm result s depth _ start => keeps evm result s depth start) ends
     (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) _ message rfl within).1
     state substate meter held s r start run
 
 /-- From a creation within the depth limit, a run that succeeds keeps an invariant of its record.
 
-The record needs to keep the invariant only at frames within the limit. -/
+The record needs to keep the invariant only at frames within the limit.
+
+It must keep it at the end of every message too. -/
 theorem processCreateMessageWith_inv_of_depth_le (inv : σ → Prop)
-    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, evm.message.depth ≤ STACK_DEPTH_LIMIT → inv s →
-      inv (f evm result s))
+      inv (f (.step evm result) s))
+    (ends : ∀ child s, inv s → inv (f (.ended child) s))
     {message : Message fork} (within : message.depth ≤ STACK_DEPTH_LIMIT)
     (state : TransactionState) (substate : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
     (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-      (fun evm result => modify (f evm result)) message state substate meter held s = .ok r) :
+      (fun event => modify (f event)) message state substate meter held s = .ok r) :
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
-    (fun evm result s depth _ start => keeps evm result s depth start)
+    (fun evm result s depth _ start => keeps evm result s depth start) ends
     (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) _ message rfl within).2
     state substate meter held s r start run
 
@@ -384,13 +395,16 @@ theorem processCreateMessageWith_inv_of_depth_le (inv : σ → Prop)
 
 The record needs to keep the invariant only at frames whose message has `Q`.
 
+It must keep it at the end of every message too.
+
 It may use that the frame holds at most the gas of its message.
 
 Each message that such a frame sends must have `Q`. -/
 theorem processMessageWith_inv_of (Q : Message fork → Prop) (inv : σ → Prop)
-    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, Q evm.message → GasMeter.gasHeld evm.gas ≤ evm.message.gas →
-      inv s → inv (f evm result s))
+      inv s → inv (f (.step evm result) s))
+    (ends : ∀ child s, inv s → inv (f (.ended child) s))
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
       GasMeter.gasHeld evm.gas ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → Q message)
@@ -399,17 +413,19 @@ theorem processMessageWith_inv_of (Q : Message fork → Prop) (inv : σ → Prop
     (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
     (run : processMessageWith (M := StateT σ (Except EvmError)) fork
-      (fun evm result => modify (f evm result)) message state substate meter held s = .ok r) :
+      (fun event => modify (f event)) message state substate meter held s = .ok r) :
     inv r.2 :=
-  (process_inv Q inv f keeps closed _ message rfl holds).1 state substate meter held s r start run
+  (process_inv Q inv f keeps ends closed _ message rfl holds).1 state substate meter held s r start
+    run
 
 /-- From a creation with a property `Q`, a run that succeeds keeps an invariant of its record.
 
 The rules are those of a message. -/
 theorem processCreateMessageWith_inv_of (Q : Message fork → Prop) (inv : σ → Prop)
-    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, Q evm.message → GasMeter.gasHeld evm.gas ≤ evm.message.gas →
-      inv s → inv (f evm result s))
+      inv s → inv (f (.step evm result) s))
+    (ends : ∀ child s, inv s → inv (f (.ended child) s))
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
       GasMeter.gasHeld evm.gas ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → Q message)
@@ -418,8 +434,9 @@ theorem processCreateMessageWith_inv_of (Q : Message fork → Prop) (inv : σ �
     (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
     (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-      (fun evm result => modify (f evm result)) message state substate meter held s = .ok r) :
+      (fun event => modify (f event)) message state substate meter held s = .ok r) :
     inv r.2 :=
-  (process_inv Q inv f keeps closed _ message rfl holds).2 state substate meter held s r start run
+  (process_inv Q inv f keeps ends closed _ message rfl holds).2 state substate meter held s r start
+    run
 
 end EthLib.Execution.Evm

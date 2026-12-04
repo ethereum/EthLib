@@ -86,10 +86,9 @@ def transactionGasRules (fork : Fork) (included : Included) (tx : Transaction)
 
 /-- Record the gas rules of a completed opcode step. -/
 def observeStep {fork : Fork} {Meter : Type} [GasMeter Meter] :
-    StepObserver (StateT Counts (Except EvmError)) fork Meter :=
-  fun evm result => do
-    if let .ok step := result then
-      unless evm.code.isEmpty do modify (addRules · (stepGasRules evm step))
+    RunObserver (StateT Counts (Except EvmError)) fork Meter
+  | .step evm (.ok step) => unless evm.code.isEmpty do modify (addRules · (stepGasRules evm step))
+  | _ => pure ()
 
 /-- Run a transaction and count the gas rules that it uses. -/
 def observeTransaction {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
@@ -165,7 +164,7 @@ def blockRequest (request : Json) (forkName : String) : Result Json := do
   let checkSeal : Bool ← field request "checkSeal"
   let observer : BodyObserver (StateT Counts (Except EvmError))
       (StateT Counts (Except BlockError)) fork :=
-    { BodyObserver.ofSteps observeStep
+    { BodyObserver.ofRun observeStep
         (fun run counts => (run.run counts).mapError .aborted)
         (fun _ included tx output =>
           modify (addRules · (transactionGasRules fork included tx output))) with

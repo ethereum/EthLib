@@ -78,7 +78,7 @@ def namedBlock (hash : Hash32) : Option Hash32 :=
 
 The run then aborts with an unknown block hash. -/
 def hashGuardedBody {fork : Fork} : BodyObserver (Except Evm.EvmError) (Except BlockError) fork :=
-  .ofSteps Evm.hashGuard (·.mapError .aborted) fun _ _ _ _ => pure ()
+  .ofRun Evm.hashGuard (·.mapError .aborted) fun _ _ _ _ => pure ()
 
 /-- The error of a block hash that BLOCKHASH reads and the node does not hold.
 

@@ -41,11 +41,11 @@ theorem runFrameWith_match_ok {β : Sort _} {x : Except EvmError (Evm fork Meter
 
 /-- An observed run of a frame, with its state dropped, is the run with no observer.
 
-The observer only changes a state at each step.
+The observer only changes a state at each event of the run.
 
 Each observed run of a message, with its state dropped, must be the run of the plain runner. -/
 theorem runFrameWith_modify
-    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (record : RunEvent fork Meter → σ → σ)
     {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     {decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
       result.Decreases evm}
@@ -55,13 +55,13 @@ theorem runFrameWith_modify
     (children : ∀ caller message lt s,
       Prod.fst <$> runChild caller message lt s = runChild' caller message lt)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) (s : σ) :
-    Prod.fst <$> runFrameWith (fun evm result => modify (record evm result)) step decreases
+    Prod.fst <$> runFrameWith (fun event => modify (record event)) step decreases
         bound runChild evm within s =
-      runFrameWith (fun _ _ => pure ()) step decreases bound runChild' evm within := by
+      runFrameWith (fun _ => pure ()) step decreases bound runChild' evm within := by
   induction h : measure evm using Nat.strongRecOn generalizing evm s with
   | _ n ih =>
   subst h
-  generalize hm : runFrameWith (fun evm result => modify (record evm result)) step decreases
+  generalize hm : runFrameWith (fun event => modify (record event)) step decreases
     bound runChild evm within = m
   rw [runFrameWith] at hm
   rw [runFrameWith]
@@ -82,8 +82,9 @@ theorem runFrameWith_modify
       simp only [bind, StateT.bind, modify, modifyGet, MonadStateOf.modifyGet,
         StateT.modifyGet, pure, Except.bind, Except.pure]
       generalize Nat.lt_of_lt_of_le (decreases running hs).1 within = lt at run ⊢
-      cases hr : runChild caller message lt (record evm (.ok (.child caller message resume)) s)
-      all_goals have run := run (record evm (.ok (.child caller message resume)) s)
+      cases hr : runChild caller message lt
+          (record (.step evm (.ok (.child caller message resume))) s)
+      all_goals have run := run (record (.step evm (.ok (.child caller message resume))) s)
       all_goals rw [hr] at run
       · rw [← run]
         rfl
@@ -144,11 +145,11 @@ private theorem fst_map {α β : Type} (f : α → β) (x : StateT σ (Except Ev
 
 /-- An observed run of a frame, with its state and its gas bound dropped, is the plain run.
 
-The observer only changes a state at each step.
+The observer only changes a state at each event of the run.
 
 Each observed run of a message, with its state dropped, must be the run of the plain runner. -/
 theorem runFrame_modify
-    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (record : RunEvent fork Meter → σ → σ)
     {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     {decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
       result.Decreases evm}
@@ -158,33 +159,33 @@ theorem runFrame_modify
     (children : ∀ caller message lt s,
       Prod.fst <$> runChild caller message lt s = runChild' caller message lt)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) (s : σ) :
-    (fun p => p.1.val) <$> runFrameWith (fun evm result => modify (record evm result)) step
+    (fun p => p.1.val) <$> runFrameWith (fun event => modify (record event)) step
         decreases bound runChild evm within s =
       runFrame step decreases bound runChild' evm within := by
   rw [runFrame, ← runFrameWith_modify record children evm within s]
-  cases runFrameWith (fun evm result => modify (record evm result)) step decreases bound
+  cases runFrameWith (fun event => modify (record event)) step decreases bound
     runChild evm within s <;> rfl
 
 /-- An observed run of a message or a creation, with its state dropped, is the plain run.
 
 The message has gas `n`, the measure of the induction. -/
 private theorem process_modify
-    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ) (n : Nat) :
+    (record : RunEvent fork Meter → σ → σ) (n : Nat) :
     ∀ message : Message fork, message.gas = n →
       (∀ state substate (meter : Meter) held s,
         Prod.fst <$> processMessageWith (M := StateT σ (Except EvmError)) fork
-          (fun evm result => modify (record evm result)) message state substate meter held s =
+          (fun event => modify (record event)) message state substate meter held s =
         processMessage fork message state substate meter held) ∧
       (∀ state substate (meter : Meter) held s,
         Prod.fst <$> processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-          (fun evm result => modify (record evm result)) message state substate meter held s =
+          (fun event => modify (record event)) message state substate meter held s =
         processCreateMessage fork message state substate meter held) := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
   intro message gas
   have call : ∀ state substate (meter : Meter) held s,
       Prod.fst <$> processMessageWith (M := StateT σ (Except EvmError)) fork
-        (fun evm result => modify (record evm result)) message state substate meter held s =
+        (fun event => modify (record event)) message state substate meter held s =
       processMessage fork message state substate meter held := by
     intro state substate meter held s
     rw [processMessageWith, processMessage, processMessageWith, fst_map]
@@ -229,7 +230,7 @@ private theorem process_modify
   have run := call prepared substate meter held s
   simp only [liftExcept, pure, bind, StateT.bind, StateT.pure, Except.bind, Except.pure]
   cases hpm : processMessageWith (M := StateT σ (Except EvmError)) fork
-    (fun evm result => modify (record evm result)) message prepared substate meter held s
+    (fun event => modify (record event)) message prepared substate meter held s
   all_goals
     rw [hpm] at run
     simp only [processMessage, pure, Except.pure, Functor.map, Except.map] at run
@@ -246,25 +247,25 @@ private theorem process_modify
 
 /-- An observed run of a message, with its state dropped, is the run with no observer.
 
-The observer only changes a state at each step. -/
+The observer only changes a state at each event of the run. -/
 theorem processMessageWith_modify
-    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (record : RunEvent fork Meter → σ → σ)
     (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ message.gas) (s : σ) :
     Prod.fst <$> processMessageWith (M := StateT σ (Except EvmError)) fork
-        (fun evm result => modify (record evm result)) message state substate meter held s =
+        (fun event => modify (record event)) message state substate meter held s =
       processMessage fork message state substate meter held :=
   (process_modify record _ message rfl).1 state substate meter held s
 
 /-- An observed run of a creation, with its state dropped, is the run with no observer.
 
-The observer only changes a state at each step. -/
+The observer only changes a state at each event of the run. -/
 theorem processCreateMessageWith_modify
-    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (record : RunEvent fork Meter → σ → σ)
     (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ message.gas) (s : σ) :
     Prod.fst <$> processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-        (fun evm result => modify (record evm result)) message state substate meter held s =
+        (fun event => modify (record event)) message state substate meter held s =
       processCreateMessage fork message state substate meter held :=
   (process_modify record _ message rfl).2 state substate meter held s
 

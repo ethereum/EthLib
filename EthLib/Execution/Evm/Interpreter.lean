@@ -184,13 +184,26 @@ abbrev MessageRunnerIn (M : Type → Type) (fork : Fork) (Meter : Type) [GasMete
 abbrev MessageRunner (fork : Fork) (Meter : Type) [GasMeter Meter] (bound : Nat) : Type :=
   MessageRunnerIn (Except EvmError) fork Meter bound
 
-/-- An observer of the steps in the monad `M`: it sees each frame that runs, and its step.
+/-- What an observer of a run sees: a step of a frame, or the end of a message that a step ran. -/
+inductive RunEvent (fork : Fork) (Meter : Type) where
+  /-- A frame that runs, and its step, before the loop acts on it. -/
+  | step (evm : Evm fork Meter) (result : Except EvmError (StepResult fork Meter))
+  /-- The frame that ends a message of a step, before the step goes on from it.
+
+  It is the frame that the step resumes from: a creation has its code deposited.
+
+  A frame that fails has its state rolled back. -/
+  | ended (child : Evm fork Meter)
+
+/-- An observer of a run in the monad `M`: it sees each step, and the end of each message of a step.
+
+A message whose run aborts has no end to see, nor has the message of a transaction.
 
 It gives nothing back to the run.
 
 An observer that fails stops the run. -/
-abbrev StepObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Type :=
-  Evm fork Meter → Except EvmError (StepResult fork Meter) → M Unit
+abbrev RunObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Type :=
+  RunEvent fork Meter → M Unit
 
 /-- The observer that stops a run when BLOCKHASH reads a hash that the block of its frame lacks.
 
@@ -198,18 +211,21 @@ The run of a block reads 0 for such a hash.
 
 A node that answers a query may hold fewer blocks than the chain, and has no answer then. -/
 def hashGuard {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] :
-    StepObserver M fork Meter := fun evm result =>
-  match result, evm.code[evm.pc]?, evm.stack.val with
+    RunObserver M fork Meter
   -- A step of BLOCKHASH that succeeds has read the hash of the block on top of the stack.
   --
   -- It read it from the block of its frame, as the step does.
-  | .ok _, some byte, number :: _ =>
-    let env := evm.message.blockEnv
-    if Op.ofByte fork byte = some .blockhash ∧
-        hashKnown env.blockHashes env.number number.toNat = false then
-      throw (.unknownBlockHash number.toNat)
-    else pure ()
-  | _, _, _ => pure ()
+  | .step evm result =>
+    match result, evm.code[evm.pc]?, evm.stack.val with
+    | .ok _, some byte, number :: _ =>
+      let env := evm.message.blockEnv
+      if Op.ofByte fork byte = some .blockhash ∧
+          hashKnown env.blockHashes env.number number.toNat = false then
+        throw (.unknownBlockHash number.toNat)
+      else pure ()
+    | _, _, _ => pure ()
+  -- The end of a message reads no hash.
+  | .ended _ => pure ()
 
 /-- Run the frame `evm` until it stops, in the monad `M`, with the steps of `step`.
 
@@ -217,12 +233,14 @@ Each step lowers the measure of the frame.
 
 The observer sees each step, before the loop acts on it.
 
+It sees the frame that ends each message of a step, before the step goes on from it.
+
 A message gets the gas below `bound`, which is at least the gas of the frame.
 
 The frame that ends the run has at most the gas `bound`. -/
 @[specialize]
 def runFrameWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M] [MonadExceptOf EvmError M]
-    (observe : StepObserver M fork Meter)
+    (observe : RunObserver M fork Meter)
     (step : Evm fork Meter → Except EvmError (StepResult fork Meter))
     (decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
       result.Decreases evm)
@@ -239,7 +257,7 @@ def runFrameWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M] [MonadExce
     --
     -- An exceptional halt consumes all the gas of the frame and drops its output.
     | .error e => do
-      observe evm (.error e)
+      observe (.step evm (.error e))
       -- An error that aborts the whole run is no halt of the frame.
       --
       -- The source has no such case.
@@ -253,14 +271,14 @@ def runFrameWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M] [MonadExce
       else pure ⟨exceptionalHalt evm e, by rw [gasHeld_exceptionalHalt]; exact Nat.zero_le _⟩
     -- `X(O(sigma, mu, A, I))`: the next cycle, from the frame after the step.
     | .ok (.next after) => do
-      observe evm (.ok (.next after))
+      observe (.step evm (.ok (.next after)))
       -- Each step lowers the measure of the frame.
       have lower : measure after < measure evm := decreases running result
       runFrameWith observe step decreases bound runChild after
         (Nat.le_trans (gasHeld_le_of_measure_lt lower) within)
     -- A call or a creation: the message runs, then the step goes on from its result.
     | .ok (.child caller message resume) => do
-      observe evm (.ok (.child caller message resume))
+      observe (.step evm (.ok (.child caller message resume)))
       have lower := decreases running result
       -- The runner of messages, a parameter, runs the message that the step asks for.
       --
@@ -268,6 +286,7 @@ def runFrameWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M] [MonadExce
       --
       -- A message gets less gas than its caller had, so the recursion of messages can end too.
       let ⟨child, used⟩ ← runChild caller message (Nat.lt_of_lt_of_le lower.1 within)
+      observe (.ended child)
       match resumed : resume child with
       -- The rest of the step can still halt the frame, or abort the run, as above.
       | .error e =>
@@ -301,6 +320,6 @@ def runFrame [LawfulGasMeter Meter]
     (runChild : MessageRunner fork Meter bound)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) :
     Except EvmError (Evm fork Meter) :=
-  Subtype.val <$> runFrameWith (fun _ _ => pure ()) step decreases bound runChild evm within
+  Subtype.val <$> runFrameWith (fun _ => pure ()) step decreases bound runChild evm within
 
 end EthLib.Execution.Evm

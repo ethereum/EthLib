@@ -363,6 +363,14 @@ def Tracer.record (config : TraceConfig) {fork : Fork} {Meter : Type} [GasMeter 
       | _ => callers
     { tracer with logs := tracer.logs.push entry, slots, refunds }
 
+/-- The logger after it sees an event of a run at `fork`.
+
+The end of a message adds no entry: the steps of the frames give them all. -/
+def Tracer.observe (config : TraceConfig) {fork : Fork} {Meter : Type} [GasMeter Meter] :
+    RunEvent fork Meter → Tracer → Tracer
+  | .step evm result => Tracer.record config evm result
+  | .ended _ => id
+
 /-- The logger once it knows the refund of the authorizations. -/
 def Tracer.authorize (refund : Nat) (tracer : Tracer) : Tracer :=
   { tracer with authorized := refund }
@@ -404,7 +412,7 @@ def traceRun {fork : Fork} (config : TraceConfig) (env : BlockEnvironment fork)
     (precompiles : Address → Option Address := some) (lifted : LiftedRules := {}) :
     Except EvmError (TransactionOutput × Tracer) :=
   (processTransactionWith (M := StateT Tracer (Except EvmError))
-    (fun evm result => modify (Tracer.record config evm result)) env block included tx
+    (fun event => modify (Tracer.observe config event)) env block included tx
     precompiles lifted (fun refund => modify (Tracer.authorize refund))).run {}
 
 /-- The opcode trace of `tx`, the `index`-th transaction of its block, after the body so far.

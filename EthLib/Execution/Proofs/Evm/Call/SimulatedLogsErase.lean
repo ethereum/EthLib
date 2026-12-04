@@ -842,17 +842,17 @@ private theorem runFrameWith_prepend [LawfulGasMeter Meter] (logs : Array Blocks
       runChild (caller.prependSimulatedLogs logs) message lt = runChild caller message lt)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
     (within' : GasMeter.gasHeld (evm.prependSimulatedLogs logs).gas ≤ bound) :
-    runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound runChild
+    runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound runChild
         (evm.prependSimulatedLogs logs) within' =
       prependEnded logs <$>
-        runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound runChild evm
+        runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound runChild evm
           within := by
   induction h : measure evm using Nat.strongRecOn generalizing evm with
   | _ n ih =>
   subst h
-  generalize hl : runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound
+  generalize hl : runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound
     runChild (evm.prependSimulatedLogs logs) within' = l
-  generalize hr : runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound
+  generalize hr : runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound
     runChild evm within = r
   rw [runFrameWith] at hl hr
   by_cases running : evm.running
@@ -1018,7 +1018,7 @@ theorem processCreateMessage_prependSimulatedLogs [LawfulGasMeter Meter]
   simp only [pure, Except.pure] at call
   simp only [liftExcept, bind, Except.bind, pure, Except.pure]
   rw [call]
-  rcases processMessageWith fork (fun _ _ => (Except.ok () : Except EvmError Unit)) message
+  rcases processMessageWith fork (fun _ => (Except.ok () : Except EvmError Unit)) message
     prepared substate meter held with err | ⟨evm, used⟩
   · rfl
   dsimp only [Functor.map, Except.map]

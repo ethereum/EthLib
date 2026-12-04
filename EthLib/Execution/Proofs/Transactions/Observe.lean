@@ -50,16 +50,16 @@ private theorem fst_modify_bind {β : Type} (f : σ → σ) (k : Unit → StateT
 
 /-- An observed message of a transaction, with its state dropped, is the run with no observer.
 
-The observer only changes a state at each step.
+The observer only changes a state at each event of the run.
 
 It also changes it when it learns the refund of the authorizations. -/
 theorem processMessageCallWith_modify [LawfulGasMeter Meter] {fork : Fork}
-    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (record : RunEvent fork Meter → σ → σ)
     (authorize : Nat → σ → σ) (chainId : Nat)
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization) (paidWrites : Std.ExtTreeSet Address) (s : σ) :
     Prod.fst <$> processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
-        (fun evm result => modify (record evm result)) chainId message state substate auths
+        (fun event => modify (record event)) chainId message state substate auths
         paidWrites (fun refund => modify (authorize refund)) s =
       processMessageCall (Meter := Meter) chainId message state substate auths paidWrites := by
   rw [processMessageCallWith, processMessageCall_unfold]
@@ -80,16 +80,16 @@ theorem processMessageCallWith_modify [LawfulGasMeter Meter] {fork : Fork}
 
 /-- An observed run of a transaction, with its state dropped, is the run with no observer.
 
-The observer only changes a state at each step.
+The observer only changes a state at each event of the run.
 
 It also changes it when it learns the refund of the authorizations. -/
 theorem runTransactionWith_modify [LawfulGasMeter Meter] {fork : Fork}
-    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (record : RunEvent fork Meter → σ → σ)
     (authorize : Nat → σ → σ)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.fst <$> runTransactionWith Meter (M := StateT σ (Except EvmError))
-        (fun evm result => modify (record evm result)) env block included tx precompiles
+        (fun event => modify (record event)) env block included tx precompiles
         lifted (fun refund => modify (authorize refund)) s =
       runTransaction Meter env block included tx precompiles lifted := by
   rw [runTransactionWith, runTransaction_unfold]
@@ -105,17 +105,16 @@ theorem runTransactionWith_modify [LawfulGasMeter Meter] {fork : Fork}
 
 /-- An observed run at the fork of a transaction, state dropped, is the run with no observer.
 
-The observer only changes a state at each step, for each gas meter.
+The observer only changes a state at each event of the run, for each gas meter.
 
 It also changes it when it learns the refund of the authorizations. -/
 theorem processTransactionWith_modify {fork : Fork}
-    (record : {Meter : Type} → [GasMeter Meter] → Evm fork Meter →
-      Except EvmError (StepResult fork Meter) → σ → σ)
+    (record : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
     (authorize : Nat → σ → σ)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.fst <$> processTransactionWith (M := StateT σ (Except EvmError))
-        (fun evm result => modify (record evm result)) env block included tx precompiles
+        (fun event => modify (record event)) env block included tx precompiles
         lifted (fun refund => modify (authorize refund)) s =
       processTransaction env block included tx precompiles lifted := by
   rw [processTransactionWith, processTransaction_unfold]
@@ -160,17 +159,17 @@ The map must send each record of the first observer to the record of the second.
 
 It must do so for the records of the refund of the authorizations too. -/
 theorem processMessageCallWith_map [LawfulGasMeter Meter] {fork : Fork} {τ : Type} (h : σ → τ)
-    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
-    (g : Evm fork Meter → Except EvmError (StepResult fork Meter) → τ → τ)
-    (hfg : ∀ evm result s, h (f evm result s) = g evm result (h s))
+    (f : RunEvent fork Meter → σ → σ)
+    (g : RunEvent fork Meter → τ → τ)
+    (hfg : ∀ event s, h (f event s) = g event (h s))
     (fa : Nat → σ → σ) (ga : Nat → τ → τ) (hag : ∀ refund s, h (fa refund s) = ga refund (h s))
     (chainId : Nat) (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization) (paidWrites : Std.ExtTreeSet Address) (s : σ) :
     Prod.map id h <$> processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
-        (fun evm result => modify (f evm result)) chainId message state substate auths
+        (fun event => modify (f event)) chainId message state substate auths
         paidWrites (fun refund => modify (fa refund)) s =
       processMessageCallWith (Meter := Meter) (M := StateT τ (Except EvmError))
-        (fun evm result => modify (g evm result)) chainId message state substate auths
+        (fun event => modify (g event)) chainId message state substate auths
         paidWrites (fun refund => modify (ga refund)) (h s) := by
   rw [processMessageCallWith, processMessageCallWith]
   rcases prepareFirstFrame (Meter := Meter) chainId message state substate auths paidWrites
@@ -193,17 +192,17 @@ The map must send each record of the first observer to the record of the second.
 
 It must do so for the records of the refund of the authorizations too. -/
 theorem runTransactionWith_map [LawfulGasMeter Meter] {fork : Fork} {τ : Type} (h : σ → τ)
-    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
-    (g : Evm fork Meter → Except EvmError (StepResult fork Meter) → τ → τ)
-    (hfg : ∀ evm result s, h (f evm result s) = g evm result (h s))
+    (f : RunEvent fork Meter → σ → σ)
+    (g : RunEvent fork Meter → τ → τ)
+    (hfg : ∀ event s, h (f event s) = g event (h s))
     (fa : Nat → σ → σ) (ga : Nat → τ → τ) (hag : ∀ refund s, h (fa refund s) = ga refund (h s))
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.map id h <$> runTransactionWith Meter (M := StateT σ (Except EvmError))
-        (fun evm result => modify (f evm result)) env block included tx precompiles lifted
+        (fun event => modify (f event)) env block included tx precompiles lifted
         (fun refund => modify (fa refund)) s =
       runTransactionWith Meter (M := StateT τ (Except EvmError))
-        (fun evm result => modify (g evm result)) env block included tx precompiles lifted
+        (fun event => modify (g event)) env block included tx precompiles lifted
         (fun refund => modify (ga refund)) (h s) := by
   rw [runTransactionWith, runTransactionWith]
   refine map_bind_of h (map_liftExcept h _) (fun target s => ?_) s
@@ -221,20 +220,18 @@ The map must send each record of the first observer to the record of the second,
 
 It must do so for the records of the refund of the authorizations too. -/
 theorem processTransactionWith_map {fork : Fork} {τ : Type} (h : σ → τ)
-    (f : {Meter : Type} → [GasMeter Meter] → Evm fork Meter →
-      Except EvmError (StepResult fork Meter) → σ → σ)
-    (g : {Meter : Type} → [GasMeter Meter] → Evm fork Meter →
-      Except EvmError (StepResult fork Meter) → τ → τ)
-    (hfg : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s,
-      h (f evm result s) = g evm result (h s))
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    (g : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → τ → τ)
+    (hfg : ∀ {Meter : Type} [GasMeter Meter] (event : RunEvent fork Meter) s,
+      h (f event s) = g event (h s))
     (fa : Nat → σ → σ) (ga : Nat → τ → τ) (hag : ∀ refund s, h (fa refund s) = ga refund (h s))
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.map id h <$> processTransactionWith (M := StateT σ (Except EvmError))
-        (fun evm result => modify (f evm result)) env block included tx precompiles lifted
+        (fun event => modify (f event)) env block included tx precompiles lifted
         (fun refund => modify (fa refund)) s =
       processTransactionWith (M := StateT τ (Except EvmError))
-        (fun evm result => modify (g evm result)) env block included tx precompiles lifted
+        (fun event => modify (g event)) env block included tx precompiles lifted
         (fun refund => modify (ga refund)) (h s) := by
   rw [processTransactionWith, processTransactionWith]
   split
