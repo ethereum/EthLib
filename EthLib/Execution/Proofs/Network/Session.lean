@@ -228,6 +228,16 @@ theorem receiveEth_discard (s : Schedule) (number timestamp : Nat) (session : Et
     receiveEth s number timestamp session m = .ok (session, .discard) := by
   rcases hm with ⟨b, rfl⟩ | ⟨b, td, rfl⟩ <;> simp [receiveEth, h] <;> rfl
 
+/-- In an active session, a BlockRangeUpdate is rejected exactly when its range is out of order.
+
+A range in order is accepted and changes nothing, however far it reaches. -/
+theorem receiveEth_blockRangeUpdate (s : Schedule) (number timestamp : Nat) (session : EthSession)
+    (st : Status) (r : BlockRange) (h : session.remoteStatus = some st) :
+    receiveEth s number timestamp session (.blockRangeUpdate r) =
+      if r.Valid then .ok (session, .accept) else .error (.badRange r.earliest r.latest) := by
+  simp only [receiveEth, h]
+  split <;> rfl
+
 /-- In an active session, a second Status is rejected. -/
 theorem receiveEth_secondStatus (s : Schedule) (number timestamp : Nat) (session : EthSession)
     (st st' : Status) (h : session.remoteStatus = some st) :

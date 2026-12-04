@@ -164,6 +164,12 @@ def receiveEth (s : Schedule) (number timestamp : Nat) (session : EthSession) (m
     -- So the session only discards each such message.
     | .newBlockHashes _ | .newBlock .. => return (session, .discard)
     -- BlockRangeUpdate: a peer with `earliest > latest` should be disconnected.
+    --
+    -- A node must also take care not to drop all syncing peers for their BlockRangeUpdate alone.
+    --
+    -- EthLib takes a syncing peer to announce a range in order that does not reach the head.
+    --
+    -- The session rejects only a range out of order, so it drops no peer for how far it reaches.
     | .blockRangeUpdate r =>
       if r.Valid then return (session, .accept) else throw (.badRange r.earliest r.latest)
     | _ =>

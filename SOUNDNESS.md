@@ -2999,6 +2999,17 @@ On the proof-of-stake networks that the session assumes, NewBlockHashes and NewB
 `snapAllowed_iff` states that the requirement holds exactly when a capability named eth is shared.
 The session pairs a response with its request; the content of the response is judged apart, by `checkHeaders`, `receiptsMatch` and the other checks.
 
+[BlockRangeUpdate (0x11)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#blockrangeupdate-0x11) asks that a peer whose range starts after it ends be disconnected.
+It also asks clients "to not disconnect all syncing peers purely on the basis of their BlockRangeUpdate".
+The source allows a node to drop some syncing peers for their BlockRangeUpdate, so that it can leave a neighbourhood of syncing peers, and forbids only dropping all of them.
+The session never uses the range for that.
+`receiveEth_blockRangeUpdate` states that in an active session a BlockRangeUpdate is rejected exactly when its range is out of order, and that a range in order changes nothing; the session does not record the new range.
+`checkStatus_range` (`Execution/Proofs/Network/Status.lean`) states that a Status with a range in order gets the same verdict for any other range in order, and `receiveEth_status_iff` carries that verdict to the session.
+The source does not define a syncing peer, and EthLib takes it to announce a range in order that does not yet reach the head.
+Under that reading, a node that drops a peer only when its session rejects a message drops no syncing peer for its range.
+The session does not track the set of peers, so it cannot state the rule about all of them.
+The decoder admits BlockRangeUpdate only from eth/69, and the eth/69 form of Status only from eth/69, so the two theorems speak of messages that a session of eth/68 never decodes.
+
 The source leaves six points open, and the session decides none of them.
 A second Status from the peer gives the error `secondStatus`, and the source fixes no reaction to it; this node may send a Status at any time.
 A response that answers no pending request gives `unsolicited`; the source fixes a reaction only for the elements of Cells, a disconnect.

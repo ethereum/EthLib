@@ -134,6 +134,16 @@ theorem checkStatus_own {version : EthVersion} {s : Schedule} {number timestamp 
   simp [checkStatus, Status.version, Status.forkId, s.validate_forkId_self number timestamp hs hn,
     BlockRange.Valid, hr, Except.mapError, bind, Except.bind, pure, Except.pure]
 
+/-- A Status of the eth/69 form gets one verdict for all the ranges in order that it may carry.
+
+So a node rejects no peer for how far the range of its Status reaches. -/
+theorem checkStatus_range {version : EthVersion} {s : Schedule} {number timestamp : Nat}
+    (v networkId : Nat) (genesis : Hash32) (forkId : ForkId) {r r' : BlockRange}
+    (hr : r.Valid) (hr' : r'.Valid) :
+    checkStatus version s number timestamp (.eth69 v networkId genesis forkId r) =
+      checkStatus version s number timestamp (.eth69 v networkId genesis forkId r') := by
+  simp [checkStatus, Status.version, Status.forkId, hr, hr']
+
 /-- A node accepts a Status exactly when three conditions hold.
 
 The Status carries the version of the node, and its fork identifier passes the check of the node.
