@@ -102,10 +102,10 @@ class CheckLocal(unittest.TestCase):
         self.assertEqual(self.errors(), ["kzg/blob/case_1/data.yaml: listed but missing"])
 
     def test_other_pinned_suite_is_checked(self):
-        write_suite(self.root, "sphincs", {"sign/case_0": b"sphincs 0"})
-        (self.root / "sphincs" / "sign" / "case_0" / "data.yaml").write_bytes(b"changed")
+        write_suite(self.root, "vrf", {"verify/case_0": b"vrf 0"})
+        (self.root / "vrf" / "verify" / "case_0" / "data.yaml").write_bytes(b"changed")
         self.assertEqual(
-            self.errors(), ["sphincs/sign/case_0/data.yaml: digest differs from SHA256SUMS"]
+            self.errors(), ["vrf/verify/case_0/data.yaml: digest differs from SHA256SUMS"]
         )
 
 

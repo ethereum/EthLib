@@ -36,18 +36,6 @@ FIELD_ELEMENTS_PER_BLOB: Final[int]
 FIELD_ELEMENTS_PER_CELL: Final[int]
 BYTES_PER_CELL: Final[int]
 CELLS_PER_EXT_BLOB: Final[int]
-SPHINCS_MESSAGE_LEN: Final[int]
-SPHINCS_SEED_LEN: Final[int]
-SPHINCS_PUB_KEY_SIZE: Final[int]
-SPHINCS_SIG_SIZE: Final[int]
-SPHINCS_N: Final[int]
-SPHINCS_RANDOMIZER_LEN: Final[int]
-SPHINCS_CHAINS: Final[int]
-SPHINCS_COUNTER_LEN: Final[int]
-SPHINCS_TOP_HEIGHT: Final[int]
-SPHINCS_LOWER_HEIGHT: Final[int]
-SPHINCS_FORS_TREES: Final[int]
-SPHINCS_FORS_HEIGHT: Final[int]
 SECP256K1_HASH_LEN: Final[int]
 SECP256K1_SIGNATURE_LEN: Final[int]
 SECP256R1_PUBLIC_KEY_LEN: Final[int]
@@ -212,18 +200,6 @@ def verify_cell_kzg_proof_batch(commitments: Sequence[bytes], cell_indices: Sequ
 
 def recover_cells_and_kzg_proofs(cell_indices: Sequence[int], cells: Sequence[bytes], /) -> tuple[list[bytes], list[bytes]]:
     """Recover every cell and every cell proof from at least half of the cells."""
-    ...
-
-def sphincs_key_gen(seed: bytes, /) -> bytes:
-    """The public key `PK.seed | PK.root` of `SK.seed`."""
-    ...
-
-def sphincs_sign(seed: bytes, message: bytes, /) -> bytes:
-    """`Sign(SK, M)`: sign a message."""
-    ...
-
-def sphincs_verify(public_key: bytes, message: bytes, signature: bytes, /) -> bool:
-    """`Ver(PK, M, sigma)`: whether a signature signs a message under a public key."""
     ...
 
 def sha256(data: bytes, /) -> bytes:

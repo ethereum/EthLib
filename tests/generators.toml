@@ -201,11 +201,6 @@ computes = "the data files of the Unicode Consortium, whose tool is not stated"
 version = "Unicode 16.0.0"
 source = "tests/cryptography/keystore/unicode/NormalizationTest.txt:1-3"
 
-[generators."leanVM leanSPHINCS"]
-computes = "the Rust leanSPHINCS of leanVM, with Keccak-256 from RustCrypto sha3, whose test pins known_answer.hex"
-version = "leanVM fa4b4393, sha3 0.11.0"
-source = "https://github.com/leanEthereum/leanVM/blob/fa4b43935667234e8e29c6cc19ffcfb3ab5164d5/crates/lean_sphincs/tests/lean_sphincs/known_answer.hex"
-
 [generators."Lighthouse test generator, PR 4958"]
 computes = "test_generator.rs of Lighthouse, whose verdicts are written in the program and run against Lighthouse's slashing protection"
 version = "Lighthouse ec8edfb8 (PR 4958)"
@@ -546,14 +541,6 @@ checked = "ERC-2335 gives the vectors without a tool, and EIPs PRs 2335, 2621 an
 [[directories."tests/cryptography/keystore"]]
 cases = ["unicode/**"]
 generator = "Unicode Character Database"
-
-[[directories."tests/cryptography/sphincs"]]
-cases = ["key_gen/key_gen_known_answer/**", "sign/sign_known_answer/**"]
-generator = "leanVM leanSPHINCS"
-
-[[directories."tests/cryptography/sphincs"]]
-cases = ["key_gen/key_gen_*_seed/**", "sign/sign_*_message/**", "sign/sign_*_seed/**", "verify/**"]
-generator = "ethlib"
 
 [[directories."tests/cryptography/vrf"]]
 cases = ["verify/verify_valid_*/**", "secret/**", "evaluate/**", "mix/**"]

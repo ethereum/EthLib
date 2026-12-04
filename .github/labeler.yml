@@ -21,7 +21,6 @@
           - 'bindings/python/tests/kzg/**'
           - 'bindings/python/tests/secp256k1/**'
           - 'bindings/python/tests/secp256r1/**'
-          - 'bindings/python/tests/sphincs/**'
           - 'bindings/python/tests/vrf/**'
 
 "crypto: aes":
@@ -123,17 +122,6 @@
           - 'EthLib/Cryptography/Exports/Secp256r1.lean'
           - 'tests/cryptography/secp256r1/**'
           - 'bindings/python/tests/secp256r1/**'
-
-"crypto: sphincs":
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'EthLib/Cryptography/Sphincs.lean'
-          - 'EthLib/Cryptography/Sphincs/**'
-          - 'EthLib/Cryptography/Proofs/Sphincs.lean'
-          - 'EthLib/Cryptography/Proofs/Sphincs/**'
-          - 'EthLib/Cryptography/Exports/Sphincs.lean'
-          - 'tests/cryptography/sphincs/**'
-          - 'bindings/python/tests/sphincs/**'
 
 "crypto: vrf":
   - changed-files:

@@ -113,15 +113,6 @@
 #define DOC_recover_cells_and_kzg_proofs \
   "Recover every cell and every cell proof from at least half of the cells."
 
-#define DOC_sphincs_key_gen \
-  "The public key `PK.seed | PK.root` of `SK.seed`."
-
-#define DOC_sphincs_sign \
-  "`Sign(SK, M)`: sign a message."
-
-#define DOC_sphincs_verify \
-  "`Ver(PK, M, sigma)`: whether a signature signs a message under a public key."
-
 #define DOC_sha256 \
   "SHA-256 of a byte string shorter than 2^61 bytes, the bound of FIPS 180-4 §1."
 

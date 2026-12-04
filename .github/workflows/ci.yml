@@ -132,7 +132,6 @@ jobs:
       matrix:
         shard:
           - base-ser-net
-          - crypto-pq
           - crypto-core
           - execution
           - consensus-forkchoice

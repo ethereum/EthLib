@@ -72,20 +72,6 @@ Each operation's `format.md` says which set its cases come from.
 The `secp256r1/` cases come from the Wycheproof set `ecdsa_secp256r1_sha256_p1363_test.json`, at the same commit.
 Their outputs are Wycheproof's, and they keep its licence in `secp256r1/LICENSE`.
 
-## leanSPHINCS
-
-The `sphincs/` cases are pinned too, but two of their operations are slow to regenerate.
-Key generation builds `2^10` one-time keys, and signing builds the FORS key and three trees, which takes the compiled specification seconds per case.
-So the generators rewrite the `key_gen` and `sign` cases only on request:
-
-```bash
-ETHLIB_SLOW_VECTORS=1 uv run --no-sync pytest bindings/python/tests/sphincs
-```
-
-`key_gen_known_answer` holds the public key and `sign_known_answer` the signature of a known answer that an independent implementation computed.
-`tests/sources.toml` pins its commit.
-The other cases come from the code under test.
-
 ## VRF tree
 
 The `vrf/` cases are pinned too.

@@ -27,12 +27,6 @@ extern size_t FIELD_ELEMENTS_PER_CELL;
 extern size_t BYTES_PER_CELL;
 extern size_t CELLS_PER_EXT_BLOB;
 
-extern size_t SPHINCS_MESSAGE_LEN;
-extern size_t SPHINCS_SEED_LEN;
-extern size_t SPHINCS_PUB_KEY_SIZE;
-extern size_t SPHINCS_SIG_SIZE;
-
-
 extern size_t SECP256K1_HASH_LEN;
 extern size_t SECP256K1_SIGNATURE_LEN;
 extern size_t SECP256R1_PUBLIC_KEY_LEN;
@@ -130,7 +124,6 @@ except_into_pybool(
 extern PyObject* KZG_ERROR;
 extern PyObject* BLS_ERROR;
 extern PyObject* KEY_DERIVATION_ERROR;
-extern PyObject* SPHINCS_ERROR;
 extern PyObject* SECP256K1_ERROR;
 extern PyObject* SECP256R1_ERROR;
 extern PyObject* ENR_ERROR;
@@ -283,10 +276,6 @@ PyObject* py_compute_cells_and_kzg_proofs                 (PyObject* self, PyObj
 PyObject* py_compute_verify_cell_kzg_proof_batch_challenge(PyObject* self, PyObject* args);
 PyObject* py_verify_cell_kzg_proof_batch                  (PyObject* self, PyObject* args);
 PyObject* py_recover_cells_and_kzg_proofs                 (PyObject* self, PyObject* args);
-
-PyObject* py_sphincs_key_gen                              (PyObject* self, PyObject* args);
-PyObject* py_sphincs_sign                                 (PyObject* self, PyObject* args);
-PyObject* py_sphincs_verify                               (PyObject* self, PyObject* args);
 PyObject* py_sha256                                       (PyObject* self, PyObject* args);
 PyObject* py_sha512                                       (PyObject* self, PyObject* args);
 PyObject* py_keccak256                                    (PyObject* self, PyObject* args);

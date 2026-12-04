@@ -37,12 +37,6 @@ EthLib/Cryptography/Proofs/Hash/Keccak/Basic.lean | C7 | FIPS 202 §4 writes the
 EthLib/Cryptography/Proofs/Hash/Keccak/Basic.lean | C7 | FIPS 202 §4 writes the length of a string as `len(N)` | The byte at index `len(b)` exists in both padded strings, which have one length.
 EthLib/Cryptography/Proofs/Hash/Keccak/Basic.lean | C7 | FIPS 202 §4 writes the length of a string as `len(N)` | For `a` it is padding byte `len(b) - len(a) >= 1`, for `b` padding byte 0.
 EthLib/Cryptography/Proofs/Hash/Keccak/Basic.lean | C7 | FIPS 202 §4 writes the length of a string as `len(N)` | The last of the n = len(N) / r + 1 blocks is the one the last permutation follows.
-EthLib/Cryptography/Sphincs/Constants.lean | C7 | FIPS 205 §10.2 writes the framed message in this notation | The length in bytes of the framed message `M' = 0x00 | len(ctx) | ctx | M` of `PRF_msg`.
-EthLib/Cryptography/Sphincs/Digest.lean | C7 | FIPS 205 Algorithms 19 and 20 write these steps in this notation | `M' = BE_8(0) | BE_8(len(ctx)) | ctx | M`: the message as pure SLH-DSA frames it.
-EthLib/Cryptography/Sphincs/Digest.lean | C15 | FIPS 205 Algorithms 19 and 20 write these steps in this notation | R = PRF_msg(SK.prf, opt_rand, M') = Trunc_n(H(SK.prf | opt_rand | M'))
-EthLib/Cryptography/Sphincs/Digest.lean | C15 | FIPS 205 Algorithms 19 and 20 write these steps in this notation | idx_tree <- toInt(tmp_idx_tree, ...) mod 2^(h - h/d)
-EthLib/Cryptography/Sphincs/Digest.lean | C15 | FIPS 205 Algorithms 19 and 20 write these steps in this notation | idx_leaf <- toInt(tmp_idx_leaf, ...) mod 2^(h/d)
-EthLib/Cryptography/Sphincs/KeyGen.lean | C15 | FIPS 205 Algorithm 18 writes this step in this notation | PK.root <- xmss_node(SK.seed, 0, h', PK.seed, ADRS)
 EthLib/Networking/Quic/Frame.lean | C15 | RFC 9000 §19.3.1 writes the ACK range formulas in this notation | largest = previous_smallest - gap - 2
 EthLib/Networking/Quic/Frame.lean | C15 | RFC 9000 §19.3.1 writes the ACK range formulas in this notation | smallest = largest - ack_range
 EthLib/Networking/Quic/Tls/Transcript.lean | C15 | RFC 9846 §4.1 writes the synthetic message in this notation | message_hash || 00 00 Hash.length || Hash(ClientHello1)
