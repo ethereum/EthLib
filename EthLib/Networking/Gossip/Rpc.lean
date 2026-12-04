@@ -174,7 +174,7 @@ def bytesOf (field : Nat) : Value → Except RpcError ByteArray
 
 Topics are UTF-8 strings, and [proto2][string] asks every string to be UTF-8.
 
-[string]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/bc2f346991e20631ed0a884e345110738228bfae/content/programming-guides/proto2.md#scalar-value-types-scalar
+[string]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7712b0c36f911534ef07b755900aa142efc39b9f/content/programming-guides/proto2.md#scalar-value-types-scalar
 -/
 def stringOf (field : Nat) (v : Value) : Except RpcError String := do
   match String.fromUTF8? (← bytesOf field v) with
@@ -199,7 +199,7 @@ Every occurrence must still be well formed.
 
 A field that occurs twice keeps its last value, as [the encoding guide][last] says.
 
-[last]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/bc2f346991e20631ed0a884e345110738228bfae/content/programming-guides/encoding.md#last-one-wins-last-one-wins
+[last]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7712b0c36f911534ef07b755900aa142efc39b9f/content/programming-guides/encoding.md#last-one-wins-last-one-wins
 -/
 def singular (read : Nat → Value → Except RpcError α) (default : α) (rs : List Record)
     (field : Nat) : Except RpcError α :=

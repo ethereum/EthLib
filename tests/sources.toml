@@ -202,7 +202,7 @@ commit = "1a084b699d9d424ca7027edf350cf4184cd6f5bd"
 
 # The gossip RPC tests build their frames from the protobuf encoding guide at this commit.
 [repositories."protocolbuffers/protocolbuffers.github.io"]
-commit = "bc2f346991e20631ed0a884e345110738228bfae"
+commit = "7712b0c36f911534ef07b755900aa142efc39b9f"
 
 # The release archives and single files, each from a repository above or from the source it names.
 [archives."consensus-specs/v1.7.0-alpha.12/general"]

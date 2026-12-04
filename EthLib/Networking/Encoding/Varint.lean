@@ -6,7 +6,7 @@ module
 Unsigned protobuf varints, as the req/resp protocol of the consensus layer uses them.
 
 The byte format is Base 128 Varints of the protobuf encoding guide:
-<https://github.com/protocolbuffers/protocolbuffers.github.io/blob/bc2f346991e20631ed0a884e345110738228bfae/content/programming-guides/encoding.md#base-128-varints-varints>
+<https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7712b0c36f911534ef07b755900aa142efc39b9f/content/programming-guides/encoding.md#base-128-varints-varints>
 -/
 
 @[expose] public section
