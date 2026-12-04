@@ -39,10 +39,6 @@
 - name: "crypto: secp256r1"
   color: "d1c4e9"
   description: "ECDSA over secp256r1"
-- name: "crypto: vrf"
-  color: "d1c4e9"
-  description: "Verifiable random functions"
-
 # Areas: the consensus layer under EthLib/Consensus.
 - name: "consensus"
   color: "1565c0"

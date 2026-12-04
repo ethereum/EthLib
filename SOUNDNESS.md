@@ -99,7 +99,7 @@ The report itself also prints the number of rules at each fork.
 
 ### Merkle trees
 
-The VRF tree and SSZ build their trees on one definition.
+SSZ builds its trees on the one definition of `Cryptography/Merkle/`.
 Two theorems in `Proofs/Merkle/Binding/` describe what a path binds, for every node hash.
 The first is `climb_binding`, about two climbs from one position that reach one node.
 They are equal, or `findCollision` returns a collision of the node hash at an ancestor of that position.
@@ -152,7 +152,7 @@ The honest ancestors depend on oracle answers, so this search uses the birthday 
 The covered-event theorems also allow adaptive surrounding clients, provided their total budget includes the witness queries and honest-tree construction.
 These statements do not bound attacks on a concrete hash or quantum queries.
 
-The VRF's `verify_unique` and SSZ's `verifyMerkleProof_binding` use `climb_binding`.
+SSZ's `verifyMerkleProof_binding` uses `climb_binding`.
 
 ### SSZ
 
@@ -510,177 +510,6 @@ Only `BE` is proved against the definition in the paper.
 The encoder reads that `∅` as no encoding, so the empty list encodes as `c0`.
 The paper also writes `∅` for an empty value, so this reading is EthLib's choice.
 No theorem covers the depth of nesting that the compiled code handles, which B1 records.
-
-### VRF tree
-
-A VRF tree commits to secret outputs under one root, and later opens them one index at a time.
-Two theorems in `Proofs/Vrf/Verify.lean` describe it.
-`verify_unique` says that two openings that verify at one index under one root give one output, or `findHashCollision` returns a collision of Keccak-256.
-That search reads only the index and the two openings.
-The theorem holds for every root, including one built to cheat.
-`verify_opening` says that the opening of an honest tree verifies, with the output of its secret.
-
-Uniqueness is reduced to a collision, and `Proofs/Vrf/Uniqueness.lean` bounds the chance of two outputs at one index, with Keccak-256 a random oracle.
-An adversary makes at most `q` oracle queries, then outputs a root, an index and two openings.
-The experiment checks both openings as `verify` does, with a query for each Keccak-256 call.
-With Keccak-256 in place of the oracle, this check is `verify` by definition.
-The adversary wins when both openings verify, with two different outputs.
-`outputsWin_keccak256_iff` shows that, with Keccak-256 in place of the oracle, a win is two openings that `verify` accepts, with two different outputs.
-`collision_of_extractOutputs` shows that every win leaves two different cached inputs with one answer.
-The search `findHashCollisionWith` (`Proofs/Vrf/Verify.lean`) names them, run with a table that agrees with the cache.
-`secret_unique_of_climb_eq` shows, for any hash, that when two climbs from one index reach one node, the search succeeds unless the two secrets are equal.
-`verify_secret_unique` is that theorem with Keccak-256.
-`prEvent_experimentWith_le` then gives `prEvent_outputsWin_le`, which bounds a win by `Q^2 / N`.
-Here `Q` bounds the oracle queries of the whole experiment, and `N` is the number of digests.
-`prEvent_outputsWin_le_two_pow` states it with `N = 2^256`.
-`extractOutputs_queryBound` shows that the two checks make at most `2 (h + 2)` queries, for a tree of height `h`.
-`prEvent_outputsWin_le_of_adversary` states the bound with `Q = q + 2 (h + 2)`, which is `q + 68` at the height of 32.
-`prEvent_outputsWin_keccak256With_le` (`Proofs/Vrf/UniquenessPermutation.lean`) bounds the same win with Keccak-256 over a uniform permutation of the `2^1600` states, in place of Keccak-f[1600].
-With Keccak-f[1600] itself, a win is two openings that `verify` accepts, with two different outputs (`outputsWin_keccak256With_keccakF_iff`).
-The adversary makes at most `q` classical queries to the permutation and its inverse.
-The bound is `(Q (Q - 1) / 2 * 2^1344 + Q * 2^1088) / (2^1600 - Q)` with `Q = q + 2 (h + 2)`, about `Q (Q - 1) / 2^257 + Q / 2^512`.
-`findHashCollisionWith_of_outputsWin` shows, for any hash, that a win makes the search return two different inputs with one hash.
-A leaf input has 43 bytes and a node input 75 (`size_leafInput`, `size_nodeInput`, `Proofs/Vrf/Hash.lean`), below the 136 bytes of one block.
-So Keccak-256 of each makes at most one call to the permutation, as it makes at most one per block (`isQueryBoundP_keccak256With`, `Proofs/Hash/Keccak/QueryBound.lean`).
-`collisionSearch` runs the search with Keccak-256 over forward calls to the permutation.
-`isQueryBoundP_collisionSearch` shows that it makes at most `2 (h + 1)` calls, two for the leaves and two per level (`isQueryBoundP_findCollision`, `Proofs/Merkle/QueryBound.lean`).
-`keccak256_collisionAdvantage_le` (`Proofs/Hash/Keccak/OneBlock.lean`) bounds the chance that the adversary, followed by the search, returns a collision.
-The game of that bound hashes the two messages with two more calls, so `Q = q + 2 (h + 1) + 2 = q + 2 (h + 2)`, which is `q + 68` at the height of 32.
-Carrying the random-oracle bound over to Keccak-256, or the permutation bound over to Keccak-f[1600], is an idealisation of A4, not a theorem.
-
-In the random oracle model, `prEvent_guess_le` (`Proofs/Vrf/Unpredictability.lean`) bounds the chance of guessing an unopened output.
-The secret at the guessed index is uniform, and the adversary sees the root, the hash and the openings at other indices.
-It guesses right with probability at most `(1 + 2 Q) / 2^256`, where `Q = q_H + (q_O + 1) 2^33` counts its hash queries and requests.
-The theorem fixes the index in advance, and does not cover a secret derived from a seed.
-`prEvent_adaptiveGame_le` (`Proofs/Vrf/AdaptiveIndex.lean`) lets the adversary choose the index, with all secrets uniform.
-Its bound is `2^32 (1 + 2 Q) / 2^256`, because the proof splits a win by the index named.
-`prEvent_seedGame_le` (`Proofs/Vrf/SeedSecrets.lean`) does the same for secrets derived from a uniform seed, as key generation derives them.
-One hidden-seed step adds `Q / 2^256` to its bound.
-Verification accepts any tree, so a holder that chooses its secrets can bias every output.
-
-The output hashes its index with its secret: `keccak256(PQ_VRF_OUTPUT | LE32(i) | s)`.
-`outputHash_binding` (`Proofs/Vrf/Verify.lean`) says that two equal outputs come from one index and one secret, or their two output inputs, which differ, are a Keccak-256 collision.
-`verify_index_binding` applies it to two openings that verify at two different indices, under any roots.
-So one secret gives different outputs at different indices, unless Keccak-256 collides.
-In the random oracle model, `run_outputs_evalDistEq` (`Proofs/Vrf/OutputRandomOracle.lean`) shows that the outputs of one secret at distinct indices are independent uniform 32-byte values.
-It fixes the secret and the indices, and assumes that the initial cache holds no answer for any of their output inputs.
-`prEvent_outputs_pair_of_fresh` states the case of two different indices.
-Two events, one on each output, both hold with the product of their probabilities for two uniform values.
-Its proof applies `run_outputs_evalDistEq` at the two indices.
-`evalWithAnswerFn_outputs` shows that Keccak-256, answering in place of the oracle, gives the outputs of the specification.
-`run_seedOutputs_evalDistEq` (`Proofs/Vrf/SeedOutputRandomOracle.lean`) shows that the outputs of the tree of a seed at distinct indices are also independent uniform 32-byte values.
-There the oracle also answers the hash of each secret, and the initial cache may already hold those answers.
-It fixes the seed and the indices.
-It assumes that the initial cache holds no answer at the output input of each index with its cached secret.
-At an index whose secret is not cached, it assumes no answer at an output input of that index with any secret.
-`evalWithAnswerFn_seedOutputs` shows that Keccak-256, answering in place of the oracle, gives the outputs of the tree of the seed.
-`run_prod_seedOutputs_evalDistEq` (`Proofs/Vrf/SeedRootRandomOracle.lean`) covers a computation of the oracle that runs before those outputs.
-It assumes the same of the initial cache as `run_seedOutputs_evalDistEq`.
-It also assumes that the computation queries no output input at which that cache must hold no answer.
-The computation may query any other input, such as a secret, leaf or node input.
-The value of the computation and the outputs then have the law of the computation alone, paired with independent uniform 32-byte values.
-`cache_eq_none_of_mem_support_run_randomOracle` (`Proofs/RandomOracleTable.lean`) shows that a run of the lazy random oracle that never queries an input, from a cache with no answer there, never caches one.
-A run also keeps the answers of its initial cache, so each cache that the computation can leave meets the assumption of `run_seedOutputs_evalDistEq`.
-`prEvent_prod_seedOutputs_and` states that an event on the value and one on the outputs then hold with the product of their probabilities.
-`prEvent_rootOf_seedOutputs_and` takes as that computation the root of the tree of the seed, computed with the oracle from the empty cache.
-Computing the root queries secret, leaf and node inputs, and none of them is an output input (`secretInput_ne_outputInput`, `Proofs/Vrf/KeyGen.lean`, and `leafInput_ne_outputInput` and `nodeInput_ne_outputInput`, `Proofs/Vrf/Hash.lean`).
-So an event on the root and one on the outputs hold with the product of their probabilities.
-`evalWithAnswerFn_rootOf_seed` shows that Keccak-256, answering in place of the oracle, gives the root that key generation publishes.
-The exact product law is stated for the oracle only.
-This is a statement on the joint law of the root and the outputs, not a game against a party that sees the root.
-`prEvent_seedGame_le` (`Proofs/Vrf/SeedSecrets.lean`) bounds one such game: an adversary that sees the root and asks for openings guesses the output at an index that it did not open.
-No theorem covers a computation that runs between the outputs or after them.
-`prEvent_outputs_pair_keccak256With_le_add` (`Proofs/Vrf/OutputPermutation.lean`) states the case of two different indices with Keccak-256 over a uniform permutation of the `2^1600` states, in place of Keccak-f[1600].
-The permutation is drawn after the secret, the indices and the events are fixed.
-With Keccak-f[1600] itself, the two hashes are the outputs of the specification at the two indices, by definition.
-Over the permutation, the chance that both events hold is within `spongeIndiffBound (2 ^ 1600) (2 ^ 512) 2` of the product of their probabilities for two uniform values.
-That bound is `2^-1600 + 6 / 2^512`, below `2^-509`.
-It is the bound of `keccak256_indifferentiable` (`Proofs/Hash/Keccak/Sponge.lean`) at a cost of 2.
-An output input has 49 bytes (`size_outputInput`, `Proofs/Vrf/Hash.lean`), below the 136 bytes of one block, so each hash costs one block.
-`prEvent_outputs_keccak256With_le_add` states the case of any list of distinct indices, with one event on the list of their outputs.
-With `n` indices, the chance of the event over the permutation is within `spongeIndiffBound (2 ^ 1600) (2 ^ 512) n` of its probability for `n` independent uniform values.
-That bound is `n (n - 1) / 2^1601 + (n^2 + n) / 2^512`, the bound of `keccak256_indifferentiable` at a cost of `n`.
-A list of distinct indices has at most `2^32` entries, since there are `2^32` indices.
-The bound grows with `n`, and at `n = 2^32` it is about `2^-448`, so it is below `2^-447` for every list.
-That figure is computed from the bound, and no theorem states it.
-The proof of `prEvent_outputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` (`Proofs/Indifferentiability.lean`) to the hash calls of the outputs, then `run_outputs_evalDistEq` with the empty cache.
-The permutation theorems of the VRF apply it through `prEvent_keccak256With_le_add` (`Proofs/Vrf/Permutation.lean`), which states it for Keccak-256 and a computation whose value under each hash is given.
-`isQueryBound_listMapM` (`Proofs/Indifferentiability.lean`) bounds the cost of computations on the members of a list by the sum of their bounds, here `n` blocks.
-`prEvent_outputs_pair_keccak256With_le_add` follows from `prEvent_outputs_keccak256With_le_add` at the two indices, where two independent uniform values give the product of the two probabilities.
-`prEvent_seedOutputs_keccak256With_le_add` (`Proofs/Vrf/SeedOutputPermutation.lean`) states the list case for the tree of a seed fixed before the draw, whose secrets are hashed with the same permutation.
-A secret input has 49 bytes too (`size_secretInput`, `Proofs/Vrf/KeyGen.lean`), so `isQueryBound_seedOutputs` counts two blocks per index with `isQueryBound_listMapM`, and with `n` indices the bound is `spongeIndiffBound (2 ^ 1600) (2 ^ 512) (2 * n)`.
-That bound is `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, which grows with `n` and is about `2^-446` at `n = 2^32`, so it is below `2^-445` for every list.
-That figure is computed from the bound, and no theorem states it.
-The proof of `prEvent_seedOutputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` to the hash calls of the secrets and the outputs, then `run_seedOutputs_evalDistEq` with the empty cache.
-`prEvent_rootOf_seedOutputs_keccak256With_le_add` (`Proofs/Vrf/SeedRootPermutation.lean`) adds an event on the root of the tree of that seed, fixed before the draw too.
-The Keccak-256 calls that compute the root, at the secret, leaf and node inputs, use the same permutation.
-With Keccak-f[1600] itself, that root is the root of key generation (`rootOf_keccak256With_keccakF`).
-Computing the root hashes `2^32` secret inputs, `2^32` leaf inputs and `2^32 - 1` node inputs, each in one block (`size_leafInput` and `size_nodeInput`, `Proofs/Vrf/Hash.lean`).
-So `Merkle.isChargeBound_node` (`Proofs/Merkle/QueryBound.lean`) charges it `R = 3 * 2^32 - 1` blocks, and the outputs add two blocks per index (`isQueryBound_seedOutputs`).
-Write `ε(N) = N (N - 1) / 2^1601 + (N^2 + N) / 2^512` for `spongeIndiffBound (2 ^ 1600) (2 ^ 512) N`, the bound at a cost of `N` blocks.
-The chance that both events hold is then within `ε(R) + ε(R + 2 n)` of a product of two chances.
-Its first factor is the chance of the event on the root over the permutation.
-Its second factor is the chance of the event on the outputs for `n` independent uniform values.
-The bound grows with `n`, and at `n = 2^32` it is about `34 * 2^64 / 2^512`, so it is below `2^-442` for every list.
-That figure is computed from the bounds, and no theorem states it.
-The proof of `prEvent_rootOf_seedOutputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` to the root and the outputs, then `prEvent_rootOf_seedOutputs_and`, then `Indifferentiable.prEvent_le_add` to the root alone.
-The theorem covers a pair of events, one that reads only the root and one that reads only the outputs.
-It does not cover one event that reads both, such as an output that equals a part of the root.
-An additive bound on each such pair does not bound the joint law of the root and the outputs.
-It is not a game either against a party that sees the root and then chooses indices or a test of the outputs.
-Over the permutation, no theorem covers the outputs together with other hashes, such as the secrets of a seed or the leaf and node hashes below the root.
-Carrying these permutation bounds over to Keccak-f[1600] is an idealisation of A4, not a theorem.
-These theorems say nothing about a holder that chooses its secret, or its seed, after the oracle answered one of those inputs, or after the permutation was drawn.
-Such a holder can grind index by index, at about `2^k` hashes per index for a threshold of one in `2^k`.
-
-A selection therefore compares `mixOutput`, the hash of the output with randomness revealed after the root is registered.
-`prEvent_selected_le` (`Proofs/Vrf/Selection.lean`) covers a holder that chooses every secret of its tree.
-The mix is a random oracle, and the tree hash is Keccak-256 itself.
-The holder makes at most `q` mix queries before the randomness is drawn, then opens any index of a set `I` fixed in advance.
-The mixed value of its output lands in a target set `S` with probability at most `|I| |S| / 2^256 + q / 2^256`, plus the chance that `findHashCollision` returns a collision with the honest opening at that index.
-`Proofs/Vrf/SelectionRandomOracle.lean` bounds the chance that this search finds a pair in an experiment of its own, with the tree hash a random oracle, as in the uniqueness bound above.
-No theorem composes the two bounds, so no theorem bounds that last chance with Keccak-256 itself, which `prEvent_selected_le` takes as the tree hash.
-The theorem says nothing about a holder that registers a root without knowing a tree under it.
-That case would need the tree hash as a random oracle too, and an extractor of the tree from the queries.
-It says nothing either about randomness that the holder knows at registration, or can bias: the game draws it uniformly and independently of the holder.
-The game is EthLib's own.
-`selected_iff_mixOutput` shows that, with `mixOutput` in place of the oracle, its event is exactly the protocol's check.
-
-`prEvent_extractCollision_isSome_le_two_pow` (`Proofs/Vrf/SelectionRandomOracle.lean`) bounds the probability that the search against the honest opening finds a pair, with the tree hash a random oracle.
-An adversary makes classical queries to that oracle, then outputs the secrets of a tree, an index and an opening.
-The experiment builds the honest opening at that index as `opening` does, with a query for each Keccak-256 call.
-It then runs the search on the two openings, again with a query for each Keccak-256 call.
-The search finds a pair with probability at most `Q^2 / 2^256`, where `Q` bounds the oracle queries of the whole experiment.
-`extractCollision_pure` shows that, with any function as the hash, this search is `findHashCollisionWith` on the opening and the honest opening that the function builds.
-`extractCollision_keccak256` shows that, with Keccak-256 in place of the oracle, it is `findHashCollision` on the opening and the honest opening.
-`Selection.Collides` is the event of the last term above.
-`Selection.collides_iff_extractCollision` shows that it holds for a run of the selection game exactly when this search, with Keccak-256, finds a pair.
-`collision_of_extractCollision` shows that every pair found leaves two different cached inputs with one answer.
-For the node inputs it uses `collision_of_replay_findCollision` (`Proofs/Merkle/RandomOracle/Collision.lean`).
-That theorem holds for any node hash whose replay reads the cache at one input that determines its two children.
-`extractCollision_queryBound` shows that the honest opening, the two leaf hashes and the search make at most `2^(h + 1) + 2 h` queries, for a tree of height `h`.
-The honest opening makes at most `2^(h + 1) - 2` of them (`openingWith_queryBound`), the two leaves make two, and the search makes at most two per level.
-`prEvent_extractCollision_isSome_le_of_adversary` states the bound with `Q = q + 2^(h + 1) + 2 h` for an adversary of at most `q` hash queries, which is `q + 2^33 + 64` at height 32.
-The adversary of this experiment outputs the secrets, the index and the opening directly, and no theorem turns a selection holder into such an adversary.
-`prEvent_extractCollision_isSome_keccak256With_le` (`Proofs/Vrf/SelectionPermutation.lean`) bounds the same search with Keccak-256 over a uniform permutation of the `2^1600` states, in place of Keccak-f[1600].
-The permutation is drawn once, and every Keccak-256 call of the honest opening, the two leaves and the search uses it.
-The adversary makes at most `q` classical queries to the permutation and its inverse, and its private sampling is not counted.
-The secrets, the index and the opening are its output, so they may depend on the permutation, and the bound covers that.
-The count of `extractCollision_queryBound` holds for any hash whose leaf and node hashes each make at most one counted call (`isQueryBoundP_extractCollision`).
-A leaf or node input is below 136 bytes, so Keccak-256 of it makes at most one call to the permutation (`isQueryBoundP_permHash`).
-A found pair is two such inputs, which `shortPair` passes to `keccak256_collisionAdvantage_le` as two messages of one block.
-`prEvent_le_collisionAdvantage` (`Proofs/Vrf/UniquenessPermutation.lean`) is that step from a search to the collision game, for both bounds over the permutation.
-The bound is `(Q (Q - 1) / 2 * 2^1344 + Q * 2^1088) / (2^1600 - Q)` with `Q = q + 2^(h + 1) + 2 h + 2`, about `Q (Q - 1) / 2^257 + Q / 2^512`.
-`Q` counts the adversary's queries, the calls of the extraction and the two calls of the collision game.
-At height 32, `Q = q + 2^33 + 66`, and the bound is about `2^-191` at `q = 0`, `2^-177` at `q = 2^40` and `2^-129` at `q = 2^64`.
-With Keccak-f[1600] itself, the extraction is `findHashCollision` on the opening and the honest opening (`extractCollision_keccak256With_keccakF`).
-This bound also has an experiment of its own: no theorem composes it with `prEvent_selected_le` or turns a selection holder into its adversary.
-Carrying the random-oracle bound over to Keccak-256, or the permutation bound over to Keccak-f[1600], is an idealisation of A4, not a theorem.
-
-[EIP-8450](https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-8450.md#cryptographic-helpers) specifies the interface `vrf.Verify` and the property of unique outputs, not the construction.
-The index in the output keeps that interface, and changes every output of the construction that EthLib specified before.
-The EIP's rationale ([Two keys per validator](https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-8450.md#two-keys-per-validator)) says that the root fixes one output per index before the validator knows its inputs.
-That does not stop a holder from choosing its outputs, so the fork that uses the root must select with the mix.
 
 ### BLS12-381
 
@@ -1677,8 +1506,6 @@ The call is on the padded block with a zero capacity, whatever the permutation i
 Let the adversary make `q` calls to the permutation and its inverse.
 `keccak256_collisionAdvantage_le` bounds its chance of a collision by `(Q (Q - 1) / 2 * 2^1344 + Q * 2^1088) / (2^1600 - Q)` with `Q = q + 2`, about `Q (Q - 1) / 2^257 + Q / 2^512`.
 `keccak256_preimageAdvantage_le` bounds its chance of a preimage of any given digest by `Q (2^1344 + 2^1088) / (2^1600 - Q)` with `Q = q + 1`, about `Q / 2^256 + Q / 2^512`.
-`prEvent_outputsWin_keccak256With_le` (`Proofs/Vrf/UniquenessPermutation.lean`) uses the collision bound for the uniqueness of the VRF, whose hash inputs each fit in one block.
-`prEvent_extractCollision_isSome_keccak256With_le` (`Proofs/Vrf/SelectionPermutation.lean`) uses it for the collision search of a selection, over the same inputs.
 These bounds hold in the random permutation model only.
 Keccak-f[1600] is one fixed permutation, and treating it as a uniform one is a heuristic that EthLib assumes and does not prove.
 
@@ -1701,7 +1528,7 @@ Their Theorem 2 rests on the exact term of their Lemma 5, `spongeExact`.
 Their equation (6) approximates that term by the closed form, for `N` well below `2^512`.
 `spongeExact_le_spongeBound` (`Proofs/Indifferentiability.lean`) proves that the closed form bounds the exact term, at every rate, capacity and cost.
 So `keccak256Indifferentiable_of_spongeExact` derives the hypothesis from the same statement with the exact term.
-EthLib proves the hypothesis in neither form, and no theorem of the VRF or trie proofs uses it yet.
+EthLib proves the hypothesis in neither form, and no theorem of the trie proofs uses it yet.
 The source writes its proof for the padding of its §3.3, while Keccak-256 pads with pad10*1.
 Its §3.3 asks only for an injective padding whose last block is not zero, which pad10*1 meets.
 `keccak256_indifferentiable` (`Proofs/Hash/Keccak/Sponge.lean`) proves indifferentiability of the same hash with a weaker bound, with no hypothesis beyond the uniform permutation.
@@ -9804,7 +9631,6 @@ Node records, DNS discovery roots and discv4 packets are signed with a secp256k1
 The libp2p identity takes a secp256k1 secret, and the bindings expose it as `public_key`.
 X25519 takes a secret scalar, and the bindings expose it as `x25519` and `x25519_public_key`.
 ChaCha20-Poly1305 takes a secret key, and the bindings expose its cipher, its MAC and the AEAD, among them `chacha20_poly1305_encrypt` and `chacha20_poly1305_decrypt`.
-The VRF derives its secrets from a secret seed, and the bindings expose that as `secret` and `evaluate`.
 The handshakes of RLPx, discv5, Noise and TLS 1.3 take the secret keys of their parties, and the bindings expose them in the `rlpx`, `discv5`, `noise` and `quic.handshake` modules.
 After a handshake, its ciphers take the session secrets.
 The bindings expose them as `ecies_decrypt`, `write_frames` and `read_frames` for RLPx, and `encrypt_message`, `decrypt_message`, `seal_message` and `open_message` for discv5.
@@ -9865,55 +9691,6 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Each new ID receives 32 independent uniform bytes, and a repeated ID receives the same answer.
   The served columns are fixed before the oracle answers, so the bound says nothing about an adversary that computes the groups of a known node ID.
   The bound says nothing about an attack that uses the structure of SHA-256.
-- VRF unpredictability: Keccak-256 is a random oracle on byte strings.
-  The bound says nothing about an attack that uses the structure of Keccak.
-  It counts classical queries only, so it says nothing about a quantum adversary.
-- VRF uniqueness: Keccak-256 is a random oracle on byte strings, shared by the leaves, the nodes and the outputs of the tree.
-  The same assumption carries the bound on the collision search of a selection, `prEvent_extractCollision_isSome_le_two_pow`.
-  There the oracle answers every Keccak-256 call of the honest opening and of the search.
-  Each new input receives 32 independent uniform bytes, repeated inputs receive the same answer, and the initial cache is empty.
-  Only classical queries are counted, and the adversary's private sampling is not.
-  The bound says nothing about an attack that uses the structure of Keccak.
-- VRF uniqueness over a permutation: Keccak-f[1600] is a uniform permutation of the `2^1600` states, drawn once before the run.
-  The adversary evaluates it in both directions.
-  Every Keccak-256 call of the experiment, for the leaves, the nodes and the outputs, uses that permutation in place of Keccak-f[1600].
-  The same assumption carries the bound on the collision search of a selection, `prEvent_extractCollision_isSome_keccak256With_le`.
-  There every Keccak-256 call of the honest opening, the two leaves and the search uses the permutation.
-  The secrets, the index and the opening are the adversary's output, so they may depend on the permutation, and the bound covers that.
-  Only classical queries are counted, and the adversary's private sampling is not.
-  The bound says nothing about an attack that uses the structure of Keccak-f[1600].
-- VRF mixed selection: Keccak-256 on the 74-byte inputs that start with `PQ_VRF_MIX` is a uniformly random function of the output and the randomness, independent of the tree hash.
-  That is the random-oracle assumption for the domain of the mix, and the tree hash stays Keccak-256 itself.
-  The bound on the collision search of a selection takes the tree hash as a random oracle instead, under the VRF uniqueness assumption above.
-  Its permutation form takes the tree hash as Keccak-256 over a uniform permutation, under the assumption of VRF uniqueness over a permutation.
-  A composed bound would take the tree hash as a random oracle in the selection theorem too.
-  One oracle on byte strings gives independent oracles on the disjoint input lengths of the mix and the tree, but no theorem states that composition.
-  The holder can still compute Keccak-256 on mix inputs, and the model ignores those values.
-  No other input of the VRF has 74 bytes, so the mix shares no input with the tree; that is necessary for the assumption, not a proof of it.
-  The randomness is uniform, drawn after the holder registers its tree, and independent of the holder.
-  The bound counts classical mix queries only, and says nothing about an attack that uses the structure of Keccak.
-- VRF output independence: Keccak-256 is a random oracle on byte strings, as for VRF uniqueness, but the initial cache need not be empty.
-  Each new input receives 32 independent uniform bytes, and repeated inputs receive the same answer.
-  The secret and the indices are fixed, and the initial cache holds no answer for any of their output inputs.
-  For the tree of a seed, the seed and the indices are fixed instead.
-  The initial cache then holds no answer at the output input of each index with its cached secret.
-  At an index whose secret is not cached, it holds no answer at an output input of that index with any secret.
-  A computation of the oracle, such as computing the root of the tree, may also run first.
-  It must query none of those output inputs.
-  The theorems say nothing about a secret or a seed chosen after the oracle answered one of those inputs.
-  The oracle answers classical queries only, so the theorems say nothing about a holder that evaluates Keccak-256 in superposition.
-  They say nothing either about an attack that uses the structure of Keccak.
-- VRF output independence over a permutation: Keccak-f[1600] is a uniform permutation of the `2^1600` states, drawn once.
-  The Keccak-256 calls of the outputs use that permutation in place of Keccak-f[1600].
-  The secret, a list of distinct indices and an event on their outputs are fixed before the permutation is drawn.
-  For the tree of a seed, the seed is fixed instead of the secret, and the Keccak-256 calls of its secrets use that permutation too.
-  In one theorem for the tree of a seed, the Keccak-256 calls of its root use that permutation too.
-  There a second event, fixed before the draw, reads only the root.
-  No party evaluates the permutation beyond those calls, and the events cannot depend on its other values.
-  For the tree of a seed, the event on the outputs reads only the outputs, not the secrets.
-  The theorems cover a secret that depends on the permutation only when it is hashed with that permutation from a seed fixed before the draw.
-  They say nothing about a secret chosen after the permutation was drawn, or hashed from a seed chosen after it.
-  They say nothing either about an attack that uses the structure of Keccak-f[1600].
 - BLS: the hash to G2 under the message tag is a random oracle onto the multiples of `g2`, and the hash under the key tag of the proof-of-possession scheme is an independent random oracle onto the same group.
   The two tags differ, as §3.3.1 of the BLS draft requires.
   [RFC 9380](https://www.rfc-editor.org/rfc/rfc9380), §3, calls its `hash_to_curve` suitable where a random oracle onto the group is needed, and §8.8.2 gives the suite that encoding.
@@ -10096,12 +9873,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 583 operations and 26 size constants.
-The Python extension calls 583 of the operations and 26 of the constants.
+Lean exports 579 operations and 26 size constants.
+The Python extension calls 579 of the operations and 26 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12414 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1473), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (115), `vrf.c` (141), `wrappers.h` (872), `x25519.c` (21).
+12262 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1467), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (115), `wrappers.h` (867), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
@@ -10248,7 +10025,6 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/Indifferentiability.lean`
 - `EthLib/Cryptography/Proofs/Kzg/`
 - `EthLib/Cryptography/Proofs/LazyPermutation.lean`
-- `EthLib/Cryptography/Proofs/LogKeys.lean`
 - `EthLib/Cryptography/Proofs/LoggedUntilBad.lean`
 - `EthLib/Cryptography/Proofs/Merkle/`
 - `EthLib/Cryptography/Proofs/OneCallPermutation.lean`
@@ -10262,7 +10038,6 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/Sponge/`
 - `EthLib/Cryptography/Proofs/TaggedLazyPermutation.lean`
 - `EthLib/Cryptography/Proofs/UniformReads.lean`
-- `EthLib/Cryptography/Proofs/Vrf/`
 - `EthLib/Execution/Proofs/Blocks/`
 - `EthLib/Execution/Proofs/Network/`
 - `EthLib/Execution/Proofs/State/`

@@ -21,7 +21,6 @@
           - 'bindings/python/tests/kzg/**'
           - 'bindings/python/tests/secp256k1/**'
           - 'bindings/python/tests/secp256r1/**'
-          - 'bindings/python/tests/vrf/**'
 
 "crypto: aes":
   - changed-files:
@@ -122,17 +121,6 @@
           - 'EthLib/Cryptography/Exports/Secp256r1.lean'
           - 'tests/cryptography/secp256r1/**'
           - 'bindings/python/tests/secp256r1/**'
-
-"crypto: vrf":
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'EthLib/Cryptography/Vrf.lean'
-          - 'EthLib/Cryptography/Vrf/**'
-          - 'EthLib/Cryptography/Proofs/Vrf.lean'
-          - 'EthLib/Cryptography/Proofs/Vrf/**'
-          - 'EthLib/Cryptography/Exports/Vrf.lean'
-          - 'tests/cryptography/vrf/**'
-          - 'bindings/python/tests/vrf/**'
 
 "consensus":
   - changed-files:

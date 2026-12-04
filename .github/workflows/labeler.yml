@@ -142,7 +142,6 @@ jobs:
               merkle: crypto('merkle'),
               secp256k1: crypto('secp256k1'),
               secp256r1: crypto('secp256r1'),
-              vrf: crypto('vrf'),
               consensus: ['consensus'],
               containers: consensus('containers'),
               'data-availability': consensus('data-availability'),

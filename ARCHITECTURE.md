@@ -31,9 +31,8 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - alt_bn128: the curve operations and the pairing of EIP-196 and EIP-197.
 - BLS12-381: the fields, the curves, the pairing, hashing to the curve of RFC 9380, BLS signatures with their aggregation, and validator key derivation.
 - KZG: commitments and proofs to blobs of EIP-4844, and to cells of EIP-7594.
-- Merkle trees: the binary trees of SSZ and of the VRF, with their proofs.
+- Merkle trees: the binary trees of SSZ, with their proofs.
 - Ethash: the proof of work of the execution layer before Paris.
-- Verifiable random functions: a hash-based VRF built on a Merkle tree.
 
 ### Serialization
 
@@ -142,7 +141,7 @@ A refinement theorem is a property.
 A **refinement module** is a property module that states a refinement theorem, or uses one in a proof.
 A refinement that holds by definition is still stated as a theorem, so that a reader can find it.
 Its proof unfolds the definitions, often with `rfl`.
-`rootOf_secret` in `EthLib/Cryptography/Proofs/Vrf/SeedSecrets.lean` is one.
+`Checkpoint.toFfg_epoch` in `EthLib/Consensus/Proofs/Transition/FfgVotes.lean` is one.
 
 A module is a model because of what it says, not because of what it imports.
 A module that imports VCVio is a property when its theorems are about the specification.
@@ -252,7 +251,7 @@ A pull request that breaks one says why in its description.
   The command that derives the Python conversions of an export runs while the export is elaborated, and its module meta-imports only the Lean toolchain.
 - A C export imports only EthLib and the Lean toolchain, and a property that it imports reaches nothing else, directly or through other properties.
 - A construction shared by two modules is written once, in the lowest layer both can import.
-  A binary Merkle tree used by SSZ and by the VRF tree is one example.
+  Keccak-256, which Ethash and the execution blocks both call from `EthLib/Cryptography/Hash/Keccak.lean`, is one example.
 
 ## Shared types
 
