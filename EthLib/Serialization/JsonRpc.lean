@@ -148,15 +148,6 @@ def fields (what : String) : Json → Read (List (String × Json))
   | .obj kvs => pure (kvs.toList.filter fun (_, v) => !v.isNull)
   | _ => reject s!"{what}: not an object"
 
-/-- An object that holds only the given keys, or why it does not.
-
-A key counts whatever its value, `null` included. -/
-def onlyKeys (what : String) (keys : List String) (j : Json) : Read Unit := do
-  let .obj kvs := j | reject s!"{what}: not an object"
-  match kvs.toList.find? fun (name, _) => !keys.contains name with
-  | some (name, _) => reject s!"{what}: unknown key {name}"
-  | none => pure ()
-
 /-- Whether a list of fields holds exactly the named fields. -/
 def hasExactly (fs : List (String × Json)) (names : List String) : Bool :=
   -- Step 1 of `engine_newPayloadV3`: the fields strictly match the expected ones.
@@ -166,9 +157,22 @@ def hasExactly (fs : List (String × Json)) (names : List String) : Bool :=
   -- So the same count and every expected name present suffice.
   fs.length == names.length && names.all fun name => fs.any (·.1 == name)
 
+/-- The first of a list of fields whose name is none of the names, if one is. -/
+def outsideField (fs : List (String × Json)) (names : List String) : Option (String × Json) :=
+  fs.find? fun (name, _) => !names.contains name
+
 /-- Whether each of a list of fields has one of the names. -/
 def hasOnly (fs : List (String × Json)) (names : List String) : Bool :=
-  fs.all fun (name, _) => names.contains name
+  (outsideField fs names).isNone
+
+/-- An object that holds only the given keys, or why it does not.
+
+A key counts whatever its value, `null` included. -/
+def onlyKeys (what : String) (keys : List String) (j : Json) : Read Unit := do
+  let .obj kvs := j | reject s!"{what}: not an object"
+  match outsideField kvs.toList keys with
+  | some (name, _) => reject s!"{what}: unknown key {name}"
+  | none => pure ()
 
 /-- The value of a field that an object holds. -/
 def field (what : String) (fs : List (String × Json)) (name : String) : Read Json :=

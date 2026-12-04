@@ -1199,7 +1199,7 @@ theorem onlyKeys_rejects {kvs : Std.TreeMap.Raw String Lean.Json compare} {name 
     {value : Lean.Json} {keys : List String} (what : String) (hmem : (name, value) ∈ kvs.toList)
     (hk : name ∉ keys) : ∃ e, onlyKeys what keys (.obj kvs) = .error e := by
   unfold onlyKeys
-  cases h : kvs.toList.find? fun (name, _) => !keys.contains name with
+  cases h : outsideField kvs.toList keys with
   | none =>
     have := List.find?_eq_none.1 h _ hmem
     simp_all
@@ -1207,8 +1207,7 @@ theorem onlyKeys_rejects {kvs : Std.TreeMap.Raw String Lean.Json compare} {name 
     obtain ⟨n, v⟩ := p
     exact ⟨_, by simp only [h]; rfl⟩
 
-/-- An object built from pairs with distinct names holds only the given keys, when each name is one.
--/
+/-- An object of pairs with distinct names, each among the given keys, holds only those keys. -/
 theorem onlyKeys_mkObj (what : String) {keys : List String} {pairs : List (String × Lean.Json)}
     (distinct : pairs.Pairwise fun a b => a.1 ≠ b.1) (named : ∀ p ∈ pairs, p.1 ∈ keys) :
     onlyKeys what keys (Lean.Json.mkObj pairs) = .ok () := by
@@ -1362,7 +1361,7 @@ theorem nullable_optionJson {α : Type} {f : Lean.Json → Read α} {g : α → 
 /-- Fields that are some pairs in another order hold only the names of those pairs. -/
 theorem hasOnly_of_perm {fs pairs : List (String × Lean.Json)} {names : List String}
     (h : fs.Perm pairs) (hn : ∀ p ∈ pairs, p.1 ∈ names) : hasOnly fs names = true := by
-  simp only [hasOnly, List.all_eq_true]
+  simp only [hasOnly, outsideField, Option.isNone_iff_eq_none, List.find?_eq_none]
   intro p hp
   simpa using hn p (h.mem_iff.mp hp)
 

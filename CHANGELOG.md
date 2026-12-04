@@ -18,7 +18,7 @@ Not yet released.
 - In Lean, `followsIn_eq_error_pastGenesis` (`Execution/Proofs/Network/Blocks.lean`) states that a header after one with no next number fails with `pastGenesis`.
   `HeaderRequest.next_eq_none_iff` states that a header has no next number exactly when the answer falls and the header is below `skip + 1`.
 
-- In Lean, `accountProofOfJson_unknown_key` and `storageProofOfJson_unknown_key` (`Execution/Proofs/Rpc/Proof.lean`) state that the reader of an `eth_getProof` answer rejects an answer or a slot with a key outside its schema.
+- In Lean, `accountProofOfJson_unknown_key` and `storageProofOfJson_unknown_key` (`Execution/Proofs/Rpc/Proof.lean`) state that the readers of an `eth_getProof` answer and of one of its slots reject an object with a key outside its schema.
   `onlyKeys_mkObj` and `onlyKeys_rejects` (`Serialization/Proofs/JsonRpc.lean`) state when an object holds only the given keys.
 
 - In Python, `serialization.ssz` gains `verify_merkle_proof`, `compute_merkle_multiproof`, `verify_merkle_multiproof`, `value_of_json` and `json_of_value`, over the definitions of `Serialization/Ssz/Merkle/Verify.lean`, `Serialization/Ssz/Codec/Proof.lean` and `Serialization/Ssz/Codec/Json.lean`.
@@ -2035,8 +2035,10 @@ Not yet released.
   In Lean, `HeadersError` (`Execution/Network/Blocks.lean`) gains `pastGenesis`.
 
 - `execution.trie.verify_account_proof` rejects an answer or a slot with a key outside the `AccountProof` or `StorageProof` schema of execution-apis, which allow no other property.
-  It raises `TrieError` code 0 with `answer: unknown key` or `slot: unknown key`, then the key, where it ignored the key.
+  It raises `TrieError` code 0 with `answer: unknown key` or `slot: unknown key`, followed by the key, where it ignored that key.
+  In Lean, `accountProofOfJson` and `storageProofOfJson` (`Execution/Rpc/Proof.lean`) reject such an object, where they accepted it.
   In Lean, `onlyKeys` moves from `Execution/Rpc/Simulate.lean` to `Serialization/JsonRpc.lean`, so its name is `EthLib.Serialization.JsonRpc.onlyKeys`.
+  It and `hasOnly` both read `outsideField`, new in the same module, the first field whose name is none of the given names.
 
 - `serialization.ssz.get_generalized_index` names the SSZ fault of a path that it cannot read, with the code of `Err`, where it raised code 0 with "path: no field".
   A field name that a container does not declare, or a position given for a field, is `noSuchField`, code 45; a name on a basic value is `noParts`, code 40; a name on another shape is `notAPosition`, code 22.
