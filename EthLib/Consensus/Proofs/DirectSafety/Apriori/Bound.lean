@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Participation
 public import EthLib.Consensus.Proofs.DirectSafety.BalanceSources
+public import EthLib.Consensus.Proofs.DirectSafety.CountPath
 public import EthLib.Consensus.Proofs.DirectSafety.DepartureQueue
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
@@ -47,17 +48,6 @@ The docstrings write the paper's symbols in ASCII, and each is defined where it 
 -/
 
 namespace Apriori
-
-/-- The active-count path before the fork: `A_0` is given, and `A_(t+1) = A_t + c A_t`.
-
-Here `c` is the validator churn limit of Phase 0, a count of validators per epoch.
-
-It is the active count over the churn quotient, and at least the minimum churn of Phase 0.
-
-The path is a derived bound on the active count, not a rule of the specification. -/
-def activeCountPath (config : Config) (start : Nat) : Nat → Nat
-  | 0 => start
-  | t + 1 => activeCountPath config start t + cohortCap config (activeCountPath config start t)
 
 /-- The consolidation part `C T` of the balance churn.
 
@@ -344,10 +334,6 @@ def slashedUnwithdrawnStake (x : ForkedBeaconState preset) : Nat :=
         decide (getCurrentEpoch x.state < v.withdrawableEpoch) then
       v.effectiveBalance.toNat else 0).sum
 
-/-- `N`: the number of active keys at `x`. -/
-noncomputable def referenceCount (x : ForkedBeaconState preset) : Nat :=
-  (activeKeys x.state).card
-
 /-- `sigma`: the larger of the largest inactivity score and the bias times the finality delay.
 
 Before Altair there is no score. -/
@@ -382,11 +368,6 @@ def unassignedPreStake (x : ForkedBeaconState preset) : Nat :=
       max (effectiveAt x i)
         (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
     else 0).sum
-
-/-- `Sx`: the number of validators whose activation epoch is set and after `x`. -/
-def scheduledActivationCount (x : ForkedBeaconState preset) : Nat :=
-  x.state.validators.data.toList.countP fun v =>
-    decide (getCurrentEpoch x.state < v.activationEpoch) && v.activationEpoch != FAR_FUTURE_EPOCH
 
 /-- `Sch`: the effective balance of active validators whose exit epoch is within the window. -/
 def scheduledExitStake (x : ForkedBeaconState preset) (horizon : Nat) : Nat :=
