@@ -2019,6 +2019,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the fast confirmation endpoints derive `JustifiedPinned` from Electra up to Gloas, with `justifiedPinned_of_setting`.
+  `Execution.callInvariant_of_run` and `Execution.confirmedRoot_covers` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) assume `JustifiedPinned` only outside `pectra ≤ fork < glamsterdam`.
+  `Execution.confirmedWalk_end_on_honest_heads` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) assumes it only before Electra.
+  From Electra up to Gloas, each takes instead `JustifiedPinned`, or `PinGuarded` within the limit and `PinPresetFacts` of the preset.
+  `PinPresetFacts.mainnet` and `PinPresetFacts.minimal` prove the preset facts.
+  The conclusions are unchanged.
+  Migration: pass the proof of `JustifiedPinned` as a function of the fork condition, and after it the left alternative of the new premise, also as a function of the fork conditions.
+
 - The Keccak and sponge proofs that served only the leanVM statement are removed.
   They proved that a verifier with Keccak-256 and duplexing calls keeps its random-oracle bound after an adversary of the permutation.
   They also proved that a store of the sponge graph finds the only rooted message of a length with a digest.
