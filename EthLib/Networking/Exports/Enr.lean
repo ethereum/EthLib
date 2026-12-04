@@ -185,12 +185,10 @@ abbrev EntriesValue := (Vector UInt8 4 × Vector UInt8 4 × UInt64) × Option By
 /-- The consensus entries of a record at the named fork, with `count` attestation subnets. -/
 def consensusEntriesOf (args : String × UInt64 × ByteArray) : Result EntriesValue := do
   let (fork, count, record) := args
-  -- The consensus entries hold up to BPO2.
+  -- EthLib holds the consensus entries up to BPO5, and not yet those of Gloas.
   --
-  -- BPO3 to BPO5 have no consensus configuration yet, and Gloas is not yet specified.
-  --
-  -- So the forks after BPO2 fail with code 0.
-  let fork ← forkUpTo .bpo2 fork.toUTF8
+  -- So Glamsterdam and the forks after it fail with code 0.
+  let fork ← forkUpTo .bpo5 fork.toUTF8
   let r ← toResult none (decode record)
   let e ← toResult none (readEntries count fork r)
   return ((e.eth2.forkDigest, e.eth2.nextForkVersion, e.eth2.nextForkEpoch),
