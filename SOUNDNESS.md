@@ -4212,6 +4212,28 @@ The beacon chain weighs the votes of each epoch at the effective balances of tha
 Top-ups, the balance that a consolidation moves to its target, rewards and penalties all change those balances during the window.
 The theorems weigh every vote at the balances of the checkpoint, so they reach a chain only once those changes are bounded, and no theorem bounds them yet.
 
+The two churn windows of `accountable_safety_of_weakSubjectivityPeriod_of_windows` cannot be derived from the state transition as they are stated, so they stay assumptions.
+The window of joins fails from Electra.
+A pending deposit enters the registry only once the first slot of the finalized epoch reaches its slot.
+Its validator activates only once the finalized epoch reaches its eligibility epoch.
+While finality stalls, deposits at or before the first slot of the finalized epoch still enter the registry at the deposit churn, and none of their validators activates.
+After a long stall, the state at a checkpoint taken when finality resumes can hold more stake waiting for activation than the window of joins.
+That window is the period less the withdrawal delay, times the churn.
+The waiting validators weigh their effective balances at the checkpoint, and they all activate soon after it.
+The window of exits fails because it weighs each exit at the balances of the checkpoint.
+The exit churn charges the effective balance at the time of the exit, and the inactivity leak can have lowered it since the checkpoint.
+
+The inactivity leak also limits any margin that is derived from the state transition in Electra and Fulu.
+There, on mainnet, the period is at least 3532 epochs once the total active balance is above `2^23` ether, about 8.4 million.
+Take an attacker with 22% of the stake, and split the other validators into two halves that cannot reach each other.
+On each side, the leak lowers the effective balance of the absent half to 25 ether about 2700 epochs after the last finalized epoch.
+Then the attacker and the present half hold two thirds of the active stake on each side; 22% is close to the least share that does so.
+So the two sides finalize conflicting checkpoints within the period, and only the 22% of the attacker is slashable, less than `1/3 - SAFETY_DECAY/100`.
+The Gloas period is shorter than the leak takes in this example.
+A margin from the state transition therefore needs a budget for the losses of the leak.
+The drift of direct safety charges those losses.
+Before Gloas, `AccountableOrHashEvidence.apriori` bounds that drift from the checkpoint state and an epoch bound, and it says nothing when its guard fails.
+
 `Consensus/Proofs/ChurnReservations.lean` bounds the balance that the churn updates of exits and consolidations reserve, from Electra, when they run in turn on one state.
 These updates keep the slot and the validators, so the churn stays fixed.
 Their sum fits the churn left at the start plus one full churn for each later epoch of the queue.
