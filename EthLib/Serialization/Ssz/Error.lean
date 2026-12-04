@@ -99,8 +99,8 @@ inductive Err where
   | noChunkCount
   /-- A step into a shape that cannot be stepped into. -/
   | notSteppable
-  /-- A field position the struct does not declare. -/
-  | noSuchField (step : Nat)
+  /-- A field name the struct does not declare. -/
+  | noSuchField (name : String)
   /-- A selector the union does not declare. -/
   | noSuchOption (step : Nat)
   /-- A position the shape does not declare. -/
