@@ -59,6 +59,7 @@ assert len(_CASES) == 25, "unexpected cases"
 @pytest.mark.parametrize("name, secured, pairs, expected", _CASES, ids=[c[0] for c in _CASES])
 def test_root(name: str, secured: bool, pairs: list[tuple[bytes, bytes]], expected: bytes) -> None:
     assert trie.root(pairs, secured) == expected
+    assert trie.root(tuple(pairs), secured) == expected
 
 
 @pytest.mark.parametrize("secured", [False, True])

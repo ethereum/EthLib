@@ -54,8 +54,10 @@ def test_account_proof() -> None:
             _hex(_RESPONSE["codeHash"]),
         ]
     )
+    address = _hex(_RESPONSE["address"])
     proof = [_hex(node) for node in _RESPONSE["accountProof"]]
-    assert trie.verify_proof(STATE_ROOT, _hex(_RESPONSE["address"]), proof, secured=True) == account
+    assert trie.verify_proof(STATE_ROOT, address, proof, secured=True) == account
+    assert trie.verify_proof(STATE_ROOT, address, tuple(proof), secured=True) == account
 
 
 def test_storage_proof() -> None:

@@ -12,14 +12,14 @@ from ethlib.errors import TrieError
 from ethlib.serialization import rlp
 
 
-def root(pairs: list[tuple[bytes, bytes]], secured: bool = False) -> bytes:
+def root(pairs: Sequence[tuple[bytes, bytes]], secured: bool = False) -> bytes:
     """The 32-byte root of the trie that sets each pair in order, from an empty trie."""
     # An empty value removes its key.
     return _native.trie_root(secured, rlp.encode([[key, value] for key, value in pairs]))
 
 
 def verify_proof(
-    root: bytes, key: bytes, proof: list[bytes], secured: bool = False
+    root: bytes, key: bytes, proof: Sequence[bytes], secured: bool = False
 ) -> bytes | None:
     """The value of a key under a 32-byte root, or None when the key is not set."""
     # The proof lists the encodings of the nodes on the path of the key, from the root down.
