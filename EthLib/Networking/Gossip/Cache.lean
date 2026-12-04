@@ -11,7 +11,7 @@ The two caches of a gossipsub router: the message cache and the seen cache.
 
 The source is [gossipsub v1.0, section Message Cache][mcache].
 
-[mcache]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#message-cache
+[mcache]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#message-cache
 -/
 
 @[expose] public section

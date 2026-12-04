@@ -16,13 +16,13 @@ The consensus layer applies the `StrictNoSign` [signature policy][policy].
 
 It also bounds the size of the whole RPC by the payload cap of the network.
 
-[rpc]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/README.md#the-rpc
-[policy]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/README.md#signature-policy-options
-[v10]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#protobuf
-[v11]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#protobuf
-[v12]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#protobuf-extension
-[v13]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.3.md#protobuf
-[partial]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/partial-messages.md#protobuf
+[rpc]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/README.md#the-rpc
+[policy]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/README.md#signature-policy-options
+[v10]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#protobuf
+[v11]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#protobuf
+[v12]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.2.md#protobuf-extension
+[v13]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#protobuf
+[partial]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#protobuf
 -/
 
 @[expose] public section
@@ -245,7 +245,7 @@ def decodeSubOpts (bytes : ByteArray) : Except RpcError SubOpts := do
 
 A message must hold a topic, since [the message schema][message] makes it required.
 
-[message]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/README.md#the-message
+[message]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/README.md#the-message
 -/
 def decodeMessage (bytes : ByteArray) : Except RpcError Message := do
   let rs ← recordsOf bytes
@@ -341,7 +341,7 @@ def decodeRpc (maxPayloadSize : UInt64) (bytes : ByteArray) : Except RpcError Rp
   let bound ← (maxMessageSize maxPayloadSize).mapError .arith
   -- The bound counts the whole RPC, with its topics, control messages and protobuf framing.
   --
-  -- The length prefix of the stream is not part of these bytes.
+  -- Each RPC on a stream is prefixed with its length, an unsigned varint, not part of these bytes.
   --
   -- A longer RPC is rejected before any record is read.
   if bound.toNat < bytes.size then throw (.tooLong bytes.size bound.toNat)

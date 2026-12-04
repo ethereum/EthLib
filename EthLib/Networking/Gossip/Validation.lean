@@ -5,9 +5,9 @@ module
 
 The outcome of validating one gossip message.
 
-The source is gossipsub v1.1, section Extended Validators, in [libp2p/specs `4facaf9`][gossipsub].
+The source is gossipsub v1.1, section Extended Validators, in [libp2p/specs `dbb98ec`][gossipsub].
 
-[gossipsub]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#extended-validators
+[gossipsub]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#extended-validators
 -/
 
 @[expose] public section

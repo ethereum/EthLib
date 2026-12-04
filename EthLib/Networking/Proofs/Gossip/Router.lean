@@ -457,14 +457,17 @@ private theorem message_step_seen :
 
 /-- A message adds nothing to the forwards and deliveries, or it was not seen and adds itself.
 
-It is then delivered once, and forwarded to the mesh of its topic and to the explicit peers. -/
+It is then delivered once, and forwarded to the mesh of its topic and to the explicit peers.
+
+The peer that sent it is skipped. -/
 private theorem message_step_out :
     ((receiveMessage p msgId validate now src (s, out) m).2.forward = out.forward ∧
       (receiveMessage p msgId validate now src (s, out) m).2.delivered = out.delivered) ∨
     (s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false ∧
       (receiveMessage p msgId validate now src (s, out) m).2.forward =
         out.forward ++
-          ((peersOf s.mesh m.topic ++ s.explicit).filter (relaysTo p now s (msgId m))).map (·, m) ∧
+          ((peersOf s.mesh m.topic ++ s.explicit).filter
+            fun q => q != src && relaysTo p now s (msgId m) q).map (·, m) ∧
       (receiveMessage p msgId validate now src (s, out) m).2.delivered = out.delivered ++ [m]) := by
   unfold receiveMessage
   by_cases hs : m.topic ∉ s.topics ∨ s.seen.contains now (p.seen_ttl * 1000) (msgId m) = true
@@ -685,6 +688,8 @@ The ID is recorded with the time of the RPC.
 
 It forwards each message it delivers to the mesh of its topic and to the explicit peers.
 
+The peer that sent the RPC is skipped.
+
 With a positive lifetime of the seen cache, it delivers at most one message of each ID. -/
 private theorem message_fold_seen (msgId : Message → MessageId)
     (validate : Message → ValidationResult) (s0 : RouterState) (l : List Message) :
@@ -696,7 +701,7 @@ private theorem message_fold_seen (msgId : Message → MessageId)
       (l.foldl (receiveMessage p msgId validate now src) (s0, {})).1.seen.Holds (msgId y) now) ∧
     (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.forward =
       List.flatMap (fun m => ((peersOf s0.mesh m.topic ++ s0.explicit).filter
-        (relaysTo p now s0 (msgId m))).map (·, m))
+        fun q => q != src && relaysTo p now s0 (msgId m) q).map (·, m))
         (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.delivered ∧
     (0 < p.seen_ttl →
       ((l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.delivered.map msgId).Nodup)
@@ -708,7 +713,7 @@ private theorem message_fold_seen (msgId : Message → MessageId)
     a.1.mesh = s0.mesh ∧ a.1.explicit = s0.explicit ∧ a.1.dontSend = s0.dontSend ∧
     a.2.forward =
       List.flatMap (fun m => ((peersOf s0.mesh m.topic ++ s0.explicit).filter
-        (relaysTo p now s0 (msgId m))).map (·, m)) a.2.delivered ∧
+        fun q => q != src && relaysTo p now s0 (msgId m) q).map (·, m)) a.2.delivered ∧
     (0 < p.seen_ttl → (a.2.delivered.map msgId).Nodup))
     (receiveMessage p msgId validate now src) ?_ (b := (s0, {}))
     ⟨fun _ _ h => h, by simp, by simp, rfl, rfl, rfl, rfl, by simp⟩
@@ -1350,9 +1355,10 @@ private theorem receiveRpc_seen_facts
     --
     -- Each goes to the mesh of its topic before the RPC and to the explicit peers.
     --
-    -- It skips each peer that does not want the message.
+    -- It skips the peer that sent the RPC, and each peer that does not want the message.
     r.2.forward = List.flatMap (fun m =>
-      ((peersOf s.mesh m.topic ++ s.explicit).filter (relaysTo p now s (msgId m))).map (·, m))
+      ((peersOf s.mesh m.topic ++ s.explicit).filter
+        fun q => q != src && relaysTo p now s (msgId m) q).map (·, m))
         r.2.delivered ∧
     -- With a positive lifetime of the seen cache, it delivers at most one message of each ID.
     (0 < p.seen_ttl → (r.2.delivered.map msgId).Nodup) := by
@@ -1761,11 +1767,12 @@ It skips each of them that did not want the message before the RPC.
 
 The mesh is the one before the RPC, and the RPC forwards nothing else.
 
-The sender of the RPC is among them when it is a mesh or explicit peer that wants the message. -/
+The sender of the RPC is never among them. -/
 theorem receiveRpc_forward_delivered :
     (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward =
       List.flatMap (fun m =>
-        ((peersOf s.mesh m.topic ++ s.explicit).filter (relaysTo p now s (msgId m))).map (·, m))
+        ((peersOf s.mesh m.topic ++ s.explicit).filter
+          fun q => q != src && relaysTo p now s (msgId m) q).map (·, m))
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.delivered
     := by
   by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
@@ -2194,8 +2201,21 @@ theorem receiveRpc_skip_dontSend {q : PeerId} {id : MessageId} {t₀ : Nat}
   obtain ⟨q', hq', e⟩ := List.mem_map.1 hm'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
   have hr := (List.mem_filter.1 hq').2
-  simp only [relaysTo, hid, Cache.contains_of_holds _ he ht, Bool.not_true] at hr
+  simp only [relaysTo, hid, Cache.contains_of_holds _ he ht, Bool.not_true, Bool.and_false] at hr
   exact Bool.noConfusion hr
+
+/-- An RPC never forwards a message back to the peer that sent it. -/
+theorem receiveRpc_forward_ne_src {q : PeerId} {m : Message}
+    (h : (q, m) ∈
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward) :
+    q ≠ src := by
+  rw [receiveRpc_forward_delivered] at h
+  obtain ⟨m', -, hm'⟩ := List.mem_flatMap.1 h
+  obtain ⟨q', hq', e⟩ := List.mem_map.1 hm'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
+  have hr := (List.mem_filter.1 hq').2
+  intro hq
+  simp [hq] at hr
 
 end IDontWant
 

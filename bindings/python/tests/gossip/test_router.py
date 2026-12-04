@@ -29,7 +29,7 @@ from ethlib.networking.gossip.rpc import (
 )
 from raising import raises
 
-# The rules are in libp2p/specs at commit 1a084b699d9d424ca7027edf350cf4184cd6f5bd.
+# The rules are in libp2p/specs at commit dbb98ec63ed3e371e56151dfea694319ab65ed87.
 # Message handling is "Message Processing" of pubsub/gossipsub/gossipsub-v1.0.md.
 # The v1.1 rules are six sections of pubsub/gossipsub/gossipsub-v1.1.md.
 # The first two are "Extended Validators" and "PRUNE Backoff and Peer Exchange".
@@ -261,12 +261,6 @@ def test_idontwant_skips_an_explicit_peer_too() -> None:
     assert _receive(C, Rpc(publish=(M,)), state)[1].forward == ((A, M), (B, M))
 
 
-def test_idontwant_skips_no_message_of_its_own_rpc() -> None:
-    # The router reads the messages of an RPC before its IDONTWANTs.
-    rpc = Rpc(publish=(M,), control=Control(idontwant=(IDontWant(message_ids=(M_ID,)),)))
-    assert _receive(A, rpc, JOINED)[1].forward == ((A, M), (B, M))
-
-
 def test_phase0_ids_follow_the_phase0_rule() -> None:
     phase0_id = gossip.message_id(
         "phase0", TOPIC.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE
@@ -281,8 +275,9 @@ def test_phase0_ids_follow_the_phase0_rule() -> None:
 
 def test_accepted_message_is_delivered_cached_and_forwarded_to_the_mesh() -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED)
+    # gossipsub v1.0: the message is never forwarded back to the peer that forwarded it.
     assert out == Out(
-        forward=((A, M), (B, M)), delivered=(M,), events=((A, ("first", TOPIC, M_ID, "accept")),)
+        forward=((B, M),), delivered=(M,), events=((A, ("first", TOPIC, M_ID, "accept")),)
     )
     assert state.seen == ((M_ID, 1_000),)
     assert state.mcache == (((M_ID, M),),)
@@ -420,7 +415,7 @@ def test_explicit_peer_is_pruned_and_gets_every_message() -> None:
     assert _mesh(after) == (A, B)
     assert out.control == ((X, Control(prune=(Prune(topic_id=TOPIC, backoff=0),))),)
     _, out = _receive(A, Rpc(publish=(M,)), state)
-    assert out.forward == ((A, M), (B, M), (X, M))
+    assert out.forward == ((B, M), (X, M))
 
 
 def test_graylisted_peer_changes_nothing() -> None:

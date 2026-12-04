@@ -7,7 +7,7 @@ from raising import raises
 
 # The rules come from "Protocol" of mplex/README.md.
 # Repository: libp2p/specs.
-# Commit: 1a084b699d9d424ca7027edf350cf4184cd6f5bd.
+# Commit: dbb98ec63ed3e371e56151dfea694319ab65ed87.
 #
 # A header is the unsigned varint of 8 * stream ID + flag, then a length and the data.
 #

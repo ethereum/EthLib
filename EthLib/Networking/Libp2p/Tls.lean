@@ -17,8 +17,8 @@ Peer authentication follows libp2p TLS, [Peer Authentication][auth] and [Public 
 Host keys may be secp256k1 or P-256; Ed25519 and RSA host keys are rejected as unsupported.
 
 [rfc5280]: https://www.rfc-editor.org/rfc/rfc5280#section-4.1
-[auth]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/tls/tls.md#peer-authentication
-[ext]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/tls/tls.md#libp2p-public-key-extension
+[auth]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/tls/tls.md#peer-authentication
+[ext]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/tls/tls.md#libp2p-public-key-extension
 -/
 
 @[expose] public section
@@ -475,7 +475,7 @@ def hostMessage (spki : ByteArray) : ByteArray :=
 
 /-- Verify the host signature and derive the peer ID, libp2p peer IDs [Keys][keys].
 
-[keys]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/peer-ids/peer-ids.md#keys
+[keys]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/peer-ids/peer-ids.md#keys
 -/
 def authenticateHost (policy : Policy) (spki key signature : ByteArray) :
     Except TlsCertError ByteArray := do

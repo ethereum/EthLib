@@ -54,7 +54,7 @@ structure GossipsubParameters where
 The gossipsub parameters, given the slot duration in milliseconds and the slots per epoch.
 
 Their names are those of the Parameters section of gossipsub v1.0, with the heartbeat in ms:
-<https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#parameters>
+<https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#parameters>
 
 The values are those the consensus layer sets, and some differ from the defaults there.
 -/

@@ -29,20 +29,20 @@ Each step comment names the section that it follows, or one of its subsections.
 
 Where the sources leave a case open, the comment says how EthLib reads it.
 
-[proc]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#message-processing
-[ext]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#extended-validators
-[explicit]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#explicit-peering-agreements
-[backoff]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#prune-backoff-and-peer-exchange
-[quota]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#outbound-mesh-quotas
-[spam]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#spam-protection-measures
-[thr]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds
-[member]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#topic-membership
-[flood]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#flood-publishing
-[heartbeat]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#heartbeat
-[hbm]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#heartbeat-maintenance
-[adaptive]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#adaptive-gossip-dissemination
-[rpc]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/README.md#the-rpc
-[idontwant]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario
+[proc]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#message-processing
+[ext]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#extended-validators
+[explicit]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#explicit-peering-agreements
+[backoff]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#prune-backoff-and-peer-exchange
+[quota]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#outbound-mesh-quotas
+[spam]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#spam-protection-measures
+[thr]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds
+[member]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#topic-membership
+[flood]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#flood-publishing
+[heartbeat]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#heartbeat
+[hbm]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#heartbeat-maintenance
+[adaptive]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#adaptive-gossip-dissemination
+[rpc]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/README.md#the-rpc
+[idontwant]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario
 -/
 
 @[expose] public section
@@ -233,7 +233,11 @@ def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
     match validate m with
     -- Accept: the message goes into the current window of the message cache, and is delivered.
     --
-    -- It is forwarded to every peer of `mesh[topic]`, as v1.0 says, the peer that sent it included.
+    -- It is forwarded to every peer of `mesh[topic]`, as v1.0 says.
+    --
+    -- It is never forwarded back to its source or to the peer that forwarded it.
+    --
+    -- Under `StrictNoSign` a message names no source, so EthLib skips the peer that sent it.
     --
     -- Then to every explicit peer, as v1.1 asks; explicit peers are never in a mesh, so none twice.
     --
@@ -246,7 +250,8 @@ def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
       ({ s with mcache := s.mcache.put id m },
         { out with
           forward := out.forward ++
-            ((peersOf s.mesh m.topic ++ s.explicit).filter (relaysTo p now s id)).map (·, m)
+            ((peersOf s.mesh m.topic ++ s.explicit).filter
+              fun q => q != src && relaysTo p now s id q).map (·, m)
           delivered := out.delivered ++ [m] })
     -- Reject or ignore: neither delivered nor forwarded; the score reads the penalty of a reject.
     | _ => (s, out)
@@ -507,7 +512,7 @@ def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBac
           (rpc.control.ihave.foldl (receiveIHave p c now src s) (s.counts, out))
     -- Message Processing: the control messages come after the message payload.
     --
-    -- Last the IDONTWANTs, so they skip no message of this RPC.
+    -- Last the IDONTWANTs, which come from the sender, whom the messages of this RPC skip anyway.
     --
     -- EthLib reads them whatever the gossip threshold.
     --

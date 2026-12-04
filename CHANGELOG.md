@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `p7_mono` and `p7_of_le_threshold` (`Networking/Proofs/Gossip/Score.lean`) state that `P₇` grows with its counter and is zero up to `BehaviourPenaltyThreshold`.
+  `receiveRpc_forward_ne_src` (`Networking/Proofs/Gossip/Router.lean`) states that the router never forwards a message back to the peer that sent it.
+
 - In Lean and Python, the identities answer of the Beacon API has an SSZ body (`identitiesSsz`, `Consensus/BeaconApi/Registries.lean`; `consensus.api_validator_identities_ssz`).
   ethereum/beacon-APIs at `2178c84` gives it the type `List[Container{index: uint64, pubkey: BLSPubkey, activation_epoch: uint64}, VALIDATOR_REGISTRY_LIMIT]`, where it gave none.
 
@@ -101,7 +104,7 @@ Not yet released.
   `checkWeakSubjectivitySync_parent` accepts the last block before an empty first slot.
   `checkWeakSubjectivitySync_ne_consistent_of_after` rejects every block after the first slot, and `checkWeakSubjectivitySync_stateRoot` rejects a state root that differs from the block root.
 
-- In Lean, `ScoreParams.score` (`Networking/Gossip/Score.lean`) states the score of a gossipsub peer by [gossipsub v1.1, The Score Function](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from its counters: `P₁` to `P₇` and the cap of the topics.
+- In Lean, `ScoreParams.score` (`Networking/Gossip/Score.lean`) states the score of a gossipsub peer by [gossipsub v1.1, The Score Function](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from its counters: `P₁` to `P₇` and the cap of the topics.
   `ScoreParams.decay` decays the counters, and `ScoreThresholds.standing` gives the standing that the router reads.
   `ScoreParams.Valid` and `ScoreThresholds.Valid` take the constraints of the source.
   The theorems in `Networking/Proofs/Gossip/Score.lean` show when `P₃` and `P₆` are zero and that the thresholds nest.
@@ -115,7 +118,7 @@ Not yet released.
   Each is accepted, takes its data within the window, and then closes the peer's direction.
   No rule changes.
 
-- In Lean, `receiveRpc` (`Networking/Gossip/Router.lean`) reads the IDONTWANT messages of [gossipsub v1.2, Basic scenario](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario), which it ignored before.
+- In Lean, `receiveRpc` (`Networking/Gossip/Router.lean`) reads the IDONTWANT messages of [gossipsub v1.2, Basic scenario](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario), which it ignored before.
   It records the IDs that each peer does not want, and a relayed message skips those peers.
   The new client choice `maxIDontWantMessages` caps the IDONTWANTs that it reads per peer and heartbeat.
   An ID counts for the lifetime of the seen cache, and the heartbeat drops older ones.
@@ -1992,6 +1995,12 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- The gossipsub router follows libp2p/specs at `dbb98ec`, where the gossipsub v1.1 fixes are merged.
+  A received message is no longer forwarded back to the peer that sent it, as gossipsub v1.0 now says, so `networking.gossip.router.receive_rpc` leaves the sender out of `forward`.
+  `ScoreParams` (`Networking/Gossip/Score.lean`) gains `behaviourPenaltyThreshold`: `P₇` is the square of the amount by which its counter exceeds it, and zero up to it.
+  `score_antitone_behaviourPenalty` drops its hypothesis that the counter is not negative.
+  A yamux Window Update with RST carries an error code in its length, so it no longer adds to a window.
 
 - `history.decode_ere` refuses an ere file that holds history before the Merge but no total difficulties, with `EreError` code 25, `totalDifficultyMissing`.
   The ere document of eth-clients/e2store-format-specs at `09453d5` requires them in every block of such a file, and forbids them in a file without such history.

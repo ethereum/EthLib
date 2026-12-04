@@ -17,7 +17,7 @@ The two peers of a negotiation follow the section multistream-select of [libp2p 
 The dialer also follows the section Implementation Recommendations of [multistream-select][rec].
 
 [mss]: https://github.com/multiformats/multistream-select/blob/9a1fbe8edadebea223f47102f1913b8026c23a1c/README.md#protocol
-[conn]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/connections/README.md#multistream-select
+[conn]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/connections/README.md#multistream-select
 [rec]: https://github.com/multiformats/multistream-select/blob/9a1fbe8edadebea223f47102f1913b8026c23a1c/README.md#implementation-recommendations
 -/
 

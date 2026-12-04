@@ -14,7 +14,7 @@ When both peers follow the specification, each read of message 2 or 3 accepts th
 
 Completion then returns the identity of the other peer, with swapped transport ciphers.
 
-[libp2p]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/noise/README.md#the-libp2p-handshake-payload
+[libp2p]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md#the-libp2p-handshake-payload
 -/
 
 @[expose] public section
