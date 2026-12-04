@@ -316,7 +316,13 @@ private theorem getElem?_slotChanges (b : AccessListBuilder) (address : Address)
   rw [← bind_storageChanges_getD, slotChanges]
   cases b.accounts[address]?.bind fun r => r.storageChanges[key]? <;> simp
 
-/-- The steps of the record of a call: the reads, then the account writes, then the storage. -/
+/-- An account write keeps the position of the builder and its start. -/
+private theorem accountWrite_index {b c c' : AccessListBuilder} {tx : TransactionState}
+    {x : Address × Option Account} (hc : c.index = b.index ∧ c.start = b.start)
+    (h : c.recordAccountWrite tx x.1 x.2 = .ok c') : c'.index = b.index ∧ c'.start = b.start :=
+  ⟨(recordAccountWrite_index h).1.trans hc.1, (recordAccountWrite_index h).2.trans hc.2⟩
+
+/-- Split a successful record into folds and give the index and start before each write fold. -/
 private theorem recordTransaction_eq {b b' : AccessListBuilder} {tx : TransactionState}
     (h : b.recordTransaction tx = .ok b') :
     ∃ b₂ b₃ : AccessListBuilder,
@@ -324,18 +330,26 @@ private theorem recordTransaction_eq {b b' : AccessListBuilder} {tx : Transactio
         (∀ c a (keys : List Bytes32), g (c.record a fun r =>
           { r with storageReads := r.storageReads.insertMany keys }) = g c) → g b₂ = g b) ∧
       tx.accountWrites.toList.foldlM (fun c x => c.recordAccountWrite tx x.1 x.2) b₂ = .ok b₃ ∧
+      (b₂.index = b.index ∧ b₂.start = b.start) ∧
+      (b₃.index = b.index ∧ b₃.start = b.start) ∧
       b' = tx.storageWrites.toList.foldl
         (fun c x => x.2.toList.foldl (fun c y => c.recordStorageWrite x.1 y.1 y.2) c) b₃ := by
   unfold recordTransaction at h
   obtain ⟨b₃, h₃, h⟩ := bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeMap.foldlM_eq_foldlM_toList] at h₃
-  refine ⟨_, b₃, fun g h₁ h₂ => ?_, h₃, ?_⟩
-  · rw [Std.ExtTreeMap.foldl_eq_foldl_toList, Std.ExtTreeSet.foldl_eq_foldl_toList]
+  refine ⟨_, b₃, (fun hkeep => ⟨hkeep, h₃, ?_⟩) ?_⟩
+  · intro γ g h₁ h₂
+    rw [Std.ExtTreeMap.foldl_eq_foldl_toList, Std.ExtTreeSet.foldl_eq_foldl_toList]
     refine List.foldlRecOn _ _ (motive := fun c => g c = g b) ?_
       fun c hc (x : Address × Std.ExtTreeSet Bytes32) _ => (h₂ c x.1 x.2.toList).trans hc
     exact List.foldlRecOn _ _ (motive := fun c => g c = g b) rfl fun c hc x _ => (h₁ c x).trans hc
-  · simp only [Std.ExtTreeMap.foldl_eq_foldl_toList]
+  · have hP₂ :=
+      Prod.mk.inj (hkeep (fun c => (c.index, c.start)) (fun _ _ => rfl) (fun _ _ _ => rfl))
+    have hP₃ :=
+      foldlM_ok_invariant (fun c : AccessListBuilder => c.index = b.index ∧ c.start = b.start)
+        (fun _ _ _ => accountWrite_index) hP₂ h₃
+    exact ⟨hP₂, hP₃, by simp only [Std.ExtTreeMap.foldl_eq_foldl_toList]⟩
 
 /-- The storage writes of a call keep every value that each storage write keeps. -/
 private theorem storageWrites_keep {γ : Type} (tx : TransactionState) (c : AccessListBuilder)
@@ -476,21 +490,10 @@ private theorem getAccount_incorporate_none {tx : TransactionState} {address : A
   rw [TransactionState.getAccountOptional_incorporateTxIntoBlock]
   simp [TransactionState.getAccountOptional, TransactionState.ofBlock, hw]
 
-/-- An account write keeps the position of the builder and its start. -/
-private theorem accountWrite_index {b c c' : AccessListBuilder} {tx : TransactionState}
-    {x : Address × Option Account} (hc : c.index = b.index ∧ c.start = b.start)
-    (h : c.recordAccountWrite tx x.1 x.2 = .ok c') : c'.index = b.index ∧ c'.start = b.start :=
-  ⟨(recordAccountWrite_index h).1.trans hc.1, (recordAccountWrite_index h).2.trans hc.2⟩
-
 /-- Recording a call keeps the position of the builder and its start. -/
 theorem recordTransaction_index {b b' : AccessListBuilder} {tx : TransactionState}
     (h : b.recordTransaction tx = .ok b') : b'.index = b.index ∧ b'.start = b.start := by
-  obtain ⟨b₂, b₃, hkeep, h₃, hb'⟩ := recordTransaction_eq h
-  have hP₂ : b₂.index = b.index ∧ b₂.start = b.start :=
-    Prod.mk.inj (hkeep (fun c => (c.index, c.start)) (fun _ _ => rfl) (fun _ _ _ => rfl))
-  have hP₃ : b₃.index = b.index ∧ b₃.start = b.start :=
-    foldlM_ok_invariant (fun c : AccessListBuilder => c.index = b.index ∧ c.start = b.start)
-      (fun _ _ _ => accountWrite_index) hP₂ h₃
+  obtain ⟨_, b₃, _, _, _, hP₃, hb'⟩ := recordTransaction_eq h
   have := storageWrites_keep tx b₃ (fun c => (c.index, c.start))
     (fun d a k v => Prod.ext (recordStorageWrite_index d a k v).1
       (recordStorageWrite_index d a k v).2)
@@ -502,16 +505,7 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
     {tx : TransactionState} (h : b.Tracks base block) (hfollow : Followable block tx)
     (hrecord : b.recordTransaction tx = .ok b') :
     b'.Tracks base tx.incorporateTxIntoBlock.parent := by
-  obtain ⟨b₂, b₃, hkeep, h₃, hb'⟩ := recordTransaction_eq hrecord
-  -- The position and its start stay.
-  have hP₂ : b₂.index = b.index ∧ b₂.start = b.start :=
-    Prod.mk.inj (hkeep (fun c => (c.index, c.start)) (fun _ _ => rfl) (fun _ _ _ => rfl))
-  have hstepP : ∀ (c : AccessListBuilder) (x : Address × Option Account) c',
-      c.index = b.index ∧ c.start = b.start → c.recordAccountWrite tx x.1 x.2 = .ok c' →
-      c'.index = b.index ∧ c'.start = b.start := fun _ _ _ => accountWrite_index
-  have hP₃ : b₃.index = b.index ∧ b₃.start = b.start :=
-    foldlM_ok_invariant (fun c : AccessListBuilder => c.index = b.index ∧ c.start = b.start)
-      hstepP hP₂ h₃
+  obtain ⟨b₂, b₃, hkeep, h₃, hP₂, hP₃, hb'⟩ := recordTransaction_eq hrecord
   have hidx := recordTransaction_index hrecord
   -- The reads and the storage writes keep the balance, nonce and code changes.
   have hacc : ∀ {β : Type} (get : AccountRecord → Std.ExtTreeMap UInt32 β), get {} = ∅ →
@@ -619,7 +613,7 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
           List.getElem_of_mem (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hw)
         obtain ⟨c, c', hc₁, hstep, -⟩ := (foldlM_ok_steps (fun _ _ => True)
           (fun _ => trivial) (fun _ _ => trivial) (fun _ _ _ _ => trivial) h₃).2 i hi
-        have hc' := foldlM_ok_invariant _ hstepP hP₂ hc₁
+        have hc' := foldlM_ok_invariant _ (fun _ _ _ => accountWrite_index) hP₂ hc₁
         simp only [hx] at hstep
         obtain ⟨code, hcode⟩ := recordAccountWrite_getCode hstep
           (by simpa only [startAccount, hc'.2] using hc)
