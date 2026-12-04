@@ -847,6 +847,49 @@ theorem Execution.quorumDriftWithin
 
 /-! ## The run from a call's source to a near receiver's justified state -/
 
+/-- A block at or above a call's parent reads the call's source block, or honest stores collide.
+
+So does the source's block itself, in a receiver that holds the parent. -/
+theorem Execution.getCheckpointBlock_of_aboveParent {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    {last : ℕ} {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
+    (callTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
+    -- The call's source is a checkpoint on the parent's chain, and the receiver holds the parent.
+    {checkpoint : Checkpoint} {parentRoot top : Root} {parent : BeaconBlock preset fork}
+    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
+    (receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent)
+    -- In the receiver's store, the block is the parent or descends from it, or is the source's.
+    (placed : ((e.world k).state w).isAncestor ⟨top, .pending⟩ ⟨parentRoot, .pending⟩ =
+      .ok true ∨ top = checkpoint.root) :
+    ((e.world k).state w).getCheckpointBlock top checkpoint.epoch = .ok checkpoint.root ∨
+      HonestCollision (e := e) last := by
+  rcases e.blocksAgree_or_collision last with agree | collision
+  swap
+  · exact .inr collision
+  left
+  have same := agree u caller w receiver n k callTime receiveTime
+  have reached (a : ValidatorIndex) (honest : a ∈ J) (i : ℕ) :=
+    e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) i a honest
+  obtain ⟨parentLow, -, callerRead⟩ := onChain
+  -- The caller's checkpoint block, at or before the first slot of the source's epoch.
+  obtain ⟨boundary, checkpointBlock, boundaryOk, checkpointFound, checkpointLe, -⟩ :=
+    Store.isAncestor_of_getCheckpointBlock callerRead
+  -- The receiver's parent reads the source's block as the caller's does.
+  have aboveAnchor : anchorBlock.slot ≤ boundary :=
+    UInt64.le_trans ((reached u caller n).anchorSlot_le (UInt64.le_of_eq anchorSlot)
+      checkpointFound) checkpointLe
+  have receiverRead := Store.getCheckpointBlock_of_same_blocks (reached w receiver k) same
+    boundaryOk aboveAnchor ⟨parent, receiverParent⟩ callerRead
+  rcases placed with above | rfl
+  · -- A block above the parent walks through the parent's node at the source's boundary.
+    exact Store.getCheckpointBlock_of_isAncestor receiverParent above boundaryOk
+      (computeStartSlotAtEpoch_le_of_epoch_le boundaryOk parentLow) receiverRead
+  · -- The source's block is the last block of its own chain by the boundary.
+    obtain ⟨-, -, -, self⟩ := Store.getCheckpointBlock_self positive receiverRead
+    exact self
+
 /-- A near receiver's justified state follows a call's source, or two honest stores collide.
 
 It assumes that the receiver's justified block reads the source's block on its chain. -/

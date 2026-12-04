@@ -729,6 +729,47 @@ theorem observed_epoch_le_justified
     (fun r left right one two => agree u ctx.caller u ctx.caller n m nBound mBound r left right
       one two) boundaryOk aboveAnchor known read
 
+/-- An honest receiver justified at a call's observed epoch holds the observed checkpoint.
+
+It assumes that honest stores agree on their selected checkpoints of one epoch up to the horizon.
+
+The call and the receiver's event are by the limit. -/
+theorem justified_eq_observed (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
+    {horizon : Epoch} (selected : SelectedCheckpointsAgree (e := e) horizon limit)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (callBound : (e.world n).time ≤ limit) {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ}
+    (bounded : (e.world k).time ≤ limit)
+    (sameEpoch : ((e.world k).state w).justifiedCheckpoint.epoch =
+      after.currentEpochObservedJustifiedCheckpoint.epoch)
+    (inHorizon : ((e.world k).state w).justifiedCheckpoint.epoch ≤ horizon) :
+    ((e.world k).state w).justifiedCheckpoint = after.currentEpochObservedJustifiedCheckpoint := by
+  have reachedW := (e.forwardReachable
+    (fun x hx => (ctx.start x hx).symm ▸ Store.ForwardReachable.anchor ctx.anchored) k w
+    receiver).reachable
+  rcases call_observed_origin ctx calls with anchorCase | ⟨j, m, fcr', after', -, -, call', lt,
+      -, -, -, -, same⟩
+  · -- At the anchor's epoch, the receiver's justified checkpoint is the anchor checkpoint.
+    obtain ⟨anchorRoot, anchorHashed, -, -, -, finalizedEq, -, -⟩ :=
+      getForkchoiceStore_anchor ctx.anchored
+    rw [anchorCase, finalizedEq] at sameEpoch ⊢
+    have notZero := anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots receiver bounded
+    rcases reachedW.checkpoints_known ctx.sound (UInt64.le_of_eq ctx.anchorSlot) ctx.positive
+        ctx.window (checkpoint := ((e.world k).state w).justifiedCheckpoint) (by simp) with
+      ⟨-, hashed, -⟩ | ⟨later, -⟩ | zero
+    · have epochEq : ((e.world k).state w).justifiedCheckpoint.epoch =
+          getCurrentEpoch anchorState := sameEpoch
+      rw [← epochEq, ← Except.ok.inj (hashed.symm.trans anchorHashed)]
+    · rw [sameEpoch] at later
+      exact (UInt64.lt_irrefl _ later).elim
+    · exact (notZero zero).elim
+  -- Otherwise the observed checkpoint is an earlier call's pending one, selected in its store.
+  have mBound : (e.world m).time ≤ limit :=
+    Nat.le_of_lt ((call_order ctx call'.1 calls.1 lt).2.trans_le callBound)
+  rw [same] at sameEpoch ⊢
+  exact selected w receiver u ctx.caller k m bounded mBound _ _ (.inl rfl) (.inr rfl) sameEpoch
+    inHorizon
+
 /-- The anchor block's epoch is the anchor state's. -/
 private theorem anchor_epoch {store : Store preset fork}
     (reached : Store.Reachable config anchorState anchorBlock store)

@@ -4944,7 +4944,13 @@ A justified block before the source's epoch can head a branch with no block up t
 The justified state then holds empty slots where the source holds that block, and the two states lie on different branches.
 The theorem proves the other fact the run needs: the justified block is at or before the start of the justified epoch.
 For that fact it assumes `HeldBlockStateRootsNonzero`, described above.
-No theorem derives the read of the source's block yet.
+Two theorems derive that read in two cases.
+`Execution.getCheckpointBlock_of_aboveParent` in `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumDrift.lean` gives it, up to a collision of two honest stores, for a receiver that holds the parent and a justified block that is the parent, descends from it, or is the source's block.
+The parent's chain reads the source's block, so a block at or above the parent reads it too, and the source's block reads itself.
+The first form fits a justified epoch after the call's epoch, when the justified block descends from the parent; no theorem derives that descent here yet.
+`ConfirmedCalls.justified_eq_observed` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean` gives the second form for a justified epoch equal to the source's: the receiver's justified checkpoint is then the source checkpoint itself.
+It assumes that honest stores agree on their selected checkpoints of one epoch up to a horizon, the first alternative of `Execution.selectedCheckpointsAgree_or_evidence`.
+No theorem derives the read for a justified epoch after the source's and at most the call's.
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.
 The run also assumes `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.
