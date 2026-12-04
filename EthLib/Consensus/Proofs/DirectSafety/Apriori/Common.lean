@@ -57,17 +57,6 @@ theorem composition_conditional_of_call_ledger
     split
     · simp
     · exact Finset.filter_subset _ _
-  have fallback (x : ForkedBeaconState preset) (high : Nat)
-      (guard : ¬ aprioriGuardAt config x high) :
-      Models.stake (effectiveWeight x.state) (unslashedKeys x.state) =
-        drift (config := config) x high := by
-    have bounded := Models.stake_mono (w := effectiveWeight x.state)
-      (Finset.filter_subset (¬ SlashedAt x.state ·) (activeKeys x.state))
-    change Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
-      Models.stake (effectiveWeight x.state) (activeKeys x.state) at bounded
-    simp only [drift, ite_eq_right guard, slashedActiveStake]
-    unfold referenceStake at *
-    omega
   refine ⟨?_, ?_⟩
   · intro g x a b shared left right parameters genesis _delay twoSlots caps aligned
       earlyA earlyB start enoughA enoughB ordered conflict
@@ -81,7 +70,7 @@ theorem composition_conditional_of_call_ledger
       · exact .inl (bound.trans (Nat.add_le_add_left
           (Nat.mul_le_mul_left 2 (max_le first second)) _))
       · exact .inr hashes
-    · have small := fallback x _ guard
+    · have small := stake_eq_drift_of_not_guard x _ guard
       exact .inl (by omega)
   · intro g x a b shared left right parameters genesis caps aligned _delay twoSlots
       earlyA earlyB _start enoughA enoughB ordered conflict guard

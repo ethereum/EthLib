@@ -6323,6 +6323,10 @@ Unless the runs show `HashEvidence`, the theorem gives `A >= (U - 2 * drift x hi
 That lower bound is positive only when `2 * drift x high < U`.
 `AccountableDriftBound` and `AccountableWindowBound` take the premises of `source_safety`, and `AccountableWindowBound` also takes the guard.
 Like the envelope, `drift` is an upper bound, and nothing says that a run attains it.
+`derivedDrift_le_drift` bounds the observed drift of a whole branch by `drift x high`, under the guard, at each state of the branch through epoch `high + 1`.
+`AccountableOrHashEvidence.apriori` reads direct-safety evidence from `x` up to any epoch `high` through that bound.
+So evidence measured from an anchor gets a drift computed from the anchor and `high` alone.
+It takes no guard, since the bound is trivial when the guard fails.
 
 To check what `accountable_safety_apriori` says, read four layers in `DirectSafety/Apriori/Bound.lean`, each in terms of the next.
 

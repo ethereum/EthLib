@@ -792,6 +792,20 @@ def drift (x : ForkedBeaconState preset) (high : Nat) :=
   -- That is the unslashed active stake at `x`, so the bound then says nothing.
   else referenceStake x - slashedActiveStake x
 
+/-- When the guard fails, the a priori drift is the unslashed active stake at `x`. -/
+theorem stake_eq_drift_of_not_guard (x : ForkedBeaconState preset) (high : Nat)
+    (guard : ¬ aprioriGuardAt config x high) :
+    Models.stake (effectiveWeight x.state) (unslashedKeys x.state) =
+      drift (config := config) x high := by
+  -- The unslashed keys are among the active keys, so the subtraction of the fallback is exact.
+  have bounded := Models.stake_mono (w := effectiveWeight x.state)
+    (Finset.filter_subset (¬ SlashedAt x.state ·) (activeKeys x.state))
+  change Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+    Models.stake (effectiveWeight x.state) (activeKeys x.state) at bounded
+  simp only [drift, ite_eq_right guard, slashedActiveStake]
+  unfold referenceStake at *
+  omega
+
 /-- The keys active and unslashed at `x` of validators whose exit epoch is before `cutoff`.
 
 It is empty when `cutoff` is not after the epoch of `x`. -/
