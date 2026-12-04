@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `answerJson_isSome_of_params` (`Execution/Proofs/Rpc/Methods.lean`) states that a JSON-RPC object whose parameters are neither an array nor an object gets a response.
+- In Lean, `answerJson_of_unstructured_params` (`Execution/Proofs/Rpc/Methods.lean`) states that a JSON-RPC object whose parameters are neither an array nor an object gets the error `-32600`.
+  The response carries the identifier of the object if it can be read, else `null`.
 
 - In Python, `serialization.ssz` gains `verify_merkle_proof`, `compute_merkle_multiproof`, `verify_merkle_multiproof`, `value_of_json` and `json_of_value`, over the definitions of `Serialization/Ssz/Merkle/Verify.lean`, `Serialization/Ssz/Codec/Proof.lean` and `Serialization/Ssz/Codec/Json.lean`.
   The tagged form of a type spells the byte alias as `{"byte": None}`, which the JSON mapping writes as hex.

@@ -81,6 +81,8 @@ def request : Json → Read Request
     unless jsonrpcVersion members do reject "request: jsonrpc is not 2.0"
     -- A request without an identifier is a notification, which gets no response.
     --
+    -- Its parameters, when present, are an array or an object, by section 4.2 of JSON-RPC 2.0.
+    --
     -- The reader rejects such a request.
     --
     -- A server tells a notification apart before it reads a request.
