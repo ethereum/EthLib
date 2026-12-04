@@ -1399,6 +1399,7 @@ Not yet released.
   `DirectSafety.AccountableOrHashEvidence` is the direct-safety bound on two tails or hash evidence on their runs, and the statements that spelled it out now name it.
   `quorumReserve` and `pinReserve` are the reserves that `QuorumDriftWithin`, `JustifiedPinned` and the reserved count of a call read.
   `RootViableAt` is the viability of a root at one time.
+  When the root is in the store's filtered tree, it also bounds the store's justified epoch.
 
 - The checked-call proofs add these general facts.
   `SelectedCheckpointsAgree` says that honest justified checkpoints agree at each epoch, and `Execution.selectedCheckpointsAgree_or_evidence` derives it or returns evidence.

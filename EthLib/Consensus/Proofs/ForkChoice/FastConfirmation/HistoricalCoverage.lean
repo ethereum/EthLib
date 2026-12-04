@@ -60,6 +60,15 @@ private theorem cover_of_steps {root : Root} {first last : ℕ} {P : Prop}
         headOk).resolve_right alternative
   exact all (last + 1) le_rfl
 
+/-- Every epoch is at most the largest 64-bit value. -/
+private theorem epoch_le_max (epoch : Epoch) : epoch ≤ UInt64.ofNat (2 ^ 64 - 1) :=
+  UInt64.le_iff_toNat_le.mpr (by
+    have := epoch.toNat_lt_size
+    have largest : (UInt64.ofNat (2 ^ 64 - 1)).toNat = 2 ^ 64 - 1 := rfl
+    rw [largest]
+    simp only [UInt64.size] at this
+    omega)
+
 /-- A root that a receiver keeps viable is held with the caller's block, or the stores collide.
 
 A viable root is in the filtered tree, or below the justified block of the tree. -/
@@ -295,6 +304,8 @@ private theorem route_of_split {store : Store preset fork} {root : Root}
 
 /-- At a time `T`, the confirmed root of a call is viable, given its coverage before `T`.
 
+A store with the root in its filtered tree is justified at most at the call's epoch.
+
 Otherwise two honest stores collide, or held-state or cross-store evidence holds.
 
 From Gloas, the anchor's registry must leave room up to the horizon. -/
@@ -346,7 +357,8 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
     (T : ℕ) (low : (e.world n).time ≤ T) (high : T ≤ time)
     (covers : HonestHeadsCover (e := e) root (e.world n).time T)
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon) :
-    RootViableAt (e := e) root T ∨ HonestCollision (e := e) time ∨
+    RootViableAt (e := e) root T (computeEpochAtSlot preset slot) ∨
+      HonestCollision (e := e) time ∨
       HeldStateFinalityEvidence (e := e) pre time ∨
         CrossStoreJustifiedEvidence (e := e) pre time := by
   by_cases collide : HonestCollision (e := e) time
@@ -370,8 +382,8 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
       absent genesis pre heldEarly enough terminal pinned signedAll caller callerUpToDate atSlot
       headOk callerEpochOk inputs low high startCovers covers holds receiver atTime upToDate hdOk
       early).resolve_right (not_or.mpr ⟨collide, cross⟩)
-    exact route_of_split route fun above different =>
-      (e.rootInFilteredTree_of_checked pre sync slots admitted fits prompt votes
+    refine (route_of_split route fun above different => ?_).imp_right fun inTree => ⟨inTree, early⟩
+    exact (e.rootInFilteredTree_of_checked pre sync slots admitted fits prompt votes
         windows fit ring anchored sound anchorSlot anchorBoundary start anchorEpochOk bounded
         room roots
         absent pinned signedAll quorumDrift unslashed terminal anchorGenesis
@@ -406,6 +418,8 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
       currentOk late signer).resolve_right collide)
 
 /-- At a time `T`, the confirmed root of a call is viable, given its coverage before `T`.
+
+A store with the root in its filtered tree is justified at most at the call's epoch.
 
 Otherwise two honest stores collide, or evidence holds.
 
@@ -469,7 +483,8 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
     (T : ℕ) (low : (e.world n).time ≤ T) (high : T ≤ time)
     (covers : HonestHeadsCover (e := e) root (e.world n).time T)
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon) :
-    RootViableAt (e := e) root T ∨ HonestCollision (e := e) time ∨
+    RootViableAt (e := e) root T (computeEpochAtSlot preset slot) ∨
+      HonestCollision (e := e) time ∨
       HistoricalDirectSafetyEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time ∨
           CrossStoreJustifiedEvidence (e := e) pre time := by
@@ -580,8 +595,9 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     (parentCovers : HonestHeadsCover (e := e) block.parentRoot (e.world n).time (time + 1))
     (fit : config.CommitteeWindowsFit preset)
     -- The viability of the root at a time may read its coverage at every earlier time.
+    {bound : Epoch}
     (viableAt : ∀ T, (e.world n).time ≤ T → T ≤ time →
-      HonestHeadsCover (e := e) root (e.world n).time T → RootViableAt (e := e) root T)
+      HonestHeadsCover (e := e) root (e.world n).time T → RootViableAt (e := e) root T bound)
     (exits : ReceiverWindowExitsNearWith (e := e) (computeEpochAtSlot preset parent.slot) source
       first (e.world n).time time exitAllowance)
     (late : LateDutyMajority (e := e) (computeEpochAtSlot preset parent.slot)
@@ -642,8 +658,8 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
       obtain ⟨nodes, _, tree, _⟩ := Store.getHead_leaf receiverHeadOk
       have lowK : (e.world n).time ≤ (e.world k).time := atTime ▸ low
       have highK : (e.world k).time ≤ time := atTime ▸ high
-      have route := viableAt T low high covers w receiver k nodes receiverHead atTime upToDate
-        receiverHeadOk tree
+      have route := (viableAt T low high covers w receiver k nodes receiverHead atTime upToDate
+        receiverHeadOk tree).imp_right And.left
       rcases known_or_collision_of_viable anchored start caller receiver callerHeld tree route with
         known | ⟨r, evidence, searched⟩
       swap
@@ -946,8 +962,11 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
     referenceUpToDate referenceSlotOk finishOk bounded roots unslashed ceiling scoreFits
     parameters genesis pre heldEarly enough terminal headDescends historicalBelow callerEpochOk
     historicalEpochOk near epochStartOk epochStartTimeOk historyCovers absent parentCovers fit
+    -- The assumed viability gives no epoch, so the largest epoch is the bound.
+    (bound := UInt64.ofNat (2 ^ 64 - 1))
     (fun _ low high _ w receiver k nodes _ atTime upToDate _ tree =>
-      viable w receiver k nodes (atTime ▸ low) (atTime ▸ high) upToDate tree)
+      (viable w receiver k nodes (atTime ▸ low) (atTime ▸ high) upToDate tree).imp_right
+        fun inTree => ⟨inTree, epoch_le_max _⟩)
     exits late
 
 /-- A guarded historical margin keeps the block on every honest head chain until the horizon.
@@ -1104,9 +1123,10 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
           callEpochEq covers high receiver atTime upToDate headOk currentOk later
           (signed w receiver k current lowK highK upToDate currentOk later)).resolve_right collide)
       · -- An early justified checkpoint: the assumed consistency and the kept leaf.
-        exact route_of_split
+        exact (route_of_split
           (consistent w receiver k lowK highK upToDate (UInt64.not_lt.mp later))
-          (leaf w receiver k nodes lowK highK upToDate tree))
+          (leaf w receiver k nodes lowK highK upToDate tree)).imp_right
+          fun inTree => ⟨inTree, UInt64.not_lt.mp later⟩)
     exits late
 
 
@@ -1245,7 +1265,9 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
 
 /-- The root of a checked call is viable at each time from the call, or an alternative holds.
 
-The viability at a time `T` reads the root's coverage before `T`. -/
+The viability at a time `T` reads the root's coverage before `T`.
+
+A store with the root in its filtered tree is justified at most at the call's epoch. -/
 private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
@@ -1341,7 +1363,8 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
     (supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) time) :
     ((∀ T, (e.world n).time ≤ T → T ≤ time →
-      HonestHeadsCover (e := e) root (e.world n).time T → RootViableAt (e := e) root T) ∧
+      HonestHeadsCover (e := e) root (e.world n).time T →
+        RootViableAt (e := e) root T (computeEpochAtSlot preset slot)) ∧
       HonestHeadsExist (e := e) (e.world n).time time) ∨
       HonestCollision (e := e) time ∨ HistoricalDirectSafetyEvidence (e := e) pre time ∨
       CrossStoreJustifiedEvidence (e := e) pre time ∨
@@ -1740,7 +1763,8 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
   obtain ⟨viable, exist⟩ := viable
   refine .inl fun w receiver k nodes low high upToDate tree => ?_
   obtain ⟨hd, hdOk⟩ := exist w receiver k low high upToDate
-  exact viable (e.world k).time low high (fun earlier lower upper => cover earlier lower (by omega))
-    w receiver k nodes hd rfl upToDate hdOk tree
+  exact (viable (e.world k).time low high
+    (fun earlier lower upper => cover earlier lower (by omega)) w receiver k nodes hd rfl upToDate
+    hdOk tree).imp_right And.left
 
 end EthLib.Consensus.Models.Network

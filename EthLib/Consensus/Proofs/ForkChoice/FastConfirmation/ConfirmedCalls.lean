@@ -1829,7 +1829,8 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
   · exact .inr (.inr (.inr (.inr (.inl cross))))
   have rootViable : ∀ T, (e.world n).time ≤ T → T ≤ limit →
       HonestHeadsCover (e := e) after.confirmedRoot (e.world n).time T →
-      RootViableAt (e := e) after.confirmedRoot T := fun T low high covers =>
+      RootViableAt (e := e) after.confirmedRoot T (computeEpochAtSlot preset slot) :=
+    fun T low high covers =>
     (e.rootViableAt_of_checked_or_evidence pre ctx.sync ctx.slots ctx.admitted ctx.fits
       ctx.prompt ctx.votes ctx.windows ctx.fit ctx.ring ctx.incrementPositive ctx.anchored
       ctx.anchorSlot ctx.anchorBoundary ctx.start ctx.anchorEpochOk ctx.bounded ctx.roots
@@ -1914,7 +1915,8 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     (fun w hw k low high => newlyActive w hw k low (high.trans hT))
   -- Each member is viable wherever the root is.
   have viableAt : ∀ T', (e.world n).time ≤ T' → T' ≤ T →
-      HonestHeadsCover (e := e) m (e.world n).time T' → RootViableAt (e := e) m T' := by
+      HonestHeadsCover (e := e) m (e.world n).time T' →
+        RootViableAt (e := e) m T' (computeEpochAtSlot preset slot) := by
     intro T' low high _ w hw k nodes hd atTime ready receiverHead tree
     have rootCovers : HonestHeadsCover (e := e) after.confirmedRoot (e.world n).time T' :=
       fun t lo hi => earlier after.confirmedRoot (by simp) t lo (Nat.lt_of_lt_of_le hi high)
@@ -1928,9 +1930,14 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
         ((reach n u ctx.caller).anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
           (Store.block_ok_iff.mp blockOk))
         (holds w hw k kLow kHigh ready) rootAbove
-    exact Store.viable_of_ancestor tree below
-      (rootViable T' low (high.trans hT) rootCovers w hw k nodes hd atTime ready receiverHead
-        tree)
+    -- A member below the justified block stays there; otherwise the root's epoch bound carries.
+    rcases rootViable T' low (high.trans hT) rootCovers w hw k nodes hd atTime ready receiverHead
+        tree with above | ⟨inTree, early⟩
+    · obtain ⟨_, memberFound⟩ := Store.held_of_isAncestor below
+      obtain ⟨_, rootFound, -⟩ := Store.slot_le_of_isAncestor memberFound below
+      exact .inl (Store.isAncestor_trans rootFound memberFound above below)
+    · exact (Store.viable_of_ancestor tree below (.inr inTree)).imp_right fun memberIn =>
+        ⟨memberIn, early⟩
   -- The member's step at time T.
   rcases Execution.honestHeadsCover_of_viableAt
       (room := ctx.room) ctx.sync ctx.slots
