@@ -3876,8 +3876,16 @@ When the flag is set, the last list is cut short by a non-empty tail.
 `length_le_of_servesReceipts` states that the answer does not go past a block that the node does not have.
 `servesReceipts_skip` states that an answer which skips that block follows the rule on eth/69 but not on eth/70.
 `servesReceipts_firstIndex` and `servesReceipts_lastIncomplete` show the first index and the flag at work, and `servesReceipts_serveReceipts` that the complete answer passes at every version.
-The rule leaves out the size condition of the flag, a list that "would overflow a message size of 10MB", which depends on the encoding of the whole message.
-So it is a necessary condition on an answer with the flag set, not a sufficient one.
+That rule reads the lists only, so it leaves out the size condition of the flag: the last list "would overflow a message size of 10MB".
+`receiptsResponse` (`Execution/Network/Message.lean`) is the rule on the whole message, and it adds that condition.
+A set flag needs the message with its last list complete to be larger than `RECEIPTS_SIZE_LIMIT` once encoded, before Snappy compression.
+`serveReceipts_take_of_servesReceiptsFrom` states that this message is the response with its last list completed by a non-empty tail.
+The section writes 10MB, while [Basic Operation](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#basic-operation) and the [Motivation of EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#motivation) write 10 MiB; EthLib reads 10 MiB, and [devp2p#333](https://github.com/ethereum/devp2p/pull/333) proposes that unit for the section.
+The rule is strict, so a flag set below that size fails, a cut at the soft limit of 2 MiB included; such a node ends its answer before the block instead.
+The section says only that the flag "indicates" the overflow, so this condition, and the reading of the overflow as that of the response with its last list complete, are EthLib's.
+The rule does not bound the size of the response itself, which is a limit of the receiver.
+`receiptsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) states when an answer passes.
+`receiptsResponse_of_fits` states that a set flag fails when that message fits in 10 MiB, and `receiptsResponse_serveReceipts` that, from eth/70, every prefix of the complete answer passes with the flag clear.
 A cut last list may be empty, and a first index past the end of the first list leaves that list empty; the sources say nothing of either case.
 
 ### The block access lists and the cells of the eth protocol

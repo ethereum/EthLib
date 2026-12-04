@@ -637,6 +637,49 @@ theorem accessListsResponse_eq_true_iff {expected : List Hash32} {request respon
     rintro i hashes lists rfl rfl
     exact absurd rfl (hne i hashes i lists rfl)
 
+/-- A Receipts answer passes exactly when it repeats the request ID and its lists follow the rule.
+
+A set flag also needs the message with its last list complete to overflow 10 MiB. -/
+theorem receiptsResponse_eq_true_iff {version : EthVersion}
+    {stored : Hash32 → Option (List Item)} {i j : UInt64} {firstIndex : Option Nat}
+    {hashes : List Hash32} {lastIncomplete : Option Bool} {lists : List (List Item)} :
+    receiptsResponse version stored (getReceipts i firstIndex hashes)
+        (receipts j lastIncomplete lists) = true ↔
+      i = j ∧
+        servesReceipts version stored (firstIndex.getD 0) hashes (lastIncomplete.getD false)
+          lists = true ∧
+        (lastIncomplete.getD false = true →
+          overflows (receipts j (some false)
+            (serveReceipts stored (firstIndex.getD 0) (hashes.take lists.length))) = true) := by
+  simp only [receiptsResponse, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true, Bool.not_eq_true',
+    and_assoc]
+  cases lastIncomplete.getD false <;> simp
+
+/-- A set flag fails when the message with the last list complete fits in 10 MiB. -/
+theorem receiptsResponse_of_fits {version : EthVersion} {stored : Hash32 → Option (List Item)}
+    {i j : UInt64} {firstIndex : Option Nat} {hashes : List Hash32} {lists : List (List Item)}
+    {data : ByteArray}
+    (encoded : (receipts j (some false)
+      (serveReceipts stored (firstIndex.getD 0) (hashes.take lists.length))).encode = .ok data)
+    (fits : data.size ≤ RECEIPTS_SIZE_LIMIT) :
+    receiptsResponse version stored (getReceipts i firstIndex hashes)
+      (receipts j (some true) lists) = false := by
+  rw [Bool.eq_false_iff]
+  intro h
+  have hover := (receiptsResponse_eq_true_iff.mp h).2.2 rfl
+  simp only [overflows, encoded, decide_eq_true_eq] at hover
+  omega
+
+/-- From eth/70, the complete answer with the flag clear passes, and so does each of its prefixes.
+-/
+theorem receiptsResponse_serveReceipts {version : EthVersion} (hv : .eth70 ≤ version)
+    {stored : Hash32 → Option (List Item)} {i : UInt64} {firstIndex : Nat}
+    {hashes : List Hash32} {lists : List (List Item)}
+    (prefix_ : lists <+: serveReceipts stored firstIndex hashes) :
+    receiptsResponse version stored (getReceipts i (some firstIndex) hashes)
+      (receipts i (some false) lists) = true :=
+  receiptsResponse_eq_true_iff.mpr ⟨rfl, (servesReceipts_false_iff hv).mpr prefix_, nofun⟩
+
 end Message
 
 /-- Two errors with one code come from one constructor. -/

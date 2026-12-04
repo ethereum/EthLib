@@ -37,6 +37,13 @@ def GET_RECEIPTS_ID : Nat := 0x0f
 /-- The message ID of Receipts. -/
 def RECEIPTS_ID : Nat := 0x10
 
+/-- The size in bytes that a Receipts message must overflow to cut a list short: 10 MiB.
+
+The section Receipts (0x10) writes 10MB, and Basic Operation calls 10 MiB the usual limit.
+
+EthLib reads 10 MiB, the unit of Basic Operation and of the Motivation of EIP-7975. -/
+def RECEIPTS_SIZE_LIMIT : Nat := 10 * 1024 * 1024
+
 /-- A receipt at fork `fork` as eth/69 sends it, without its Bloom filter.
 
 From eth/69 on, it is `[tx-type, post-state-or-status, cumulative-gas, logs]`.
@@ -261,7 +268,9 @@ Whether a Receipts answer follows the section Receipts (0x10) for a GetReceipts 
 
 `stored` gives the receipt list of a block by its hash, as the version sends it, or none.
 
-The rule leaves out the size condition of the flag, so it is necessary, not sufficient.
+The rule reads the lists only, so it leaves out the size condition of the flag.
+
+The rule on the whole Receipts message adds that condition.
 
 The sources are the sections [GetReceipts (0x0f)][get] and [Receipts (0x10)][receipts].
 
@@ -303,7 +312,7 @@ def servesReceipts (version : EthVersion) (stored : Hash32 → Option (List Item
   --
   -- A set flag cuts the last list short, as the whole list would pass 10 MB in the message.
   --
-  -- That size depends on the encoding of the whole message, and the rule leaves it out.
+  -- That size depends on the encoding of the whole message, so the rule on the message checks it.
   else servesReceiptsFrom stored lastIncomplete firstIndex hashes lists
 
 end EthLib.Execution.Network

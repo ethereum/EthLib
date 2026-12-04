@@ -353,6 +353,55 @@ def accessListsResponse (expected : List Hash32) (request response : Message) : 
     i == j && accessListsAnswer expected lists
   | _, _ => false
 
+/-- Whether the data of a message, encoded, is larger than 10 MiB.
+
+EthLib's reading: the size is that of the data before Snappy compression, without the message ID.
+
+That is the size that rlpx.md bounds, in Message Encoding.
+
+A message too large to encode counts as larger. -/
+def overflows (m : Message) : Bool :=
+  match m.encode with
+  | .ok data => RECEIPTS_SIZE_LIMIT < data.size
+  | .error _ => true
+
+/--
+Whether `response` is Receipts that answers the GetReceipts `request` as the rule of a node asks.
+
+`stored` gives the receipt list of a block by its hash, as the version sends it, or none.
+
+A set flag also needs the message to overflow 10 MiB once its last list is complete.
+
+The messages have the shapes that the decoder of the version gives.
+-/
+def receiptsResponse (version : EthVersion) (stored : Hash32 → Option (List Item))
+    (request response : Message) : Bool :=
+  match request, response with
+  | getReceipts i firstIndex hashes, receipts j lastIncomplete lists =>
+    -- Before eth/70 the messages carry no first index and no flag: the index is 0, the flag clear.
+    let firstIndex := firstIndex.getD 0
+    let lastIncomplete := lastIncomplete.getD false
+    -- The response mirrors the request ID, by EIP-2481, and its lists follow the rule of a node.
+    i == j && servesReceipts version stored firstIndex hashes lastIncomplete lists &&
+      -- Receipts (0x10): a set flag says that the last list would overflow a message of 10MB.
+      --
+      -- The section writes 10MB, and EthLib reads 10 MiB.
+      --
+      -- EthLib's reading: the overflow is that of the response with its last list complete.
+      --
+      -- That message is the complete answer for the blocks that the response covers.
+      --
+      -- That message would have the flag clear, which takes one byte, as a set flag does.
+      --
+      -- EthLib's reading: a flag set below that size fails, so a cut at the 2 MiB soft limit does.
+      --
+      -- Such a node ends its answer before the block instead.
+      --
+      -- The size of the response itself is a limit of the receiver, which this rule leaves out.
+      (!lastIncomplete || overflows
+        (receipts j (some false) (serveReceipts stored firstIndex (hashes.take lists.length))))
+  | _, _ => false
+
 end Message
 
 end EthLib.Execution.Network

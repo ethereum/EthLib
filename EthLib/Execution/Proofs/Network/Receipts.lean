@@ -376,6 +376,38 @@ theorem servesReceiptsFrom_true_iff {stored : Hash32 → Option (List Item)} {fi
               simp only [List.cons_append, List.cons_prefix_cons] at hp
               exact ⟨hp.1, before, last, missing, hl, hne, hp.2⟩
 
+/-- The complete answer for the first `n` requested blocks is the first `n` lists of the answer. -/
+theorem serveReceipts_take {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
+    {hashes : List Hash32} {n : Nat} :
+    serveReceipts stored firstIndex (hashes.take n) =
+      (serveReceipts stored firstIndex hashes).take n := by
+  induction hashes generalizing firstIndex n with
+  | nil => simp [serveReceipts]
+  | cons hash hashes ih =>
+    cases n with
+    | zero => simp [serveReceipts]
+    | succ n =>
+      simp only [List.take_succ_cons, serveReceipts]
+      cases stored hash with
+      | none => simp
+      | some full => simp [ih]
+
+/-- With the flag set, a passing eth/70 answer cuts the last list of the complete answer.
+
+The complete answer for the blocks it covers holds that last list whole, and the lists before it.
+-/
+theorem serveReceipts_take_of_servesReceiptsFrom {stored : Hash32 → Option (List Item)}
+    {firstIndex : Nat} {hashes : List Hash32} {lists : List (List Item)}
+    (h : servesReceiptsFrom stored true firstIndex hashes lists = true) :
+    ∃ (before : List (List Item)) (last missing : List Item),
+      lists = before ++ [last] ∧ missing ≠ [] ∧
+        serveReceipts stored firstIndex (hashes.take lists.length) =
+          before ++ [last ++ missing] := by
+  obtain ⟨before, last, missing, rfl, hne, ⟨rest, hp⟩⟩ := servesReceiptsFrom_true_iff.mp h
+  refine ⟨before, last, missing, rfl, hne, ?_⟩
+  rw [serveReceipts_take, ← hp]
+  exact List.take_left' (by simp)
+
 /-- A version from eth/70 on is not before eth/70. -/
 private theorem not_lt_eth70 {version : EthVersion} (hv : .eth70 ≤ version) :
     ¬version < .eth70 := by
