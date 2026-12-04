@@ -12,7 +12,8 @@ Not yet released.
 - In Lean and Python, the network form of a blob transaction of eth/72, with its blobs elided, has its own check (`validateElided`, `Execution/Transactions/Network.lean`; `execution.transactions.elided_check`).
   EIP-8070 writes the blobs as the empty list, and keeps the commitments and the cell proofs.
   `validateElided_eq_ok_iff` (`Execution/Proofs/Transactions/Network.lean`) states when the check passes.
-  There is no blob, one commitment and `CELLS_PER_EXT_BLOB` (128) cell proofs for each versioned hash, and each commitment hashes to its versioned hash.
+  It passes exactly when there is no blob, one commitment and `CELLS_PER_EXT_BLOB` (128) cell proofs for each versioned hash, and each commitment hashes to its versioned hash.
+  The check of the blobs and this check share one search for a commitment that does not hash to its versioned hash (`firstHashMismatch`).
   `firstHashMismatch_eq_some` states that a rejected commitment is the first one that does not hash to its versioned hash.
 
 - In Lean, `sendEth_blob` and `run_no_blob` (`Execution/Proofs/Network/Session.lean`) state that an eth session never sends a Transactions message that holds a blob transaction.

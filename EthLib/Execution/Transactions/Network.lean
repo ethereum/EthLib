@@ -62,7 +62,7 @@ inductive NetworkError where
   | transaction (error : TransactionError)
   /-- The wrapper version is not 1. -/
   | wrongVersion (version : Nat)
-  /-- The counts of versioned hashes, blobs, commitments and proofs do not match. -/
+  /-- The counts of versioned hashes, blobs, commitments and proofs break the rule of the form. -/
   | countMismatch (hashes blobs commitments proofs : Nat)
   /-- The commitment at `index`, counted from 0, hashes to `expected`, not to its versioned hash.
 
@@ -256,19 +256,16 @@ def validateNetwork (setup : TrustedSetup) (fork : Fork) (w : NetworkBlobTransac
 /--
 Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.
 
-The form is that of EIP-7594, which holds from Fusaka.
-
-The blobs are the empty list, and each versioned hash has one commitment and 128 cell proofs.
-
-Each commitment hashes to its versioned hash.
+The blobs are empty, and each versioned hash has 128 cell proofs and a commitment that hashes to it.
 
 The cell proofs are verified once the cells arrive, and the transaction is checked apart.
 -/
 def validateElided (w : NetworkBlobTransaction) : Except NetworkError Unit := do
+  -- The caller decodes the form at Fusaka or later, where the form of EIP-7594 holds.
   let hashes := w.tx.blobVersionedHashes
   -- EIP-8070: PooledTransactions of eth/72 writes the blobs of a blob transaction as `[]`.
   unless w.blobs.isEmpty do throw (.blobsNotElided w.blobs.length)
-  -- EIP-8070: the commitments and the cell proofs of the form of EIP-7594 are sent unchanged.
+  -- EIP-8070: the commitments and cell proofs of the EIP-7594 form, from Fusaka, are unchanged.
   --
   -- EIP-7594: one commitment per blob, and one proof per cell of each extended blob.
   --

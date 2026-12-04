@@ -4328,6 +4328,7 @@ It passes exactly when there is no blob, one commitment and `CELLS_PER_EXT_BLOB`
 `validateElided_eq_ok_iff` (`Execution/Proofs/Transactions/Network.lean`) states this, and one theorem for each rejection names its error.
 `firstHashMismatch_eq_some` states that a rejected commitment is the first one that does not hash to its versioned hash.
 Verifying the cell proofs needs the cells, which come later in answer to GetCells, so the check leaves the proofs to that step.
+It reads no commitment or proof as a KZG point either.
 The check does not apply the rules of the transaction itself; they are checked apart.
 
 For this form, EthLib takes two readings:

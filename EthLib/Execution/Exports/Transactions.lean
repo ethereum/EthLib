@@ -395,7 +395,9 @@ Check the network form of a blob transaction with its blobs elided, as eth/72 se
 
 It returns the bytes of the transaction alone, as a block holds it.
 
-The cell proofs are not verified, since they need the cells, and the transaction is not checked.
+No commitment or proof is read as a KZG point, since that waits for the cells.
+
+The transaction itself is not checked.
 -/
 @[export eth_tx_elided_check]
 def elidedCheckExport (fork bytes : ByteArray) : Result ByteArray := do
