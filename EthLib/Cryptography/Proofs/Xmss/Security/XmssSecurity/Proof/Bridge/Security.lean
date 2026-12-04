@@ -2,7 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Bridge.Model
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Bridge.SchemeSeed
-public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Interface
+public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.VerifierReserve.Model
 
 /-!
 # The bound `q / 2^127` on the real game of leanXMSS
@@ -14,6 +14,10 @@ The real experiment is at most the sum of three terms:
 * the model's game against the translated, memoized adversary;
 * one guess of the key's seed `S_0` per hash call after the seed hash;
 * one guess of the scheme's seed `S` per hash call after key generation.
+
+The model's term is `VerifierReserve.afterKeygenSecurity`.
+
+An accepting verification makes `172` calls, and the own-query bound covers the calls left.
 -/
 
 @[expose] public section
@@ -104,7 +108,7 @@ theorem realGame_security (q : Nat) (hq : 1 ≤ q)
     -- The model's budget after key generation is the real budget less `K`.
     --
     -- `K` is the number of calls of real key generation.
-    have hlanes := Proof.concreteScheme_afterKeygenSecurity (q - keygenQueries) (by omega)
+    have hlanes := VerifierReserve.afterKeygenSecurity (q - keygenQueries) (by omega)
       (modelAdversary adversary) (afterKeygenBudget adversary q (by omega) hseeded)
     calc Pr{let x ← (simulateQ romImpl (realGame adversary)).run' ∅}[x = true]
         ≤ forgeAdvantage Concrete.scheme (modelAdversary adversary) +

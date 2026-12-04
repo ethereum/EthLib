@@ -248,19 +248,21 @@ theorem isQueryBoundP_modelAdversary (adversary : Adversary) {qH : Nat}
 
 The adversary itself makes at most `q` calls of `H` and `2^32` requests.
 
-It forges with probability at most `(q + 318) * 2^-127`.
+It forges with probability at most `(q + 173) * 2^-127`.
 
-Key generation, the signer and the final verification are not charged to `q`. -/
-theorem stronglyUnforgeable :
+Key generation, the signer and the final verification are not charged to `q`.
+
+The model's own-query bound is `(2q + 344) / 2^128`, and the two seed guesses add `2 / 2^128`. -/
+theorem stronglyUnforgeable_173 :
     SufCma.StronglyUnforgeable scheme (SufCma.randomOracleModel HashSpec) (2 ^ LOG_LIFETIME)
-      318 127 := by
+      173 127 := by
   intro qH adversary hh hreq
   rw [SufCma.mul_inv_two_pow, ← Nat.cast_add]
   -- The request budget `r` is the key's lifetime.
   obtain ⟨r, hr, hreq⟩ : ∃ r, r ≤ 2 ^ LOG_LIFETIME ∧
       ∀ pk, IsQueryBoundP (adversary.main pk) IsAdversaryRequest r :=
     ⟨_, le_rfl, hreq⟩
-  by_cases hbig : 2 ^ 127 ≤ qH + 318
+  by_cases hbig : 2 ^ 127 ≤ qH + 173
   · -- From there on, the bound is at least one.
     refine (prEvent_le_one _).trans ?_
     rw [ENNReal.le_div_iff_mul_le (Or.inl (by norm_num)) (Or.inl (ENNReal.natCast_ne_top _)),
@@ -272,7 +274,7 @@ theorem stronglyUnforgeable :
     norm_num [gameQueries, keyGenQueries, requestQueries, verifyQueries, LOG_LIFETIME,
       LAYER_HEIGHT] at this hbig ⊢
     omega
-  have hmodel := XmssSecurity.CappedChain.capped_forgeAdvantage_le_of_adversaryBound qH
+  have hmodel := XmssSecurity.Fresh.forgeAdvantage_le_of_adversaryBound qH
     (XmssSecurity.Bridge.modelAdversary adversary)
     (isQueryBoundP_modelAdversary adversary hh)
   refine (advantage_eq adversary).trans_le
@@ -280,11 +282,27 @@ theorem stronglyUnforgeable :
       (hashQueryBound_realGame adversary _ (isGameQueryBound_of_budget adversary hh hreq))).trans
       ((add_le_add (add_le_add hmodel (XmssSecurity.Bridge.guesses_le (by omega)))
         (XmssSecurity.Bridge.guesses_le (by omega))).trans ?_))
-  -- The model's bound is `(2 qH + 634) / 2^128`, and the two guesses add `2 / 2^128`.
+  -- The model's bound is `(2 qH + 344) / 2^128`, and the two guesses add `2 / 2^128`.
   rw [← ENNReal.add_div, ← ENNReal.add_div]
   rw [show ((2 ^ 128 : Nat) : ℝ≥0∞) = 2 * ((2 ^ 127 : Nat) : ℝ≥0∞) by norm_num]
-  rw [show ((2 * qH + 634 : Nat) : ℝ≥0∞) + 1 + 1 = 2 * ((qH + 318 : Nat) : ℝ≥0∞) by
+  rw [show ((2 * qH + 344 : Nat) : ℝ≥0∞) + 1 + 1 = 2 * ((qH + 173 : Nat) : ℝ≥0∞) by
     push_cast; ring]
   exact (ENNReal.mul_div_mul_left _ _ (by norm_num) (by norm_num)).le
+
+/-- **leanXMSS as EthLib computes it is strongly unforgeable, for the adversary's own calls.**
+
+The adversary itself makes at most `q` calls of `H` and `2^32` requests.
+
+It forges with probability at most `(q + 318) * 2^-127`.
+
+Key generation, the signer and the final verification are not charged to `q`.
+
+It follows from the tighter `stronglyUnforgeable_173`. -/
+theorem stronglyUnforgeable :
+    SufCma.StronglyUnforgeable scheme (SufCma.randomOracleModel HashSpec) (2 ^ LOG_LIFETIME)
+      318 127 := by
+  intro q adversary hashes requests
+  refine (stronglyUnforgeable_173 q adversary hashes requests).trans ?_
+  exact mul_le_mul_left (add_le_add_right (by norm_num : (173 : ℝ≥0∞) ≤ 318) _) _
 
 end EthLib.Cryptography.Xmss.Unforgeability
