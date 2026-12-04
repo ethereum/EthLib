@@ -931,7 +931,7 @@ So every position of its body fits 32 bits, that of the last system calls includ
 A position of the block access list of [EIP-7928][eip7928] is such a 32-bit number.
 
 [eip7934]: https://eips.ethereum.org/EIPS/eip-7934#specification
-[eip7928]: https://eips.ethereum.org/EIPS/eip-7928#specification -/
+[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#specification -/
 theorem length_transactions_lt_of_checkBlock {fork : Fork} {config : ChainConfig}
     {checkSeal : Bool} {recent : List RecentBlock} {block : Block fork Transaction}
     (hFork : .fusaka ≤ fork) (h : checkBlock config checkSeal recent block = .ok ()) :

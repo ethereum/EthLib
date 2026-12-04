@@ -33,7 +33,7 @@ Each later field names the EIP that adds it:
 [eip-4399]: https://eips.ethereum.org/EIPS/eip-4399#block-structure
 [eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#block-structure-and-validity
 [eip-4895]: https://eips.ethereum.org/EIPS/eip-4895#new-field-in-the-execution-payload-header-withdrawals-root
-[eip-7928]: https://eips.ethereum.org/EIPS/eip-7928#block-structure-modification
+[eip-7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-structure-modification
 -/
 
 @[expose] public section

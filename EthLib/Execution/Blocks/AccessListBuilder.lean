@@ -16,7 +16,7 @@ Source: [EIP-7928][eip7928], in three sections:
 
 The EIP is in Last Call, so its rules may still change.
 
-[eip7928]: https://eips.ethereum.org/EIPS/eip-7928#recording-semantics-by-change-type
+[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
 -/
 
 @[expose] public section
@@ -145,7 +145,7 @@ def recordAccountWrite (b : AccessListBuilder) (tx : TransactionState) (address 
     (·.balanceChanges) fun r m => { r with balanceChanges := m }
   -- Record the post-transaction nonce, and no nonce equal to the pre-transaction nonce.
   --
-  -- A creation that fails on an address collision, or in its init code, still raises that nonce.
+  -- A creator's nonce rises even on a collision, an init code failure or a failed code deposit.
   let b := b.setField address (before.nonce ≠ after.nonce) after.nonce
     (·.nonceChanges) fun r m => { r with nonceChanges := m }
   -- Record the post-transaction code of an account, when it differs from its code before.

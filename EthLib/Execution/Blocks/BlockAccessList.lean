@@ -13,9 +13,11 @@ The block access list of a block, from Glamsterdam on.
 
 It names every account that the block touches, and each change that the block makes to its state.
 
-[EIP-7928](https://eips.ethereum.org/EIPS/eip-7928#rlp-encoding) defines it.
+[EIP-7928][eip7928] defines it.
 
 The EIP is in Last Call, so its rules may still change.
+
+[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#rlp-encoding
 -/
 
 @[expose] public section
@@ -330,8 +332,8 @@ The order and uniqueness rules are in [EIP-7928][order].
 
 The [size rule][size] allows at most `gasLimit / 2000` items.
 
-[order]: https://eips.ethereum.org/EIPS/eip-7928#ordering-uniqueness-and-determinism
-[size]: https://eips.ethereum.org/EIPS/eip-7928#block-access-list-size-constraint -/
+[order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism
+[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
 def check (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit := do
   -- The order and the uniqueness of each account, then of the accounts.
   bal.forM checkAccount
