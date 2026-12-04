@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.EpochDecomposition
 public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBalances
+import EthLib.Consensus.Proofs.Frames
 
 /-!
 # Proofs: an epoch raises no uncredited balance after its rewards
@@ -183,29 +184,26 @@ private def Kept (state after : BeaconState preset fork) : Prop :=
     after.historicalSummaries = state.historicalSummaries ∧
     after.depositBalanceToConsume = state.depositBalanceToConsume
 
-/-- Each state keeps its own validators, balances, queues, scores and the other fields. -/
-private theorem Kept.refl (state : BeaconState preset fork) : Kept state state :=
-  ⟨ValidatorsKept.refl state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+/-- The frame of the validators, balances, queues, scores and other fields holds and chains. -/
+private theorem Kept.laws : KeptLaws (@Kept preset fork) :=
+  (⟨ValidatorsKept.refl, ValidatorsKept.trans⟩ : KeptLaws ValidatorsKept).and <|
+    (KeptLaws.eq _).and <| (KeptLaws.eq _).and <| (KeptLaws.eq _).and <| (KeptLaws.eq _).and <|
+    (KeptLaws.eq _).and <| (KeptLaws.eq _).and <| (KeptLaws.eq _).and <| (KeptLaws.eq _).and <|
+    (KeptLaws.eq _).and (KeptLaws.eq _)
 
-/-- Two steps that keep the validators, balances, queues, scores and the other fields keep them. -/
+private theorem Kept.refl (state : BeaconState preset fork) : Kept state state :=
+  laws.refl state
+
 private theorem Kept.trans {first second third : BeaconState preset fork}
-    (one : Kept first second) (two : Kept second third) : Kept first third := by
-  obtain ⟨validators, balances, deposits, consolidations, scores, slashings, previous, current,
-    roots, summaries, churn⟩ := one
-  obtain ⟨validators', balances', deposits', consolidations', scores', slashings', previous',
-    current', roots', summaries', churn'⟩ := two
-  exact ⟨validators.trans validators', balances'.trans balances, deposits'.trans deposits,
-    consolidations'.trans consolidations, scores'.trans scores, slashings'.trans slashings,
-    previous'.trans previous, current'.trans current, roots'.trans roots,
-    summaries'.trans summaries, churn'.trans churn⟩
+    (one : Kept first second) (two : Kept second third) : Kept first third :=
+  laws.trans one two
 
 /-- A fold whose every step keeps the validators, balances, queues and scores keeps them. -/
 private theorem Kept.foldlM {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (kept : ∀ s x s', step s x = .ok s' → Kept s s') {items : List α}
     (computed : items.foldlM step state = .ok after) : Kept state after :=
-  foldlM_ok_invariant (Kept state) (fun _ _ _ before ok => before.trans (kept _ _ _ ok))
-    (Kept.refl state) computed
+  laws.foldlM kept computed
 
 /-- A write of a validator with the same key, effective balance and credentials keeps them. -/
 private theorem kept_putValidator {position : Nat} {old validator : Validator}

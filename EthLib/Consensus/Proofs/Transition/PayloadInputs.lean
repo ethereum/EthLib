@@ -1,8 +1,10 @@
 module
 
+public import EthLib.Consensus.Proofs.Frames
 public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.ParentPayload
 import EthLib.Consensus.Proofs.Transition.Operations
+import EthLib.Consensus.Proofs.Transition.RegistryWrites
 
 /-!
 # Proofs: what the checks of a payload and of a bid read
@@ -58,83 +60,55 @@ theorem PayloadInputs.trans {first second third : BeaconState preset fork}
     two.latestExecutionPayloadBid.trans one.latestExecutionPayloadBid,
     two.proposerLookahead.trans one.proposerLookahead⟩
 
+/-- A step that writes only what the registry mutators write keeps the inputs of a payload. -/
+theorem PayloadInputs.of_writes (step : WritesRegistry state after) : PayloadInputs state after :=
+  step.keeps fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 /-! ## Mutators -/
 
 theorem payloadInputs_setValidatorAt {position : Nat} {validator : Validator}
-    (set : state.setValidatorAt position validator = .ok after) : PayloadInputs state after := by
-  obtain ⟨_, rfl⟩ := setValidatorAt_ok set
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (set : state.setValidatorAt position validator = .ok after) : PayloadInputs state after :=
+  .of_writes (writesRegistry_setValidatorAt set)
 
 theorem payloadInputs_setValidator {index : ValidatorIndex} {validator : Validator}
     (set : state.setValidator index validator = .ok after) : PayloadInputs state after :=
-  payloadInputs_setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])
+  .of_writes (writesRegistry_setValidator set)
 
 theorem payloadInputs_setBalance {index : ValidatorIndex} {balance : Gwei}
-    (set : state.setBalance index balance = .ok after) : PayloadInputs state after := by
-  obtain ⟨_, rfl⟩ := setBalance_ok set
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (set : state.setBalance index balance = .ok after) : PayloadInputs state after :=
+  .of_writes (writesRegistry_setBalance set)
 
 theorem payloadInputs_increaseBalance {index : ValidatorIndex} {delta : Gwei}
-    (computed : increaseBalance state index delta = .ok after) : PayloadInputs state after := by
-  obtain ⟨_, set⟩ := increaseBalance_ok computed
-  exact payloadInputs_setBalance set
+    (computed : increaseBalance state index delta = .ok after) : PayloadInputs state after :=
+  .of_writes (writesRegistry_increaseBalance computed)
 
 theorem payloadInputs_decreaseBalance {index : ValidatorIndex} {delta : Gwei}
-    (computed : decreaseBalance state index delta = .ok after) : PayloadInputs state after := by
-  obtain ⟨_, set⟩ := decreaseBalance_ok computed
-  exact payloadInputs_setBalance set
+    (computed : decreaseBalance state index delta = .ok after) : PayloadInputs state after :=
+  .of_writes (writesRegistry_decreaseBalance computed)
 
 theorem payloadInputs_exitQueue {exitBalance : Gwei} {exitEpoch : Epoch}
     (computed : exitQueue config state exitBalance = .ok (after, exitEpoch)) :
-    PayloadInputs state after := by
-  unfold exitQueue at computed
-  split at computed
-  · -- The result is a pair, so the equation is taken apart by its components.
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
-    obtain ⟨_, _, rfl, _⟩ := computed
-    exact PayloadInputs.refl _
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_exitQueue computed)
 
 theorem payloadInputs_initiateValidatorExit {index : ValidatorIndex}
     (computed : initiateValidatorExit config state index = .ok after) :
-    PayloadInputs state after := by
-  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
-  · exact PayloadInputs.refl _
-  · exact (payloadInputs_exitQueue queue).trans (payloadInputs_setValidator set)
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_initiateValidatorExit computed)
 
 /-- Adding a validator keeps the inputs of a payload. -/
 theorem payloadInputs_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
-    PayloadInputs state after := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  split at computed
-  · cases computed
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases computed
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_addValidatorToRegistry computed)
 
 /-- Slashing a validator keeps the inputs of a payload. -/
 theorem payloadInputs_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
-    PayloadInputs state after := by
-  obtain ⟨run, done⟩ := slashValidator_ok computed
-  -- The last step changes at most the builder payments, which are not an input of a payload.
-  have cancelled : PayloadInputs run.last after := by
-    rw [done, run.result_writes]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  refine (payloadInputs_initiateValidatorExit run.exitedOk).trans <|
-    ((payloadInputs_setValidator run.markedOk).trans ?_).trans <|
-    (payloadInputs_decreaseBalance run.loweredOk).trans <|
-    (payloadInputs_increaseBalance run.raisedOk).trans <|
-    (payloadInputs_increaseBalance run.lastOk).trans cancelled
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_slashValidator computed)
 
 /-! ## Steps of an epoch -/
 
@@ -225,76 +199,47 @@ theorem payloadInputs_epochPrefix {config : Config} {checks : SignatureChecks}
 theorem payloadInputs_processDepositRequest {electra : .pectra ≤ fork}
     {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
-    PayloadInputs state after := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok computed
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_processDepositRequest computed)
 
 theorem payloadInputs_requestPartialWithdrawal {electra : .pectra ≤ fork}
     {index : ValidatorIndex} {validator : Validator} {amount owed : Gwei}
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
-    PayloadInputs state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases computed
-    exact PayloadInputs.refl _
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_requestPartialWithdrawal computed)
 
 theorem payloadInputs_processWithdrawalRequest {electra : .pectra ≤ fork}
     {request : WithdrawalRequest}
     (computed : processWithdrawalRequest config state electra request = .ok after) :
-    PayloadInputs state after := by
-  rcases withdrawalRequest_cases computed with rfl | ⟨_, _, _, exited⟩ | ⟨_, _, _, _, withdrawn⟩
-  · exact PayloadInputs.refl _
-  · exact payloadInputs_initiateValidatorExit exited
-  · exact payloadInputs_requestPartialWithdrawal withdrawn
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_processWithdrawalRequest computed)
 
 theorem payloadInputs_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
     (computed : switchToCompoundingValidator state electra index = .ok after) :
-    PayloadInputs state after := by
-  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
-  refine (payloadInputs_setValidator run.switchedOk).trans ?_
-  obtain ⟨_, queued⟩ := queueExcessActiveBalance_writes run.queuedOk
-  rw [SwitchToCompoundingValidatorRun.result, queued]
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_switchToCompoundingValidator computed)
 
 theorem payloadInputs_queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex : ValidatorIndex} {source : Validator} {targetIndex : ValidatorIndex}
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
-    PayloadInputs state after := by
-  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
-  refine (PayloadInputs.trans ?_ (payloadInputs_setValidator run.writtenOk)).trans ?_ <;>
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_queueConsolidation computed)
 
 theorem payloadInputs_processConsolidationRequest {electra : .pectra ≤ fork}
     {request : ConsolidationRequest}
     (computed : processConsolidationRequest config state electra request = .ok after) :
-    PayloadInputs state after := by
-  rcases consolidationRequest_cases computed with
-    rfl | ⟨_, _, _, switched⟩ | ⟨_, _, _, _, _, queued⟩
-  · exact PayloadInputs.refl _
-  · exact payloadInputs_switchToCompoundingValidator switched
-  · exact payloadInputs_queueConsolidation queued
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_processConsolidationRequest computed)
 
 /-- From Electra to Fulu, the requests of the execution layer keep the inputs of a payload. -/
 theorem payloadInputs_processExecutionRequests {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
     (computed : processExecutionRequests config state body electra = .ok after) :
-    PayloadInputs state after := by
-  simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at computed
-  obtain ⟨_, depositsOk, _, withdrawalsOk, consolidationsOk⟩ := computed
-  exact (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processDepositRequest ok)
-      depositsOk).trans <|
-    (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processWithdrawalRequest ok)
-      withdrawalsOk).trans <|
-    PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processConsolidationRequest ok)
-      consolidationsOk
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_processExecutionRequests computed)
 
 theorem payloadInputs_processBuilderDepositRequest {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
@@ -479,16 +424,8 @@ theorem payloadInputs_processAttestation {attestation : Attestation preset fork}
 /-- A deposit keeps the inputs of a payload. -/
 theorem payloadInputs_processDeposit {before : fork < .hegota} {deposit : Deposit}
     (computed : processDeposit config checks before state deposit = .ok after) :
-    PayloadInputs state after := by
-  obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
-  refine PayloadInputs.trans (second := { state with eth1DepositIndex := fun _ => next })
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ ?_
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, applied⟩
-  · exact PayloadInputs.refl _
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · exact (payloadInputs_addValidatorToRegistry added).trans
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · exact payloadInputsLaws.applyPendingDeposit applied
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_processDeposit computed)
 
 /-- The operations of a block keep the inputs of a payload, at every fork. -/
 theorem payloadInputs_processOperations {body : BeaconBlockBody preset fork} {parentSlot : Slot}
