@@ -9,6 +9,8 @@ public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 # Proofs: the game's hash oracle
 
 The query bound of the scheme's verifier in the game, and the cache of a logged random-oracle run.
+
+`Ghost.IsAdvHash` marks the adversary's own hash queries, which its own-query budgets count.
 -/
 
 @[expose] public section
@@ -99,3 +101,14 @@ theorem withQueryLog_finalCache_eq_extendHashCacheWithLog {alpha : Type}
       exact ih output middleCache continuationResult hcontinuation
 
 end XmssSecurity
+
+namespace XmssSecurity.Ghost
+
+/-- A hash query of the adversary. -/
+def IsAdvHash : (OracleWorld + SigningSpec).Domain → Prop
+  | .inl (.inr _) => True
+  | _ => False
+
+noncomputable instance : DecidablePred IsAdvHash := Classical.decPred _
+
+end XmssSecurity.Ghost

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Graph
+public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.HashOracle
 
 /-!
 # Fresh leanXMSS proof: the games
@@ -19,15 +20,8 @@ namespace XmssSecurity.Fresh
 
 /-! ## The adversary and the win -/
 
-/-- A hash query of the adversary.
-
-It copies the predicate of the existing proof, whose module imports that proof. -/
-def IsAdvHash : (OracleWorld + SigningSpec).Domain → Prop
-  | .inl (.inr _) => True
-  | _ => False
-
-/-- Whether a query is a hash query of the adversary, decided classically. -/
-noncomputable instance : DecidablePred IsAdvHash := Classical.decPred _
+-- A hash query of the adversary: the predicate that the public own-query budget counts.
+export XmssSecurity.Ghost (IsAdvHash)
 
 /-- `A'`: the adversary, then the verification of its forgery, as one oracle program. -/
 noncomputable def advPrime (A : Adversary) (pk : PublicKey) :

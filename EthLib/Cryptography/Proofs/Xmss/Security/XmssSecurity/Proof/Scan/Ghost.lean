@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedUnifiedExpectedDigest
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedEncodingGameTrace
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Scan.Frame
+public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.HashOracle
 
 /-!
 # The adversary phase with a ghost query count
@@ -23,13 +24,6 @@ So the source game's count bounds the adversary's encoding queries.
 open OracleComp OracleSpec ENNReal
 
 namespace XmssSecurity.Ghost
-
-/-- A hash query of the adversary. -/
-def IsAdvHash : (OracleWorld + SigningSpec).Domain → Prop
-  | .inl (.inr _) => True
-  | _ => False
-
-noncomputable instance : DecidablePred IsAdvHash := Classical.decPred _
 
 /-- A query of the adversary in a class of the game's queries. -/
 def IsAdvQuery (R : OracleWorld.Domain → Prop) : (OracleWorld + SigningSpec).Domain → Prop
