@@ -7478,6 +7478,8 @@ The last base fee is `expectedBaseFeeAcross` of the newest header, the rule that
 In a valid view, take a canonical block that is not the head, and a next block and next fork from London on.
 The last base fee is then the base fee in the header of the next block (`ChainView.Valid.nextBaseFee`).
 That covers the first London block when London activates by number, as it does on mainnet, and every block after a London block (`ChainView.Valid.london_le_next`).
+Take a next block at the fork that the history gives it, where the chain sets the same blob schedule at both block times.
+The last blob base fee is then the blob base fee of that block (`ChainView.Valid.nextBlobBaseFee`).
 `eth_baseFee` gives the last base fee of the history of the head alone (`ChainView.baseFee_eq_feeHistory`).
 The lists of base fees have one more entry than the list of gas ratios (`ChainView.feeHistory_length`).
 Each reward of a block with transactions, whose receipts match them, is the tip of one of them (`BlockRecord.mem_rewards`).
