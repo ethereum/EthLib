@@ -73,22 +73,13 @@ theorem remoteKeys_importAll (state : KeyState) (pairs : List (String × String)
       · rfl
       · split <;> rfl
 
-/-- Data, when sent, is of the chain of a record exactly when the two genesis roots are equal. -/
-theorem sameChain_some_iff {data held : Interchange} :
-    sameChain (some data) held = true ↔
-      data.genesisValidatorsRoot = held.genesisValidatorsRoot := by
-  simp [sameChain]
-
-/-- No data is of the chain of every record. -/
-theorem sameChain_none {held : Interchange} : sameChain none held = true := rfl
-
 /-- The status of one keystore is imported exactly when it decrypts to a key not active.
 
 The data, when sent, must also be of the chain of the record. -/
 theorem importKeystore_eq_imported_iff {state : KeyState} {keystore password : String} :
     (importKeystore text limits file state keystore password).1 = .imported ↔
       ∃ key, decodeKeystore text limits keystore password = .ok key ∧
-        state.isActive key.pubkey = false ∧ sameChain file state.protection = true := by
+        state.isActive key.pubkey = false ∧ file.all state.protection.sameChain = true := by
   unfold importKeystore
   split
   · simp_all
@@ -103,14 +94,14 @@ The state is left as it was. -/
 theorem importKeystore_of_sameChain_eq_false {state : KeyState} {keystore password : String}
     {key : LocalKey} (decoded : decodeKeystore text limits keystore password = .ok key)
     (inactive : state.isActive key.pubkey = false)
-    (other : sameChain file state.protection = false) :
+    (other : file.all state.protection.sameChain = false) :
     importKeystore text limits file state keystore password =
       (.error "the slashing protection data is of another chain", state) := by
   simp [importKeystore, decoded, inactive, other]
 
 /-- With data of another chain, the keystores leave the state as it was. -/
 theorem importAll_of_sameChain_eq_false {state : KeyState}
-    (other : sameChain file state.protection = false) (pairs : List (String × String)) :
+    (other : file.all state.protection.sameChain = false) (pairs : List (String × String)) :
     (importAll text limits file state pairs).2 = state := by
   induction pairs with
   | nil => rfl
@@ -124,6 +115,35 @@ theorem importAll_of_sameChain_eq_false {state : KeyState}
         · rfl
         · simp_all
     simp only [importAll, same, ih]
+
+/-- A keystore keeps the genesis validators root of the record. -/
+theorem genesisValidatorsRoot_importKeystore (state : KeyState) (keystore password : String) :
+    (importKeystore text limits file state keystore password).2.protection.genesisValidatorsRoot =
+      state.protection.genesisValidatorsRoot := by
+  unfold importKeystore loadProtection
+  split
+  · rfl
+  · split
+    · rfl
+    · split
+      · rfl
+      · split
+        · dsimp only
+          split <;> rfl
+        · rfl
+
+/-- The keystores keep the genesis validators root of the record.
+
+So every keystore of a call is checked against the root of the record before the call. -/
+theorem genesisValidatorsRoot_importAll (state : KeyState) (pairs : List (String × String)) :
+    (importAll text limits file state pairs).2.protection.genesisValidatorsRoot =
+      state.protection.genesisValidatorsRoot := by
+  induction pairs generalizing state with
+  | nil => rfl
+  | cons head rest ih =>
+    obtain ⟨keystore, password⟩ := head
+    simp only [importAll]
+    rw [ih, genesisValidatorsRoot_importKeystore]
 
 /-- The status of one keystore is a duplicate exactly when it decrypts to a key already active. -/
 theorem importKeystore_eq_duplicate_iff {state : KeyState} {keystore password : String} :
@@ -529,7 +549,7 @@ theorem localKeys_prefix_of_importKeystores
 
 /-- A call with slashing protection data of another chain leaves the state as it was.
 
-So it imports no key, and the record does not change. -/
+So the client holds no new key, and its record does not change. -/
 theorem eq_of_importKeystores_of_genesisValidatorsRoot_ne {data : Interchange}
     (call : importKeystores text limits state request = .ok (statuses, new))
     (sent : request.slashingProtection = some (.ok data))
@@ -541,7 +561,7 @@ theorem eq_of_importKeystores_of_genesisValidatorsRoot_ne {data : Interchange}
     by_cases empty : request.keystores = []
     · simp [empty, importAll]
     · rw [loaded empty data sent]
-      exact importAll_of_sameChain_eq_false (by simpa [sameChain] using other) _
+      exact importAll_of_sameChain_eq_false (by simpa [Interchange.sameChain] using other) _
   rw [← eq] at kept
   exact kept
 

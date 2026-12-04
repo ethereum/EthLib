@@ -9411,12 +9411,20 @@ The source leaves six points about the import open, and EthLib takes these readi
   The password example of the source does not unlock it, so the suite checks only that the checksum fails.
 - Whether a key imported through the API is read-only: EthLib imports it as one that can be deleted.
 - Whether the genesis validators root of the data must match the chain.
-  The source does not say, so this is EthLib's reading: data of another chain than the record fails to load, and gives the status `error` by step 4 of the flow.
+  Neither the Keymanager API nor EIP-3076 states a rule on the root; the schema of EIP-3076 says only that the root serves to uniquely identify the chain.
+  EthLib reads data of another chain than the record as data that fails to load, so step 4 of the flow gives the status `error`.
+  Step 3 would also allow a client to read the whole file first and answer HTTP 400; the status for each keystore is EthLib's choice.
   The check reads the root of the data against the root of the record, whether or not the data names the key, as the import of a file alone does in § Slashing protection.
-  For example, data whose root differs from the record's in its last bit imports no key, and the root in upper-case hex is the same root.
+  Both use one test, `Interchange.sameChain`.
+  For example, data whose root differs from the record's in its last bit imports no key.
+  A root written in upper-case hex reads as the same root.
   Step 4 checks the key first, so a keystore that does not decrypt keeps its error, and a key already active stays a `duplicate`.
-  `importKeystore_eq_imported_iff` states the condition (`sameChain`), `importKeystore_of_sameChain_eq_false` the status, and `eq_of_importKeystores_of_genesisValidatorsRoot_ne` that such a call leaves the state as it was.
-  Lighthouse, Prysm and Nimbus refuse such data, and Teku records its root and then refuses to sign for the client's chain.
+  `importKeystore_eq_imported_iff` states the condition, `importKeystore_of_sameChain_eq_false` the status, and `eq_of_importKeystores_of_genesisValidatorsRoot_ne` that such a call leaves the state as it was.
+  `genesisValidatorsRoot_importAll` shows that the record keeps its root through a call, so every keystore of a call is checked against the same root.
+  The check does not make a key carry history.
+  A call with no data, or with data of the right chain that does not name the key, still imports the key with no entries for it.
+  It also takes the root of the record as the chain of the client.
+  Nothing in the model ties that root to the chain the client signs on.
 - For an empty request, the flow lets a client read the data and fail on it; EthLib answers HTTP 200 with no status.
 
 The calls `GET` and `DELETE /eth/v1/keystores` list the keys of a client and delete some of them (`Consensus/KeymanagerApi/DeleteKeys.lean`).
@@ -9512,7 +9520,8 @@ Then the new client accepts a block or a vote of the key only if the old client 
 The scope is one key and one move.
 The data passes from the delete to the import as a value.
 The round trips of its document and of its text, under the reader and printer of EthLib, are both proved, as said above.
-The import compares the genesis validators root of the data with that of the new client, so both clients need one chain.
+The import compares the genesis validators root of the data with that of the new client.
+Across two chains it imports no key, so the statement covers only clients whose records have one root.
 The Python suite runs a move between two clients, through the JSON text of the data.
 
 The calls on `/eth/v1/remotekeys` list, import and delete the keys that a client signs with through a remote signer (`Consensus/KeymanagerApi/RemoteKeys.lean`).

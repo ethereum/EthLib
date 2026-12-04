@@ -16,7 +16,7 @@ So the move opens no window in which the key can sign a slashable message.
 
 The statement covers one key and one move.
 
-The import refuses data of another chain than the new client's, so the move needs one chain.
+Across two chains the import imports no key, so the statement speaks only of clients of one chain.
 
 The data passes from one call to the other as a value, so the step through JSON text is not covered.
 
