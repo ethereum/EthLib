@@ -17,6 +17,8 @@ Step 3 of the import flow allows either, and its step 4 loads data only for a ma
 
 This module takes the reading of step 4; `SOUNDNESS.md` records the question.
 
+Data of another chain than the record of the client fails to load, so its keys are not imported.
+
 [`local_keystores.yaml`]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/apis/local_keystores.yaml
 [import flow]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/flows/README.md#import
 [use cases]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/use-cases/README.md#add-a-key
@@ -63,7 +65,7 @@ inductive ImportStatus where
   | imported
   /-- The keystore decrypted to a key that was already active. -/
   | duplicate
-  /-- The keystore did not decrypt to a key, for the reason given. -/
+  /-- The keystore was not imported: it did not decrypt, or its data failed to load. -/
   | error (message : String)
   deriving DecidableEq, Repr
 
@@ -127,6 +129,15 @@ def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Optio
     --
     -- The data of a duplicate is not loaded: step 4 loads it only for a key that is not active.
     if state.isActive key.pubkey then (.duplicate, state)
+    -- Flow, step 4: data that fails to load gives status error, and the key is not imported.
+    --
+    -- EthLib's reading: data of another chain fails to load, whether or not it names the key.
+    --
+    -- Neither source compares the roots; the schema of EIP-3076 says the root names the chain.
+    --
+    -- The import of a file alone refuses another chain by the same test.
+    else if !file.all state.protection.sameChain then
+      (.error "the slashing protection data is of another chain", state)
     else
       -- Flow, step 4: the key enters the active keys, after the data that names it.
       --

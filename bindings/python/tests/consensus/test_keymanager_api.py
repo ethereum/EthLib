@@ -313,9 +313,9 @@ def _keystore(secret: bytes, password: str) -> str:
     )
 
 
-def _interchange(entries: list[dict[str, Any]]) -> str:
-    """The text of EIP-3076 slashing protection data with the genesis root of the source."""
-    metadata = {"interchange_format_version": "5", "genesis_validators_root": GENESIS}
+def _interchange(entries: list[dict[str, Any]], root: str = GENESIS) -> str:
+    """The text of EIP-3076 slashing protection data, by default with the source's genesis root."""
+    metadata = {"interchange_format_version": "5", "genesis_validators_root": root}
     return json.dumps({"metadata": metadata, "data": entries})
 
 
@@ -424,6 +424,55 @@ def test_data_of_imported_keys_only():
             consensus.check_block_signing(record, bytes.fromhex(key[2:]), 100, root)
         assert info.value.code == 3
     consensus.check_block_signing(record, bytes.fromhex(c[2:]), 100, root)
+
+
+# A genesis validators root that differs from that of the source in its last bit only.
+OTHER_GENESIS: Final[str] = GENESIS[:-1] + format(int(GENESIS[-1], 16) ^ 1, "x")
+# The status of a keystore whose slashing protection data is of another chain.
+OTHER_CHAIN: Final[dict[str, str]] = {
+    "status": "error",
+    "message": "the slashing protection data is of another chain",
+}
+
+
+@pytest.mark.parametrize("named", [True, False])
+def test_data_of_another_chain(named: bool):
+    """Data of another chain imports no key, whether it names the key or not."""
+    a, b = _pubkeys()[:2]
+    entries = [_entry(a, 100, 9, 10), _entry(b, 100, 9, 10)] if named else []
+    protection = _interchange(entries, OTHER_GENESIS)
+    keystore_a, keystore_b = (_keystore(secret, "pass") for secret in SECRETS[:2])
+    first = _import([keystore_a], ["pass"])
+    responses, state = _calls(
+        first,
+        _import([keystore_a, keystore_b, keystore_b], ["pass", "pass", "wrong"], protection),
+    )
+    wrong = {"status": "error", "message": "the keystore did not decrypt, with code 8"}
+    # Step 4 of the flow: a duplicate or a keystore that does not decrypt keeps its status.
+    assert responses[1] == (200, {"data": [{"status": "duplicate"}, OTHER_CHAIN, wrong]})
+    # The second call leaves the whole state as the first call left it.
+    assert state == _calls(first)[1]
+
+
+def test_data_of_the_same_chain():
+    """Data whose root is the record's root, written in upper case, imports the key."""
+    a = _pubkeys()[0]
+    protection = _interchange([_entry(a, 100, 9, 10)], GENESIS.upper().replace("0X", "0x"))
+    responses, _, pubkeys = _run([_import([_keystore(SECRETS[0], "pass")], ["pass"], protection)])
+    assert responses == [(200, {"data": [{"status": "imported"}]})]
+    assert ["0x" + key.hex() for key in pubkeys] == [a]
+
+
+@pytest.mark.parametrize(
+    ("root", "expected"), [(OTHER_GENESIS, {"status": "imported"}), (GENESIS, OTHER_CHAIN)]
+)
+def test_chain_of_the_record(root: str, expected: dict[str, str]):
+    """The data is compared with the root of the client's record, not with a fixed root."""
+    keystore_a = _keystore(SECRETS[0], "pass")
+    call = _import([keystore_a], ["pass"], _interchange([], root))
+    record = _interchange([], OTHER_GENESIS)
+    responses, _ = consensus.keymanager_run(MEMORY, WORK, *DEFAULTS, record, None, [call])
+    assert responses == [(200, {"data": [expected]})]
 
 
 def test_failure_does_not_stop_the_others():

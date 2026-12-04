@@ -540,21 +540,25 @@ def importFile (held file : Interchange) : Interchange :=
   -- Advice for Complete Databases warns of that gap, against conditions 2, 4 and 5.
   toMinimal { held with data := held.data ++ file.data }
 
+/-- Whether a file is of the chain of a record: the two genesis validators roots are equal.
+
+The [schema of EIP-3076][schema] says that the root serves to uniquely identify the chain.
+
+[schema]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3076.md#L49
+-/
+def sameChain (held file : Interchange) : Bool :=
+  file.genesisValidatorsRoot == held.genesisValidatorsRoot
+
 /-- The record after importing a file of the signer's chain, or an error for another chain.
 
 The chain of the signer is that of its record, by its genesis validators root.
 
 A file with another root is refused, and the record is kept as it was.
 
-Otherwise the import follows the minimal strategy, as above.
-
-The [schema of EIP-3076][schema] says that the root serves to uniquely identify the chain.
-
-[schema]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3076.md#L49
--/
+Otherwise the import follows the minimal strategy, as above. -/
 def importChecked (held file : Interchange) : Except SlashingProtectionError Interchange := do
   -- Not in the conditions: the file has the genesis validators root of the signer.
-  ensure (file.genesisValidatorsRoot = held.genesisValidatorsRoot)
+  ensure (held.sameChain file)
     (.wrongChain held.genesisValidatorsRoot file.genesisValidatorsRoot)
   -- Then the minimal strategy.
   return held.importFile file

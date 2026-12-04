@@ -55,11 +55,13 @@ private theorem keyed_importKeystore {text : JsonText} {limits : Keystore.KdfLim
   · rename_i key decoded
     split
     · exact keyed
-    · intro k mem
-      simp only [List.mem_append, List.mem_singleton] at mem
-      rcases mem with mem | rfl
-      · exact keyed k mem
-      · exact pubkey_of_decodeKeystore decoded
+    · split
+      · exact keyed
+      · intro k mem
+        simp only [List.mem_append, List.mem_singleton] at mem
+        rcases mem with mem | rfl
+        · exact keyed k mem
+        · exact pubkey_of_decodeKeystore decoded
 
 /-- Importing keystores one after another keeps a client keyed. -/
 theorem keyed_importAll {text : JsonText} {limits : Keystore.KdfLimits}

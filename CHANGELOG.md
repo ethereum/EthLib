@@ -1968,6 +1968,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- `POST /eth/v1/keystores` of the Keymanager API refuses slashing protection data whose genesis validators root is not that of the client's record.
+  Each keystore that decrypts to a key not active then gets the status `error`, with the message "the slashing protection data is of another chain", and the call imports no key.
+  Neither source states a rule on the root, so this is EthLib's reading of the schema of EIP-3076, which says that the root identifies the chain.
+  In Lean, `importKeystore_eq_imported_iff` (`Consensus/Proofs/KeymanagerApi/LocalKeys.lean`) gains the condition `file.all state.protection.sameChain = true`.
+  `Interchange.sameChain` (`Consensus/SlashingProtection.lean`) is new, and the import of a file alone, `Interchange.importChecked`, now tests the root through it.
+  The new theorems are `Interchange.sameChain_iff`, `importKeystore_of_sameChain_eq_false`, `importAll_of_sameChain_eq_false`, `genesisValidatorsRoot_importKeystore`, `genesisValidatorsRoot_importAll` and `eq_of_importKeystores_of_genesisValidatorsRoot_ne`.
+
 - An aggregate signature at the point at infinity now gives no aggregate to broadcast or include.
   Valid signatures of one message add up to that point when the keys of their signers do, and fast aggregate verification rejects such keys.
   `blsAggregateSignatures` (`Consensus/HonestValidator.lean`) is the aggregate of the validator guide, with none at that point.

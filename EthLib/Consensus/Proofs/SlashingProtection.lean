@@ -1073,12 +1073,17 @@ theorem checkAttestation_of_importFile {held file : Interchange} {pubkey : BLSPu
 
 /-! ## Imports of one chain -/
 
+/-- A file is of the chain of a record exactly when the two genesis validators roots are equal. -/
+@[simp] theorem Interchange.sameChain_iff {held file : Interchange} :
+    held.sameChain file = true ↔ file.genesisValidatorsRoot = held.genesisValidatorsRoot := by
+  simp [Interchange.sameChain]
+
 /-- A file of another chain is refused with the two roots, so the signer keeps its record. -/
 theorem importChecked_wrongChain {held file : Interchange}
     (other : file.genesisValidatorsRoot ≠ held.genesisValidatorsRoot) :
     held.importChecked file =
       .error (.wrongChain held.genesisValidatorsRoot file.genesisValidatorsRoot) := by
-  simp [Interchange.importChecked, ensure, other, Functor.map, Except.map]
+  simp [Interchange.importChecked, Interchange.sameChain, ensure, other, Functor.map, Except.map]
 
 /-- An import succeeds exactly when the two roots are equal, and then it is the minimal import. -/
 theorem importChecked_eq_ok_iff {held file result : Interchange} :
@@ -1086,8 +1091,10 @@ theorem importChecked_eq_ok_iff {held file result : Interchange} :
       file.genesisValidatorsRoot = held.genesisValidatorsRoot ∧
         result = held.importFile file := by
   unfold Interchange.importChecked
-  by_cases same : file.genesisValidatorsRoot = held.genesisValidatorsRoot <;>
-    simp [ensure, same, eq_comm, Functor.map, Except.map]
+  by_cases same : file.genesisValidatorsRoot = held.genesisValidatorsRoot
+  · simp [Interchange.sameChain_iff.mpr same, ensure, same, eq_comm, Functor.map, Except.map]
+  · have other : held.sameChain file = false := by simpa [Interchange.sameChain] using same
+    simp [other, ensure, same, Functor.map, Except.map]
 
 /-! ## Imports between signed blocks -/
 
