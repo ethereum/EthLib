@@ -219,7 +219,6 @@ def _make_extension() -> Extension:
             "bindings/python/engine.c",
             "bindings/python/kzg.c",
             "bindings/python/bls.c",
-            "bindings/python/sphincs.c",
             "bindings/python/sha256.c",
             "bindings/python/keccak.c",
             "bindings/python/ethash.c",

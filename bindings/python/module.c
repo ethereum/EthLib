@@ -20,20 +20,6 @@ size_t FIELD_ELEMENTS_PER_CELL;
 size_t BYTES_PER_CELL;
 size_t CELLS_PER_EXT_BLOB;
 
-size_t SPHINCS_MESSAGE_LEN;
-size_t SPHINCS_SEED_LEN;
-size_t SPHINCS_PUB_KEY_SIZE;
-size_t SPHINCS_SIG_SIZE;
-size_t SPHINCS_N;
-size_t SPHINCS_RANDOMIZER_LEN;
-size_t SPHINCS_CHAINS;
-size_t SPHINCS_COUNTER_LEN;
-size_t SPHINCS_TOP_HEIGHT;
-size_t SPHINCS_LOWER_HEIGHT;
-size_t SPHINCS_FORS_TREES;
-size_t SPHINCS_FORS_HEIGHT;
-
-
 size_t ENR_MAX_RECORD_SIZE;
 size_t RLPX_SECRETS_SIZE;
 size_t REQRESP_MAX_ERROR_MESSAGE_SIZE;
@@ -53,7 +39,6 @@ size_t SCRYPT_BLOCK_SIZE;
 PyObject* KZG_ERROR;
 PyObject* BLS_ERROR;
 PyObject* KEY_DERIVATION_ERROR;
-PyObject* SPHINCS_ERROR;
 PyObject* SECP256K1_ERROR;
 PyObject* SECP256R1_ERROR;
 PyObject* ENR_ERROR;
@@ -182,66 +167,6 @@ eth_kzg_const_bytes_per_cell(
 
 extern uint64_t
 eth_kzg_const_cells_per_ext_blob(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_message_len(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_seed_len(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_pub_key_size(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_sig_size(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_n(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_randomizer_len(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_chains(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_counter_len(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_top_height(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_lower_height(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_fors_trees(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_sphincs_const_fors_height(
   lean_object* unit
 );
 
@@ -576,9 +501,6 @@ static PyMethodDef methods[] = {
   {"compute_verify_cell_kzg_proof_batch_challenge", py_compute_verify_cell_kzg_proof_batch_challenge, METH_VARARGS, DOC_compute_verify_cell_kzg_proof_batch_challenge},
   {"verify_cell_kzg_proof_batch", py_verify_cell_kzg_proof_batch, METH_VARARGS, DOC_verify_cell_kzg_proof_batch},
   {"recover_cells_and_kzg_proofs", py_recover_cells_and_kzg_proofs, METH_VARARGS, DOC_recover_cells_and_kzg_proofs},
-  {"sphincs_key_gen", py_sphincs_key_gen, METH_VARARGS, DOC_sphincs_key_gen},
-  {"sphincs_sign", py_sphincs_sign, METH_VARARGS, DOC_sphincs_sign},
-  {"sphincs_verify", py_sphincs_verify, METH_VARARGS, DOC_sphincs_verify},
   {"sha256", py_sha256, METH_VARARGS, DOC_sha256},
   {"sha512", py_sha512, METH_VARARGS, DOC_sha512},
   {"keccak256", py_keccak256, METH_VARARGS, DOC_keccak256},
@@ -1389,7 +1311,6 @@ PyInit__native(void) {
     KZG_ERROR = PyObject_GetAttrString(errors, "KzgError");
     BLS_ERROR = PyObject_GetAttrString(errors, "BlsError");
     KEY_DERIVATION_ERROR = PyObject_GetAttrString(errors, "KeyDerivationError");
-    SPHINCS_ERROR = PyObject_GetAttrString(errors, "SphincsError");
     SECP256K1_ERROR = PyObject_GetAttrString(errors, "Secp256k1Error");
     SECP256R1_ERROR = PyObject_GetAttrString(errors, "Secp256r1Error");
     ENR_ERROR = PyObject_GetAttrString(errors, "EnrError");
@@ -1490,18 +1411,6 @@ PyInit__native(void) {
     FIELD_ELEMENTS_PER_CELL = (size_t) eth_kzg_const_field_elements_per_cell(lean_box(0));
     BYTES_PER_CELL          = (size_t) eth_kzg_const_bytes_per_cell(lean_box(0));
     CELLS_PER_EXT_BLOB      = (size_t) eth_kzg_const_cells_per_ext_blob(lean_box(0));
-    SPHINCS_MESSAGE_LEN  = (size_t) eth_sphincs_const_message_len(lean_box(0));
-    SPHINCS_SEED_LEN     = (size_t) eth_sphincs_const_seed_len(lean_box(0));
-    SPHINCS_PUB_KEY_SIZE = (size_t) eth_sphincs_const_pub_key_size(lean_box(0));
-    SPHINCS_SIG_SIZE     = (size_t) eth_sphincs_const_sig_size(lean_box(0));
-    SPHINCS_N = (size_t) eth_sphincs_const_n(lean_box(0));
-    SPHINCS_RANDOMIZER_LEN = (size_t) eth_sphincs_const_randomizer_len(lean_box(0));
-    SPHINCS_CHAINS = (size_t) eth_sphincs_const_chains(lean_box(0));
-    SPHINCS_COUNTER_LEN = (size_t) eth_sphincs_const_counter_len(lean_box(0));
-    SPHINCS_TOP_HEIGHT = (size_t) eth_sphincs_const_top_height(lean_box(0));
-    SPHINCS_LOWER_HEIGHT = (size_t) eth_sphincs_const_lower_height(lean_box(0));
-    SPHINCS_FORS_TREES = (size_t) eth_sphincs_const_fors_trees(lean_box(0));
-    SPHINCS_FORS_HEIGHT = (size_t) eth_sphincs_const_fors_height(lean_box(0));
 
     SECP256K1_HASH_LEN      = (size_t) eth_secp256k1_const_hash_len(lean_box(0));
     SECP256K1_SIGNATURE_LEN = (size_t) eth_secp256k1_const_signature_len(lean_box(0));
@@ -1544,18 +1453,6 @@ PyInit__native(void) {
   PyModule_AddIntConstant(m, "FIELD_ELEMENTS_PER_CELL", FIELD_ELEMENTS_PER_CELL);
   PyModule_AddIntConstant(m, "BYTES_PER_CELL", BYTES_PER_CELL);
   PyModule_AddIntConstant(m, "CELLS_PER_EXT_BLOB", CELLS_PER_EXT_BLOB);
-  PyModule_AddIntConstant(m, "SPHINCS_MESSAGE_LEN", SPHINCS_MESSAGE_LEN);
-  PyModule_AddIntConstant(m, "SPHINCS_SEED_LEN", SPHINCS_SEED_LEN);
-  PyModule_AddIntConstant(m, "SPHINCS_PUB_KEY_SIZE", SPHINCS_PUB_KEY_SIZE);
-  PyModule_AddIntConstant(m, "SPHINCS_SIG_SIZE", SPHINCS_SIG_SIZE);
-  PyModule_AddIntConstant(m, "SPHINCS_N", SPHINCS_N);
-  PyModule_AddIntConstant(m, "SPHINCS_RANDOMIZER_LEN", SPHINCS_RANDOMIZER_LEN);
-  PyModule_AddIntConstant(m, "SPHINCS_CHAINS", SPHINCS_CHAINS);
-  PyModule_AddIntConstant(m, "SPHINCS_COUNTER_LEN", SPHINCS_COUNTER_LEN);
-  PyModule_AddIntConstant(m, "SPHINCS_TOP_HEIGHT", SPHINCS_TOP_HEIGHT);
-  PyModule_AddIntConstant(m, "SPHINCS_LOWER_HEIGHT", SPHINCS_LOWER_HEIGHT);
-  PyModule_AddIntConstant(m, "SPHINCS_FORS_TREES", SPHINCS_FORS_TREES);
-  PyModule_AddIntConstant(m, "SPHINCS_FORS_HEIGHT", SPHINCS_FORS_HEIGHT);
   PyModule_AddIntConstant(m, "SECP256K1_HASH_LEN", SECP256K1_HASH_LEN);
   PyModule_AddIntConstant(m, "SECP256K1_SIGNATURE_LEN", SECP256K1_SIGNATURE_LEN);
   PyModule_AddIntConstant(m, "SECP256R1_PUBLIC_KEY_LEN", SECP256R1_PUBLIC_KEY_LEN);

@@ -69,8 +69,6 @@ lean_lib «Proofs» where
   --
   -- It asks for a global instance in its place, or for its removal when one exists.
   --
-  -- The SPHINCS+ proofs quantify over every parameter class, and a global instance fixes one.
-  --
   -- The random-oracle bounds hold for every sampler of digests, and a removal keeps one.
   --
   -- So either fix narrows a statement.

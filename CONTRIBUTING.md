@@ -434,7 +434,7 @@ The rules of form are these:
 - Put formulas that span several lines in a fenced `text` block.
   The layout check reads a line of a comment outside such a block as prose.
 
-The example comes from the leanSPHINCS signature layout.
+The example is the encoder of a signature layout.
 The doc comment says what the definition returns.
 The comment above each line gives the size and the order of the field that the line writes:
 

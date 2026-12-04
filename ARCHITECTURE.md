@@ -31,9 +31,8 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - alt_bn128: the curve operations and the pairing of EIP-196 and EIP-197.
 - BLS12-381: the fields, the curves, the pairing, hashing to the curve of RFC 9380, BLS signatures with their aggregation, and validator key derivation.
 - KZG: commitments and proofs to blobs of EIP-4844, and to cells of EIP-7594.
-- Merkle trees: the binary trees of SSZ and of hash-based signatures, with their proofs.
+- Merkle trees: the binary trees of SSZ and of the VRF, with their proofs.
 - Ethash: the proof of work of the execution layer before Paris.
-- Post-quantum signatures: the hash-based scheme SPHINCS, proposed to replace BLS signatures.
 - Verifiable random functions: a hash-based VRF built on a Merkle tree.
 
 ### Serialization
@@ -253,7 +252,7 @@ A pull request that breaks one says why in its description.
   The command that derives the Python conversions of an export runs while the export is elaborated, and its module meta-imports only the Lean toolchain.
 - A C export imports only EthLib and the Lean toolchain, and a property that it imports reaches nothing else, directly or through other properties.
 - A construction shared by two modules is written once, in the lowest layer both can import.
-  A binary Merkle tree used by SSZ and by a hash-based signature is one example.
+  A binary Merkle tree used by SSZ and by the VRF tree is one example.
 
 ## Shared types
 
@@ -293,7 +292,7 @@ So the types that cross a module boundary are fixed here, and `EthLib/Base/` def
 - A fork is a `Fork`, one type for both layers, defined in Base, as [Forks](#forks) describes.
 - A function that can fail returns `Except E α`, with one error type per module whose constructors name each reason.
   No specification runs in `IO` or panics.
-- A construction that is generic in its hash, such as a Merkle tree or a hash-based signature, takes the hash as an argument.
+- A construction that is generic in its hash, such as a Merkle tree, takes the hash as an argument.
   The specification passes the concrete hash.
   A model passes a random oracle, and its theorems then hold for the same definition.
 - A hash taken as an argument is one case of a resource.
@@ -427,9 +426,8 @@ Two kinds of change have no stage of their own.
 
 A component can be the exception, because EthLib means to be its reference by the time it reaches mainnet, several upgrades ahead.
 The maintainers choose these components, and record each decision in an issue.
-One component is on the list: the hash-based signature SPHINCS.
-Its decision has no issue yet, only the issue that started its work, [#41](https://github.com/ethereum/EthLib/issues/41).
-It is specified on its own, outside `Fork`, so no rule of an upgrade uses it.
+No component is on the list today.
+Such a component is specified on its own, outside `Fork`, so no rule of an upgrade uses it.
 It joins the timeline by the rule above, when an upgrade schedules it.
 
 The stages apply to changes, not to forks.

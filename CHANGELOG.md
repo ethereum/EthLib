@@ -2019,6 +2019,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- leanSPHINCS is removed, with its specification, its proofs and its bindings.
+  The leanVM formalization, which used these modules, now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).
+  In Lean, `EthLib/Cryptography/Sphincs/`, `EthLib/Cryptography/Proofs/Sphincs/` and `EthLib/Cryptography/Exports/Sphincs.lean` are removed.
+  In Python, the module `ethlib.cryptography.sphincs`, the error `SphincsError`, the native functions `sphincs_key_gen`, `sphincs_sign` and `sphincs_verify`, and the `SPHINCS_*` constants are removed.
+  The vectors under `tests/cryptography/sphincs` are removed, with the leanVM pin of `tests/sources.toml` that they read.
+  The proof shard `crypto-pq` of CI is removed, since no module is left in it.
+  With both hash-based signatures gone, the modules that only they used are removed too.
+  - The shared frame: `Cryptography/HashSig.lean` and `Cryptography/Wots.lean`, with their proofs `Proofs/HashSig.lean`, `Proofs/HashSig/`, `Proofs/Wots.lean` and `Proofs/Wots/`.
+  - The generic strong-unforgeability game: `Proofs/SufCma.lean` and `Proofs/SufCma/`.
+  - `Proofs/AllPathsSatisfy.lean`, `Proofs/QueryAvoidance.lean`, `Proofs/RandomOracleDisjoint.lean`, `Proofs/SupportSim.lean` and `Proofs/HashSig/CachedReads.lean`.
+  - In Base, `Proofs/ByteOrder/Bits.lean` and `Proofs/Bytes/Equiv.lean`.
+
 - leanXMSS is removed, with its specification, its proofs and its bindings.
   The leanVM formalization, which used these modules, now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).
   In Lean, `EthLib/Cryptography/Xmss/`, `EthLib/Cryptography/Proofs/Xmss/` and `EthLib/Cryptography/Exports/Xmss.lean` are removed.

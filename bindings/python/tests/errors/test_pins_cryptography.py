@@ -45,10 +45,9 @@ from ethlib.errors import (
 )
 from raising import raises
 
-# Keccak-f, the VRF and SPHINCS have no case.
+# Keccak-f and the VRF have no case.
 # The bindings check the sizes of their inputs before Lean runs.
 # So a wrong size raises ValueError, without a code, and never reaches Lean.
-# The one other error, of SPHINCS, needs a one-time key that never reaches a codeword.
 
 # An export turns the typed error of an operation into a code and a message.
 # Each case pins one way of doing so, with the code and the message that Python sees.

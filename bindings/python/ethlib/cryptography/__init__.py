@@ -17,7 +17,6 @@ __all__ = [
     "secp256r1",
     "sha256",
     "sha512",
-    "sphincs",
     "vrf",
     "x25519",
 ]

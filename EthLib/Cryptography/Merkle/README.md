@@ -2,7 +2,7 @@
 
 A Merkle tree commits to many values with one short value, its root.
 A short proof, the path, then shows that one value is among them.
-Hash-based signatures, SSZ and the VRF tree all build such trees.
+SSZ and the VRF tree build such trees.
 This module defines the tree once, so that every primitive shares one definition and one set of proofs.
 
 ## The tree
@@ -17,15 +17,12 @@ The children of node `(level + 1, j)` are `(level, 2j)` and `(level, 2j + 1)`, a
 ```
 
 The node hash receives the position of the node it computes.
-A hash-based signature reads it, to hash every node under its own address.
+A tree that tweaks each hash by its position, as a hash-based signature does, reads it.
 SSZ and the VRF tree ignore it, and hash every node alike.
 So one definition serves both kinds of tree, and the completeness and binding theorems hold for both.
 
 The tree never hashes on its own.
 The primitive that passes the node hash also chooses its domain separation.
-
-leanSPHINCS hashes a node of its hypertree or of a FORS tree under an address.
-That address names the layer, the tree, the level and the index of the node.
 
 The VRF tree prefixes every node input with the 11 bytes `PQ_VRF_NODE`.
 Its proofs show that no node input is also a leaf, secret or output input.

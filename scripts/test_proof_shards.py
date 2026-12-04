@@ -31,7 +31,6 @@ class ProofShardsTests(unittest.TestCase):
             SHARDS,
             (
                 "base-ser-net",
-                "crypto-pq",
                 "crypto-core",
                 "execution",
                 "consensus-forkchoice",
@@ -49,7 +48,6 @@ class ProofShardsTests(unittest.TestCase):
             "EthLib.Base.Proofs.HexDigits": "spec-exports",
             "EthLib.Base.Proofs": "base-ser-net",
             "EthLib.Networking.Proofs.Noise": "base-ser-net",
-            "EthLib.Cryptography.Proofs.SphincsPlus": "crypto-pq",
             "EthLib.Cryptography.Proofs.Aes": "crypto-core",
             "EthLib.Execution.Proofs": "execution",
             # A prefix matches the start of a name, so it covers a name that only begins like it.
@@ -83,7 +81,6 @@ class ProofShardsTests(unittest.TestCase):
                 {shard: shard_targets(root, shard) for shard in SHARDS},
                 {
                     "base-ser-net": ["EthLib.Base.Proofs"],
-                    "crypto-pq": [],
                     "crypto-core": [],
                     "execution": [],
                     "consensus-forkchoice": ["EthLib.Consensus.Proofs.ForkChoice"],
@@ -99,8 +96,8 @@ class ProofShardsTests(unittest.TestCase):
         shards = "".join(f"          - {shard}\n" for shard in SHARDS)
         self.assertEqual(matrix_shards(workflow + shards + "    env:\n"), list(SHARDS))
         self.assertEqual(
-            matrix_shards(workflow + shards.replace("          - crypto-pq\n", "")),
-            [shard for shard in SHARDS if shard != "crypto-pq"],
+            matrix_shards(workflow + shards.replace("          - crypto-core\n", "")),
+            [shard for shard in SHARDS if shard != "crypto-core"],
         )
         self.assertIsNone(matrix_shards("jobs: {}\n"))
 
@@ -110,7 +107,7 @@ class ProofShardsTests(unittest.TestCase):
             root = Path(tmp)
             (root / WORKFLOW).parent.mkdir(parents=True)
             (root / WORKFLOW).write_text(
-                workflow.replace("          - crypto-pq\n", ""), encoding="utf-8"
+                workflow.replace("          - crypto-core\n", ""), encoding="utf-8"
             )
             (root / "EthLib").mkdir()
             (root / "EthLib/Proofs.lean").write_text(
@@ -118,12 +115,9 @@ class ProofShardsTests(unittest.TestCase):
             )
             (root / "EthLib/Cryptography").mkdir()
             (root / "EthLib/Cryptography/Proofs.lean").write_text(
-                "".join(
-                    f"import EthLib.Cryptography.Proofs.{name}\n" for name in ("Sphincs", "Aes")
-                ),
-                encoding="utf-8",
+                "import EthLib.Cryptography.Proofs.Aes\n", encoding="utf-8"
             )
-            missing = sorted(shard for shard in SHARDS if shard != "crypto-pq")
+            missing = sorted(shard for shard in SHARDS if shard != "crypto-core")
             self.assertEqual(
                 check_partition(root),
                 [
@@ -138,8 +132,8 @@ class ProofShardsTests(unittest.TestCase):
     def test_the_order_of_the_matrix_and_a_missing_workflow(self) -> None:
         workflow = (ROOT / WORKFLOW).read_text(encoding="utf-8")
         swapped = workflow.replace(
-            "          - crypto-pq\n          - crypto-core\n",
-            "          - crypto-core\n          - crypto-pq\n",
+            "          - base-ser-net\n          - crypto-core\n",
+            "          - crypto-core\n          - base-ser-net\n",
         )
         self.assertNotEqual(swapped, workflow)
         with tempfile.TemporaryDirectory() as tmp:
@@ -176,7 +170,6 @@ class ProofShardsTests(unittest.TestCase):
                 "lib/lean/EthLib/Base/Proofs/Bytes.olean",
                 "ir/EthLib/Base/Proofs/Bytes.setup.json",
                 "ir/EthLib/Base/Proofs/Bytes.irsetup.json",
-                "lib/lean/EthLib/Cryptography/Proofs/Sphincs/Tree.olean",
                 "lib/lean/EthLib/Cryptography/Proofs/Aes/Block.olean",
                 "lib/lean/EthLib/Execution/Proofs/Blocks/DaoFork.olean",
                 "lib/lean/EthLib/Consensus/Proofs/ForkChoice/Ghost.olean",
@@ -208,9 +201,6 @@ class ProofShardsTests(unittest.TestCase):
                 seen[Path("lib/lean/EthLib/Base/Proofs/Exports/PyValue.olean")], "spec-exports"
             )
             self.assertEqual(seen[Path("lib/lean/EthLib/Base/Proofs/Bytes.olean")], "base-ser-net")
-            self.assertEqual(
-                seen[Path("lib/lean/EthLib/Cryptography/Proofs/Sphincs/Tree.olean")], "crypto-pq"
-            )
             self.assertEqual(
                 seen[Path("lib/lean/EthLib/Cryptography/Proofs/Aes/Block.olean")], "crypto-core"
             )
