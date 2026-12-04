@@ -145,6 +145,61 @@ theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
             exact ⟨result, trivial, trivial, rfl, by simp⟩
   · simp [inCode] at h
 
+/-- A step that gives a collision ran CREATE or CREATE2, and its creation step gave it. -/
+theorem stepWithCharges_collision {evm : Evm fork Meter} {address : Base.Address} {burned : Nat}
+    (h : (stepWithCharges fork evm).2 = some (.collision address burned)) :
+    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (create2 : Bool)
+      (result : StepResult fork Meter),
+      Op.ofByte fork evm.code[evm.pc] = some op ∧
+        createInstructionWithCharges (Meter := Meter) fork op =
+          some (createStepWithCharges create2) ∧
+        createStepWithCharges create2 evm = .ok (result, some (address, burned)) ∧
+        (stepWithCharges fork evm).1 = .ok result := by
+  unfold stepWithCharges stepWith at h ⊢
+  by_cases inCode : evm.pc < evm.code.size
+  · refine ⟨inCode, ?_⟩
+    simp only [inCode, dite_true] at h ⊢
+    cases decoded : Op.ofByte fork evm.code[evm.pc] with
+    | none => simp [decoded, throw, throwThe, MonadExceptOf.throw] at h
+    | some op =>
+      cases hi : instruction (Meter := Meter) fork op with
+      | some run => simp [decoded, hi] at h
+      | none =>
+        simp only [decoded, hi] at h ⊢
+        unfold stepWithCharges.message at h ⊢
+        cases hc : callInstructionWithCharges (Meter := Meter) fork op with
+        | some run =>
+          simp only [hc, Option.map_some, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at h
+          cases hr : run evm with
+          | error e => simp [hr] at h
+          | ok p =>
+            obtain ⟨result, charge⟩ := p
+            cases charge <;> simp [hr] at h
+        | none =>
+          cases hcr : createInstructionWithCharges (Meter := Meter) fork op with
+          | none =>
+            simp [hc, hcr, throw, throwThe, MonadExceptOf.throw, HOrElse.hOrElse, OrElse.orElse,
+              Option.orElse] at h
+          | some run =>
+            obtain ⟨create2, rfl⟩ : ∃ create2, run = createStepWithCharges create2 := by
+              cases op <;> simp [createInstructionWithCharges] at hcr <;>
+                first | exact ⟨_, hcr.symm⟩ | exact ⟨_, hcr.2.symm⟩
+            refine ⟨op, create2, ?_⟩
+            simp only [hc, hcr, Option.map_none, Option.map_some, HOrElse.hOrElse,
+              OrElse.orElse, Option.orElse] at h ⊢
+            cases hr : createStepWithCharges create2 evm with
+            | error e => simp [hr] at h
+            | ok p =>
+              obtain ⟨result, collided⟩ := p
+              cases collided with
+              | none => simp [hr] at h
+              | some collided =>
+                obtain ⟨address', burned'⟩ := collided
+                simp only [hr, Option.map_some, Option.some.injEq, StepCharge.collision.injEq] at h
+                obtain ⟨rfl, rfl⟩ := h
+                exact ⟨result, trivial, trivial, rfl, rfl⟩
+  · simp [inCode] at h
+
 section Loop
 
 variable {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
