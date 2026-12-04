@@ -7226,7 +7226,7 @@ The reader takes a reading where its sources leave a choice:
 
 - EIP-7840 leaves a missing or incomplete entry to the client.
   A fork without an entry keeps the schedule of the latest fork before it that has one.
-  The [Hoodi genesis file](https://github.com/eth-clients/hoodi/blob/2a7efb3c530cce7c71702cc98d0f965df2411c11/metadata/genesis.json) needs this reading, since it times Osaka and gives it no entry.
+  The [Hoodi genesis file](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json) needs this reading, since it times Osaka and gives it no entry.
   EIP-7892 asks a fork that changes the schedule for an entry.
   A file that breaks that rule runs the fork under the schedule before it, such as Prague under that of Cancun.
   The reader refuses an entry that is not three natural numbers within the bounds of a schedule.
@@ -7263,7 +7263,7 @@ The reader takes a reading where its sources leave a choice:
   The export refuses all these configurations, since it reads the file back and compares.
   A schedule takes the activation of its fork in the file, so the round trip holds only for a configuration that a file holds whole.
 - An entry under a name that no fork of EthLib has is ignored, and so is an entry of Shanghai, since blob schedules start at Cancun.
-  No EIP names the execution side of Glamsterdam, so the reader takes `amsterdam` from the Hoodi genesis file, which gave that key before it unscheduled the fork.
+  No EIP names the execution side of Glamsterdam, so the reader takes `amsterdam` from the Hoodi genesis file, which gives that key.
   Hegotá has no name in the table of forks, since no source gives the key of its time yet.
 
 ### Execution JSON-RPC API

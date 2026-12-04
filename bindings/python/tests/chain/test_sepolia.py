@@ -157,6 +157,13 @@ def test_blob_schedules_are_those_of_the_forks() -> None:
     } == FORK_SCHEDULES
 
 
+# The Glamsterdam time of Hoodi, under the key "amsterdamTime".
+#
+# File: metadata/genesis.json
+# Repository: eth-clients/hoodi
+# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+HOODI_GLAMSTERDAM = 1_797_361_944
+
 # Each chain with its own export, and blocks on both sides of its boundaries.
 CHAINS = [
     ("mainnet", mainnet_active_fork, [15_537_393, 15_537_394, 20_000_000]),
@@ -167,6 +174,7 @@ CHAINS = [
 BOUNDARY_TIMES = sorted(
     {0, 1_681_338_455, 1_710_338_135, 1_746_612_311, 1_764_798_551, 1_765_290_071}
     | {1_767_747_671, 1_742_999_832, 1_761_677_592, 1_762_365_720, 1_762_955_544}
+    | {HOODI_GLAMSTERDAM}
     | {time for time, _, _, _ in TIMES}
 )
 

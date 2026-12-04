@@ -1988,6 +1988,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- Hoodi activates Glamsterdam at time 1797361944, the `amsterdamTime` of its genesis file at eth-clients/hoodi `615af5e` (`ChainConfig.hoodi`, `Base/ChainConfig.lean`).
+  `chain.hoodi_active_fork` answers `glamsterdam` from that time, where it answered `bpo2`.
+
 - `networking.snappy.compress` refuses an input of more than 2^32 - 1 bytes with `SnappyError` code 9, `inputTooLarge`, as the reference compressor of google/snappy does at the pinned commit.
   It used to write a block that decompression rejects.
   In Lean, `compressChecked` (`Networking/Snappy/Compress.lean`) is the checked compressor, and `SnappyError` gains `inputTooLarge`.

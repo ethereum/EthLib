@@ -514,8 +514,8 @@ theorem writable_hoodi : Writable ChainConfig.hoodi := by
   refine ⟨by decide, ?_, by simp [ChainConfig.hoodi], by simp [ChainConfig.hoodi]⟩
   intro f t h
   simp [ChainConfig.hoodi] at h
-  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-    decide
+  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+    ⟨rfl, rfl⟩ <;> decide
 
 /-- A file holds Sepolia whole, since Sepolia sets no blob schedule of its own. -/
 theorem writable_sepolia : Writable ChainConfig.sepolia := by

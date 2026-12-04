@@ -10,7 +10,7 @@ from raising import raises
 #
 # File: metadata/genesis.json
 # Repository: eth-clients/hoodi
-# Commit: 2a7efb3c530cce7c71702cc98d0f965df2411c11
+# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
 GENESIS_TIME = 1_742_212_800
 
 # The first timestamp of each later fork, with the fork before it.
@@ -27,9 +27,19 @@ TIMES = [
 ]
 
 # The start of epoch 132352, the Glamsterdam time that EIP-7773 once gave Hoodi.
-# At the pinned commit, the Hoodi row of its "Activation" table is empty.
-# The genesis file gives no Glamsterdam time either.
-UNSCHEDULED_GLAMSTERDAM = 1_793_036_568
+# At this commit, the Hoodi row of its "Activation" table is empty.
+#
+# File: EIPS/eip-7773.md
+# Repository: ethereum/EIPs
+# Commit: b055feec322fbc37e9d77a393a50b3ff56b31c92
+EIP_7773_OLD_GLAMSTERDAM = 1_793_036_568
+
+# The Glamsterdam time of the genesis file, under the key "amsterdamTime".
+#
+# File: metadata/genesis.json
+# Repository: eth-clients/hoodi
+# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+GLAMSTERDAM = 1_797_361_944
 
 
 def test_genesis_is_dencun() -> None:
@@ -43,11 +53,12 @@ def test_time_boundary(timestamp: int, before: str, fork: str) -> None:
     assert hoodi_active_fork(1, timestamp) == fork
 
 
-def test_bpo2_is_last() -> None:
-    """No fork follows BPO2, at the old Glamsterdam time or after."""
-    assert hoodi_active_fork(1, UNSCHEDULED_GLAMSTERDAM - 1) == "bpo2"
-    assert hoodi_active_fork(1, UNSCHEDULED_GLAMSTERDAM) == "bpo2"
-    assert hoodi_active_fork(1, 2**64 - 1) == "bpo2"
+def test_glamsterdam_is_last() -> None:
+    """BPO2 holds at the old Glamsterdam time, and Glamsterdam from the time of the genesis file."""
+    assert hoodi_active_fork(1, EIP_7773_OLD_GLAMSTERDAM) == "bpo2"
+    assert hoodi_active_fork(1, GLAMSTERDAM - 1) == "bpo2"
+    assert hoodi_active_fork(1, GLAMSTERDAM) == "glamsterdam"
+    assert hoodi_active_fork(1, 2**64 - 1) == "glamsterdam"
 
 
 def test_timestamp_out_of_range() -> None:

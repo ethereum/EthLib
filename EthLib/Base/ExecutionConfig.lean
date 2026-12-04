@@ -31,7 +31,7 @@ Sources:
 - [EIP-7600][eip-7600]: the name of Prague.
 - [EIP-7607][eip-7607]: the name of Osaka.
 - [EIP-7892][eip-7892]: the BPO forks, `bpo1`, `bpo2` and so on.
-- The [Hoodi genesis file][hoodi]: `amsterdam`, from the key `amsterdamTime` that it once gave.
+- The [Hoodi genesis file][hoodi]: `amsterdam`, from its key `amsterdamTime`.
 
 Hegotá is missing, since no source gives the key of its time yet.
 
@@ -40,7 +40,7 @@ Hegotá is missing, since no source gives the key of its time yet.
 [eip-7600]: https://eips.ethereum.org/EIPS/eip-7600
 [eip-7607]: https://eips.ethereum.org/EIPS/eip-7607
 [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration
-[hoodi]: https://github.com/eth-clients/hoodi/blob/ef8998901c1350f41a0bcc0a2a8d4baad973abcf/metadata/genesis.json#L23
+[hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json#L23
 -/
 def forkNames : List (Fork × String) :=
   [(.shapella, "shanghai"), (.dencun, "cancun"), (.pectra, "prague"), (.fusaka, "osaka"),

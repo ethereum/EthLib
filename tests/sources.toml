@@ -167,7 +167,7 @@ directories = [
 ]
 
 [repositories."eth-clients/hoodi"]
-commit = "2a7efb3c530cce7c71702cc98d0f965df2411c11"
+commit = "615af5e5c734f1515f1ee1b9f935220bb2601b50"
 
 [repositories."eth-clients/mainnet"]
 commit = "8cad4805e9cb5aa5e8e74d30e3f5029a7f133372"
