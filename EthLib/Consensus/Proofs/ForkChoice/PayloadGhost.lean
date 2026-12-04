@@ -1200,6 +1200,100 @@ theorem getHeadFrom_of_visited (lower : store.ParentsBelow) (gloas : .glamsterda
       exact absurd (above.antisymm par) same
   · exact ih source lowerRank walk' up
 
+/-- A weighted node below another by weight, root and tiebreaker compares below it. -/
+theorem compareWeighted_eq_lt {x y : WeightedNode}
+    (lt : toLex (y.2.1.toNat, toLex (rootValue (some y.1.root), y.2.2.toNat)) <
+      toLex (x.2.1.toNat, toLex (rootValue (some x.1.root), x.2.2.toNat))) :
+    compareWeighted y x = .lt := by
+  cases h : compareWeighted y x with
+  | lt => rfl
+  | eq | gt =>
+    exact absurd (toLex_le_of_compareWeighted_tiebreaker (x := y) (y := x) (by simp [h]))
+      (not_le.mpr lt)
+
+/-- From Gloas, the head walk from a node of the path descends from a viable target node.
+
+Below each node from that start to the target, the child toward it beats every viable rival.
+
+It beats a rival when it comes first by weight, then by root, then by tiebreaker. -/
+theorem isAncestor_getHeadFrom_of_beats (lower : store.ParentsBelow)
+    (gloas : .glamsterdam ≤ fork) {nodes : List ForkChoiceNode}
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    {start target : ForkChoiceNode} (targetIn : target ∈ nodes)
+    (below : (nodeTree lower).Ancestor (some store.justifiedCheckpoint.root, none) start.toModel)
+    (onPath : (nodeTree lower).Ancestor start.toModel target.toModel)
+    (beats : ∀ p ∈ nodes, ∀ c ∈ nodes, ∀ d ∈ nodes,
+      (nodeTree lower).Ancestor start.toModel p.toModel →
+      (nodeTree lower).IsChild c.toModel p.toModel →
+      (nodeTree lower).IsChild d.toModel p.toModel →
+      (nodeTree lower).Ancestor c.toModel target.toModel → d.toModel ≠ c.toModel →
+      ∀ {x y : WeightedNode}, store.weighNode config tally c = .ok x →
+        store.weighNode config tally d = .ok y → compareWeighted y x = .lt)
+    {head : ForkChoiceNode}
+    (walk : store.getHeadFrom config tally nodes start = .ok head) :
+    store.isAncestor head target = .ok true := by
+  have closed := filterNodeTree_closed (T := nodeTree lower) (·.toModel) tree
+    fun _ _ _ ok _ mem => isChild_of_mem_getNodeChildren gloas ok mem
+  obtain ⟨-, ⟨targetBlock, targetFound⟩, -⟩ := filterNodeTree_mem tree target targetIn
+  -- Every node the walk visits lies between the start and the target.
+  suffices step : ∀ {node : ForkChoiceNode}, (nodeTree lower).Ancestor start.toModel node.toModel →
+      (nodeTree lower).Ancestor node.toModel target.toModel →
+      store.getHeadFrom config tally nodes node = .ok head →
+      store.isAncestor head target = .ok true from step (.refl _) onPath walk
+  intro node
+  induction node using getHeadFrom.induct store with
+  | _ node ih =>
+  intro fromStart onPath walk
+  by_cases atTarget : node.toModel = target.toModel
+  · obtain rfl := ForkChoiceNode.toModel_injective atTarget
+    exact isAncestor_getHeadFrom_of_gloas gloas walk targetFound
+  have nodeBelow := below.trans fromStart
+  have nodeIn : node ∈ nodes := by
+    obtain ⟨m, mIn, same⟩ := (closed target targetIn).2 _ nodeBelow onPath
+    rwa [ForkChoiceNode.toModel_injective same]
+  -- The child of the node towards the target is a viable child of the node.
+  obtain ⟨c, cChild, cAbove⟩ := onPath.exists_child atTarget
+  obtain ⟨path, pathIn, rfl⟩ := (closed target targetIn).2 c (nodeBelow.trans cChild.ancestor)
+    cAbove
+  rw [getHeadFrom] at walk
+  cases found : store.heaviestChild config tally nodes node with
+  | error e => simp [found, bind, Except.bind] at walk
+  | ok result =>
+  obtain ⟨children, weighted, childrenOk, weightedOk, choice⟩ := heaviestChild_eq found
+  have pathMem : path ∈ children.filter (· ∈ nodes) :=
+    (mem_children_nodeView gloas tree nodeBelow childrenOk).mp
+      (Models.ForkChoice.mem_children.mpr
+        ⟨View.mem_ofBlocks.mpr ⟨_, List.mem_toFinset.mpr (List.mem_map_of_mem pathIn), .refl _⟩,
+          cChild⟩)
+  obtain ⟨y, yMem, pathOk⟩ := exists_mem_of_mapM_ok weightedOk pathMem
+  cases result with
+  | none =>
+    rw [chooseHeaviest_eq_none] at choice
+    subst choice
+    cases yMem
+  | some chosen =>
+  simp only [found, bind, Except.bind] at walk
+  split at walk
+  swap
+  · cases walk
+  obtain ⟨key, chosenMem, largest⟩ := chooseHeaviest_some choice
+  obtain ⟨source, sourceMem, sourceOk⟩ := mapM_ok_mem weightedOk _ chosenMem
+  have same : source = chosen := (weighNode_ok_iff.mp sourceOk).1.symm
+  subst same
+  -- The chosen child is the path child: the path child beats any other child.
+  have chosenPath : source = path := by
+    by_contra other
+    have sourceIn : source ∈ nodes := of_decide_eq_true (List.mem_filter.mp sourceMem).2
+    have sourceChild := isChild_of_mem_getNodeChildren (lower := lower) gloas childrenOk
+      (List.mem_filter.mp sourceMem).1
+    have lost := beats node nodeIn path pathIn source sourceIn fromStart cChild sourceChild cAbove
+      (fun eq => other (ForkChoiceNode.toModel_injective eq)) pathOk sourceOk
+    have kept := largest y yMem
+    rw [lost] at kept
+    cases kept
+  subst chosenPath
+  exact ih source ‹_› (fromStart.trans cChild.ancestor) cAbove walk
+
 open Models.ForkChoice in
 /-- From Gloas, the head walk from a node of the path descends from a viable target node.
 
@@ -1238,98 +1332,31 @@ theorem isAncestor_getHeadFrom_of_sibling_bound (lower : store.ParentsBelow)
     {head : ForkChoiceNode}
     (walk : store.getHeadFrom config store.justifiedTally nodes start = .ok head) :
     store.isAncestor head target = .ok true := by
-  classical
   have tallied := justifiedTally_of_state stateOk
-  have closed := filterNodeTree_closed (T := nodeTree lower) (·.toModel) tree
-    fun _ _ _ ok _ mem => isChild_of_mem_getNodeChildren gloas ok mem
-  obtain ⟨-, ⟨targetBlock, targetFound⟩, -⟩ := filterNodeTree_mem tree target targetIn
-  -- The weight with the boost of a node: its votes, and the boost below it.
-  let boosted := fun n : ForkChoiceNode =>
-    weight (voters state).insertNone
-      (boostStake (balanceAt state) (store.boostScoreOfGloas config gloas))
-      ((nodeView lower nodes).withBoost (store.boostedNode config gloas)) n.toModel
-  -- Every node the walk visits lies between the start and the target.
-  suffices step : ∀ {node : ForkChoiceNode}, (nodeTree lower).Ancestor start.toModel node.toModel →
-      (nodeTree lower).Ancestor node.toModel target.toModel →
-      store.getHeadFrom config store.justifiedTally nodes node = .ok head →
-      store.isAncestor head target = .ok true from step (.refl _) onPath walk
-  intro node
-  induction node using getHeadFrom.induct store with
-  | _ node ih =>
-  intro fromStart onPath walk
-  by_cases atTarget : node.toModel = target.toModel
-  · obtain rfl := ForkChoiceNode.toModel_injective atTarget
-    exact isAncestor_getHeadFrom_of_gloas gloas walk targetFound
-  have nodeBelow := below.trans fromStart
-  have nodeIn : node ∈ nodes := by
-    obtain ⟨m, mIn, same⟩ := (closed target targetIn).2 _ nodeBelow onPath
-    rwa [ForkChoiceNode.toModel_injective same]
-  -- The child of the node towards the target is a viable child of the node.
-  obtain ⟨c, cChild, cAbove⟩ := onPath.exists_child atTarget
-  obtain ⟨path, pathIn, rfl⟩ := (closed target targetIn).2 c (nodeBelow.trans cChild.ancestor)
-    cAbove
-  rw [getHeadFrom] at walk
-  cases found : store.heaviestChild config store.justifiedTally nodes node with
-  | error e => simp [found, bind, Except.bind] at walk
-  | ok result =>
-  obtain ⟨children, weighted, childrenOk, weightedOk, choice⟩ := heaviestChild_eq found
-  have pathMem : path ∈ children.filter (· ∈ nodes) :=
-    (mem_children_nodeView gloas tree nodeBelow childrenOk).mp
-      (mem_children.mpr
-        ⟨View.mem_ofBlocks.mpr ⟨_, List.mem_toFinset.mpr (List.mem_map_of_mem pathIn), .refl _⟩,
-          cChild⟩)
-  obtain ⟨y, yMem, pathOk⟩ := exists_mem_of_mapM_ok weightedOk pathMem
-  obtain ⟨-, pathWeight, -⟩ := weighNode_ok_iff.mp pathOk
-  obtain ⟨-, ⟨pathBlock, pathFound⟩, -⟩ := filterNodeTree_mem tree path pathIn
-  have pathFromStart := fromStart.trans cChild.ancestor
-  have pathValue : y.2.1.toNat = boosted path := getWeight_eq_weight_withBoost_of_gloas
-    (lower := lower) gloas (noDecision path pathIn pathFromStart cAbove) tallied pathFound nodes
-    pathWeight
-  cases result with
-  | none =>
-    rw [chooseHeaviest_eq_none] at choice
-    subst choice
-    cases yMem
-  | some chosen =>
-  simp only [found, bind, Except.bind] at walk
-  split at walk
-  swap
-  · cases walk
-  obtain ⟨key, chosenMem, largest⟩ := chooseHeaviest_some choice
-  obtain ⟨source, sourceMem, sourceOk⟩ := mapM_ok_mem weightedOk _ chosenMem
-  obtain ⟨same, sourceWeight, -⟩ := weighNode_ok_iff.mp sourceOk
-  replace same : source = chosen := same.symm
-  subst same
-  -- The chosen child is the path child: any other child weighs less.
-  have chosenPath : source = path := by
-    by_contra other
-    have sourceIn : source ∈ nodes := of_decide_eq_true (List.mem_filter.mp sourceMem).2
-    have sourceChild := isChild_of_mem_getNodeChildren (lower := lower) gloas childrenOk
-      (List.mem_filter.mp sourceMem).1
-    have models : source.toModel ≠ path.toModel :=
-      fun eq => other (ForkChoiceNode.toModel_injective eq)
-    obtain ⟨-, ⟨nodeBlock, nodeFound⟩, -⟩ := filterNodeTree_mem tree source sourceIn
-    obtain ⟨beats, positive⟩ := sibling node nodeIn path pathIn source sourceIn
-      fromStart cChild sourceChild cAbove models
-    have le := toLex_le_of_compareWeighted_tiebreaker (largest y yMem)
-    rw [Prod.Lex.toLex_le_toLex] at le
-    have lower' : key.1.toNat < y.2.1.toNat := by
-      cases decision : store.isPreviousSlotPayloadDecision config source with
-      | error e => simp [getWeight, gloas, decision, bind, Except.bind] at sourceWeight
-      | ok verdict =>
-      cases verdict with
-      | true =>
-        simp [getWeight, gloas, decision, bind, Except.bind, pure, Except.pure] at sourceWeight
-        rw [← sourceWeight, UInt64.toNat_zero, pathValue]
-        exact positive
-      | false =>
-        rw [getWeight_eq_weight_withBoost_of_gloas (lower := lower) gloas decision tallied
-          nodeFound nodes sourceWeight, pathValue]
-        exact beats decision
-    dsimp only at le
-    rcases le with lt | ⟨eq, -⟩ <;> omega
-  subst chosenPath
-  exact ih source ‹_› pathFromStart cAbove walk
+  refine isAncestor_getHeadFrom_of_beats lower gloas tree targetIn below onPath ?_ walk
+  intro p pIn c cIn d dIn fromStart cChild dChild toward other x y cOk dOk
+  obtain ⟨beats, positive⟩ := sibling p pIn c cIn d dIn fromStart cChild dChild toward other
+  obtain ⟨-, cWeight, -⟩ := weighNode_ok_iff.mp cOk
+  obtain ⟨-, dWeight, -⟩ := weighNode_ok_iff.mp dOk
+  obtain ⟨-, ⟨cBlock, cFound⟩, -⟩ := filterNodeTree_mem tree c cIn
+  obtain ⟨-, ⟨dBlock, dFound⟩, -⟩ := filterNodeTree_mem tree d dIn
+  -- The child toward the target is no payload decision, so it weighs its weight in the model.
+  refine compareWeighted_eq_lt (Prod.Lex.toLex_lt_toLex.mpr (.inl ?_))
+  rw [getWeight_eq_weight_withBoost_of_gloas (lower := lower) gloas
+    (noDecision c cIn (fromStart.trans cChild.ancestor) toward) tallied cFound nodes cWeight]
+  -- A rival that is a payload decision weighs nothing, and any other weighs less in the model.
+  cases decision : store.isPreviousSlotPayloadDecision config d with
+  | error e => simp [getWeight, gloas, decision, bind, Except.bind] at dWeight
+  | ok verdict =>
+  cases verdict with
+  | true =>
+    rw [getWeight_of_payloadDecision gloas decision, Except.ok.injEq] at dWeight
+    rw [← dWeight, UInt64.toNat_zero]
+    exact positive
+  | false =>
+    rw [getWeight_eq_weight_withBoost_of_gloas (lower := lower) gloas decision tallied dFound
+      nodes dWeight]
+    exact beats decision
 
 open Models.ForkChoice in
 /-- From Gloas, a target whose votes exceed half the sum of stake and boost bounds its rivals.

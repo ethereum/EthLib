@@ -93,8 +93,8 @@ The report itself also prints the number of rules at each fork.
 | dencun | 1423 | 14 |
 | pectra | 1445 | 14 |
 | fusaka | 1452 | 14 |
-| glamsterdam | 1578 | 16 |
-| hegota | 1566 | 16 |
+| glamsterdam | 1579 | 16 |
+| hegota | 1567 | 16 |
 <!-- end generated -->
 
 ### Merkle trees

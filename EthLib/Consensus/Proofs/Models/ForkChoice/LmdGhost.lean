@@ -606,6 +606,34 @@ Their message is neither in the chain of `b` nor in its subtree. -/
 noncomputable def conflicting (latest : ν → Option β) (b : β) : Finset ν :=
   {v ∈ V | ∃ m, latest v = some m ∧ ¬T.Ancestor m b ∧ ¬T.Ancestor b m}
 
+/-- With the boost on `b`, a child towards `b` outweighs each sibling, against light conflicts.
+
+The conflicting votes must weigh less than the score of the boost. -/
+theorem weight_withBoost_lt_of_conflicting {p c c' b : β} {score : ℕ} (hc : T.IsChild c p)
+    (hc' : T.IsChild c' p) (hne : c' ≠ c) (hcb : T.Ancestor c b)
+    (light : stake w (conflicting T V G.latest b) < score) :
+    weight V.insertNone (boostStake w score) (G.withBoost (some b)) c' <
+      weight V.insertNone (boostStake w score) (G.withBoost (some b)) c := by
+  classical
+  -- No message in the subtree of the sibling is in the chain or in the subtree of `b`.
+  have off : ∀ {m}, T.Ancestor c' m → ¬T.Ancestor m b ∧ ¬T.Ancestor b m := fun hm =>
+    ⟨fun hmb => hc.disjoint hc' hne.symm hcb (hm.trans hmb),
+      fun hbm => hc.disjoint hc' hne.symm (hcb.trans hbm) hm⟩
+  -- So the sibling gets no boost, and its supporters all conflict with `b`.
+  have sibling : weight V.insertNone (boostStake w score) (G.withBoost (some b)) c' ≤
+      stake w (conflicting T V G.latest b) := by
+    rw [weight_withBoost, ite_eq_right fun ⟨m, hm, hc'm⟩ => (off (Option.some.inj hm ▸ hc'm)).1
+      (.refl _), Nat.add_zero]
+    refine stake_mono fun v hv => ?_
+    simp only [supporters, conflicting, Finset.mem_filter] at hv ⊢
+    obtain ⟨hv, m, hm, hc'm⟩ := hv
+    exact ⟨hv, m, hm, off hc'm⟩
+  -- The child towards `b` gets the boost.
+  have towards : score ≤ weight V.insertNone (boostStake w score) (G.withBoost (some b)) c := by
+    rw [weight_withBoost, ite_eq_left ⟨b, rfl, hcb⟩]
+    exact Nat.le_add_left _ _
+  omega
+
 /-- The boost keeps LMD-GHOST in the subtree of the boosted block, against light conflicting votes.
 
 Section 3 of [Three Attacks on Proof-of-Stake Ethereum][attacks] gives the ex ante reorg.
@@ -623,31 +651,12 @@ theorem ancestor_ghost_withBoost {a b : β} {score : ℕ} (hb : b ∈ G.blocks) 
     -- The boost goes to `b`.
     --
     -- Then LMD-GHOST from `a` returns a block in the subtree of `b`.
-    T.Ancestor b (ghost V.insertNone (boostStake w score) (G.withBoost (some b)) root a) := by
-  classical
+    T.Ancestor b (ghost V.insertNone (boostStake w score) (G.withBoost (some b)) root a) :=
   -- At each fork on the way, the child towards `b` weighs at least the score.
   --
   -- Each other child weighs only conflicting votes.
-  refine ancestor_ghost_of_heavier _ _ _ root hb hab fun c hac hcb hca c' hc' hne => ?_
-  have hc := hac.isChild_parent hca
-  have hc'' := (mem_children.mp hc').2
-  -- No message in the subtree of the sibling is in the chain or in the subtree of `b`.
-  have off : ∀ {m}, T.Ancestor c' m → ¬T.Ancestor m b ∧ ¬T.Ancestor b m := fun hm =>
-    ⟨fun hmb => hc.disjoint hc'' hne.symm hcb (hm.trans hmb),
-      fun hbm => hc.disjoint hc'' hne.symm (hcb.trans hbm) hm⟩
-  -- So the sibling gets no boost, and its supporters all conflict with `b`.
-  have sibling : weight V.insertNone (boostStake w score) (G.withBoost (some b)) c' ≤
-      stake w (conflicting T V G.latest b) := by
-    rw [weight_withBoost, ite_eq_right fun ⟨m, hm, hc'm⟩ => (off (Option.some.inj hm ▸ hc'm)).1
-      (.refl _), Nat.add_zero]
-    refine stake_mono fun v hv => ?_
-    simp only [supporters, conflicting, Finset.mem_filter] at hv ⊢
-    obtain ⟨hv, m, hm, hc'm⟩ := hv
-    exact ⟨hv, m, hm, off hc'm⟩
-  -- The child towards `b` gets the boost.
-  have towards : score ≤ weight V.insertNone (boostStake w score) (G.withBoost (some b)) c := by
-    rw [weight_withBoost, ite_eq_left ⟨b, rfl, hcb⟩]
-    exact Nat.le_add_left _ _
-  omega
+  ancestor_ghost_of_heavier _ _ _ root hb hab fun _ hac hcb hca _ hc' hne =>
+    weight_withBoost_lt_of_conflicting (hac.isChild_parent hca) (mem_children.mp hc').2 hne hcb
+      light
 
 end EthLib.Consensus.Models.ForkChoice

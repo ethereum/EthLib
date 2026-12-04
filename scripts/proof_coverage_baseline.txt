@@ -7081,6 +7081,8 @@ touched shapella EthLib.Consensus.Store.getProposerScore
 touched dencun EthLib.Consensus.Store.getProposerScore
 touched pectra EthLib.Consensus.Store.getProposerScore
 touched fusaka EthLib.Consensus.Store.getProposerScore
+touched glamsterdam EthLib.Consensus.Store.getProposerScore
+touched hegota EthLib.Consensus.Store.getProposerScore
 touched phase0 EthLib.Consensus.Store.getPulledUpHeadState
 touched altair EthLib.Consensus.Store.getPulledUpHeadState
 touched bellatrix EthLib.Consensus.Store.getPulledUpHeadState
