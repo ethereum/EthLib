@@ -10,13 +10,17 @@ The rules of an eth session, from [`caps/eth.md`][eth], and when snap may run be
 
 [eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md
 
+The ban on the broadcast of a blob transaction comes from [EIP-4844][eip-4844].
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
+
 The source leaves some reactions open, and the session decides none of them:
 
 - a second Status from the peer gets its own error;
 - a response that answers no pending request gets its own error;
 - a snap message on a connection without eth is only flagged, by the check of shared capabilities;
 - a peer that sends a transaction twice, or back to this node, is accepted;
-- a peer that sends a blob transaction in Transactions, against EIP-4844, is accepted.
+- a peer that sends a blob transaction in Transactions, against that ban, is accepted.
 -/
 
 @[expose] public section
@@ -190,7 +194,7 @@ def sendEth (session : EthSession) (m : Message) : Option EthSession :=
   | .status _, _ => some { session with statusSent := true }
   -- Before both Status messages, nothing else may be sent.
   | _, false => none
-  -- Transactions (0x02): at least one new transaction, no resend in the session, nor a relay back.
+  -- Transactions (0x02): at least one new transaction, no resend, no relay back and no blob.
   --
   -- A hash twice in one message counts as a resend; the hashes then count as sent.
   | .transactions txs, true =>
@@ -199,8 +203,10 @@ def sendEth (session : EthSession) (m : Message) : Option EthSession :=
     let known := Std.TreeSet.ofList (session.sentTxs ++ session.receivedTxs)
     -- The message is checked for a repeat in one pass.
     if hashes ≠ [] ∧ (firstRepeated hashes).isNone ∧ hashes.all (!known.contains ·) ∧
-        -- EIP-4844: a node must not broadcast a blob transaction, so Transactions holds none.
-        txs.all (!isBlobWire ·) then
+        -- EIP-4844: a node must not automatically broadcast a blob transaction.
+        --
+        -- It only announces one, and sends it whole when a peer requests it.
+        txs.all mayBroadcastWire then
       some { session with sentTxs := session.sentTxs ++ hashes }
     else none
   -- PooledTransactions answers a request, so a resend is not refused; its hashes count as sent.

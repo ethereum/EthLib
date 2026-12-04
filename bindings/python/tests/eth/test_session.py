@@ -224,7 +224,9 @@ def test_empty_or_duplicate_transactions_refused() -> None:
 
 
 def test_blob_transactions_refused() -> None:
-    # EIP-4844 "Networking": nodes must not broadcast blob transactions, so Transactions holds none.
+    # EIP-4844, Networking: nodes must not automatically broadcast blob transactions.
+    #
+    # So a Transactions message that holds one is refused.
     # A typed transaction crosses as the bytes of its type and its payload.
     # The session reads only the type byte.
     blob = b"\x03\xc0"

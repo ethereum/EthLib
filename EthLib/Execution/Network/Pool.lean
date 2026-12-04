@@ -99,15 +99,8 @@ def peerAction : InclusionError → PeerAction
   -- Any other invalid transaction: the node keeps the peer.
   | _ => .discard
 
-/-- Whether a node may send a transaction whole to its peers in a Transactions message.
-
-[EIP-4844][eip-4844] says that a node never sends a blob transaction whole on its own.
-
-It only announces it by its hash, and sends it when a peer asks.
-
-[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking -/
+/-- Whether a node may send a transaction whole to its peers in a Transactions message. -/
 def mayBroadcastWhole (tx : Transaction) : Bool :=
-  -- EIP-4844: a blob transaction goes only by announcement and request.
-  tx.type != BLOB_TX_TYPE
+  mayBroadcastType tx.type
 
 end EthLib.Execution.Network
