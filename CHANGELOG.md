@@ -2019,6 +2019,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the balances of a block and of a branch inside one epoch are read at every fork, not only from Electra.
+  `Run.balanceCorrections_of_same_epoch` (`Consensus/Proofs/Transition/BranchLedger.lean`) and `Run.withdrawableKept_of_same_epoch` no longer take `.pectra ≤ y.fork`; their conclusions are unchanged.
+  `BlockCredits.block_balances` (`Consensus/Proofs/Transition/BlockCredits.lean`) no longer takes `.pectra ≤ fork`.
+  It names the deposit credits before Electra, at most `MAX_DEPOSITS` recipients each with its own deposit index, and states that before Altair no sync committee and no attestation credits a balance.
+  Its counts of withdrawals and conversions now depend on the fork.
+  `BlockLedger.ledger_processDeposit` (`Consensus/Proofs/Transition/BlockLedger.lean`) no longer takes `.pectra ≤ fork`; it gives one recipient and an amount at most that of the deposit, zero from Electra.
+  `BlockLedger.lives_processDeposit` no longer takes `.pectra ≤ fork`.
+  Migration: drop the fork argument; a caller of `ledger_processDeposit` or `block_balances` reads the new deposit terms, which are zero from Electra.
+
 - In Lean, the fast confirmation endpoints derive `JustifiedPinned` from Electra up to Gloas, with `justifiedPinned_of_setting`.
   `Execution.callInvariant_of_run` and `Execution.confirmedRoot_covers` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) assume `JustifiedPinned` only outside `pectra ≤ fork < glamsterdam`.
   `Execution.confirmedWalk_end_on_honest_heads` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) assumes it only before Electra.
