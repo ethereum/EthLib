@@ -58,12 +58,13 @@ instance : SszType Bool where
     | .bool b => .ok b
     | _ => .error .typeMismatch
   -- boolean: exactly one byte, `0x00` for false or `0x01` for true; any other byte is refused.
-  decode data := do
-    if data.size != 1 then throw (.scope 1 data.size)
-    match data[0]?.getD 0 with
-    | 0 => return false
-    | 1 => return true
-    | byte => throw (.notABit byte.toNat)
+  decode data :=
+    if size : data.size = 1 then
+      match data[0]'(by rw [size]; exact Nat.one_pos) with
+      | 0 => .ok false
+      | 1 => .ok true
+      | byte => .error (.notABit byte.toNat)
+    else .error (.scope 1 data.size)
 
 /-- `uint8`. -/
 instance : SszType UInt8 where
