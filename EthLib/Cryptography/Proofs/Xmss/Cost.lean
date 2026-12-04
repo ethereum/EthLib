@@ -14,6 +14,7 @@ For the bounds, each call of `H` makes at most one query on every path.
 - Signing with any key takes at most `2^33 + 205 * 2^16 + 407 = 8603369879` calls.
   That covers a tree the key must build, and the top key's signature of its root.
 - Verification takes at most `172` calls, as the query bounds of the algorithms already prove.
+  Under fixed answers an accepting verification takes exactly `172` calls.
 
 Each call weighted by its Keccak-256 blocks, the same walks give:
 
@@ -414,5 +415,96 @@ theorem length_queriesWith_keyGenWith (seed : Seed) :
   omega
 
 end Exact
+
+/-! ## The exact count of an accepting verification under fixed answers
+
+A layer that yields a root makes a digest, `68` chain steps, a leaf hash and `16` path hashes.
+
+A valid codeword's digits sum to `106` over `58` chains of length `4`.
+
+So its chains take `3 * 58 - 106 = 68` steps, and two layers make `172` calls.
+-/
+
+section ExactVerify
+
+open EthLib.Cryptography.HashSig (length_queriesWith_climb length_queriesWith_ofFnInOrder)
+
+variable {ι : Type} {spec : OracleSpec ι} (f : QueryImpl spec Id)
+  (H : Array UInt64 → OracleComp spec Lanes4)
+  (hH : ∀ x, (queriesWith f (H x)).length = 1)
+
+include hH
+
+/-- A one-time signature that yields a leaf makes `70` calls.
+
+They are the digest, `68` chain steps and the leaf hash. -/
+theorem length_queriesWith_otsLeaf (p : PublicParam) (l : Layer) (e : UInt32) (m : Array UInt64)
+    (r : Randomizer) (y : Vector Digest V)
+    (h : (evalWithAnswerFn f (otsLeaf H p l e m r y)).isSome) :
+    (queriesWith f (otsLeaf H p l e m r y)).length = 70 := by
+  rw [otsLeaf, evalWithAnswerFn_bind] at h
+  rw [otsLeaf, queriesWith_bind, List.length_append]
+  generalize evalWithAnswerFn f (messageDigest H p l e m r) = d at h ⊢
+  rcases hx : codeword? d with _ | x
+  · rw [hx] at h
+    exact absurd h (by simp)
+  · simp only [messageDigest, length_queriesWith_th f H hH, queriesWith_bind, List.length_append,
+      length_queriesWith_ofFnInOrder, otsLeafHash, queriesWith_pure, List.length_nil, Nat.add_zero]
+    have hc : ∀ i : Fin V, (queriesWith f (chain H p l e i x[i] (CHAIN_LENGTH - 1 - x[i])
+        (by have := x[i].isLt; omega) y[i])).length = CHAIN_LENGTH - 1 - x[i] := fun i =>
+      length_queriesWith_chain f _ (fun _ _ => length_queriesWith_th f H hH _ _ _) _ _ _ _
+    have hsum := sum_of_codeword hx
+    -- Each chain walks from its digit to the end, so the steps and the digits sum to `3 * 58`.
+    have hadd : ∑ i : Fin V, (CHAIN_LENGTH - 1 - (x[i] : Nat)) + ∑ i : Fin V, (x[i] : Nat) =
+          ∑ _i : Fin V, 3 := by
+      rw [← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      have := x[i].isLt
+      simp only [CHAIN_LENGTH] at *
+      omega
+    rw [Finset.sum_const, Finset.card_fin, smul_eq_mul, hsum] at hadd
+    rw [Finset.sum_congr rfl fun i _ => hc i]
+    have hV : V * 3 = 174 := rfl
+    have hT : TARGET_SUM = 106 := rfl
+    omega
+
+/-- A layer that yields a root makes `86` calls: its one-time signature and `16` path hashes. -/
+theorem length_queriesWith_layerRoot (p : PublicParam) (l : Layer) (e : Nat) (m : Array UInt64)
+    (s : LayerSignature) (h : (evalWithAnswerFn f (layerRoot H p l e m s)).isSome) :
+    (queriesWith f (layerRoot H p l e m s)).length = 86 := by
+  rw [layerRoot, evalWithAnswerFn_bind] at h
+  rw [layerRoot, queriesWith_bind, List.length_append]
+  rcases hleaf : evalWithAnswerFn f (otsLeaf H p l (UInt32.ofNat e) m s.randomizer s.chainValues)
+    with _ | leaf
+  · rw [hleaf] at h
+    exact absurd h (by simp)
+  · rw [length_queriesWith_otsLeaf f H hH _ _ _ _ _ _ (by rw [hleaf]; rfl)]
+    dsimp only
+    rw [queriesWith_bind, List.length_append, fold, length_queriesWith_climb f (nodeHash H p l)
+      (fun _ _ _ => length_queriesWith_th f H hH _ _ _), Vector.length_toList]
+    rfl
+
+/-- An accepting verification makes exactly `172` calls under fixed answers. -/
+theorem length_queriesWith_verifyWith (pk : PublicKey) (m : Message) (s : Signature)
+    (h : evalWithAnswerFn f (verifyWith H pk m s) = true) :
+    (queriesWith f (verifyWith H pk m s)).length = 172 := by
+  rw [verifyWith, evalWithAnswerFn_bind] at h
+  rw [verifyWith, queriesWith_bind, List.length_append]
+  rcases hb : evalWithAnswerFn f
+      (layerRoot H pk.publicParam .bottom s.leafIndex.toNat m.toArray s.bottom) with _ | bot
+      <;> rw [hb] at h
+  · exact absurd h (by simp)
+  rw [length_queriesWith_layerRoot f H hH _ _ _ _ _ (by rw [hb]; rfl)]
+  dsimp only at h ⊢
+  rw [evalWithAnswerFn_bind] at h
+  rw [queriesWith_bind, List.length_append]
+  rcases ht : evalWithAnswerFn f
+      (layerRoot H pk.publicParam .top (bottomTree s.leafIndex) bot.toArray s.top) with _ | root
+      <;> rw [ht] at h
+  · exact absurd h (by simp)
+  rw [length_queriesWith_layerRoot f H hH _ _ _ _ _ (by rw [ht]; rfl)]
+  rfl
+
+end ExactVerify
 
 end EthLib.Cryptography.Xmss.Cost
