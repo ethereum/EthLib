@@ -12,7 +12,8 @@ Not yet released.
 - In Lean, `answerJson_of_unstructured_params` (`Execution/Proofs/Rpc/Methods.lean`) states that a JSON-RPC object whose parameters are neither an array nor an object gets the error `-32600`.
   The response carries the identifier of the object if it can be read, else `null`.
 
-- In Lean, `followsIn_eq_pastGenesis` (`Execution/Proofs/Network/Blocks.lean`) states that a header after one with no next number, in a falling answer of headers, fails with `pastGenesis`.
+- In Lean, `followsIn_eq_error_pastGenesis` (`Execution/Proofs/Network/Blocks.lean`) states that a header after one with no next number fails with `pastGenesis`.
+  `HeaderRequest.next_eq_none_iff` states that a header has no next number exactly when the answer falls and the header is below `skip + 1`.
 
 - In Python, `serialization.ssz` gains `verify_merkle_proof`, `compute_merkle_multiproof`, `verify_merkle_multiproof`, `value_of_json` and `json_of_value`, over the definitions of `Serialization/Ssz/Merkle/Verify.lean`, `Serialization/Ssz/Codec/Proof.lean` and `Serialization/Ssz/Codec/Json.lean`.
   The tagged form of a type spells the byte alias as `{"byte": None}`, which the JSON mapping writes as hex.
@@ -2018,7 +2019,7 @@ Not yet released.
   In Lean, `isNotification` (`Execution/Rpc/Methods.lean`) also reads the parameters.
 
 - A falling answer of BlockHeaders that goes on past block 0 fails with `pastGenesis`, code 207, with the numbers of the two headers.
-  It failed with `wrongNumber`, code 204, whose expected number 0 no block had.
+  It failed with `wrongNumber`, code 204, with 0 in place of an expected number, where none follows.
   In Lean, `HeadersError` (`Execution/Network/Blocks.lean`) gains `pastGenesis`.
 
 - `serialization.ssz.get_generalized_index` names the SSZ fault of a path that it cannot read, with the code of `Err`, where it raised code 0 with "path: no field".

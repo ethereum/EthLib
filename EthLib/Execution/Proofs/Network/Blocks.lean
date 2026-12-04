@@ -141,8 +141,14 @@ theorem followsIn_eq_ok_iff {r : HeaderRequest} {a b : Encoded} :
           have hen : expected ≠ nb := fun h => hne (by rw [hn, h])
           simp [Except.mapError, bind, Except.bind, hn, hen, throw, throwThe, MonadExceptOf.throw]
 
-/-- A header after one with no next number, in a falling answer, gives `pastGenesis`. -/
-theorem followsIn_eq_pastGenesis {r : HeaderRequest} {a b : Encoded} {na nb : Nat}
+/-- A number has no next number exactly when the answer falls and the number is below the step. -/
+theorem HeaderRequest.next_eq_none_iff {r : HeaderRequest} {n : Nat} :
+    r.next n = none ↔ r.reverse = true ∧ n < r.skip + 1 := by
+  unfold HeaderRequest.next
+  cases r.reverse <;> simp
+
+/-- A header after one with no next number fails past block 0. -/
+theorem followsIn_eq_error_pastGenesis {r : HeaderRequest} {a b : Encoded} {na nb : Nat}
     (ha : headerNumber a.item = .ok na) (hb : headerNumber b.item = .ok nb)
     (hn : r.next na = none) :
     followsIn r a b = .error (.pastGenesis na nb) := by

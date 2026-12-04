@@ -4320,9 +4320,9 @@ EthLib takes three readings:
 `checkHeaders` (`Execution/Network/Blocks.lean`) checks an answer to a GetBlockHeaders request of the eth protocol.
 `checkHeaders_eq_ok_iff` (`Execution/Proofs/Network/Blocks.lean`) states the conditions under which an answer passes: it holds at most as many headers as asked, its first header is the start block, and each header follows the one before it.
 `followsIn_eq_ok_iff` states that one header follows another exactly when it has the next number of the request and, when the request skips no block, the later block names the earlier one by its hash.
-A falling answer stops at block 0, so a header after one less than `skip + 1` above it has no number to match.
-Such a header fails with `pastGenesis`, which carries the two numbers and no expected one (`followsIn_eq_pastGenesis`).
 `headerParent_of_checkHeaders` draws the consequence for a whole answer to a request that skips no block.
+Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1` (`HeaderRequest.next_eq_none_iff`).
+A header after it fails with `pastGenesis`, which carries the two numbers and no expected one (`followsIn_eq_error_pastGenesis`).
 No theorem checks a header against the chain or its validity rules.
 
 ### The block bodies of the eth protocol

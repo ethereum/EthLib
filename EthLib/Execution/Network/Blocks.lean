@@ -188,9 +188,7 @@ inductive HeadersError where
   | notChained (number : Nat)
   /-- The response is not BlockHeaders with the request ID of the GetBlockHeaders. -/
   | notAnswer
-  /-- A header `got` follows the header `number` in a falling answer, which ends there.
-
-  No block lies `skip + 1` blocks below `number`, since the answer stops at block 0. -/
+  /-- A header follows one below `skip + 1` in a falling answer, which must end at that one. -/
   | pastGenesis (number got : Nat)
   deriving DecidableEq, Repr
 
@@ -227,7 +225,7 @@ def followsIn (r : HeaderRequest) (a b : Encoded) : Except HeadersError Unit := 
   let nb ← (headerNumber b.item).mapError .rlp
   -- GetBlockHeaders: the next number is the one `skip + 1` blocks on, in the order of `reverse`.
   match r.next na with
-  -- A falling answer stops at block 0, so no header follows one less than `skip + 1` above it.
+  -- Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1`.
   | none => throw (.pastGenesis na nb)
   | some expected => if expected ≠ nb then throw (.wrongNumber expected nb)
   -- Block Encoding and Validity: consecutive headers chain by their parent hash.
