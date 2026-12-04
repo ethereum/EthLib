@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states, through the reader of each member, which JSON objects read as the filter of `eth_getLogs`, and the filter that each gives.
+  An object reads exactly when its addresses and its topics read and it has at most four topic positions.
+  With `blockHash`, it has neither bound and the hash reads; without it, each present bound reads as a number or a tag other than `pending`.
+  Refusing a block hash with one bound alone is EthLib's reading, since the fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds.
+  `filterTopic_eq_ok_iff` and `filterAddress_eq_ok_iff` state the readers of one topic position and of the addresses.
+  `blockNumberOrTagForRange_eq_ok_iff` and `blockNumberOrTag_eq_ok_iff` (`Execution/Proofs/Rpc/BlockParam.lean`) state that a bound reads exactly from the text of a number or the name of a tag, `pending` refused for a range.
+  `hash32_eq_ok_iff` (`Execution/Proofs/Rpc/Base.lean`) states that a hash reads exactly from `0x` and 64 lowercase hex digits.
+  `ite_error_bind_eq_ok_iff` (`Base/Proofs/Except.lean`) states that a check that fails under a condition succeeds exactly when it passes and the rest succeeds.
+
 - In Lean, `Consensus/Slasher.lean` states what a slasher must find among the recorded votes of one validator.
   `minSpan` and `maxSpan` are the least target of the votes with a later source, and the greatest target of those with an earlier source.
   `slashableWithRecorded` reports a new vote by these spans and by the root of the data at its target epoch.
