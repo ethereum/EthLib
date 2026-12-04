@@ -23,12 +23,12 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- The largest churn that the source envelope charges in one epoch, from Electra.
 
-It is `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` plus the consolidation rate of the funded window.
+It is the activation and exit churn plus the consolidation rate, both of the funded window.
 
-Below `2^24` ether of stake it exceeds the balance churn of the specification. -/
+Their sum is the balance churn of the funded window, up to the rounding to an increment. -/
 def envelopeRate (x : ForkedBeaconState preset) (high : Nat)
     (events : List (BalanceEvent preset)) : Nat :=
-  config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+  activationExitRate (config := config) x high events +
     consolidationRate (preset := preset) (config := config)
       (activeStakeWindow (config := config) x high events)
 
@@ -42,12 +42,12 @@ def otherCredit (high : Nat) (event : BalanceEvent preset) : Nat :=
 
 /-- The exits scheduled at `x` and the queue balances left there, from Electra.
 
-It is net of the exit cap and the consolidation rate of each epoch before each queue opens. -/
+It is net of the exit rate and the consolidation rate of each epoch before each queue opens. -/
 def exitCarryExcess (x : ForkedBeaconState preset) (high : Nat)
     (events : List (BalanceEvent preset)) : Nat :=
   scheduledExitCarry x high + queueCarry x high -
     ((driftHorizon x high - exitHorizon (config := config) x high) *
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        activationExitRate (config := config) x high events +
       (driftHorizon x high - consolidationHorizon (config := config) x high) *
         consolidationRate (preset := preset) (config := config)
           (activeStakeWindow (config := config) x high events))
@@ -101,7 +101,7 @@ theorem sourceDrift_le_envelope {x : ForkedBeaconState preset} (electra : .pectr
   have credits := residualCredit_sum_eq (config := config) high events
   -- The rate is the deposit churn plus the consolidation rate, in each epoch.
   have rate : driftHorizon x high * envelopeRate (config := config) x high events =
-      driftHorizon x high * config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+      driftHorizon x high * activationExitRate (config := config) x high events +
         driftHorizon x high * consolidationRate (preset := preset) (config := config)
           (activeStakeWindow (config := config) x high events) := by
     rw [← Nat.mul_add]
@@ -122,19 +122,19 @@ theorem sourceDrift_le_envelope {x : ForkedBeaconState preset} (electra : .pectr
     omega
   -- The window splits into the epochs before each queue opens and those after.
   have exitSplit := Nat.sub_mul (driftHorizon x high) (exitHorizon (config := config) x high)
-    config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
+    (activationExitRate (config := config) x high events)
   have consolidationSplit := Nat.sub_mul (driftHorizon x high)
     (consolidationHorizon (config := config) x high)
     (consolidationRate (preset := preset) (config := config)
       (activeStakeWindow (config := config) x high events))
   have exitLe :=
-    Nat.mul_le_mul_right config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat exitOpen
+    Nat.mul_le_mul_right (activationExitRate (config := config) x high events) exitOpen
   have consolidationLe := Nat.mul_le_mul_right (consolidationRate (preset := preset)
     (config := config) (activeStakeWindow (config := config) x high events)) consolidationOpen
   unfold envelopeRate at rate split
-  unfold sourceDrift exitWindow activationWindow depositWindow envelopeExcess envelopeRate
-    exitCarryExcess
-  simp only [notBefore, ↓reduceIte, Nat.add_zero, Nat.mul_zero]
+  unfold sourceDrift exitWindow activationWindow depositChurnWindow envelopeExcess envelopeRate
+    exitCarryExcess exitRate
+  simp only [electra, notBefore, ↓reduceIte, Nat.add_zero, Nat.mul_zero]
   split_ifs <;> omega
 
 open Classical in

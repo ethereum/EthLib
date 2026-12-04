@@ -4263,6 +4263,8 @@ The window adds the deposit balance left to consume at `x` and `MAX_PER_EPOCH_AC
 It also adds the credits that the second run records.
 The window bounds the active balance at the state where each step of the second run starts, from Electra.
 So the derived cap is at least the consolidation churn of each of those states.
+From Electra at `x`, the exit queue is charged the activation and exit churn of the funded window, `exitRate`, for the same reason.
+A window that starts before Electra charges `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` there instead.
 It assumes that the second run ends at an epoch of at most `high + 1`, and that `tail.balanceEvents high` replays the balance events of the run.
 `Run.balanceEvents_ok` shows that this replay succeeds for every run that ends before Gloas, so the second assumption always holds for some events.
 The first assumption is a real restriction: no theorem yet cuts a longer run at `high + 1`, so for such a run `departure_charges_le_window` with its assumed cap is still the bound.
@@ -4270,7 +4272,7 @@ These events record each change of balance with the limit that the transition co
 The recorded credits are the rewards, including those of proposers, whistleblowers and sync committees, and the deposits that the deposit churn does not limit.
 Those are the deposits before Electra and, from Electra, the deposits to withdrawn sources of pending consolidations.
 They raise the bound, so it is only as tight as the credits of the run.
-The theorem charges `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` and the consolidation rate only from `ELECTRA_FORK_EPOCH` on, so it also covers a window that crosses the fork.
+The theorem charges the exit rate and the consolidation rate only from `ELECTRA_FORK_EPOCH` on, so it also covers a window that crosses the fork.
 With a withdrawal delay below two epochs, the theorem uses the registry window times `MAX_EFFECTIVE_BALANCE_ELECTRA` instead.
 The mainnet delay of 256 epochs never reaches that case.
 The theorem also assumes the order of the caps and that the divisors of the preset are positive.
@@ -6354,7 +6356,7 @@ The premise on the withdrawal delay comes from the proof, which reads the invari
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
 Exits take two envelope rates per epoch, and deposits and consolidation credits share the third.
-The excess holds the exits scheduled at `x` and the queue balances left there, net of the exit cap and the consolidation rate of each epoch before each queue opens at `x` (`exitCarryExcess`).
+The excess holds the exits scheduled at `x` and the queue balances left there, net of the exit rate and the consolidation rate of each epoch before each queue opens at `x` (`exitCarryExcess`).
 It holds the validators waiting for activation, the deposit balance left and the balance above the effective balance at `x`.
 It also holds the non-slashing losses beyond their headroom and the credits of other sources, such as rewards.
 It adds the consolidation credits beyond the consolidation rate of each epoch, and twice the largest exit cohort.
@@ -6363,11 +6365,14 @@ When the window from `x` to one epoch past the later finalized epoch fits in the
 Here `U` is the unslashed active stake at `x` and `A` the accountable stake.
 `T` is the total active balance of the period, and `E` the larger excess of the two runs.
 So the margin `1/3 - SAFETY_DECAY/100` holds less two thirds of the excess, and the excess is not bounded by the period.
-Two parts of it can be large.
-The losses include the inactivity leak, which no churn limits.
-Below `2^24` ether of stake, the envelope rate is `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` at least, above the balance churn of the specification.
-At 8 million ether, that part alone takes the margin from about 23% to about 13%.
-The exit carry `exitCarryExcess` is about one churn per queue when the queues at `x` were filled at churns at most the caps of the envelope, but no theorem bounds it.
+One part of it can be large: the losses include the inactivity leak, which no churn limits.
+The envelope rate is the activation and exit churn plus the consolidation rate of the funded window, so its part above `c` is the growth of the balance churn over the window.
+The pending deposits charge the same activation and exit churn of the funded window per epoch.
+The funded window adds `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` of deposits per epoch to the stake at `x`, so that part stays small.
+At 8 million ether of funded stake at `x`, with no deposit balance left, no pending activations and no other credits, the funded window reaches about 8.8 million ether.
+Its churn is then 134 ether against 128 at `x`, and that part takes the margin from about 23.3% to about 22.9%.
+The exit carry `exitCarryExcess` is about one churn per queue when the queues at `x` were filled at churns at most the rates of the envelope, but no theorem bounds it.
+If the stake fell before `x`, as in a leak, the queues were filled at higher churns, and the carry exceeds that by the difference for each queued epoch.
 
 `accountable_safety_apriori` (`DirectSafety/Apriori.lean`) replaces the observed drift by `drift x high`.
 Its definitions are in the namespace `DirectSafety.Apriori`.
