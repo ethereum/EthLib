@@ -19,7 +19,7 @@ The 32-bit and 256-bit numbers read back from their quantities.
 
 A storage slot reads back from the hex digits of its 32 bytes.
 
-A hash reads exactly from the lowercase hex digits of its 32 bytes.
+A hash reads exactly from `0x` and the lowercase hex digits of its 32 bytes.
 -/
 
 public section

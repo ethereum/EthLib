@@ -37,7 +37,7 @@ open EthLib.Serialization.JsonRpc
 
 /-! ## Reading a filter -/
 
-/-- A position of the topic list reads from `null`, one topic or an array of topics. -/
+/-- A position of the topic list reads exactly from `null`, one topic or an array of topics. -/
 theorem filterTopic_eq_ok_iff {j : Lean.Json} {o : Option (List Hash32)} :
     filterTopic j = .ok o ↔
       (j = .null ∧ o = none) ∨
@@ -65,7 +65,7 @@ theorem filterTopic_eq_ok_iff {j : Lean.Json} {o : Option (List Hash32)} :
       · cases h
       · exact ⟨t, h, rfl⟩
 
-/-- The addresses of a filter read from `null`, one address or an array of addresses. -/
+/-- The addresses of a filter read exactly from `null`, one address or an array of addresses. -/
 theorem filterAddress_eq_ok_iff {j : Lean.Json} {o : Option (List Address)} :
     filterAddress j = .ok o ↔
       (j = .null ∧ o = none) ∨

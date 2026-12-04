@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states which JSON objects read as the filter of `eth_getLogs`, and the filter that each gives.
+- In Lean, `filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states, through the reader of each member, which JSON objects read as the filter of `eth_getLogs`, and the filter that each gives.
   An object reads exactly when its addresses and its topics read and it has at most four topic positions.
   With `blockHash`, it has neither bound and the hash reads; without it, each present bound reads as a number or a tag other than `pending`.
   Refusing a block hash with one bound alone is EthLib's reading, since the fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds.

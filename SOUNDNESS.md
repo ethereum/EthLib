@@ -7470,13 +7470,13 @@ A filter with more than four topic positions is rejected with `-32602`, a choice
 Such a filter would take no log of the EVM, which writes at most four topics.
 The check runs after the bounds and the block hash are read, so their errors come first.
 
-`filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states which JSON objects read as a filter, and the filter that each gives.
+`filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states, through the reader of each member, which JSON objects read as a filter, and the filter that each gives.
 An object reads exactly when its addresses and its topics read, it has at most four topic positions, and its blocks read.
-With `blockHash`, neither bound is present, and the hash is `0x` and 64 lowercase hex digits (`hash32_eq_ok_iff`).
+With `blockHash`, neither bound has a value other than `null`, and the hash is `0x` and 64 lowercase hex digits (`hash32_eq_ok_iff`).
 Without it, each present bound reads as a number or a tag other than `pending`, the schema `BlockNumberOrTagForRange` (`blockNumberOrTagForRange_eq_ok_iff`).
 So `{"toBlock": "pending"}` is refused as `{"fromBlock": "pending"}` is, and `{}` reads as a range with both bounds omitted.
 A member that the schema does not name is ignored.
-A member whose value is `null` counts as absent, EthLib's choice.
+A member whose value is `null` counts as absent, EthLib's choice, so `{"blockHash": null}` reads as a range.
 The schema allows `null` only for `address`, `topics` and a topic position, and not for `fromBlock`, `toBlock` or `blockHash`.
 Of the open cases above, a block hash with one bound alone is refused, EthLib's reading.
 The fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds, and its comment names either one; the schema allows a block hash with any bound.
