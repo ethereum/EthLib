@@ -87,7 +87,6 @@ List.headD EthLib.Serialization.Ssz.Desc.optionsCompatible 1
 List.headD EthLib.Serialization.Ssz.RootedVector.leaves 1
 List.getD EthLib.Serialization.Ssz.Spelling.part 1
 Option.getD EthLib.Serialization.Ssz.deserialize 3
-Option.getD EthLib.Serialization.Ssz.instSszTypeBool 1
 List.headD EthLib.Serialization.Ssz.offsetBodies 2
 Option.getD EthLib.Serialization.Ssz.packByte 1
 Option.getD EthLib.Serialization.Ssz.padded 1

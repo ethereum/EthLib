@@ -88,15 +88,11 @@ instance : LawfulSszType Bool where
     cases fits
     simp [ofValue] at made
   decode_eq data := by
-    have get : data[0]? = data.data[0]? := by
-      by_cases h : 0 < data.size
-      · simp [h, ByteArray.size_data]
-        rfl
-      · simp [h, ByteArray.size_data]
     have kind : SszType.desc Bool = .bool := rfl
     by_cases size : data.size = 1
-    · simp only [decode, kind, Ssz.deserialize, get, size, bne_self_eq_false, Bool.false_eq_true,
-        ite_false]
+    · have inside : 0 < data.size := by rw [size]; exact Nat.one_pos
+      simp only [decode, kind, Ssz.deserialize, size, bne_self_eq_false,
+        Bool.false_eq_true, ite_false, getElem?_pos data 0 inside, Option.getD_some]
       split <;> split <;> simp_all [ofValue] <;> rfl
     · simp [decode, kind, Ssz.deserialize, size]
       rfl
