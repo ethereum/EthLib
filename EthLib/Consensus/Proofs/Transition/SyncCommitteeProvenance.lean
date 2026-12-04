@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.Transition.Trace
 public import EthLib.Consensus.Proofs.SyncCommittee
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
+import EthLib.Consensus.Proofs.Transition.RegistryWrites
 import EthLib.Consensus.Proofs.Transition.RunKept
 
 /-!
@@ -72,12 +73,21 @@ private def SameSyncCommittees (state after : BeaconState preset fork) : Prop :=
     after.nextSyncCommittee = state.nextSyncCommittee ∧
     after.proposerLookahead = state.proposerLookahead
 
+private theorem SameSyncCommittees.laws : KeptLaws (@SameSyncCommittees preset fork) :=
+  (KeptLaws.eq _).and ((KeptLaws.eq _).and (KeptLaws.eq _))
+
 private theorem SameSyncCommittees.refl (state : BeaconState preset fork) :
-    SameSyncCommittees state state := ⟨rfl, rfl, rfl⟩
+    SameSyncCommittees state state :=
+  laws.refl state
 
 private theorem SameSyncCommittees.trans {a b c : BeaconState preset fork}
     (ab : SameSyncCommittees a b) (bc : SameSyncCommittees b c) : SameSyncCommittees a c :=
-  ⟨bc.1.trans ab.1, bc.2.1.trans ab.2.1, bc.2.2.trans ab.2.2⟩
+  laws.trans ab bc
+
+/-- A step that writes only the registry fields keeps the committees and the lookahead. -/
+private theorem SameSyncCommittees.of_writes (step : WritesRegistry state after) :
+    SameSyncCommittees state after :=
+  step.keeps fun _ _ => ⟨rfl, rfl, rfl⟩
 
 /-- A step keeps the current and next sync committees. -/
 private abbrev KeepsCommittees (state after : BeaconState preset fork) : Prop :=
@@ -95,165 +105,9 @@ private theorem SameSyncCommittees.foldlM {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (keeps : ∀ s x t, step s x = .ok t → SameSyncCommittees s t) {items : List α}
     (ok : items.foldlM step state = .ok after) : SameSyncCommittees state after :=
-  foldlM_ok_invariant (SameSyncCommittees state)
-    (fun _ _ _ before computed => before.trans (keeps _ _ _ computed))
-    (.refl state) ok
+  laws.foldlM keeps ok
 
 namespace SameSyncCommittees
-
-private theorem setValidatorAt {position : Nat} {validator : Validator}
-    (ok : state.setValidatorAt position validator = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨_, rfl⟩ := setValidatorAt_ok ok
-  exact ⟨rfl, rfl, rfl⟩
-
-private theorem setValidator {index : ValidatorIndex} {validator : Validator}
-    (ok : state.setValidator index validator = .ok after) : SameSyncCommittees state after :=
-  setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])
-
-private theorem setBalance {index : ValidatorIndex} {balance : Gwei}
-    (ok : state.setBalance index balance = .ok after) : SameSyncCommittees state after := by
-  obtain ⟨_, rfl⟩ := setBalance_ok ok
-  exact ⟨rfl, rfl, rfl⟩
-
-private theorem increaseBalance {index : ValidatorIndex} {delta : Gwei}
-    (ok : Consensus.increaseBalance state index delta = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨_, set⟩ := increaseBalance_ok ok
-  exact setBalance set
-
-private theorem decreaseBalance {index : ValidatorIndex} {delta : Gwei}
-    (ok : Consensus.decreaseBalance state index delta = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨_, set⟩ := decreaseBalance_ok ok
-  exact setBalance set
-
-private theorem initiateValidatorExit {index : ValidatorIndex}
-    (ok : Consensus.initiateValidatorExit config state index = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
-  · exact .refl _
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
-    have kept := setValidator set
-    exact kept
-
-private theorem addValidatorToRegistry {key : BLSPubkey} {credentials : Bytes32} {amount : Gwei}
-    (ok : Consensus.addValidatorToRegistry state key credentials amount = .ok after) :
-    SameSyncCommittees state after := by
-  unfold Consensus.addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-    exact ⟨rfl, rfl, rfl⟩
-  · split at ok <;> cases ok
-    exact ⟨rfl, rfl, rfl⟩
-
-private theorem applyPendingDeposit {deposit : PendingDeposit}
-    (ok : Consensus.applyPendingDeposit config checks state deposit = .ok after) :
-    SameSyncCommittees state after := by
-  rcases applyPendingDeposit_cases ok with rfl | ⟨_, ok⟩ | ⟨_, ok⟩
-  · exact .refl _
-  · exact increaseBalance ok
-  · exact addValidatorToRegistry ok
-
-private theorem applyDeposit {key : BLSPubkey} {credentials : Bytes32} {amount : Gwei}
-    {signature : BLSSignature}
-    (ok : Consensus.applyDeposit config checks state key credentials amount signature =
-      .ok after) : SameSyncCommittees state after := by
-  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, ok⟩
-  · exact .refl _
-  · exact ⟨rfl, rfl, rfl⟩
-  · exact (addValidatorToRegistry added).trans ⟨rfl, rfl, rfl⟩
-  · exact applyPendingDeposit ok
-
-private theorem processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (ok : Consensus.processDeposit config checks before state deposit = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨_, _, _, _, credited⟩ := processDeposit_ok ok
-  have kept := applyDeposit credited
-  exact kept
-
-private theorem slashValidator {index : ValidatorIndex} {whistleblower : Option ValidatorIndex}
-    (ok : Consensus.slashValidator config state index whistleblower = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨run, rfl⟩ := slashValidator_ok ok
-  have first := (initiateValidatorExit run.exitedOk).trans (setValidator run.markedOk)
-  have second : SameSyncCommittees run.marked run.last := by
-    have kept := (decreaseBalance run.loweredOk).trans ((increaseBalance run.raisedOk).trans
-      (increaseBalance run.lastOk))
-    exact kept
-  have kept := first.trans second
-  rw [run.result_writes]
-  exact kept
-
-private theorem processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
-    (ok : Consensus.processDepositRequest state electra request = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
-  exact ⟨rfl, rfl, rfl⟩
-
-private theorem requestPartialWithdrawal {electra : .pectra ≤ fork} {index : ValidatorIndex}
-    {validator : Validator} {amount owed : Gwei}
-    (ok : Consensus.requestPartialWithdrawal config state electra index validator amount owed =
-      .ok after) : SameSyncCommittees state after := by
-  simp only [Consensus.requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure]
-    at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    -- The result is a pair, so the equation is taken apart by its components.
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
-    exact ⟨rfl, rfl, rfl⟩
-  · cases ok; exact .refl _
-
-private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
-    (ok : Consensus.processWithdrawalRequest config state electra request = .ok after) :
-    SameSyncCommittees state after := by
-  rcases withdrawalRequest_cases ok with rfl | ⟨_, _, _, exited⟩ | ⟨_, _, _, _, withdrawn⟩
-  · exact .refl _
-  · exact initiateValidatorExit exited
-  · exact requestPartialWithdrawal withdrawn
-
-private theorem queueExcessActiveBalance {electra : .pectra ≤ fork} {index : ValidatorIndex}
-    (ok : Consensus.queueExcessActiveBalance state electra index = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
-  exact ⟨rfl, rfl, rfl⟩
-
-private theorem switchToCompoundingValidator {electra : .pectra ≤ fork} {index : ValidatorIndex}
-    (ok : Consensus.switchToCompoundingValidator state electra index = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
-  exact (setValidator run.switchedOk).trans (queueExcessActiveBalance run.queuedOk)
-
-private theorem queueConsolidation {electra : .pectra ≤ fork}
-    {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
-    (ok : Consensus.queueConsolidation config state electra sourceIndex source targetIndex =
-      .ok after) : SameSyncCommittees state after := by
-  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
-  have kept := setValidator run.writtenOk
-  exact kept
-
-private theorem processConsolidationRequest {electra : .pectra ≤ fork}
-    {request : ConsolidationRequest}
-    (ok : Consensus.processConsolidationRequest config state electra request = .ok after) :
-    SameSyncCommittees state after := by
-  rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, switched⟩ | ⟨_, _, _, _, _, queued⟩
-  · exact .refl _
-  · exact switchToCompoundingValidator switched
-  · exact queueConsolidation queued
-
-private theorem processExecutionRequests {body : BeaconBlockBody preset fork}
-    {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
-    (ok : Consensus.processExecutionRequests config state body electra = .ok after) :
-    SameSyncCommittees state after := by
-  simp only [Consensus.processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at ok
-  obtain ⟨_, deposits, _, withdrawals, consolidations⟩ := ok
-  exact (foldlM (fun _ _ _ ok => processDepositRequest ok) deposits).trans
-    ((foldlM (fun _ _ _ ok => processWithdrawalRequest ok) withdrawals).trans
-      (foldlM (fun _ _ _ ok => processConsolidationRequest ok) consolidations))
 
 private theorem processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderDepositRequest}
@@ -287,9 +141,12 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
       rw [settleParentPayment_eq settledOk]
       exact ⟨rfl, rfl, rfl⟩
     have kept := first.trans <|
-      (foldlM (fun _ _ _ ok => processDepositRequest ok) depositsOk).trans <|
-      (foldlM (fun _ _ _ ok => processWithdrawalRequest ok) withdrawalsOk).trans <|
-      (foldlM (fun _ _ _ ok => processConsolidationRequest ok) consolidationsOk).trans <|
+      (of_writes <| (WritesRegistry.laws.foldlM
+        (fun _ _ _ ok => writesRegistry_processDepositRequest ok) depositsOk).trans <|
+        (WritesRegistry.laws.foldlM
+          (fun _ _ _ ok => writesRegistry_processWithdrawalRequest ok) withdrawalsOk).trans <|
+        WritesRegistry.laws.foldlM
+          (fun _ _ _ ok => writesRegistry_processConsolidationRequest ok) consolidationsOk).trans <|
       (foldlM (fun _ _ _ ok => processBuilderDepositRequest ok) buildersOk).trans <|
       foldlM (fun _ _ _ ok => processBuilderExitRequest ok) exitsOk
     exact kept
@@ -314,14 +171,15 @@ private theorem processProposerSlashing {slashing : ProposerSlashing}
     (ok : Consensus.processProposerSlashing config checks state slashing = .ok after) :
     SameSyncCommittees state after := by
   have slashed := slashValidator_of_processProposerSlashing ok
-  exact slashValidator slashed
+  exact of_writes (writesRegistry_slashValidator slashed)
 
 private theorem slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (ok : Consensus.slashIfSlashable config step index = .ok next) :
     SameSyncCommittees step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  exact run.result_of slashedAny (.refl _) fun _ _ slashed => slashValidator slashed
+  exact run.result_of slashedAny (.refl _) fun _ _ slashed =>
+    of_writes (writesRegistry_slashValidator slashed)
 
 private theorem processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (ok : Consensus.processAttesterSlashing config checks state slashing = .ok after) :
@@ -345,7 +203,7 @@ private theorem processAttestation {attestation : Attestation preset fork} {pare
       intro current participation
       unfold setEpochParticipation
       split <;> exact ⟨rfl, rfl, rfl⟩
-    exact (flags _ _).trans ((increaseBalance raisedOk).trans last)
+    exact (flags _ _).trans ((of_writes (writesRegistry_increaseBalance raisedOk)).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
   have kept := recordPendingAttestation_ok recorded
   split at kept <;>
@@ -358,7 +216,7 @@ private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange
     SameSyncCommittees state after := by
   obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
   have set := run.nextOk
-  exact setValidator set
+  exact of_writes (writesRegistry_setValidator set)
 
 /-- Block operations keep both committees, one fold of the operations at a time. -/
 private theorem processOperations {body : BeaconBlockBody preset fork} {parentSlot : Slot}
@@ -375,11 +233,14 @@ private theorem processOperations {body : BeaconBlockBody preset fork} {parentSl
       R a b := (foldlM_ok_steps R refl (fun one two => trans one two) each ok).1
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of R refl (fun one two => trans one two)
-      (fun ok => ⟨processDeposit ok, registryLifecycle_processDeposit ok⟩)
-      (fun exited => ⟨initiateValidatorExit (processVoluntaryExit_initiates exited),
+      (fun ok => ⟨of_writes (writesRegistry_processDeposit ok),
+        registryLifecycle_processDeposit ok⟩)
+      (fun exited => ⟨of_writes
+        (writesRegistry_initiateValidatorExit (processVoluntaryExit_initiates exited)),
         registryLifecycle_processVoluntaryExit exited⟩)
       (fun ok => ⟨processBlsToExecutionChange ok, registryLifecycle_processBlsToExecutionChange ok⟩)
-      (fun ok => ⟨processExecutionRequests ok, registryLifecycle_processExecutionRequests ok⟩) ok
+      (fun ok => ⟨of_writes (writesRegistry_processExecutionRequests ok),
+        registryLifecycle_processExecutionRequests ok⟩) ok
   exact trans (fold (fun _ _ _ ok =>
     ⟨processProposerSlashing ok, registryLifecycle_processProposerSlashing ok⟩) proposersOk) <|
     trans (fold (fun _ _ _ ok =>
@@ -441,7 +302,8 @@ private theorem applyDeltas {rewards penalties : Array Gwei} {index : Nat}
     SameSyncCommittees state after := by
   simp only [Consensus.applyDeltas, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨_, _, _, raised, lowered⟩ := ok
-  exact (increaseBalance raised).trans (decreaseBalance lowered)
+  exact of_writes ((writesRegistry_increaseBalance raised).trans
+    (writesRegistry_decreaseBalance lowered))
 
 private theorem applyAllDeltas {deltas : Array Gwei × Array Gwei}
     (ok : Consensus.applyAllDeltas state deltas = .ok after) : SameSyncCommittees state after :=
@@ -468,15 +330,16 @@ private theorem updateRegistryEntry {index : Nat}
   split at ok
   · simp only [bind_ok_iff, liftAccessor_ok] at ok
     obtain ⟨_, _, exited⟩ := ok
-    exact (setValidatorAt marked).trans (initiateValidatorExit exited)
-  · cases ok; exact setValidatorAt marked
+    exact of_writes ((writesRegistry_setValidatorAt marked).trans
+      (writesRegistry_initiateValidatorExit exited))
+  · cases ok; exact of_writes (writesRegistry_setValidatorAt marked)
 
 private theorem activateValidator {index : ValidatorIndex}
     (ok : Consensus.activateValidator state index = .ok after) :
     SameSyncCommittees state after := by
   simp only [Consensus.activateValidator, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨_, _, _, _, set⟩ := ok
-  exact setValidator set
+  exact of_writes (writesRegistry_setValidator set)
 
 private theorem updateRegistryEntryElectra {activationEpoch : Epoch} {index : Nat}
     (ok : Consensus.updateRegistryEntryElectra config activationEpoch state index = .ok after) :
@@ -486,13 +349,13 @@ private theorem updateRegistryEntryElectra {activationEpoch : Epoch} {index : Na
   split at ok
   · simp only [bind_ok_iff, liftAccessor_ok] at ok
     obtain ⟨_, _, set⟩ := ok
-    exact setValidatorAt set
+    exact of_writes (writesRegistry_setValidatorAt set)
   split at ok
   · simp only [bind_ok_iff, liftAccessor_ok] at ok
     obtain ⟨_, _, exited⟩ := ok
-    exact initiateValidatorExit exited
+    exact of_writes (writesRegistry_initiateValidatorExit exited)
   split at ok
-  · exact setValidatorAt (liftAccessor_ok.mp ok)
+  · exact of_writes (writesRegistry_setValidatorAt (liftAccessor_ok.mp ok))
   · cases ok; exact .refl _
 
 private theorem processRegistryUpdates
@@ -516,7 +379,7 @@ private theorem applySlashingPenalty {total adjusted : Gwei} {index : Nat}
     split at ok
     · simp only [bind_ok_iff, liftAccessor_ok] at ok
       obtain ⟨_, _, _, _, _, _, lowered⟩ := ok
-      exact decreaseBalance lowered
+      exact of_writes (writesRegistry_decreaseBalance lowered)
     · cases ok; exact .refl _
   · cases ok; exact .refl _
 
@@ -530,7 +393,7 @@ private theorem applySlashingPenaltyElectra {perIncrement : Gwei} {index : Nat}
     split at ok
     · simp only [bind_ok_iff, liftAccessor_ok] at ok
       obtain ⟨_, _, _, _, lowered⟩ := ok
-      exact decreaseBalance lowered
+      exact of_writes (writesRegistry_decreaseBalance lowered)
     · cases ok; exact .refl _
   · cases ok; exact .refl _
 
@@ -551,7 +414,7 @@ private theorem processEffectiveBalanceUpdates
     (fun _ _ _ before ok => before.trans ?_) (.refl state) ok
   simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨_, _, _, _, _, _, set⟩ := ok
-  exact setValidatorAt set
+  exact of_writes (writesRegistry_setValidatorAt set)
 
 private theorem passPendingConsolidations {nextEpoch : Epoch} :
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork}
@@ -572,7 +435,8 @@ private theorem passPendingConsolidations {nextEpoch : Epoch} :
     simp only [bind_ok_iff, liftAccessor_ok] at ok
     obtain ⟨_, _, lowered, loweredOk, raised, raisedOk, ⟨passed, read⟩, passedOk, ok⟩ := ok
     cases ok
-    exact ((decreaseBalance loweredOk).trans (increaseBalance raisedOk)).trans
+    exact (of_writes ((writesRegistry_decreaseBalance loweredOk).trans
+      (writesRegistry_increaseBalance raisedOk))).trans
       (passPendingConsolidations (result := (passed, read)) passedOk)
 
 private theorem processPendingDeposits {electra : .pectra ≤ fork}
@@ -581,7 +445,8 @@ private theorem processPendingDeposits {electra : .pectra ≤ fork}
   obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
   -- Each deposit applied keeps the sync committees, and the writes after them touch neither.
   exact (foldlM_ok_invariant (SameSyncCommittees state)
-    (fun _ _ _ prior step => prior.trans (applyPendingDeposit step)) (.refl _) run.applies :)
+    (fun _ _ _ prior step => prior.trans (of_writes (writesRegistry_applyPendingDeposit step)))
+    (.refl _) run.applies :)
 
 private theorem processPendingConsolidations {electra : .pectra ≤ fork}
     (ok : Consensus.processPendingConsolidations state electra = .ok after) :
@@ -654,7 +519,7 @@ private theorem queuePreActivation {electra : .pectra ≤ fork} {index : Validat
   simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
     Except.ok.injEq] at ok
   obtain ⟨_, _, _, _, _, _, _, set₁, _, set₂, rfl⟩ := ok
-  have kept := (setBalance set₁).trans (setValidator set₂)
+  have kept := of_writes ((writesRegistry_setBalance set₁).trans (writesRegistry_setValidator set₂))
   exact kept
 
 private theorem queueCompoundingExcess {electra : .pectra ≤ fork} {index : Nat}
@@ -663,7 +528,7 @@ private theorem queueCompoundingExcess {electra : .pectra ≤ fork} {index : Nat
   unfold Consensus.queueCompoundingExcess at ok
   split at ok
   · split at ok
-    · exact queueExcessActiveBalance (liftAccessor_ok.mp ok)
+    · exact of_writes (writesRegistry_queueExcessActiveBalance (liftAccessor_ok.mp ok))
     · cases ok; exact .refl _
   · cases ok; exact .refl _
 
