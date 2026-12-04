@@ -20,6 +20,7 @@ public import EthLib.Consensus.BeaconApi.Rewards
 public import EthLib.Consensus.BeaconApi.Spelling
 public import EthLib.Consensus.BeaconApi.StateQueries
 public import EthLib.Consensus.BeaconApi.Submit
+public import EthLib.Consensus.BeaconApi.Syncing
 public import EthLib.Consensus.BeaconApi.Validators
 public import EthLib.Consensus.BeaconApi.ValidatorData
 public import EthLib.Consensus.BuilderApi

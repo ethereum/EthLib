@@ -845,6 +845,8 @@ static PyMethodDef methods[] = {
    DOC_consensus_api_fork_choice},
   {"consensus_api_chain_heads", py_consensus_api_chain_heads, METH_VARARGS,
    DOC_consensus_api_chain_heads},
+  {"consensus_api_syncing", py_consensus_api_syncing, METH_VARARGS,
+   DOC_consensus_api_syncing},
   {"consensus_api_chain_events", py_consensus_api_chain_events, METH_VARARGS,
    DOC_consensus_api_chain_events},
   {"consensus_api_fast_confirmation_event", py_consensus_api_fast_confirmation_event,

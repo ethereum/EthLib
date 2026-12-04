@@ -1504,6 +1504,37 @@ def api_chain_heads(
     )
 
 
+def api_syncing(
+    name: str,
+    fork: str,
+    anchor_state: bytes,
+    anchor_block: bytes,
+    steps: Sequence[ForkChoiceStep],
+    *,
+    is_syncing: bool,
+    el_offline: bool,
+    optimistic_roots: Sequence[bytes] = (),
+    config: dict[str, Any] | None = None,
+    verify: bool = True,
+) -> dict[str, Any]:
+    """The Beacon API syncing response of a store, or ForkChoiceError."""
+    # The store is built from the steps of a fork choice case, with its own config if it has one.
+    # The node gives the two flags that the store does not hold: syncing and execution offline.
+    # A store without a head, its block or a clock raises code 500.
+    return _native.consensus_api_syncing(
+        name,
+        fork,
+        anchor_state,
+        anchor_block,
+        list(steps),
+        verify,
+        list(optimistic_roots),
+        is_syncing,
+        el_offline,
+        config,
+    )
+
+
 def api_chain_events(
     name: str,
     fork: str,
@@ -2512,6 +2543,7 @@ __all__ = [
     "api_payload_attestation_data",
     "api_fork_choice",
     "api_chain_heads",
+    "api_syncing",
     "api_chain_events",
     "api_fast_confirmation_event",
     "api_aggregate_attestation",

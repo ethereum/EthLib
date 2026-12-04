@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean and Python, the syncing endpoint of the Beacon API, `GET /eth/v1/node/syncing`, is new (`Consensus/BeaconApi/Syncing.lean`, `consensus.api_syncing`).
+  The head slot is the slot of the head block of the fork choice, and the distance runs from it to the current slot of the store, 0 for a head not behind.
+  The optimistic flag is that of the head node, and the caller gives the syncing flag and the offline flag of the execution client.
+  `syncingStatus_eq` (`Consensus/Proofs/BeaconApi/Syncing.lean`) states the answer from the head, its block and the clock, and three other theorems give code 500 when one of them cannot be read.
+
 - In Lean, `filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states, through the reader of each member, which JSON objects read as the filter of `eth_getLogs`, and the filter that each gives.
   An object reads exactly when its addresses and its topics read and it has at most four topic positions.
   With `blockHash`, it has neither bound and the hash reads; without it, each present bound reads as a number or a tag other than `pending`.
