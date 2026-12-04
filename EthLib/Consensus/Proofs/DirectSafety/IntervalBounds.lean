@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.DirectSafety.CountPath
 public import EthLib.Consensus.Proofs.DirectSafety.DepartureQueue
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 public import EthLib.Consensus.Proofs.Transition.Totality.Bound
@@ -443,6 +444,42 @@ def exitRate (x : ForkedBeaconState preset) (high : Nat)
   if .pectra ≤ x.fork then activationExitRate (config := config) x high events
   else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
 
+/-- A bound on the active validators of each state of the window, before Electra.
+
+The count path starts from the validators active or scheduled at `x`, up to epoch `high + 1`.
+
+The registry window bounds the whole registry; over a long window it is below the path. -/
+def countWindow (x : ForkedBeaconState preset) (high : Nat) : Nat :=
+  min (Apriori.activeCountPath config
+      (Apriori.referenceCount x + Apriori.scheduledActivationCount x) (driftHorizon x high - 1))
+    (registryWindow x high)
+
+/-- The count churn of the window, before Electra: the churn of its bound on the active count. -/
+def countChurn (x : ForkedBeaconState preset) (high : Nat) : Nat :=
+  cohortCap config (countWindow (config := config) x high)
+
+/-- Before Electra, each step of a run from `x` starts with at most the count window of validators.
+
+The run ends by epoch `high + 1`. -/
+private theorem activeCount_le_countWindow {g x y u w : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (early : y.fork < .glamsterdam) (slots : 0 < preset.SLOTS_PER_EPOCH.toNat) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    (step : Step config checks u w) (contained : tail.Contains step) (before : u.fork < .pectra) :
+    activeCount u.state ≤ countWindow (config := config) x high := by
+  obtain ⟨pre, post, _⟩ := tail.contains_split step contained
+  let rest := (Run.nil.snoc step).append post
+  have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
+  have start := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
+  refine le_min ?_ ?_
+  · -- The active validators follow the count path from `x`.
+    exact (Apriori.Internal.activeCount_le_countPath shared genesis pre before).trans
+      (Apriori.Internal.countPath_monotone _ _ (by unfold driftHorizon; omega))
+  · -- The registry only grows, and its size at `y` is within the registry window.
+    exact (activeCount_le_size u.state).trans ((registryGrows_of_chainSteps rest.chainSteps).trans
+      (registry_le_window tail early high endEpoch slots))
+
 /-- Where a step of a run starts, the total active balance is within the funded window.
 
 The window reads the replay of the whole run. -/
@@ -503,32 +540,12 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
       queueCarry x high + driftHorizon x high *
-        (if x.fork < .pectra then max 1 (cohortCap config (registryWindow x high)) *
+        (if x.fork < .pectra then max 1 (countChurn (config := config) x high) *
           preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
       exitHorizon (config := config) x high * exitRate (config := config) x high events +
       consolidationHorizon (config := config) x high *
         consolidationRate (preset := preset) (config := config)
           (activeStakeWindow (config := config) x high events) := by
-  have registry := registry_le_window tail early high endEpoch slots
-  by_cases preFork : high + 1 < config.ELECTRA_FORK_EPOCH.toNat
-  · -- A window before the fork has no Electra state, so it is charged only the count churn.
-    have before : x.fork < .pectra := by
-      apply Nat.lt_of_not_le
-      intro electra
-      have started := reachable_electra_epoch shared genesis electra
-      have ordered := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
-      omega
-    have charges := departure_charges_le_window_before_fork shared tail genesis caps early high
-      (registryWindow x high) registry before preFork
-    have notElectra : ¬ .pectra ≤ x.fork := Nat.not_le_of_lt before
-    -- No epoch of the window opens an Electra queue.
-    have closed : exitHorizon (config := config) x high = 0 ∧
-        consolidationHorizon (config := config) x high = 0 := by
-      unfold exitHorizon consolidationHorizon
-      omega
-    simp only [queueCarry, notElectra, ↓reduceDIte, before, ↓reduceIte, closed.1, closed.2,
-      Nat.zero_mul, Nat.add_zero, Nat.zero_add] at charges ⊢
-    exact charges
   -- Each step starts at a state of the run, whose active stake the funded window bounds.
   have rates {u w : ForkedBeaconState preset} (step : Step config checks u w)
       (contained : tail.Contains step) (rate : Gwei)
@@ -574,25 +591,27 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
       omega
     rw [exitStart, consolidationStart]
     exact charges
-  -- The registry only grows, so each step starts with at most the registry window of validators.
+  -- Before Electra, each step starts with at most the count window of validators.
   have counted : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-      tail.Contains step → u.fork < .pectra → activeCount u.state ≤ registryWindow x high := by
-    intro u w step member _
-    obtain ⟨_, post, _⟩ := tail.contains_split step member
-    exact (activeCount_le_size u.state).trans
-      ((registryGrows_of_chainSteps ((Run.nil.snoc step).append post).chainSteps).trans
-        registry)
+      tail.Contains step → u.fork < .pectra →
+        activeCount u.state ≤ countWindow (config := config) x high :=
+    fun step contained before =>
+      activeCount_le_countWindow shared tail genesis early slots high endEpoch step contained
+        before
   -- Each queue charges its churn from where it opens at `x`, not from the epoch of `x`.
   have charges := departure_charges_le_window_from shared tail genesis caps early high
-    (registryWindow x high)
+    (countWindow (config := config) x high)
     (consolidationRate (preset := preset) (config := config)
       (activeStakeWindow (config := config) x high events)) counted
     (fun step contained _ rate computed => rates step contained rate computed)
   have count := Nat.mul_le_mul_right (if x.fork < .pectra then
-    max 1 (cohortCap config (registryWindow x high)) * preset.MAX_EFFECTIVE_BALANCE.toNat else 0)
+    max 1 (countChurn (config := config) x high) * preset.MAX_EFFECTIVE_BALANCE.toNat else 0)
       (Nat.sub_le_sub_left (Nat.le_max_left (getCurrentEpoch x.state).toNat (exitQueueStart x))
         (high + 2))
   -- A window that starts before Electra charges `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+  have same : cohortCap config (countWindow (config := config) x high) =
+      countChurn (config := config) x high := rfl
+  rw [same] at charges
   simp only [exitRate, electra, ↓reduceIte]
   unfold queueCarry exitHorizon consolidationHorizon driftHorizon
   omega
@@ -618,11 +637,11 @@ theorem departure_charges_le_funded_window {g x y : ForkedBeaconState preset}
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
       -- The bound is the queue carry at `x` plus the churn of each epoch where its queue is open.
       --
-      -- Before Electra at `x`, each epoch from `x` adds the count churn of the registry window.
+      -- Before Electra at `x`, each epoch from `x` adds the count churn of the count window.
       --
       -- That churn is taken at the largest balance.
       queueCarry x high + driftHorizon x high *
-        (if x.fork < .pectra then max 1 (cohortCap config (registryWindow x high)) *
+        (if x.fork < .pectra then max 1 (countChurn (config := config) x high) *
           preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
       -- Each epoch where the exit queue is open adds the exit rate.
       --
@@ -685,8 +704,9 @@ The exit queue charges the exit rate: from Electra at `x`, the churn of the fund
 def exitWindow (x : ForkedBeaconState preset) (high : Nat)
     (events : List (BalanceEvent preset)) : Nat :=
   scheduledExitCarry x high + queueCarry x high +
+    -- Before Electra at `x`, each epoch charges the count churn of the count window.
     driftHorizon x high *
-      (if x.fork < .pectra then max 1 (cohortCap config (registryWindow x high)) *
+      (if x.fork < .pectra then max 1 (countChurn (config := config) x high) *
         preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
     exitHorizon (config := config) x high * exitRate (config := config) x high events +
     consolidationHorizon (config := config) x high *
@@ -708,10 +728,12 @@ Already funded inactive validators remain a carry-in because Electra activation 
 The deposit churn is charged only when the window reaches the Electra fork epoch. -/
 def activationWindow (x : ForkedBeaconState preset) (high : Nat)
     (events : List (BalanceEvent preset)) : Nat :=
+  -- On a reachable `x`, each scheduled validator is in the carry-in, at its largest balance.
   activationCarry x +
     (if config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 then
       depositChurnWindow (config := config) x high events else 0) +
-    (if x.fork < .pectra then driftHorizon x high * cohortCap config (registryWindow x high) *
+    -- Before Electra at `x`, each epoch charges the count churn of the count window.
+    (if x.fork < .pectra then driftHorizon x high * countChurn (config := config) x high *
       preset.MAX_EFFECTIVE_BALANCE.toNat else 0)
 
 /-- Each source other than deposits is charged its credit limit.
@@ -4327,71 +4349,156 @@ private theorem intervalGain_active_residual {g x y : ForkedBeaconState preset}
   rw [headroom]
   omega
 
-private theorem intervalGain_boundary_carry (x : ForkedBeaconState preset)
-    (early : x.fork < .glamsterdam) (unique : PubkeysDistinct x.state) :
-    boundaryStake x ≤ activationCarry x := by
-  refine (boundaryStake_le_cohort x early unique).trans ?_
+/-- Before Electra, the boundary stake and `T` per scheduled validator fit the activation carry.
+
+Here `T` is `MAX_EFFECTIVE_BALANCE`.
+
+Both come from validators inactive at the current epoch of `x`, and no validator is in both.
+
+A scheduled validator keeps at least `T` of effective balance, so its carry is at least `T`. -/
+private theorem intervalGain_boundary_scheduled_carry {g x : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (early : x.fork < .pectra) :
+    boundaryStake x + preset.MAX_EFFECTIVE_BALANCE.toNat * Apriori.scheduledActivationCount x ≤
+      activationCarry x := by
+  have ⟨_, _, _, _, initialized⟩ := genesis
+  have unique := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
+    shared.chainSteps).2
+  refine Nat.add_le_add_right
+    (boundaryStake_le_cohort x (Nat.lt_trans early (by decide)) unique) _ |>.trans ?_
   let selected := fun v : Validator =>
     v.activationEpoch.toNat < (getCurrentEpoch x.state).toNat &&
       v.exitEpoch.toNat == (getCurrentEpoch x.state).toNat
+  let scheduled := fun v : Validator =>
+    decide (getCurrentEpoch x.state < v.activationEpoch) && v.activationEpoch != FAR_FUTURE_EPOCH
   have filtered (vs : List Validator) :
       ((vs.filter selected).map (·.effectiveBalance.toNat)).sum =
         (vs.map fun v => if selected v then v.effectiveBalance.toNat else 0).sum := by
     simpa only [Bool.decide_eq_true] using
       (Base.sum_map_ite_eq_sum_filter (selected · = true) (·.effectiveBalance.toNat) vs).symm
-  have forget : (x.state.validators.data.toList.zipIdx.map fun (v, _) =>
-      if selected v then v.effectiveBalance.toNat else 0) =
-      x.state.validators.data.toList.map
-        (fun v => if selected v then v.effectiveBalance.toNat else 0) := by
-    exact (List.map_map (f := Prod.fst)
-      (g := fun v => if selected v then v.effectiveBalance.toNat else 0)).symm.trans
-        (congrArg (List.map _) (List.zipIdx_map_fst 0 _))
-  unfold inheritedCohort activationCarry
+  have counted (vs : List Validator) : preset.MAX_EFFECTIVE_BALANCE.toNat * vs.countP scheduled =
+      (vs.map fun v => if scheduled v then preset.MAX_EFFECTIVE_BALANCE.toNat else 0).sum := by
+    induction vs with
+    | nil => simp
+    | cons v rest ih => cases chosen : scheduled v <;>
+        simp [chosen, Nat.mul_add, ih, Nat.add_comm]
+  have forget (f : Validator → Nat) : (x.state.validators.data.toList.zipIdx.map fun (v, _) =>
+      f v) = x.state.validators.data.toList.map f :=
+    (List.map_map (f := Prod.fst) (g := f)).symm.trans
+      (congrArg (List.map _) (List.zipIdx_map_fst 0 _))
+  unfold inheritedCohort activationCarry Apriori.scheduledActivationCount
   rw [← List.foldl_map (f := fun v : Validator => v.effectiveBalance.toNat)
-    (g := fun n v => n + v), ← List.sum_eq_foldl, filtered, ← forget]
+    (g := fun n v => n + v), ← List.sum_eq_foldl, filtered, counted, ← forget, ← forget,
+    ← List.sum_map_add]
   apply List.sum_le_sum
   rintro ⟨v, i⟩ member
   have found : x.state.validators.data[i]? = some v := by
     simpa using List.mem_zipIdx_iff_getElem?.mp member
+  have effective : effectiveAt x i = v.effectiveBalance.toNat := by simp [effectiveAt, found]
   by_cases cohort : selected v = true
-  · have membership : v.activationEpoch.toNat < (getCurrentEpoch x.state).toNat ∧
+  · -- A validator of the exiting cohort is active only at the previous epoch.
+    have membership : v.activationEpoch.toNat < (getCurrentEpoch x.state).toNat ∧
         v.exitEpoch.toNat = (getCurrentEpoch x.state).toNat := by
       simpa [selected] using cohort
     obtain ⟨previous, inactive⟩ := (previous_only_iff_exit x.state v).mpr membership
-    simp only [cohort, ↓reduceIte, inactive, Bool.false_eq_true, previous, Bool.true_or]
-    simp [effectiveAt, found]
-  · simp [cohort]
+    have notScheduled : scheduled v = false := by
+      simp only [scheduled, Bool.and_eq_false_iff, decide_eq_false_iff_not, UInt64.lt_iff_toNat_lt]
+      omega
+    simp only [cohort, ↓reduceIte, notScheduled, Bool.false_eq_true, Nat.add_zero, inactive,
+      previous, Bool.true_or, effective]
+    exact Nat.le_max_left _ _
+  · by_cases chosen : scheduled v = true
+    · -- A scheduled validator is not active yet, and keeps at least `T`.
+      have both := chosen
+      simp only [scheduled, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at both
+      have inactive : isActiveValidator v (getCurrentEpoch x.state) = false := by
+        simp only [isActiveValidator, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+        exact Or.inl (UInt64.not_le.mpr both.1)
+      have reserve := UInt64.le_iff_toNat_le.mp
+        (shared.scheduled_activation_reserve genesis caps aligned early i v found both.1 both.2)
+      simp only [cohort, Bool.false_eq_true, ↓reduceIte, chosen, Nat.zero_add, inactive,
+        both.1, decide_true, Bool.or_true, effective]
+      exact reserve.trans (Nat.le_max_left _ _)
+    · simp only [cohort, Bool.false_eq_true, ↓reduceIte, chosen, Nat.add_zero]
+      exact Nat.zero_le _
 
-private theorem intervalGain_pre_electra_of_split {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (parameters : Parameters preset)
-    (unique : PubkeysDistinct x.state)
+/-- Before Electra, the new recent keys weigh at most `T` per scheduled validator and per churn.
+
+Here `T` is `MAX_EFFECTIVE_BALANCE`, and the count churn is charged in each epoch of the window. -/
+private theorem newRecent_stake_le_countChurn {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (caps : CapOrder preset) (early : y.fork < .pectra) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1) :
+    Models.stake (effectiveWeight y.state) (recentKeys y.state \ recentKeys x.state) ≤
+      preset.MAX_EFFECTIVE_BALANCE.toNat * Apriori.scheduledActivationCount x +
+        driftHorizon x high * countChurn (config := config) x high *
+          preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  have start := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
+  have within : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
+      driftHorizon x high - 1 := by unfold driftHorizon; omega
+  have horizon : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
+      driftHorizon x high := by unfold driftHorizon; omega
+  unfold countChurn countWindow
+  rcases le_total (Apriori.activeCountPath config
+      (Apriori.referenceCount x + Apriori.scheduledActivationCount x) (driftHorizon x high - 1))
+    (registryWindow x high) with path | registry
+  · -- The new recent keys join the keys active at `x` on the count path.
+    rw [min_eq_left path]
+    have growth := Apriori.Internal.countPath_growth_window config
+      (Apriori.referenceCount x + Apriori.scheduledActivationCount x) _ _ within
+    have scaled := Nat.mul_le_mul_left preset.MAX_EFFECTIVE_BALANCE.toNat
+      (show Apriori.activeCountPath config
+          (Apriori.referenceCount x + Apriori.scheduledActivationCount x)
+          ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) -
+            Apriori.referenceCount x ≤
+          Apriori.scheduledActivationCount x + driftHorizon x high *
+            cohortCap config (Apriori.activeCountPath config
+              (Apriori.referenceCount x + Apriori.scheduledActivationCount x)
+                (driftHorizon x high - 1)) by
+        have := Nat.mul_le_mul_right (cohortCap config (Apriori.activeCountPath config
+          (Apriori.referenceCount x + Apriori.scheduledActivationCount x)
+            (driftHorizon x high - 1))) (Nat.sub_le (driftHorizon x high) 1)
+        omega)
+    rw [Nat.mul_add, Nat.mul_comm preset.MAX_EFFECTIVE_BALANCE.toNat (_ * _)] at scaled
+    exact (Apriori.Internal.newRecent_stake_le shared tail genesis twoSlots caps early).trans
+      scaled
+  · -- Each epoch activates at most the count churn of the registry.
+    rw [min_eq_right registry]
+    have size := registry_le_window tail (Nat.lt_trans early (by decide)) high endEpoch
+      (by omega)
+    have count : cohortCap config y.state.validators.data.size ≤
+        cohortCap config (registryWindow x high) :=
+      max_le_max_left _ (Nat.div_le_div_right size)
+    have bound := Nat.mul_le_mul_right preset.MAX_EFFECTIVE_BALANCE.toNat
+      (Nat.mul_le_mul horizon count)
+    exact ((joining_before_electra_split shared tail genesis twoSlots caps early).1.trans
+      bound).trans (Nat.le_add_left _ _)
+
+/-- Before Electra, the reference gain fits the activation window, the credits and the headroom.
+
+The scheduled validators among the new recent keys are paid by the activation carry. -/
+private theorem intervalGain_pre_electra_of_split {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     (early : y.fork < .pectra) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset))
-    (splitBound :
-      Models.stake (effectiveWeight y.state) (recentKeys y.state \ recentKeys x.state) ≤
-        ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
-          cohortCap config y.state.validators.data.size * preset.MAX_EFFECTIVE_BALANCE.toNat ∧
-      Models.stake (effectiveWeight y.state)
-        ((recentKeys y.state ∩ recentKeys x.state) \ activeKeys x.state) ≤ boundaryStake x)
     (gainBound : gaining x y ≤ (events.map (residualCredit (config := config) high)).sum +
       depositHeadroom (config := config) x high events) :
     referenceGain x y ≤ activationWindow (config := config) x high events +
       (events.map (residualCredit (config := config) high)).sum +
       depositHeadroom (config := config) x high events := by
-  have joined := intervalGain_joining_split tail _ _ splitBound.1 splitBound.2
   have before : x.fork < .pectra :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  have carryBound := intervalGain_boundary_carry x (Nat.lt_trans before (by decide)) unique
-  have registry := registry_le_window tail (Nat.lt_trans early (by decide)) high endEpoch
-    (by have := parameters.slots; omega)
-  have count : cohortCap config y.state.validators.data.size ≤
-      cohortCap config (registryWindow x high) :=
-    max_le_max_left _ (Nat.div_le_div_right registry)
-  have horizon : (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat ≤
-      driftHorizon x high := by unfold driftHorizon; omega
-  have countBound := Nat.mul_le_mul_right preset.MAX_EFFECTIVE_BALANCE.toNat
-    (Nat.mul_le_mul horizon count)
+  have joined := intervalGain_joining_split tail _ _
+    (newRecent_stake_le_countChurn shared tail genesis twoSlots caps early high endEpoch)
+    (joining_before_electra_split shared tail genesis twoSlots caps early).2
+  have carry := intervalGain_boundary_scheduled_carry shared genesis caps aligned before
   refine (intervalGain_reference_partition tail).trans ?_
   unfold activationWindow
   simp only [before, ↓reduceIte]
@@ -4404,8 +4511,8 @@ private theorem gains_and_activations_over_interval {g x y : ForkedBeaconState p
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (parameters : Parameters preset)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset)
     (early : y.fork < .glamsterdam) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
@@ -4414,7 +4521,6 @@ private theorem gains_and_activations_over_interval {g x y : ForkedBeaconState p
         (if high + 1 < config.ELECTRA_FORK_EPOCH.toNat then 0 else initialExcess x) +
         (events.map (residualCredit (config := config) high)).sum +
         depositHeadroom (config := config) x high events := by
-  have ⟨_, _, _, _, initialized⟩ := genesis
   by_cases crossing : config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1
   · have notBefore : ¬ high + 1 < config.ELECTRA_FORK_EPOCH.toNat := by omega
     simp only [depositHeadroom, notBefore, ↓reduceIte, Nat.add_zero]
@@ -4427,10 +4533,8 @@ private theorem gains_and_activations_over_interval {g x y : ForkedBeaconState p
       omega
     have preFork : high + 1 < config.ELECTRA_FORK_EPOCH.toNat := Nat.lt_of_not_le crossing
     simp only [preFork, ↓reduceIte, Nat.add_zero]
-    apply intervalGain_pre_electra_of_split tail parameters
-      ((validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-      shared.chainSteps).2) before high endEpoch events
-      (joining_before_electra_split shared tail genesis twoSlots caps before)
+    apply intervalGain_pre_electra_of_split shared tail genesis twoSlots caps aligned before high
+      endEpoch events
     exact intervalGain_active_residual shared tail genesis caps before high endEpoch
       preFork events replayed
 
@@ -4544,8 +4648,8 @@ theorem derivedDrift_le_sources {g x y : ForkedBeaconState preset}
       stateDrift x y ≤ sourceDrift (config := config) x high (boundaryStake y) events := by
     have losses := nonaccountable_losses_over_interval shared run genesis parameters caps
       aligned early high within events replayed
-    have gains := gains_and_activations_over_interval shared run genesis delay parameters
-      twoSlots caps early high within events replayed
+    have gains := gains_and_activations_over_interval shared run genesis delay twoSlots caps
+      aligned early high within events replayed
     unfold stateDrift sourceDrift
     omega
   -- Every prefix ends before Gloas, so its replay succeeds.

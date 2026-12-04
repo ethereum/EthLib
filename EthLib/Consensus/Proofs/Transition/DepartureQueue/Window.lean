@@ -790,39 +790,4 @@ theorem departure_charges_le_window {g x y : ForkedBeaconState preset}
   rw [Nat.mul_add (high + 2 - (getCurrentEpoch x.state).toNat) (_ + _), Nat.mul_add]
   omega
 
-/-- A window that ends before the Electra fork epoch is charged only the count churn.
-
-An Electra part of the run starts at the fork epoch, after the window, so it adds nothing. -/
-theorem departure_charges_le_window_before_fork {g x y : ForkedBeaconState preset}
-    -- The run starts at a state `x` before Electra, reached from genesis, and ends before Gloas.
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset)
-    (early : y.fork < .glamsterdam) (high registryBound : Nat)
-    (registryBounded : y.state.validators.data.size ≤ registryBound)
-    (before : x.fork < .pectra) (preFork : high + 1 < config.ELECTRA_FORK_EPOCH.toNat) :
-    ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
-      -- The bound is `H` times the cap `L * MAX_EFFECTIVE_BALANCE`, where `H = high + 2 - e`.
-      --
-      -- Here `e` is the current epoch of `x`.
-      --
-      -- `L` is the larger of 1 and the pre-Electra churn limit of `registryBound` validators.
-      (high + 2 - (getCurrentEpoch x.state).toNat) *
-        (max 1 (cohortCap config registryBound) * preset.MAX_EFFECTIVE_BALANCE.toNat) := by
-  have counted : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-      tail.Contains step → u.fork < .pectra → activeCount u.state ≤ registryBound := by
-    intro u w step member _
-    obtain ⟨_, post, _⟩ := tail.contains_split step member
-    exact (activeCount_le_size u.state).trans
-      ((registryGrows_of_chainSteps ((Run.nil.snoc step).append post).chainSteps).trans
-        registryBounded)
-  -- The Electra terms start after the window, so any bound on the rates serves: each fits 64 bits.
-  have bound := departure_charges_le_window_from shared tail genesis caps early high
-    registryBound (2 ^ 64) counted (fun _ _ _ rate _ => (UInt64.toNat_lt rate).le)
-  have electra : ¬ .pectra ≤ x.fork := Nat.not_le_of_lt before
-  have empty (start : Nat) : high + 2 - max (getCurrentEpoch x.state).toNat
-      (max start config.ELECTRA_FORK_EPOCH.toNat) = 0 := by omega
-  simpa only [electra, ↓reduceDIte, before, ↓reduceIte, empty, exitQueueStart, Nat.max_self,
-    Nat.zero_add, Nat.add_zero, Nat.zero_mul] using bound
-
 end EthLib.Consensus.DirectSafety
