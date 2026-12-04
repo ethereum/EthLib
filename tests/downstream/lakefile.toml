@@ -13,8 +13,9 @@ name = "Consumer"
 # A name that does not resolve is an error, not a new variable.
 leanOptions = { autoImplicit = false }
 
-# The statements of the leanXMSS security theorems, each checked against its exact type.
+# The statements of the leanXMSS security theorems, each against a definitionally equal type,
+# and a regression check of the fresh model proof.
 [[lean_lib]]
 name = "Contracts"
-roots = ["XmssSecurityContracts"]
+roots = ["XmssSecurityContracts", "XmssFreshRegression"]
 leanOptions = { autoImplicit = false }

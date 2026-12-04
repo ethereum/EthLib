@@ -4,17 +4,13 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Bridge
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Bridge.SchemeSeed
 
 /-!
-# The bound `q / 2^127` on the real game of leanXMSS
+# The real game of leanXMSS, bounded from the model's bound
 
 `q` counts every hash call of the game, the signer's included.
 
-The real experiment is at most the sum of three terms:
+The real game is at most the model's game plus one guess of each seed, `S_0` and `S`, per call.
 
-* the model's game against the translated, memoized adversary;
-* one guess of the key's seed `S_0` per hash call after the seed hash;
-* one guess of the scheme's seed `S` per hash call after key generation.
-
-`realGame_le_q_of_afterKeygenSecurity` bounds the real game by `q / 2^127` from the model's bound.
+`realGame_le_q_of_afterKeygenSecurity` gives `q / 2^127` from `HasAfterKeygenSecurity`.
 -/
 
 @[expose] public section

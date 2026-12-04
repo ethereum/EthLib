@@ -12,7 +12,9 @@ Not yet released.
 - In Lean, the leanXMSS security theorems take their model bound from the own-query proof `XmssSecurity.Fresh.forgeAdvantage_le_of_adversaryBound` (`Cryptography/Proofs/Xmss/Security/Fresh/Main.lean`), which bounds the model by `(2q + 344) / 2^128`.
   Every existing statement is unchanged: `Xmss.Unforgeability.unforgeable`, `stronglyUnforgeable`, the permutation, stateless, multi-key and signing-error bounds, `advantage_le_afterKeygen` and `advantage_le_afterKeygen_terms`.
   `stronglyUnforgeable_173` (`Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean`) bounds a forgery by `(qH + 173) / 2^127` for the adversary's own calls.
-  `advantage_le_afterKeygen_piecewise` (`Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean`) states the all-calls bound with a model term of `0` below `172` calls after key generation and `r / 2^127` from there on, and `advantage_le_afterKeygen_add_one` gives `(q - K + 1) / 2^127`.
+  `advantage_le_afterKeygen_piecewise` (`Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean`) states the all-calls bound piecewise.
+  Its model term is `0` below `172` calls after key generation and `r / 2^127` from there on.
+  `advantage_le_afterKeygen_add_one` gives `(q - K + 1) / 2^127`.
   `Xmss.Cost.length_queriesWith_verifyWith` (`Cryptography/Proofs/Xmss/Cost.lean`) shows that an accepting verification makes exactly `172` calls under fixed answers.
   `XmssSecurity.VerifierReserve.forgeAdvantage_le_afterKeygen` (`Cryptography/Proofs/Xmss/Security/Fresh/VerifierReserve.lean`) reserves those calls in the model's budget.
   `XmssSecurity.Bridge.realGame_security` moves to `Cryptography/Proofs/Xmss/Security/Fresh/RealGame.lean`, with the same statement; `realGame_le_q_of_afterKeygenSecurity` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/Bridge/Security.lean`) states it from any `HasAfterKeygenSecurity Concrete.scheme`.

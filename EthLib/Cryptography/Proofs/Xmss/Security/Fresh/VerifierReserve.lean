@@ -7,19 +7,11 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Main
 /-!
 # Proofs: the model's bound for a budget after key generation
 
-The budget `r` counts every hash call of the model's game after key generation.
+The budget `r` counts the model game's hash calls after key generation, the verifier's included.
 
-It counts the adversary's calls, the signer's and the final verification's.
+An accepting verification makes `172` of them, so the adversary has at most `r - 172` of its own.
 
-An accepting verification makes `172` calls (`verify_accept_count`).
-
-So a winning run leaves the adversary at most `r - 172` hash queries of its own.
-
-Then `forgeAdvantage_le_afterKeygen` applies the own-query bound.
-
-It gives `(2 (r - 172) + 344) / 2^128 = r / 2^127`.
-
-Below `172` calls no run wins.
+The own-query bound then gives `r / 2^127`, and below `172` calls no run wins.
 -/
 
 @[expose] public section

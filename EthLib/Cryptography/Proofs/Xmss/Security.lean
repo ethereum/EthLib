@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.RealGame
-public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Regression
 
 /-!
 # Proofs: the security proof of leanXMSS, over EthLib's algorithms

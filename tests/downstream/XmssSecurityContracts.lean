@@ -11,7 +11,7 @@ Each example states one theorem with its type written out.
 
 The tighter bounds come first, then the real game and the budget corollaries.
 
-The axiom checks cover every security bound of leanXMSS.
+The axiom reports list every security bound of leanXMSS.
 -/
 
 open OracleComp OracleSpec ENNReal
