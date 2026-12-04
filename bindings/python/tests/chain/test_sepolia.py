@@ -40,7 +40,7 @@ TERMINAL_HEADER = (FILES / "terminal_header.rlp").read_bytes()
 # EIP-7607 also gives the fork hash at Fusaka, BPO1 and BPO2.
 #
 # Repository: ethereum/EIPs
-# Commit: b055feec322fbc37e9d77a393a50b3ff56b31c92
+# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
 TIMES = [
     (1_677_557_088, "paris", "shapella", "shanghaiTime"),
     (1_706_655_072, "shapella", "dencun", "cancunTime"),
@@ -75,7 +75,7 @@ GENESIS_BLOCKS = [
 # EIP-4844, EIP-7691, EIP-8134 and EIP-8135 give them, each in its "Parameters" section.
 #
 # Repository: ethereum/EIPs
-# Commit: b055feec322fbc37e9d77a393a50b3ff56b31c92
+# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
 FORK_SCHEDULES = {
     "cancun": (3, 6, 3_338_477),
     "prague": (6, 9, 5_007_716),

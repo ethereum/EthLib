@@ -78,9 +78,9 @@ inductive Message where
 
   Each list keeps the bytes it was read from, so its hash never encodes it again. -/
   | blockAccessLists (requestId : UInt64) (lists : List Encoded)
-  /-- GetCells (0x14) of eth/72: `[request-id, [txhash, ...], cells]`. -/
+  /-- GetCells (0x14) of eth/72 and EIP-8070: `[request-id, [txhash, ...], cells]`. -/
   | getCells (requestId : UInt64) (hashes : List Hash32) (mask : CellMask)
-  /-- Cells (0x15) of eth/72: `[request-id, [txhash, ...], [[cell, ...], ...], cells]`. -/
+  /-- Cells (0x15) of eth/72, EIP-8070: `[request-id, [txhash, ...], [[cell, ...], ...], cells]`. -/
   | cells (requestId : UInt64) (hashes : List Hash32) (groups : List (List ByteArray))
       (mask : CellMask)
   deriving DecidableEq

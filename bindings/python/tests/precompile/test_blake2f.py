@@ -14,7 +14,7 @@ from .forks import ends
 #
 # File: EIPS/eip-152.md
 # Repository: ethereum/EIPs
-# Commit: b055feec322fbc37e9d77a393a50b3ff56b31c92
+# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
 
 # The fork that adds the precompile, istanbul, and the latest fork: no fork in between changes it.
 FORKS = ends("istanbul")

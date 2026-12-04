@@ -7910,7 +7910,7 @@ The source leaves these points of the call tracer open, and EthLib picks:
   The place of the transfer logs of EIP-7708 is open upstream ([ethereum/execution-apis#1050](https://github.com/ethereum/execution-apis/issues/1050)); their indices still count in the `index` of the other logs.
 - A block override of `debug_traceCall` keeps the fork of the block, and BLOCKHASH still reads the hashes before the block.
 
-The same entries also give the lines of [EIP-3155](https://github.com/ethereum/EIPs/blob/b055feec322fbc37e9d77a393a50b3ff56b31c92/EIPS/eip-3155.md#specification) (`Execution/Rpc/Eip3155.lean`).
+The same entries also give the lines of [EIP-3155](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3155.md#specification) (`Execution/Rpc/Eip3155.lean`).
 The line of a step has the required fields in the order of the EIP, then the optional ones that the logger recorded (`eip3155Fields_keys`, `Proofs/Rpc/Eip3155.lean`).
 Each entry that a step adds holds the size of the memory before that step and its opcode byte (`record_memSize`).
 Under the configuration of the lines, which the export uses, each such entry also holds its stack and its return data (`record_eip3155Config`).
