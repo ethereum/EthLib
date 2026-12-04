@@ -32,8 +32,8 @@ SHA-256 follows FIPS 180-4 (`EthLib/Cryptography/Hash/Sha256.lean`).
 
 [draft-04]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04
 [rfc9380]: https://www.rfc-editor.org/rfc/rfc9380
-[erc2333]: https://github.com/ethereum/ERCs/blob/be307c948f28897adb8f25afcc253c2c909de35d/ERCS/erc-2333.md#key-derivation
-[erc2334]: https://github.com/ethereum/ERCs/blob/be307c948f28897adb8f25afcc253c2c909de35d/ERCS/erc-2334.md#path
+[erc2333]: https://github.com/ethereum/ERCs/blob/d2a890e9f118f2faf784d842fb9b8cc0c9645836/ERCS/erc-2333.md#key-derivation
+[erc2334]: https://github.com/ethereum/ERCs/blob/d2a890e9f118f2faf784d842fb9b8cc0c9645836/ERCS/erc-2334.md#path
 
 ## Operations
 

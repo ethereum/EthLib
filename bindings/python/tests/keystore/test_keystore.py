@@ -94,7 +94,7 @@ def test_password_preparation() -> None:
 
 @pytest.mark.parametrize("name", ["pbkdf2", "scrypt"])
 def test_erc2335(name: str) -> None:
-    # ethereum/ERCs at be307c948f28897adb8f25afcc253c2c909de35d, ERC-2335 Test Cases.
+    # ethereum/ERCs at d2a890e9f118f2faf784d842fb9b8cc0c9645836, ERC-2335 Test Cases.
     assert keystore.decrypt((ROOT / f"{name}.json").read_text(), PASSWORD) == SECRET
 
 

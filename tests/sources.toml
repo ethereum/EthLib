@@ -122,7 +122,7 @@ directories = [
 ]
 
 [repositories."ethereum/ERCs"]
-commit = "be307c948f28897adb8f25afcc253c2c909de35d"
+commit = "d2a890e9f118f2faf784d842fb9b8cc0c9645836"
 directories = ["tests/cryptography/keystore"]
 
 [repositories."rweather/noise-c"]

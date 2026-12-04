@@ -20,7 +20,7 @@ Encryption runs the same steps forward, with the salt, the IV and the UUID as in
 
 Unicode normalization uses the pinned Unicode 16.0.0 tables.
 
-[erc]: https://github.com/ethereum/ERCs/blob/be307c948f28897adb8f25afcc253c2c909de35d/ERCS/erc-2335.md#specification
+[erc]: https://github.com/ethereum/ERCs/blob/d2a890e9f118f2faf784d842fb9b8cc0c9645836/ERCS/erc-2335.md#specification
 -/
 
 @[expose] public section
@@ -452,7 +452,7 @@ A secret that is not a BLS secret key fails too.
 
 [ERC-2335, PubKey][pubkey] defines the field.
 
-[pubkey]: https://github.com/ethereum/ERCs/blob/be307c948f28897adb8f25afcc253c2c909de35d/ERCS/erc-2335.md#pubkey
+[pubkey]: https://github.com/ethereum/ERCs/blob/d2a890e9f118f2faf784d842fb9b8cc0c9645836/ERCS/erc-2335.md#pubkey
 -/
 def checkPubkey (secret : ByteArray) (metadata : Metadata) : Bool :=
   match metadata.pubkey, Bls.Signatures.SecretKey.fromBytes secret with
