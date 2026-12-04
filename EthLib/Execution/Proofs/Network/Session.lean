@@ -186,7 +186,7 @@ private theorem sendEth_transactions (session next : EthSession) (txs : List Enc
   · -- The send goes through only when the hashes are fresh.
     split at h
     · rename_i fresh
-      obtain ⟨hne, hscan, hall⟩ := fresh
+      obtain ⟨hne, hscan, hall, -⟩ := fresh
       refine ⟨hne, ?_, fun x hx => ?_⟩
       · simpa [Message.transactionHashes] using hscan
       -- A hash outside the search tree is in neither list.
@@ -195,6 +195,19 @@ private theorem sendEth_transactions (session next : EthSession) (txs : List Enc
           decide_eq_false_iff_not, List.mem_append, not_or] at hx'
         exact hx'
     · cases h
+
+/-- This node never sends a Transactions message that holds a blob transaction. -/
+theorem sendEth_blob (session : EthSession) {txs : List Encoded} {tx : Encoded}
+    (hmem : tx ∈ txs) (hblob : isBlobWire tx = true) :
+    sendEth session (.transactions txs) = none := by
+  cases hb : session.statusSent && session.remoteStatus.isSome <;>
+    simp only [sendEth, hb]
+  -- The send needs every transaction to be of another type, and `tx` is not.
+  · split
+    · rename_i fresh
+      obtain ⟨-, -, -, hall⟩ := fresh
+      simpa [hblob] using List.all_eq_true.mp hall tx hmem
+    · rfl
 
 /-- Before the peer's Status, this node may send nothing but Status. -/
 theorem sendEth_beforeStatus (session : EthSession) (m : Message)

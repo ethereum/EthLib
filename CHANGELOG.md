@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `sendEth_blob` (`Execution/Proofs/Network/Session.lean`) states that an eth session never sends a Transactions message that holds a blob transaction.
+
 - In Lean, `p7_mono` and `p7_of_le_threshold` (`Networking/Proofs/Gossip/Score.lean`) state that `P₇` grows with its counter and is zero up to `BehaviourPenaltyThreshold`.
   `receiveRpc_forward_ne_src` (`Networking/Proofs/Gossip/Router.lean`) states that the router never forwards a message back to the peer that sent it.
 
@@ -1995,6 +1997,11 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- An eth session refuses to send a Transactions message that holds a blob transaction.
+  The Networking section of EIP-4844 says that nodes must not broadcast one.
+  `execution.network.session` reports such a send as `refused`, where it reported `sent`.
+  In Lean, `sendEth` (`Execution/Network/Session.lean`) reads the type of each transaction with `isBlobWire` (`Execution/Network/Transactions.lean`).
 
 - The gossipsub router follows libp2p/specs at `dbb98ec`, where the gossipsub v1.1 fixes are merged.
   A received message is no longer forwarded back to the peer that sent it, as gossipsub v1.0 now says, so `networking.gossip.router.receive_rpc` leaves the sender out of `forward`.

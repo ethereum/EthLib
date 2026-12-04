@@ -192,12 +192,14 @@ def sendEth (session : EthSession) (m : Message) : Option EthSession :=
   -- Transactions (0x02): at least one new transaction, no resend in the session, nor a relay back.
   --
   -- A hash twice in one message counts as a resend; the hashes then count as sent.
-  | .transactions _, true =>
+  | .transactions txs, true =>
     let hashes := m.transactionHashes
     -- The hashes sent and received so far, in a search tree, so each test costs a logarithm.
     let known := Std.TreeSet.ofList (session.sentTxs ++ session.receivedTxs)
     -- The message is checked for a repeat in one pass.
-    if hashes ≠ [] ∧ (firstRepeated hashes).isNone ∧ hashes.all (!known.contains ·) then
+    if hashes ≠ [] ∧ (firstRepeated hashes).isNone ∧ hashes.all (!known.contains ·) ∧
+        -- EIP-4844: a node must not broadcast a blob transaction, so Transactions holds none.
+        txs.all (!isBlobWire ·) then
       some { session with sentTxs := session.sentTxs ++ hashes }
     else none
   -- PooledTransactions answers a request, so a resend is not refused; its hashes count as sent.
