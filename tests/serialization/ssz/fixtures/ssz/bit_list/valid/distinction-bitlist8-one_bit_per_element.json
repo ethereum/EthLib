@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleBitList8",
+    "serialized": "0x8d01",
+    "value": "0x8d01",
+    "root": "0xebd3d19a592048c3c6142e90b8c291fa8d300ae35f0eaf2f241d472ffb4309f6",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 8
+    },
+    "_info": {
+        "hash": "0x603dddf1920405f064e6d419e37e3d2c0030899b8b3011f443d98ba3812bca0c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "distinction/bitlist8/one_bit_per_element",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_bitlist_against_boolean_list",
+        "description": "A bitlist spends a bit on every element, and carries its length in a delimiter bit.\n\nGiven\n-----\n- eight bits, 1, 0, 1, 1, 0, 0, 0, 1, held in a BitList[8].\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is 0x8d followed by 0x01, the delimiter spilling into a second byte.\n- the packed byte fills one chunk, the limit of a bitlist of eight bits.\n- the length 8 is mixed into that chunk, and the root differs from the boolean list root.",
+        "fixtureFormat": "ssz_test"
+    }
+}

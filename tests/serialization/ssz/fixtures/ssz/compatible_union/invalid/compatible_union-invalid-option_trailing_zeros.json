@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "TRAILING_ZEROS",
+    "typeName": "BitList8Choice",
+    "serialized": "0x020300",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "BitList",
+                    "limit": 8
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "BitList",
+                    "limit": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x6d687b7d170b2d266ab371b8c5ee2f088d9d4cbea10d7f43fb3641bd0c4ec85a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/option_trailing_zeros",
+        "generatedBy": "tests/fillers/ssz/test_union_rejections.py::test_union_decode_failure_bitlist_option_trailing_zeros",
+        "description": "Decoding a union whose bitlist option carries a zero byte past its delimiter is rejected.\n\nGiven\n-----\n- a union over a bitlist capped at eight bits.\n- the input bytes 0x020300, whose 0x03 already delimits a one-bit list.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is the bitlist's canonicality rule, not the union's.\n- a union option is bound by every rule its own type states.",
+        "fixtureFormat": "ssz_test"
+    }
+}

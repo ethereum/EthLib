@@ -1,0 +1,55 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "SampleSpacedFields",
+    "serialized": "0xff0c000000aabbccdd0d000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "middle",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x332aad5cd5dd046f7ea654fe0d0a8092ac7c20e4bdaf1ffd3206e3c8210340ab",
+        "comment": "`ssz-specs` generated test",
+        "testId": "spaced_fields/invalid/first_offset_below_fixed_part",
+        "generatedBy": "tests/fillers/ssz/test_struct_offset_rejections.py::test_container_first_offset_below_fixed_part",
+        "description": "Decoding a container whose first offset points inside its fixed part is rejected.\n\nGiven\n-----\n- a container whose fixed part is thirteen bytes, two of them offsets.\n- a first offset of twelve, which lands on the last byte of the second offset.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset must end the fixed part exactly.\n- the refusal is about the table, not about a field, so it carries no field name.",
+        "fixtureFormat": "ssz_test"
+    }
+}

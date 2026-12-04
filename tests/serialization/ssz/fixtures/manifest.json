@@ -1,0 +1,6 @@
+{
+    "formatVersion": 1,
+    "specVersion": "0.2.0",
+    "generator": "eth-ssz-specs",
+    "caseCount": 575
+}

@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "SCOPE_TOO_SMALL",
+    "typeName": "OffsetTableList4",
+    "serialized": "0x000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0xab6e689699400ea602666daafb31d5d7bb33fe84955ffe25302ecbd94a256945",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist8_list4/invalid/budget_below_one_offset",
+        "generatedBy": "tests/fillers/ssz/test_list_offset_rejections.py::test_list_offset_budget_below_one_offset",
+        "description": "Decoding a list of variable-size elements from a budget too small for one offset is rejected.\n\nGiven\n-----\n- a list whose elements are variable-size, so its encoding leads with an offset table.\n- the input bytes 0x000000, three bytes where the narrowest table takes four.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the budget does not hold one offset.\n- an empty input is not this case: it holds no table and decodes to the empty list.",
+        "fixtureFormat": "ssz_test"
+    }
+}

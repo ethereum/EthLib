@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "SampleBitVector12",
+    "serialized": "0xff",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 12
+    },
+    "_info": {
+        "hash": "0x2bd8406677abea5bf475db4839223e3e1c352ae79feb27a9408f1f8f06e0bcec",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector12/invalid/missing_byte",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_bitvector12_missing_byte",
+        "description": "Decoding a bit vector from one byte fewer than its bits need is rejected.\n\nGiven\n-----\n- a bitvector of twelve bits, which packs into two bytes.\n- the single input byte 0xff.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the input spans fewer bytes than the type does.",
+        "fixtureFormat": "ssz_test"
+    }
+}

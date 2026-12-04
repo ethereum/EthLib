@@ -1,4 +1,4 @@
-"""Generalized indices, Merkle proofs and chunk roots, against ssz-specs v0.1.0."""
+"""Generalized indices, Merkle proofs and chunk roots, against ssz-specs v0.2.0."""
 
 import hashlib
 from pathlib import Path
@@ -35,17 +35,15 @@ ERR = "EthLib.Serialization.Ssz.Err."
 
 # The message and the code of EthLib for each fault of the package.
 # The message is filled from the fields of the case.
-# The package calls an unknown field name, or a position given for a field, a missing field.
-# It refuses a field name on another composite type as not a position, EthLib as a missing field.
-# EthLib refuses these three when it reads the path, before any SSZ fault, so with code 0.
+# A position given for a field is named with the fault; an unknown field name is not.
 FAULTS = {
     "NO_SUCH_POSITION": ("path rejected: " + ERR + "noSuchPosition {step}", 47),
     "NO_SUCH_OPTION": ("path rejected: " + ERR + "noSuchOption {step}", 46),
     "NO_PARTS": ("path rejected: " + ERR + "noParts", 40),
     "NO_PARTS_MIXIN": ("path rejected: " + ERR + "noPartsMixin", 41),
     "NO_MIXIN": ("path rejected: " + ERR + "noMixin", 42),
-    "NO_SUCH_FIELD": ("path: no field {step}", 0),
-    "NOT_A_POSITION": ("path: no field {step}", 0),
+    "NO_SUCH_FIELD": ("path rejected: " + ERR + "noSuchField 0", 45),
+    "NOT_A_POSITION": ("path rejected: " + ERR + "notAPosition", 22),
     "NOT_A_GINDEX": ("proof rejected: " + ERR + "notAGindex {index}", 27),
     "ROOT_HAS_NO_BRANCH": ("proof rejected: " + ERR + "rootHasNoBranch", 28),
     "PATH_INTO_MIXIN": ("proof rejected: " + ERR + "pathIntoMixin", 36),
@@ -60,17 +58,11 @@ def _bytes(text: str) -> bytes:
     return bytes.fromhex(text.removeprefix("0x"))
 
 
-# The package refuses a field name on a basic value as a value with no parts.
-# EthLib refuses it as a missing field, as it does every name outside a container.
-NAME_ON_A_BASIC_VALUE = {("nested/slot/x", "NO_PARTS"): ("path: no field x", 0)}
-
-
 def _expected(case: dict[str, JsonValue]) -> tuple[str, int]:
     """The whole message and the code of EthLib for the fault of a case."""
     fault = as_str(case, "fault")
-    key = (_path_id(case), fault) if "path" in case else None
-    if key in NAME_ON_A_BASIC_VALUE:
-        return NAME_ON_A_BASIC_VALUE[key]
+    if fault == "NO_SUCH_FIELD" and isinstance(case.get("step"), int):
+        return f"path rejected: {ERR}noSuchField {case['step']}", 45
     template, code = FAULTS[fault]
     return template.format_map(case), code
 

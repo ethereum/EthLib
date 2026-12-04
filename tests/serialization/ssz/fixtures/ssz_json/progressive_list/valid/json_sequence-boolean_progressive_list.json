@@ -1,0 +1,24 @@
+{
+    "typeName": "JsonSequenceBooleanProgressiveList",
+    "document": [
+        false,
+        true,
+        true
+    ],
+    "serialized": "0x000101",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Boolean"
+        }
+    },
+    "_info": {
+        "hash": "0xbebd2235d407acf9626da0514c781d9b8945bbdc31f3e3c67f92a6f924a87c26",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_sequence/boolean_progressive_list",
+        "generatedBy": "tests/fillers/ssz/test_json_sequences.py::test_a_progressive_list_of_booleans",
+        "description": "An unbounded sequence of booleans is written the same way, per EIP-7916.\n\nGiven\n-----\n- the three bits 0, 1, 1 in a progressive list.\n\nWhen\n----\n- the value is written through the JSON mapping, and the document read back.\n\nThen\n----\n- the document is the array [false, true, true].\n- the document reads back as the value it was written from.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

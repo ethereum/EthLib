@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "BITFIELD_DELIMITER",
+    "typeName": "RefusalBitList20",
+    "document": "0x00",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 20
+    },
+    "_info": {
+        "hash": "0xc66a66a9c0f14c6b861004f779da3d706bb0015723744c71141bcdbe33f70e78",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_refusal/bit_list/invalid/no_delimiter",
+        "generatedBy": "tests/fillers/ssz/test_json_refusals.py::test_a_bit_list_closing_without_a_delimiter",
+        "description": "A bit list whose hex sets no delimiter bit is no rendering of a value.\n\nGiven\n-----\n- the document \"0x00\", read against a bit list admitting up to twenty bits.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, the hex being the encoding an SSZ stream would carry.\n- that encoding recovers a bit count from the highest set bit, and this one sets none.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

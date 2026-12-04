@@ -1,0 +1,22 @@
+{
+    "typeName": "ConversionUint64ProgressiveList",
+    "serialized": "0x",
+    "value": [],
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xbdd31f19c3947ffb0c781e5fac5b04b9ed3be9ed183c326620c7b6b7db5d8966",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/uint64_list/empty/progressive",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_empty_progressive_list_of_uint64",
+        "description": "The empty progressive twin, against the empty bounded list.\n\nGiven\n-----\n- a progressive list of eight-byte elements holding no elements.\n- the bounded list of capacity sixteen beside it, holding none either.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is empty, exactly as the bounded list's is.\n- the root differs from the bounded list's, on a payload carrying nothing at all.",
+        "fixtureFormat": "ssz_test"
+    }
+}

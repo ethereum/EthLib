@@ -1,0 +1,60 @@
+{
+    "typeName": "SampleThirdLevelExact",
+    "serialized": "0x341256",
+    "value": {
+        "first": "4660",
+        "last": "86"
+    },
+    "root": "0x47de70d1be5ba47a6151d6d5d7ca476a3d5fbd46e7d043d7707c6cacd31216a2",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "last",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x74a361e6846998567c0482904699143ec19f8bd1450c9312f82d56e086d1430a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "spine/progressive_container/fills_third_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_levels.py::test_progressive_container_fills_third_level",
+        "description": "A progressive container whose positions fill the third spine level round-trips unchanged.\n\nGiven\n-----\n- a layout of twenty-one positions, the first and the last occupied.\n- one leaf per position, gap or not, so twenty-one leaves fill levels one to three exactly.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the two fields back to back, the nineteen gaps costing nothing.\n- the sixteen-wide third level is full, and no level past it opens.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

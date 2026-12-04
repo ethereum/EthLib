@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "Boolean",
+    "serialized": "0x0001",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Boolean"
+    },
+    "_info": {
+        "hash": "0xc3eb14501fde669dd0f5d2f1ad01a07017f1f60f0901a47f6224e6205acac6bb",
+        "comment": "`ssz-specs` generated test",
+        "testId": "boolean/invalid/one_byte_long",
+        "generatedBy": "tests/fillers/ssz/test_basic_type_rejections.py::test_boolean_one_byte_long",
+        "description": "A boolean given two bytes is rejected.\n\nGiven\n-----\n- the type Boolean, which spans one byte.\n- the input bytes 0x0001, whose first byte alone would decode as false.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the type's width and the budget disagree.\n- the second byte is not discarded.",
+        "fixtureFormat": "ssz_test"
+    }
+}

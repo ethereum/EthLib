@@ -1,0 +1,40 @@
+{
+    "typeName": "DensityUint16Vector16",
+    "serialized": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "value": [
+        "513",
+        "1027",
+        "1541",
+        "2055",
+        "2569",
+        "3083",
+        "3597",
+        "4111",
+        "4625",
+        "5139",
+        "5653",
+        "6167",
+        "6681",
+        "7195",
+        "7709",
+        "8223"
+    ],
+    "root": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 16,
+        "elementType": {
+            "kind": "Uint16",
+            "bits": 16
+        }
+    },
+    "_info": {
+        "hash": "0x3dc8f6c7620480a3270976f1aaaef3e2320074dadc113eac1bdd8b8ea648a71d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "density/uint16_vector16/one_chunk",
+        "generatedBy": "tests/fillers/ssz/test_packing_densities.py::test_uint16_vector_filling_one_chunk",
+        "description": "A 16-element uint16 vector merkleizes to a stable root.\n\nGiven\n-----\n- a uint16 vector of 16 distinct elements, sixteen to a chunk at two bytes each.\n- elements chosen so the packed chunk is the ascending bytes 1 through 32.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding fills exactly one chunk, with no padding byte.\n- the root is that chunk unhashed, the same one a 32-element uint8 vector of those bytes packs.\n- a packer writing the elements big-endian roots to something else.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

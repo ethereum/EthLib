@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeBytes31",
+    "serialized": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbe",
+    "value": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbe",
+    "root": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbe00",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 31
+    },
+    "_info": {
+        "hash": "0x3f888c658b51d91977ffbebaf87ed18381ba4820c6501a40ef9fa0aee343d0ab",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bytes31/counting",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_byte_vector_one_byte_shy_of_a_chunk",
+        "description": "A 31-byte vector merkleizes to a stable root.\n\nGiven\n-----\n- a byte vector one byte shy of a chunk, holding no zero byte of its own.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root is the data followed by the single pad byte that completes the chunk.",
+        "fixtureFormat": "ssz_test"
+    }
+}

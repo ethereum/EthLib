@@ -1,0 +1,24 @@
+{
+    "typeName": "SampleBytes32ProgressiveList",
+    "serialized": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "value": [
+        "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "root": "0xbb93b54e640d8bb22570653bf0423df16e94fb3a1652e9ee7b218e5fa8eaaf5c",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0x6b257850e9e2935aed5e1f2ea008db3039fdaa91aff959647343fc09c2834d65",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_list/composites/single_element",
+        "generatedBy": "tests/fillers/ssz/test_progressive_types.py::test_progressive_list_of_composites_single",
+        "description": "A progressive list holding one composite element round-trips unchanged.\n\nGiven\n-----\n- a progressive list with a single 32-byte element.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the element's own root is the only leaf of the first level.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

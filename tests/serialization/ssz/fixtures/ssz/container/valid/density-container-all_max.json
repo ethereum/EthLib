@@ -1,0 +1,69 @@
+{
+    "typeName": "DensityWidthContainer",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "value": {
+        "tiny": "255",
+        "small": "65535",
+        "medium": "4294967295",
+        "large": "18446744073709551615",
+        "huge": "340282366920938463463374607431768211455",
+        "full": "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+    },
+    "root": "0xcb96f7919dbf0e496d8bad47e89b9c1722b4cc37b7ff980ec72a5fd8a2d95f3b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "tiny",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "small",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "medium",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "large",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "huge",
+                "type": {
+                    "kind": "Uint128",
+                    "bits": 128
+                }
+            },
+            {
+                "name": "full",
+                "type": {
+                    "kind": "Uint256",
+                    "bits": 256
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xf89b88e41a2d4c699083db0654f3b83963b514ad1fb1147e8c8afa1086b35ed5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "density/container/all_max",
+        "generatedBy": "tests/fillers/ssz/test_packing_densities.py::test_container_of_every_width_all_max",
+        "description": "A container whose six fields are each at their type maximum merkleizes to a stable root.\n\nGiven\n-----\n- a container of one field per unsigned integer width, every one of them at its maximum.\n- six leaves that differ only in how many leading bytes are set before the zero padding.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is 63 bytes of 0xff.\n- the one-byte field's leaf holds one 0xff and 31 zeros, and the widest field's holds 32.\n- a field padded on the wrong side, or to the wrong width, roots to something else.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

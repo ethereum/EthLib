@@ -1,0 +1,24 @@
+{
+    "typeName": "JsonUint16ProgressiveList",
+    "document": [
+        "1",
+        "2"
+    ],
+    "serialized": "0x01000200",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint16",
+            "bits": 16
+        }
+    },
+    "_info": {
+        "hash": "0xa6c24f6af69d5e2c9748d16a7989593611fe7e2c91bcd794128c4b42a93fd430",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/progressive_list",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_progressive_list",
+        "description": "An unbounded list of a non-byte element type is written as a bare array.\n\nGiven\n-----\n- two numbers on a progressive spine.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is the array [\"1\", \"2\"], the spine showing nowhere.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

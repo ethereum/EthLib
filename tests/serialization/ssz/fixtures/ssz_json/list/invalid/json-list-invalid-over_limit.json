@@ -1,0 +1,28 @@
+{
+    "rejectionReason": "OVER_LIMIT",
+    "typeName": "JsonUint16List4",
+    "document": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "Uint16",
+            "bits": 16
+        }
+    },
+    "_info": {
+        "hash": "0xdf7f292eea30307362cafa948252764adc789adf3731c5f2cb2ce6f372c1310c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/list/invalid/over_limit",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_a_collection_past_its_limit",
+        "description": "An array holding more elements than the list admits is refused.\n\nGiven\n-----\n- five numbers, read against a list admitting four.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, a limit binding the JSON form as it binds the wire form.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

@@ -1,0 +1,18 @@
+{
+    "typeName": "Uint128",
+    "document": "340282366920938463463374607431768211455",
+    "serialized": "0xffffffffffffffffffffffffffffffff",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint128",
+        "bits": 128
+    },
+    "_info": {
+        "hash": "0x02ceaab40b77363879e5426ccf91609132b224ad83e6a5357401facec2caa3fa",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/uint128",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_uint128",
+        "description": "A hundred-and-twenty-eight-bit unsigned integer at its maximum is written as decimal digits.\n\nGiven\n-----\n- the value 2**128 - 1.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is that number's decimal digits in a string.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

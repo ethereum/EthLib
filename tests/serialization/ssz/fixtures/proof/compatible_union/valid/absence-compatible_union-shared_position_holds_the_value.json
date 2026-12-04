@@ -1,0 +1,106 @@
+{
+    "typeName": "AbsenceShape",
+    "value": {
+        "selector": "2",
+        "data": {
+            "radius": "4660",
+            "color": "66"
+        }
+    },
+    "serialized": "0x02341242",
+    "root": "0x083aefd3204f6d1f088b3c0eaa0dc967b414ab177ed0dd5a7eaa06c6729d1ad8",
+    "path": [
+        {
+            "position": 1
+        },
+        {
+            "field": "color"
+        }
+    ],
+    "index": "73",
+    "leaf": "0x4200000000000000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0x3412000000000000000000000000000000000000000000000000000000000000",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x0600000000000000000000000000000000000000000000000000000000000000",
+        "0x0200000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "72",
+        "37",
+        "19",
+        "8",
+        "5",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x616a83ce613a454013ccfd8dcb3d42c9f0fa9c72f8119f766475a8c7e5511333",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/compatible_union/shared_position_holds_the_value",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_a_shared_field_carries_what_the_option_holds",
+        "description": "A field both options declare is proved at one index, and carries what the value holds.\n\nGiven\n-----\n- a union of two compatible layouts, holding the second.\n- the field both options stand at layout position 2, named through the first option.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 73, the index the second option gives it too.\n- the leaf carries 0x42, which is the value the second option actually holds.\n- the branch rebuilds the value's root.\n- a shared position reads the held option's data where a vacant one reads zero.\n- the leaf alone does not say which of the two a verifier is looking at.",
+        "fixtureFormat": "proof_test"
+    }
+}

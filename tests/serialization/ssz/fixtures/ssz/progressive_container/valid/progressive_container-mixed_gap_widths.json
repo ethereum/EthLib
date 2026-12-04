@@ -1,0 +1,53 @@
+{
+    "typeName": "SampleMultipleGaps",
+    "serialized": "0x01030207060504",
+    "value": {
+        "a": "1",
+        "b": "515",
+        "c": "67438087"
+    },
+    "root": "0x4c581934216751d2ec29ea5bbaf238a78ae8c240c594afa8662b449eb51cd455",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            0,
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "c",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xd740dc77073d531e90cf73cf26f9e3c7fec7d7937c684928164b8716c28ddb0d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/mixed_gap_widths",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_progressive_container_multiple_gaps",
+        "description": "A progressive container with gaps of differing widths round-trips unchanged.\n\nGiven\n-----\n- a layout of six positions, three of them occupied.\n- fields of one, two and four bytes at positions 0, 3 and 5.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the three fields back to back.\n- the tree holds six leaves, three of which are zero chunks.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

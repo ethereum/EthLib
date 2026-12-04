@@ -1,0 +1,23 @@
+{
+    "typeName": "ByteArrayRoot",
+    "path": [
+        5
+    ],
+    "gindex": "1",
+    "depth": 0,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 32
+    },
+    "chunkCount": 1,
+    "treeWidth": 1,
+    "_info": {
+        "hash": "0x2769d19cb4f4cf2a189ad49fb61b46b835c43c43a4ed7c603cb702f587f84716",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/byte_vector/single_chunk_is_the_root",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_a_byte_of_a_single_chunk_byte_vector",
+        "description": "A byte array no wider than one chunk merkleizes to that chunk, which is its own root.\n\nGiven\n-----\n- a fixed array of exactly 32 bytes, one chunk and no more.\n- a path naming byte 5.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 1, the root itself, because one leaf pads to a tree one wide.\n- proving a byte of a 32-byte root therefore proves the root, and the branch is empty.\n- there is no index below 1 here.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

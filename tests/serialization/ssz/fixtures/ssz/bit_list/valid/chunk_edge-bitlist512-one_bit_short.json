@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeBitList512",
+    "serialized": "0x499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224c9",
+    "value": "0x499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224c9",
+    "root": "0x3e4daba961ae22d286ef991e423a648ccd8d04261015e7d06266343550570f59",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 512
+    },
+    "_info": {
+        "hash": "0x3c99266d4febce0a7b5abcc27055f3905f291d0f7827f0e6077047eea9891332",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bitlist512/one_bit_short",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_bitlist_one_bit_short_of_a_two_chunk_limit",
+        "description": "A bitlist one bit short of its limit merkleizes to a root of its own.\n\nGiven\n-----\n- the same bitlist one bit short of its limit, that final bit being clear either way.\n- leaves therefore identical to the case filled to the limit.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- only the mixed-in bit count separates this root from the one at the limit.",
+        "fixtureFormat": "ssz_test"
+    }
+}

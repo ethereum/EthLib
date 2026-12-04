@@ -1,0 +1,59 @@
+{
+    "rejectionReason": "ROOT_HAS_NO_BRANCH",
+    "stricterThanSpec": "merkle-proofs.md rebuilds index 1 from an empty branch and returns the leaf unchanged",
+    "typeName": "SampleBranchBlock",
+    "value": {
+        "slot": "3141592",
+        "proposer": "65537",
+        "graffiti": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "accepted": true
+    },
+    "serialized": "0xd8ef2f00000000000100010000000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f01",
+    "root": "0x6982e7227133dd74ae7491fb2dd829267ed3f2091769eb37492cb3525ff87156",
+    "path": [],
+    "index": "1",
+    "leaf": "0x6982e7227133dd74ae7491fb2dd829267ed3f2091769eb37492cb3525ff87156",
+    "branch": [],
+    "branchIndices": [],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "proposer",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "graffiti",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            },
+            {
+                "name": "accepted",
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xeee2a192f95fbee2d778bc1249b3f2abbc9f1c157f9c1eba4355b2c225d81a7a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "proof/container/invalid/root_index_empty_branch",
+        "generatedBy": "tests/fillers/ssz/test_proof_branches.py::test_the_root_is_no_branch_of_its_own",
+        "description": "Index 1 with an empty branch is refused, the root proving nothing about itself.\n\nGiven\n-----\n- the empty path, which names the root.\n- a leaf equal to that root, and a branch holding nothing.\n\nWhen\n----\n- the leaf and the empty branch are handed to the verifier.\n\nThen\n----\n- the proof is refused for ROOT_HAS_NO_BRANCH.\n- this suite is stricter than the specification here, and the vector says so.",
+        "fixtureFormat": "proof_test"
+    }
+}

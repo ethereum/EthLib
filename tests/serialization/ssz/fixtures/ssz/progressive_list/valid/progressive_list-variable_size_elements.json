@@ -1,0 +1,36 @@
+{
+    "typeName": "SampleNestedProgressiveList",
+    "serialized": "0x0c000000100000001000000001000200030004000500",
+    "value": [
+        [
+            "1",
+            "2"
+        ],
+        [],
+        [
+            "3",
+            "4",
+            "5"
+        ]
+    ],
+    "root": "0xd0df6fea8320f394b0d6673861125069302ab339bbd80979dc41d998581d3a83",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "ProgressiveList",
+            "elementType": {
+                "kind": "Uint16",
+                "bits": 16
+            }
+        }
+    },
+    "_info": {
+        "hash": "0x2166d9f822ebc615b2ae2e9622e99167134a0db37153808b094178b5aa720130",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_list/variable_size_elements",
+        "generatedBy": "tests/fillers/ssz/test_progressive_types.py::test_progressive_list_of_variable_size_elements",
+        "description": "A progressive list of variable-size elements round-trips unchanged.\n\nGiven\n-----\n- a progressive list whose elements are themselves progressive lists.\n- inner lists of differing widths, including an empty one.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding carries an offset table sized for the runtime element count.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

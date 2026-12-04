@@ -1,0 +1,56 @@
+{
+    "typeName": "ByteArrayBlob",
+    "value": "0x01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a",
+    "serialized": "0x01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a",
+    "root": "0x64fbc635c266b19f78d60340fdac97c6707d7c016e1f20b376f4e4bb0ebac5f0",
+    "path": [
+        {
+            "position": 100
+        }
+    ],
+    "index": "8195",
+    "leaf": "0xa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a",
+    "branch": [
+        "0xc1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939a",
+        "0x66bd4633ed6f71c4ecfa4763bf7ba1c8ec7612de9aa6c0578a7b675207c71e0b",
+        "0xdb56114e00fdd4c1f85c892bf35ac9a89289aaecb1ebd0a96cde606a748b5d71",
+        "0xc78009fdf07fc56a11f122370658a353aaa542ed63e44c4bc15ff4cd105ab33c",
+        "0x536d98837f2dd165a55d5eeae91485954472d56f246df256bf3cae19352a123c",
+        "0x9efde052aa15429fae05bad4d0b1d7c64da64d03d7a1854a588c2cb8430c0d30",
+        "0xd88ddfeed400a8755596b21942c1497e114c302e6118290f91e6772976041fa1",
+        "0x87eb0ddba57e35f6d286673802a4af5975e22506c7cf4c64bb6be5ee11527f2c",
+        "0x26846476fd5fc54a5d43385167c95144f2643f533cc85bb9d16b782f8d7db193",
+        "0x506d86582d252405b840018792cad2bf1259f1ef5aa5f887e13cb2f0094f51e1",
+        "0xffff0ad7e659772f9534c195c815efc4014ef1e1daed4404c06385d11192e92b",
+        "0x6cf04127db05441cd833107a52be852868890e4317e6a02ab47683aa75964220",
+        "0x8000000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "8194",
+        "4096",
+        "2049",
+        "1025",
+        "513",
+        "257",
+        "129",
+        "65",
+        "33",
+        "17",
+        "9",
+        "5",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 131072
+    },
+    "_info": {
+        "hash": "0x92f5f35b265945c93364531d589894bacedc7c02ff13dd9c21d579539ebf03f9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/proof/byte_of_a_byte_list",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_a_proof_of_a_byte_of_a_byte_list",
+        "description": "A byte of a byte list is proved against a tree as deep as the capacity, not the data.\n\nGiven\n-----\n- a byte list of at most 131072 bytes, holding 128 of them.\n- byte 100, which sits in chunk 3.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 8195.\n- the branch holds thirteen nodes: two data chunks, ten zero subtrees, then the count.\n- the value fills four chunks against a declared 4096, so the depth is the declaration's.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

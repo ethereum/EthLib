@@ -1,4 +1,4 @@
-"""SSZ of lists whose limits reach 2^32 or 2^64 bytes or chunks, against ssz-specs v0.1.0."""
+"""SSZ of lists whose limits reach 2^32 or 2^64 bytes or chunks, against ssz-specs v0.2.0."""
 
 import hashlib
 from pathlib import Path

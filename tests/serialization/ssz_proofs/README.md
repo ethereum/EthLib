@@ -9,18 +9,18 @@ With a limit, it pads to the next power of two at least the limit instead.
 
 The cases here give the answer of the SSZ specification for each operation.
 That specification is the Python package of the SSZ specification repository, which EthLib does not import.
-The consensus specification at the commit that `tests/sources.toml` pins takes its generalized indices and proofs from this package, version 0.1.0.
+The consensus specification at the commit that `tests/sources.toml` pins takes its generalized indices and proofs from this package, version 0.1.0, which gives the same cases.
 
-- Package: `eth-ssz-specs` 0.1.0 on PyPI
-- Wheel sha256: `466c6cef854cca45022a7cdc3922dd636e30b1a1dd5385845819e3d45ddddf41`
+- Package: `eth-ssz-specs` 0.2.0 on PyPI
+- Wheel sha256: `b9b7e8e5d412915da3a588b25326b07cdd9f32b05a920933fad7d1cc3e4ba511`
 - Repository: [`ethereum/ssz-specs`](https://github.com/ethereum/ssz-specs)
-- Release: `v0.1.0`
-- Commit: `7bce07ff7d51b1a3c66ff4e2bd3233ac248ede70`
+- Release: `v0.2.0`
+- Commit: `ce349963b90f029d510a28279b5042ed199c3bc6`
 
 `generate.py` does not import EthLib, and every run writes the same file:
 
 ```bash
-uv run --no-project --python 3.12 --with eth-ssz-specs==0.1.0 \
+uv run --no-project --python 3.12 --with eth-ssz-specs==0.2.0 \
   python -I tests/serialization/ssz_proofs/generate.py tests/serialization/ssz_proofs
 ```
 

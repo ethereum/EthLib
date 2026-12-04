@@ -1,0 +1,30 @@
+{
+    "typeName": "JsonSequenceBooleanList8",
+    "document": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        true
+    ],
+    "serialized": "0x0100010100000001",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Boolean"
+        }
+    },
+    "_info": {
+        "hash": "0x15249b1551350d0a98d38e759cf00afea3fccb07b29d83db7c8e88d4a28fba85",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_sequence/boolean_list",
+        "generatedBy": "tests/fillers/ssz/test_json_sequences.py::test_a_list_of_booleans",
+        "description": "A bounded sequence of booleans is an array of bare true and false literals.\n\nGiven\n-----\n- the eight bits 1, 0, 1, 1, 0, 0, 0, 1 in a list admitting up to eight.\n\nWhen\n----\n- the value is written through the JSON mapping, and the document read back.\n\nThen\n----\n- the document is the array [true, false, true, true, false, false, false, true].\n- the elements are bare literals, where a bit list of the same bits is one hex string.\n- the document reads back as the value it was written from.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

@@ -1,0 +1,40 @@
+{
+    "rejectionReason": "NO_SUCH_FIELD",
+    "typeName": "GindexGappedSpine",
+    "path": [
+        "second"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "third",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x597395da17bc6a010079dc5a6aae6d8da2f084789852e8189135a4474a5923c7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/into_a_layout_gap",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_path_into_a_layout_gap_is_refused",
+        "description": "A vacant layout position carries no field, and so has no name to reach it by.\n\nGiven\n-----\n- a progressive container whose layout of (1, 0, 1) leaves position 1 vacant.\n- a path naming a field the struct does not declare, where that gap sits.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_SUCH_FIELD.\n- the gap is a real zero leaf of the tree.\n- a path reaches it through an index and never through a name, a vacancy having none.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

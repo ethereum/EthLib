@@ -1,0 +1,80 @@
+{
+    "typeName": "CrossNoteOrWord",
+    "serialized": "0x020500000007",
+    "value": {
+        "selector": "2",
+        "data": {
+            "word": "5",
+            "tag": "7"
+        }
+    },
+    "root": "0x01dfeccb90b176fb5e24d72db7961c8608faf0d52378bbf7e3e69ee848a36539",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "text",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "word",
+                            "type": {
+                                "kind": "Uint32",
+                                "bits": 32
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xc3659207f112e6f07c3246a3497ca567815880ea8c72f0c01ecc3c4dc42f08bc",
+        "comment": "`ssz-specs` generated test",
+        "testId": "confusion/shared_payload/word_option",
+        "generatedBy": "tests/fillers/ssz/test_union_confusion.py::test_union_confusion_shared_payload_under_the_word_selector",
+        "description": "The same payload is accepted under the other option too.\n\nGiven\n-----\n- the same union.\n- a value holding the second option, whose four-byte integer is 5.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the payload is 0x0500000007 again, the other option's offset bytes read as data.\n- the root differs from the same payload under selector 1.\n- only a decoder that ignored the selector could confuse the two.",
+        "fixtureFormat": "ssz_test"
+    }
+}

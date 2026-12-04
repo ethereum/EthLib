@@ -1,0 +1,27 @@
+{
+    "typeName": "SampleUint16Vector3",
+    "serialized": "0x000000000000",
+    "value": [
+        "0",
+        "0",
+        "0"
+    ],
+    "root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "Uint16",
+            "bits": 16
+        }
+    },
+    "_info": {
+        "hash": "0xb57c4b7a65ba516e19c3c555f4a51d8c13b0f74d0e60ee97806db3a42e555d90",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint16_vector3/zero",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint16_vector3_zero",
+        "description": "A three-element uint vector of zeros round-trips unchanged.\n\nGiven\n-----\n- a vector of three two-byte uints, all zero.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

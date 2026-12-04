@@ -1,0 +1,28 @@
+{
+    "rejectionReason": "NO_MIXIN",
+    "typeName": "GindexUint64Vector8",
+    "path": [
+        {
+            "mixin": "elementCount"
+        }
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xc10ea8df75d1e4f1952438695589c60e635a8eefd61bb4ab1a4196295a5266bb",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/a_mixin_the_shape_lacks",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_mixin_the_shape_lacks_is_refused",
+        "description": "A shape that mixes in no such word has no node to hand back for it.\n\nGiven\n-----\n- a vector of exactly eight elements, whose root mixes in nothing.\n- a path naming the element count.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_MIXIN, rather than answering the right child of the data.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

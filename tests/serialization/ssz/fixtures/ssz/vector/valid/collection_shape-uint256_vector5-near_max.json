@@ -1,0 +1,29 @@
+{
+    "typeName": "ShapeUint256Vector5",
+    "serialized": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "value": [
+        "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+        "115792089237316195423570985008687907853269984665640564039457584007913129639934",
+        "115792089237316195423570985008687907853269984665640564039457584007913129639933",
+        "115792089237316195423570985008687907853269984665640564039457584007913129639932",
+        "115792089237316195423570985008687907853269984665640564039457584007913129639931"
+    ],
+    "root": "0x3a7b22b1b1bd69f199c50c947de0e2607cb89c4b07612d09179b677ce416d76f",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 5,
+        "elementType": {
+            "kind": "Uint256",
+            "bits": 256
+        }
+    },
+    "_info": {
+        "hash": "0xafea38817d2ba17892355a51728eff8cba6864805427e14c64bef0dcba7a0cb5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/uint256_vector5/near_max",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_uint256_vector_of_chunk_wide_elements",
+        "description": "A five-element uint256 vector merkleizes to a stable root.\n\nGiven\n-----\n- a uint256 vector of five distinct elements just below the type's maximum.\n- one element per chunk, five leaves under a tree padded to eight.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is the 160 packed bytes.\n- the root joins the five data leaves against three zero leaves.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

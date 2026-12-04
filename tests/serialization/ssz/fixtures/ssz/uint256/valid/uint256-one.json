@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint256",
+    "serialized": "0x0100000000000000000000000000000000000000000000000000000000000000",
+    "value": "1",
+    "root": "0x0100000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint256",
+        "bits": 256
+    },
+    "_info": {
+        "hash": "0x601dd2702a29877c712372a9e7a8b92fe5a9167211bb5390105cd4f4249434c0",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint256/one",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint256_one",
+        "description": "The smallest non-zero thirty-two-byte uint round-trips unchanged.\n\nGiven\n-----\n- the value 1 as a thirty-two-byte uint.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

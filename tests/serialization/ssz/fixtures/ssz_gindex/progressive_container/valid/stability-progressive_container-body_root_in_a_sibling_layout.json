@@ -1,0 +1,41 @@
+{
+    "typeName": "StabilityHeaderSibling",
+    "path": [
+        "body_root"
+    ],
+    "gindex": "41",
+    "depth": 5,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            0,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "builder_index",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body_root",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x970e6618847370c1bbb252b4cc57ef0d420f2bbed1d4b662a219eda37cc6eca0",
+        "comment": "`ssz-specs` generated test",
+        "testId": "stability/progressive_container/body_root_in_a_sibling_layout",
+        "generatedBy": "tests/fillers/ssz/test_index_stability.py::test_a_field_of_a_sibling_layout",
+        "description": "Vacating an earlier position moves nothing that comes after it.\n\nGiven\n-----\n- a header whose layout leaves position 0 vacant and stands another field at position 1.\n- a path naming the body root, which sits at position 2 here as well.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 41, the answer the base layout gives.\n- the layout word differs, so this shape roots differently from the base while agreeing here.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

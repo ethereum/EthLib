@@ -1,0 +1,19 @@
+{
+    "typeName": "Bytes4",
+    "serialized": "0xdeadbeef",
+    "value": "0xdeadbeef",
+    "root": "0xdeadbeef00000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 4
+    },
+    "_info": {
+        "hash": "0xd8d8d0957ce0e93d6fb3842301237a27350448586d18196e63fbeaf1bbf2fed3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes4/nonzero",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytes4_typical",
+        "description": "A four-byte array with non-zero content round-trips unchanged.\n\nGiven\n-----\n- a four-byte array holding the bytes 0xdeadbeef.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,106 @@
+{
+    "typeName": "SampleBranchShape",
+    "value": {
+        "selector": "1",
+        "data": {
+            "side": "4660",
+            "color": "66"
+        }
+    },
+    "serialized": "0x01341242",
+    "root": "0x18ef429c95e07846bdc4ed6fabee72897f927350cf61faa15682e776e4465478",
+    "path": [
+        {
+            "position": 1
+        },
+        {
+            "field": "color"
+        }
+    ],
+    "index": "73",
+    "leaf": "0x4200000000000000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x3412000000000000000000000000000000000000000000000000000000000000",
+        "0x0500000000000000000000000000000000000000000000000000000000000000",
+        "0x0100000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "72",
+        "37",
+        "19",
+        "8",
+        "5",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x4135e2f121e667e9aa806cd51be16b80f9857c6e564a1daf55d3d94b5a74bcfd",
+        "comment": "`ssz-specs` generated test",
+        "testId": "proof/compatible_union/option_field",
+        "generatedBy": "tests/fillers/ssz/test_proof_branches.py::test_a_field_of_a_union_option",
+        "description": "A field of the option a union holds is proved under the shared left child.\n\nGiven\n-----\n- a union of two compatible layouts, holding the first.\n- the field both options place at layout position 2.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 73, under the left child every option shares.\n- the branch ends on the mixed-in selector, which is what tells the options apart.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

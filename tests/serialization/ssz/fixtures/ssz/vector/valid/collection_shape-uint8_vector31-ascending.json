@@ -1,0 +1,55 @@
+{
+    "typeName": "ShapeUint8Vector31",
+    "serialized": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "value": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20",
+        "21",
+        "22",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27",
+        "28",
+        "29",
+        "30",
+        "31"
+    ],
+    "root": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 31,
+        "elementType": {
+            "kind": "Uint8",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0x7074e601dcc2b1d99ffcd0b43bdaac3167cc8535be47e2d7da6d1dfef14a1057",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/uint8_vector31/ascending",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_uint8_vector_one_byte_shy_of_a_chunk",
+        "description": "A 31-element uint8 vector merkleizes to a stable root.\n\nGiven\n-----\n- a uint8 vector of 31 ascending non-zero elements.\n- 31 bytes of data and one byte of zero padding inside a single chunk.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is the 31 packed bytes.\n- the root is the single padded chunk.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

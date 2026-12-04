@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint32",
+    "serialized": "0xffffffff",
+    "value": "4294967295",
+    "root": "0xffffffff00000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint32",
+        "bits": 32
+    },
+    "_info": {
+        "hash": "0x534a460cab322e4090a2e6dc3a64bd02ff5cd6beeea8b266bba927df2bd7e525",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint32/max",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint32_max",
+        "description": "A four-byte uint at its upper bound round-trips unchanged.\n\nGiven\n-----\n- the largest four-byte uint value (2^32 - 1).\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

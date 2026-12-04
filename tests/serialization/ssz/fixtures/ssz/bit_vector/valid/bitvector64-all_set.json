@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleBitVector64",
+    "serialized": "0xffffffffffffffff",
+    "value": "0xffffffffffffffff",
+    "root": "0xffffffffffffffff000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 64
+    },
+    "_info": {
+        "hash": "0x4f8bf1576ebaf1a45895061e2c887ec0b44dedfee6d6b456526e38ff6f4952ff",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector64/all_set",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bitvector64_all_one",
+        "description": "A 64-bit vector with all bits set round-trips unchanged.\n\nGiven\n-----\n- a 64-bit vector whose bits are all set.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the encoding is eight bytes of 0xff.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,46 @@
+{
+    "rejectionReason": "NO_SELECTOR",
+    "typeName": "TaggedChoice",
+    "serialized": "0x0700000008000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "body",
+                "type": {
+                    "kind": "CompatibleUnion",
+                    "options": [
+                        {
+                            "selector": 1,
+                            "type": {
+                                "kind": "Boolean"
+                            }
+                        },
+                        {
+                            "selector": 2,
+                            "type": {
+                                "kind": "Boolean"
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x9e2202d9be125a2ed79d2bbda96d4998a6b504542b8a5815f840d8ef7868166c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/no_selector_in_container",
+        "generatedBy": "tests/fillers/ssz/test_union_rejections.py::test_union_decode_failure_no_selector_in_container",
+        "description": "Decoding a container whose union field gets no bytes at all is rejected.\n\nGiven\n-----\n- a container holding a four-byte tag and a union.\n- the input bytes 0x0700000008000000, whose offset leaves the union an empty budget.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the budget holds no selector, the field naming where it ran out.\n- the offset itself is well formed, so only the union's own minimum width refuses it.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,42 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "SampleBoundedListField",
+    "serialized": "0x07000000000000000b000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x1be58bc34b48111cecb7a1ec150e73c2f2f5a43c2ac1b936c32fb0ad6637a264",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/invalid/first_offset_overlap",
+        "generatedBy": "tests/fillers/ssz/test_progressive_rejections.py::test_progressive_container_decode_failure_first_offset_overlap",
+        "description": "Decoding a progressive container whose first offset points into its fixed part is rejected.\n\nGiven\n-----\n- a shape whose fixed part is twelve bytes: an eight-byte field and one offset.\n- an offset of eleven, which lands on the last byte of the offset itself.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset must end the fixed part exactly.",
+        "fixtureFormat": "ssz_test"
+    }
+}

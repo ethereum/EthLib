@@ -1,0 +1,43 @@
+{
+    "typeName": "UniformUint64ProgressiveList",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "value": [
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615"
+    ],
+    "root": "0x12fe7b4734b0fc5daf6c8a214a76fda7a25c061dec0caf3ab8739ab9e49d829a",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xd553f2de8dda2c962fe185aa11d479a79679b643395014d02b8b13425423229c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uniform/progressive_list_uint64/filled_second_level",
+        "generatedBy": "tests/fillers/ssz/test_uniform_chunks.py::test_a_filled_progressive_level_folds_inside_the_spine",
+        "description": "A progressive list filling its four-chunk level merkleizes to a stable root.\n\nGiven\n-----\n- a progressive list of eight-byte elements holding twenty maximum values.\n- five chunks: one in the first spine level, and four filling the second exactly.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- the first level is a lone leaf and needs no hashing.\n- the second level folds twice as a uniform leaf level.\n- the spine is closed by the zero node below them.",
+        "fixtureFormat": "ssz_test"
+    }
+}

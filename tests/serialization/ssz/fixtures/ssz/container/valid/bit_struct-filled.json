@@ -1,0 +1,61 @@
+{
+    "typeName": "BitsStruct",
+    "serialized": "0x0b00000001010c000000550d76",
+    "value": {
+        "head_bits": "0x0d",
+        "pair": "0x01",
+        "single": "0x01",
+        "tail_bits": "0x76",
+        "octet": "0x55"
+    },
+    "root": "0xdb8d7da48e4280b55ced93ce63596a8c0a7ba81a696ec362994e02d4c3927a1b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head_bits",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 5
+                }
+            },
+            {
+                "name": "pair",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 2
+                }
+            },
+            {
+                "name": "single",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 1
+                }
+            },
+            {
+                "name": "tail_bits",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 6
+                }
+            },
+            {
+                "name": "octet",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x979af67167ccd22e36ed79f556bc747d71a89041de4a2396a285fc4055ba8dc7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bit_struct/filled",
+        "generatedBy": "tests/fillers/ssz/test_packing_densities.py::test_bitfield_only_struct",
+        "description": "A container of bitfields alone round-trips unchanged and merkleizes to a stable root.\n\nGiven\n-----\n- a container of 5- and 6-bit bitlists and 2-, 1- and 8-bit bit vectors.\n- each bit vector taking one whole byte of the fixed part, whatever its bit count.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the fixed part spans eleven bytes: two offsets of four, and three bit vectors of one.\n- the first offset is eleven and the second is twelve, the first bitlist spanning one byte.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

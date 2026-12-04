@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "SampleBitVector8",
+    "serialized": "0x0001",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 8
+    },
+    "_info": {
+        "hash": "0xe6d8c80c9503043ebfa793ac322b074f71625347eed66a9010b7899c1e84684f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector8/invalid/one_byte_long",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_bitvector8_one_byte_long",
+        "description": "Decoding a bit vector from one byte more than its bits need is rejected.\n\nGiven\n-----\n- a bitvector of eight bits, a length that fills its single byte exactly.\n- the input bytes 0x0001, one byte more than that, the extra one setting its lowest bit.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the input spans more bytes than the type does.\n- this is the surplus side of the width rule the two short inputs test from below.\n- a decoder demanding a floor rather than an exact count is caught here alone.\n- a length that is a multiple of eight has no padding bits.\n- the count settles the refusal before any bit of the extra byte is read.",
+        "fixtureFormat": "ssz_test"
+    }
+}

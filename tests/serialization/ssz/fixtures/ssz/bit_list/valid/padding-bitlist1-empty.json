@@ -1,0 +1,19 @@
+{
+    "typeName": "PaddingBitList1",
+    "serialized": "0x01",
+    "value": "0x01",
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 1
+    },
+    "_info": {
+        "hash": "0x8cd74ff2092849bac1fbd16c6863077a935c97815b5ec78371e97724e24f3fe5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/bitlist1/empty",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_bitlist1_empty",
+        "description": "A bitlist capped at one bit holding no bit encodes to its delimiter alone.\n\nGiven\n-----\n- a bitlist capped at one bit.\n- no data bits at all.\n\nWhen\n----\n- the value is encoded, decoded and merkleized.\n\nThen\n----\n- the encoding is the single byte 0x01, the delimiter sitting at bit zero.\n- the seven bits above it are padding and stay clear.",
+        "fixtureFormat": "ssz_test"
+    }
+}

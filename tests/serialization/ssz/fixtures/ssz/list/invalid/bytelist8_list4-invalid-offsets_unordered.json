@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "OFFSET_UNORDERED",
+    "typeName": "OffsetTableList4",
+    "serialized": "0x0c0000000f0000000d000000aabbccdd",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0xeecd838048ad0b49c54d6e8a8ff89355a7f0568f2961b64a7128208bd93c95f2",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist8_list4/invalid/offsets_unordered",
+        "generatedBy": "tests/fillers/ssz/test_list_offset_rejections.py::test_list_offsets_unordered",
+        "description": "Decoding a list whose table descends between two elements is rejected.\n\nGiven\n-----\n- a list whose elements are variable-size.\n- a table of 12, 15 and 13 within a budget of sixteen, the middle pair descending.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that an offset is above the offset after it.\n- the pair is not the last, whose partner is the budget and whose rule is another.\n- the refusal names the element the descending offset opens.",
+        "fixtureFormat": "ssz_test"
+    }
+}

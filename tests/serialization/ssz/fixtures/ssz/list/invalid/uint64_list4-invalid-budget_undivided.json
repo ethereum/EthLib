@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "SCOPE_UNDIVIDED",
+    "typeName": "BudgetUint64List4",
+    "serialized": "0x010000000000000002000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x842477e24439d748d78c6aeb8718d1c395095ae5852d6d8bc66a10bd0ada84d2",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint64_list4/invalid/budget_undivided",
+        "generatedBy": "tests/fillers/ssz/test_sequence_budget_rejections.py::test_list_of_eight_byte_elements_undivided_budget",
+        "description": "Decoding a list of eight-byte elements from an even budget that is not a multiple is rejected.\n\nGiven\n-----\n- a list type holding up to four eight-byte elements.\n- twelve input bytes, an even count holding one element and half of a second.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the budget does not divide by the element width, not that it is odd.",
+        "fixtureFormat": "ssz_test"
+    }
+}

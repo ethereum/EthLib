@@ -1,0 +1,19 @@
+{
+    "typeName": "Bytes64",
+    "serialized": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "value": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 64
+    },
+    "_info": {
+        "hash": "0x6ded2150b1b26258fbfd96349515b52ae6c00e4c198f233248091704c0d880b8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes64/zero",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytes64_zero",
+        "description": "A 64-byte array of zeros round-trips unchanged.\n\nGiven\n-----\n- a 64-byte array of all-zero bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

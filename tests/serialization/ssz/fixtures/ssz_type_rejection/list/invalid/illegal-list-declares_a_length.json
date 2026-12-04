@@ -1,0 +1,23 @@
+{
+    "rejectionReason": "NOT_ENTITLED",
+    "stricterThanSpec": "simple-serialize.md names no such illegal type: the surplus key makes a malformed descriptor rather than an illegal SSZ type, and an implementation that ignores it builds the type the rest of the declaration spells",
+    "typeName": "IllegalLengthBearingList",
+    "typeDescriptor": {
+        "kind": "List",
+        "length": 2,
+        "limit": 4,
+        "elementType": {
+            "kind": "Uint8",
+            "bits": 8
+        }
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x8ea0f80b36715f0671b5b7293d61d0a8f5bbd5a0a1f926587437902d0e83acef",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/list/declares_a_length",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_list_declaring_a_length_is_refused",
+        "description": "Declaring a list that also pins an exact count is refused.\n\nGiven\n-----\n- a list of bytes bounded at four, which also declares a length of two.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, an exact count being a vector's rule.\n- a list merkleizes from its bound, so a second count names a tree it does not have.\n- this suite is stricter than the specification here, and the vector says so.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

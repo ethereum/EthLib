@@ -1,0 +1,21 @@
+{
+    "rejectionReason": "SCOPE_UNDIVIDED",
+    "typeName": "SampleUint64ProgressiveList",
+    "serialized": "0x000102030405060708090a0b",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x8a4bdda3cbe226245b318972075193cdc815a1c548582ef00349be88f49d50d3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_list/invalid/budget_not_divided",
+        "generatedBy": "tests/fillers/ssz/test_progressive_rejections.py::test_progressive_list_decode_failure_budget_not_divided",
+        "description": "Decoding a progressive list of fixed-width elements from a partial element is rejected.\n\nGiven\n-----\n- a progressive list of eight-byte elements, which carries no length prefix.\n- twelve bytes, which is one whole element and half of another.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the budget does not divide by the element width.",
+        "fixtureFormat": "ssz_test"
+    }
+}

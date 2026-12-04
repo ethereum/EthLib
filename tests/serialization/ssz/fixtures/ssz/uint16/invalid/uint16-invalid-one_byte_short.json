@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "Uint16",
+    "serialized": "0x01",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Uint16",
+        "bits": 16
+    },
+    "_info": {
+        "hash": "0x43a5ac41d6da8312b8e5fd49440898c2dbeec46f28b0ef8ae326ea3833cda536",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint16/invalid/one_byte_short",
+        "generatedBy": "tests/fillers/ssz/test_basic_type_rejections.py::test_uint16_one_byte_short",
+        "description": "A two-byte unsigned integer given one byte is rejected.\n\nGiven\n-----\n- the type Uint16, which spans two bytes.\n- the input byte 0x01, one byte short of that.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the type's width and the budget disagree.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,27 @@
+{
+    "typeName": "BoundedUint64ProgressiveList",
+    "serialized": "0x010000000000000002000000000000000300000000000000",
+    "value": [
+        "1",
+        "2",
+        "3"
+    ],
+    "root": "0x7e0adeccea8b17f07c3d1531a414d0b1f25543d5ddd519604ce30d5af83b1859",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "limit": 3,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x5f00988767a4a775e617400b9aed3faf06f1f5aae24c553b36404d04988ffc69",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_limit/uint64_list3/at_the_bound",
+        "generatedBy": "tests/fillers/ssz/test_progressive_limits.py::test_a_progressive_list_holds_the_count_its_bound_names",
+        "description": "A progressive list bounded at three elements holds three of them.\n\nGiven\n-----\n- a progressive list of eight-byte integers bounded at three elements.\n- three elements, the most that bound admits.\n\nWhen\n----\n- the value is encoded and merkleized.\n\nThen\n----\n- the declaration stands, a bound being a count rule this shape may carry.\n- it encodes to the twenty-four bytes the elements pack into, with no length prefix.\n- the root is the spine the three chunks hang on, under a mixed-in count of three.",
+        "fixtureFormat": "ssz_test"
+    }
+}

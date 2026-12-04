@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "UINT_WIDTH",
+    "typeName": "IllegalOverWideUint",
+    "typeDescriptor": {
+        "kind": "Uint512",
+        "bits": 512
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x862776e3d9117ab8d1d21fd437fe24c0805cd003b99e56a4aaf6a54698069c0d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/uint/width_past_a_chunk",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_uint_wider_than_a_chunk_is_refused",
+        "description": "Declaring an unsigned integer five hundred and twelve bits wide is refused.\n\nGiven\n-----\n- an unsigned integer declaring a width of 512 bits.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, 256 bits being the widest the specification names.\n- one value would fill two leaves, where every uint is a leaf or part of one.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

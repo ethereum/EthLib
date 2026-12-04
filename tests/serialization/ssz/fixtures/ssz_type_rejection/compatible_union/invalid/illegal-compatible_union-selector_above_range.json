@@ -1,0 +1,25 @@
+{
+    "rejectionReason": "UNION_SELECTOR_RANGE",
+    "typeName": "IllegalHighSelectorUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 200,
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x2f060c2b90fffafadacaf52cb67c4c31214ceb00294fb90f30b10cd6e847b863",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/compatible_union/selector_above_range",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_union_selector_above_the_range_is_refused",
+        "description": "Declaring a union option under a selector past 127 is refused.\n\nGiven\n-----\n- a union declaring one option under selector 200.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, EIP-8016 closing the selector range at 127.\n- a selector fits one byte either way, only the reserved half separating this from legal.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

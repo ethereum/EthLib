@@ -1,0 +1,22 @@
+{
+    "typeName": "SampleProgressiveByteList",
+    "serialized": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2022",
+    "value": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2022",
+    "root": "0xdf00749d3e82d94a7387089bd73052561a0ef16458892d9281277aa016e7a121",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Byte",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0x63d6e0ead1f6b83dc77c90f1d72253c93c1715d993924092c4fe9b3d280bba3f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_byte_list/opens_second_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_byte_list.py::test_progressive_byte_list_opens_the_second_level",
+        "description": "A progressive byte list one byte past the first level round-trips unchanged.\n\nGiven\n-----\n- 33 bytes, one past the single chunk the first level holds.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the spare byte opens the second level, whose four chunks pad out around it.\n- the first chunk keeps the position it held one byte earlier.",
+        "fixtureFormat": "ssz_test"
+    }
+}

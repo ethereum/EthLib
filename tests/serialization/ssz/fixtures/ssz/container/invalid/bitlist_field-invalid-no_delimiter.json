@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "NO_DELIMITER",
+    "typeName": "SampleBitListField",
+    "serialized": "0x2a0500000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "flags",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 12
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x854f7bc5c07a581f4db278e013909737363acf22e699ba10eb1ed550ec9535d9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist_field/invalid/no_delimiter",
+        "generatedBy": "tests/fillers/ssz/test_empty_and_bitlist_fields.py::test_bitlist_field_no_delimiter",
+        "description": "A container whose bitlist body sets no delimiter is rejected.\n\nGiven\n-----\n- a container of a one-byte field and a bitlist capped at twelve bits.\n- the input bytes 0x2a0500000000, whose offset of five is where the fixed part ends.\n- a body of one zero byte, which sets no bit and so carries no delimiter.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the encoding sets no delimiter bit.\n- a valid offset does not excuse the body it points at.",
+        "fixtureFormat": "ssz_test"
+    }
+}

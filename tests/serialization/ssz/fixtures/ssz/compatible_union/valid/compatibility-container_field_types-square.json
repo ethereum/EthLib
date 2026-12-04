@@ -1,0 +1,113 @@
+{
+    "typeName": "CompatShapeRecordUnion",
+    "serialized": "0x0109050000000000000006",
+    "value": {
+        "selector": "1",
+        "data": {
+            "tag": "9",
+            "shape": {
+                "side": "5",
+                "color": "6"
+            }
+        }
+    },
+    "root": "0xc90ad9abd7b4b17a483b14d8ee6912daaa2b1c9ce9a57ea0a4109723ff9fba49",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        },
+                        {
+                            "name": "shape",
+                            "type": {
+                                "kind": "ProgressiveContainer",
+                                "activeFields": [
+                                    1,
+                                    0,
+                                    1
+                                ],
+                                "fields": [
+                                    {
+                                        "name": "side",
+                                        "type": {
+                                            "kind": "Uint64",
+                                            "bits": 64
+                                        }
+                                    },
+                                    {
+                                        "name": "color",
+                                        "type": {
+                                            "kind": "Uint8",
+                                            "bits": 8
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        },
+                        {
+                            "name": "shape",
+                            "type": {
+                                "kind": "ProgressiveContainer",
+                                "activeFields": [
+                                    0,
+                                    1,
+                                    1
+                                ],
+                                "fields": [
+                                    {
+                                        "name": "radius",
+                                        "type": {
+                                            "kind": "Uint64",
+                                            "bits": 64
+                                        }
+                                    },
+                                    {
+                                        "name": "color",
+                                        "type": {
+                                            "kind": "Uint8",
+                                            "bits": 8
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x710c3d459ee0957f5b5428e5b22d8e5cc30ac9554d870be1d2bd3ebeb3ef8216",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/container_field_types/square",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_union_over_two_distinct_containers_holding_the_first",
+        "description": "A union over two structs that differ in their declarations round-trips the first of them.\n\nGiven\n-----\n- two structs naming a tag and a shape in that order, over the two compatible layouts.\n- the pair is therefore not one declaration restated.\n- a value holding the first struct under selector 1.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the declaration stands, the two structs sharing their field names in order.\n- each of those names holds compatible types.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

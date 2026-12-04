@@ -1,0 +1,69 @@
+{
+    "typeName": "DensityWidthContainer",
+    "serialized": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "value": {
+        "tiny": "0",
+        "small": "0",
+        "medium": "0",
+        "large": "0",
+        "huge": "0",
+        "full": "0"
+    },
+    "root": "0xc78009fdf07fc56a11f122370658a353aaa542ed63e44c4bc15ff4cd105ab33c",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "tiny",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "small",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "medium",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "large",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "huge",
+                "type": {
+                    "kind": "Uint128",
+                    "bits": 128
+                }
+            },
+            {
+                "name": "full",
+                "type": {
+                    "kind": "Uint256",
+                    "bits": 256
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x716a7051f02e4a0413d0810020aaffe7ab43b06f55dc629077dff0d97b03ed78",
+        "comment": "`ssz-specs` generated test",
+        "testId": "density/container/all_zero",
+        "generatedBy": "tests/fillers/ssz/test_packing_densities.py::test_container_of_every_width_all_zero",
+        "description": "A container whose six fields are all zero merkleizes to a stable root.\n\nGiven\n-----\n- a container of one field per unsigned integer width, every one of them zero.\n- six leaves that are each the zero chunk, under a tree padded to eight.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is 63 zero bytes, the sum of the six declared widths.\n- the root is the all-zero perfect tree of eight leaves, data and padding alike.\n- a container is the only shape whose leaves are field roots.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

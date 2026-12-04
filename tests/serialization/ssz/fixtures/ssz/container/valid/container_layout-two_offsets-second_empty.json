@@ -1,0 +1,57 @@
+{
+    "typeName": "SampleTwoOffsets",
+    "serialized": "0x2a0900000021000000887766554433221100ffeeddccbbaa990807060504030201",
+    "value": {
+        "head": "42",
+        "first": [
+            "1234605616436508552",
+            "11072869122414935808",
+            "72623859790382856"
+        ],
+        "second": []
+    },
+    "root": "0xba91940381d617be53316291aca56608f61b5283e8b7e7155d27f67ce8db94f2",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 6,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 5,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x664ead8305f8a957df16013888f6eb12cc7b185590ae5a779da203f18d4a9f5f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "container_layout/two_offsets/second_empty",
+        "generatedBy": "tests/fillers/ssz/test_container_layouts.py::test_two_offsets_second_empty",
+        "description": "A container whose second variable field is empty round-trips unchanged.\n\nGiven\n-----\n- a container of a one-byte field and two variable fields, its fixed part nine bytes.\n- a first field of three eight-byte elements, and an empty second field.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the second offset is thirty-three, which is also where the encoding ends.\n- the last field is closed by the budget, so an empty one leaves no byte behind it.",
+        "fixtureFormat": "ssz_test"
+    }
+}

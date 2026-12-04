@@ -1,0 +1,27 @@
+{
+    "rejectionReason": "LIMIT",
+    "stricterThanSpec": "EIP-7916 gives the progressive shapes no capacity: an implementation that ignores the limit key builds the unbounded type the rest of the declaration spells, and accepts this input",
+    "typeName": "BoundedVariableProgressiveList",
+    "serialized": "0x0c0000000c0000000c000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "limit": 2,
+        "elementType": {
+            "kind": "List",
+            "limit": 4,
+            "elementType": {
+                "kind": "Uint16",
+                "bits": 16
+            }
+        }
+    },
+    "_info": {
+        "hash": "0x3b4507d523a0013af7fd7ba2e016bb47d357ee64157e81e27ba789c83749be0b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_limit/variable_list2/invalid/past_the_bound",
+        "generatedBy": "tests/fillers/ssz/test_progressive_limits.py::test_a_count_read_off_an_offset_table_is_held_to_the_bound",
+        "description": "Decoding a progressive list of variable-size elements past its bound is rejected.\n\nGiven\n-----\n- a progressive list of variable-size elements bounded at two.\n- a first offset of twelve, which names a table of three entries.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the count comes off the first offset, not off the budget.\n- it is judged before the rest of the table is read, so the claim costs four bytes.\n- the specification bounds this shape nowhere, and the vector says so.",
+        "fixtureFormat": "ssz_test"
+    }
+}

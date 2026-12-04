@@ -1,0 +1,28 @@
+{
+    "typeName": "TreeShapeBytes32List300",
+    "serialized": "0x1111111111111111111111111111111111111111111111111111111111111111222222222222222222222222222222222222222222222222222222222222222233333333333333333333333333333333333333333333333333333333333333334444444444444444444444444444444444444444444444444444444444444444",
+    "value": [
+        "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "0x2222222222222222222222222222222222222222222222222222222222222222",
+        "0x3333333333333333333333333333333333333333333333333333333333333333",
+        "0x4444444444444444444444444444444444444444444444444444444444444444"
+    ],
+    "root": "0x8cc48d74e7d87094a8f887391e2e1808f771d19982474a9dfc15b2dad11f8442",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 300,
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0x7756273e1ba5cb9b46c91d10c6b2bba60d683dc05f07a06e873127f81e4200c7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "tree_shape/list300/four_of_512_leaves",
+        "generatedBy": "tests/fillers/ssz/test_tree_shapes.py::test_list_of_four_chunks_under_a_512_leaf_tree",
+        "description": "A list holding four elements under a 300-element cap merkleizes to a stable root.\n\nGiven\n-----\n- a list of chunk-wide elements capped at 300, so its tree is 512 leaves wide.\n- four elements, each holding a distinct byte.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- the data folds into a four-leaf subtree, hashed against a zero subtree per height.",
+        "fixtureFormat": "ssz_test"
+    }
+}

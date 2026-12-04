@@ -1,0 +1,26 @@
+{
+    "rejectionReason": "SCOPE_TOO_SMALL",
+    "typeName": "SampleListVector3",
+    "serialized": "0x0c0000000c000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "List",
+            "limit": 4,
+            "elementType": {
+                "kind": "Uint16",
+                "bits": 16
+            }
+        }
+    },
+    "_info": {
+        "hash": "0x7c2384ab7154c2598b5ab57a3406122228fbd6ba72267c27b986b71e7cbf2c45",
+        "comment": "`ssz-specs` generated test",
+        "testId": "list_vector3/invalid/budget_below_offset_table",
+        "generatedBy": "tests/fillers/ssz/test_struct_offset_rejections.py::test_vector_budget_below_offset_table",
+        "description": "Decoding a vector into a budget too small to hold its offset table is rejected.\n\nGiven\n-----\n- a vector of three variable-size elements, whose table spans twelve bytes.\n- the input bytes 0x0c0000000c000000, which hold two of the three entries.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the budget is below the width the declared count fixes.\n- the budget is settled before the table is read, so no entry is looked at.",
+        "fixtureFormat": "ssz_test"
+    }
+}

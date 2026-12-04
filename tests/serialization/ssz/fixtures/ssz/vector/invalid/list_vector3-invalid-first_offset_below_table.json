@@ -1,0 +1,26 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "SampleListVector3",
+    "serialized": "0x080000000c0000000c000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "List",
+            "limit": 4,
+            "elementType": {
+                "kind": "Uint16",
+                "bits": 16
+            }
+        }
+    },
+    "_info": {
+        "hash": "0x09b3fb506932780f17329bffe4ee3aa31a5924a5bf49697ff56db0e8471720a3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "list_vector3/invalid/first_offset_below_table",
+        "generatedBy": "tests/fillers/ssz/test_struct_offset_rejections.py::test_vector_first_offset_below_table",
+        "description": "Decoding a vector whose first offset points inside its own table is rejected.\n\nGiven\n-----\n- a vector of three variable-size elements, whose table spans twelve bytes.\n- a first offset of eight, which lands on the third entry of that table.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset must be the table's width exactly.\n- a list reads the same offset as a count of two, and a declared count admits no such reading.",
+        "fixtureFormat": "ssz_test"
+    }
+}

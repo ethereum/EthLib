@@ -1,0 +1,32 @@
+{
+    "typeName": "SampleOneField",
+    "serialized": "0xefbe",
+    "value": {
+        "a": "48879"
+    },
+    "root": "0xa88f083e786a9c55bf466e4954c4e25b3112cad5a5a2f85248d3a88d42b9fc58",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1
+        ],
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x440602df29cf44f854e1623c1e5c5f950a031a6ba33ccdfa5b726e08ef12855b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/single_field",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_progressive_container_single_field",
+        "description": "A progressive container occupying its only position round-trips unchanged.\n\nGiven\n-----\n- a layout of one position, occupied.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the single leaf fills the width-one level and meets the terminator.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

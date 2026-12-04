@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleBitVector8",
+    "serialized": "0xff",
+    "value": "0xff",
+    "root": "0xff00000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 8
+    },
+    "_info": {
+        "hash": "0xb182b02bb9d8602e6e7446b4eabad65e41469ad45d212a94e7b5a4e8b8eb5cd6",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector8/all_set",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bitvector8_all_one",
+        "description": "An eight-bit vector with all bits set round-trips unchanged.\n\nGiven\n-----\n- an eight-bit vector whose bits are all set.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the encoding is the byte 0xff.",
+        "fixtureFormat": "ssz_test"
+    }
+}

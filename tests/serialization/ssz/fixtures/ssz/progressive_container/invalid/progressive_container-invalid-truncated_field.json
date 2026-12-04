@@ -1,0 +1,38 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "SampleSquare",
+    "serialized": "0x34",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "side",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "color",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x43979f1d51a5e04085146c41172af566eb43793bf995a87d6cd5e7b16c6f188d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/invalid/truncated_field",
+        "generatedBy": "tests/fillers/ssz/test_progressive_rejections.py::test_progressive_container_decode_failure_truncated_field",
+        "description": "Decoding a progressive container whose fixed part stops mid-field is rejected.\n\nGiven\n-----\n- a three-byte fixed-size shape leading with a two-byte field.\n- a single byte, which ends inside that first field.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that one byte is not the three the shape spans.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,22 @@
+{
+    "typeName": "SampleProgressiveByteList",
+    "serialized": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2022232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828385868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4",
+    "value": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2022232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828385868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4",
+    "root": "0xae4d03514625bfdaa231076e638def8c8549cc1283810c9c71e9c7e850474cd1",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Byte",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0xe7ee61b26177821c4bbf2c1aeffb6b3063cedc69d0368f830ac5fa29b1516f58",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_byte_list/fills_second_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_byte_list.py::test_progressive_byte_list_fills_the_second_level",
+        "description": "A progressive byte list filling the second spine level round-trips unchanged.\n\nGiven\n-----\n- 160 bytes, which pack into the five chunks the first two levels hold together.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- both levels are full, so neither carries a padded chunk.\n- the third level stays unopened.",
+        "fixtureFormat": "ssz_test"
+    }
+}

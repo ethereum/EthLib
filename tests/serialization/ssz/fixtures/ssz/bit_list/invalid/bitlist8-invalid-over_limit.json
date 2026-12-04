@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "LIMIT",
+    "typeName": "SmokeBitList8",
+    "serialized": "0x0010",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 8
+    },
+    "_info": {
+        "hash": "0x68c60846c51da3e07dfc2954c35a4b0843925c3cd064525fa0943a03be080aa3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist8/invalid/over_limit",
+        "generatedBy": "tests/fillers/ssz/test_decode_failure_smoke.py::test_ssz_decode_failure_bitlist_exceeds_limit",
+        "description": "Decoding a bitlist whose contents imply too many bits is rejected.\n\nGiven\n-----\n- a bitlist type capped at eight bits.\n- the input bytes 0x0010, which place the sentinel at bit twelve.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the implied bit-length exceeds the limit.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,51 @@
+{
+    "typeName": "TreeShapePairList5",
+    "serialized": "0x010000000000000002000000030000000000000004000000050000000000000006000000",
+    "value": [
+        {
+            "a": "1",
+            "b": "2"
+        },
+        {
+            "a": "3",
+            "b": "4"
+        },
+        {
+            "a": "5",
+            "b": "6"
+        }
+    ],
+    "root": "0x248661eea4208ca0698716367ed57ff481e6f134c91a7780b7be02f4db094cda",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 5,
+        "elementType": {
+            "kind": "Container",
+            "fields": [
+                {
+                    "name": "a",
+                    "type": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                },
+                {
+                    "name": "b",
+                    "type": {
+                        "kind": "Uint32",
+                        "bits": 32
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0xa2003555a2080fe79a76d0a25a21738520e8fbbf342ed6ddde4953466f735eed",
+        "comment": "`ssz-specs` generated test",
+        "testId": "tree_shape/list5/three_composite_elements",
+        "generatedBy": "tests/fillers/ssz/test_tree_shapes.py::test_list_of_composites_below_a_non_power_of_two_limit",
+        "description": "A list holding three containers under a five-element cap merkleizes to a stable root.\n\nGiven\n-----\n- a list of two-field containers capped at five, so its tree is eight leaves wide.\n- three elements, each leaf being the root of its own container.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- the odd leaf level is closed by a zero leaf.\n- the four-leaf subtree above it is hashed against an all-zero subtree.",
+        "fixtureFormat": "ssz_test"
+    }
+}

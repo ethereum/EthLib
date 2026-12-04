@@ -1,0 +1,26 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "SampleListVector3",
+    "serialized": "0x10000000100000001000000000000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "List",
+            "limit": 4,
+            "elementType": {
+                "kind": "Uint16",
+                "bits": 16
+            }
+        }
+    },
+    "_info": {
+        "hash": "0xfa48b222424288459bfc85c57f6984c1e9dabd621a1eefc9d037c6877fe09c70",
+        "comment": "`ssz-specs` generated test",
+        "testId": "list_vector3/invalid/first_offset_above_table",
+        "generatedBy": "tests/fillers/ssz/test_struct_offset_rejections.py::test_vector_first_offset_above_table",
+        "description": "Decoding a vector whose first offset skips past its own table is rejected.\n\nGiven\n-----\n- a vector of three variable-size elements, whose table spans twelve bytes.\n- a first offset of sixteen, leaving four bytes belonging to no element.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset must be the table's width exactly.\n- the rest of the table closes over the budget, so only the gap is at fault.",
+        "fixtureFormat": "ssz_test"
+    }
+}

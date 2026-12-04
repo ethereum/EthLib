@@ -1,0 +1,30 @@
+{
+    "rejectionReason": "LAYOUT_NOT_BITS",
+    "typeName": "IllegalNonBitLayoutContainer",
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            2
+        ],
+        "fields": [
+            {
+                "name": "amount",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0xab4549a9a1db2b9444bb45d263c1a7dfd8eebbbc036f28f2960e1dade1ce74ba",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/progressive_container/layout_not_bits",
+        "generatedBy": "tests/fillers/ssz/test_aliases_and_defaults.py::test_a_progressive_container_layout_holding_a_two_is_refused",
+        "description": "Declaring a progressive container whose layout holds a value other than 0 or 1 is refused.\n\nGiven\n-----\n- a progressive container with one field, laid out as (1, 0, 2).\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a layout holding one bit per position and nothing wider.\n- reading each entry for truth would take the 2 for a second field.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

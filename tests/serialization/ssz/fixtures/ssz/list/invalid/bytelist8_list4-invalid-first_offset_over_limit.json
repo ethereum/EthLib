@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "LIMIT",
+    "typeName": "OffsetTableList4",
+    "serialized": "0x1400000000000000000000000000000000000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x311c4bc00b3b5393b1102712638f958cb53eec3c6ddd424a5478821807f4b1dc",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist8_list4/invalid/first_offset_over_limit",
+        "generatedBy": "tests/fillers/ssz/test_list_offset_rejections.py::test_list_first_offset_over_limit",
+        "description": "Decoding a list whose first offset implies more elements than the capacity is rejected.\n\nGiven\n-----\n- a list holding at most four elements.\n- a first offset of twenty within a budget of twenty, implying five elements.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the implied count exceeds the capacity.\n- the count is checked before the rest of the table is read, so no input allocates past it.",
+        "fixtureFormat": "ssz_test"
+    }
+}

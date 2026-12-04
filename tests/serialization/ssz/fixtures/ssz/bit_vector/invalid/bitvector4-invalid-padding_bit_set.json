@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "SampleBitVector4",
+    "serialized": "0x10",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 4
+    },
+    "_info": {
+        "hash": "0x9854c0532f9f37951a8ac7bf4b21ec5189defa5066bf65ba931e68d76d681273",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector4/invalid/padding_bit_set",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_bitvector4_padding_bit_set",
+        "description": "Decoding a bit vector whose padding sets a bit above its declared length is rejected.\n\nGiven\n-----\n- a bitvector of four bits, packed into one byte.\n- the input byte 0x10, which sets bit four, the lowest bit above the declared four.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the final byte sets a padding bit.\n- accepting it would give the four-bit value 0x0f decodes to a second encoding.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -99,6 +99,9 @@ noncomputable def jsonDescOf : Nat → Json → Except String Desc
       let selectors ← entries.mapM fun (selector, _) => selector.getNat?
       let options ← entries.mapM fun (_, option) => jsonDescOf fuel option
       return .compatibleUnion selectors options
+    | "byte" => match body with
+      | .null => return .uint 1
+      | _ => throw "the byte alias takes None"
     | _ => throw s!"unknown SSZ type {key}"
 
 /-- The value that a tagged document writes, reading at most `fuel` levels of nesting. -/
@@ -438,6 +441,8 @@ theorem descOf_eq_json (fuel : Nat) (type : PyValue) :
           | error e => rfl
           | ok entries =>
             simp only [List.mapM_map, Function.comp_def, getStr?_toJson, getNat?_toJson, ← ih]
+      case h_13 =>
+        cases body <;> first | rfl | simp [PyValue.toJson, EthLib.Base.Toolchain.Json.mkObj_eq]
       case h_11 =>
         cases pair body with
         | error e => rfl

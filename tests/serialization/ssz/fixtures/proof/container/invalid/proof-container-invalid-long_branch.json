@@ -1,0 +1,69 @@
+{
+    "rejectionReason": "BRANCH_LENGTH",
+    "typeName": "SampleBranchBlock",
+    "value": {
+        "slot": "3141592",
+        "proposer": "65537",
+        "graffiti": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "accepted": true
+    },
+    "serialized": "0xd8ef2f00000000000100010000000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f01",
+    "root": "0x6982e7227133dd74ae7491fb2dd829267ed3f2091769eb37492cb3525ff87156",
+    "path": [
+        {
+            "field": "graffiti"
+        }
+    ],
+    "index": "6",
+    "leaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "branch": [
+        "0x0100000000000000000000000000000000000000000000000000000000000000",
+        "0x4128508f011a3a5c0587c1264a67b67f0a9ff7cf1cf2f4075e2bcfb596b837bf",
+        "0x0000000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "7",
+        "2"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "proposer",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "graffiti",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            },
+            {
+                "name": "accepted",
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x017bbcada2cd22e4cc51640029c77e14f86e4509f1bad1810dcea00c29a00ca4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "proof/container/invalid/long_branch",
+        "generatedBy": "tests/fillers/ssz/test_proof_branches.py::test_a_branch_carrying_one_node_too_many_is_refused",
+        "description": "A branch longer than the index's depth is refused before it is hashed.\n\nGiven\n-----\n- the branch for the third field of the flat struct, which holds two nodes.\n- the same branch with a zero node appended.\n\nWhen\n----\n- the leaf and the branch are handed to the verifier.\n\nThen\n----\n- the depth of index 6 asks for two nodes and three arrived.\n- the proof is refused for BRANCH_LENGTH, rather than the extra node being ignored.",
+        "fixtureFormat": "proof_test"
+    }
+}

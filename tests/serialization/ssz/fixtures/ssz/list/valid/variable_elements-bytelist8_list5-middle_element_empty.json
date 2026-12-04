@@ -1,0 +1,27 @@
+{
+    "typeName": "VarElemList5",
+    "serialized": "0x0c0000000e0000000e000000aabbccddee",
+    "value": [
+        "0xaabb",
+        "0x",
+        "0xccddee"
+    ],
+    "root": "0xd4b746e210b156beb5d948b4ab5a1a9c1a264acad4d42bef34fddd6c9af778c5",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 5,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x8a7c91646a87ce217192a55948708a4ef468d7a991c9eb438873d5830a59f2f2",
+        "comment": "`ssz-specs` generated test",
+        "testId": "variable_elements/bytelist8_list5/middle_element_empty",
+        "generatedBy": "tests/fillers/ssz/test_variable_size_elements.py::test_list_middle_element_empty",
+        "description": "A list whose middle element is empty repeats an offset, which is well-formed.\n\nGiven\n-----\n- a list of up to five byte lists, holding two bytes, nothing, then three bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the offsets are 12, 14 and 14, the repeated pair being the empty element's own span.\n- a table has to ascend but need not strictly, so equal neighbours are accepted.\n- the tree is three leaves, the middle one the root of an empty byte list, not a zero leaf.",
+        "fixtureFormat": "ssz_test"
+    }
+}

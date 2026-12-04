@@ -1,0 +1,25 @@
+{
+    "typeName": "ByteArrayBlob",
+    "path": [
+        {
+            "mixin": "elementCount"
+        }
+    ],
+    "gindex": "3",
+    "depth": 1,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 131072
+    },
+    "chunkCount": 4096,
+    "treeWidth": 4096,
+    "_info": {
+        "hash": "0xa0ed28ec1d84ab02e8f9647bb123b68e54ccbecbc357927d1163378ec4713cf3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/byte_list/byte_count",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_the_byte_count_of_a_byte_list",
+        "description": "A byte list mixes its byte count in, the same word any other variable-size shape does.\n\nGiven\n-----\n- the same byte list of at most 131072 bytes.\n- a path of the one reserved step naming the element count.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 3, whatever the capacity below it is.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

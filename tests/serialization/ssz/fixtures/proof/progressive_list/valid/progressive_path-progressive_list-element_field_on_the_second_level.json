@@ -1,0 +1,88 @@
+{
+    "typeName": "DeepPathEntryList",
+    "value": [
+        {
+            "epoch": "0",
+            "root": "0x0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+            "epoch": "1",
+            "root": "0x0101010101010101010101010101010101010101010101010101010101010101"
+        },
+        {
+            "epoch": "2",
+            "root": "0x0202020202020202020202020202020202020202020202020202020202020202"
+        },
+        {
+            "epoch": "3",
+            "root": "0x0303030303030303030303030303030303030303030303030303030303030303"
+        },
+        {
+            "epoch": "4",
+            "root": "0x0404040404040404040404040404040404040404040404040404040404040404"
+        },
+        {
+            "epoch": "5",
+            "root": "0x0505050505050505050505050505050505050505050505050505050505050505"
+        }
+    ],
+    "serialized": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000010101010101010101010101010101010101010101010101010101010101010102000000000000000202020202020202020202020202020202020202020202020202020202020202030000000000000003030303030303030303030303030303030303030303030303030303030303030400000000000000040404040404040404040404040404040404040404040404040404040404040405000000000000000505050505050505050505050505050505050505050505050505050505050505",
+    "root": "0x78162ade2b2a2f8633f592b8a92095f220efe2050d35af3f77ae8544e16ab446",
+    "path": [
+        {
+            "position": 1
+        },
+        {
+            "field": "root"
+        }
+    ],
+    "index": "81",
+    "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+    "branch": [
+        "0x0100000000000000000000000000000000000000000000000000000000000000",
+        "0x6c23ee1a4067907c1e2156c5df447bf9c6b1b88268af19c650cc262729d7d91d",
+        "0xcb3ea237d498f343d4f70ee2411c4ebf942aa33c99979bc791c309cc1abc8013",
+        "0x08c0044662a7286895d58ff4691d994d22f3db21264a4b354ff580b169235c93",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0x0600000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "80",
+        "41",
+        "21",
+        "11",
+        "4",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Container",
+            "fields": [
+                {
+                    "name": "epoch",
+                    "type": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                },
+                {
+                    "name": "root",
+                    "type": {
+                        "kind": "ByteVector",
+                        "length": 32
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0x0f79df75826a515b6c8e2c3f4c8f0455a1feeaa943c32d0cf3a347a55279af58",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_path/progressive_list/element_field_on_the_second_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_paths.py::test_a_field_of_an_element_on_the_second_spine_level",
+        "description": "A path descends below a progressive leaf, the element root being no stopping point.\n\nGiven\n-----\n- a progressive list of six two-field structs, one chunk each.\n- element 1, which is chunk 1, the first of the four-wide second spine level.\n- the second field of that element.\n\nWhen\n----\n- the two-step path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 81, the element's own index 3 spliced onto 40.\n- the leaf is the element's root field, not the element root that index 40 names.\n- the branch holds six nodes: the sibling field, then the spine above it.\n- the branch rebuilds the value's root, element count and all.",
+        "fixtureFormat": "proof_test"
+    }
+}

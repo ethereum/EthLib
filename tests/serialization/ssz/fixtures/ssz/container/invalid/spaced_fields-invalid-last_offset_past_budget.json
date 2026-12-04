@@ -1,0 +1,55 @@
+{
+    "rejectionReason": "OFFSET_PAST_SCOPE",
+    "typeName": "SampleSpacedFields",
+    "serialized": "0xff0d000000aabbccdd1500000011112222",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "middle",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xe3b2ff6d24932d4fae98da96721059c0e404641222798e673b251caf00027db0",
+        "comment": "`ssz-specs` generated test",
+        "testId": "spaced_fields/invalid/last_offset_past_budget",
+        "generatedBy": "tests/fillers/ssz/test_struct_offset_rejections.py::test_container_last_offset_past_budget",
+        "description": "Decoding a container whose last offset runs past the budget is rejected.\n\nGiven\n-----\n- a container whose fixed part is thirteen bytes, in a budget of seventeen.\n- a first offset of thirteen, and a second of twenty-one, four bytes outside.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the last offset runs past the budget that closes the table.\n- the name of the field holding the offending offset prefixes the refusal.",
+        "fixtureFormat": "ssz_test"
+    }
+}

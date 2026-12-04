@@ -1,0 +1,37 @@
+{
+    "rejectionReason": "NO_SUCH_FIELD",
+    "typeName": "GindexPair",
+    "path": [
+        "nope"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x098c6408bacda491124cd5c7a9ff712a8c979af595930beeeb9df1923312968f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/no_such_field",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_name_the_type_does_not_have_is_refused",
+        "description": "A step naming no field selects nothing.\n\nGiven\n-----\n- a struct of two fields, named a and b.\n- a path naming a third.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_SUCH_FIELD.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

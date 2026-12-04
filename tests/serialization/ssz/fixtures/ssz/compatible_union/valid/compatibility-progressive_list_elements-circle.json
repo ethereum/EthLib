@@ -1,0 +1,92 @@
+{
+    "typeName": "CompatShapeStreamUnion",
+    "serialized": "0x02030000000000000001040000000000000002",
+    "value": {
+        "selector": "2",
+        "data": [
+            {
+                "radius": "3",
+                "color": "1"
+            },
+            {
+                "radius": "4",
+                "color": "2"
+            }
+        ]
+    },
+    "root": "0xd0afaa620654ea754f4c5ecbf6d078eb39447b937d4516dfae8cd56065fcb8d4",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveList",
+                    "elementType": {
+                        "kind": "ProgressiveContainer",
+                        "activeFields": [
+                            1,
+                            0,
+                            1
+                        ],
+                        "fields": [
+                            {
+                                "name": "side",
+                                "type": {
+                                    "kind": "Uint64",
+                                    "bits": 64
+                                }
+                            },
+                            {
+                                "name": "color",
+                                "type": {
+                                    "kind": "Uint8",
+                                    "bits": 8
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveList",
+                    "elementType": {
+                        "kind": "ProgressiveContainer",
+                        "activeFields": [
+                            0,
+                            1,
+                            1
+                        ],
+                        "fields": [
+                            {
+                                "name": "radius",
+                                "type": {
+                                    "kind": "Uint64",
+                                    "bits": 64
+                                }
+                            },
+                            {
+                                "name": "color",
+                                "type": {
+                                    "kind": "Uint8",
+                                    "bits": 8
+                                }
+                            }
+                        ]
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x982adc7e6b21e697a7f48e48b341b35a4ede7684692ea4ccb6285e1b17d93efe",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/progressive_list_elements/circle",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_union_over_progressive_lists_holding_the_second_element_type",
+        "description": "The same union round-trips a run of the other shape.\n\nGiven\n-----\n- the same union, and a value holding two of the second shape under selector 2.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the element type differs from the first case while the option shape does not.\n- each element roots over the same spine, its layout mixed in above the fields.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

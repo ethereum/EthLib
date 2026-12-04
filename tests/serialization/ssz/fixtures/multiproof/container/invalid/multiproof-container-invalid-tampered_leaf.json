@@ -1,0 +1,81 @@
+{
+    "typeName": "SampleMultiproofRecord",
+    "value": {
+        "alpha": "1",
+        "beta": "2",
+        "gamma": "3",
+        "delta": "4"
+    },
+    "serialized": "0x0100000000000000020000000000000003000000000000000400000000000000",
+    "root": "0xbfe3c665d2e561f13b30606c580cb703b2041287e212ade110f0bfd8563e21bb",
+    "paths": [
+        [
+            {
+                "field": "alpha"
+            }
+        ],
+        [
+            {
+                "field": "gamma"
+            }
+        ]
+    ],
+    "indices": [
+        "4",
+        "6"
+    ],
+    "leaves": [
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x0300000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "helperIndices": [
+        "7",
+        "5"
+    ],
+    "proof": [
+        "0x0400000000000000000000000000000000000000000000000000000000000000",
+        "0x0200000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "alpha",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "beta",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "gamma",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "delta",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x61e2097d4740722545bbc11b286c219fa63f48ef4a1e31064719ae58d1c1b55e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "multiproof/container/invalid/tampered_leaf",
+        "generatedBy": "tests/fillers/ssz/test_proof_multiproofs.py::test_a_tampered_leaf_does_not_rebuild_the_root",
+        "description": "A leaf with one bit turned over no longer rebuilds the root.\n\nGiven\n-----\n- the two-claim request over the four-field struct.\n- the same request, with the lowest bit of the first leaf turned over.\n\nWhen\n----\n- the leaves and the shared nodes are hashed up to a root.\n\nThen\n----\n- the rebuilt root differs from the one the vector states.\n- the request must be refused, and nothing about its shape is malformed.",
+        "fixtureFormat": "multiproof_test"
+    }
+}

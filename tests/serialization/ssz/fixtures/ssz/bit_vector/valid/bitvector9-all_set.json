@@ -1,0 +1,19 @@
+{
+    "typeName": "BoundaryBitVector9",
+    "serialized": "0xff01",
+    "value": "0xff01",
+    "root": "0xff01000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 9
+    },
+    "_info": {
+        "hash": "0x928055a347a0f40093212d46dc0dbf503895ae9066a847d21dccdb7fbd2058b3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector9/all_set",
+        "generatedBy": "tests/fillers/ssz/test_merkleization_boundaries.py::test_bitvector_length_nine_all_set",
+        "description": "A nine-bit vector merkleizes to a stable root.\n\nGiven\n-----\n- a nine-bit vector with all bits set.\n- data that straddles the single-byte boundary.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected two-byte layout.",
+        "fixtureFormat": "ssz_test"
+    }
+}

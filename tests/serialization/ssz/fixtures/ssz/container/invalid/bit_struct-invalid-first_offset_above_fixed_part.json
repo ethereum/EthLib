@@ -1,0 +1,54 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "BitsStruct",
+    "serialized": "0x1300000001010c000000550d76",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head_bits",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 5
+                }
+            },
+            {
+                "name": "pair",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 2
+                }
+            },
+            {
+                "name": "single",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 1
+                }
+            },
+            {
+                "name": "tail_bits",
+                "type": {
+                    "kind": "BitList",
+                    "limit": 6
+                }
+            },
+            {
+                "name": "octet",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x5e435f2f5d2cd16b9ee296d4021a4e0bcc4418e27021402823af81021edd9049",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bit_struct/invalid/first_offset_above_fixed_part",
+        "generatedBy": "tests/fillers/ssz/test_packing_densities.py::test_bitfield_only_struct_first_offset_above_fixed_part",
+        "description": "Decoding a bitfield-only struct whose first offset overshoots its fixed part is rejected.\n\nGiven\n-----\n- the encoding above, whose fixed part ends at eleven.\n- a first offset of nineteen, what counting a byte per bit of each bit vector gives.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset must be the fixed part's width exactly.\n- the offset is settled before the table closes over the budget.",
+        "fixtureFormat": "ssz_test"
+    }
+}

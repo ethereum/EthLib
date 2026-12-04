@@ -1,0 +1,54 @@
+{
+    "rejectionReason": "OFFSET_UNORDERED",
+    "typeName": "LayoutTwoTails",
+    "serialized": "0x0700000000000000100000000c0000000100",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x5691b180d0687c6bed5312215d78cefef6cd0d2b584199c152bb8f744a1f3986",
+        "comment": "`ssz-specs` generated test",
+        "testId": "layout/invalid/offsets_out_of_order",
+        "generatedBy": "tests/fillers/ssz/test_layout_confusion.py::test_progressive_container_offsets_out_of_order",
+        "description": "Decoding a progressive container whose two offsets descend is rejected.\n\nGiven\n-----\n- a shape whose fixed part is sixteen bytes: an eight-byte field and two offsets.\n- a first offset of sixteen, which ends that fixed part exactly.\n- a second offset of twelve, which sits below the offset before it.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected before any body is read.\n- the reason is that an offset is above the one after it, at the first list.",
+        "fixtureFormat": "ssz_test"
+    }
+}

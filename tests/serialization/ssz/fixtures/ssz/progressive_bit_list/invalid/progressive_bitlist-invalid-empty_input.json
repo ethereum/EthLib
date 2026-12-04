@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "EMPTY_ENCODING",
+    "typeName": "ProgressiveBitList",
+    "serialized": "0x",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0x8eda2c17b7bf515e86854fdbceaba6b01d5b0821c864b279cbd1eaddf8d77972",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_bitlist/invalid/empty_input",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_progressive_bitlist_empty_input",
+        "description": "Decoding a progressive bitlist from no bytes at all is rejected.\n\nGiven\n-----\n- a progressive bitlist, which caps its bit count at nothing.\n- an empty input.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that an empty input encodes no value.\n- holding no bits is not holding no bytes: the empty value still encodes as 0x01.",
+        "fixtureFormat": "ssz_test"
+    }
+}

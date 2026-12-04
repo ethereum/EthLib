@@ -1,0 +1,19 @@
+{
+    "typeName": "BoundaryBitVector257",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+    "value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+    "root": "0xe9bada28b960beb323e7992400b45875830bfce5a64f230c696cdddfafa551b8",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 257
+    },
+    "_info": {
+        "hash": "0x8eb39e061bbe5a2ebd963fddf20a71634550d994f5988bcaff25f23e564a2718",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector257/all_set",
+        "generatedBy": "tests/fillers/ssz/test_merkleization_boundaries.py::test_bitvector_length_257_all_set",
+        "description": "A 257-bit vector merkleizes to a stable root.\n\nGiven\n-----\n- a 257-bit vector with all bits set.\n- one bit that spills into a second chunk.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected two-chunk layout.",
+        "fixtureFormat": "ssz_test"
+    }
+}

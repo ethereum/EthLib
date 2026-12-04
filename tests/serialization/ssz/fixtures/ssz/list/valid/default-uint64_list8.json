@@ -1,0 +1,23 @@
+{
+    "typeName": "SampleUint64List8",
+    "serialized": "0x",
+    "value": [],
+    "root": "0x7a0501f5957bdf9cb3a8ff4966f02265f968658b7a9c62642cba1165e86642f5",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x749557811498052b4a72988eba9de003215a760e4486d206ee720bc651288b99",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/uint64_list8",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_default_variable_size_list",
+        "description": "The default of a list is empty, holding no element at all.\n\nGiven\n-----\n- the default value a list of up to eight eight-byte elements hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is empty.\n- no leaf holds an element, and the limit of two chunks pads to two, giving the zero subtree.\n- the length 0 is mixed into that subtree root.",
+        "fixtureFormat": "ssz_test"
+    }
+}

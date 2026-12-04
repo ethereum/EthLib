@@ -1,0 +1,66 @@
+{
+    "typeName": "AbsenceDetailList8",
+    "value": [
+        {
+            "lo": "1",
+            "hi": "2"
+        },
+        {
+            "lo": "3",
+            "hi": "4"
+        }
+    ],
+    "serialized": "0x0100020003000400",
+    "root": "0xb7e3b65ad9eaa618a9d24a55118f5c82e4f07caf76deeee3401bb0aa11e88d4a",
+    "path": [
+        {
+            "position": 5
+        }
+    ],
+    "index": "21",
+    "leaf": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0x92f5dbf2dcc7049573066dee05b9bc48896866b7536d86106dde7624d4655bd6",
+        "0x0200000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "20",
+        "11",
+        "4",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Container",
+            "fields": [
+                {
+                    "name": "lo",
+                    "type": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                },
+                {
+                    "name": "hi",
+                    "type": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0x32d124c018b5956e9f1c0dcefdc4a44769a957423eaad41d2c985783ec3dc4b4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/list/padded_element_reads_zero",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_a_padded_element_of_a_bounded_list_reads_as_zero",
+        "description": "A position a bounded list pads out to is a node, and is proved to hold nothing.\n\nGiven\n-----\n- a list of at most eight composite elements, two of them filled.\n- position 5, which is padding under this value and a held element under a longer one.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 21, the contents sitting under the left child.\n- the leaf is 32 zero bytes, the tree padding out to its declared capacity of eight.\n- the branch ends on the mixed-in element count at index 3.\n- that count puts the position past the end rather than at a default element.\n- absence is provable here, where a progressive shape has no padded slot to point at.",
+        "fixtureFormat": "proof_test"
+    }
+}

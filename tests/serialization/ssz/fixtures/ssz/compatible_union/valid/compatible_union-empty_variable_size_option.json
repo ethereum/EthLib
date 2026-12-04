@@ -1,0 +1,45 @@
+{
+    "typeName": "SampleNumbers",
+    "serialized": "0x02",
+    "value": {
+        "selector": "2",
+        "data": []
+    },
+    "root": "0x6735630c0dd0ae42f505cf2e229851902e57048e0fe30b86144a3d97a5f0f46a",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x947efbf513522b4ecb5ac6e766ea126ed31a082f899bb11b2ef79e55fa86925f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/empty_variable_size_option",
+        "generatedBy": "tests/fillers/ssz/test_compatible_unions.py::test_compatible_union_empty_variable_size_option",
+        "description": "A union holding an empty variable-size option round-trips unchanged.\n\nGiven\n-----\n- the same union, holding a list with no elements.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the selector byte alone.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

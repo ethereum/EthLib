@@ -1,0 +1,23 @@
+{
+    "typeName": "GindexBitList300",
+    "path": [
+        0
+    ],
+    "gindex": "4",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 300
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x7c53ad7369342594e51fc3ac73d7a116cee52b4afb4dab234f7485228b85c15d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/bit_list/capacity_rounds_up_to_whole_chunks",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_bit_list_capacity_rounds_up_to_whole_chunks",
+        "description": "The same rounding decides the width of a bit sequence that mixes in its element count.\n\nGiven\n-----\n- a bitlist of at most 300 bits, one 256-bit chunk and 44 bits over.\n- a path naming bit 0.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the capacity is two leaves, so the data subtree at index 2 is one level deep.\n- the first chunk is index 4, where dropping the remainder would say 2.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

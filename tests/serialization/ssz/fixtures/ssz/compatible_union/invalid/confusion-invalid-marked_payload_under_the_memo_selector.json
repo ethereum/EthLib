@@ -1,0 +1,82 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "CrossMemoChoice",
+    "serialized": "0x0106000000ee07aa",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "memo",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "body",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "mark",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x19690e310e75811fef01f0d0d17c1bc8f423bb61303f89dc4414fbdf55430c33",
+        "comment": "`ssz-specs` generated test",
+        "testId": "confusion/invalid/marked_payload_under_the_memo_selector",
+        "generatedBy": "tests/fillers/ssz/test_union_confusion.py::test_union_confusion_second_option_payload_under_the_first_selector",
+        "description": "The confusion is rejected in the other direction too.\n\nGiven\n-----\n- the same union.\n- the bytes 0x06000000ee07aa, which encode the second option holding a one-byte blob.\n- the input bytes 0x0106000000ee07aa, the same payload behind selector 1.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the offset the first option expects is smaller, not larger, so a budget check passes.\n- both directions carry seven payload bytes, so neither is caught by a length check.",
+        "fixtureFormat": "ssz_test"
+    }
+}

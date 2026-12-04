@@ -1,0 +1,44 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "LayoutShapeV2",
+    "serialized": "0x01000000000000000100000000000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "slashed",
+                "type": {
+                    "kind": "Boolean"
+                }
+            },
+            {
+                "name": "index",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x7ea8ff30cda6a1ccc06faa8ae3c8bace81c3326a9059bbf3cb6086eaef8da9b7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "layout/invalid/field_added_at_an_interior_position",
+        "generatedBy": "tests/fillers/ssz/test_layout_confusion.py::test_field_added_at_an_interior_position",
+        "description": "Decoding a shape that inserted a field mid-layout from the payload without it is rejected.\n\nGiven\n-----\n- a shape of three set positions, whose middle field is a one-byte boolean.\n- the payload of the shape that lacks that field, sixteen bytes of two eight-byte fields.\n\nWhen\n----\n- the input is decoded into the shape that has the extra field.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the inserted field widens the shape to seventeen bytes.\n- EIP-7495 gives a progressive container the serialization of an ordinary one.\n- nothing on the wire announces which layout wrote these bytes.",
+        "fixtureFormat": "ssz_test"
+    }
+}

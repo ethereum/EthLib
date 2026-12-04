@@ -1,0 +1,93 @@
+{
+    "typeName": "AbsenceShape",
+    "value": {
+        "selector": "2",
+        "data": {
+            "radius": "4660",
+            "color": "66"
+        }
+    },
+    "serialized": "0x02341242",
+    "root": "0x083aefd3204f6d1f088b3c0eaa0dc967b414ab177ed0dd5a7eaa06c6729d1ad8",
+    "path": [
+        {
+            "mixin": "__selector__"
+        }
+    ],
+    "index": "3",
+    "leaf": "0x0200000000000000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0xea6c8351a96d00676719fcdddae0eddcc1116773413054d64a19e058c02c8bf2"
+    ],
+    "branchIndices": [
+        "2"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x8ff52c0e28fe5ab44ff178078c8be0e0189ac782ef1af8a4ada22e2531b5ecd7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/compatible_union/selector_mixin",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_the_selector_is_what_distinguishes_the_options",
+        "description": "The selector mixed into a union's root is a provable leaf, and is what names the option.\n\nGiven\n-----\n- a union of two compatible layouts, holding the second.\n- the reserved step naming the mixed-in type selector.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 3, the right child of the root.\n- the leaf is the selector as a little-endian 32-byte word, so it reads 2.\n- the one-node branch is the root of the option's own tree, and rebuilds the value's root.\n- reading a zero leaf as a field whose value is zero takes this selector first.",
+        "fixtureFormat": "proof_test"
+    }
+}

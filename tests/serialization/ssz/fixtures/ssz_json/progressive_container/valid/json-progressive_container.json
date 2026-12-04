@@ -1,0 +1,41 @@
+{
+    "typeName": "JsonCorner",
+    "document": {
+        "x": "1",
+        "y": "2"
+    },
+    "serialized": "0x01000200",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "x",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "y",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xdbce2735c57cb5a6f9b1ba68764a8f84924241f01f9d6d329eaebea7d29928ec",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/progressive_container",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_progressive_container",
+        "description": "A progressive container is written as an object, its layout showing nowhere in the document.\n\nGiven\n-----\n- a struct holding 1 and 2 at layout positions 0 and 2.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is {\"x\": \"1\", \"y\": \"2\"}, the same as the flat struct of the same fields.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

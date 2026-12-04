@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "CAPACITY_NEGATIVE",
+    "stricterThanSpec": "simple-serialize.md names no such illegal type: a capacity is written N, and a descriptor counting with a negative number is malformed before any rule about SSZ types reads it",
+    "typeName": "IllegalNegativeLimitList",
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": -1,
+        "elementType": {
+            "kind": "Uint8",
+            "bits": 8
+        }
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0xd6050b0465b0f8aca963d868bae9ec7ae8a70b1a3887b901e7b0419b5f70473d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/list/negative_limit",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_negative_capacity_is_refused",
+        "description": "Declaring a list bounded at a negative number is refused.\n\nGiven\n-----\n- a list of bytes declaring a limit of -1.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a capacity counting what a shape holds.\n- read into an unsigned word the bound would be 2**64 - 1 rather than a refusal.\n- this suite is stricter than the specification here, and the vector says so.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

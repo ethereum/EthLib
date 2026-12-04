@@ -1,0 +1,82 @@
+{
+    "rejectionReason": "SCOPE_TOO_SMALL",
+    "typeName": "CrossMemoChoice",
+    "serialized": "0x01",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "memo",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "body",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "mark",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xc916ef99d5eb9b6900b05a34d01a43e4be56b8c7fe30fa78830de0a77b7246cd",
+        "comment": "`ssz-specs` generated test",
+        "testId": "confusion/invalid/selector_without_a_payload",
+        "generatedBy": "tests/fillers/ssz/test_union_confusion.py::test_union_confusion_selector_without_a_payload",
+        "description": "Decoding a selector byte carrying no payload at all is rejected.\n\nGiven\n-----\n- the two-option union, whose first option spans at least five bytes.\n- the input bytes 0x01, a declared selector and nothing after it.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is the option's own minimum width against an empty budget.\n- the union itself is satisfied, the selector byte being present and declared.",
+        "fixtureFormat": "ssz_test"
+    }
+}

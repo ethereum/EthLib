@@ -1,0 +1,27 @@
+{
+    "typeName": "GindexUint64List8",
+    "path": [
+        3
+    ],
+    "gindex": "4",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xf53726d193251b7f910bc291c6e6329cc2d896a323ef00ef14ba31544e30a0f9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/list/fourth_packed_element_shares_a_chunk",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_fourth_element_of_a_packed_list",
+        "description": "A packed element resolves to the chunk holding it, which several elements share.\n\nGiven\n-----\n- the same list of eight-byte elements, four to a chunk.\n- a path naming element 3, the last one packed into chunk 0.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 4, the same node element 0 resolves to.\n- a proof of one packed element therefore reveals every element in its chunk.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

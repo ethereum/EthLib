@@ -1,0 +1,49 @@
+{
+    "typeName": "StabilityReceiptV1",
+    "path": [
+        "receipt_root"
+    ],
+    "gindex": "42",
+    "depth": 5,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "amount",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "receipt_root",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xe1cbb60d7f9f6fa22dde85f5d3e222e4facd24fe24f45f1051f718e5944f3268",
+        "comment": "`ssz-specs` generated test",
+        "testId": "stability/progressive_container/receipt_root_after_a_gap",
+        "generatedBy": "tests/fillers/ssz/test_index_stability.py::test_a_field_after_a_gap",
+        "description": "A field past a vacancy sits at its layout position, not at its ordinal among the fields.\n\nGiven\n-----\n- a receipt of three fields whose layout leaves position 1 vacant.\n- a path naming the receipt root, the third field, standing at position 3.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 42, position 3 on the second spine level.\n- counting fields rather than positions would answer 41, the position before it.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

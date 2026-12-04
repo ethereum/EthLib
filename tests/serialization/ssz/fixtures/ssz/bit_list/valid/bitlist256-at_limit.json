@@ -1,0 +1,19 @@
+{
+    "typeName": "BoundaryBitList256",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+    "value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+    "root": "0xbc16fae79b58a2e3dac0429d25b79cada399106276e08c5d3cfc3726db02b8ba",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 256
+    },
+    "_info": {
+        "hash": "0x9f987e6ced5ab338cb0752425d2c0e3a049d0f39b392770bb15dd5dc50ab1e80",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist256/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_merkleization_boundaries.py::test_bitlist_filled_to_chunk_boundary_limit",
+        "description": "A bitlist filled to a chunk-edge limit merkleizes to a stable root.\n\nGiven\n-----\n- a bitlist capped at 256 bits, filled to its limit.\n- a sentinel that lands at the start of a fresh byte.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected length-mixin ordering.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,38 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "SampleSquare",
+    "serialized": "0x34125600",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "side",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "color",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x392ee925fd71324c44d152258f38d4cf1630b91b0e5db5a6330ced9b339f42ff",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/invalid/trailing_byte",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_progressive_container_decode_failure_trailing_byte",
+        "description": "Decoding a fixed-size progressive container with a spare byte is rejected.\n\nGiven\n-----\n- a three-byte fixed-size shape.\n- the input bytes 0x34125600, one byte longer than the canonical encoding.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that a shape of fixed-size fields spans exactly its own width.",
+        "fixtureFormat": "ssz_test"
+    }
+}

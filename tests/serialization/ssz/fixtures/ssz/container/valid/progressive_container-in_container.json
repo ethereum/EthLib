@@ -1,0 +1,60 @@
+{
+    "typeName": "SampleSquareContainer",
+    "serialized": "0xff341256",
+    "value": {
+        "tag": "255",
+        "shape": {
+            "side": "4660",
+            "color": "86"
+        }
+    },
+    "root": "0x82a3af75922fff248c6e24745fc37f8946ce3e5af7b8bf4778f297ec48ea533c",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "shape",
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x83a4cf41a9160ed773f655f5f19a9c5e928fb5f6b693e72672a25dff1e3c46ad",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/in_container",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_container_holding_a_progressive_container",
+        "description": "An ordinary container holding a progressive container round-trips unchanged.\n\nGiven\n-----\n- a container with a one-byte tag and a fixed-size progressive container field.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the progressive field inlines, so the container stays fixed-size.\n- the container merkleizes the field's layout-mixed root as an ordinary leaf.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

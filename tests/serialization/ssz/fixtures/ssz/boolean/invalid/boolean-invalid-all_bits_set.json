@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "NOT_A_BIT",
+    "typeName": "Boolean",
+    "serialized": "0xff",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Boolean"
+    },
+    "_info": {
+        "hash": "0xb3e07bff8bec0deba74cdbeb6e8d412c036da97a1cc3f77a7ef8af9ebe30a093",
+        "comment": "`ssz-specs` generated test",
+        "testId": "boolean/invalid/all_bits_set",
+        "generatedBy": "tests/fillers/ssz/test_basic_type_rejections.py::test_boolean_all_bits_set",
+        "description": "A boolean encoded as 0xff is rejected.\n\nGiven\n-----\n- the type Boolean, whose only encodings are 0x00 and 0x01.\n- the input byte 0xff, which a decoder masking the low bit reads as true.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the byte is neither zero nor one.",
+        "fixtureFormat": "ssz_test"
+    }
+}

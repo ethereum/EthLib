@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeByteList96",
+    "serialized": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfe",
+    "value": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfe",
+    "root": "0x892fa768d642d8fce4bbef45839bb8532e879f812b502436dd876e8d7bdccfdf",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 96
+    },
+    "_info": {
+        "hash": "0x2e66910cbe993d63f64881b6a2c6e5d40e2ebbd7f240883033b49bce7a32db20",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bytelist96/one_byte_short",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_byte_list_one_byte_short_of_its_limit",
+        "description": "A byte list one byte short of its limit merkleizes to a stable root.\n\nGiven\n-----\n- the same byte list one byte short of its limit.\n- three data leaves, the last of them a single pad byte short of full.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches a four-leaf tree, the fourth leaf zero.",
+        "fixtureFormat": "ssz_test"
+    }
+}

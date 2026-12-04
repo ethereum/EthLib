@@ -1,0 +1,52 @@
+{
+    "typeName": "ShapeNestedList3",
+    "serialized": "0x01000000000000aa02000000000000aa03000000000000aa04000000000000aa05000000000000aa06000000000000aa07000000000000aa08000000000000aa09000000000000aa0a000000000000aa0b000000000000aa0c000000000000aa0d000000000000aa0e000000000000aa0f000000000000aa10000000000000aa11000000000000aa12000000000000aa",
+    "value": [
+        [
+            "12249790986447749121",
+            "12249790986447749122",
+            "12249790986447749123",
+            "12249790986447749124",
+            "12249790986447749125",
+            "12249790986447749126"
+        ],
+        [
+            "12249790986447749127",
+            "12249790986447749128",
+            "12249790986447749129",
+            "12249790986447749130",
+            "12249790986447749131",
+            "12249790986447749132"
+        ],
+        [
+            "12249790986447749133",
+            "12249790986447749134",
+            "12249790986447749135",
+            "12249790986447749136",
+            "12249790986447749137",
+            "12249790986447749138"
+        ]
+    ],
+    "root": "0xc2c236a06d65c830d6d1282f29b427e1944f9fce67f54ba58c20fb1a8e5229f4",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 3,
+        "elementType": {
+            "kind": "Vector",
+            "length": 6,
+            "elementType": {
+                "kind": "Uint64",
+                "bits": 64
+            }
+        }
+    },
+    "_info": {
+        "hash": "0x1922465ad65ea98afb9c98699205997dd0eec74defc23bf97216ba95b413d1e5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/nested_uint64_list3/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_list_of_composite_elements_filled_to_its_limit",
+        "description": "A list of uint64 vectors filled to its three-element limit merkleizes to a stable root.\n\nGiven\n-----\n- a list capped at three elements, each itself a uint64 vector of six distinct elements.\n- three element roots under a tree padded to four.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is the 144 bytes of the three fixed-size elements, with no offset table.\n- the root mixes the element count three into the padded four-leaf tree.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

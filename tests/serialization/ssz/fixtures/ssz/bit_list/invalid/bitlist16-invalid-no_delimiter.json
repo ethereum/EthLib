@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "NO_DELIMITER",
+    "typeName": "SampleBitList16",
+    "serialized": "0x0000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 16
+    },
+    "_info": {
+        "hash": "0x9f6c8f899de0a7880947ae0a2027ef6b5ce8038817dbeb0d31ee0954982499a5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist16/invalid/no_delimiter",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_bitlist16_no_delimiter",
+        "description": "Decoding a bitlist whose bytes set no bit anywhere is rejected.\n\nGiven\n-----\n- a bitlist capped at sixteen bits.\n- the input bytes 0x0000, which set no bit at all and so carry no delimiter.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the encoding sets no delimiter bit.\n- the trailing-zeros case is the same two bytes with a delimiter below the final byte.",
+        "fixtureFormat": "ssz_test"
+    }
+}

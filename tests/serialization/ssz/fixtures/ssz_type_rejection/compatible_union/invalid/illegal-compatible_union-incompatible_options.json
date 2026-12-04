@@ -1,0 +1,32 @@
+{
+    "rejectionReason": "UNION_INCOMPATIBLE",
+    "typeName": "IllegalMixedShapeUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x195741aadac3215821f210219642c0bdf091611f1245985b0cff6317127d059d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/compatible_union/incompatible_options",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_union_of_incompatible_options_is_refused",
+        "description": "Declaring a union whose options merkleize differently is refused.\n\nGiven\n-----\n- a union offering a one-byte integer under selector 1 and a two-byte one under 2.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a compatible union resting on every option sharing one tree shape.\n- both options merkleize to a single chunk holding a different width.\n- a proof against one would read as the other.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

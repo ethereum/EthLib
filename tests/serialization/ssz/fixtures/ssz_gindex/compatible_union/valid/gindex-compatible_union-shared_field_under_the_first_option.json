@@ -1,0 +1,79 @@
+{
+    "typeName": "GindexShape",
+    "path": [
+        1,
+        "color"
+    ],
+    "gindex": "73",
+    "depth": 6,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 1,
+    "treeWidth": 1,
+    "_info": {
+        "hash": "0xf8985531f572cefea9c525df349c56e444d4b9dd614d6b6323655f3c03dfb79d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/compatible_union/shared_field_under_the_first_option",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_shared_field_under_the_first_option",
+        "description": "A field both options put at one layout position keeps one index.\n\nGiven\n-----\n- a union whose options both set layout position 2 and put the same field there.\n- a path naming the first option and then that field.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 73.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

@@ -1,0 +1,55 @@
+{
+    "rejectionReason": "OFFSET_UNORDERED",
+    "typeName": "SampleSpacedFields",
+    "serialized": "0xff0d000000aabbccdd0c00000011112222",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "middle",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x34c864b667621219f308404c0345b72f98614429179f0bb190fa86606c82f6a0",
+        "comment": "`ssz-specs` generated test",
+        "testId": "spaced_fields/invalid/offsets_unordered",
+        "generatedBy": "tests/fillers/ssz/test_struct_offset_rejections.py::test_container_offsets_unordered",
+        "description": "Decoding a container whose second offset falls below the first is rejected.\n\nGiven\n-----\n- a container whose fixed part is thirteen bytes, two of them offsets.\n- a first offset of thirteen, which is where the fixed part ends.\n- a second offset of twelve, so the second field would begin before the first.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that an offset stands above the one after it.\n- the name of the field holding the offending offset prefixes the refusal.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "HEX_LENGTH",
+    "typeName": "RefusalByteVector4",
+    "document": "0x0102",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 4
+    },
+    "_info": {
+        "hash": "0x37e0d46f79dbd8405104639ecb69729f293ffb4a65174469a2aac42047fffa2a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_refusal/byte_vector/invalid/wrong_length",
+        "generatedBy": "tests/fillers/ssz/test_json_refusals.py::test_a_byte_vector_of_the_wrong_length",
+        "description": "A hex byte string of a length the type does not have is no rendering of a value.\n\nGiven\n-----\n- the document \"0x0102\", read against a fixed array of four bytes.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, a fixed array spanning exactly the bytes it declares.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

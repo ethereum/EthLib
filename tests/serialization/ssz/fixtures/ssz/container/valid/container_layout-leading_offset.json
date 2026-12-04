@@ -1,0 +1,44 @@
+{
+    "typeName": "SampleLeadingOffset",
+    "serialized": "0x08000000aabbccddefbefeca",
+    "value": {
+        "first": [
+            "48879",
+            "51966"
+        ],
+        "tail": "3721182122"
+    },
+    "root": "0x146f860e066aa39c8e32916937a9a66c2c82f16541ce053691ac8296b21a32c2",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 5,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "tail",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x4b88b8f0d0c657a90d43ffa9a8825387b6ecdc40080618a7139b7f20c44149d8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "container_layout/leading_offset",
+        "generatedBy": "tests/fillers/ssz/test_container_layouts.py::test_leading_offset",
+        "description": "A container whose first field is variable round-trips unchanged.\n\nGiven\n-----\n- a container of a variable field and then a four-byte fixed field.\n- a first field of two two-byte elements.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the encoding opens on the offset, not on a field's own bytes.\n- the offset is eight, so the fixed field after it still comes first on the wire.",
+        "fixtureFormat": "ssz_test"
+    }
+}

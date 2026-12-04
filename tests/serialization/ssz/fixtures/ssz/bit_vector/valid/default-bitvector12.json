@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleBitVector12",
+    "serialized": "0x0000",
+    "value": "0x0000",
+    "root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 12
+    },
+    "_info": {
+        "hash": "0x59a33281fd5948d838fd94b891f08c04414488a78833c135c6c508523582a734",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/bitvector12",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_default_bitvector",
+        "description": "The default of a bitvector is every bit clear.\n\nGiven\n-----\n- the default value a twelve-bit bitvector hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is two zero bytes, the four padding bits clear along with the twelve.\n- those bytes fill one chunk, so the root is the zero chunk.",
+        "fixtureFormat": "ssz_test"
+    }
+}

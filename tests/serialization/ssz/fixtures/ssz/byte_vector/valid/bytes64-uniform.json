@@ -1,0 +1,19 @@
+{
+    "typeName": "Bytes64",
+    "serialized": "0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+    "value": "0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+    "root": "0xbcc682bf21a9a12a4357a35453d9d87391f3418ca3c2d69f68567c93d3e1d142",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 64
+    },
+    "_info": {
+        "hash": "0xeb98db0272b8b5926117ddf6bc06fdd9276eed8bdd802cbff00d38111b8bd8ae",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes64/uniform",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytes64_typical",
+        "description": "A 64-byte array with uniform content round-trips unchanged.\n\nGiven\n-----\n- a 64-byte array of the repeated byte 0xef.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

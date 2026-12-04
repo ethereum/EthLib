@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "EmptyUint64Vector2",
+    "serialized": "0x",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 2,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x50b527bceaed070c0e7cc5a8a56bc08a75bef592e48d35cbc8ba7bc625e05446",
+        "comment": "`ssz-specs` generated test",
+        "testId": "empty_input/invalid/fixed_vector",
+        "generatedBy": "tests/fillers/ssz/test_empty_and_bitlist_fields.py::test_empty_input_fixed_vector",
+        "description": "A fixed vector given no bytes at all is rejected.\n\nGiven\n-----\n- a vector of two eight-byte elements, which spans sixteen bytes.\n- an empty input.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the type's width and the budget disagree.\n- a declared count admits no reading of an empty input as no elements.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,27 @@
+{
+    "typeName": "TreeShapeVector3",
+    "serialized": "0x111111111111111111111111111111111111111111111111111111111111111122222222222222222222222222222222222222222222222222222222222222223333333333333333333333333333333333333333333333333333333333333333",
+    "value": [
+        "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "0x2222222222222222222222222222222222222222222222222222222222222222",
+        "0x3333333333333333333333333333333333333333333333333333333333333333"
+    ],
+    "root": "0x8c737b85522a3cf473e681efdaff9abf9f04cff8544691c9770c6e149caa06fc",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0xfb369c6ece33da5ab2687841ac759e357457d208c6e5340dca219f52560983ae",
+        "comment": "`ssz-specs` generated test",
+        "testId": "tree_shape/vector3/padded_to_four_leaves",
+        "generatedBy": "tests/fillers/ssz/test_tree_shapes.py::test_vector_of_three_chunks_pads_to_four_leaves",
+        "description": "A three-leaf vector merkleizes to a stable root.\n\nGiven\n-----\n- a vector of three chunk-wide elements, each holding a distinct byte.\n- a chunk count of three, padded out to a four-leaf tree.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- the odd leaf level is closed by a zero leaf before the first fold.",
+        "fixtureFormat": "ssz_test"
+    }
+}

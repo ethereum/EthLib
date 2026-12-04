@@ -1,0 +1,27 @@
+{
+    "typeName": "ConversionUint64List16",
+    "serialized": "0x010000000000000002000000000000000300000000000000",
+    "value": [
+        "1",
+        "2",
+        "3"
+    ],
+    "root": "0xed114baf42aac42d5c115ed017862e26138544d8e8fbd9b58466da9dfa0b2f55",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 16,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xf8c422e3bf57cf6a67810595466eeb6596ae1ab48ab493d22f7feb085c6ddd9a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/uint64_list/bounded",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_bounded_list_of_uint64",
+        "description": "A bounded list of eight-byte elements, against the progressive list beside it.\n\nGiven\n-----\n- a list of capacity sixteen holding the three elements 1, 2 and 3.\n- a progressive list over that same element type holding those same three.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the 24 bytes 0x010000000000000002000000000000000300000000000000.\n- the progressive list beside this one writes those very same 24 bytes.\n- EIP-7688 calls that a conversion leaving serialization unchanged.\n- either type decodes the other's bytes, there being only one payload between them.\n- only the root separates the two, the capacity being all that shapes the tree here.",
+        "fixtureFormat": "ssz_test"
+    }
+}

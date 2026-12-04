@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint64",
+    "serialized": "0x0000000000000000",
+    "value": "0",
+    "root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint64",
+        "bits": 64
+    },
+    "_info": {
+        "hash": "0x28e10a3e2531efa28f750e8303bf89bc0f79be437f8dbd2e26eba0d4154b690b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/uint64",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_default_uint",
+        "description": "The default of an unsigned integer is zero.\n\nGiven\n-----\n- the default value an eight-byte uint hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is eight zero bytes.\n- the eight bytes fill one chunk, so the root is that chunk unhashed.",
+        "fixtureFormat": "ssz_test"
+    }
+}

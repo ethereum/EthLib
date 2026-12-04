@@ -1678,6 +1678,26 @@ def ssz_merkleize_chunks(chunks: list[bytes] | tuple[bytes, ...], limit: int | N
     """The root of 32-byte chunks, in a tree padded to a power of two."""
     ...
 
+def ssz_verify_merkle_proof(leaf: bytes, branch: list[bytes] | tuple[bytes, ...], index: int, root: bytes, /) -> bool:
+    """Whether one leaf and its branch rebuild a root, at a generalized index."""
+    ...
+
+def ssz_merkle_multiproof(type: str | dict[str, Any], value: dict[str, Any], indices: list[int] | tuple[int, ...], /) -> list[bytes]:
+    """The nodes that prove several generalized indices of a value at once."""
+    ...
+
+def ssz_verify_merkle_multiproof(leaves: list[bytes] | tuple[bytes, ...], proof: list[bytes] | tuple[bytes, ...], indices: list[int] | tuple[int, ...], root: bytes, /) -> bool:
+    """Whether several leaves and the nodes they need rebuild a root."""
+    ...
+
+def ssz_value_of_json(type: str | dict[str, Any], document: JsonValue, /) -> dict[str, Any]:
+    """The value in its tagged form that a JSON document writes, under the JSON mapping of SSZ."""
+    ...
+
+def ssz_json_of_value(type: str | dict[str, Any], value: dict[str, Any], /) -> JsonValue:
+    """The JSON document of a value, under the JSON mapping of SSZ, parsed."""
+    ...
+
 def rlpx_ecies_encrypt(recipient: bytes, ephemeral: bytes, iv: bytes, shared_mac: bytes, message: bytes, /) -> bytes:
     """The ciphertext `R || iv || c || d` of `m` to the public key `recipient`."""
     ...

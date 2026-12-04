@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint16",
+    "serialized": "0x0000",
+    "value": "0",
+    "root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint16",
+        "bits": 16
+    },
+    "_info": {
+        "hash": "0x682dd83bb38d20042cd167ebb3f42d88145bb7bf20e69327cbe4eaacb930aac8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint16/zero",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint16_zero",
+        "description": "A two-byte uint at its lower bound round-trips unchanged.\n\nGiven\n-----\n- the value 0 as a two-byte uint.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

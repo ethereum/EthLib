@@ -1,0 +1,19 @@
+{
+    "typeName": "Bytes52",
+    "serialized": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "value": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "root": "0xc55931499577f470f743e23c7a02fbb6422a88a12954870d9509e3e70263de96",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 52
+    },
+    "_info": {
+        "hash": "0x07b6b07bb80439d1e453000c84175d099f4326614f118465d0f39f96d3fe282e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes52/uniform",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytes52_typical",
+        "description": "A 52-byte array with uniform content round-trips unchanged.\n\nGiven\n-----\n- a 52-byte array of the repeated byte 0xcd.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,19 @@
+{
+    "typeName": "Byte",
+    "serialized": "0xff",
+    "value": "0xff",
+    "root": "0xff00000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Byte",
+        "bits": 8
+    },
+    "_info": {
+        "hash": "0x849f5f1ae5ed3bca8b772d5515e10b5f6b0ccbcc82d641373d902619ee6ff91a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte/max",
+        "generatedBy": "tests/fillers/ssz/test_aliases_and_defaults.py::test_byte_at_its_upper_bound",
+        "description": "A byte encodes and merkleizes as the one-byte uint, and parts from it only in the JSON.\n\nGiven\n-----\n- the value 255 as a byte.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is the single byte 0xff.\n- that byte fills one chunk, so the root is 0xff followed by thirty-one zero bytes.\n- both match the one-byte uint at the same value.\n- only the descriptor kind and the JSON, \"0xff\" against \"255\", tell the two apart.",
+        "fixtureFormat": "ssz_test"
+    }
+}

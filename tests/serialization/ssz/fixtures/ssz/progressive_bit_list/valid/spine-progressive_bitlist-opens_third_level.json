@@ -1,0 +1,18 @@
+{
+    "typeName": "ProgressiveBitList",
+    "serialized": "0xdbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddb02",
+    "value": "0xdbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddb02",
+    "root": "0x7a505457880fa0b81dbdd178618945158767c9aec30bcb0cf20e519e97199aa0",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0x03aba9ad71090c42c0da09cec80807ba990cb4a9460ae063a9f4b665d7ea70ba",
+        "comment": "`ssz-specs` generated test",
+        "testId": "spine/progressive_bitlist/opens_third_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_levels.py::test_progressive_bitlist_opens_third_level",
+        "description": "A progressive bitlist one bit past the second spine level round-trips unchanged.\n\nGiven\n-----\n- a progressive bitlist of 1281 data bits.\n- six packed chunks, one past the cumulative capacity of levels one and two.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the sixteen-wide third level opens and pads its lone chunk out to that width.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

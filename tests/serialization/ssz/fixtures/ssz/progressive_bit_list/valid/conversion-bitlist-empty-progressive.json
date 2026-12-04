@@ -1,0 +1,18 @@
+{
+    "typeName": "ProgressiveBitList",
+    "serialized": "0x01",
+    "value": "0x01",
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0xc1433b89eeaa628b3611c28ca1e4ff2a57c8c483ccc96903c2143bb800cb10dc",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/bitlist/empty/progressive",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_empty_progressive_bitlist",
+        "description": "The empty progressive twin, against the empty bounded bitlist.\n\nGiven\n-----\n- a progressive bitlist holding no data bits.\n- the bitlist of capacity 2048 beside it, holding none either.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the single delimiter byte 0x01, exactly as the bounded bitlist's is.\n- the root differs from the bounded bitlist's, on the bare delimiter alone.",
+        "fixtureFormat": "ssz_test"
+    }
+}

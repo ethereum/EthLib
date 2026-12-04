@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint128",
+    "serialized": "0xffffffffffffffffffffffffffffffff",
+    "value": "340282366920938463463374607431768211455",
+    "root": "0xffffffffffffffffffffffffffffffff00000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint128",
+        "bits": 128
+    },
+    "_info": {
+        "hash": "0x03bca853f8102326e5700fa134ebd10c4713c5aa93037ceb993a80a63328e364",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint128/max",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint128_max",
+        "description": "A sixteen-byte uint at its upper bound round-trips unchanged.\n\nGiven\n-----\n- the largest sixteen-byte uint value (2^128 - 1).\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the encoding is sixteen bytes of 0xff.",
+        "fixtureFormat": "ssz_test"
+    }
+}

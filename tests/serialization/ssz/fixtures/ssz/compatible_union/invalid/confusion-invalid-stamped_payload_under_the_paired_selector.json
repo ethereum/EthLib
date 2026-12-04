@@ -1,0 +1,123 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "CrossRecordChoice",
+    "serialized": "0x0906000000ee07aabbccdd",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "note",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1,
+                        0,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "mark",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "stamp",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 9,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        0,
+                        0,
+                        1,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "left",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "right",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xe662304e1c1f4ecad06153e38d7102a05a191de6c6a9a2eec098b95aaf367174",
+        "comment": "`ssz-specs` generated test",
+        "testId": "confusion/invalid/stamped_payload_under_the_paired_selector",
+        "generatedBy": "tests/fillers/ssz/test_union_confusion.py::test_union_confusion_second_option_payload_under_the_third_selector",
+        "description": "That pair is refused in the other direction as well.\n\nGiven\n-----\n- the same union of three.\n- the bytes 0x06000000ee07aabbccdd, the second option holding a full four-byte blob.\n- the input bytes 0x0906000000ee07aabbccdd, the same payload behind selector 9.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected on the first offset.\n- ten payload bytes is the right length for the option this is read as.",
+        "fixtureFormat": "ssz_test"
+    }
+}

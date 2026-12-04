@@ -1,0 +1,25 @@
+{
+    "typeName": "SampleUint32List16",
+    "serialized": "0x2a000000",
+    "value": [
+        "42"
+    ],
+    "root": "0xce8fe301de280c5a7364836cf298c285ea47eef6ec3b48f22c43fe29bba02ac3",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 16,
+        "elementType": {
+            "kind": "Uint32",
+            "bits": 32
+        }
+    },
+    "_info": {
+        "hash": "0x80d5c6b618a7381f5c91f48cd9d49d6a78e75b09cd6dc787cba8afeed1d44185",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint32_list16/one_element",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint32_list_single",
+        "description": "A uint list with one element round-trips unchanged.\n\nGiven\n-----\n- a uint list holding a single four-byte element.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

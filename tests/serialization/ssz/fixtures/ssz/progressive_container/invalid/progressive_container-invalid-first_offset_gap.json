@@ -1,0 +1,42 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "SampleBoundedListField",
+    "serialized": "0x07000000000000000d000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x28a30e0171dc3b012fa7769317ac071e6108f995ffda415065d1abfd0a41efe0",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/invalid/first_offset_gap",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_progressive_container_decode_failure_first_offset",
+        "description": "Decoding a progressive container whose first offset skips a byte is rejected.\n\nGiven\n-----\n- a shape whose fixed part is twelve bytes: an eight-byte field and one offset.\n- an offset of thirteen, which leaves a byte belonging to no field.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset must end the fixed part exactly.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,74 @@
+{
+    "typeName": "SampleMultiproofRecord",
+    "value": {
+        "alpha": "1",
+        "beta": "2",
+        "gamma": "3",
+        "delta": "4"
+    },
+    "serialized": "0x0100000000000000020000000000000003000000000000000400000000000000",
+    "root": "0xbfe3c665d2e561f13b30606c580cb703b2041287e212ade110f0bfd8563e21bb",
+    "paths": [
+        [
+            {
+                "field": "gamma"
+            }
+        ]
+    ],
+    "indices": [
+        "6"
+    ],
+    "leaves": [
+        "0x0300000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "helperIndices": [
+        "7",
+        "2"
+    ],
+    "proof": [
+        "0x0400000000000000000000000000000000000000000000000000000000000000",
+        "0xff55c97976a840b4ced964ed49e3794594ba3f675238b5fd25d282b60f70a194"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "alpha",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "beta",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "gamma",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "delta",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x258f130d7aa2277866720490046dfbfb17b599c7cdae0c2858bcfdc0cdc14b97",
+        "comment": "`ssz-specs` generated test",
+        "testId": "multiproof/container/one_index_is_a_branch",
+        "generatedBy": "tests/fillers/ssz/test_proof_multiproofs.py::test_one_claim_is_exactly_a_branch",
+        "description": "A request for one index asks for exactly that index's branch, in the same order.\n\nGiven\n-----\n- a four-field struct, one field per leaf.\n- the third field alone, which is generalized index 6.\n\nWhen\n----\n- the shared nodes the request needs are worked out and read off the tree.\n\nThen\n----\n- the request needs nodes 7 and 2, which is the branch of index 6 node for node.\n- the descending order is what makes the two agree, and this case pins it.\n- the leaf and those two nodes rebuild the value's root.",
+        "fixtureFormat": "multiproof_test"
+    }
+}

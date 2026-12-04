@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "UINT_WIDTH",
+    "typeName": "IllegalZeroWidthUint",
+    "typeDescriptor": {
+        "kind": "Uint0",
+        "bits": 0
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x8a5ed9e0e7b615cc7da558e5a8f476de006abd101809c763e757f982270c1e9a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/uint/zero_width",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_uint_of_no_width_is_refused",
+        "description": "Declaring an unsigned integer zero bits wide is refused.\n\nGiven\n-----\n- an unsigned integer declaring a width of 0 bits.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, for the reason a vector of zero elements is.\n- such a type spans no bytes, so any number of them sit at one place in an encoding.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

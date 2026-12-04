@@ -1,0 +1,83 @@
+{
+    "typeName": "SampleEmptyProne",
+    "serialized": "0x02",
+    "value": {
+        "selector": "2",
+        "data": []
+    },
+    "root": "0x6735630c0dd0ae42f505cf2e229851902e57048e0fe30b86144a3d97a5f0f46a",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveList",
+                    "elementType": {
+                        "kind": "ProgressiveContainer",
+                        "activeFields": [
+                            1,
+                            0,
+                            1
+                        ],
+                        "fields": [
+                            {
+                                "name": "side",
+                                "type": {
+                                    "kind": "Uint16",
+                                    "bits": 16
+                                }
+                            },
+                            {
+                                "name": "color",
+                                "type": {
+                                    "kind": "Uint8",
+                                    "bits": 8
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveList",
+                    "elementType": {
+                        "kind": "ProgressiveContainer",
+                        "activeFields": [
+                            0,
+                            1,
+                            1
+                        ],
+                        "fields": [
+                            {
+                                "name": "radius",
+                                "type": {
+                                    "kind": "Uint16",
+                                    "bits": 16
+                                }
+                            },
+                            {
+                                "name": "color",
+                                "type": {
+                                    "kind": "Uint8",
+                                    "bits": 8
+                                }
+                            }
+                        ]
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xcdfde2bd9671f63f1b5720f95539e99dae2ccfb2003ddfdf5314d9646561da76",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/colliding_empty_options/second",
+        "generatedBy": "tests/fillers/ssz/test_compatible_unions.py::test_compatible_union_other_empty_list_option",
+        "description": "The other half of that pair round-trips unchanged and roots differently.\n\nGiven\n-----\n- the same union, holding the second option, empty.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is one byte, differing from the first option's only in the selector.\n- the root differs from the first option's for that reason alone.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

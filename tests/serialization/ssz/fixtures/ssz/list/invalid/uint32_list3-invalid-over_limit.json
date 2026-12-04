@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "LIMIT",
+    "typeName": "BudgetUint32List3",
+    "serialized": "0x01000000020000000300000004000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 3,
+        "elementType": {
+            "kind": "Uint32",
+            "bits": 32
+        }
+    },
+    "_info": {
+        "hash": "0xb4ec4426fea76b22d673e6a34ee2cb77649d6018219c7784b7bb8d5d94babe02",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint32_list3/invalid/over_limit",
+        "generatedBy": "tests/fillers/ssz/test_sequence_budget_rejections.py::test_list_holds_one_whole_element_past_its_limit",
+        "description": "Decoding a list from a budget holding more whole elements than its limit allows is rejected.\n\nGiven\n-----\n- a list type holding up to three four-byte elements.\n- sixteen input bytes, which divide into four whole elements.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the recovered element count exceeds the limit.",
+        "fixtureFormat": "ssz_test"
+    }
+}

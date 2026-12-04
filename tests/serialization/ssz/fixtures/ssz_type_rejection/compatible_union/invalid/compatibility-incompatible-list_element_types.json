@@ -1,0 +1,40 @@
+{
+    "rejectionReason": "UNION_INCOMPATIBLE",
+    "typeName": "ClashingListElementUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint256",
+                        "bits": 256
+                    }
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x9362d4a7d2082e406d1eb5cb459b8fd30717679681229ba722096c1b48836988",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/incompatible/list_element_types",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_lists_over_two_element_types_are_refused",
+        "description": "Declaring a union over lists of one capacity holding two element types is refused.\n\nGiven\n-----\n- a union offering lists of eight-byte and thirty-two-byte integers, both capped at four.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, the shared capacity settling only half of the rule.\n- four narrow elements pack into one chunk where four wide ones fill four.\n- the two options therefore root over trees of different depths.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

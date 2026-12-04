@@ -1,0 +1,19 @@
+{
+    "typeName": "Bytes52",
+    "serialized": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "value": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 52
+    },
+    "_info": {
+        "hash": "0xec7a63551ff854805092fff2db9b4b2243d7408e28e63ec10930620c729f974a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes52/zero",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytes52_zero",
+        "description": "A 52-byte array of zeros round-trips unchanged.\n\nGiven\n-----\n- a 52-byte array of all-zero bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

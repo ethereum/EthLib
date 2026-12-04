@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "SampleBitVector8",
+    "serialized": "0x",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 8
+    },
+    "_info": {
+        "hash": "0x8dfc8524242c40ec6eab095ba1baf09201dddf3d416794cb80d21c0d35d66c05",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector8/invalid/empty_input",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_bitvector8_empty_input",
+        "description": "Decoding a bit vector from no bytes at all is rejected.\n\nGiven\n-----\n- a bitvector of eight bits, which packs into exactly one byte.\n- an empty input.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the input spans fewer bytes than the type does.",
+        "fixtureFormat": "ssz_test"
+    }
+}

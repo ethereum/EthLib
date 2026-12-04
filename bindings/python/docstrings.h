@@ -1202,6 +1202,21 @@
 #define DOC_ssz_merkleize_chunks \
   "The root of 32-byte chunks, in a tree padded to a power of two."
 
+#define DOC_ssz_verify_merkle_proof \
+  "Whether one leaf and its branch rebuild a root, at a generalized index."
+
+#define DOC_ssz_merkle_multiproof \
+  "The nodes that prove several generalized indices of a value at once."
+
+#define DOC_ssz_verify_merkle_multiproof \
+  "Whether several leaves and the nodes they need rebuild a root."
+
+#define DOC_ssz_value_of_json \
+  "The value in its tagged form that a JSON document writes, under the JSON mapping of SSZ."
+
+#define DOC_ssz_json_of_value \
+  "The JSON document of a value, under the JSON mapping of SSZ, parsed."
+
 #define DOC_rlpx_ecies_encrypt \
   "The ciphertext `R || iv || c || d` of `m` to the public key `recipient`."
 
