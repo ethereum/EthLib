@@ -9,7 +9,7 @@ The words are those of [the English list of BIP-39][list], in its order.
 
 BIP-39 states that it falls under the MIT License.
 
-[list]: https://github.com/bitcoin/bips/blob/0d1b892ddb21c22def4af4541bfed7a2a3480e4a/bip-0039/english.txt
+[list]: https://github.com/bitcoin/bips/blob/1c7f8c0385d6984efd52e6e05f9cc087f9608b54/bip-0039/english.txt
 -/
 
 @[expose] public section

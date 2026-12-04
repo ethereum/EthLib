@@ -4,7 +4,7 @@
 
 - File: `bip-0039/english.txt`
 - Repository: [`bitcoin/bips`](https://github.com/bitcoin/bips)
-- Commit: `0d1b892ddb21c22def4af4541bfed7a2a3480e4a`
+- Commit: `1c7f8c0385d6984efd52e6e05f9cc087f9608b54`
 - Licence: MIT, as BIP-39 states in its section "Copyright"
 
 `SHA256SUMS` pins the file.
