@@ -28,10 +28,10 @@ The [finality update] and the [optimistic update] are the latest that the node k
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[bootstrap]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/light_client/bootstrap.yaml
-[updates]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/light_client/updates.yaml
-[finality update]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/light_client/finality_update.yaml
-[optimistic update]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/light_client/optimistic_update.yaml
+[bootstrap]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/light_client/bootstrap.yaml
+[updates]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/light_client/updates.yaml
+[finality update]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/light_client/finality_update.yaml
+[optimistic update]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/light_client/optimistic_update.yaml
 -/
 
 @[expose] public section

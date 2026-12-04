@@ -21,12 +21,12 @@ Nor do the endpoints of [voluntary exits] and [credential changes], so each list
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
-[attestations endpoint]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/pool/attestations.v2.yaml#L1-L56
-[payload attestations endpoint]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/pool/payload_attestations.yaml#L1-L47
-[attester slashings]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/pool/attester_slashings.v2.yaml#L1-L36
-[proposer slashings]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/pool/proposer_slashings.yaml#L1-L22
-[voluntary exits]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/pool/voluntary_exits.yaml#L1-L22
-[credential changes]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/pool/bls_to_execution_changes.yaml#L1-L22
+[attestations endpoint]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/attestations.v2.yaml#L1-L56
+[payload attestations endpoint]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/payload_attestations.yaml#L1-L47
+[attester slashings]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/attester_slashings.v2.yaml#L1-L36
+[proposer slashings]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/proposer_slashings.yaml#L1-L22
+[voluntary exits]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/voluntary_exits.yaml#L1-L22
+[credential changes]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/pool/bls_to_execution_changes.yaml#L1-L22
 -/
 
 @[expose] public section

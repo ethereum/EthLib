@@ -1151,6 +1151,18 @@ def api_validator_balances_ssz(
     return _native.consensus_api_validator_balances_ssz(name, fork, state, ids, in_query)
 
 
+def api_validator_identities_ssz(
+    name: str,
+    fork: str,
+    state: bytes,
+    *,
+    ids: list[str] | tuple[str, ...] | None = None,
+) -> bytes:
+    """The Beacon API SSZ body of the validator identities answer, or ConsensusError."""
+    # None or an empty list of ids means all validators.
+    return _native.consensus_api_validator_identities_ssz(name, fork, state, ids)
+
+
 def api_block_query(name: str, fork: str, block: bytes, query: str) -> dict[str, Any]:
     """The Beacon API response to a query on a signed block, or ConsensusError."""
     # The query is "block", "root", "attestations" or "blinded_block".
@@ -2536,6 +2548,7 @@ __all__ = [
     "api_state_query_ssz",
     "api_registry_query",
     "api_validator_balances_ssz",
+    "api_validator_identities_ssz",
     "api_block_query",
     "api_blobs",
     "api_blobs_ssz",

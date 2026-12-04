@@ -762,6 +762,10 @@ def consensus_api_validator_balances_ssz(name: str, fork: str, state: bytes, ids
     """The SSZ body of the balances answer, as `bytes`."""
     ...
 
+def consensus_api_validator_identities_ssz(name: str, fork: str, state: bytes, ids: list[str] | tuple[str, ...] | None, /) -> bytes:
+    """The SSZ body of the identities answer, as `bytes`."""
+    ...
+
 def consensus_api_block_query(name: str, fork: str, block: bytes, query: str, /) -> dict[str, Any]:
     """The JSON response to a query on a signed block, as a `dict`."""
     ...

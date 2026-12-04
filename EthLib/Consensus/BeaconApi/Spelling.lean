@@ -44,7 +44,7 @@ The [`types` files] of the API fix these forms.
 
 Examples are `Transaction` in `primitive.yaml` and `altair/epoch_participation.yaml`.
 
-[`types` files]: https://github.com/ethereum/beacon-APIs/tree/cd011c6125a6c06573a49da95e0737e54b96d0e1/types
+[`types` files]: https://github.com/ethereum/beacon-APIs/tree/2178c8426a92d514d179a8c5ef7e00e948da3a50/types
 -/
 
 @[expose] public section

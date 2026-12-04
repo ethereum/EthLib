@@ -4160,6 +4160,16 @@
    "error_class": "ConsensusError",
    "docstring":
    "The SSZ body of the balances answer, as `bytes`.\n\nThe arguments are the name, the fork, the SSZ bytes of the state and the identifiers.\n\nThe last argument says whether the identifiers come in a query string."},
+  {"summary": "The SSZ body of the identities answer, as `bytes`.",
+   "signature":
+   "(name: str, fork: str, state: bytes, ids: list[str] | tuple[str, ...] | None) -> bytes",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Consensus.Exports.apiValidatorIdentitiesSszExport",
+   "method": "consensus_api_validator_identities_ssz",
+   "errors": [],
+   "error_class": "ConsensusError",
+   "docstring":
+   "The SSZ body of the identities answer, as `bytes`.\n\nThe arguments are the name, the fork, the SSZ bytes of the state and the identifiers."},
   {"summary": "The JSON response to a query on a signed block, as a `dict`.",
    "signature":
    "(name: str, fork: str, block: bytes, query: str) -> dict[str, Any]",

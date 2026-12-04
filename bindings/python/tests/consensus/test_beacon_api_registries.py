@@ -235,6 +235,29 @@ def test_identities() -> None:
     assert _query("validator_identities", ["2"]) == {"data": [expected[2]]}
 
 
+def test_identities_ssz_body() -> None:
+    # validator_identities.yaml of ethereum/beacon-APIs at 2178c84 types the SSZ body.
+    # Each entry is the index, the public key and the activation epoch.
+    state = _state("gloas")
+
+    def body(indices: list[int]) -> bytes:
+        return b"".join(
+            i.to_bytes(8, "little")
+            + bytes.fromhex(_pubkey(i).removeprefix("0x"))
+            + REGISTRY[i][0][1].to_bytes(8, "little")
+            for i in indices
+        )
+
+    ssz = consensus.api_validator_identities_ssz
+    assert ssz("minimal", FORKS["gloas"], state, ids=["3", "1"]) == body([1, 3])
+    assert ssz("minimal", FORKS["gloas"], state) == body(list(range(len(REGISTRY))))
+    # A key names its validator, a repeated identifier gives one entry, and an unknown one none.
+    assert ssz("minimal", FORKS["gloas"], state, ids=[_pubkey(2), "2", "99"]) == body([2])
+    with raises(consensus.ConsensusError, "Invalid validator ID: foo") as error:
+        ssz("minimal", FORKS["gloas"], state, ids=["foo"])
+    assert error.value.code == 400
+
+
 @pytest.mark.parametrize(
     ("query", "statuses", "in_query", "argument"),
     [
