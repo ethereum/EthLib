@@ -168,9 +168,8 @@ def test_state_that_does_not_decode():
         ("nowhere", "phase0", "no preset is named nowhere"),
         ("mainnet", "nowhere", "no fork named nowhere"),
         ("mainnet", "frontier", "frontier is not a fork of the beacon chain"),
-        ("mainnet", "bpo3", "fork bpo3 not yet specified"),
     ],
-    ids=["preset", "fork", "execution", "unspecified"],
+    ids=["preset", "fork", "execution"],
 )
 def test_unknown_preset_or_fork(name: str, fork: str, message: str):
     with raises(DUTY_ERROR, message) as info:

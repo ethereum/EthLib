@@ -171,8 +171,6 @@ def configWithValue (name : String) (replacements : Option PyValue) : Result Con
 def forkOf (name : ByteArray) : Result Fork := do
   -- A fork is named by its name in Lean, and an unknown name has code 0.
   let fork ← forkUpTo .hegota name
-  -- The configuration has no epoch for BPO3 to BPO5, so they fail.
-  if .bpo3 ≤ fork ∧ fork ≤ .bpo5 then rejectArgument none s!"fork {fork.name} not yet specified"
   if .phase0 ≤ fork then return fork
   else rejectArgument none s!"{fork.name} is not a fork of the beacon chain"
 
