@@ -12,7 +12,7 @@ A fee history lists the base fees, gas ratios and rewards of its blocks.
 
 In a valid view from London on, the last base fee of a history is the next block's.
 
-That is the base fee in the header of the next canonical block.
+From Dencun on, the last blob base fee matches the next block's when its schedule holds.
 -/
 
 public section
@@ -120,6 +120,45 @@ theorem Valid.london_le_next {v : ChainView} {checkSeal : Bool} (hv : v.Valid ch
   rw [chainAt_getLast] at hlast
   cases hlast
   exact ⟨Nat.le_trans hLondon (forkAfter_ge _ _ _), Nat.le_trans hLondon hFork⟩
+
+/-- In a valid view, take a canonical block that is not the head.
+
+Let the next block keep the history fork and its blob schedule, from Dencun on.
+
+The last blob base fee of the history is then the blob base fee of that next block. -/
+theorem Valid.nextBlobBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
+    {i : Nat} (hi : i + 1 < v.canonical.length)
+    (hFork : v.canonical[i].historyFork v.config = v.canonical[i + 1].fork)
+    (hd : .dencun ≤ v.canonical[i + 1].fork)
+    (hSched : v.config.blobScheduleAt v.canonical[i + 1].block.header.number
+        v.canonical[i].block.header.timestamp.toNat =
+      v.config.blobScheduleAt v.canonical[i + 1].block.header.number
+        v.canonical[i + 1].block.header.timestamp.toNat) :
+    v.canonical[i].nextBlobBaseFee v.config = v.canonical[i + 1].blobGasPrice v.config := by
+  obtain ⟨hst, -⟩ := hv.follows i hi
+  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader (stateTransition_eq_ok hst).2.2.1
+  rw [chainAt_getLast] at hlast
+  cases hlast
+  have hcheck := checkHeader_eq_ok_iff.mp hch
+  have hParis : .paris ≤ v.canonical[i + 1].fork := Nat.le_trans (by decide) hd
+  have hLondon : .london ≤ v.canonical[i].fork := hcheck.1 hParis
+  have hex := hcheck.2.2.1 hd hLondon
+  have hNum : v.canonical[i + 1].block.header.number = v.canonical[i].block.header.number + 1 :=
+    hcheck.2.2.2.2.2.2.2.1
+  unfold BlockRecord.nextBlobBaseFee BlockRecord.blobGasPrice
+  generalize v.canonical[i].historyFork v.config = f at hFork ⊢
+  subst hFork
+  have hschedEq :
+      Fees.BlobBaseFee.chainBlobSchedule v.config v.canonical[i + 1].fork
+          (v.canonical[i].block.header.number + 1) v.canonical[i].block.header.timestamp.toNat =
+        Fees.BlobBaseFee.chainBlobSchedule v.config v.canonical[i + 1].fork
+          v.canonical[i + 1].block.header.number
+          v.canonical[i + 1].block.header.timestamp.toNat := by
+    funext h
+    simp [Fees.BlobBaseFee.chainBlobSchedule, ← hNum, hSched]
+  simp only [hschedEq, hd, hLondon, ↓reduceDIte, Transactions.blobGasPriceOf,
+    Evm.BlockEnvironment.blobBaseFee, blockEnvironment]
+  exact congrArg _ hex.symm
 
 end ChainView
 
