@@ -768,6 +768,7 @@ PyObject* py_tx_run                                      (PyObject* self, PyObje
 PyObject* py_tx_trace_eip3155                            (PyObject* self, PyObject* args);
 PyObject* py_tx_settle                                    (PyObject* self, PyObject* args);
 PyObject* py_tx_network_check                             (PyObject* self, PyObject* args);
+PyObject* py_tx_elided_check                              (PyObject* self, PyObject* args);
 PyObject* py_rlpx_make_auth                               (PyObject* self, PyObject* args);
 PyObject* py_rlpx_respond                                 (PyObject* self, PyObject* args);
 PyObject* py_rlpx_recipient_secrets                       (PyObject* self, PyObject* args);

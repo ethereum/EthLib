@@ -1357,6 +1357,7 @@ static PyMethodDef methods[] = {
   {"tx_trace_eip3155", py_tx_trace_eip3155, METH_VARARGS, DOC_tx_trace_eip3155},
   {"tx_settle", py_tx_settle, METH_VARARGS, DOC_tx_settle},
   {"tx_network_check", py_tx_network_check, METH_VARARGS, DOC_tx_network_check},
+  {"tx_elided_check", py_tx_elided_check, METH_VARARGS, DOC_tx_elided_check},
   {"rlpx_make_auth", py_rlpx_make_auth, METH_VARARGS, DOC_rlpx_make_auth},
   {"rlpx_respond", py_rlpx_respond, METH_VARARGS, DOC_rlpx_respond},
   {"rlpx_recipient_secrets", py_rlpx_recipient_secrets, METH_VARARGS, DOC_rlpx_recipient_secrets},

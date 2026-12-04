@@ -4321,6 +4321,23 @@ EthLib takes three readings:
 - The source lets a node consider valid a type that a later fork defines, and EthLib requires the type to be active at the fork.
   The peer of such a transaction is kept, since only a type that no fork defines disconnects it.
 
+In PooledTransactions of eth/72, a blob transaction comes in its network form with the blobs elided, as [EIP-8070](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#specification) requires.
+The blobs are the empty list, and the commitments and the cell proofs are sent unchanged.
+`validateElided` (`Execution/Transactions/Network.lean`) checks that form.
+It passes exactly when there is no blob, one commitment and `CELLS_PER_EXT_BLOB` (128) cell proofs for each versioned hash, and each commitment hashes to its versioned hash.
+`validateElided_eq_ok_iff` (`Execution/Proofs/Transactions/Network.lean`) states this, and one theorem for each rejection names its error.
+`firstHashMismatch_eq_some` states that a rejected commitment is the first one that does not hash to its versioned hash.
+Verifying the cell proofs needs the cells, which come later in answer to GetCells, so the check leaves the proofs to that step.
+It reads no commitment or proof as a KZG point either.
+The check does not apply the rules of the transaction itself; they are checked apart.
+
+For this form, EthLib takes two readings:
+
+- [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594#networking) counts the commitments and the cell proofs against the blobs, and EIP-8070 says only that they are unaffected.
+  With the blobs elided, EthLib counts them against the versioned hashes.
+- EIP-8070 sets no fork.
+  The export accepts the form from Fusaka, where the form of EIP-7594 begins.
+
 ### The block headers of the eth protocol
 
 `checkHeaders` (`Execution/Network/Blocks.lean`) checks an answer to a GetBlockHeaders request of the eth protocol.
@@ -10460,12 +10477,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 589 operations and 50 size constants.
-The Python extension calls 589 of the operations and 50 of the constants.
+Lean exports 590 operations and 50 size constants.
+The Python extension calls 590 of the operations and 50 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-13060 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1683), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (151), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (895), `x25519.c` (21), `xmss.c` (344).
+13078 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1684), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (115), `vrf.c` (141), `wrappers.h` (896), `x25519.c` (21), `xmss.c` (344).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

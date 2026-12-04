@@ -366,6 +366,7 @@ def networkMessage : NetworkError → String
       s!"not to {hexString actual.bytes.toList}"
   | .kzg e => s!"kzg: {e.message}"
   | .proofRejected => "the proofs do not verify"
+  | .blobsNotElided n => s!"the form of eth/72 holds {n} blobs, where it must elide them"
 
 /-- A rejection of the network form reaches Python with its code, and its message names it. -/
 instance : ExportError NetworkError where
@@ -387,6 +388,25 @@ def networkCheckExport (fork bytes : ByteArray) : Result ByteArray := do
   let w ← toResult none (decodeNetwork fork bytes)
   let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError NetworkError.kzg)
   toResult none (validateNetwork setup fork w)
+  toResult none ((encodeTransaction (.blob w.tx)).mapError (NetworkError.transaction ∘ .encoding))
+
+/--
+Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.
+
+It returns the bytes of the transaction alone, as a block holds it.
+
+No commitment or proof is read as a KZG point, since that waits for the cells.
+
+The transaction itself is not checked.
+-/
+@[export eth_tx_elided_check]
+def elidedCheckExport (fork bytes : ByteArray) : Result ByteArray := do
+  -- The network form holds up to BPO5.
+  let fork ← forkUpTo .bpo5 fork
+  -- EIP-8070 sets no fork; it elides the blobs of the form of EIP-7594, which holds from Fusaka.
+  unless fork ≥ .fusaka do rejectArgument none s!"no elided blob transaction at {fork.name}"
+  let w ← toResult none (decodeNetwork fork bytes)
+  toResult none (validateElided w)
   toResult none ((encodeTransaction (.blob w.tx)).mapError (NetworkError.transaction ∘ .encoding))
 
 end EthLib.Execution.Transactions.Exports
