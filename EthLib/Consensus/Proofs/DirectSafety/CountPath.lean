@@ -138,6 +138,230 @@ theorem activeCount_le_countPath {g x z : ForkedBeaconState preset}
       rw [UInt64.lt_iff_toNat_lt, ← same]
       omega
 
+/-- The count path grows by at most the final count churn at each epoch. -/
+theorem countPath_growth_le (config : Config) (start horizon : Nat) :
+    activeCountPath config start horizon ≤
+      start + horizon * cohortCap config (activeCountPath config start horizon) := by
+  have mono : Monotone (activeCountPath config start) :=
+    countPath_monotone _ _
+  induction horizon with
+  | zero => simp [activeCountPath]
+  | succ horizon ih =>
+    have churn : cohortCap config (activeCountPath config start horizon) ≤
+        cohortCap config (activeCountPath config start (horizon + 1)) :=
+      max_le_max_left _ (Nat.div_le_div_right (mono (Nat.le_succ horizon)))
+    calc
+      activeCountPath config start (horizon + 1) =
+          activeCountPath config start horizon +
+            cohortCap config (activeCountPath config start horizon) := rfl
+      _ ≤ start + horizon * cohortCap config (activeCountPath config start (horizon + 1)) +
+          cohortCap config (activeCountPath config start (horizon + 1)) :=
+        Nat.add_le_add (ih.trans (Nat.add_le_add_left (Nat.mul_le_mul_left horizon churn) _))
+          churn
+      _ = _ := by rw [Nat.succ_mul]; omega
+
+/-- The pre-fork count path pays its growth using the churn at the window endpoint. -/
+theorem countPath_growth_window (config : Config) (start elapsed horizon : Nat)
+    (within : elapsed ≤ horizon) :
+    activeCountPath config start elapsed - start ≤
+      horizon * cohortCap config (activeCountPath config start horizon) := by
+  have mono : Monotone (activeCountPath config start) :=
+    countPath_monotone _ _
+  have bound := (mono within).trans (countPath_growth_le config start horizon)
+  omega
+
+/-- Before Electra, the keys active at `x` and those recent at the end of a branch follow `A_t`.
+
+The keys active only at the previous epoch of `x` are left out. -/
+theorem active_recent_window_keys {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .pectra) :
+    (activeKeys x.state ∪ (recentKeys y.state \
+      (keysAt x.state (getActiveValidatorIndices x.state (getPreviousEpoch x.state)) \
+        activeKeys x.state))).card ≤
+      activeCountPath config (referenceCount x + scheduledActivationCount x)
+        ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) := by
+  classical
+  let indices := (Finset.range y.state.validators.data.size).filter fun i =>
+    (y.state.validators.data[i]?).any (·.activationEpoch != FAR_FUTURE_EPOCH) &&
+      (x.state.validators.data[i]?).all fun w => w.activationEpoch == FAR_FUTURE_EPOCH ||
+        decide (getCurrentEpoch x.state < w.exitEpoch)
+  let key := keyAt y.state
+  have xEarly : x.fork < .glamsterdam := Nat.lt_of_le_of_lt
+    (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide))
+  have finiteX := getCurrentEpoch_ne_farFuture twoSlots x.state
+  have finiteBelow {epoch current : Epoch} (finite : current ≠ FAR_FUTURE_EPOCH)
+      (lower : epoch ≤ current) : epoch ≠ FAR_FUTURE_EPOCH := by
+    intro far
+    have bound := UInt64.le_iff_toNat_le.mp lower
+    have maximum := current.toNat_lt
+    have different := mt UInt64.toNat_inj.mp finite
+    rw [far] at bound
+    change 18446744073709551615 ≤ _ at bound
+    change current.toNat ≠ 18446744073709551615 at different
+    omega
+  have later := currentEpoch_le_of_chainSteps tail.chainSteps
+  have life := tail.registryLifecycle
+  have subset : activeKeys x.state ∪ (recentKeys y.state \
+      (keysAt x.state (getActiveValidatorIndices x.state (getPreviousEpoch x.state)) \
+        activeKeys x.state)) ⊆ indices.image key := by
+    intro k member
+    rcases Finset.mem_union.mp member with active | recent
+    · obtain ⟨i, v, before, same, active⟩ := (mem_keysAt_epoch xEarly _ k).mp active
+      obtain ⟨w, after, kept⟩ := life.validators i v before
+      obtain ⟨z, zFound, zKey⟩ := validators_getElem?_of_validatorKeys_prefix
+        (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 before
+      have equal : z = w := Option.some.inj (zFound.symm.trans after)
+      have assigned := Consensus.Internal.assigned_of_active active
+      apply Finset.mem_image.mpr
+      refine ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr
+        (Array.getElem?_eq_some_iff.mp after).1, ?_⟩, ?_⟩
+      · simp only [after, Option.any_some, before, Option.all_some, kept.activationEpoch assigned,
+          bne_iff_ne, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
+        have live : getCurrentEpoch x.state < v.exitEpoch := by
+          simpa only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] using
+            (show v.activationEpoch ≤ getCurrentEpoch x.state ∧
+              getCurrentEpoch x.state < v.exitEpoch from by simpa [isActiveValidator] using active)
+            |>.2
+        exact ⟨assigned, Or.inr live⟩
+      · simp only [key, keyAt, after, Option.map_some, Option.getD_some]
+        exact (equal ▸ zKey).trans same
+    · obtain ⟨recent, notPrevious⟩ := Finset.mem_sdiff.mp recent
+      have support := (Finset.mem_filter.mp recent).1
+      obtain ⟨i, w, after, same, active⟩ : ∃ i w, y.state.validators.data[i]? = some w ∧
+          w.pubkey = k ∧ (isActiveValidator w (getCurrentEpoch y.state) = true ∨
+            isActiveValidator w (getPreviousEpoch y.state) = true) := by
+        rcases Finset.mem_union.mp support with now | prev
+        · obtain ⟨i, w, found, same, active⟩ :=
+            (mem_keysAt_epoch (Nat.lt_trans early (by decide)) _ k).mp now
+          exact ⟨i, w, found, same, Or.inl active⟩
+        · obtain ⟨i, w, found, same, active⟩ :=
+            (mem_keysAt_epoch (Nat.lt_trans early (by decide)) _ k).mp prev
+          exact ⟨i, w, found, same, Or.inr active⟩
+      have assigned := active.elim Consensus.Internal.assigned_of_active
+        Consensus.Internal.assigned_of_active
+      apply Finset.mem_image.mpr
+      refine ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr
+        (Array.getElem?_eq_some_iff.mp after).1, ?_⟩, by simp [key, keyAt, after, same]⟩
+      simp only [after, Option.any_some, Bool.and_eq_true, bne_iff_ne]
+      refine ⟨assigned, ?_⟩
+      cases before : x.state.validators.data[i]? with
+      | none => rfl
+      | some v =>
+        by_cases pending : v.activationEpoch = FAR_FUTURE_EPOCH
+        · simp [pending]
+        · obtain ⟨z, zFound, kept⟩ := life.validators i v before
+          have equal : z = w := Option.some.inj (zFound.symm.trans after)
+          subst z
+          simp only [Option.all_some, Bool.or_eq_true, beq_iff_eq, pending, false_or,
+            decide_eq_true_eq]
+          by_contra exited
+          have exitLe := UInt64.not_lt.mp exited
+          have exitAssigned := finiteBelow finiteX exitLe
+          have exitSame := kept.exitEpoch exitAssigned
+          have epochSame : getCurrentEpoch y.state = getCurrentEpoch x.state := by
+            have prevX := getPreviousEpoch_toNat x.state
+            have prevY := getPreviousEpoch_toNat y.state
+            have le := UInt64.le_iff_toNat_le.mp later
+            have exitNat := UInt64.le_iff_toNat_le.mp exitLe
+            simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
+              exitSame, UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le] at active
+            apply UInt64.toNat_inj.mp
+            rcases active with now | prev <;> omega
+          have oldActive : isActiveValidator v (getPreviousEpoch x.state) = true := by
+            have activationSame := kept.activationEpoch pending
+            have previousSame : getPreviousEpoch y.state = getPreviousEpoch x.state := by
+              apply UInt64.toNat_inj.mp
+              simp only [getPreviousEpoch_toNat, epochSame]
+            simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
+              epochSame, previousSame, activationSame, exitSame] at active
+            exact active.elim (fun h => (UInt64.not_lt.mpr exitLe h.2).elim)
+              (fun h => by simp [isActiveValidator, h.1, h.2])
+          have keyEq := validators_getElem?_of_validatorKeys_prefix
+            (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 before
+          obtain ⟨z, zFound, zKey⟩ := keyEq
+          have equal : z = w := Option.some.inj (zFound.symm.trans after)
+          have vKey : v.pubkey = k := (equal ▸ zKey).symm.trans same
+          apply notPrevious
+          refine Finset.mem_sdiff.mpr ⟨(mem_keysAt_epoch xEarly _ k).mpr
+            ⟨i, v, before, vKey, oldActive⟩, ?_⟩
+          intro activeKey
+          obtain ⟨j, u, uFound, uKey, uActive⟩ := (mem_keysAt_epoch xEarly _ k).mp activeKey
+          have unique := shared.pubkeysDistinct genesis
+          have eq : u = v := List.inj_on_of_nodup_map unique
+            (by simpa using Array.mem_of_getElem? uFound)
+            (by simpa using Array.mem_of_getElem? before) (uKey.trans vKey.symm)
+          subst u
+          have live : getCurrentEpoch x.state < v.exitEpoch := by
+            have both : v.activationEpoch ≤ getCurrentEpoch x.state ∧
+                getCurrentEpoch x.state < v.exitEpoch := by
+              simpa only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] using uActive
+            exact both.2
+          exact UInt64.not_lt.mpr exitLe live
+  exact (Finset.card_le_card subset).trans
+    ((Finset.card_image_le).trans (windowActivations_le_countPath shared genesis tail early))
+
+/-- Before Electra, the keys that become recent over a branch are at most `A_t` less `N`.
+
+A new recent key is neither active nor previous-only at `x`.
+
+So it adds to the `N` keys active there, and together they follow `A_t`. -/
+theorem newRecent_card_le {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .pectra) :
+    (recentKeys y.state \ recentKeys x.state).card ≤
+      activeCountPath config (referenceCount x + scheduledActivationCount x)
+        ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) - referenceCount x := by
+  classical
+  have whole := active_recent_window_keys shared tail genesis twoSlots early
+  have inside : recentKeys y.state \ recentKeys x.state ⊆
+      (activeKeys x.state ∪ (recentKeys y.state \
+        (keysAt x.state (getActiveValidatorIndices x.state (getPreviousEpoch x.state)) \
+          activeKeys x.state))) \ activeKeys x.state := by
+    intro k member
+    obtain ⟨recent, old⟩ := Finset.mem_sdiff.mp member
+    -- A recent key is unslashed now, so it was unslashed at `x` and not recent there.
+    have unslashed : ¬ SlashedAt x.state k := fun slashed =>
+      (Finset.mem_filter.mp recent).2 (slashedAt_forward tail slashed)
+    have notActive : k ∉ activeKeys x.state := fun active => old (by
+      unfold recentKeys
+      exact Finset.mem_filter.mpr ⟨Finset.mem_union_left _ active, unslashed⟩)
+    have notPrevious : k ∉ keysAt x.state
+        (getActiveValidatorIndices x.state (getPreviousEpoch x.state)) := fun previous => old (by
+      unfold recentKeys
+      exact Finset.mem_filter.mpr ⟨Finset.mem_union_right _ previous, unslashed⟩)
+    exact Finset.mem_sdiff.mpr ⟨Finset.mem_union_right _
+      (Finset.mem_sdiff.mpr ⟨recent, fun both => notPrevious (Finset.mem_sdiff.mp both).1⟩),
+      notActive⟩
+  have counted := Finset.card_le_card inside
+  rw [Finset.card_sdiff_of_subset Finset.subset_union_left] at counted
+  unfold referenceCount at whole ⊢
+  omega
+
+/-- Before Electra, the stake that becomes recent over a branch is at most `T` per key of `A_t - N`.
+
+Here `T` is `MAX_EFFECTIVE_BALANCE`, the largest effective balance before Electra. -/
+theorem newRecent_stake_le {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    (early : y.fork < .pectra) :
+    Models.stake (effectiveWeight y.state) (recentKeys y.state \ recentKeys x.state) ≤
+      preset.MAX_EFFECTIVE_BALANCE.toNat *
+        (activeCountPath config (referenceCount x + scheduledActivationCount x)
+          ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) -
+            referenceCount x) := by
+  unfold Models.stake
+  calc
+    _ ≤ ∑ _key ∈ recentKeys y.state \ recentKeys x.state, preset.MAX_EFFECTIVE_BALANCE.toNat :=
+      Finset.sum_le_sum fun key _ =>
+        effectiveWeight_le_cap (shared.append tail) genesis caps early key
+    _ = preset.MAX_EFFECTIVE_BALANCE.toNat * (recentKeys y.state \ recentKeys x.state).card := by
+      simp [Nat.mul_comm]
+    _ ≤ _ := Nat.mul_le_mul_left _ (newRecent_card_le shared tail genesis twoSlots early)
+
 end Internal
 
 end Apriori

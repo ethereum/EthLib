@@ -4295,7 +4295,9 @@ It does not bound activations, and no theorem yet derives the change of the acti
 `departure_charges_le_funded_window` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) derives `consolidationCap` instead of assuming it.
 It applies `departure_charges_le_window_from` with a cap computed from the funded window, a bound on the active balance.
 Each Electra queue is charged its churn only from where it opens at `x`, its earliest exit or consolidation epoch; no departure of the run lands on the epochs before it.
-A window that ends before `ELECTRA_FORK_EPOCH` reads `departure_charges_le_window_before_fork` instead.
+Before Electra at `x`, each epoch is charged the count churn `countChurn` of `countWindow`, at least 1, times `MAX_EFFECTIVE_BALANCE`.
+`countWindow` is the smaller of two bounds on the active validators of every state of the window.
+The first is the count path from the validators active or scheduled at `x`, which adds its churn each epoch; the second is the registry window.
 The funded window starts from the funded stake at `x`.
 That stake counts the larger of the effective and the actual balance of each validator that is active, not yet active, or the source of a pending consolidation.
 The window adds the deposit balance left to consume at `x` and `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` for each epoch of the window.
