@@ -1,12 +1,98 @@
-# Defaulting accessors that the specification uses: none remain.
+# Defaulting accessors that the specification uses.
 #
 # `xs[i]!`, `get!`, `set!`, `panic` and the like return a default value, or change nothing,
 # in place of failing.
+# None of them remains.
+#
+# The explicit index defaults, such as `xs.getD i d`, `xs[i]?.getD d`, `headD` and
+# `setIfInBounds`, return the caller's default, or change nothing, past the end.
 # The kernel and the compiled code agree on that value, so no check fails.
+# The entries below are the index defaults that remain, until each one is fixed or moves to
+# `scripts/check_accessors_sources.txt` with the rule of its source.
 #
 # One entry per line: the accessor, the declaration, and how many sites the check counts there.
-# `lake exe check-accessors` fails on a site not listed here.
+# `lake exe check-accessors` fails on a site not listed here or in the list of the sources.
 # It also fails on an entry that no longer matches.
 # So this file is always the exact list.
 # Remove or lower an entry in the pull request that removes its sites.
 # Never add one: a new site is fixed, not listed.
+
+Array.getD EthLib.Consensus.BeaconApi.attestationRewards 3
+List.getD EthLib.Consensus.BeaconApi.attestationRewards 1
+Array.getD EthLib.Consensus.BeaconApi.attesterInclusionRewards 1
+Array.getD EthLib.Consensus.BeaconApi.balanceRise 2
+Array.getD EthLib.Consensus.BeaconApi.idealFlagReward 1
+Array.getD EthLib.Consensus.BeaconApi.idealInactivityPenalty 1
+Array.getD EthLib.Consensus.BeaconApi.netDelta 2
+Option.getD EthLib.Consensus.DepositMerkleTree.zeroNode 1
+List.headD EthLib.Consensus.KeymanagerApi.handle 2
+Array.getD EthLib.Consensus.Shuffle.round 1
+Array.getD EthLib.Consensus.Shuffle.shuffledIndexBy 1
+Array.getD EthLib.Consensus.addFlagDelta 1
+Array.getD EthLib.Consensus.addInactivityPenalty 1
+Array.getD EthLib.Consensus.addInactivityScorePenalty 1
+Array.getD EthLib.Consensus.addInclusionReward 1
+List.headD EthLib.Consensus.aggregateKeyCommittee 1
+Array.getD EthLib.Consensus.applyDeltas 2
+Array.getD EthLib.Consensus.balanceWeightedSearch 2
+Array.getD EthLib.Consensus.committeeAttesters 1
+Array.getD EthLib.Consensus.constructAggregate 1
+Array.getD EthLib.Consensus.earliestInclusions 1
+Array.setIfInBounds EthLib.Consensus.earliestInclusions 2
+Array.getD EthLib.Consensus.getAttestationComponentDeltas 1
+Option.getD EthLib.Consensus.getEth1Vote 1
+Array.setIfInBounds EthLib.Consensus.markIndices 1
+Array.getD EthLib.Consensus.processSyncCommitteeContributions 1
+Array.getD EthLib.Consensus.proposerSearch 1
+Array.getD EthLib.Consensus.shuffledCommittee 2
+Array.getD EthLib.Consensus.sumDeltas 4
+Array.getD EthLib.Consensus.syncParticipantPubkeys 1
+Array.getD EthLib.Consensus.updateInactivityScore 1
+Array.getD EthLib.Cryptography.Aes.Gcm.preCounter 1
+Array.getD EthLib.Cryptography.Aes.keyExpansion 3
+Array.getD EthLib.Cryptography.Bip39.wordsOf 1
+Array.getD EthLib.Cryptography.Ethash.cacheRound 3
+Array.setIfInBounds EthLib.Cryptography.Ethash.cacheRound 1
+Array.getD EthLib.Cryptography.Ethash.datasetItem 2
+Array.getD EthLib.Cryptography.Hash.Keccak.Internal.laneOfArray 1
+Vector.setIfInBounds EthLib.Cryptography.Hash.Keccak.Internal.rhoOffsets 1
+Array.setIfInBounds EthLib.Cryptography.Hash.Keccak.padding 2
+Array.getD EthLib.Cryptography.Montgomery.wordBE 4
+List.getD EthLib.Cryptography.ScalarProduct.bit 1
+Option.getD EthLib.Cryptography.Sphincs.msbBit 1
+Option.getD EthLib.Engine.newPayloadV6Params 1
+Option.getD EthLib.Engine.selectedCells 1
+List.headD EthLib.Execution.Blocks.validateOmmers 1
+Array.getD EthLib.Execution.History.decodeE2hs 2
+Array.getD EthLib.Execution.History.decodeEra1 2
+Array.getD EthLib.Execution.History.decodeEre 4
+Option.getD EthLib.Execution.Rpc.BlockRecord.gasBefore 1
+List.getD EthLib.Execution.Transactions.checkContents 1
+List.getD EthLib.Execution.Transactions.validateBlobs 2
+List.getD EthLib.Networking.Discv4.signatureOf 1
+Array.getD EthLib.Networking.Discv5.sessionKey 1
+List.getLastD EthLib.Networking.Gossip.singular 1
+Option.getD EthLib.Networking.Libp2p.Multistream.decode 1
+List.getD EthLib.Networking.Libp2p.Yamux.decode 2
+Array.getD EthLib.Networking.Rlpx.Ecies.deriveKeys 1
+Array.getD EthLib.Networking.Snappy.compressLoop 1
+Array.setIfInBounds EthLib.Networking.Snappy.compressLoop 1
+Option.getD EthLib.Serialization.Der.encodingLe.go 2
+List.getD EthLib.Serialization.Ssz.Desc.optionsCompatible 1
+List.headD EthLib.Serialization.Ssz.Desc.optionsCompatible 1
+List.headD EthLib.Serialization.Ssz.RootedVector.leaves 1
+List.getD EthLib.Serialization.Ssz.Spelling.part 1
+Option.getD EthLib.Serialization.Ssz.deserialize 3
+Option.getD EthLib.Serialization.Ssz.instSszTypeBool 1
+List.headD EthLib.Serialization.Ssz.offsetBodies 2
+Option.getD EthLib.Serialization.Ssz.packByte 1
+Option.getD EthLib.Serialization.Ssz.padded 1
+Option.getD EthLib.Serialization.Ssz.parentAt 1
+Option.getD EthLib.Serialization.Ssz.parentAt_eq 2
+Option.getD EthLib.Serialization.Ssz.raiseLevels 1
+Option.getD EthLib.Serialization.Ssz.readUint 1
+Option.getD EthLib.Serialization.Ssz.unpackBits 1
+Option.getD EthLib.Serialization.Ssz.unpackDelimited 1
+List.getD EthLib.Serialization.Ssz.valueOf 1
+Option.getD EthLib.Serialization.Ssz.valueOf 1
+List.headD EthLib.Serialization.Ssz.vectorSlices 2

@@ -1,0 +1,10 @@
+# Explicit index defaults whose value past the end is a rule of a source.
+#
+# One entry per line: the accessor, the declaration, the count, then `#` and the rule with its
+# source.
+# `lake exe check-accessors` fails on an entry with no rule, and on an entry that is no index
+# default.
+# It also fails on an entry that no longer matches, as for the baseline.
+# Add an entry only with the rule of the source that defines the value past the end.
+
+Array.getD EthLib.Execution.Evm.isValidJumpDest 1 # Yellow Paper 9.4.3: D(c) holds no position at or past the end of the code
