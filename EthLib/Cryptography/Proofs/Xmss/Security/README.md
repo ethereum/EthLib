@@ -32,10 +32,14 @@ The directories follow that route:
 
 | Path | Content |
 | --- | --- |
-| `Bridge/` | EthLib's real game, step by step, to the model's game |
-| `Proof/` | the model's game, two units of `2^-128` per hash call |
-| `Proof/Scan/` | the digest term of the second lane |
-| `Scheme.lean` | the model: leanXMSS with precomputed keys |
+| `XmssSecurity/Proof/Bridge/` | EthLib's real game, step by step, to the model's game |
+| `Fresh/` | the model's game for an adversary with `q` hash queries of its own: `(2q + 344) / 2^128` |
+| `XmssSecurity/VerifierReserve/` | the model's game for a budget of `r` calls after key generation: `0` below `172`, else `r / 2^127` |
+| `XmssSecurity/Scheme.lean` | the model: leanXMSS with precomputed keys |
+
+`Fresh/Main.lean` proves the own-query bound, `XmssSecurity.Fresh.forgeAdvantage_le_of_adversaryBound`.
+An accepting verification makes exactly `172` calls, so a budget after key generation leaves the adversary at most `r - 172` of its own (`XmssSecurity/VerifierReserve/`).
+The modules of `XmssSecurity/Proof/` that the bridge does not import are an earlier proof of the model's bound, and no public theorem uses them.
 
 The model is a device of the proof, not a second statement.
 It holds every chain value and node in a table, so its signer makes only the calls an adversary can learn from.

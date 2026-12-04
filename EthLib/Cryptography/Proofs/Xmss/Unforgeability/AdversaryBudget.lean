@@ -250,9 +250,7 @@ The adversary itself makes at most `q` calls of `H` and `2^32` requests.
 
 It forges with probability at most `(q + 173) * 2^-127`.
 
-Key generation, the signer and the final verification are not charged to `q`.
-
-The model's own-query bound is `(2q + 344) / 2^128`, and the two seed guesses add `2 / 2^128`. -/
+Key generation, the signer and the final verification are not charged to `q`. -/
 theorem stronglyUnforgeable_173 :
     SufCma.StronglyUnforgeable scheme (SufCma.randomOracleModel HashSpec) (2 ^ LOG_LIFETIME)
       173 127 := by
@@ -295,12 +293,11 @@ The adversary itself makes at most `q` calls of `H` and `2^32` requests.
 
 It forges with probability at most `(q + 318) * 2^-127`.
 
-Key generation, the signer and the final verification are not charged to `q`.
-
-It follows from the tighter `stronglyUnforgeable_173`. -/
+Key generation, the signer and the final verification are not charged to `q`. -/
 theorem stronglyUnforgeable :
     SufCma.StronglyUnforgeable scheme (SufCma.randomOracleModel HashSpec) (2 ^ LOG_LIFETIME)
       318 127 := by
+  -- The tighter slack `173` gives the slack `318`.
   intro q adversary hashes requests
   refine (stronglyUnforgeable_173 q adversary hashes requests).trans ?_
   exact mul_le_mul_left (add_le_add_right (by norm_num : (173 : ℝ≥0∞) ≤ 318) _) _
