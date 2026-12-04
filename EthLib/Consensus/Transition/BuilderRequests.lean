@@ -12,7 +12,9 @@ A deposit to a key that no builder has registers a new builder, if its signature
 
 A deposit to a known key adds to the balance of that builder, with no signature check.
 
-Only a deposit whose withdrawal credentials carry the builder prefix counts; others are ignored.
+Only a deposit whose credentials carry the builder prefix counts, a top-up included.
+
+[EIP-8282][prefix] checks the prefix before every other step.
 
 A new builder takes the first index of a builder that has exited and been paid out, if any.
 
@@ -26,6 +28,7 @@ A 64-bit overflow is an error.
 
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
+[prefix]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing
 -/
 
 @[expose] public section

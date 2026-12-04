@@ -3,7 +3,7 @@
 The BLS12-381 cases of EIP-2537 and the P256VERIFY cases of EIP-7951 that the precompile tests read, taken from the assets of both EIPs.
 
 - Repository: [`ethereum/EIPs`](https://github.com/ethereum/EIPs)
-- Commit: `b055feec322fbc37e9d77a393a50b3ff56b31c92`
+- Commit: `edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d`
 - Files: `assets/eip-2537/*.json` and `assets/eip-7951/test-vectors.json`
 - Licence: CC0-1.0
 

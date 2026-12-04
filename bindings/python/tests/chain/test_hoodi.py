@@ -18,7 +18,7 @@ GENESIS_TIME = 1_742_212_800
 # EIP-7607 gives BPO1 and BPO2 under "Blob Parameter Only Forks".
 #
 # Repository: ethereum/EIPs
-# Commit: b055feec322fbc37e9d77a393a50b3ff56b31c92
+# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
 TIMES = [
     (1_742_999_832, "dencun", "pectra"),
     (1_761_677_592, "pectra", "fusaka"),
@@ -31,7 +31,7 @@ TIMES = [
 #
 # File: EIPS/eip-7773.md
 # Repository: ethereum/EIPs
-# Commit: b055feec322fbc37e9d77a393a50b3ff56b31c92
+# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
 EIP_7773_OLD_GLAMSTERDAM = 1_793_036_568
 
 # The Glamsterdam time of the genesis file, under the key "amsterdamTime".

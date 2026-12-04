@@ -347,7 +347,7 @@ The request contracts come by ascending request type, as [EIP-7685][eip-7685] or
 [EIP-7773][eip-7773] schedules the builder contracts of EIP-8282 for Glamsterdam.
 
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
-[eip-7773]: https://github.com/ethereum/EIPs/blob/b055feec322fbc37e9d77a393a50b3ff56b31c92/EIPS/eip-7773.md
+[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md
 -/
 def SYSTEM_CONTRACTS : List SystemContract :=
   [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT,
