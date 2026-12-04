@@ -285,6 +285,111 @@ theorem PartialReceiptsError.code_injective (e₁ e₂ : PartialReceiptsError)
     (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
   code_injective PartialReceiptsError.code
 
+/-! ## The receipts that a node holds in part -/
+
+/-- A completed list that does not match the receipts root leaves nothing held of the block.
+
+The part that the node held is dropped with the rest. -/
+theorem receiveReceiptsPart_of_not_match {version : EthVersion} {fork : Fork} {root : Hash32}
+    {gasLimits : List Nat} {blockGasLimit : Nat} {held part : List (Item × Nat)}
+    {firstIndex : Nat} (h : receiptsMatch version fork root ((held ++ part).map (·.1)) = false) :
+    receiveReceiptsPart version fork root gasLimits blockGasLimit held firstIndex part false =
+      .dropped := by
+  unfold receiveReceiptsPart
+  rw [List.map_append] at h
+  split <;> simp_all
+
+/-- A node completes a list exactly when its last part arrives and the whole list matches the root.
+
+The part must continue what the node held, with the flag clear.
+
+The list is then the part it held, followed by the new part. -/
+theorem receiveReceiptsPart_eq_complete_iff {version : EthVersion} {fork : Fork} {root : Hash32}
+    {gasLimits : List Nat} {blockGasLimit : Nat} {held part : List (Item × Nat)}
+    {firstIndex : Nat} {incomplete : Bool} {receipts : List Item} :
+    receiveReceiptsPart version fork root gasLimits blockGasLimit held firstIndex part incomplete =
+        .complete receipts ↔
+      continuesHeld version held firstIndex incomplete = true ∧ incomplete = false ∧
+        receipts = (held ++ part).map (·.1) ∧ receiptsMatch version fork root receipts = true := by
+  unfold receiveReceiptsPart
+  by_cases hc : continuesHeld version held firstIndex incomplete = true
+  · simp only [hc, Bool.not_true, Bool.false_eq_true, ↓reduceIte, true_and]
+    cases incomplete with
+    | true =>
+      simp only [↓reduceIte, Bool.true_eq_false, false_and, iff_false]
+      split
+      · split <;> simp
+      · simp
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, true_and]
+      by_cases hm : receiptsMatch version fork root ((held ++ part).map (·.1)) = true
+      · simp only [hm, ↓reduceIte, ReceiptsProgress.complete.injEq]
+        constructor
+        · rintro rfl
+          exact ⟨rfl, hm⟩
+        · rintro ⟨rfl, -⟩
+          rfl
+      · simp only [hm, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, false_iff, not_and]
+        rintro rfl
+        exact hm
+  · simp [hc]
+
+/-- A node keeps a list cut short exactly when the flag is set and the checks of EIP-7975 pass.
+
+The part must continue what the node held.
+
+The list it keeps is the part it held, followed by the new part.
+
+It has fewer receipts than the block has transactions, and their sizes pass the checks. -/
+theorem receiveReceiptsPart_eq_held_iff {version : EthVersion} {fork : Fork} {root : Hash32}
+    {gasLimits : List Nat} {blockGasLimit : Nat} {held part next : List (Item × Nat)}
+    {firstIndex : Nat} {incomplete : Bool} :
+    receiveReceiptsPart version fork root gasLimits blockGasLimit held firstIndex part incomplete =
+        .held next ↔
+      continuesHeld version held firstIndex incomplete = true ∧ incomplete = true ∧
+        next = held ++ part ∧ next.length < gasLimits.length ∧
+          checkPartialReceipts gasLimits blockGasLimit (next.map (·.2)) = .ok () := by
+  unfold receiveReceiptsPart
+  by_cases hc : continuesHeld version held firstIndex incomplete = true
+  · simp only [hc, Bool.not_true, Bool.false_eq_true, ↓reduceIte, true_and]
+    cases incomplete with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, false_and, iff_false]
+      split <;> simp
+    | true =>
+      simp only [↓reduceIte, true_and]
+      by_cases hl : (held ++ part).length < gasLimits.length
+      · simp only [hl, ↓reduceIte]
+        split
+        · rename_i hp
+          simp only [ReceiptsProgress.held.injEq]
+          constructor
+          · rintro rfl
+            exact ⟨rfl, hl, hp⟩
+          · rintro ⟨rfl, -⟩
+            rfl
+        · rename_i e hp
+          simp only [reduceCtorEq, false_iff, not_and]
+          rintro rfl -
+          rw [hp]
+          simp
+      · simp only [hl, ↓reduceIte, reduceCtorEq, false_iff, not_and]
+        rintro rfl h
+        exact absurd h hl
+  · simp [hc]
+
+/-- The rest of a matching list, after a held first part of it, completes the list.
+
+The request asks for the block from the index after the held part, on eth/70 or later. -/
+theorem receiveReceiptsPart_rest {version : EthVersion} (hv : .eth70 ≤ version) {fork : Fork}
+    {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat} {held full : List (Item × Nat)}
+    (hprefix : held <+: full) (hmatch : receiptsMatch version fork root (full.map (·.1)) = true) :
+    receiveReceiptsPart version fork root gasLimits blockGasLimit held held.length
+      (full.drop held.length) false = .complete (full.map (·.1)) := by
+  obtain ⟨rest, rfl⟩ := hprefix
+  exact receiveReceiptsPart_eq_complete_iff.mpr
+    ⟨by simp [continuesHeld, hv], rfl, by simp, hmatch⟩
+
 /-! ## The answer of a node -/
 
 /-- The complete answer holds no list from the first block that the node does not have. -/

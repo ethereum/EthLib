@@ -216,6 +216,69 @@ def receiptSizes (data : ByteArray) : Except RlpError (List Nat) := do
   | .list _ => return (← listEncodings data).map (·.size)
   | .bytes _ => throw .bytesAsList
 
+/-! ## The receipts that a node holds in part -/
+
+/-- What a node holds of a block after a part of its receipts arrives. -/
+inductive ReceiptsProgress where
+  /-- The list is complete and matches the receipts root of the header. -/
+  | complete (receipts : List Item)
+  /-- The list is still cut short, and the node keeps what it holds to ask for the rest.
+
+  Each receipt comes with the size in bytes of its encoding. -/
+  | held (receipts : List (Item × Nat))
+  /-- The node keeps nothing of the block, not even the part it held. -/
+  | dropped
+  deriving DecidableEq
+
+/-- Whether a part of the receipts of a block can continue what a node holds of it.
+
+The request must start right after the held receipts, and before eth/70 nothing is held or cut. -/
+def continuesHeld (version : EthVersion) (held : List (Item × Nat)) (firstIndex : Nat)
+    (incomplete : Bool) : Bool :=
+  -- GetReceipts (0x0f): the first index serves the next receipts of a list received in part.
+  --
+  -- Before eth/70 a list always arrives whole, with no flag and nothing held.
+  firstIndex == held.length && (decide (.eth70 ≤ version) || !incomplete && held.isEmpty)
+
+/--
+What a node holds of a block after the next part of its receipts arrives.
+
+`held` is what it held, empty before the first part, and `part` is the list of the answer.
+
+Each receipt comes with the size of its encoding in the answer, as the reader of sizes gives it.
+
+`firstIndex` is the first index of the request when the block is its first, and 0 otherwise.
+
+`incomplete` is the flag of the answer when the list is its last, and false otherwise.
+-/
+def receiveReceiptsPart (version : EthVersion) (fork : Fork) (receiptsRoot : Hash32)
+    (gasLimits : List Nat) (blockGasLimit : Nat) (held : List (Item × Nat)) (firstIndex : Nat)
+    (part : List (Item × Nat)) (incomplete : Bool) : ReceiptsProgress :=
+  -- EthLib's reading: a part that does not continue the held receipts leaves nothing held.
+  if !continuesHeld version held firstIndex incomplete then .dropped else
+  let receipts := held ++ part
+  if incomplete then
+    -- EIP-7975: with the flag set, the list does not hold all the receipts of the block.
+    --
+    -- So it holds fewer receipts than the block has transactions.
+    --
+    -- Such a list cannot be checked against the header.
+    --
+    -- So it passes the checks of the EIP on all the receipts received so far, or it is rejected.
+    if receipts.length < gasLimits.length then
+      match checkPartialReceipts gasLimits blockGasLimit (receipts.map (·.2)) with
+      | .ok () => .held receipts
+      | .error _ => .dropped
+    else .dropped
+  -- Receipt Encoding and Validity: a complete list must match the receipts root of the header.
+  --
+  -- A failed root cannot tell which part is wrong, so the node drops the part it held too.
+  --
+  -- That is EthLib's reading, as the sources say nothing of the part held.
+  else if receiptsMatch version fork receiptsRoot (receipts.map (·.1)) then
+    .complete (receipts.map (·.1))
+  else .dropped
+
 /-! ## The answer of a node -/
 
 /--

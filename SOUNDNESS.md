@@ -3888,6 +3888,26 @@ The rule does not bound the size of the response itself, which is a limit of the
 `receiptsResponse_of_fits` states that a set flag fails when that message fits in 10 MiB, and `receiptsResponse_serveReceipts` that, from eth/70, every prefix of the complete answer passes with the flag clear.
 A cut last list may be empty, and a first index past the end of the first list leaves that list empty; the sources say nothing of either case.
 
+`receiveReceiptsPart` (`Execution/Network/Receipts.lean`) is the side of the node that asks for a list in parts.
+It holds the receipts of a block received so far, each with the size of its encoding in the answer, and adds each new part after them.
+The sizes are those that `receiptSizes` reads from the answer, and the rule trusts them, as `checkPartialReceipts` does.
+[GetReceipts (0x0f)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#getreceipts-0x0f) gives the first index for that, so a part continues the held receipts only when the request starts right after them (`continuesHeld`); otherwise EthLib drops them.
+Before eth/70 a list always arrives whole, so nothing is held and no flag is read.
+The rule reads the flag only for the last list of an answer, and the first index only for its first block.
+The node cannot check that the server was right to set the flag, so it trusts it.
+While the flag cuts the list short, the list holds fewer receipts than the block has transactions, as [EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#specification) says that it misses some.
+All its receipts so far must also pass the checks of the EIP, or the node drops them.
+Once the list is complete, it must match the receipts root of the header, as Receipt Encoding and Validity asks.
+A failed root cannot tell which part is wrong, so the node then drops the part it held too.
+The sources say nothing of the part held, so that is EthLib's reading.
+An empty part with the flag set leaves the held receipts as they are; the sources do not forbid it, and the side of the server accepts an empty cut list too.
+So a peer can keep a list unfinished forever, and limiting that is up to the node.
+`receiveReceiptsPart_of_not_match` (`Execution/Proofs/Network/Receipts.lean`) states that drop.
+`receiveReceiptsPart_eq_complete_iff` states that a node completes a list exactly when the part continues the held receipts, the flag is clear and the held part followed by the new part matches the root.
+`receiveReceiptsPart_eq_held_iff` states when it keeps a list cut short.
+`receiveReceiptsPart_rest` states that, from eth/70, a held first part and the rest of a matching list, asked from the next index, complete that list.
+No theorem yet states that a part cut short by an honest server passes the checks of EIP-7975.
+
 ### The block access lists and the cells of the eth protocol
 
 `accessListsResponse` (`Execution/Network/Message.lean`) checks a BlockAccessLists answer of eth/71 against the access list hashes of the requested blocks.
