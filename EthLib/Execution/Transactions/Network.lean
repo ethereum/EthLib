@@ -160,6 +160,20 @@ def hashesMatch (hashes : List VersionedHash) (commitments : List KZGCommitment)
   -- The pairs stop at the shorter list, and the counts are checked apart.
   (hashes.zip commitments).all fun (h, c) => decide (kzgCommitmentToVersionedHash c = h)
 
+/-- The first commitment that does not hash to the versioned hash at its position, if any.
+
+It gives the index, counted from 0, the hash of the commitment and the versioned hash. -/
+def firstHashMismatch : List VersionedHash → List KZGCommitment →
+    Option (Nat × VersionedHash × VersionedHash)
+  -- EIP-4844: the versioned hash at index `i` is the versioned hash of commitment `i`.
+  | hash :: hashes, commitment :: commitments =>
+    if kzgCommitmentToVersionedHash commitment = hash then
+      (firstHashMismatch hashes commitments).map fun (index, expected, actual) =>
+        (index + 1, expected, actual)
+    else some (0, kzgCommitmentToVersionedHash commitment, hash)
+  -- The pairs stop at the shorter list, and the counts are checked apart.
+  | _, _ => none
+
 /-- The number of proofs at `fork` for `count` blobs: one per blob, or one per cell from Fusaka. -/
 def proofCount (fork : Fork) (count : Nat) : Nat :=
   -- EIP-7594, from Fusaka: one proof per cell of each extended blob, so 128 per blob.
@@ -223,13 +237,8 @@ def validateBlobs (setup : TrustedSetup) (fork : Fork) (hashes : List VersionedH
   unless blobCountsMatch fork hashes blobs commitments proofs do
     throw (.countMismatch hashes.length blobs.length commitments.length proofs.length)
   -- Commitment `i` hashes to versioned hash `i`.
-  unless hashesMatch hashes commitments do
-    -- Some pair does not match, so the first such pair has an index below both lengths.
-    let index := (hashes.zip commitments).findIdx fun (h, c) =>
-      !decide (kzgCommitmentToVersionedHash c = h)
-    let commitment := commitments.getD index ⟨Vector.replicate 48 0⟩
-    throw (.versionedHashMismatch index (kzgCommitmentToVersionedHash commitment)
-      (hashes.getD index ⟨0⟩))
+  if let some (index, expected, actual) := firstHashMismatch hashes commitments then
+    throw (.versionedHashMismatch index expected actual)
   -- The commitments match the blobs and the proofs.
   unless ← (verifyBlobBundle setup fork blobs commitments proofs).mapError .kzg do
     throw .proofRejected
@@ -244,20 +253,6 @@ The checks of the transaction itself are separate.
 def validateNetwork (setup : TrustedSetup) (fork : Fork) (w : NetworkBlobTransaction) :
     Except NetworkError Unit :=
   validateBlobs setup fork w.tx.blobVersionedHashes w.blobs w.commitments w.proofs
-
-/-- The first commitment that does not hash to the versioned hash at its position, if any.
-
-It gives the index, counted from 0, the hash of the commitment and the versioned hash. -/
-def firstHashMismatch : List VersionedHash → List KZGCommitment →
-    Option (Nat × VersionedHash × VersionedHash)
-  -- EIP-4844: the versioned hash at index `i` is the versioned hash of commitment `i`.
-  | hash :: hashes, commitment :: commitments =>
-    if kzgCommitmentToVersionedHash commitment = hash then
-      (firstHashMismatch hashes commitments).map fun (index, expected, actual) =>
-        (index + 1, expected, actual)
-    else some (0, kzgCommitmentToVersionedHash commitment, hash)
-  -- The pairs stop at the shorter list, and the counts are checked apart.
-  | _, _ => none
 
 /--
 Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.

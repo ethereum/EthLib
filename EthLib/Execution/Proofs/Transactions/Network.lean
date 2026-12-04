@@ -197,6 +197,24 @@ theorem hashesMatch_iff_map {hashes : List VersionedHash} {commitments : List KZ
   · intro ⟨_, H⟩ i hi
     exact H i (hlen ▸ hi) hi
 
+/-- No commitment fails its versioned hash exactly when the commitments match. -/
+theorem firstHashMismatch_eq_none_iff {hashes : List VersionedHash}
+    {commitments : List KZGCommitment} :
+    firstHashMismatch hashes commitments = none ↔ hashesMatch hashes commitments = true := by
+  induction hashes generalizing commitments with
+  | nil => cases commitments <;> simp [firstHashMismatch, hashesMatch]
+  | cons h hs ih =>
+    cases commitments with
+    | nil => simp [firstHashMismatch, hashesMatch]
+    | cons c cs =>
+      -- The first pair decides, then the rest of both lists.
+      have hrest : hashesMatch hs cs = (hs.zip cs).all fun (h, c) =>
+          decide (kzgCommitmentToVersionedHash c = h) := rfl
+      by_cases hc : kzgCommitmentToVersionedHash c = h
+      · simp only [firstHashMismatch, hc, ite_true, Option.map_eq_none_iff, ih, hrest]
+        simp [hashesMatch, hc]
+      · simp [firstHashMismatch, hashesMatch, hc]
+
 /--
 The check of blobs succeeds exactly when three conditions hold.
 
@@ -208,9 +226,10 @@ theorem validateBlobs_eq_ok_iff (setup : TrustedSetup) (fork : Fork) (hashes : L
       blobCountsMatch fork hashes blobs commitments proofs = true ∧
         hashesMatch hashes commitments = true ∧
         verifyBlobBundle setup fork blobs commitments proofs = .ok true := by
+  rw [← firstHashMismatch_eq_none_iff]
   unfold validateBlobs
   cases blobCountsMatch fork hashes blobs commitments proofs <;>
-    cases hashesMatch hashes commitments <;>
+    cases firstHashMismatch hashes commitments <;>
     cases verifyBlobBundle setup fork blobs commitments proofs <;>
     simp [Except.mapError, bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
@@ -234,24 +253,6 @@ theorem validateNetwork_eq_ok_iff (setup : TrustedSetup) (fork : Fork)
       countsMatch fork w = true ∧ hashesMatch w.tx.blobVersionedHashes w.commitments = true ∧
         proofsVerify setup fork w = .ok true :=
   validateBlobs_eq_ok_iff setup fork _ _ _ _
-
-/-- No commitment fails its versioned hash exactly when the commitments match. -/
-theorem firstHashMismatch_eq_none_iff {hashes : List VersionedHash}
-    {commitments : List KZGCommitment} :
-    firstHashMismatch hashes commitments = none ↔ hashesMatch hashes commitments = true := by
-  induction hashes generalizing commitments with
-  | nil => cases commitments <;> simp [firstHashMismatch, hashesMatch]
-  | cons h hs ih =>
-    cases commitments with
-    | nil => simp [firstHashMismatch, hashesMatch]
-    | cons c cs =>
-      -- The first pair decides, then the rest of both lists.
-      have hrest : hashesMatch hs cs = (hs.zip cs).all fun (h, c) =>
-          decide (kzgCommitmentToVersionedHash c = h) := rfl
-      by_cases hc : kzgCommitmentToVersionedHash c = h
-      · simp only [firstHashMismatch, hc, ite_true, Option.map_eq_none_iff, ih, hrest]
-        simp [hashesMatch, hc]
-      · simp [firstHashMismatch, hashesMatch, hc]
 
 /--
 The check of the elided form succeeds exactly when four conditions hold.
