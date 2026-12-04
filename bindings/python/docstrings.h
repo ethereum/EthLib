@@ -515,6 +515,9 @@
 #define DOC_consensus_api_validator_balances_ssz \
   "The SSZ body of the balances answer, as `bytes`."
 
+#define DOC_consensus_api_validator_identities_ssz \
+  "The SSZ body of the identities answer, as `bytes`."
+
 #define DOC_consensus_api_block_query \
   "The JSON response to a query on a signed block, as a `dict`."
 

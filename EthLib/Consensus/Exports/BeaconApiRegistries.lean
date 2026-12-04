@@ -116,4 +116,21 @@ The last argument says whether the identifiers come in a query string. -/
 def apiValidatorBalancesSszExport (args : PyValue) : Result PyValue :=
   pyExport apiValidatorBalancesSszOf args
 
+/-- The SSZ body of the identities answer. -/
+def apiValidatorIdentitiesSszOf
+    (args : String × String × ByteArray × Option (List String)) : Result ByteArray := do
+  let (name, fork, state, ids) := args
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let state ← decodeInput (BeaconState preset fork) state
+  -- The identities endpoint takes its identifiers in the body only.
+  let ids ← toResult none (BeaconApi.readValidatorIds false (ids.getD []))
+  toResult none (BeaconApi.identitiesSsz state ids)
+
+/-- The SSZ body of the identities answer, as `bytes`.
+
+The arguments are the name, the fork, the SSZ bytes of the state and the identifiers. -/
+@[export eth_consensus_api_validator_identities_ssz]
+def apiValidatorIdentitiesSszExport (args : PyValue) : Result PyValue :=
+  pyExport apiValidatorIdentitiesSszOf args
+
 end EthLib.Consensus.Exports

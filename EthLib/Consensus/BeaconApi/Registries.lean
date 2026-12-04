@@ -21,11 +21,11 @@ The flags `execution_optimistic` and `finalized` come from the store, not from t
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[validators]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/states/validators.yaml
-[validator]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/states/validator.yaml
-[balances]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/states/validator_balances.yaml
-[identities]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/states/validator_identities.yaml
-[builders]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/states/builders.yaml
+[validators]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validators.yaml
+[validator]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator.yaml
+[balances]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator_balances.yaml
+[identities]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator_identities.yaml
+[builders]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/builders.yaml
 -/
 
 @[expose] public section
@@ -266,12 +266,22 @@ def balancesSsz (state : BeaconState preset fork) (ids : List ValidatorId) :
   -- A longer answer has no SSZ form: code 500.
   else .error (internalError "more balances than the registry limit")
 
-/-- The response of the identities endpoint, without the two flags that come from the store.
-
-The source gives no list type for its SSZ body, so there is none here. -/
+/-- The response of the identities endpoint, without the two flags that come from the store. -/
 def identitiesResponse (state : BeaconState preset fork) (ids : List ValidatorId) :
     Except ErrorMessage ApiEnvelope := do
   return { data := .arr (← (stateIdentities state ids).mapM apiJsonOr500).toArray }
+
+/-- The SSZ body of the identities answer. -/
+def identitiesSsz (state : BeaconState preset fork) (ids : List ValidatorId) :
+    Except ErrorMessage ByteArray :=
+  let entries := (stateIdentities state ids).toArray
+  -- The identities endpoint: a list of index, public key and activation epoch triples.
+  --
+  -- The list is bounded by the registry limit.
+  if bound : entries.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat then
+    apiSszOr500 (SszList.mk entries bound)
+  -- A longer answer has no SSZ form: code 500.
+  else .error (internalError "more identities than the registry limit")
 
 /-! ## Builders -/
 

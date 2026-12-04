@@ -435,6 +435,7 @@ PyObject* py_consensus_api_validator_status               (PyObject* self, PyObj
 PyObject* py_consensus_api_builder_status                 (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_registry_query                 (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_validator_balances_ssz         (PyObject* self, PyObject* args);
+PyObject* py_consensus_api_validator_identities_ssz       (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_block_query             (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_blobs                   (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_blobs_ssz               (PyObject* self, PyObject* args);

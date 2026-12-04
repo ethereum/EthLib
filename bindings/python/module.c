@@ -801,6 +801,8 @@ static PyMethodDef methods[] = {
    DOC_consensus_api_registry_query},
   {"consensus_api_validator_balances_ssz", py_consensus_api_validator_balances_ssz,
    METH_VARARGS, DOC_consensus_api_validator_balances_ssz},
+  {"consensus_api_validator_identities_ssz", py_consensus_api_validator_identities_ssz,
+   METH_VARARGS, DOC_consensus_api_validator_identities_ssz},
   {"consensus_api_block_query", py_consensus_api_block_query, METH_VARARGS,
    DOC_consensus_api_block_query},
   {"consensus_api_blobs", py_consensus_api_blobs, METH_VARARGS,

@@ -20,7 +20,7 @@ An envelope whose payload the store holds already gives no payload event.
 
 The [event stream] gives the topics, and an example of each payload.
 
-[event stream]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/eventstream/index.yaml
+[event stream]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/eventstream/index.yaml
 -/
 
 @[expose] public section

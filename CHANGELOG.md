@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean and Python, the identities answer of the Beacon API has an SSZ body (`identitiesSsz`, `Consensus/BeaconApi/Registries.lean`; `consensus.api_validator_identities_ssz`).
+  ethereum/beacon-APIs at `2178c84` gives it the type `List[Container{index: uint64, pubkey: BLSPubkey, activation_epoch: uint64}, VALIDATOR_REGISTRY_LIMIT]`, where it gave none.
+
 - In Lean, `decodeEre_totalDifficulty_iff` (`Execution/Proofs/History/Ere.lean`) states that, where `preMergeHistory` tells, a block of an accepted ere file holds a total difficulty exactly when the file holds history before the Merge.
 
 - In Lean, `compressChecked_eq` and `decompress_of_compressChecked` (`Networking/Proofs/Snappy/Compress.lean`) state that the checked Snappy compressor refuses an input of more than 2^32 - 1 bytes, and that a block it writes decompresses back to its input.

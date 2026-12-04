@@ -13,8 +13,8 @@ The [block endpoint] and the [envelope endpoint] give the levels and the three a
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
-[block endpoint]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/blocks/blocks.v2.yaml
-[envelope endpoint]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/beacon/execution_payload/envelope_post.yaml
+[block endpoint]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/blocks/blocks.v2.yaml
+[envelope endpoint]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/execution_payload/envelope_post.yaml
 -/
 
 @[expose] public section

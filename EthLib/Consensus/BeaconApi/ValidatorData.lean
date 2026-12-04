@@ -20,10 +20,10 @@ The attestation data, the aggregate and the contribution refuse an unverified pa
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[attestation data]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/attestation_data.yaml
-[payload attestation data]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/payload_attestation_data.yaml
-[aggregate]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/aggregate_attestation.v2.yaml
-[contribution]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/sync_committee_contribution.yaml
+[attestation data]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/attestation_data.yaml
+[payload attestation data]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/payload_attestation_data.yaml
+[aggregate]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/aggregate_attestation.v2.yaml
+[contribution]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/sync_committee_contribution.yaml
 -/
 
 @[expose] public section

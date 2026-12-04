@@ -19,7 +19,7 @@ The [`ConsensusVersion` schema] of the Beacon API lists the names up to Gloas.
 
 The Builder API takes the names from Bellatrix on, since it starts at the Merge.
 
-[`ConsensusVersion` schema]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/beacon-node-oapi.yaml#L378-L381
+[`ConsensusVersion` schema]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/beacon-node-oapi.yaml#L378-L381
 -/
 
 @[expose] public section
@@ -32,7 +32,7 @@ open Base
 
 The cases follow the order of the [`ConsensusVersion` schema].
 
-[`ConsensusVersion` schema]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/beacon-node-oapi.yaml#L378-L381
+[`ConsensusVersion` schema]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/beacon-node-oapi.yaml#L378-L381
 -/
 inductive ConsensusVersion where
   /-- Phase 0, the launch of the beacon chain. -/

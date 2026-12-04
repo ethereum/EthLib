@@ -15,7 +15,7 @@ The [liveness] endpoint reads one epoch, and reports each requested validator ag
 
 The source marks these values best effort, never canonical, so a node may miss a live validator.
 
-[liveness]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/liveness.yaml
+[liveness]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/liveness.yaml
 -/
 
 @[expose] public section
