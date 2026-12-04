@@ -2019,6 +2019,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- The Keccak and sponge proofs that served only the leanVM statement are removed.
+  They proved that a verifier with Keccak-256 and duplexing calls keeps its random-oracle bound after an adversary of the permutation.
+  They also proved that a store of the sponge graph finds the only rooted message of a length with a digest.
+  In Lean, `Proofs/Sponge/Duplex/` (with `Seeded/`) is removed, with `Proofs/Sponge/MapGraph.lean`, `Proofs/Sponge/MapGraphReplay.lean` and `Proofs/Sponge/Replay.lean`.
+  So are `Proofs/Hash/Keccak/Duplex.lean`, `Extract.lean`, `Transcript.lean`, `Unfold.lean` and `Verifier.lean`.
+  Three modules that only these proofs used are removed too: `Proofs/Derandomization.lean`, `Proofs/DerivationTable.lean` and `Proofs/LoggedUntilBad.lean`.
+  The functional correctness of Keccak against FIPS 202 stays, and so does the indifferentiability of the sponge and of Keccak-256 from a random oracle.
+
 - The signature aggregation interface is removed, with its proofs.
   The leanVM formalization, which used it, now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).
   In Lean, `EthLib/Cryptography/Aggregation/Interface.lean`, `EthLib/Cryptography/Proofs/Aggregation/Correctness.lean` and `EthLib/Cryptography/Proofs/Aggregation/Unforgeability.lean` are removed, with the roots `Cryptography/Aggregation.lean` and `Proofs/Aggregation.lean` that gathered them.
