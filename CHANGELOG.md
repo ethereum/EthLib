@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `ConfirmedCalls.segmentMembers_cover` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) covers a one-confirmed segment of a call's head chain whose base is of the epoch before the call's or a later one, not only the walk that the call accepts (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Each member of the segment passes the call's one-confirmation test, and the segment's base covers honest heads from the call on.
+  Then every up-to-date honest head descends from each member up to the horizon, or two honest stores collide, or accountable-safety evidence holds.
+  It also assumes each member's obligations and viability and a block at or below the base, of the epoch before the call's or a later one, that covers honest heads from the start of the call's epoch; SOUNDNESS.md lists them.
+  `ConfirmedCalls.walkMembers_cover` keeps its statement and is now this theorem for the call's walk.
+
 - In Lean, the fast confirmation rule's pin drift gains facts on block deposits before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.Internal.effective_le_max_pre` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`) states that a key's effective balance at a state reached from genesis is at most `MAX_EFFECTIVE_BALANCE` there, for a preset whose caps are in order.
   `PinDrift.Internal.effective_cut_pre` then cuts the deposits in any bound on that effective balance to `MAX_EFFECTIVE_BALANCE`, since a deposit's amount has no bound before Electra.

@@ -320,16 +320,13 @@ private theorem checked_start {store : Store preset fork} {E : ℕ} {c : Checkpo
   exact ⟨startBlock, startFound, by omega, R, T⟩
 
 /-- Each walked member's parent is the start or a root of the walk, so it is above the start. -/
-private theorem parent_above {store : Store preset fork} {head start root member : Root}
-    {chain later : List Root} {startBlock block : BeaconBlock preset fork}
+private theorem parent_above {store : Store preset fork} {head start member : Root}
+    {members later : List Root} {startBlock block : BeaconBlock preset fork}
     (startFound : store.blocks[start]? = some startBlock)
-    (walked : store.getAncestorRoots head start = .ok (chain ++ root :: later))
-    (mem : member ∈ chain ++ [root]) (blockOk : store.block member = .ok block) :
+    (walked : store.getAncestorRoots head start = .ok (members ++ later))
+    (mem : member ∈ members) (blockOk : store.block member = .ok block) :
     store.isAncestor ⟨block.parentRoot, .pending⟩ ⟨start, .pending⟩ = .ok true := by
-  have mem' : member ∈ chain ++ root :: later := by
-    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at mem ⊢
-    tauto
-  obtain ⟨older, newer, split⟩ := List.append_of_mem mem'
+  obtain ⟨older, newer, split⟩ := List.append_of_mem (List.mem_append_left later mem)
   rw [split] at walked
   rw [(Store.parentRoot_of_getAncestorRoots walked blockOk).1]
   cases last : older.getLast? with
@@ -355,7 +352,8 @@ private theorem parent_source {store : Store preset fork}
     (parentOk : store.block block.parentRoot = .ok parent) :
     SourceOnParentChain store c block.parentRoot parent := by
   obtain ⟨startBlock, startFound, recent, R, T⟩ := checked_start slotOk hE startRec checked
-  have descends := parent_above startFound walked mem blockOk
+  have descends := parent_above (members := chain ++ [root]) startFound (by simpa using walked)
+    mem blockOk
   have parentFound := Store.block_ok_iff.mp parentOk
   obtain ⟨found, foundAt, le⟩ := Store.slot_le_of_isAncestor startFound descends
   obtain rfl : found = parent := Option.some.inj (foundAt.symm.trans parentFound)
@@ -1876,13 +1874,233 @@ private theorem root_descends_of_walk {store : Store preset fork} {head start ro
   · rw [List.mem_singleton.mp isRoot]
     exact Store.isAncestor_self (Store.block_ok_iff.mp rootFound)
 
+/-- Every member of a one-confirmed segment of a call's head chain is covered by honest heads.
+
+The segment is the blocks of the head's chain above a base block, oldest first.
+
+Each member passes the call's one-confirmation test, read with the call's balance source.
+
+The base is recent and covers honest heads from the call to the horizon.
+
+The members are viable.
+
+Otherwise one of the five evidence alternatives holds.
+
+An induction on time and along the segment covers the members one by one. -/
+theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+    {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
+    {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
+    {firstSlot : Slot}
+    (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
+    (good : Good (e := e) horizon limit)
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
+    (nBound : (e.world n).time ≤ limit)
+    {head : ForkChoiceNode} {slot : Slot} {base : Root} {source : BeaconState preset fork}
+    {members later : List Root}
+    (headOk : ((e.world n).state u).getHead config = .ok head)
+    (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
+    -- The balance source is the state of the call's observed justified checkpoint.
+    (sourceOk : ((e.world n).state u).checkpointState
+      after.currentEpochObservedJustifiedCheckpoint = .ok source)
+    -- The members lie on the head's chain, from just above the base.
+    (walked : ((e.world n).state u).getAncestorRoots head.root base = .ok (members ++ later))
+    (confirmedAll : ∀ member ∈ members,
+      ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
+        (((e.world n).state u).tallyVotes source) member = .ok true)
+    -- An assumption on the run: the obligations of each member, as for a walked member.
+    (obligations : ∀ member ∈ members,
+      MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
+        slot member limit)
+    -- The call's observed justified checkpoint is on the chain of each member's parent.
+    --
+    -- It is at most two epochs before the parent's epoch.
+    (onChainAll : ∀ member ∈ members, ∀ (block parent : BeaconBlock preset fork),
+      ((e.world n).state u).block member = .ok block →
+      ((e.world n).state u).block block.parentRoot = .ok parent →
+      SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
+        block.parentRoot parent)
+    -- A block at or below the base, of the epoch before the call's or a later one.
+    --
+    -- It covers honest heads from the start of the call's epoch to the call.
+    --
+    -- So the base itself is of the epoch before the call's or a later one.
+    {historical : Root} {epoch historicalEpoch : Epoch} {epochStart : Slot}
+    {epochStartTime : UInt64}
+    (historicalBelow : ((e.world n).state u).isAncestor ⟨base, .pending⟩
+      ⟨historical, .pending⟩ = .ok true)
+    (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
+    (historicalEpochOk : ((e.world n).state u).getBlockEpoch historical = .ok historicalEpoch)
+    (near : epoch.toNat ≤ historicalEpoch.toNat + 1)
+    (epochStartOk : computeStartSlotAtEpoch preset epoch = .ok epochStart)
+    (epochStartTimeOk : computeTimeAtSlotMs config genesisTimeMs epochStart = .ok epochStartTime)
+    (historyCovers : HonestHeadsCover (e := e) historical epochStartTime.toNat (e.world n).time)
+    -- The base covers honest heads from the call to the horizon.
+    (baseCovers : HonestHeadsCover (e := e) base (e.world n).time (limit + 1))
+    -- Each member is viable at each time up to which every member is covered.
+    --
+    -- In the filtered-tree case the receiver's justified epoch is at most the call's epoch.
+    (viable : ∀ T, (e.world n).time ≤ T → T ≤ limit →
+      (∀ member ∈ members, HonestHeadsCover (e := e) member (e.world n).time T) →
+      ∀ member ∈ members, RootViableAt (e := e) member T epoch) :
+    (∀ member ∈ members, HonestHeadsCover (e := e) member (e.world n).time (limit + 1)) ∨
+      Bad (e := e) pre limit := by
+  have upToDate := ctx.upToDate n (List.mem_of_getElem? calls.1)
+  obtain ⟨slot', begin, slotOk', -, beginOk, timeEq⟩ := ctx.atSlots i n calls.1
+  obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
+  obtain rfl := Store.getCurrentStoreEpoch_eq slotOk epochOk
+  have reach := fun k w (hw : w ∈ J) =>
+    e.reachable (fun a ha => (ctx.start a ha) ▸ Store.Reachable.anchor ctx.anchored) k w hw
+  have maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := by
+    have : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := ctx.exitWindow
+    omega
+  obtain ⟨_, historicalKnown, -⟩ := found_of_blockEpoch historicalEpochOk
+  by_cases collision : HonestCollision (e := e) limit
+  · exact .inr (.inl collision)
+  -- An induction on time and along the segment.
+  refine Execution.walk_covers members (parentOrSelf ((e.world n).state u))
+    (parentOrSelf_of_walk walked) baseCovers ?_
+  intro T hT earlier m hm parentCovers
+  by_cases early : T + 1 ≤ (e.world n).time
+  · exact .inl fun _ low high => absurd high (by omega)
+  have callerTime : (e.world n).time ≤ T := by omega
+  have collisionAt : HonestCollision (e := e) T → HonestCollision (e := e) limit :=
+    fun ⟨a, ha, b, hb, i, j, hi, hj, rest⟩ => ⟨a, ha, b, hb, i, j, hi.trans hT, hj.trans hT, rest⟩
+  have memWalk : m ∈ members ++ later := List.mem_append_left later hm
+  -- The member's reads, from its confirmation.
+  obtain ⟨support, threshold, supportOk, thresholdOk, -⟩ :=
+    Store.exists_threshold_lt_of_isOneConfirmed (confirmedAll m hm)
+  obtain ⟨s, block, parent, boost, first, last, maximum, discount, adversary, sOk, blockOk,
+    parentOk, boostOk, firstOk, lastOk, maximumOk, discountOk, adversaryOk⟩ :=
+    Store.computeSafetyThreshold_eq_ok thresholdOk
+  obtain rfl : slot = s := Except.ok.inj (slotOk.symm.trans sOk)
+  obtain ⟨beforeBlock, participants, -, beforeOk, participantsOk, -, -⟩ :=
+    Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount blockOk parentOk
+      firstOk discountOk
+  obtain ⟨shift, margin, runReserve, earlyReads, reserveAll, late, newlyActive⟩ :=
+    obligations m hm block parent first last beforeBlock boost maximum support discount
+      adversary participants blockOk parentOk boostOk firstOk lastOk beforeOk maximumOk
+      participantsOk supportOk discountOk adversaryOk
+  obtain ⟨x, hx, mRef, referenceSlot, finish, referenceTime, referenceUpToDate, referenceSlotOk,
+    finishOk⟩ := ctx.reference
+  rw [show parentOrSelf ((e.world n).state u) m = block.parentRoot by
+    simp [parentOrSelf, blockOk]] at parentCovers
+  -- The member's near exit bound at time T, or a collision.
+  have onChain := onChainAll m hm block parent blockOk parentOk
+  -- The drift bound of the member's excess, from the reserve over the runs from the source.
+  have drift := (Execution.windowMarginDriftNear_of_runDriftReserve ctx.anchored ctx.start
+    ctx.anchorSlot ctx.sound ctx.slots ctx.positive (by have := ctx.parameters.roots; omega)
+    ctx.roots ctx.unslashed ctx.bounded forkWindow ctx.caller nBound sourceOk onChain
+    runReserve).resolve_right collision
+  have within := source_within ctx nBound sourceOk parentOk onChain.1
+  rcases Execution.receiverWindowExitsNear_of_sourceOnParentChain ctx.anchored ctx.start
+      ctx.anchorSlot ctx.positive ctx.exitWindow ctx.caller callerTime sourceOk within
+      parentOk firstOk onChain parentCovers
+    with exits | collision
+  swap
+  · exact .inr (.inl (collisionAt collision))
+  -- The source reads of the member's later windows at time T, or a collision.
+  rcases Execution.sourceWindowReadsAbove_of_sourceOnParentChain ctx.anchored ctx.start
+      ctx.anchorSlot ctx.positive ctx.exitWindow ctx.caller callerTime sourceOk within
+      parentOk onChain (fun w hw k c s le => ctx.ceiling w hw k c s (le.trans hT))
+      (fun gloas => e.honestRegistries_of_room ctx.slots gloas ctx.anchored ctx.start
+        (UInt64.le_of_eq ctx.anchorSlot) ctx.sound
+        (fun w hw k ep le => ctx.bounded w hw k ep (le.trans hT)) (ctx.room gloas))
+    with sourceReads | collision
+  swap
+  · exact .inr (.inl (collisionAt collision))
+  -- The member's relations in the caller's store.
+  obtain ⟨-, baseBlock, -, baseFound, -⟩ :=
+    Store.slot_lt_of_mem_getAncestorRoots walked (by simp) memWalk
+  have baseHeld := Store.block_ok_iff.mp baseFound
+  have headDescends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩ ⟨m, .pending⟩ =
+      .ok true := by
+    obtain ⟨older, newer, split⟩ := List.append_of_mem memWalk
+    exact (Store.parentRoot_of_getAncestorRoots (split ▸ walked) blockOk).2.1
+  have historicalBelowParent := Store.isAncestor_trans baseHeld historicalKnown
+    (parent_above baseHeld walked hm blockOk) historicalBelow
+  have membership := Execution.votersInHeadWindow_of_newlyActive ctx.anchored ctx.start
+    (UInt64.le_of_eq ctx.anchorSlot) ctx.positive ctx.minLookahead maxLookahead ctx.ring
+    (fun w hw k low high => newlyActive w hw k low (high.trans hT))
+  -- The member is viable at each time up to `T`, since every member is covered up to it.
+  have viableAt : ∀ T', (e.world n).time ≤ T' → T' ≤ T →
+      HonestHeadsCover (e := e) m (e.world n).time T' →
+        RootViableAt (e := e) m T' (computeEpochAtSlot preset slot) :=
+    fun T' low high _ => viable T' low (high.trans hT)
+      (fun m' hm' => honestHeadsCover_mono (earlier m' hm') le_rfl high) m hm
+  -- Each near receiver justified by the call's epoch reads the source checkpoint.
+  have parentHeld := Store.block_ok_iff.mp parentOk
+  have memberHeld := Store.block_ok_iff.mp blockOk
+  have callerDescends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩
+      ⟨block.parentRoot, .pending⟩ = .ok true :=
+    Store.isAncestor_trans memberHeld parentHeld headDescends
+      (Store.isAncestor_pending_parent_of_slot_lt memberHeld parentHeld
+        ((reach n u ctx.caller).parentsBelow (UInt64.le_of_eq ctx.anchorSlot)
+          (ctx.absent u ctx.caller n nBound) m block parent memberHeld parentHeld))
+  obtain ⟨headBlock, headHeld, -⟩ := Store.slot_le_of_isAncestor memberHeld headDescends
+  obtain ⟨target, targetOk⟩ := currentTarget_exists ctx.toCallsCtx calls.1 nBound headHeld
+  have targetEpoch : target.epoch = computeEpochAtSlot preset slot :=
+    (Store.epoch_eq_of_getCurrentTarget epochOk targetOk).trans
+      (Store.getCurrentStoreEpoch_eq slotOk epochOk)
+  have reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n T
+      after.currentEpochObservedJustifiedCheckpoint (computeEpochAtSlot preset slot) := by
+    intro w hw k receiverHead receiverEpoch low high receiverUpToDate receiverHeadOk
+      receiverParent receiverDescends receiverEpochOk receiverNear boundLe
+    have kBound : (e.world k).time ≤ limit := high.trans hT
+    -- The receiver is justified at least at the source's epoch.
+    have ordered := observed_epoch_le_justified_of_finality ctx.toCallsCtx ctx.sync ctx.admitted
+      ctx.fits good.blocks good.finality calls hw low kBound receiverUpToDate
+    refine .inl ⟨ordered, ?_⟩
+    exact (justifiedRead_of_call ctx.toCallsCtx good.agree ctx.bounded calls nBound onChain
+      parentHeld callerDescends targetOk (earlyReads target targetOk) hw low kBound
+      receiverUpToDate receiverHeadOk receiverParent receiverDescends receiverEpochOk
+      receiverNear ordered (targetEpoch ▸ boundLe)).resolve_right collision
+  -- The member's step at time T.
+  rcases Execution.honestHeadsCover_of_viableAt
+      (room := ctx.room) ctx.sync ctx.slots
+      ctx.minLookahead maxLookahead ctx.ring
+      (fun v hv w hw n k le => ctx.admitted v hv w hw n k (le.trans hT)) ctx.half
+      (fun v hv s c d a b early le => ctx.votes v hv s c d a b early (le.trans hT)) ctx.fits
+      (fun w hw s st a b le => ctx.prompt w hw s st a b (le.trans hT))
+      (fun w hw k le => ctx.windows w hw k (le.trans hT)) membership
+      ctx.anchored ctx.sound ctx.anchorSlot ctx.anchorBoundary ctx.start ctx.caller upToDate
+      ⟨head, headOk, rfl⟩ slotOk beginOk timeEq blockOk parentOk sourceOk boostOk firstOk lastOk
+      beforeOk maximumOk participantsOk within
+      (Store.Reachable.checkpointState_aligned ctx.sound (reach n u ctx.caller) ctx.maxAligned
+        sourceOk)
+      ctx.increment supportOk discountOk adversaryOk margin callerTime
+      sourceReads
+      (drift.of_le hT)
+      (reserveAll x hx mRef referenceSlot finish referenceTime referenceUpToDate referenceSlotOk
+        finishOk)
+      hx (hT.trans referenceTime) referenceUpToDate referenceSlotOk finishOk
+      (fun w hw k ep le => ctx.bounded w hw k ep (le.trans hT))
+      (fun w hw k le => ctx.roots w hw k (le.trans hT))
+      (fun w hw k s le => ctx.unslashed w hw k s (le.trans hT))
+      (fun w hw k c s le => ctx.ceiling w hw k c s (le.trans hT)) ctx.scoreFits
+      ctx.parameters ctx.genesis pre (fun w hw k le => ctx.heldEarly w hw k (le.trans hT))
+      (fun w hw k le => ctx.enough w hw k (le.trans hT))
+      (fun w hw k le => ctx.terminal w hw k (le.trans hT)) headDescends
+      historicalBelowParent epochOk historicalEpochOk near epochStartOk epochStartTimeOk
+      historyCovers
+      (fun a ha i le => ctx.absent a ha i (le.trans hT)) parentCovers
+      ctx.fit viableAt reads exits (fun w hw k ep st lo hi => late w hw k ep st lo (hi.trans hT))
+    with covered | collision | historicalEvidence
+  · exact .inl covered
+  · exact .inr (.inl (collisionAt collision))
+  · obtain ⟨w, hw, i, k, ik, hk, rest⟩ := historicalEvidence
+    exact .inr (.inr (.inl ⟨w, hw, i, k, ik, hk.trans hT, rest⟩))
+
 /-- Every member of an accepted walk is covered by honest heads from the call to the horizon.
 
 Otherwise one of the five evidence alternatives holds.
 
 The confirmed root is viable at each time it is covered, and each member below it then is too.
 
-An induction on time and along the walk covers the members one by one. -/
+The walk is a one-confirmed segment above the start, which covers honest heads from the call.
+
+The call invariant at the start gives the segment's historical block. -/
 theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
@@ -1929,9 +2147,6 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     obligations head slot start source chain later headOk slotOk selects sourceOk walked
   have reach := fun k w (hw : w ∈ J) =>
     e.reachable (fun a ha => (ctx.start a ha) ▸ Store.Reachable.anchor ctx.anchored) k w hw
-  have maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := by
-    have : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := ctx.exitWindow
-    omega
   -- The root is viable at each covered time, unless stores collide or evidence holds.
   by_cases collision : HonestCollision (e := e) limit
   · exact .inr (.inl collision)
@@ -1959,167 +2174,38 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
   obtain ⟨historical, historicalEpoch, epochStart, epochStartTime, startBelow,
     historicalEpochOk, near, epochStartOk, epochStartTimeOk, historyCovers⟩ :=
     startInv.2.1 epoch startEpoch epochOk startEpochOk recentStart
-  obtain ⟨_, historicalKnown, -⟩ := found_of_blockEpoch historicalEpochOk
+  obtain rfl := Store.getCurrentStoreEpoch_eq slotOk epochOk
   have walkedAll : ((e.world n).state u).getAncestorRoots head.root start =
       .ok ((chain ++ [after.confirmedRoot]) ++ later) := by
     simpa using walked
-  -- An induction on time and along the walk.
-  refine Execution.walk_covers (chain ++ [after.confirmedRoot])
-    (parentOrSelf ((e.world n).state u)) (parentOrSelf_of_walk walkedAll) startCovers ?_
-  intro T hT earlier m hm parentCovers
-  by_cases early : T + 1 ≤ (e.world n).time
-  · exact .inl fun _ low high => absurd high (by omega)
-  have callerTime : (e.world n).time ≤ T := by omega
-  have collisionAt : HonestCollision (e := e) T → HonestCollision (e := e) limit :=
-    fun ⟨a, ha, b, hb, i, j, hi, hj, rest⟩ => ⟨a, ha, b, hb, i, j, hi.trans hT, hj.trans hT, rest⟩
-  have memWalk : m ∈ chain ++ after.confirmedRoot :: later := by
-    rcases List.mem_append.mp hm with h | h
-    · exact List.mem_append_left _ h
-    · simp [List.mem_singleton.mp h]
-  -- The member's reads, from its confirmation.
-  obtain ⟨support, threshold, supportOk, thresholdOk, -⟩ :=
-    Store.exists_threshold_lt_of_isOneConfirmed (confirmedAll m hm)
-  obtain ⟨s, block, parent, boost, first, last, maximum, discount, adversary, sOk, blockOk,
-    parentOk, boostOk, firstOk, lastOk, maximumOk, discountOk, adversaryOk⟩ :=
-    Store.computeSafetyThreshold_eq_ok thresholdOk
-  obtain rfl : slot = s := Except.ok.inj (slotOk.symm.trans sOk)
-  obtain ⟨beforeBlock, participants, -, beforeOk, participantsOk, -, -⟩ :=
-    Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount blockOk parentOk
-      firstOk discountOk
-  obtain ⟨shift, margin, runReserve, earlyReads, reserveAll, late, newlyActive⟩ :=
-    memberObligations m hm block parent first last beforeBlock boost maximum support discount
-      adversary participants blockOk parentOk boostOk firstOk lastOk beforeOk maximumOk
-      participantsOk supportOk discountOk adversaryOk
-  obtain ⟨x, hx, mRef, referenceSlot, finish, referenceTime, referenceUpToDate, referenceSlotOk,
-    finishOk⟩ := ctx.reference
-  rw [show parentOrSelf ((e.world n).state u) m = block.parentRoot by
-    simp [parentOrSelf, blockOk]] at parentCovers
-  -- The member's near exit bound at time T, or a collision.
-  have onChain := onChainAll m hm block parent blockOk parentOk
-  -- The drift bound of the member's excess, from the reserve over the runs from the source.
-  have drift := (Execution.windowMarginDriftNear_of_runDriftReserve ctx.anchored ctx.start
-    ctx.anchorSlot ctx.sound ctx.slots ctx.positive (by have := ctx.parameters.roots; omega)
-    ctx.roots ctx.unslashed ctx.bounded forkWindow ctx.caller nBound sourceOk onChain
-    runReserve).resolve_right collision
-  have within := source_within ctx nBound sourceOk parentOk onChain.1
-  rcases Execution.receiverWindowExitsNear_of_sourceOnParentChain ctx.anchored ctx.start
-      ctx.anchorSlot ctx.positive ctx.exitWindow ctx.caller callerTime sourceOk within
-      parentOk firstOk onChain parentCovers
-    with exits | collision
-  swap
-  · exact .inr (.inl (collisionAt collision))
-  -- The source reads of the member's later windows at time T, or a collision.
-  rcases Execution.sourceWindowReadsAbove_of_sourceOnParentChain ctx.anchored ctx.start
-      ctx.anchorSlot ctx.positive ctx.exitWindow ctx.caller callerTime sourceOk within
-      parentOk onChain (fun w hw k c s le => ctx.ceiling w hw k c s (le.trans hT))
-      (fun gloas => e.honestRegistries_of_room ctx.slots gloas ctx.anchored ctx.start
-        (UInt64.le_of_eq ctx.anchorSlot) ctx.sound
-        (fun w hw k ep le => ctx.bounded w hw k ep (le.trans hT)) (ctx.room gloas))
-    with sourceReads | collision
-  swap
-  · exact .inr (.inl (collisionAt collision))
-  -- The member's walk relations in the caller's store.
-  obtain ⟨-, startBlock, -, startFound, -⟩ :=
-    Store.slot_lt_of_mem_getAncestorRoots walked (by simp) memWalk
-  have startHeld := Store.block_ok_iff.mp startFound
-  have headDescends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩ ⟨m, .pending⟩ =
-      .ok true := by
-    obtain ⟨older, newer, split⟩ := List.append_of_mem memWalk
-    exact (Store.parentRoot_of_getAncestorRoots (split ▸ walked) blockOk).2.1
-  have historicalBelow := Store.isAncestor_trans startHeld historicalKnown
-    (parent_above startHeld walked hm blockOk) startBelow
-  have rootAbove := root_descends_of_walk walked hm
-  have membership := Execution.votersInHeadWindow_of_newlyActive ctx.anchored ctx.start
-    (UInt64.le_of_eq ctx.anchorSlot) ctx.positive ctx.minLookahead maxLookahead ctx.ring
-    (fun w hw k low high => newlyActive w hw k low (high.trans hT))
+  -- The walk is a one-confirmed segment above the start.
+  refine segmentMembers_cover ctx good forkWindow calls nBound headOk slotOk sourceOk walkedAll
+    confirmedAll memberObligations onChainAll startBelow epochOk historicalEpochOk near
+    epochStartOk epochStartTimeOk (honestHeadsCover_mono historyCovers le_rfl (by omega))
+    startCovers ?_
   -- Each member is viable wherever the root is.
-  have viableAt : ∀ T', (e.world n).time ≤ T' → T' ≤ T →
-      HonestHeadsCover (e := e) m (e.world n).time T' →
-        RootViableAt (e := e) m T' (computeEpochAtSlot preset slot) := by
-    intro T' low high _ w hw k nodes hd atTime ready receiverHead tree
-    have rootCovers : HonestHeadsCover (e := e) after.confirmedRoot (e.world n).time T' :=
-      fun t lo hi => earlier after.confirmedRoot (by simp) t lo (Nat.lt_of_lt_of_le hi high)
-    have kLow : (e.world n).time ≤ (e.world k).time := by omega
-    have kHigh : (e.world k).time ≤ limit := by omega
-    have below : ((e.world k).state w).isAncestor ⟨after.confirmedRoot, .pending⟩
-        ⟨m, .pending⟩ = .ok true :=
-      Store.isAncestor_of_same_blocks (reach k w hw)
-        (fun r b c hb hc => good.blocks u ctx.caller w hw n k nBound kHigh r b c hb hc)
-        (Store.block_ok_iff.mp blockOk)
-        ((reach n u ctx.caller).anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
-          (Store.block_ok_iff.mp blockOk))
-        (holds w hw k kLow kHigh ready) rootAbove
-    -- A member below the justified block stays there; otherwise the root's epoch bound carries.
-    rcases rootViable T' low (high.trans hT) rootCovers w hw k nodes hd atTime ready receiverHead
-        tree with above | ⟨inTree, early⟩
-    · obtain ⟨_, memberFound⟩ := Store.held_of_isAncestor below
-      obtain ⟨_, rootFound, -⟩ := Store.slot_le_of_isAncestor memberFound below
-      exact .inl (Store.isAncestor_trans rootFound memberFound above below)
-    · exact (Store.viable_of_ancestor tree below (.inr inTree)).imp_right fun memberIn =>
-        ⟨memberIn, early⟩
-  -- Each near receiver justified by the call's epoch reads the source checkpoint.
-  have parentHeld := Store.block_ok_iff.mp parentOk
-  have memberHeld := Store.block_ok_iff.mp blockOk
-  have callerDescends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩
-      ⟨block.parentRoot, .pending⟩ = .ok true :=
-    Store.isAncestor_trans memberHeld parentHeld headDescends
-      (Store.isAncestor_pending_parent_of_slot_lt memberHeld parentHeld
-        ((reach n u ctx.caller).parentsBelow (UInt64.le_of_eq ctx.anchorSlot)
-          (ctx.absent u ctx.caller n nBound) m block parent memberHeld parentHeld))
-  obtain ⟨headBlock, headHeld, -⟩ := Store.slot_le_of_isAncestor memberHeld headDescends
-  obtain ⟨target, targetOk⟩ := currentTarget_exists ctx.toCallsCtx calls.1 nBound headHeld
-  have targetEpoch : target.epoch = computeEpochAtSlot preset slot :=
-    (Store.epoch_eq_of_getCurrentTarget epochOk targetOk).trans
-      (Store.getCurrentStoreEpoch_eq slotOk epochOk)
-  have reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n T
-      after.currentEpochObservedJustifiedCheckpoint (computeEpochAtSlot preset slot) := by
-    intro w hw k receiverHead receiverEpoch low high receiverUpToDate receiverHeadOk
-      receiverParent receiverDescends receiverEpochOk receiverNear boundLe
-    have kBound : (e.world k).time ≤ limit := high.trans hT
-    -- The receiver is justified at least at the source's epoch.
-    have ordered := observed_epoch_le_justified_of_finality ctx.toCallsCtx ctx.sync ctx.admitted
-      ctx.fits good.blocks good.finality calls hw low kBound receiverUpToDate
-    refine .inl ⟨ordered, ?_⟩
-    exact (justifiedRead_of_call ctx.toCallsCtx good.agree ctx.bounded calls nBound
-      (onChainAll m hm block parent blockOk parentOk) parentHeld callerDescends targetOk
-      (earlyReads target targetOk) hw low kBound receiverUpToDate receiverHeadOk receiverParent
-      receiverDescends receiverEpochOk receiverNear ordered
-      (targetEpoch ▸ boundLe)).resolve_right collision
-  -- The member's step at time T.
-  rcases Execution.honestHeadsCover_of_viableAt
-      (room := ctx.room) ctx.sync ctx.slots
-      ctx.minLookahead maxLookahead ctx.ring
-      (fun v hv w hw n k le => ctx.admitted v hv w hw n k (le.trans hT)) ctx.half
-      (fun v hv s c d a b early le => ctx.votes v hv s c d a b early (le.trans hT)) ctx.fits
-      (fun w hw s st a b le => ctx.prompt w hw s st a b (le.trans hT))
-      (fun w hw k le => ctx.windows w hw k (le.trans hT)) membership
-      ctx.anchored ctx.sound ctx.anchorSlot ctx.anchorBoundary ctx.start ctx.caller upToDate
-      ⟨head, headOk, rfl⟩ slotOk beginOk timeEq blockOk parentOk sourceOk boostOk firstOk lastOk
-      beforeOk maximumOk participantsOk within
-      (Store.Reachable.checkpointState_aligned ctx.sound (reach n u ctx.caller) ctx.maxAligned
-        sourceOk)
-      ctx.increment supportOk discountOk adversaryOk margin callerTime
-      sourceReads
-      (drift.of_le hT)
-      (reserveAll x hx mRef referenceSlot finish referenceTime referenceUpToDate referenceSlotOk
-        finishOk)
-      hx (hT.trans referenceTime) referenceUpToDate referenceSlotOk finishOk
-      (fun w hw k ep le => ctx.bounded w hw k ep (le.trans hT))
-      (fun w hw k le => ctx.roots w hw k (le.trans hT))
-      (fun w hw k s le => ctx.unslashed w hw k s (le.trans hT))
-      (fun w hw k c s le => ctx.ceiling w hw k c s (le.trans hT)) ctx.scoreFits
-      ctx.parameters ctx.genesis pre (fun w hw k le => ctx.heldEarly w hw k (le.trans hT))
-      (fun w hw k le => ctx.enough w hw k (le.trans hT))
-      (fun w hw k le => ctx.terminal w hw k (le.trans hT)) headDescends
-      historicalBelow epochOk historicalEpochOk near epochStartOk epochStartTimeOk
-      (fun t lo hi => historyCovers t lo (by omega))
-      (fun a ha i le => ctx.absent a ha i (le.trans hT)) parentCovers
-      ctx.fit viableAt reads exits (fun w hw k ep st lo hi => late w hw k ep st lo (hi.trans hT))
-    with covered | collision | historicalEvidence
-  · exact .inl covered
-  · exact .inr (.inl (collisionAt collision))
-  · obtain ⟨w, hw, i, k, ik, hk, rest⟩ := historicalEvidence
-    exact .inr (.inr (.inl ⟨w, hw, i, k, ik, hk.trans hT, rest⟩))
+  intro T low high coversAll m hm w hw k nodes hd atTime ready receiverHead tree
+  obtain ⟨block, blockFound⟩ : ∃ block, ((e.world n).state u).blocks[m]? = some block := by
+    obtain ⟨b, -, found, -, -⟩ := Store.slot_lt_of_mem_getAncestorRoots walkedAll (by simp)
+      (List.mem_append_left later hm)
+    exact ⟨b, Store.block_ok_iff.mp found⟩
+  have kLow : (e.world n).time ≤ (e.world k).time := by omega
+  have kHigh : (e.world k).time ≤ limit := by omega
+  have below : ((e.world k).state w).isAncestor ⟨after.confirmedRoot, .pending⟩
+      ⟨m, .pending⟩ = .ok true :=
+    Store.isAncestor_of_same_blocks (reach k w hw)
+      (fun r b c hb hc => good.blocks u ctx.caller w hw n k nBound kHigh r b c hb hc)
+      blockFound
+      ((reach n u ctx.caller).anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot) blockFound)
+      (holds w hw k kLow kHigh ready) (root_descends_of_walk walked hm)
+  -- A member below the justified block stays there; otherwise the root's epoch bound carries.
+  rcases rootViable T low high (coversAll after.confirmedRoot (by simp)) w hw k nodes hd atTime
+      ready receiverHead tree with above | ⟨inTree, early⟩
+  · obtain ⟨_, memberFound⟩ := Store.held_of_isAncestor below
+    obtain ⟨_, rootFound, -⟩ := Store.slot_le_of_isAncestor memberFound below
+    exact .inl (Store.isAncestor_trans rootFound memberFound above below)
+  · exact (Store.viable_of_ancestor tree below (.inr inTree)).imp_right fun memberIn =>
+      ⟨memberIn, early⟩
 
 end ConfirmedCalls
 
