@@ -1084,6 +1084,34 @@ theorem effective_le_cap_at {g z : ForkedBeaconState preset}
       found
     simpa [PinTerms.capAt, found] using capped
 
+/-- Before Electra, an effective balance reached from genesis is at most `MAX_EFFECTIVE_BALANCE`.
+
+The preset's effective-balance caps are assumed in order. -/
+theorem effective_le_max_pre {g z : ForkedBeaconState preset}
+    (shared : Run config checks g z)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    (before : z.fork < .pectra) (i : ℕ) :
+    effectiveAt z i ≤ preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  have capped := Internal.effective_le_cap_at shared genesis caps i
+  have notElectra : ¬ Fork.pectra ≤ z.fork := Nat.not_le_of_lt before
+  cases found : z.state.validators.data[i]? with
+  | none => simp [effectiveAt, found]
+  | some w => simpa [PinTerms.capAt, found, withdrawalMaxEffectiveBalance, notElectra] using capped
+
+/-- Before Electra, a bound on an effective balance holds with its deposits cut to the cap.
+
+The cap is `MAX_EFFECTIVE_BALANCE`, and the preset's caps are assumed in order.
+
+Before Electra nothing bounds a deposit's amount, so a bound read from deposits needs the cut. -/
+theorem effective_cut_pre {g z : ForkedBeaconState preset}
+    (shared : Run config checks g z)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    (before : z.fork < .pectra) (i : ℕ) {base deposits : ℕ}
+    (bound : effectiveAt z i ≤ base + deposits) :
+    effectiveAt z i ≤ base + min deposits preset.MAX_EFFECTIVE_BALANCE.toNat := by
+  have cap := Internal.effective_le_max_pre shared genesis caps before i
+  omega
+
 /-- On R's branch a key's effective balance is at most its cap at R. -/
 theorem effective_le_cap_pulled (h : Setting config checks g split fin pulled anc counted V)
     {z : BeaconState preset fork} (toZ : Run config checks ⟨fork, fin⟩ ⟨fork, z⟩)

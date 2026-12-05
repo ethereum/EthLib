@@ -1648,6 +1648,238 @@ theorem depPre_pos_scan (h : Setting config checks g split fin pulled anc counte
       tailC endEpochC (Step.slot ok) contains
     omega
 
+/-- A new validator changes the balance at one position at most. -/
+private theorem addValidatorToRegistry_one_key {f : Fork} {s t : BeaconState preset f}
+    {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
+    (ok : addValidatorToRegistry s pubkey credentials amount = .ok t) :
+    ∃ k : ℕ, ∀ i, i ≠ k → t.balances.data[i]? = s.balances.data[i]? := by
+  unfold addValidatorToRegistry at ok
+  split at ok
+  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at ok
+    obtain ⟨index, -, _, _, _, balancesOk, _, _, _, _, _, _, rfl⟩ := ok
+    exact ⟨index.toNat, fun i ne => by
+      show _ = _
+      rw [setOrAppendList_getElem? balancesOk, ite_eq_right_of_eq_false _ _ (eq_false ne)]⟩
+  · split at ok
+    · cases ok
+      refine ⟨s.balances.data.size, fun i ne => ?_⟩
+      show (s.balances.data.push amount)[i]? = _
+      rw [Array.getElem?_push, ite_eq_right_of_eq_false _ _ (eq_false ne)]
+    · cases ok
+
+/-- Before Electra, a block deposit raises the balance at one position at most. -/
+private theorem processDeposit_one_key {f : Fork} {before : f < .hegota}
+    {s t : BeaconState preset f} {dep : Deposit} (early : f < .pectra)
+    (ok : processDeposit config checks before s dep = .ok t) :
+    ∃ k : ℕ, ∀ i, i ≠ k → actualBalanceAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, s⟩ i := by
+  obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok ok
+  have same (i : ℕ) : actualBalanceAt ⟨f, { s with eth1DepositIndex := fun _ => next }⟩ i =
+      actualBalanceAt ⟨f, s⟩ i := rfl
+  rcases applyDeposit_cases applied with rfl | ⟨electra, -⟩ | ⟨-, pending⟩
+  · exact ⟨0, fun i _ => le_of_eq (same i)⟩
+  · exact absurd (Nat.lt_of_lt_of_le early electra) (Nat.lt_irrefl _)
+  · rcases applyPendingDeposit_cases pending with rfl | ⟨index, raised⟩ | ⟨-, added⟩
+    · exact ⟨0, fun i _ => le_of_eq (same i)⟩
+    · refine ⟨index.toNat, fun i ne => ?_⟩
+      rw [actualBalanceAt_increaseBalance raised i, same i,
+        ite_eq_right_of_eq_false _ _ (eq_false (Ne.symm ne))]
+      omega
+    · obtain ⟨k, kept⟩ := addValidatorToRegistry_one_key added
+      refine ⟨k, fun i ne => le_of_eq ?_⟩
+      rw [← same i]
+      simp only [actualBalanceAt, kept i ne]
+
+/-- Before Electra, each deposit of a fold adds at most one credited key. -/
+private theorem depositFold_keys {f : Fork} {before : f < .hegota} (early : f < .pectra)
+    (limits : Deposit → BeaconState preset f → Except TransitionError (Nat × Nat))
+    (deposits : List Deposit) (p q : BalanceReplay preset f) (D : Finset ℕ)
+    (held : ∀ e ∈ p.2, e.source = .deposits → ∀ i, 0 < keyCredit i e → i ∈ D)
+    (ok : deposits.foldlM (fun pre dep => recordBalance .deposits (limits dep)
+      (processDeposit config checks before · dep) pre) p = .ok q) :
+    ∃ D' : Finset ℕ, D'.card ≤ D.card + deposits.length ∧
+      ∀ e ∈ q.2, e.source = .deposits → ∀ i, 0 < keyCredit i e → i ∈ D' := by
+  classical
+  induction deposits generalizing p D with
+  | nil =>
+    cases ok
+    exact ⟨D, by simp, held⟩
+  | cons dep rest ih =>
+    simp only [List.foldlM_cons, bind_ok_iff] at ok
+    obtain ⟨middle, first, ok⟩ := ok
+    obtain ⟨credit, debit, -, actionOk, events⟩ := recordBalance_single (prior := p.2)
+      (s := p.1) (t := middle.1) (events := middle.2) first
+    obtain ⟨k, others⟩ := processDeposit_one_key early actionOk
+    obtain ⟨D', card, mem⟩ := ih middle (insert k D) (fun e member dep i pos => by
+      rw [events] at member
+      rcases List.mem_append.mp member with old | new
+      · exact Finset.mem_insert_of_mem (held e old dep i pos)
+      · obtain rfl := List.mem_singleton.mp new
+        by_contra outside
+        have := others i (fun same => outside (same ▸ Finset.mem_insert_self _ _))
+        unfold keyCredit at pos
+        simp only at pos
+        omega) ok
+    refine ⟨D', ?_, mem⟩
+    have := Finset.card_insert_le k D
+    simp only [List.length_cons]
+    omega
+
+/-- Before Electra, the deposit events of a block replay credit at most `MAX_DEPOSITS` keys. -/
+private theorem blockReplay_deposit_keys_pre {f : Fork} (pre : f < .pectra)
+    (early : f < .glamsterdam) (engine : ExecutionEngine preset f) (s : BeaconState preset f)
+    (block : BeaconBlock preset f) {post : BalanceReplay preset f}
+    (ok : blockBalanceReplay (config := config) (checks := checks)
+      early engine s block = .ok post) :
+    ∃ D : Finset ℕ, D.card ≤ preset.MAX_DEPOSITS.toNat ∧
+      ∀ e ∈ post.2, e.source = .deposits → ∀ i, 0 < keyCredit i e → i ∈ D := by
+  classical
+  -- The keys that the deposit events of a list credit lie in a set.
+  let Held (D : Finset ℕ) (l : List (BalanceEvent preset)) : Prop :=
+    ∀ e ∈ l, e.source = .deposits → ∀ i, 0 < keyCredit i e → i ∈ D
+  have carry {D : Finset ℕ} {pre post : BalanceReplay preset f}
+      {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
+      (initial : Held D pre.2) (ok : carryBalance action pre = .ok post) : Held D post.2 := by
+    rw [(carryBalance_cases ok).2]
+    exact initial
+  have record {D : Finset ℕ} {pre post : BalanceReplay preset f} {source : BalanceSource}
+      {limits : BeaconState preset f → Except TransitionError (Nat × Nat)}
+      {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
+      (notDeposit : source ≠ .deposits)
+      (initial : Held D pre.2) (ok : recordBalance source limits action pre = .ok post) :
+      Held D post.2 := by
+    obtain ⟨credit, debit, -, -, events⟩ := recordBalance_single (prior := pre.2)
+      (s := pre.1) (t := post.1) (events := post.2) ok
+    intro e member dep
+    rw [events] at member
+    rcases List.mem_append.mp member with old | new
+    · exact initial e old dep
+    · exact (notDeposit ((congrArg BalanceEvent.source (List.mem_singleton.mp new)).symm.trans
+        dep)).elim
+  have notElectra : ¬ .pectra ≤ f := Nat.not_le_of_lt pre
+  unfold blockBalanceReplay at ok
+  obtain ⟨headed, headedOk, rest⟩ := bind_ok_iff.mp ok
+  have headedHeld : Held ∅ headed.2 := carry (fun e h => by simp at h) headedOk
+  by_cases bellatrix : .bellatrix ≤ f
+  all_goals simp only [bellatrix, notElectra, ↓reduceDIte, bind_ok_iff, pure_bind] at rest
+  case' pos =>
+    obtain ⟨executed, executedOk, rest⟩ := rest
+    replace headedHeld := record (by decide) headedHeld executedOk
+    clear executedOk
+  all_goals
+    obtain ⟨randao, randaoOk, voted, votedOk, expected, -, -, -, proposed, proposedOk,
+      attested, attestedOk, rewarded, rewardedOk, deposited, depositOk, exited, exitOk,
+      changed, changedOk, rest⟩ := rest
+    have votedHeld := carry (carry headedHeld randaoOk) votedOk
+    have proposedHeld := foldlM_ok_invariant (fun p => Held ∅ p.2)
+      (fun _ _ _ h ok => record (by decide) h ok) votedHeld proposedOk
+    have attestedHeld := foldlM_ok_invariant (fun p => Held ∅ p.2)
+      (fun _ _ _ h ok => record (by decide) h ok) proposedHeld attestedOk
+    have rewardedHeld := foldlM_ok_invariant (fun p => Held ∅ p.2)
+      (fun _ _ _ h ok => record (by decide) h ok) attestedHeld rewardedOk
+    obtain ⟨D, card, depositedHeld⟩ :=
+      depositFold_keys pre _ _ _ _ ∅ rewardedHeld depositOk
+    have changedHeld := carry (carry depositedHeld exitOk) changedOk
+    refine ⟨D, ?_, ?_⟩
+    · have bound := (block.body.deposits (Nat.lt_trans early (by decide))).bound early
+      simp only [Finset.card_empty, Array.length_toList, Nat.zero_add] at card
+      omega
+    · split at rest
+      · exact record (by decide) changedHeld rest
+      · cases rest
+        exact changedHeld
+
+/-- A slot step credits nothing when no slot source counts. -/
+private theorem stepCredit_slot_none (blockP : BalanceSource → Bool) (i : ℕ)
+    {x y : ForkedBeaconState preset} (across : advanceSlotAcross config checks x = .ok y) :
+    stepCredit blockP (fun _ => false) i (Step.slot across : Step config checks x y) = 0 := by
+  show ((((Step.slot (config := config) (checks := checks) across).balanceEvents.toOption.getD
+    []).filter ((fun _ => false) ·.source)).map (keyCredit i)).sum = 0
+  rw [List.filter_eq_nil_iff.mpr (fun a _ => by simp)]
+  rfl
+
+/-- Before Electra, the keys that one step credits by block deposits are at most `MAX_DEPOSITS`.
+
+A block applies at most `MAX_DEPOSITS` deposits, and each credits at most one key.
+
+A slot step credits nothing here, since no slot source counts. -/
+theorem step_block_deposit_keys_pre {x y : ForkedBeaconState preset}
+    (step : Step config checks x y) (before : y.fork < .pectra) :
+    ∃ D : Finset ℕ, D.card ≤ preset.MAX_DEPOSITS.toNat ∧
+      ∀ i, 0 < Internal.stepCredit (fun s => decide (s = .deposits)) (fun _ => false) i step →
+        i ∈ D := by
+  classical
+  cases step with
+  | slot across =>
+    refine ⟨∅, by simp, fun i here => ?_⟩
+    have := Internal.stepCredit_slot_none (fun s => decide (s = .deposits)) i across
+    omega
+  | @block f s t engine signed due ok =>
+    have early : f < .glamsterdam := Nat.lt_trans before (by decide)
+    cases replayed : (Step.block engine signed due ok : Step config checks _ _).balanceEvents with
+    | error =>
+      refine ⟨∅, by simp, fun i here => ?_⟩
+      exfalso
+      revert here
+      show ¬ 0 < (((Except.toOption (Step.block (config := config) (checks := checks) engine
+        signed due ok).balanceEvents).getD []).filter _ |>.map _).sum
+      rw [replayed]
+      simp [Except.toOption]
+    | ok events =>
+      obtain ⟨D, card, held⟩ := Internal.blockReplay_deposit_keys_pre before early engine _ _
+        (Step.balanceEvents_block early replayed)
+      refine ⟨D, card, fun i here => ?_⟩
+      by_contra outside
+      revert here
+      show ¬ 0 < (((Except.toOption (Step.block (config := config) (checks := checks) engine
+        signed due ok).balanceEvents).getD []).filter _ |>.map _).sum
+      rw [replayed]
+      simp only [Except.toOption, Option.getD_some]
+      refine Nat.not_lt_zero _ ∘ (Nat.le_zero.mpr (List.sum_eq_zero fun _ member => ?_)).trans_lt'
+      obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
+      obtain ⟨mem, test⟩ := List.mem_filter.mp inside
+      exact Nat.eq_zero_of_not_pos fun p => outside (held e mem (by simpa using test) i p)
+
+/-- Before Electra, the keys that a run's blocks credit by deposits are `MAX_DEPOSITS` a block.
+
+The scan counts only the steps that start by epoch `high + 1`.
+
+The block count is that of the whole run. -/
+theorem run_block_deposit_keys_pre {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (before : y.fork < .pectra) (high : ℕ) :
+    ∃ D : Finset ℕ, D.card ≤ preset.MAX_DEPOSITS.toNat * tail.blockCount ∧
+      ∀ i, 0 < Internal.creditScan (fun s => decide (s = .deposits)) (fun _ => false) i high
+        tail → i ∈ D := by
+  classical
+  induction tail with
+  | nil => exact ⟨∅, by simp, fun i pos => (Nat.lt_irrefl 0 pos).elim⟩
+  | @snoc u l pre step ih =>
+    obtain ⟨D, card, held⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le before)
+    cases step with
+    | slot across =>
+      refine ⟨D, card, fun i pos => ?_⟩
+      rw [Internal.creditScan_snoc, Internal.stepCredit_slot_none] at pos
+      split at pos
+      · exact held i (by omega)
+      · exact held i pos
+    | block engine signed due ok =>
+      obtain ⟨Ds, cardDs, heldDs⟩ :=
+        step_block_deposit_keys_pre (Step.block engine signed due ok) before
+      -- A key credited after one more step is credited before it or by the step.
+      have union : ∀ i, 0 < Internal.creditScan (fun s => decide (s = .deposits)) (fun _ => false)
+          i high (pre.snoc (Step.block engine signed due ok)) → i ∈ D ∪ Ds := fun i pos => by
+        rw [Internal.creditScan_snoc] at pos
+        split at pos
+        · rcases Nat.eq_zero_or_pos (Internal.creditScan (fun s => decide (s = .deposits))
+            (fun _ => false) i high pre) with zero | positive
+          · exact Finset.mem_union_right _ (heldDs i (by omega))
+          · exact Finset.mem_union_left _ (held i positive)
+        · exact Finset.mem_union_left _ (held i pos)
+      refine ⟨D ∪ Ds, ?_, union⟩
+      show (D ∪ Ds).card ≤ preset.MAX_DEPOSITS.toNat * (pre.blockCount + 1)
+      rw [Nat.mul_succ]
+      exact (Finset.card_union_le _ _).trans (Nat.add_le_add card cardDs)
+
 /-- The keys that one step credits by a pending-deposit pass.
 
 An epoch pass applies at most `MAX_PENDING_DEPOSITS_PER_EPOCH` deposits, in one slot step.
