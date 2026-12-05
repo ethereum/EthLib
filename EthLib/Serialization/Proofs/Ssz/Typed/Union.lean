@@ -99,13 +99,14 @@ instance {α β : Type} [SszType α] [LawfulSszType α] [SszOptions β] [LawfulS
 /-- A compatible union is lawful when its selectors are legal and its conversions are inverse. -/
 theorem LawfulSszType.compatibleUnion {σ β : Type} [SszOptions β] [LawfulSszOptions β]
     {selectors : List Nat} {options : σ → β} {build : β → σ}
-    (selected : selectors.length = (descs β).length ∧ selectors ≠ [] ∧ selectors.Nodup ∧
+    (paired : selectors.length = (descs β).length)
+    (selected : selectors ≠ [] ∧ selectors.Nodup ∧
       ∀ selector ∈ selectors, minSelector ≤ selector ∧ selector ≤ maxSelector)
     (compatible : Desc.optionsCompatible selectors (descs β) = .ok ())
     (left : ∀ s, build (options s) = s) (right : ∀ b, options (build b) = b) :
-    @LawfulSszType σ (SszType.compatibleUnion selectors options build) := by
-  letI := SszType.compatibleUnion selectors options build
-  obtain ⟨paired, present, distinct, ranged⟩ := selected
+    @LawfulSszType σ (SszType.compatibleUnion selectors paired options build) := by
+  letI := SszType.compatibleUnion selectors paired options build
+  obtain ⟨present, distinct, ranged⟩ := selected
   -- EIP-8016: a union needs at least one option, so at least one selector.
   have offered : descs β ≠ [] := fun empty => present (List.eq_nil_of_length_eq_zero (by
     simp [paired, empty]))
@@ -122,25 +123,23 @@ theorem LawfulSszType.compatibleUnion {σ β : Type} [SszOptions β] [LawfulSszO
         LawfulSszOptions.allWellFormed, compatible⟩
   -- The option a value holds stands under the selector at its position, which names that option.
   have chosen : ∀ b : β, ∃ inside : (toChoice b).1 < selectors.length,
-      ∃ option, (descs β)[(toChoice b).1]? = some option ∧ Fits option (toChoice b).2 ∧
-        selectors.getD (toChoice b).1 0 = selectors[(toChoice b).1] := fun b => by
+      ∃ option, (descs β)[(toChoice b).1]? = some option ∧ Fits option (toChoice b).2 := fun b => by
     obtain ⟨option, found, fits⟩ := LawfulSszOptions.toChoice_fits b
     have inside : (toChoice b).1 < selectors.length := by
       rw [paired]
       exact (List.getElem?_eq_some_iff.mp found).1
-    exact ⟨inside, option, found, fits, by simp [List.getD, inside]⟩
+    exact ⟨inside, option, found, fits⟩
   exact {
     wellFormed := legal
     fits := fun s => by
-      obtain ⟨inside, option, found, fits, named⟩ := chosen (options s)
-      simp only [toValue, desc, named]
+      obtain ⟨inside, option, found, fits⟩ := chosen (options s)
+      simp only [toValue, desc]
       exact .compatibleUnion (ranged _ (List.getElem_mem inside))
         (lookupOption_of_position (Base.idxOf?_getElem_of_nodup distinct inside) found) fits
     ofValue_toValue := fun s => by
       obtain ⟨inside, -⟩ := chosen (options s)
-      simp [toValue, ofValue, List.getElem?_eq_getElem inside,
-        Base.idxOf?_getElem_of_nodup distinct inside, LawfulSszOptions.ofChoice_toChoice, left,
-        Functor.map, Except.map]
+      simp [toValue, ofValue, Base.idxOf?_getElem_of_nodup distinct inside,
+        LawfulSszOptions.ofChoice_toChoice, left, Functor.map, Except.map]
     toValue_of_ofValue := fun {value s} made => by
       cases value <;> simp only [ofValue] at made <;> try cases made
       rename_i selector value
@@ -153,8 +152,7 @@ theorem LawfulSszType.compatibleUnion {σ β : Type} [SszOptions β] [LawfulSszO
           simp only [position, read, Functor.map, Except.map, Except.ok.injEq] at made
           subst made
           obtain ⟨inside, same, -⟩ := List.idxOf?_eq_some_iff.mp position
-          simp [toValue, right, LawfulSszOptions.toChoice_of_ofChoice read, List.getD, inside,
-            same]
+          simp [toValue, right, LawfulSszOptions.toChoice_of_ofChoice read, same]
     ofValue_ne_error := fun {value fault} fits => by
       change Fits (.compatibleUnion selectors (descs β)) value at fits
       cases fits with

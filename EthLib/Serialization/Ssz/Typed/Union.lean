@@ -31,6 +31,8 @@ class SszOptions (β : Type) where
   descs : List Desc
   /-- The position of the option that a value holds, and the untyped value of that option. -/
   toChoice : β → Nat × Value
+  /-- The position of the option that a value holds is one of the options. -/
+  toChoice_lt : ∀ b, (toChoice b).1 < descs.length
   /-- The option at a position that an untyped value stands for, or why it stands for none. -/
   ofChoice : Nat → Value → Except Err β
 
@@ -40,6 +42,7 @@ open SszType
 instance (priority := low) {α : Type} [SszType α] : SszOptions α where
   descs := [desc α]
   toChoice a := (0, toValue a)
+  toChoice_lt _ := Nat.zero_lt_one
   ofChoice
     | 0, value => ofValue value
     -- A position past the options pairs with no option, as a list of options too short.
@@ -51,17 +54,21 @@ instance {α β : Type} [SszType α] [SszOptions β] : SszOptions (α ⊕ β) wh
   toChoice
     | .inl a => (0, toValue a)
     | .inr b => Prod.map (· + 1) id (SszOptions.toChoice b)
+  toChoice_lt
+    | .inl _ => Nat.succ_pos _
+    | .inr b => Nat.succ_lt_succ (SszOptions.toChoice_lt b)
   ofChoice
     | 0, value => Sum.inl <$> ofValue value
     | position + 1, value => Sum.inr <$> SszOptions.ofChoice position value
 
 /-- The compatible union with the given selectors, over a type and the sum of its options. -/
 @[instance_reducible]
-def SszType.compatibleUnion {σ β : Type} [SszOptions β] (selectors : List Nat) (options : σ → β)
+def SszType.compatibleUnion {σ β : Type} [SszOptions β] (selectors : List Nat)
+    (paired : selectors.length = (SszOptions.descs β).length) (options : σ → β)
     (build : β → σ) : SszType σ where
   -- EIP-8016: CompatibleUnion({selector: type, ...}), one type option under each selector.
   --
-  -- The selectors pair with the options in order.
+  -- The selectors pair with the options in order, one selector for each option.
   --
   -- The declaration is legal only as the untyped one is, which the proofs of the instance assume.
   --
@@ -69,8 +76,8 @@ def SszType.compatibleUnion {σ β : Type} [SszOptions β] (selectors : List Nat
   desc := .compatibleUnion selectors (SszOptions.descs β)
   toValue s :=
     -- The value of the option held, under the selector at the position of that option.
-    let (position, value) := SszOptions.toChoice (options s)
-    .union (selectors.getD position 0) value
+    let choice := SszOptions.toChoice (options s)
+    .union (selectors[choice.1]'(paired ▸ SszOptions.toChoice_lt _)) choice.2
   ofValue
     | .union selector value =>
       -- EIP-8016: a selector that names no option is refused.
