@@ -1214,9 +1214,17 @@ def PendingConsolidationsOrdered (config : Config) (bound : Nat) {fork : Fork}
         bound < v.withdrawableEpoch.toNat
 
 /-- Each pending consolidation names two different validators, and its target is in the registry. -/
-private def PendingApart {f : Fork} (s : BeaconState preset f) : Prop :=
+def PendingApart {f : Fork} (s : BeaconState preset f) : Prop :=
   ∀ electra : .pectra ≤ f, ∀ c ∈ (s.pendingConsolidations electra).data.toList,
     c.sourceIndex ≠ c.targetIndex ∧ c.targetIndex.toNat < s.validators.data.size
+
+/-- The pending consolidations are ordered at the current epoch.
+
+Each names two different validators, and its target is in the registry.
+
+A slot and the upgrades keep it, and so does a block when the withdrawal delay is positive. -/
+def PendingConsolidationsSound (config : Config) {f : Fork} (s : BeaconState preset f) : Prop :=
+  PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s ∧ PendingApart s
 
 /-- A step that keeps the queue keeps it apart, and the registry only grows. -/
 private theorem PendingApart.kept {f : Fork} {s t : BeaconState preset f}
@@ -1765,6 +1773,44 @@ private theorem step {x y : ForkedBeaconState preset}
   | block engine signed due ok => exact block holds delay (applySignedBlock_ok ok).2.1
 
 end PendingConsolidationsOrdered
+
+namespace PendingConsolidationsSound
+
+/-- The sound queue keeps the invariant of the pending consolidations. -/
+theorem invariant {f : Fork} {s : BeaconState preset f}
+    (holds : PendingConsolidationsSound config s) :
+    PendingConsolidationInvariant config s :=
+  holds.1.1
+
+/-- A block keeps the queue sound, when the withdrawal delay is positive. -/
+theorem processBlock (holds : PendingConsolidationsSound config state)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    {block : BeaconBlock preset fork}
+    (ok : processBlock config checks engine state block = .ok after) :
+    PendingConsolidationsSound config after :=
+  PendingConsolidationsOrdered.block holds delay ok
+
+/-- A slot keeps the queue sound, with the epoch transition when it ends an epoch. -/
+theorem advanceSlot (holds : PendingConsolidationsSound config state)
+    (ok : advanceSlot config checks state = .ok after) :
+    PendingConsolidationsSound config after :=
+  PendingConsolidationsOrdered.advance holds ok
+
+/-- The upgrades due at a slot keep the queue sound. -/
+theorem processUpgrades {forked upgraded : ForkedBeaconState preset}
+    (holds : PendingConsolidationsSound config forked.state)
+    (ok : processUpgrades config checks forked = .ok upgraded) :
+    PendingConsolidationsSound config upgraded.state := by
+  have rest := processUpgrades_induction
+    (property := fun post =>
+      PendingConsolidationsOrdered config (getCurrentEpoch forked.state).toNat post.state ∧
+        PendingApart post.state)
+    (fun h ok => PendingConsolidationsOrdered.upgrade h ok) holds ok
+  rw [PendingConsolidationsSound, show getCurrentEpoch upgraded.state = getCurrentEpoch forked.state
+    from congrArg (computeEpochAtSlot preset) (processUpgrades_slot ok)]
+  exact rest
+
+end PendingConsolidationsSound
 
 /-- An epoch stage keeps the order of the pending consolidations at the current epoch.
 

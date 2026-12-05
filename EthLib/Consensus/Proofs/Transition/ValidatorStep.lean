@@ -5533,6 +5533,21 @@ theorem CapStep.epochTrace {f : Fork} {s t : BeaconState preset f}
     (trace : EpochTrace (EpochStage.action config checks) stages s t) : CapStep config s t :=
   (CapStepR.epochTrace trace).toCapStep
 
+/-- A block is a cap step. -/
+theorem CapStep.processBlock {f : Fork} {s t : BeaconState preset f}
+    {engine : ExecutionEngine preset f} {block : BeaconBlock preset f} (caps : CapOrder preset)
+    (ok : processBlock config checks engine s block = .ok t) : CapStep config s t :=
+  (CapStepR.block caps.compounding ok).1.toCapStep
+
+/-- A slot, with its epoch transition when it ends an epoch, is a cap step. -/
+theorem CapStep.advanceSlot {f : Fork} {s t : BeaconState preset f}
+    (ok : advanceSlot config checks s = .ok t) : CapStep config s t :=
+  (CapStepR.slot ok).1.toCapStep
+
+/-- The upgrades due at a slot are a cap step. -/
+theorem CapStep.processUpgrades {s t : ForkedBeaconState preset} (caps : CapOrder preset)
+    (ok : processUpgrades config checks s = .ok t) : CapStep config s.state t.state :=
+  (CapStep.upgrades caps ok).1.toCapStep
 
 end Internal
 

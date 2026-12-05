@@ -162,7 +162,10 @@ theorem runHolds_altairWitnessState :
       voted := fun before => (altair before).elim
       bounded := ?_
       quietCurrent := fun _ => ?_
-      quiet := fun _ => ?_ }
+      quiet := fun _ => ?_
+      exiting := ?_
+      queued := ⟨⟨fun electra => (notElectra electra).elim,
+        fun electra => (notElectra electra).elim⟩, fun electra => (notElectra electra).elim⟩ }
   · refine ⟨?_, ?_, ?_, ?_, ?_, fun capella => (notCapella capella).elim,
       fun gloas => absurd gloas (by decide), fun electra => (notElectra electra).elim,
       by unfold BeaconState.RegistryIndexable; rw [witness_validators]; decide⟩
@@ -215,6 +218,13 @@ theorem runHolds_altairWitnessState :
       simp
   · exact witness_quiet.1
   · exact witness_quiet
+  · -- The one validator of the witness is not slashed.
+    intro i validator found slashed
+    rw [witness_validators] at found
+    have member := Array.mem_of_getElem? found
+    rw [Array.mem_singleton] at member
+    subst member
+    exact absurd slashed (by decide)
 
 /-- The balance of the witness covers the cap and the drain of the epochs before Electra. -/
 private theorem witness_funded {epochs : Nat} (within : epochs ≤ 289791) :

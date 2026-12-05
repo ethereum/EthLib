@@ -1,5 +1,7 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
+public import EthLib.Consensus.Proofs.Transition.SlashedExit
 public import EthLib.Consensus.Proofs.Transition.TargetUpgrades
 public import EthLib.Consensus.Proofs.Transition.Totality.PendingBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.RunStep
@@ -431,6 +433,10 @@ structure ChainHolds (config : Config) (start : RunStart) (step : BlockStep)
     448 * ((start.afterBlocks step blocks).supply + ((getCurrentEpoch state).toNat - startEpoch) *
       (step.rewards + preset.epochIssuanceBeforeAltair budget)) +
     flagRewardWeight preset (blockPerIncrement preset state) state
+  /-- Each slashed validator has an assigned exit. -/
+  exiting : SlashedExitAssigned state
+  /-- The pending consolidations are ordered, and each names two different validators. -/
+  queued : PendingConsolidationsSound config state
 
 /-! ## One empty slot -/
 
@@ -468,7 +474,7 @@ private theorem ChainHolds.of_processSlot {start : RunStart} {step : BlockStep}
   have shaped := holds.shaped
   exact ⟨holds.started, invariant, ⟨shaped.balancesMatch, shaped.participationMatches,
     shaped.inactivityScoresMatch, shaped.capped, shaped.inside⟩, holds.wellFormed, resolved,
-    early, voted, blocksLe, bounded, rewarded⟩
+    early, voted, blocksLe, bounded, rewarded, holds.exiting, holds.queued⟩
 
 /-- A state of a chain within its epochs meets the conditions of a run at its blocks. -/
 theorem ChainHolds.run {start : RunStart} {step : BlockStep}
@@ -568,6 +574,10 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
     rw [slot]
     omega
   have rewarded := holds.rewarded
+  -- A slot keeps the assigned exits of slashed validators and the order of the pending queue.
+  have exiting := (Internal.CapStep.advanceSlot computed).slashed_exit_assigned run.withdrawable
+    holds.exiting
+  have queued := holds.queued.advanceSlot computed
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
   have cachedHolds := holds.of_processSlot cachedOk
   have cachedBounded := bounded.of_processSlot cachedOk
@@ -594,8 +604,8 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       omega
     have freshBounded := epochBounded.withSlot next
     have supplyLe := freshBounded.supply
-    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_, ?_⟩,
-      fun _ => ⟨_, elapsed, freshBounded⟩⟩
+    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_, ?_,
+      exiting, queued⟩, fun _ => ⟨_, elapsed, freshBounded⟩⟩
     · rw [elapsed]
       exact freshBounded.afterChain_mono (Nat.le_succ _)
     · -- The new epoch starts with the rewards of the past epochs, so the weight is not needed.
@@ -615,8 +625,8 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       rw [← UInt64.toNat_inj, UInt64.toNat_mod, sum]
       simpa using zero
     obtain ⟨-, epochSame, -, -, -, perIncrement, weight⟩ := advanceSlot_flagsKept computed insideNat
-    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_, ?_⟩,
-      fun zero => absurd (by rw [← sum]; exact zero) insideNat⟩
+    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_, ?_,
+      exiting, queued⟩, fun zero => absurd (by rw [← sum]; exact zero) insideNat⟩
     · rw [elapsed]
       exact cachedBounded.withSlot next
     · -- A slot inside an epoch keeps the supply and the weight of the flags.
@@ -672,7 +682,9 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
     processUpgrades_shaped run.caps computed holds.shaped,
     holds.wellFormed.of_processUpgrades computed, holds.resolved.of_processUpgrades computed,
     holds.early.of_processUpgrades computed, holds.voted.of_processUpgrades computed,
-    by rw [slotEq]; exact holds.counted, ?_, ?_⟩
+    by rw [slotEq]; exact holds.counted, ?_, ?_,
+    (Internal.CapStep.processUpgrades run.caps computed).slashed_exit_assigned run.withdrawable
+      holds.exiting, holds.queued.processUpgrades computed⟩
   · rw [epochEq]
     exact holds.started
   · rw [epochEq]
