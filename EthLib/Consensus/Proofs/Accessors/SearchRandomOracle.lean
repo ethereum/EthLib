@@ -192,7 +192,7 @@ private theorem searchOfVerdicts_isOk_of_windows {verdict : Nat → Except Acces
     exact ⟨j, by omega, wl, wh, accepts⟩
 
 /-- A list of length `n` relates to the range of `n` when each entry relates to its index. -/
-private theorem forall₂_range_iff {γ : Type} (P : Nat → γ → Prop) (d : γ) {n : Nat}
+theorem forall₂_range_iff {γ : Type} (P : Nat → γ → Prop) (d : γ) {n : Nat}
     {z : List γ} (length : z.length = n) :
     List.Forall₂ P (List.range n) z ↔ ∀ j < n, P j (z.getD j d) := by
   subst length
