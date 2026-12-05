@@ -8,11 +8,11 @@ import EthLib.Serialization.Proofs.Rlp.RoundTrip
 /-!
 # `Serialization.Proofs.Rlp.Strict`
 
-The decoder rejects every non-canonical form, whatever bytes follow it, and inputs that end early.
+The decoder rejects every non-canonical form, whatever follows it, and an input that ends early.
 
 Each theorem is stated on the bytes the decoder reads, and a lemma lifts it to a whole input.
 
-The theorems on non-canonical forms cover the five quasi-encodings in §4.2.1 of [Coglio][coglio].
+The theorems on non-canonical forms cover the quasi-encodings of §4.2.1 in [Coglio's paper][coglio].
 
 That paper is "Ethereum's Recursive Length Prefix in ACL2".
 
@@ -196,7 +196,7 @@ theorem decodeItem_inputTooShort_payload (kind : PayloadKind) (length : Nat) {pr
     simp only [UInt8.lt_iff_toNat_lt, UInt8.le_iff_toNat_le] at hFirst ⊢
     omega
   rw [decodeItem_eq]
-  -- The prefix reads back as its kind and length, and the payload would end past the bytes read.
+  -- The prefix reads back as its kind and length, and the payload would end past the input.
   simp only [byteArray_getElem_eq_get!, hPos, dite_true, hGet, hHigh, ite_false,
     hRead input (pos + 1) stop rest (by omega) hStop hTail, bind, Except.bind,
     show ¬ pos + 1 + lengthBytes.length + length ≤ stop by omega, dite_false, hLeft]

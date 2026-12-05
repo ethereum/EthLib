@@ -469,7 +469,9 @@ For a stream, `decodeItem_append` proves that the decoder reads the same item, a
 - `b7 + k` or `f7 + k` with `1 <= k <= 8`, then `k` length bytes whose first is zero, fails with `leadingZeroInLength` (`decodeItem_leadingZero_bytes`, `decodeItem_leadingZero_list`).
 
 Each theorem holds for the form at any position of the input, and `decode_eq_error` lifts it to a whole input that starts with the form.
-`Proofs/Rlp/Strict.lean` also names the error of an input that ends early, before its first byte or before the bytes its prefix announces.
+
+`Proofs/Rlp/Strict.lean` also names the error of an input that ends early, before its first byte, inside its length bytes, or before the payload that a canonical prefix announces.
+A non-canonical prefix fails with its own error above, whatever follows it, so a short payload after it never gives `inputTooShort`.
 In each case below, the error is `inputTooShort n m`, with the count `n` of bytes needed and the count `m < n` of bytes left:
 
 - An input with no byte left fails with `inputTooShort 1 0` (`decodeItem_inputTooShort_empty`).
@@ -479,6 +481,7 @@ In each case below, the error is `inputTooShort n m`, with the count `n` of byte
   That prefix is `80 + n` or `c0 + n` for `n < 56`, and `b7 + k` or `f7 + k`, then `BE(n)` on `k` bytes, for `56 <= n < 2^64`.
 
 These theorems also hold at any position of the input, and `decode_eq_error` lifts each to a whole input made of exactly the bytes shown.
+
 `RlpError.code_injective` (`Proofs/Rlp/Item.lean`) proves that two errors with one code come from one constructor.
 That code is the number that the C exports give for an error.
 
