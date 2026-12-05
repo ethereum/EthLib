@@ -6481,9 +6481,18 @@ The pending deposits charge the same activation and exit churn of the funded win
 The funded window adds `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` of deposits per epoch to the stake at `x`, so that part stays small.
 At 8 million ether of funded stake at `x`, with no deposit balance left, no pending activations and no other credits, the funded window reaches about 8.8 million ether.
 Its churn is then 134 ether against 128 at `x`, and that part takes the margin from about 23.3% to about 22.9%.
-The exit carry `exitCarryExcess` is about one churn per queue when the queues at `x` were filled at churns at most the rates of the envelope, but no theorem bounds it.
-If the stake fell before `x`, as in a leak, the queues were filled at higher churns, and the carry exceeds that by the difference for each queued epoch.
-`source_safety_of_weakSubjectivityPeriod_before_electra` (same file) gives the same bound from a state `x` before Electra, with the Phase 0 period.
+The excess takes the exit carry as an argument, as it takes the losses: `exitCarryExcess` itself, or a bound above it.
+`exitCarryExcess_le_of_settled` (`DirectSafety/ExitCarry.lean`) bounds the carry from a run from a state `w` reached from genesis, from Electra, to `x` before Gloas, when every exit assigned at `w` falls at or before the epoch of `x`.
+Every exit scheduled after the epoch of `x` is then a charge of that run, and each queue of the run spends at most its cap in each epoch after `x`.
+The bound, `exitCarryBound`, is the rise of the charged effective balances up to `x`, the balances left in the two queues at `w`, two straddling calls at `MAX_EFFECTIVE_BALANCE_ELECTRA` and one churn per queue.
+It adds, for each epoch before each queue opens at `x`, the cap on the churns of the run above the rate of the envelope.
+The caps on the exit and consolidation churns where each step of the run starts are assumptions.
+When the queues were filled at churns at most the rates of the envelope, that last term is zero.
+If the stake fell before `x`, as in a leak, the caps exceed the rates, and the carry grows by the difference for each queued epoch.
+The rise is zero for a key whose effective balance does not grow after its exit is assigned; rewards of a compounding key and a pending consolidation into a key that later exits make it grow.
+No theorem bounds the rise.
+`source_safety_of_weakSubjectivityPeriod_of_settled` (same file) puts the leak budget and this bound in the excess of the margin.
+`source_safety_of_weakSubjectivityPeriod_before_electra` (`DirectSafety/WeakSubjectivity.lean`) gives the same bound from a state `x` before Electra, with the Phase 0 period.
 `sourceDrift_le_countEnvelope` splits the envelope into three churns `c` per epoch, with `c` the churn of validators at `x` times `MAX_EFFECTIVE_BALANCE`, and an excess, `countEnvelopeExcess`.
 Exits take two count churns per epoch, and activations the third.
 The excess holds the exits scheduled at `x`, the validators waiting for activation, the losses, the credits and twice the largest exit cohort, as from Electra.
