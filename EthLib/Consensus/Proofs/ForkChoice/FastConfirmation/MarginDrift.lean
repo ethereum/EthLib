@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.QuorumDrift
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalReads
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
+import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 
 /-!
 # The margin drift bound from a reserve over runs
@@ -301,6 +302,168 @@ theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store prese
       maximum.toNat + score.toNat ≤
     2 * stake (unslashedActiveBalanceAt state) p + stake (unslashedActiveBalanceAt state) q +
       sourceMaximum.toNat + sourceScore.toNat + shift
+  omega
+
+/-- An assumption on the runs from a source: honest validators lose at most `fall` of stake.
+
+It asks of the same states as the drift reserve, for any set of honest validators.
+
+Each validator's fall of its unslashed active balance counts alone.
+
+A rise elsewhere does not offset it. -/
+def RunFallWithin (source : BeaconState preset fork) (fall : ℕ) : Prop :=
+  ∀ state : BeaconState preset fork,
+    Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
+    (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
+    (∀ v ∈ J, (slashedFlagAt state v.toNat).getD false = false) →
+    ∀ p : Finset ValidatorIndex, (∀ v ∈ p, v ∈ J) →
+    stake (fun v => unslashedActiveBalanceAt source v - unslashedActiveBalanceAt state v) p ≤ fall
+
+/-- An assumption on the runs from a source: the active stake rises by at most `rise`.
+
+It asks of the same states as the drift reserve, position by position. -/
+def RunRiseWithin (source : BeaconState preset fork) (rise : ℕ) : Prop :=
+  ∀ state : BeaconState preset fork,
+    Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
+    (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
+    (∀ v ∈ J, (slashedFlagAt state v.toNat).getD false = false) →
+    activeRise source state ≤ rise
+
+/-- The rise of the proposer score that a rise of the active stake allows.
+
+The score is a percent of the unslashed active stake over the slots of an epoch, rounded down twice.
+
+That stake counts at least one increment.
+
+So each rounding adds at most one. -/
+def scoreRiseBound (preset : Preset) (config : Config) (rise : ℕ) : ℕ :=
+  (rise / preset.SLOTS_PER_EPOCH.toNat + 1) * config.PROPOSER_SCORE_BOOST.toNat / 100 + 1
+
+/-- The unslashed active stake of a state, read as the proposer score reads it. -/
+private abbrev unslashedStake (state : BeaconState preset fork) : ℕ :=
+  stake (fun v => balanceAt state v.toNat) ((unslashedActiveBalances state).map (·.1)).toFinset
+
+/-- The unslashed active stake rises by at most the active rise.
+
+A validator unslashed in the later state was unslashed in the earlier one, if it was active. -/
+private theorem unslashedStake_le_add_activeRise {before after : BeaconState preset fork}
+    (withinBefore : before.RegistryWithinLimit) (withinAfter : after.RegistryWithinLimit)
+    (kept : SlashedPersistence before after) :
+    unslashedStake after ≤ unslashedStake before + activeRise before after := by
+  set U := ((unslashedActiveBalances after).map (·.1)).toFinset
+  -- Each validator of the later set weighs its earlier unslashed balance plus its rise.
+  have pointwise : ∀ v ∈ U, balanceAt after v.toNat ≤ unslashedActiveBalanceAt before v +
+      (activeBalanceAt after v.toNat - activeBalanceAt before v.toNat) := by
+    intro v member
+    obtain ⟨w, found, active, clean⟩ :=
+      (mem_unslashedActiveBalances_iff withinAfter).mp (List.mem_toFinset.mp member)
+    have now : activeBalanceAt after v.toNat = balanceAt after v.toNat := by
+      simp [activeBalanceAt, isActiveAt, found, active]
+    by_cases earlier : v ∈ ((unslashedActiveBalances before).map (·.1)).toFinset
+    · obtain ⟨a, foundA, activeA, -⟩ :=
+        (mem_unslashedActiveBalances_iff withinBefore).mp (List.mem_toFinset.mp earlier)
+      have was : activeBalanceAt before v.toNat = balanceAt before v.toNat := by
+        simp [activeBalanceAt, isActiveAt, foundA, activeA]
+      simp only [unslashedActiveBalanceAt, earlier, ↓reduceIte]
+      omega
+    · -- A validator active before was slashed there, so it is slashed after: it is not here.
+      have none : activeBalanceAt before v.toNat = 0 := by
+        cases foundA : before.validators.data[v.toNat]? with
+        | none => simp [activeBalanceAt, isActiveAt, foundA]
+        | some a =>
+          cases activeA : isActiveValidator a (getCurrentEpoch before)
+          · simp [activeBalanceAt, isActiveAt, foundA, activeA]
+          · cases slashedA : a.slashed
+            · exact absurd (List.mem_toFinset.mpr
+                (mem_unslashedActiveBalances_of_found foundA activeA slashedA)) earlier
+            · obtain ⟨w', found', marked⟩ := kept _ a foundA slashedA
+              rw [found] at found'
+              cases found'
+              simp [clean] at marked
+      simp only [unslashedActiveBalanceAt, earlier, ↓reduceIte]
+      omega
+  have split : unslashedStake after ≤ stake (unslashedActiveBalanceAt before) U +
+      stake (fun v => activeBalanceAt after v.toNat - activeBalanceAt before v.toNat) U := by
+    unfold stake
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum pointwise
+  -- The earlier balances count only validators of the earlier set.
+  have kept' : stake (unslashedActiveBalanceAt before) U ≤ unslashedStake before := by
+    refine le_of_le_of_eq (Finset.sum_le_sum_of_ne_zero fun v _ ne => ?_)
+      (Finset.sum_congr rfl fun v member => ?_)
+    · by_contra out
+      exact ne (by simp only [unslashedActiveBalanceAt, out, ↓reduceIte])
+    · simp only [unslashedActiveBalanceAt, member, ↓reduceIte]
+  -- The rises sit at distinct positions of the later registry.
+  have rises : stake (fun v => activeBalanceAt after v.toNat - activeBalanceAt before v.toNat) U ≤
+      activeRise before after := by
+    rw [stake_toNat_eq_sum (fun i => activeBalanceAt after i - activeBalanceAt before i)]
+    refine Finset.sum_le_sum_of_subset fun i member => ?_
+    obtain ⟨v, inU, rfl⟩ := Finset.mem_image.mp member
+    obtain ⟨w, found, -, -⟩ :=
+      (mem_unslashedActiveBalances_iff withinAfter).mp (List.mem_toFinset.mp inU)
+    exact Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp found).1
+  omega
+
+/-- The proposer score rises by at most the bound that the unslashed stake's rise allows. -/
+private theorem score_sub_le {before after : BeaconState preset fork} {score sourceScore : Gwei}
+    {rise : ℕ} (scoreOk : computeProposerScore config after = .ok score)
+    (sourceScoreOk : computeProposerScore config before = .ok sourceScore)
+    (stakeLe : unslashedStake after ≤ unslashedStake before + rise) :
+    score.toNat - sourceScore.toNat ≤ scoreRiseBound preset config rise := by
+  unfold computeProposerScore calculateCommitteeFraction at scoreOk sourceScoreOk
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, mapError_ok_iff] at scoreOk
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, mapError_ok_iff] at sourceScoreOk
+  obtain ⟨total, totalOk, weight, weightOk, product, productOk, rfl⟩ := scoreOk
+  obtain ⟨total', totalOk', weight', weightOk', product', productOk', rfl⟩ := sourceScoreOk
+  obtain ⟨-, -, totalEq⟩ := getTotalBalance_ok_iff_stake.mp totalOk
+  obtain ⟨-, -, totalEq'⟩ := getTotalBalance_ok_iff_stake.mp totalOk'
+  obtain ⟨slotsNe, weightEq⟩ := divChecked_ok_iff.mp weightOk
+  obtain ⟨-, weightEq'⟩ := divChecked_ok_iff.mp weightOk'
+  obtain ⟨-, productEq⟩ := mulChecked_ok_iff.mp productOk
+  obtain ⟨-, productEq'⟩ := mulChecked_ok_iff.mp productOk'
+  unfold scoreRiseBound
+  rw [UInt64.toNat_div, UInt64.toNat_div, productEq, productEq', weightEq, weightEq']
+  change _ / 100 - _ / 100 ≤ _
+  set slots := preset.SLOTS_PER_EPOCH.toNat
+  set boost := config.PROPOSER_SCORE_BOOST.toNat
+  have slotsPos : 0 < slots := Nat.pos_of_ne_zero fun zero => slotsNe (UInt64.toNat_inj.mp zero)
+  -- The total rises by at most the stake's rise, and its quotient by one more than the rise's.
+  have totalLe : total.toNat ≤ total'.toNat + rise := by
+    rw [totalEq, totalEq']
+    exact max_le (le_trans (le_max_left _ _) (Nat.le_add_right _ _))
+      (stakeLe.trans (Nat.add_le_add_right (le_max_right _ _) _))
+  have quotientLe : total.toNat / slots ≤ total'.toNat / slots + (rise / slots + 1) := by
+    refine (Nat.div_le_div_right totalLe).trans ?_
+    rw [Nat.add_div slotsPos]
+    split <;> omega
+  have productLe : total.toNat / slots * boost ≤
+      total'.toNat / slots * boost + (rise / slots + 1) * boost := by
+    rw [← Nat.add_mul]
+    exact Nat.mul_le_mul_right _ quotientLe
+  omega
+
+/-- Separate bounds on the honest fall and the active rise give the drift reserve.
+
+The proposer score's rise follows from the active rise.
+
+Each state that the runs reach within four epochs keeps its registry within the preset's limit. -/
+theorem runDriftReserve_of_within {source : BeaconState preset fork} {fall rise : ℕ}
+    (within : ∀ state : BeaconState preset fork,
+      Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
+      (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
+      state.RegistryWithinLimit)
+    (falls : RunFallWithin (config := config) (checks := checks) (J := J) source fall)
+    (rises : RunRiseWithin (config := config) (checks := checks) (J := J) source rise) :
+    RunDriftReserve (config := config) (checks := checks) (J := J) source
+      (3 * fall + rise + scoreRiseBound preset config rise) := by
+  intro state score sourceScore run gap clean scoreOk sourceScoreOk p honest
+  have fallLe := falls state run gap clean p honest
+  have riseLe := rises state run gap clean
+  have stakeLe := unslashedStake_le_add_activeRise (within source ⟨.nil⟩ (Nat.le_add_right _ _))
+    (within state run gap)
+    run.some.slashedPersistence
+  have scoreLe := score_sub_le scoreOk sourceScoreOk (stakeLe.trans (Nat.add_le_add_left riseLe _))
   omega
 
 end EthLib.Consensus.Models.Network

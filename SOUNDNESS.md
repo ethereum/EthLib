@@ -4996,6 +4996,15 @@ The third is the rise of the proposer score.
 A window weighs at most its source weight plus that rise, whether it covers a whole epoch or reads its committees, and the two honest sets of the margin fall by at most the fall of their union.
 The falls count honest validators only, since Byzantine validators can slash themselves and drop any amount of stake in one epoch.
 No theorem derives `RunDriftReserve` from the source state yet.
+`runDriftReserve_of_within` in the same file splits it into two assumptions on the same runs.
+`RunFallWithin` bounds the falls of the unslashed active balances of any set of honest validators, each counted alone.
+Those falls come from exits already scheduled, consolidations of honest sources, inactivity penalties and downward hysteresis.
+`RunRiseWithin` bounds the active rise.
+The rise of the proposer score then follows: the score is a percent of the unslashed active stake over the slots of an epoch, rounded down twice.
+An unslashed validator of the later state was unslashed in the source if it was active there, so that stake rises by at most the active rise.
+The split also assumes that each state the runs reach within four epochs keeps its registry within the preset's limit.
+Before Gloas the type of the registry gives it; from Gloas it would come from the anchor's room up to the horizon, as `Run.registryWithinLimit_of_room` gives it for runs from the anchor.
+No theorem derives either bound from the source state yet.
 The rise has several sources: deposits, pending consolidations, whistleblower rewards to proposers and hysteresis.
 Before Electra a top-up deposit escapes the churn limit; only the deposits per block and the cap on each effective balance bound it.
 The run needs the justified epoch before the next fork.
