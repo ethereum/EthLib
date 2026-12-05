@@ -46,6 +46,52 @@ theorem getHelperIndices_nodup {indices helpers : List Nat}
       (Cryptography.Merkle.helpers_inside inside ha)
       (Cryptography.Merkle.helpers_inside inside hb) same))
 
+/-- Of two distinct nodes of the tree, the one first in the helper order has the larger index. -/
+theorem positionGindex_lt_of_helperBefore {H : Nat} {a b : Cryptography.Merkle.Position}
+    (aInside : InTree H a) (bInside : InTree H b) (distinct : a ≠ b)
+    (before : Cryptography.Merkle.Position.helperBefore a b = true) :
+    positionGindex H b < positionGindex H a := by
+  obtain ⟨aLow, aRange⟩ := inTree_iff.mp aInside
+  obtain ⟨bLow, bRange⟩ := inTree_iff.mp bInside
+  simp only [Cryptography.Merkle.Position.helperBefore, Bool.or_eq_true, decide_eq_true_eq,
+    Bool.and_eq_true, beq_iff_eq] at before
+  simp only [positionGindex]
+  rcases before with deeper | ⟨level, right⟩
+  · -- A deeper node has an index of at least `2^(H - b.level + 1)`, above every index of level `b`.
+    have room : 2 ^ (H - b.level) * 2 ≤ 2 ^ (H - a.level) := by
+      rw [← Nat.pow_succ]
+      exact Nat.pow_le_pow_right (by omega) (by omega)
+    omega
+  · -- On one level, distinct nodes differ by index, and `a` is the one to the right.
+    have : b.index ≠ a.index := fun same =>
+      distinct (Cryptography.Merkle.Position.ext level same.symm)
+    rw [level]
+    omega
+
+/-- The helper indices come in strictly decreasing order. -/
+theorem getHelperIndices_strictly_decreasing {indices helpers : List Nat}
+    (built : getHelperIndices indices = .ok helpers) : helpers.Pairwise (· > ·) := by
+  -- The Merkle helpers are sorted by their order and repeat no position.
+  obtain ⟨accepted, rfl⟩ := getHelperIndices_ok built
+  have inside := rejectRelated_inTree accepted
+  have sorted := List.pairwise_mergeSort
+    (le := Cryptography.Merkle.Position.helperBefore)
+    (fun a b c ab bc => by
+      simp only [Cryptography.Merkle.Position.helperBefore, Bool.or_eq_true, decide_eq_true_eq,
+        Bool.and_eq_true, beq_iff_eq] at ab bc ⊢
+      omega)
+    (fun a b => by
+      simp only [Cryptography.Merkle.Position.helperBefore, Bool.or_eq_true, decide_eq_true_eq,
+        Bool.and_eq_true, beq_iff_eq]
+      omega)
+    (Cryptography.Merkle.helpers.go (indices.map (gindexPosition (gindexHeight indices)))
+      (gindexHeight indices) 0)
+  -- Distinct nodes of the tree in that order have decreasing indices.
+  refine List.pairwise_map.mpr (((Cryptography.Merkle.helpers_nodup _ _).and sorted).imp_of_mem
+    fun ha hb ⟨distinct, before⟩ => positionGindex_lt_of_helperBefore
+      (Cryptography.Merkle.helpers_inside inside ha)
+      (Cryptography.Merkle.helpers_inside inside hb) distinct before)
+
 /-- Claimed nodes and required helpers never assign two values to the same index. -/
 theorem getHelperIndices_all_nodup {indices helpers : List Nat}
     (built : getHelperIndices indices = .ok helpers) : (indices ++ helpers).Nodup := by
