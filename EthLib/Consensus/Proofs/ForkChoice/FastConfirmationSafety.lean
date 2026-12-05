@@ -39,16 +39,16 @@ It covers heads from the start of the call's following slot through the inclusiv
 
 The alternatives are a collision of two honest stores and four kinds of accountable-safety evidence.
 
-Before Electra it assumes the quorum drift bound, which also accepts a collision of honest stores.
+Before Altair it assumes the quorum drift bound, which also accepts a collision of honest stores.
 -/
 theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     {Δ limit : ℕ} {horizon : Epoch} {anchor : Store preset fork} {g : ForkedBeaconState preset}
     -- Every fork before Gloas, Phase 0 included.
     (before : fork < .glamsterdam)
-    -- An assumption on the run: before Electra its quorum drift is within each call's reserve.
+    -- An assumption on the run: before Altair its quorum drift is within each call's reserve.
     --
-    -- No theorem derives it before Electra.
-    (drift : fork < .pectra → QuorumDriftWithin (e := e) horizon limit)
+    -- No theorem derives it before Altair.
+    (drift : fork < .altair → QuorumDriftWithin (e := e) horizon limit)
     -- The run starts from genesis, verifies signatures with BLS and reaches the anchor state.
     (pre : Run config .bls g ⟨fork, anchorState⟩) (genesis : Genesis config .bls g)
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)

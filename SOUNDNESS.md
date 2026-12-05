@@ -87,10 +87,10 @@ The report itself also prints the number of rules at each fork.
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
 | phase0 | 1386 | 14 |
-| altair | 1403 | 14 |
-| bellatrix | 1404 | 14 |
-| shapella | 1415 | 14 |
-| dencun | 1424 | 14 |
+| altair | 1404 | 14 |
+| bellatrix | 1405 | 14 |
+| shapella | 1416 | 14 |
+| dencun | 1425 | 14 |
 | pectra | 1447 | 14 |
 | fusaka | 1453 | 14 |
 | glamsterdam | 1581 | 16 |
@@ -4817,7 +4817,7 @@ In place of the read they take its premises: `CheckpointStakeCeiling`, `Config.P
 The headlines and `Execution.confirmedRoot_covers` derive it through `Execution.rootViableAt_of_checked_or_evidence`, so they do not take it.
 `QuorumDriftWithin` assumes that an honest voter set of a call keeps its stake in each counting state, up to the call's quorum reserve.
 Its alternative is a collision of two honest stores.
-`Execution.quorumDriftWithin` proves it for an honest fork choice with BLS checks, from Electra.
+`Execution.quorumDriftWithin` proves it for an honest fork choice with BLS checks, from Altair.
 From Gloas it takes `room`: the anchor's registry leaves room for the pending deposits of each epoch up to the horizon.
 Its anchor store comes from a successful `getForkchoiceStore`, every honest participant starts at it, and `anchorBlock.slot = anchorState.slot`.
 `SLOT_DURATION_MS` is positive, and an epoch has at least one slot.
@@ -4829,9 +4829,9 @@ The withdrawal delay is at least one epoch, and the preset satisfies `CapOrder` 
 Together these make `MAX_EFFECTIVE_BALANCE` equal to `MIN_ACTIVATION_BALANCE`, as on both presets.
 The theorem bounds the drift by the reserve, but whether the reserve is small enough against the confirmation margin on mainnet is not established.
 `Execution.rootViable_of_checked_call` and `Execution.honestHeadsCover_of_checked_call` take `QuorumDriftWithin` as a premise at every fork.
-From Electra a caller with BLS checks discharges it with `Execution.quorumDriftWithin`, passing `room` from Gloas.
+From Altair a caller with BLS checks discharges it with `Execution.quorumDriftWithin`, passing `room` from Gloas.
 `Execution.heldStatesBeforeUpgrade_of_bounded` likewise discharges `HeldStatesBeforeUpgrade` from the horizon and `HonestStoreEpochsBounded`.
-`Execution.confirmedRoot_covers` derives quorum drift from Electra and assumes it before Electra; it does not assume `HeldStatesBeforeUpgrade`.
+`Execution.confirmedRoot_covers` derives quorum drift from Altair and assumes it before Altair; it does not assume `HeldStatesBeforeUpgrade`.
 The model's genesis time must be the anchor state's (`secondsToMilliseconds anchorState.genesisTime = genesisTimeMs`), a fact of the configuration that holds for every real anchor.
 
 `JustifiedPinned` is a further premise, absent from the signed-justification headline.
@@ -4898,7 +4898,7 @@ That evidence is `HistoricalDirectSafetyEvidence`, `CrossStoreDirectSafetyEviden
 Each evidence alternative is relative to the anchor, so with enough churn since the anchor it holds with no accountable key.
 The theorem covers executions whose honest stores verify signatures with BLS (`checks = .bls`).
 The specification's pulled-up head state processes slots with BLS checks, and a run under other checks can differ from it.
-From Electra it derives `QuorumDriftWithin`; before Electra it takes it as an assumption that no theorem discharges.
+From Altair it derives `QuorumDriftWithin`; before Altair it takes it as an assumption that no theorem discharges.
 It assumes `JustifiedPinned` only outside Electra up to Gloas.
 From Electra up to Gloas it assumes the pin, or `PinGuarded` and `PinPresetFacts`.
 From the guard and the preset facts, `justifiedPinned_of_setting` derives the pin with the endpoint's other premises, once the evidence alternatives are excluded.
@@ -4908,8 +4908,8 @@ From Gloas it takes three premises, each saying nothing before Gloas.
 `supply` is a `CheckpointHeadWeightCeiling`: each weight of the weak-head test at an honest justified state through the limit is at most 2·10^17 Gwei.
 A private step of the same file shows that each call keeps the call invariant, given the invariant at every earlier call.
 The call invariant and the walk of a call are in `ConfirmedCalls.lean`.
-From Electra the step derives quorum drift with `Execution.quorumDriftWithin`; at every fork it derives the honest target count with `Execution.honestTargetVotes_of_byzantineStakeAtMost`.
-The endpoint assumes quorum drift only before Electra and does not assume the honest target count.
+From Altair the step derives quorum drift with `Execution.quorumDriftWithin`; at every fork it derives the honest target count with `Execution.honestTargetVotes_of_byzantineStakeAtMost`.
+The endpoint assumes quorum drift only before Altair and does not assume the honest target count.
 Its parameter facts include `CapOrder` and `ActivationWithinMaxEffective`, which the drift bound reads.
 For the seed lookahead it takes `Preset.SeedLookaheadAtLeastThree` instead, a lookahead of at least three epochs.
 The drift bound needs a lookahead of one epoch, and the near exit bound below needs three.
@@ -5078,7 +5078,7 @@ All three assume `CallObligations` of each call of the run.
 They are the target count bounds with the pin reserve and the realized guards.
 The step derives the source reads of later windows (`Execution.sourceWindowReadsAbove_of_sourceOnParentChain`), up to a collision of two honest stores.
 For each walked member they include the run drift reserve, the near exit reserve and the late and newly active voters.
-All three assume the quorum drift bound only before Electra and derive it from Electra.
+All three assume the quorum drift bound only before Altair and derive it from Altair.
 That premise is itself a disjunction: the bound, or a collision of two honest stores.
 
 The three theorems differ in how they name the call, in their fork range and in two fixed values.
@@ -5096,7 +5096,8 @@ No theorem derives `CallObligations`.
 Before Electra the walk assumes `JustifiedPinned`.
 From Electra it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.
 No theorem derives `PinGuarded`; it is an assumption on the run.
-No theorem derives `QuorumDriftWithin` before Electra.
+No theorem derives `QuorumDriftWithin` before Altair.
+The rise bound of a Phase 0 epoch needs two facts on the pending attestations that no theorem proves: their includers are proposers of blocks of the previous or current epoch, and their attesters are active in the previous epoch.
 
 `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedRoot.lean` states where the confirmed block of a slot comes from.
 `Store.onFastConfirmation_confirmedRoot` shows that the rule starts from the block stored before, the finalized block or the observed justified block.
