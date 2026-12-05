@@ -5,7 +5,7 @@ public import EthLib.Consensus.Transition.Basic
 /-!
 # `Consensus.PayloadTimeliness`
 
-The balance-weighted selection, and from Gloas the payload timeliness committee.
+The balance-weighted selection, windows of committees, and the payload timeliness committee.
 
 A balance-weighted selection draws candidates with a chance that grows with their balance.
 
@@ -144,19 +144,75 @@ def computePtc (state : BeaconState preset fork) (slot : Slot) :
   let (active, shuffled) ← attesterShuffle state epoch
   computePtcOf state slot epochSeed (getCommitteeCountPerSlot state epoch) active shuffled
 
-/-- The position in the window of the committee of a slot.
+/-- The slot at a position of a window of committees, counted from the first slot of an epoch.
 
-The previous epoch comes first, then the current epoch and the lookahead.
+The epoch is that of the position after the first. -/
+def committeeWindowSlot (preset : Preset) (firstEpoch : Epoch) (position : Nat) :
+    Except AccessorError Slot := liftArith do
+  -- Let `f` be the first epoch and `P = SLOTS_PER_EPOCH`.
+  --
+  -- Position `q` is slot `q mod P` of epoch `f + floor(q / P)`.
+  let perEpoch := preset.SLOTS_PER_EPOCH.toNat
+  let epoch ← addChecked firstEpoch (position / perEpoch).toUInt64
+  addChecked (← computeStartSlotAtEpoch preset epoch) (position % perEpoch).toUInt64
 
-The slot must be from the fork, and in one of those epochs. -/
-def ptcWindowPosition (config : Config) (state : BeaconState preset fork) (slot : Slot) :
-    Except AccessorError UInt64 := do
+/-- A window of committees when it first appears, at the fork or at genesis.
+
+The previous epoch holds the given empty entry.
+
+Each later slot holds its entry, computed from inputs that its epoch shares. -/
+def initializeCommitteeWindow {α β : Type} [SszType α] (state : BeaconState preset fork)
+    (empty : α) (inputs : Epoch → β) (compute : Slot → β → Except AccessorError α)
+    (outOfRange : Slot → AccessorError) :
+    Except AccessorError (RootedVector α
+      ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)) :=
+  let perEpoch := preset.SLOTS_PER_EPOCH.toNat
+  let current := getCurrentEpoch state
+  -- The inputs are computed once for the current epoch, and once for each epoch of the lookahead.
+  let shared : Array β := (Array.range (preset.MIN_SEED_LOOKAHEAD.toNat + 1)).map fun ahead =>
+    -- This sum may wrap, but then the checked slot of each position of that epoch fails first.
+    inputs (current + ahead.toUInt64)
+  RootedVector.ofVector <$> (Vector.range _).mapM fun position => do
+    -- The positions of the previous epoch hold the empty entry.
+    if position < perEpoch then return empty
+    -- Each later position holds the entry of its slot.
+    let slot ← committeeWindowSlot preset current (position - perEpoch)
+    match shared[(position - perEpoch) / perEpoch]? with
+    | some epochInputs => compute slot epochInputs
+    -- Every position after the previous epoch reads an epoch of the inputs, so this never fails.
+    | none => throw (outOfRange slot)
+
+/-- A window of committees moved by one epoch, as at an epoch boundary.
+
+It drops its first epoch, and appends the entries of the epoch after the lookahead.
+
+Those entries are computed from inputs that their epoch shares. -/
+def shiftCommitteeWindow {α β : Type} [SszType α] (state : BeaconState preset fork)
+    (window : RootedVector α
+      ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat))
+    (inputs : Epoch → β) (compute : Slot → β → Except AccessorError α) :
+    Except AccessorError (RootedVector α
+      ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)) := do
+  -- The epoch `e + MIN_SEED_LOOKAHEAD + 1`, for the current epoch `e`.
+  let nextEpoch ← liftArith do
+    addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+  -- The inputs of that epoch are computed once.
+  let epochInputs := inputs nextEpoch
+  let fresh ← (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM fun offset => do
+    compute (← committeeWindowSlot preset nextEpoch offset) epochInputs
+  -- The entries that stay keep their leaves in the tree of the window.
+  --
+  -- So only the new entries are hashed, with the levels above the leaves.
+  return window.shift fresh (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+
+/-- The position of a slot in a window of committees, or the given error for a slot it misses.
+
+The window holds the previous epoch first, then the current epoch and the lookahead. -/
+def committeeWindowPosition (outOfRange : AccessorError) (state : BeaconState preset fork)
+    (slot : Slot) : Except AccessorError UInt64 := do
   let epoch := computeEpochAtSlot preset slot
-  let outOfRange := AccessorError.ptcSlotOutOfRange slot state.slot
-  -- The epoch `x` of the slot is at or after the first epoch of Gloas.
-  unless config.GLOAS_FORK_EPOCH ≤ epoch do throw outOfRange
   let stateEpoch := getCurrentEpoch state
-  -- Here `s` is the slot, `P = SLOTS_PER_EPOCH` and `e` the current epoch.
+  -- Here `x` is the epoch of the slot `s`, `P = SLOTS_PER_EPOCH` and `e` the current epoch.
   --
   -- The previous epoch, `x + 1 = e`, takes position `s mod P`.
   if epoch < stateEpoch then
@@ -169,6 +225,16 @@ def ptcWindowPosition (config : Config) (state : BeaconState preset fork) (slot 
     let offset ← liftArith do
       mulChecked (← addChecked (epoch - stateEpoch) 1) preset.SLOTS_PER_EPOCH
     liftArith (addChecked offset (slot % preset.SLOTS_PER_EPOCH))
+
+/-- The position in the window of the payload timeliness committee of a slot.
+
+The slot must be from the fork, and in one of the epochs of the window. -/
+def ptcWindowPosition (config : Config) (state : BeaconState preset fork) (slot : Slot) :
+    Except AccessorError UInt64 := do
+  let outOfRange := AccessorError.ptcSlotOutOfRange slot state.slot
+  -- The epoch of the slot is at or after the first epoch of Gloas.
+  unless config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot do throw outOfRange
+  committeeWindowPosition outOfRange state slot
 
 /-- The payload timeliness committee of a slot, as the window of the state keeps it. -/
 def getPtc (config : Config) (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
@@ -243,18 +309,6 @@ def processPayloadAttestation (config : Config) (checks : SignatureChecks)
   ensure (valid = true) (.invalidPayloadAttestation data.slot indexed.attestingIndices.data.size)
   return state
 
-/-- The slot at a position of the window, counted from the first slot of an epoch.
-
-The epoch is that of the position after the first. -/
-def ptcWindowSlot (preset : Preset) (firstEpoch : Epoch) (position : Nat) :
-    Except AccessorError Slot := liftArith do
-  -- Let `f` be the first epoch and `P = SLOTS_PER_EPOCH`.
-  --
-  -- Position `q` is slot `q mod P` of epoch `f + floor(q / P)`.
-  let perEpoch := preset.SLOTS_PER_EPOCH.toNat
-  let epoch ← addChecked firstEpoch (position / perEpoch).toUInt64
-  addChecked (← computeStartSlotAtEpoch preset epoch) (position % perEpoch).toUInt64
-
 /-- The window of committees when the field first appears, at the fork or at genesis.
 
 The previous epoch holds committees whose every seat is validator 0.
@@ -278,7 +332,7 @@ def initializePtcWindow (state : BeaconState preset fork) :
     -- The positions of the previous epoch hold committees whose every seat is validator 0.
     if position < perEpoch then return Vector.replicate _ 0
     -- Each later position holds the computed committee of its slot.
-    let slot ← ptcWindowSlot preset current (position - perEpoch)
+    let slot ← committeeWindowSlot preset current (position - perEpoch)
     match inputs[(position - perEpoch) / perEpoch]? with
     | some shared =>
       let (epochSeed, perSlot, active, shuffled) ← shared
@@ -302,7 +356,7 @@ def processPtcWindow (state : BeaconState preset fork) (gloas : .glamsterdam ≤
       ← attesterShuffle state nextEpoch)
   -- The committees of each slot of that epoch.
   let fresh ← (Vector.range perEpoch).mapM fun offset => do
-    let slot ← ptcWindowSlot preset nextEpoch offset
+    let slot ← committeeWindowSlot preset nextEpoch offset
     let (epochSeed, perSlot, active, shuffled) ← inputs
     computePtcOf state slot epochSeed perSlot active shuffled
   -- The window drops its first `SLOTS_PER_EPOCH` committees, and the new ones join its end.

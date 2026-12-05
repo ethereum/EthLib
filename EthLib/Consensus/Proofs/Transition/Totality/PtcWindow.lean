@@ -311,7 +311,7 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
     exact slotRoom
   -- Each offset of the new epoch of the window names a slot of the epoch after the lookahead.
   have slotOk : ∀ offset < preset.SLOTS_PER_EPOCH.toNat, ∃ slot,
-      ptcWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset =
+      committeeWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset =
         .ok slot := by
     intro offset lt
     have zeroDiv : (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat = 0 := by
@@ -344,7 +344,7 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
     refine ⟨(getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1 +
       (offset / preset.SLOTS_PER_EPOCH.toNat).toUInt64) * preset.SLOTS_PER_EPOCH +
       (offset % preset.SLOTS_PER_EPOCH.toNat).toUInt64, ?_⟩
-    simp only [ptcWindowSlot, liftArith, addZero, computeStartSlotAtEpoch,
+    simp only [committeeWindowSlot, liftArith, addZero, computeStartSlotAtEpoch,
       Base.Uint64.mulChecked_of_lt productFits, bind, Except.bind, Except.mapError,
       Base.Uint64.addChecked_of_lt sumFits]
   rw [processPtcWindow_eq]
@@ -353,17 +353,17 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
   obtain ⟨fresh, freshOk⟩ : ∃ fresh, (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM
       (fun offset => (do
         computePtc state
-          (← ptcWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset) :
+          (← committeeWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset) :
         Except AccessorError (PayloadTimelinessCommittee preset))) = .ok fresh := by
     have each : ∀ offset ∈ (Vector.range preset.SLOTS_PER_EPOCH.toNat).toList, ∃ y,
         (do
           computePtc state
-            (← ptcWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
+            (← committeeWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
               offset) : Except AccessorError (PayloadTimelinessCommittee preset)) = .ok y := by
       intro offset member
       have lt : offset < preset.SLOTS_PER_EPOCH.toNat := by simpa using member
       obtain ⟨slot, slotEq⟩ := slotOk offset lt
-      have epochEq := computeEpochAtSlot_ptcWindowSlot lt slotEq
+      have epochEq := computeEpochAtSlot_committeeWindowSlot lt slotEq
       obtain ⟨committee, ok⟩ := computePtc_ok (state := state) (slot := slot)
         (by rw [epochEq, epochNat]; omega) lookahead perEpoch
         (by rw [epochEq]; exact drawable.ends) drawable.few drawable.committeeRoom
@@ -487,7 +487,7 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
   have size : UInt64.size = 2 ^ 64 := rfl
   -- Each position after the previous epoch names a slot of the current epoch or of the lookahead.
   have slotOk : ∀ rest < (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat,
-      ∃ slot, ptcWindowSlot preset (getCurrentEpoch state) rest = .ok slot := by
+      ∃ slot, committeeWindowSlot preset (getCurrentEpoch state) rest = .ok slot := by
     intro rest lt
     have quotLe : rest / preset.SLOTS_PER_EPOCH.toNat ≤ preset.MIN_SEED_LOOKAHEAD.toNat :=
       Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul epochPos).mpr lt)
@@ -525,7 +525,7 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
       omega
     refine ⟨(getCurrentEpoch state + (rest / preset.SLOTS_PER_EPOCH.toNat).toUInt64) *
       preset.SLOTS_PER_EPOCH + (rest % preset.SLOTS_PER_EPOCH.toNat).toUInt64, ?_⟩
-    simp only [ptcWindowSlot, liftArith, Base.Uint64.addChecked_of_lt epochFits,
+    simp only [committeeWindowSlot, liftArith, Base.Uint64.addChecked_of_lt epochFits,
       computeStartSlotAtEpoch, Base.Uint64.mulChecked_of_lt productFits, bind, Except.bind,
       Except.mapError, Base.Uint64.addChecked_of_lt sumFits]
   rw [initializePtcWindow_eq]
@@ -533,7 +533,7 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
       preset.SLOTS_PER_EPOCH.toNat)).toList, ∃ y,
       (do
         if position < preset.SLOTS_PER_EPOCH.toNat then return Vector.replicate _ 0
-        computePtc state (← ptcWindowSlot preset (getCurrentEpoch state)
+        computePtc state (← committeeWindowSlot preset (getCurrentEpoch state)
           (position - preset.SLOTS_PER_EPOCH.toNat)) :
         Except AccessorError (PayloadTimelinessCommittee preset)) = .ok y := by
     intro position member
@@ -548,7 +548,7 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
     have restLt : position - preset.SLOTS_PER_EPOCH.toNat <
         (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat := by omega
     obtain ⟨slot, slotEq⟩ := slotOk _ restLt
-    have epochEq := computeEpochAtSlot_ptcWindowSlot_eq_add epochPos slotEq
+    have epochEq := computeEpochAtSlot_committeeWindowSlot_eq_add epochPos slotEq
     have quotLe : (position - preset.SLOTS_PER_EPOCH.toNat) / preset.SLOTS_PER_EPOCH.toNat ≤
         preset.MIN_SEED_LOOKAHEAD.toNat :=
       Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul epochPos).mpr restLt)

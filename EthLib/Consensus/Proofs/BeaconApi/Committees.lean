@@ -440,7 +440,7 @@ private theorem ptcWindowPosition_error_of {config : Config} {state : BeaconStat
       rw [Uint64.toNat_add_of_lt (by simp; omega)] at sameNat
       simp at sameNat
       omega
-    simp only [ptcWindowPosition, forkLe, lt, ne]
+    simp only [ptcWindowPosition, committeeWindowPosition, forkLe, lt, ne]
     exact ⟨_, rfl⟩
   · -- An epoch past the lookahead.
     have notLt : ¬computeEpochAtSlot preset slot < getCurrentEpoch state :=
@@ -451,8 +451,8 @@ private theorem ptcWindowPosition_error_of {config : Config} {state : BeaconStat
         have := UInt64.le_iff_toNat_le.mp le
         rw [Uint64.toNat_add_of_lt fits] at this
         omega
-    simp only [ptcWindowPosition, forkLe, notLt, liftArith, Uint64.addChecked_of_lt fits,
-      Except.mapError, bind, Except.bind, notLe, ite_true, ite_false]
+    simp only [ptcWindowPosition, committeeWindowPosition, forkLe, notLt, liftArith,
+      Uint64.addChecked_of_lt fits, Except.mapError, bind, Except.bind, notLe, ite_true, ite_false]
     exact ⟨_, rfl⟩
 
 /-- From Gloas, an answer is the committee that the window of the state holds for the slot. -/
