@@ -696,6 +696,18 @@ theorem FlagsActive.of_upgradeNext {pre : ForkedBeaconState preset}
       (fun _ => kept_of_eq lists.2.2.1) (fun _ => kept_of_eq lists.2.2.2.1)
   | _ => cases computed
 
+/-- The upgrades due at a slot keep the flags set only at active validators.
+
+The pending attestations before them must be well formed. -/
+theorem FlagsActive.of_processUpgrades {forked after : ForkedBeaconState preset}
+    (holds : FlagsActive forked.state) (wellFormed : PendingWellFormed forked.state)
+    (computed : processUpgrades config checks forked = .ok after) : FlagsActive after.state :=
+  (processUpgrades_induction
+    (property := fun forked => FlagsActive forked.state ∧ PendingWellFormed forked.state)
+    (fun held stepOk => ⟨held.1.of_upgradeNext held.2 stepOk,
+      PendingWellFormed.of_altair (upgradeNext_altair stepOk).1 _⟩)
+    ⟨holds, wellFormed⟩ computed).1
+
 /-- One step of a chain keeps the flags set only at active validators.
 
 The pending attestations of the state before must be well formed. -/
@@ -705,12 +717,8 @@ theorem ChainStep.flagsActive {forked after : ForkedBeaconState preset}
   cases step with
   | slot computed =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-    exact (processUpgrades_induction
-      (property := fun forked => FlagsActive forked.state ∧ PendingWellFormed forked.state)
-      (forked := ⟨_, advanced⟩)
-      (fun held stepOk => ⟨held.1.of_upgradeNext held.2 stepOk,
-        PendingWellFormed.of_altair (upgradeNext_altair stepOk).1 _⟩)
-      ⟨holds.of_advanceSlot advancedOk, wellFormed.of_advanceSlot advancedOk⟩ upgraded).1
+    exact FlagsActive.of_processUpgrades (forked := ⟨_, advanced⟩)
+      (holds.of_advanceSlot advancedOk) (wellFormed.of_advanceSlot advancedOk) upgraded
   | block _ _ _ computed => exact holds.of_processBlock (applySignedBlock_ok computed).2.1
 
 /-- A run of steps of a chain keeps the pending attestations well formed.

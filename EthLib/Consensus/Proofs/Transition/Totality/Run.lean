@@ -51,6 +51,8 @@ structure RunHolds (config : Config) (start : RunStart) (budget startEpoch : Nat
   exiting : SlashedExitAssigned state
   /-- The pending consolidations are ordered, and each names two different validators. -/
   queued : PendingConsolidationsSound config state
+  /-- Each validator with a participation flag set is active at the epoch of the flag. -/
+  flagged : FlagsActive state
 
 /-- A state that keeps the facts of a run keeps those of a chain whose blocks raise no bound. -/
 theorem RunHolds.toChainHolds {start : RunStart} {budget startEpoch : Nat} {fork : Fork}
@@ -59,7 +61,8 @@ theorem RunHolds.toChainHolds {start : RunStart} {budget startEpoch : Nat} {fork
     (budgeted : effectiveBalanceSum state ≤ budget) :
     ChainHolds config start BlockStep.zero budget startEpoch 0 state := by
   refine ⟨holds.started, holds.invariant, holds.shaped, holds.wellFormed, holds.resolved,
-    holds.early, holds.voted, Nat.zero_le _, ?_, ⟨0, 0, ?_⟩, holds.exiting, holds.queued⟩
+    holds.early, holds.voted, Nat.zero_le _, ?_, ⟨0, 0, ?_⟩, holds.exiting, holds.queued,
+    holds.flagged⟩
   · rw [RunStart.afterChain_zero]
     exact holds.bounded
   · -- Before any block, the chain has charged nothing.
@@ -92,7 +95,8 @@ private theorem RunHolds.of_chainHolds {start : RunStart} {budget startEpoch blo
   have bounded := holds.bounded
   rw [RunStart.afterChain_zero] at bounded
   exact ⟨holds.started, holds.invariant, holds.shaped, holds.wellFormed, holds.resolved,
-    holds.early, holds.voted, bounded, quietCurrent, quiet, holds.exiting, holds.queued⟩
+    holds.early, holds.voted, bounded, quietCurrent, quiet, holds.exiting, holds.queued,
+    holds.flagged⟩
 
 /-- At the end of each epoch of a run, the signers hold at most the active balance.
 
@@ -424,7 +428,9 @@ theorem runHolds_emptyGenesisState {fork : Fork} (before : fork < .altair) (star
       -- The registry is empty, so no validator is slashed.
       exiting := fun _ _ found => by simp [emptyGenesisState] at found
       queued := ⟨⟨fun electra => (notElectra electra).elim,
-        fun electra => (notElectra electra).elim⟩, fun electra => (notElectra electra).elim⟩ }
+        fun electra => (notElectra electra).elim⟩, fun electra => (notElectra electra).elim⟩
+      -- Before Altair a state has no flags.
+      flagged := fun altair => (notAltair altair).elim }
   · exact ⟨rfl, fun altair => (notAltair altair).elim, fun altair => (notAltair altair).elim,
       fun _ member => by simp [emptyGenesisState] at member,
       fun electra => (notElectra electra).elim⟩

@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 public import EthLib.Consensus.Proofs.Transition.SlashedExit
 public import EthLib.Consensus.Proofs.Transition.TargetUpgrades
+public import EthLib.Consensus.Proofs.Transition.Totality.FlagsActive
 public import EthLib.Consensus.Proofs.Transition.Totality.PendingBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.PotentialBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.PotentialEpoch
@@ -11,7 +12,6 @@ public import EthLib.Consensus.Proofs.Transition.Totality.RunStep
 public import EthLib.Consensus.Proofs.Transition.Totality.RunUpgrades
 public import EthLib.Consensus.Proofs.Transition.Totality.Slot
 public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
-import EthLib.Consensus.Proofs.Transition.Totality.FlagWeight
 
 /-!
 # Proofs: the facts that a chain of slots and blocks keeps
@@ -490,6 +490,8 @@ structure ChainHolds (config : Config) (start : RunStart) (step : BlockStep)
   exiting : SlashedExitAssigned state
   /-- The pending consolidations are ordered, and each names two different validators. -/
   queued : PendingConsolidationsSound config state
+  /-- Each validator with a participation flag set is active at the epoch of the flag. -/
+  flagged : FlagsActive state
 
 /-- Before any block, the slashings of a chain have charged nothing.
 
@@ -575,7 +577,7 @@ private theorem ChainHolds.of_processSlot {start : RunStart} {step : BlockStep}
     shaped.inactivityScoresMatch, shaped.capped, shaped.inside⟩, holds.wellFormed, resolved,
     early, voted, blocksLe, bounded,
     ⟨whistled, raised, charge.quotient, charge.slashed, charge.supply, charge.potential⟩,
-    holds.exiting, holds.queued⟩
+    holds.exiting, holds.queued, holds.flagged⟩
 
 /-- A state of a chain within its epochs meets the conditions of a run at its blocks. -/
 theorem ChainHolds.run {start : RunStart} {step : BlockStep}
@@ -725,6 +727,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
   have invariant := (advanceSlot_invariant holds.invariant computed).1
   have shaped := advanceSlot_shaped computed holds.shaped
   have wellFormed := holds.wellFormed.of_advanceSlot computed
+  have flagged := holds.flagged.of_advanceSlot computed
   have resolved := holds.resolved.of_advanceSlot run.apart holds.wellFormed computed
   have early := holds.early.of_advanceSlot computed
   have voted : PendingVoted Set.univ advanced := by
@@ -817,7 +820,8 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
         rw [elapsed, advancedIs]
         omega
     refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_,
-      ⟨whistled, raised, fresh.charge⟩, exiting, queued⟩, fun _ => ⟨whistled, raised, fresh⟩⟩
+      ⟨whistled, raised, fresh.charge⟩, exiting, queued, flagged⟩,
+      fun _ => ⟨whistled, raised, fresh⟩⟩
     rw [elapsed]
     exact (epochBounded.withSlot next).afterChain_mono (Nat.le_succ _)
   · subst epoched
@@ -832,7 +836,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       simpa using zero
     obtain ⟨-, epochSame, -, -, -, perIncrement, weight⟩ := advanceSlot_flagsKept computed insideNat
     refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_,
-      ⟨whistled, raised, ?_⟩, exiting, queued⟩,
+      ⟨whistled, raised, ?_⟩, exiting, queued, flagged⟩,
       fun zero => absurd (by rw [← sum]; exact zero) insideNat⟩
     · rw [elapsed]
       exact cachedBounded.withSlot next
@@ -906,7 +910,8 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
     holds.early.of_processUpgrades computed, holds.voted.of_processUpgrades computed,
     by rw [slotEq]; exact holds.counted, ?_, ⟨whistled, raised, fresh.charge⟩,
     (Internal.CapStep.processUpgrades run.caps computed).slashed_exit_assigned run.withdrawable
-      holds.exiting, holds.queued.processUpgrades computed⟩
+      holds.exiting, holds.queued.processUpgrades computed,
+    holds.flagged.of_processUpgrades holds.wellFormed computed⟩
   · rw [epochEq]
     exact holds.started
   · rw [epochEq]

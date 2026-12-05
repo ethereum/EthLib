@@ -749,7 +749,8 @@ theorem ChainHolds.of_stateTransitionAcross {fork : Fork} {engine : ExecutionEng
     computed).1, shaped, pending.1, pending.2.1, pending.2.2.2, pending.2.2.1, counted, ?_,
     ⟨_, _, chargeOf budgetedAfter⟩,
     (Internal.CapStep.processBlock conditions.run.caps blockOk).slashed_exit_assigned withdrawable
-      advancedHolds.exiting, advancedHolds.queued.processBlock withdrawable blockOk⟩
+      advancedHolds.exiting, advancedHolds.queued.processBlock withdrawable blockOk,
+    advancedHolds.flagged.of_processBlock blockOk⟩
   rw [epochEq]
   exact afterBounded
 
