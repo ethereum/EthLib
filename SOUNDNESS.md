@@ -5004,7 +5004,15 @@ The rise of the proposer score then follows: the score is a percent of the unsla
 An unslashed validator of the later state was unslashed in the source if it was active there, so that stake rises by at most the active rise.
 The split also assumes that each state the runs reach within four epochs keeps its registry within the preset's limit.
 Before Gloas the type of the registry gives it; from Gloas it would come from the anchor's room up to the horizon, as `Run.registryWithinLimit_of_room` gives it for runs from the anchor.
-No theorem derives either bound from the source state yet.
+`runFallWithin_of_drift` in `Consensus/Proofs/ForkChoice/FastConfirmation/MarginFall.lean` derives the fall bound before Gloas, as half the a priori drift of the direct-safety bound read at the source.
+It reads that drift three epochs after the source, so its window ends four epochs after the source, the last epoch the reserve allows.
+It assumes the drift's guard at the source and a run from genesis to the source.
+The state drift charges twice the stake lost by the keys active and unslashed at the source and not slashed at the reached state.
+It also charges twice the unslashed stake that the reached state holds active in its previous epoch but not in its current one, and the a priori drift bounds it.
+An honest validator unslashed at the end falls by at most its two charges, so the drift pays twice the honest fall.
+The a priori drift also charges budgets for gains and rounding, which cause no fall, so this bound is loose; no figure measures it on mainnet against the margin.
+No theorem derives the rise bound from the source state yet.
+The drift's gain counts only unslashed keys, so slashed validators that stay active need their own charge.
 The rise has several sources: deposits, pending consolidations, whistleblower rewards to proposers and hysteresis.
 Before Electra a top-up deposit escapes the churn limit; only the deposits per block and the cap on each effective balance bound it.
 The run needs the justified epoch before the next fork.
