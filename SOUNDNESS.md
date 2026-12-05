@@ -6463,6 +6463,10 @@ A key is charged nothing while its netted fall stays within the downward thresho
 The update of effective balances then keeps that value.
 These thresholds of hysteresis are 0.25 and 1.25 ether on mainnet.
 It charges once the credits of the replay that no churn limits, and twice the largest exit cohort.
+It charges the consolidations of the replay as transfers, at the smaller of their credit limits and the pool of their sources (`consolidationCharge`, `DirectSafety/ConsolidationPool.lean`).
+The pool is the balance at `x` of each key that a consolidation pass lowers, plus the credits that key receives from events other than consolidations.
+`Run.consolidation_credits_le_pool` shows that the consolidation passes credit the keys recent at the end of the tail at most this pool: a key that a pass lowers has exited by then, and each pass credits exactly what it debits.
+A chain of consolidations, such as B into A and then A into C, moves the balance of B twice; its credit limits count it twice, and the pool counts it once.
 For a window that reaches Electra, it charges once the balance above the effective balance at `x`.
 For a window that ends before Electra, it charges each key active at `x` its excess and its deposits, at most its room below the cap.
 Each tail must end before Gloas, `x` at most one epoch past the finalized epoch of `b`, and the withdrawal delay positive.
@@ -6477,11 +6481,12 @@ The slack, penalty and withdrawal terms read only `x` and the window; the slashi
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
-Exits take two envelope rates per epoch, and deposits and consolidation credits share the third.
+Exits take two envelope rates per epoch, and deposits and the consolidation charge share the third.
 The excess holds the exits scheduled at `x` and the queue balances left there, net of the exit rate and the consolidation rate of each epoch before each queue opens at `x` (`exitCarryExcess`).
 It holds the validators waiting for activation, the deposit balance left and the balance above the effective balance at `x`.
 It also holds the non-slashing losses beyond their headroom and the credits of other sources, such as rewards.
-It adds the consolidation credits beyond the consolidation rate of each epoch, and twice the largest exit cohort.
+It adds the consolidation charge beyond the consolidation rate of each epoch, and twice the largest exit cohort.
+The excess takes that charge as an argument, as it takes the losses and the exit carry.
 Last, it adds three times, per epoch, the envelope rate above `c`.
 When the window from `x` to one epoch past the later finalized epoch fits in the period less the withdrawal delay, the theorem gives `100 U <= 300 A + 3 SAFETY_DECAY T + 200 E`.
 Here `U` is the unslashed active stake at `x` and `A` the accountable stake.

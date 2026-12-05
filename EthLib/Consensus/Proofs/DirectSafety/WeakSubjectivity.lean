@@ -34,14 +34,6 @@ def envelopeRate (x : ForkedBeaconState preset) (high : Nat)
     consolidationRate (preset := preset) (config := config)
       (activeStakeWindow (config := config) x high events)
 
-/-- The credit of an event that the envelope charges, when the event is a consolidation. -/
-def consolidationCredit (high : Nat) (event : BalanceEvent preset) : Nat :=
-  if event.source = .consolidations then residualCredit (config := config) high event else 0
-
-/-- The credit of an event that the envelope charges, when the event is not a consolidation. -/
-def otherCredit (high : Nat) (event : BalanceEvent preset) : Nat :=
-  if event.source = .consolidations then 0 else residualCredit (config := config) high event
-
 /-- The exits scheduled at `x` and the queue balances left there, from Electra.
 
 It is net of the exit rate and the consolidation rate of each epoch before each queue opens. -/
@@ -58,9 +50,11 @@ def exitCarryExcess (x : ForkedBeaconState preset) (high : Nat)
 
 The losses of the reference keys enter through `loss`: their correction, or a budget above it.
 
-The exit carry enters through `carry`: the carry itself, or a bound above it. -/
+The exit carry enters through `carry`: the carry itself, or a bound above it.
+
+The consolidations enter through `transfer`: their charge, or a bound above it. -/
 def envelopeExcess (x : ForkedBeaconState preset) (high boundary : Nat)
-    (events : List (BalanceEvent preset)) (churn loss carry : Nat) : Nat :=
+    (events : List (BalanceEvent preset)) (churn loss carry transfer : Nat) : Nat :=
   -- The exits already scheduled at `x` and the queue balances left there, charged twice.
   --
   -- The epochs before each queue opens are not charged churn, so this excess is net of them.
@@ -73,10 +67,10 @@ def envelopeExcess (x : ForkedBeaconState preset) (high boundary : Nat)
     -- The balance above the effective balance at `x`.
     initialExcess x +
     -- The credits of other sources, such as rewards, and the deposits of a window before the fork.
-    (events.map (otherCredit (config := config) high)).sum +
+    (events.map (residualCredit (config := config) high)).sum +
     depositHeadroom (config := config) x high events +
-    -- The consolidation credits beyond the consolidation rate of each epoch of the window.
-    ((events.map (consolidationCredit (config := config) high)).sum -
+    -- The consolidations beyond the consolidation rate of each epoch of the window.
+    (transfer -
       driftHorizon x high * consolidationRate (preset := preset) (config := config)
         (activeStakeWindow (config := config) x high events)) +
     -- The largest exit cohort of one epoch, charged twice.
@@ -84,28 +78,17 @@ def envelopeExcess (x : ForkedBeaconState preset) (high boundary : Nat)
     -- The rate of the envelope above `churn`, three times per epoch of the window.
     3 * (driftHorizon x high * (envelopeRate (config := config) x high events - churn))
 
-/-- The credits of the envelope are the consolidation credits plus the other credits. -/
-theorem residualCredit_sum_eq (high : Nat) (events : List (BalanceEvent preset)) :
-    (events.map (residualCredit (config := config) high)).sum =
-      (events.map (consolidationCredit (config := config) high)).sum +
-        (events.map (otherCredit (config := config) high)).sum := by
-  induction events with
-  | nil => rfl
-  | cons event rest ih =>
-    simp only [List.map_cons, List.sum_cons, ih, consolidationCredit, otherCredit]
-    split <;> omega
-
 /-- From Electra, the source envelope is three envelope rates per epoch of its window, plus excess.
 
-Exits take two rates per epoch, and deposits and consolidation credits share the third. -/
+Exits take two rates per epoch, and deposits and the consolidation charge share the third. -/
 theorem sourceDrift_le_envelope {x : ForkedBeaconState preset} (electra : .pectra ≤ x.fork)
     (high boundary churn : Nat) (events : List (BalanceEvent preset)) :
     sourceDrift (config := config) x high boundary events ≤
       3 * (driftHorizon x high * churn) +
         envelopeExcess (config := config) x high boundary events churn
-          (lossCorrection x events) (exitCarryExcess (config := config) x high events) := by
+          (lossCorrection x events) (exitCarryExcess (config := config) x high events)
+          (consolidationCharge x events) := by
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_le electra
-  have credits := residualCredit_sum_eq (config := config) high events
   -- The rate is the deposit churn plus the consolidation rate, in each epoch.
   have rate : driftHorizon x high * envelopeRate (config := config) x high events =
       driftHorizon x high * activationExitRate (config := config) x high events +
@@ -201,12 +184,14 @@ theorem source_safety_of_weakSubjectivityPeriod {g x a b : ForkedBeaconState pre
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
               (lossCorrection x eventsA)
               (exitCarryExcess (config := config) x
-                b.state.finalizedCheckpoint.epoch.toNat eventsA))
+                b.state.finalizedCheckpoint.epoch.toNat eventsA)
+              (consolidationCharge x eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB
                 churn.toNat (lossCorrection x eventsB)
                 (exitCarryExcess (config := config) x
-                  b.state.finalizedCheckpoint.epoch.toNat eventsB)) ∨
+                  b.state.finalizedCheckpoint.epoch.toNat eventsB)
+                (consolidationCharge x eventsB)) ∨
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ := source_safety shared left right
     parameters genesis (by omega) twoSlots caps aligned earlyA earlyB startEpoch enoughA enoughB
@@ -247,39 +232,52 @@ theorem source_safety_of_weakSubjectivityPeriod {g x a b : ForkedBeaconState pre
       (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
         (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
         (lossCorrection x eventsA)
-        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsA))
+        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsA)
+        (consolidationCharge x eventsA))
       (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
         (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
         (lossCorrection x eventsB)
-        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsB))
+        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsB)
+        (consolidationCharge x eventsB))
     omega
   · rw [max_eq_left order] at bound
     have := le_max_left
       (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
         (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
         (lossCorrection x eventsA)
-        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsA))
+        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsA)
+        (consolidationCharge x eventsA))
       (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
         (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
         (lossCorrection x eventsB)
-        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsB))
+        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsB)
+        (consolidationCharge x eventsB))
     omega
 
 /-- A larger bound on the losses gives a larger excess, from Electra. -/
 theorem envelopeExcess_mono_loss (x : ForkedBeaconState preset) (high boundary : Nat)
-    (events : List (BalanceEvent preset)) (churn : Nat) {loss bound carry : Nat}
+    (events : List (BalanceEvent preset)) (churn : Nat) {loss bound carry transfer : Nat}
     (le : loss ≤ bound) :
-    envelopeExcess (config := config) x high boundary events churn loss carry ≤
-      envelopeExcess (config := config) x high boundary events churn bound carry := by
+    envelopeExcess (config := config) x high boundary events churn loss carry transfer ≤
+      envelopeExcess (config := config) x high boundary events churn bound carry transfer := by
   unfold envelopeExcess
   omega
 
 /-- A larger bound on the exit carry gives a larger excess. -/
 theorem envelopeExcess_mono_carry (x : ForkedBeaconState preset) (high boundary : Nat)
-    (events : List (BalanceEvent preset)) (churn loss : Nat) {carry bound : Nat}
+    (events : List (BalanceEvent preset)) (churn loss : Nat) {carry bound transfer : Nat}
     (le : carry ≤ bound) :
-    envelopeExcess (config := config) x high boundary events churn loss carry ≤
-      envelopeExcess (config := config) x high boundary events churn loss bound := by
+    envelopeExcess (config := config) x high boundary events churn loss carry transfer ≤
+      envelopeExcess (config := config) x high boundary events churn loss bound transfer := by
+  unfold envelopeExcess
+  omega
+
+/-- A larger bound on the consolidations gives a larger excess. -/
+theorem envelopeExcess_mono_transfer (x : ForkedBeaconState preset) (high boundary : Nat)
+    (events : List (BalanceEvent preset)) (churn loss carry : Nat) {transfer bound : Nat}
+    (le : transfer ≤ bound) :
+    envelopeExcess (config := config) x high boundary events churn loss carry transfer ≤
+      envelopeExcess (config := config) x high boundary events churn loss carry bound := by
   unfold envelopeExcess
   omega
 
@@ -325,13 +323,15 @@ theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeacon
               (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
                 eventsA)
               (exitCarryExcess (config := config) x
-                b.state.finalizedCheckpoint.epoch.toNat eventsA))
+                b.state.finalizedCheckpoint.epoch.toNat eventsA)
+              (consolidationCharge x eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
               (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
                 eventsB)
               (exitCarryExcess (config := config) x
-                b.state.finalizedCheckpoint.epoch.toNat eventsB)) ∨
+                b.state.finalizedCheckpoint.epoch.toNat eventsB)
+              (consolidationCharge x eventsB)) ∨
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ := source_safety_of_weakSubjectivityPeriod
     shared left right parameters genesis delay twoSlots caps aligned electra earlyA earlyB
@@ -367,8 +367,9 @@ noncomputable def countEnvelopeExcess (x : ForkedBeaconState preset) (high bound
     -- Such a window charges the deposit churn of every epoch and the initial excess.
     (if config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 then
       depositChurnWindow (config := config) x high events + initialExcess x else 0) +
-    -- The credits of the events, and the deposits of a window before the fork.
-    (events.map (residualCredit (config := config) high)).sum +
+    -- The credits of the events and the consolidation charge.
+    (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events +
+    -- The deposits of a window before the fork.
     depositHeadroom (config := config) x high events +
     -- The largest exit cohort of one epoch, charged twice.
     2 * boundary +

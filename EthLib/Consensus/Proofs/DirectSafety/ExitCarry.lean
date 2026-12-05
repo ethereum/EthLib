@@ -580,13 +580,15 @@ theorem source_safety_of_weakSubjectivityPeriod_of_settled
               (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
                 eventsA)
               (exitCarryBound (config := config) suffix b.state.finalizedCheckpoint.epoch.toNat
-                exitCap consolidationCap eventsA))
+                exitCap consolidationCap eventsA)
+              (consolidationCharge x eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
               (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
                 eventsB)
               (exitCarryBound (config := config) suffix b.state.finalizedCheckpoint.epoch.toNat
-                exitCap consolidationCap eventsB)) ∨
+                exitCap consolidationCap eventsB)
+              (consolidationCharge x eventsB)) ∨
         HashEvidence (((pre.append suffix).append left).hashObjects ++
           ((pre.append suffix).append right).hashObjects)) := by
   -- The reference state is from Electra and before Gloas, as its runs are.

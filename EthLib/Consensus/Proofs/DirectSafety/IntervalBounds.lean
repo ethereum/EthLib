@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.CountPath
 public import EthLib.Consensus.Proofs.DirectSafety.DepartureQueue
+public import EthLib.Consensus.Proofs.DirectSafety.ConsolidationPool
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 import EthLib.Consensus.Proofs.DirectSafety.FundingBlock
@@ -736,11 +737,13 @@ def activationWindow (x : ForkedBeaconState preset) (high : Nat)
     (if x.fork < .pectra then driftHorizon x high * countChurn (config := config) x high *
       preset.MAX_EFFECTIVE_BALANCE.toNat else 0)
 
-/-- Each source other than deposits is charged its credit limit.
+/-- Each source other than deposits and consolidations is charged its credit limit.
 
 Deposits are charged here only in the cases that the comments below list. -/
 def residualCredit (high : Nat) (event : BalanceEvent preset) : Nat :=
   match event.source with
+  -- Consolidations move balance; the consolidation charge counts them as transfers.
+  | .consolidations => 0
   -- Deposits from Electra on are charged to the deposit window, not here.
   | .deposits => if .pectra ≤ event.before.fork then 0 else
       -- Earlier deposits in a window that ends before the fork are charged per key.
@@ -3901,7 +3904,7 @@ private theorem intervalGain_event_credit (y : ForkedBeaconState preset)
   simp [actualBalanceAt, absent] at nonzero
 
 private theorem intervalGain_residual_other (high : Nat)
-    (e : BalanceEvent preset) (other : e.source ≠ .deposits) :
+    (e : BalanceEvent preset) (other : e.source ≠ .deposits ∧ e.source ≠ .consolidations) :
     residualCredit (config := config) high e = e.creditLimit := by
   cases source : e.source <;> simp_all [residualCredit]
 
@@ -3933,16 +3936,24 @@ private theorem intervalGain_crossing_sources (y : ForkedBeaconState preset) (hi
     (deposits : (events.map fun e =>
       if e.source = .deposits ∧ .pectra ≤ e.before.fork then
         ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
-      else 0).sum ≤ depositBudget) :
+      else 0).sum ≤ depositBudget)
+    (transferBudget : Nat)
+    (transfers : (events.map fun e => if e.source = .consolidations then
+      ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
+      else 0).sum ≤ transferBudget) :
     (events.map fun e => ∑ i ∈ intervalGain_indices y,
       (actualBalanceAt e.after i - actualBalanceAt e.before i)).sum ≤
-      depositBudget + (events.map (residualCredit (config := config) high)).sum := by
+      depositBudget + (events.map (residualCredit (config := config) high)).sum +
+        transferBudget := by
   have pointwise : ∀ e ∈ events,
       (∑ i ∈ intervalGain_indices y,
         (actualBalanceAt e.after i - actualBalanceAt e.before i)) ≤
       (if e.source = .deposits ∧ .pectra ≤ e.before.fork then
         ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
-      else 0) + residualCredit (config := config) high e := by
+      else 0) + residualCredit (config := config) high e +
+      (if e.source = .consolidations then
+        ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
+      else 0) := by
     intro e member
     by_cases deposit : e.source = .deposits
     · by_cases electra : .pectra ≤ e.before.fork
@@ -3951,11 +3962,15 @@ private theorem intervalGain_crossing_sources (y : ForkedBeaconState preset) (hi
       · simp only [deposit, electra, and_false, ↓reduceIte, Nat.zero_add]
         exact intervalGain_preupgrade_credit y high e deposit (Nat.lt_of_not_le electra) crossing
           (bounded e member)
-    · simp only [deposit, false_and, ↓reduceIte, Nat.zero_add]
-      rw [intervalGain_residual_other high e deposit]
-      exact intervalGain_event_credit y e (bounded e member)
+    · by_cases transfer : e.source = .consolidations
+      -- A consolidation is charged as a transfer.
+      · simp only [↓reduceIte, transfer]
+        omega
+      · simp only [deposit, false_and, ↓reduceIte, transfer, Nat.zero_add, Nat.add_zero]
+        rw [intervalGain_residual_other high e ⟨deposit, transfer⟩]
+        exact intervalGain_event_credit y e (bounded e member)
   have sum := List.sum_le_sum pointwise
-  rw [List.sum_map_add] at sum
+  rw [List.sum_map_add, List.sum_map_add] at sum
   omega
 
 /-- From Electra, the pending deposits of a run credit at most its deposit churn window.
@@ -3995,13 +4010,16 @@ private theorem intervalGain_crossing_endpoint {g x y : ForkedBeaconState preset
     (deposits : (events.map fun e =>
       if e.source = .deposits ∧ .pectra ≤ e.before.fork then
         ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
-      else 0).sum ≤ depositChurnWindow (config := config) x high events) :
+      else 0).sum ≤ depositChurnWindow (config := config) x high events)
+    (transfers : (events.map fun e => if e.source = .consolidations then
+      ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
+      else 0).sum ≤ consolidationCharge x events) :
     referenceGain x y ≤ activationWindow (config := config) x high events + initialExcess x +
-      (events.map (residualCredit (config := config) high)).sum := by
+      (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events := by
   have gain := intervalGain_replay_bound shared tail genesis delay twoSlots early high endEpoch
     events replayed
   have sources := intervalGain_crossing_sources y high events crossing bounded
-    (depositChurnWindow (config := config) x high events) deposits
+    (depositChurnWindow (config := config) x high events) deposits _ transfers
   unfold activationWindow
   simp only [crossing, ↓reduceIte]
   omega
@@ -4085,6 +4103,194 @@ theorem _root_.EthLib.Consensus.Run.deposit_credit_le_funding {g x y : ForkedBea
     exact (Finset.sum_le_sum_of_subset subset).trans
       (selected.trans (le_of_eq (ite_eq_left ⟨deposit, electra⟩).symm))
 
+/-- A pass lowers only a source of its queue, which has exited by the epoch of the pass. -/
+private theorem consolidationPool_lowered_exited {fork : Fork} {s t : BeaconState preset fork}
+    {electra : .pectra ≤ fork} (ok : processPendingConsolidations s electra = .ok t)
+    (holds : PendingConsolidationInvariant config s)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {i : Nat}
+    (lowered : actualBalanceAt ⟨fork, t⟩ i < actualBalanceAt ⟨fork, s⟩ i) :
+    ∃ v, s.validators.data[i]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+      v.exitEpoch.toNat ≤ (getCurrentEpoch s).toNat := by
+  obtain ⟨result, passed, balances, -⟩ := processPendingConsolidations_pass ok
+  by_contra absent
+  -- Each source of the key must wait, or it would have exited.
+  have waiting : ∀ c ∈ (s.pendingConsolidations electra).data.toList,
+      c.sourceIndex.toNat = i → ∀ w, s.validators.data[i]? = some w →
+        getCurrentEpoch s + 1 < w.withdrawableEpoch := by
+    intro c member same w found
+    by_contra ready
+    obtain ⟨v, read, -, ordered, assigned⟩ := (holds electra).2 c member
+    rw [same, found, Option.some.injEq] at read
+    subst read
+    refine absent ⟨w, found, assigned, ?_⟩
+    -- The next epoch does not wrap around.
+    have far := getCurrentEpoch_succ_lt_farFuture twoSlots s
+    have le := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp ready)
+    rw [UInt64.toNat_add, UInt64.toNat_one, Nat.mod_eq_of_lt (by
+      change _ < 2 ^ 64 - 1 at far
+      omega)] at le
+    omega
+  have kept := passPendingConsolidations_balanceNotLowered_of_waiting passed waiting
+  have rises := intervalLoss_balance_le (s := s) (t := t) (i := i) fun earlier found => by
+    obtain ⟨later, read, le⟩ := kept earlier found
+    exact ⟨later, by rw [balances]; exact read, le⟩
+  omega
+
+/-- At each consolidation event of a step, the pending queue keeps its source invariant. -/
+private theorem consolidationPool_step_invariant {x y : ForkedBeaconState preset}
+    (step : Step config checks x y) (early : y.fork < .glamsterdam)
+    (holds : PendingConsolidationInvariant config x.state)
+    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source = .consolidations →
+      PendingConsolidationInvariant config e.before.state := by
+  have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
+  cases step with
+  | block engine signed due ok =>
+    obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
+      (applySignedBlock_ok ok).2.1
+    have sites := intervalLoss_sites_block (config := config) (checks := checks) before engine
+      signed.message replay
+    simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
+      pure, Except.pure, Except.ok.injEq] at replayed
+    subst events
+    intro e member source
+    obtain ⟨_, _, _, _, _, _, _, _, _, notPending, _⟩ := sites.2.2 e member
+    exact absurd source notPending
+  | slot ok =>
+    obtain ⟨advanced, cached, crossings, -, -, cachedOk, crossingOk, split⟩ :=
+      Step.balanceEvents_slot ok early replayed
+    -- The upgrades record only crossings.
+    have crossed : ∀ e ∈ crossings, e.source ≠ .consolidations := fun e member source => by
+      have crossing := upgradeBalanceReplay_crossing crossingOk e member
+      rw [source] at crossing
+      cases crossing
+    rcases split with ⟨-, rfl⟩ |
+      ⟨middle, -, recorded, recordOk, -, -, -, rfl, -, -, -, -, cutOk⟩
+    · exact fun e member source => absurd source (crossed e member)
+    obtain ⟨reset, deposited, epoch, depositedOk, -, equal⟩ := funding_epoch_site cutOk recordOk
+    -- The slot processing writes only roots, so the queue and its sources are those of the step.
+    have cachedHolds : PendingConsolidationInvariant config cached := by
+      obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+      exact holds
+    -- The stages before the pending deposits keep the invariant.
+    have resetHolds : PendingConsolidationInvariant config reset :=
+      epoch.trace.transport
+        (fun a b => PendingConsolidationInvariant config a → PendingConsolidationInvariant config b)
+        (fun _ => id) (fun one two => two ∘ one)
+        (fun _ _ _ _ computed =>
+          (EpochStage.action_cases.mp computed).pendingConsolidationInvariant)
+        cachedHolds
+    intro e member source
+    rcases List.mem_append.mp member with inner | outer
+    · rw [equal] at inner
+      by_cases electra : .pectra ≤ x.fork
+      · simp only [electra, ↓reduceDIte, List.mem_append, List.mem_cons, List.not_mem_nil,
+          or_false] at inner
+        rcases inner with (rewarded | rfl) | rfl | rfl
+        · rcases replayRewards_sources (by simp) epoch.replay e rewarded with h | h | h <;>
+            rw [h] at source <;> cases source
+        · cases source
+        · cases source
+        · simp only [EpochStage.Edge, electra, ↓reduceDIte] at depositedOk
+          exact resetHolds.pendingDeposits depositedOk
+      · simp only [electra, ↓reduceDIte, List.mem_append, List.mem_cons, List.not_mem_nil,
+          or_false, List.append_nil] at inner
+        rcases inner with rewarded | rfl
+        · rcases replayRewards_sources (by simp) epoch.replay e rewarded with h | h | h <;>
+            rw [h] at source <;> cases source
+        · cases source
+    · exact absurd source (crossed e outer)
+
+/-- A consolidation event of a run is a pass whose queue keeps its source invariant.
+
+It runs in an epoch before the end of the run, and the registry lives on to that end. -/
+private theorem consolidationPool_event_facts {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (early : y.fork < .glamsterdam) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (e : BalanceEvent preset) (member : e ∈ events) (source : e.source = .consolidations) :
+    (0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat →
+      PendingConsolidationInvariant config e.before.state) ∧
+      (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch y.state).toNat ∧
+      RegistryLifecycle e.before.state y.state ∧
+      ∃ (fork : Fork) (a b : BeaconState preset fork) (electra : .pectra ≤ fork),
+        e.before = ⟨fork, a⟩ ∧ e.after = ⟨fork, b⟩ ∧
+          processPendingConsolidations a electra = .ok b := by
+  induction tail generalizing events with
+  | nil => cases replayed; simp at member
+  | @snoc middle last pre step ih =>
+    have selected := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
+    simp only [Run.balanceEvents, bind_ok_iff] at replayed
+    obtain ⟨prior, priorOk, rest⟩ := replayed
+    simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+    obtain ⟨added, addedOk, rfl⟩ := rest
+    rcases List.mem_append.mp member with old | added
+    · obtain ⟨holds, lt, life, plain⟩ :=
+        ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) selected priorOk old
+      exact ⟨holds,
+        Nat.lt_of_lt_of_le lt (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le),
+        life.trans (RegistryLifecycle.chainStep step.chainStep), plain⟩
+    · obtain ⟨_, during, final, _, _, _, _, _, _, _, _, _, kind, _, pending, _⟩ :=
+        (intervalLoss_step_sites step early (run_justified_separated (shared.append pre) genesis).1
+          addedOk).1 e added
+      refine ⟨fun delay => consolidationPool_step_invariant step early
+          ((shared.append pre).pendingConsolidationsOrdered genesis delay).1 addedOk e added
+          source, pending source, during.trans final, ?_⟩
+      rcases kind with crossing | block | epoch
+      · rw [crossing.1] at source
+        cases source
+      · obtain ⟨_, _, _, _, _, _, _, _, _, notPending, _⟩ := block
+        exact absurd source notPending
+      · exact epoch.2.2.2.1.2.2.1 source
+
+/-- The consolidation events of a run credit the keys recent at its end at most the pool.
+
+The pool holds what the sources of those events can pay out.
+
+A key is recent if it is active in the current epoch of the end state or in the one before.
+
+A source that a pass pays out has exited by then, so it is not recent. -/
+theorem _root_.EthLib.Consensus.Run.consolidation_credits_le_pool
+    {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (early : y.fork < .glamsterdam) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (S : Finset Nat)
+    (recent : ∀ i ∈ S, ∃ w, y.state.validators.data[i]? = some w ∧
+      (isActiveValidator w (getCurrentEpoch y.state) = true ∨
+        isActiveValidator w (getPreviousEpoch y.state) = true)) :
+    (events.map fun e => if e.source = .consolidations then
+      ∑ i ∈ S, (actualBalanceAt e.after i - actualBalanceAt e.before i) else 0).sum ≤
+      consolidationPool x events := by
+  refine DirectSafety.consolidation_credits_le_pool_of_conserved x events S (fun i => ?_)
+    (tail.consolidation_credits_eq_debits early high replayed) ?_
+  · have conserved := tail.balanceEvents_conserved early high endEpoch replayed i
+    omega
+  intro e member source i inS
+  by_contra lowered
+  obtain ⟨holds, later, life, fork, a, b, electra, beforeEq, afterEq, ok⟩ :=
+    consolidationPool_event_facts shared tail genesis early high endEpoch replayed e member source
+  replace holds := holds delay
+  rw [beforeEq] at holds later life
+  change (getCurrentEpoch a).toNat < _ at later
+  rw [beforeEq, afterEq] at lowered
+  obtain ⟨v, found, assigned, exited⟩ :=
+    consolidationPool_lowered_exited ok holds delay twoSlots (Nat.lt_of_not_le lowered)
+  obtain ⟨w, located, recent⟩ := recent i inS
+  -- The source exits before the last two epochs of the run, so it is not recent.
+  have gone := intervalGain_no_reentry (x := ⟨fork, a⟩) life i v w found located assigned
+    (by rw [getPreviousEpoch_toNat]; omega)
+  rcases recent with current | previous
+  · simp [gone.1] at current
+  · simp [gone.2] at previous
+
 private theorem intervalGain_events_bounded {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -4105,11 +4311,23 @@ private theorem intervalGain_crossing_of_interfaces {g x y : ForkedBeaconState p
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (crossing : config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1) :
     referenceGain x y ≤ activationWindow (config := config) x high events + initialExcess x +
-      (events.map (residualCredit (config := config) high)).sum := by
+      (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events := by
+  have bounded (e) (member : e ∈ events) : e.credits ≤ e.creditLimit :=
+    (intervalGain_events_bounded shared tail genesis early high events replayed e member).1
   apply intervalGain_crossing_endpoint shared tail genesis delay twoSlots early high endEpoch
-    events replayed crossing (fun e member =>
-      (intervalGain_events_bounded shared tail genesis early high
-        events replayed e member).1)
+    events replayed crossing bounded
+  -- The consolidations credit the recent keys at most their credit limits and their pool.
+  case transfers =>
+    refine le_min ?_ (Run.consolidation_credits_le_pool shared tail genesis delay twoSlots early
+      high endEpoch replayed _ fun i member => ?_)
+    · unfold consolidationCredits
+      apply List.sum_le_sum
+      intro e member
+      split
+      · exact intervalGain_event_credit y e (bounded e member)
+      · exact Nat.le_refl _
+    · obtain ⟨-, w, found, active⟩ := Finset.mem_filter.mp member
+      exact ⟨w, found, active⟩
   exact (intervalGain_deposit_filter_sum y twoSlots events
     (intervalGain_deposit_sites events
       (replay_event_provenance shared tail genesis early high endEpoch events replayed)
@@ -4352,7 +4570,15 @@ private theorem intervalGain_active_residual {g x y : ForkedBeaconState preset}
     · simp [charged]
     · simp only [charged, ↓reduceIte]
       have source : e.source ≠ .deposits := fun source => charged (earlier e member source)
-      rw [intervalGain_residual_other high e source]
+      -- A run that ends before Electra has no pass of pending consolidations.
+      have transfer : e.source ≠ .consolidations := fun transfer => by
+        obtain ⟨-, -, -, fork, a, b, electra, beforeEq, -⟩ := consolidationPool_event_facts shared
+          tail genesis gloas high endEpoch replayed e member transfer
+        have atMost := replay_event_fork_le shared tail genesis gloas high endEpoch events replayed
+          e member
+        rw [beforeEq] at atMost
+        exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans electra atMost) early) (by decide)
+      rw [intervalGain_residual_other high e ⟨source, transfer⟩]
       exact intervalGain_active_event x earlyX e
         (intervalGain_events_bounded shared tail genesis gloas high events replayed e member).1
   refine (intervalGain_active_path shared tail genesis caps early).trans ?_
@@ -4537,7 +4763,7 @@ private theorem gains_and_activations_over_interval {g x y : ForkedBeaconState p
     referenceGain x y ≤
       activationWindow (config := config) x high events +
         (if high + 1 < config.ELECTRA_FORK_EPOCH.toNat then 0 else initialExcess x) +
-        (events.map (residualCredit (config := config) high)).sum +
+        (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events +
         depositHeadroom (config := config) x high events := by
   by_cases crossing : config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1
   · have notBefore : ¬ high + 1 < config.ELECTRA_FORK_EPOCH.toNat := by omega
@@ -4551,10 +4777,11 @@ private theorem gains_and_activations_over_interval {g x y : ForkedBeaconState p
       omega
     have preFork : high + 1 < config.ELECTRA_FORK_EPOCH.toNat := Nat.lt_of_not_le crossing
     simp only [preFork, ↓reduceIte, Nat.add_zero]
-    apply intervalGain_pre_electra_of_split shared tail genesis twoSlots caps aligned before high
-      endEpoch events
-    exact intervalGain_active_residual shared tail genesis caps before high endEpoch
-      preFork events replayed
+    -- The consolidation charge is only slack before Electra.
+    have bound := intervalGain_pre_electra_of_split shared tail genesis twoSlots caps aligned
+      before high endEpoch events (intervalGain_active_residual shared tail genesis caps before
+        high endEpoch preFork events replayed)
+    omega
 
 /-- A conservative source envelope, separate from the exact observed-state drift.
 
@@ -4562,13 +4789,15 @@ The boundary term is the largest boundary stake along the run, not part of the e
 
 The queue, registry and rounding terms are coarse upper bounds.
 
+Consolidations are charged as transfers, at most the pool of their sources.
+
 A window that ends before the fork charges the initial excess in the deposit headroom. -/
 def sourceDrift (x : ForkedBeaconState preset) (high boundary : Nat)
     (events : List (BalanceEvent preset)) : Nat :=
   2 * (exitWindow (config := config) x high events + lossCorrection x events) +
     activationWindow (config := config) x high events +
     (if high + 1 < config.ELECTRA_FORK_EPOCH.toNat then 0 else initialExcess x) +
-    (events.map (residualCredit (config := config) high)).sum +
+    (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events +
     depositHeadroom (config := config) x high events + 2 * boundary
 
 /-- Extending a replay prefix and its boundary budget cannot shrink the source envelope. -/
@@ -4635,6 +4864,9 @@ private theorem sourceDrift_le_of_prefix (x : ForkedBeaconState preset) (high : 
       intro i _
       exact min_le_min (Nat.add_le_add_left (sums _) _) (Nat.le_refl _)
     · exact Nat.le_refl _
+  have transfers : consolidationCharge x before ≤ consolidationCharge x after := by
+    obtain ⟨rest, rfl⟩ := initial
+    exact consolidationCharge_le_append x before rest
   unfold sourceDrift
   omega
 
