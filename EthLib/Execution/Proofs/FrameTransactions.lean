@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.FrameTransactions.Codec
 public import EthLib.Execution.Proofs.FrameTransactions.KeyedNonces
 
 /-!
