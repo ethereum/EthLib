@@ -2039,6 +2039,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the chain theorem charges the deposits, the slashings and the load over the whole chain, not in each block ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
+  So `chainConditions_mainnet` and the mainnet corollaries of `ChainRun.lean` cover 800 epochs, up from 64, for a chain within the mainnet allowance.
+  - `ChainSpend` (`Totality/ChainHolds.lean`) is new: the deposits, the named validators and the load that blocks spend.
+    `blockSpend` (`Totality/ChainBlock.lean`) is what one block body spends.
+  - `BlockStep` loses the fields `load` and `slashed`, and gains `whistle`, `allowance` and `reserve`.
+    `RunStart.afterBlocks` no longer raises the load and the slashed balances.
+    `BlockStep.spend`, `RunStart.spend` and `RunStart.chainTop` are new, with `BlockStep.spend_zero`, `BlockStep.spend_spend`, `RunStart.spend_zero`, `RunStart.spend_spend`, `RunStart.spend_afterChain` and `RunStart.chainTop_spend`.
+  - `ChainConditions.run` reads the start at `RunStart.chainTop`; `ChainConditions.atSpend` and `ChainConditions.spend` are new.
+  - `BlockStep.Covers` asks the reserve to cover the deposit, slashing and load limits of one block, and the whistle step to cover the whistleblower reward of a named validator.
+    `Covers.supply` covers only the sync rewards, and `Covers.spend` is new.
+  - `ChainReaches` has a new index, what its blocks spend.
+    `ChainHolds.of_chainReaches`, `ChainHolds.of_stateTransitionAcross` and `processSlotsAcross_exists_ok_of_chain` take that it is within the allowance, and their conclusions move it into the start.
+  - `BlockStep.mainnet` charges 384 ETH a block and 70,315 ETH an epoch, with an allowance of a million ETH of deposits, `2^16` named validators and a load rise of `2^24`.
+
 - In Lean, the drift bound of the fast confirmation rule's pin no longer charges the deposits that the call's branch credits to the voters (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   The fall of a voter starts from its effective balance at the call's state, which already holds a deposit credited on the call's branch.
   Such a deposit can only lower the voter's floor, so the fall already counts it, and the charge for it was slack.

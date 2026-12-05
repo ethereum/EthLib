@@ -19,6 +19,10 @@ A block may raise some of those bounds, by at most a fixed amount for each block
 
 The rewards that blocks pay for attestations raise the supply once in each epoch instead.
 
+The deposits, the slashings and the load of the blocks are charged over the whole chain.
+
+What a block spends of them moves from an allowance into the start of the bounds.
+
 At most one block lands in each slot, so the slots since the start bound the number of blocks.
 
 Each empty slot keeps these facts, and succeeds, under hypotheses on the state it reaches.
@@ -34,33 +38,152 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-! ## The bounds that blocks raise -/
 
-/-- The amounts by which blocks may raise the bounds of a run, in each block or in each epoch. -/
-structure BlockStep where
-  /-- The rise of the balances plus the pending deposits. -/
-  supply : Nat
-  /-- The rise of the sum of the effective balances. -/
-  effective : Nat
-  /-- The rise of the registry load, counted twice before Electra. -/
+/-- Amounts that blocks spend over a whole chain, or may still spend. -/
+structure ChainSpend where
+  /-- The Gwei of the deposits and the deposit requests. -/
+  deposits : Nat
+  /-- The validators that the slashings name. -/
+  slashings : Nat
+  /-- The rise of the validators plus the pending deposits. -/
   load : Nat
-  /-- The rise of the exit ceiling. -/
+
+/-- Nothing spent. -/
+instance : Zero ChainSpend := ⟨⟨0, 0, 0⟩⟩
+
+/-- Two amounts spent, added field by field. -/
+instance : Add ChainSpend :=
+  ⟨fun s t => ⟨s.deposits + t.deposits, s.slashings + t.slashings, s.load + t.load⟩⟩
+
+/-- What is left of an amount after spending another, field by field, and at least zero. -/
+instance : Sub ChainSpend :=
+  ⟨fun s t => ⟨s.deposits - t.deposits, s.slashings - t.slashings, s.load - t.load⟩⟩
+
+/-- One amount is within another in each field. -/
+instance : LE ChainSpend :=
+  ⟨fun s t => s.deposits ≤ t.deposits ∧ s.slashings ≤ t.slashings ∧ s.load ≤ t.load⟩
+
+/-- One amount is within another when each of its fields is. -/
+theorem ChainSpend.le_def {s t : ChainSpend} :
+    s ≤ t ↔ s.deposits ≤ t.deposits ∧ s.slashings ≤ t.slashings ∧ s.load ≤ t.load :=
+  Iff.rfl
+
+/-- Nothing spent has no deposits. -/
+@[simp] theorem ChainSpend.zero_deposits : (0 : ChainSpend).deposits = 0 := rfl
+
+/-- Nothing spent names no validator. -/
+@[simp] theorem ChainSpend.zero_slashings : (0 : ChainSpend).slashings = 0 := rfl
+
+/-- Nothing spent raises no load. -/
+@[simp] theorem ChainSpend.zero_load : (0 : ChainSpend).load = 0 := rfl
+
+/-- The deposits of a sum are the sum of the deposits. -/
+@[simp] theorem ChainSpend.add_deposits (s t : ChainSpend) :
+    (s + t).deposits = s.deposits + t.deposits := rfl
+
+/-- The names of a sum are the sum of the names. -/
+@[simp] theorem ChainSpend.add_slashings (s t : ChainSpend) :
+    (s + t).slashings = s.slashings + t.slashings := rfl
+
+/-- The load of a sum is the sum of the loads. -/
+@[simp] theorem ChainSpend.add_load (s t : ChainSpend) : (s + t).load = s.load + t.load := rfl
+
+/-- The deposits left are the difference of the deposits. -/
+@[simp] theorem ChainSpend.sub_deposits (s t : ChainSpend) :
+    (s - t).deposits = s.deposits - t.deposits := rfl
+
+/-- The names left are the difference of the names. -/
+@[simp] theorem ChainSpend.sub_slashings (s t : ChainSpend) :
+    (s - t).slashings = s.slashings - t.slashings := rfl
+
+/-- The load left is the difference of the loads. -/
+@[simp] theorem ChainSpend.sub_load (s t : ChainSpend) : (s - t).load = s.load - t.load := rfl
+
+/-- The amounts by which blocks may raise the bounds of a run.
+
+Some are charged in each block, one in each epoch, and the rest over the whole chain. -/
+structure BlockStep where
+  /-- The rise of the balances plus the pending deposits in each block, beyond what it spends. -/
+  supply : Nat
+  /-- The rise of the sum of the effective balances in each block. -/
+  effective : Nat
+  /-- The rise of the exit ceiling in each block. -/
   ceiling : Nat
-  /-- The rise of the sum of the slashed balances. -/
-  slashed : Nat
   /-- The rise of the supply in each epoch, from what its blocks pay for attestations. -/
   rewards : Nat
+  /-- The rise of the supply from the whistleblower rewards, for each validator that is named. -/
+  whistle : Nat
+  /-- What the blocks of the chain may still spend, in all. -/
+  allowance : ChainSpend
+  /-- What one more block may spend beyond the allowance, which the conditions of a chain cover. -/
+  reserve : ChainSpend
 
 /-- The block step that raises no bound. -/
 def BlockStep.zero : BlockStep :=
-  { supply := 0, effective := 0, load := 0, ceiling := 0, slashed := 0, rewards := 0 }
+  { supply := 0, effective := 0, ceiling := 0, rewards := 0, whistle := 0, allowance := 0,
+    reserve := 0 }
+
+/-- The block step after some blocks spent part of its allowance. -/
+def BlockStep.spend (step : BlockStep) (spent : ChainSpend) : BlockStep :=
+  { step with allowance := step.allowance - spent }
+
+/-- Spending one amount and then another leaves what spending their sum leaves. -/
+theorem ChainSpend.sub_sub (whole first second : ChainSpend) :
+    whole - first - second = whole - (first + second) := by
+  obtain ⟨_, _, _⟩ := whole
+  obtain ⟨_, _, _⟩ := first
+  obtain ⟨_, _, _⟩ := second
+  show ChainSpend.mk _ _ _ = ChainSpend.mk _ _ _
+  simp only [ChainSpend.mk.injEq, ChainSpend.sub_deposits, ChainSpend.sub_slashings,
+    ChainSpend.sub_load, ChainSpend.add_deposits, ChainSpend.add_slashings, ChainSpend.add_load]
+  omega
+
+/-- Spending nothing leaves the step unchanged. -/
+@[simp] theorem BlockStep.spend_zero (step : BlockStep) : step.spend 0 = step := by
+  obtain ⟨_, _, _, _, _, ⟨_, _, _⟩, _⟩ := step
+  simp only [BlockStep.spend, BlockStep.mk.injEq, and_true, true_and]
+  show ChainSpend.mk _ _ _ = ChainSpend.mk _ _ _
+  simp
+
+/-- Spending twice is spending the sum. -/
+theorem BlockStep.spend_spend (step : BlockStep) (first second : ChainSpend) :
+    (step.spend first).spend second = step.spend (first + second) := by
+  simp only [BlockStep.spend, ChainSpend.sub_sub]
+
+/-- The bounds at the start of a run, raised by what some blocks spend.
+
+The supply rises by the deposits, and by the whistleblower rewards of each named validator.
+
+The slashed balances rise by the largest cap of each named validator.
+
+The load rises by twice its rise, its weight before Electra. -/
+def RunStart.spend (preset : Preset) (step : BlockStep) (start : RunStart)
+    (spent : ChainSpend) : RunStart :=
+  { start with
+    supply := start.supply + spent.deposits + spent.slashings * step.whistle
+    load := start.load + 2 * spent.load
+    slashed := start.slashed + spent.slashings * preset.largestEffectiveBalance }
+
+/-- Spending nothing leaves the start unchanged. -/
+@[simp] theorem RunStart.spend_zero (preset : Preset) (step : BlockStep) (start : RunStart) :
+    start.spend preset step 0 = start := by
+  cases start
+  simp [RunStart.spend]
+
+/-- Spending twice is spending the sum, at a step that spent the first part. -/
+theorem RunStart.spend_spend (preset : Preset) (step : BlockStep) (start : RunStart)
+    (first second : ChainSpend) :
+    (start.spend preset step first).spend preset (step.spend first) second =
+      start.spend preset step (first + second) := by
+  simp only [RunStart.spend, BlockStep.spend, ChainSpend.add_deposits, ChainSpend.add_slashings,
+    ChainSpend.add_load, Nat.add_mul, Nat.mul_add]
+  congr 1 <;> omega
 
 /-- The bounds at the start of a run, raised by some number of blocks. -/
 def RunStart.afterBlocks (start : RunStart) (step : BlockStep) (blocks : Nat) : RunStart :=
   { start with
     supply := start.supply + blocks * step.supply
     effective := start.effective + blocks * step.effective
-    load := start.load + blocks * step.load
-    ceiling := start.ceiling + blocks * step.ceiling
-    slashed := start.slashed + blocks * step.slashed }
+    ceiling := start.ceiling + blocks * step.ceiling }
 
 /-- Blocks that raise no bound leave the start unchanged. -/
 theorem RunStart.afterBlocks_zero (start : RunStart) (blocks : Nat) :
@@ -68,7 +191,7 @@ theorem RunStart.afterBlocks_zero (start : RunStart) (blocks : Nat) :
   cases start
   simp [RunStart.afterBlocks, BlockStep.zero]
 
-/-- One more block adds the step to the supply, effective, load, ceiling and slashed bounds.
+/-- One more block adds the step to the supply, effective and ceiling bounds.
 
 The other fields of the start stay as they are. -/
 theorem RunStart.afterBlocks_succ (start : RunStart) (step : BlockStep) (blocks : Nat) :
@@ -76,9 +199,7 @@ theorem RunStart.afterBlocks_succ (start : RunStart) (step : BlockStep) (blocks 
       { start.afterBlocks step blocks with
         supply := (start.afterBlocks step blocks).supply + step.supply
         effective := (start.afterBlocks step blocks).effective + step.effective
-        load := (start.afterBlocks step blocks).load + step.load
-        ceiling := (start.afterBlocks step blocks).ceiling + step.ceiling
-        slashed := (start.afterBlocks step blocks).slashed + step.slashed } := by
+        ceiling := (start.afterBlocks step blocks).ceiling + step.ceiling } := by
   simp only [RunStart.afterBlocks, Nat.add_mul, Nat.one_mul, Nat.add_assoc]
 
 /-- The bounds at the start of a run, raised by some blocks and by the rewards of some epochs.
@@ -93,6 +214,15 @@ theorem RunStart.afterChain_zero (start : RunStart) (blocks elapsed : Nat) :
     start.afterChain BlockStep.zero blocks elapsed = start := by
   cases start
   simp [RunStart.afterChain, RunStart.afterBlocks, BlockStep.zero]
+
+/-- Spending before the blocks and the epochs is spending after them. -/
+theorem RunStart.spend_afterChain (preset : Preset) (step : BlockStep) (start : RunStart)
+    (spent : ChainSpend) (blocks elapsed : Nat) :
+    (start.spend preset step spent).afterChain (step.spend spent) blocks elapsed =
+      (start.afterChain step blocks elapsed).spend preset step spent := by
+  simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, BlockStep.spend]
+  congr 1
+  omega
 
 /-- The bounds of a run hold for a start with a larger bound on the supply. -/
 theorem RunBounded.raiseSupply {fork : Fork} {state : BeaconState preset fork}
@@ -122,47 +252,94 @@ theorem RunBounded.afterChain_mono {fork : Fork} {state : BeaconState preset for
 def Preset.chainBlocks (preset : Preset) (epochs : Nat) : Nat :=
   (epochs + 1) * preset.SLOTS_PER_EPOCH.toNat
 
+/-- The bounds at the start of a chain, raised by the most that the chain and one more block reach.
+
+They count the most blocks, the rewards of the epochs, the allowance and the reserve.
+
+The rewards count two epochs more than the epochs after the first one.
+
+One is the first epoch, and one covers the cap that a block reads on its own rewards. -/
+def RunStart.chainTop (start : RunStart) (preset : Preset) (step : BlockStep) (epochs : Nat) :
+    RunStart :=
+  (start.afterChain step (preset.chainBlocks epochs) (epochs + 1)).spend preset step
+    (step.allowance + step.reserve)
+
+/-- Spending part of the allowance moves it into the start, and keeps the top of the chain. -/
+theorem RunStart.chainTop_spend (start : RunStart) (preset : Preset) (step : BlockStep)
+    (epochs : Nat) {spent : ChainSpend} (within : spent ≤ step.allowance) :
+    (start.spend preset step spent).chainTop preset (step.spend spent) epochs =
+      start.chainTop preset step epochs := by
+  obtain ⟨deposits, slashings, load⟩ := within
+  simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks,
+    BlockStep.spend, ChainSpend.add_deposits, ChainSpend.add_slashings, ChainSpend.add_load,
+    ChainSpend.sub_deposits, ChainSpend.sub_slashings, ChainSpend.sub_load]
+  have whistle := Nat.mul_le_mul_right step.whistle slashings
+  have largest := Nat.mul_le_mul_right preset.largestEffectiveBalance slashings
+  simp only [Nat.add_mul, Nat.sub_mul]
+  congr 1 <;> omega
+
 /-- The conditions on a chain of slots and blocks that make each of its epochs and upgrades succeed.
 
-They are the conditions of a run, raised by the most blocks that the chain holds.
+They are the conditions of a run, at the most that the chain and one more block reach.
 
 The exit ceiling at the start must still cover the first epoch, with no block. -/
 structure ChainConditions (preset : Preset) (config : Config) (start : RunStart)
     (step : BlockStep) (budget epochs lastEpoch : Nat) : Prop where
-  /-- The conditions of a run, at the start raised by the most blocks and the rewards of epochs.
-
-  The rewards count two epochs more than the epochs after the first one.
-
-  One is the first epoch, and one covers the cap that a block reads on its own rewards. -/
-  run : RunConditions preset config
-    (start.afterChain step (preset.chainBlocks epochs) (epochs + 1)) budget epochs lastEpoch
+  /-- The conditions of a run, at the most that the chain and one more block reach. -/
+  run : RunConditions preset config (start.chainTop preset step epochs) budget epochs lastEpoch
   /-- The exit ceiling at the start covers the first epoch, plus one and the longest lookahead. -/
   firstStart : lastEpoch - epochs + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ start.ceiling
 
-/-- The conditions of a chain hold for its start raised by blocks and the rewards of epochs.
+/-- The conditions of a chain still hold after its blocks spent part of the allowance. -/
+theorem ChainConditions.spend {start : RunStart} {step : BlockStep}
+    {budget epochs lastEpoch : Nat}
+    (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    {spent : ChainSpend} (within : spent ≤ step.allowance) :
+    ChainConditions preset config (start.spend preset step spent) (step.spend spent) budget epochs
+      lastEpoch :=
+  ⟨(start.chainTop_spend preset step epochs within).symm ▸ conditions.run, conditions.firstStart⟩
+
+/-- The conditions of a chain hold for its start raised by blocks, rewards and some spending.
 
 The blocks are at most the most blocks of the chain.
 
-The epochs are at most one more than the epochs after the first one. -/
-theorem ChainConditions.at {start : RunStart} {step : BlockStep}
+The epochs are at most one more than the epochs after the first one.
+
+The spending is at most the allowance plus the reserve. -/
+theorem ChainConditions.atSpend {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch blocks elapsed : Nat}
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
-    (within : blocks ≤ preset.chainBlocks epochs) (early : elapsed ≤ epochs + 1) :
-    RunConditions preset config (start.afterChain step blocks elapsed) budget epochs lastEpoch := by
+    (within : blocks ≤ preset.chainBlocks epochs) (early : elapsed ≤ epochs + 1)
+    {spent : ChainSpend} (spentLe : spent ≤ step.allowance + step.reserve) :
+    RunConditions preset config ((start.afterChain step blocks elapsed).spend preset step spent)
+      budget epochs lastEpoch := by
   have run := conditions.run
-  -- Each raised bound is monotone in the number of blocks, and the supply in the epochs.
+  obtain ⟨depositsLe, slashingsLe, loadLe⟩ := spentLe
+  -- Each raised bound is monotone in the number of blocks, the epochs and the spending.
   have raised : ∀ base rise, base + blocks * rise ≤ base + preset.chainBlocks epochs * rise :=
     fun base rise => Nat.add_le_add_left (Nat.mul_le_mul_right rise within) base
-  have supply : (start.afterChain step blocks elapsed).supply ≤
-      (start.afterChain step (preset.chainBlocks epochs) (epochs + 1)).supply :=
-    Nat.add_le_add (raised start.supply step.supply)
-      (Nat.mul_le_mul_right _ (Nat.succ_le_succ early))
+  have whistle := Nat.mul_le_mul_right step.whistle slashingsLe
+  have largest := Nat.mul_le_mul_right preset.largestEffectiveBalance slashingsLe
+  have supply : ((start.afterChain step blocks elapsed).spend preset step spent).supply ≤
+      (start.chainTop preset step epochs).supply := by
+    have := raised start.supply step.supply
+    have := Nat.mul_le_mul_right step.rewards (Nat.succ_le_succ early)
+    simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks,
+      Nat.succ_eq_add_one] at this ⊢
+    omega
   have effective := raised start.effective step.effective
-  have load := raised start.load step.load
+  have load : ((start.afterChain step blocks elapsed).spend preset step spent).load ≤
+      (start.chainTop preset step epochs).load := by
+    simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks]
+    omega
   have ceiling := raised start.ceiling step.ceiling
-  have slashed := raised start.slashed step.slashed
-  have exitStep : (start.afterChain step blocks elapsed).exitStep preset budget ≤
-      (start.afterChain step (preset.chainBlocks epochs) (epochs + 1)).exitStep preset budget := by
+  have slashed : ((start.afterChain step blocks elapsed).spend preset step spent).slashed ≤
+      (start.chainTop preset step epochs).slashed := by
+    simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks]
+    omega
+  have exitStep :
+      ((start.afterChain step blocks elapsed).spend preset step spent).exitStep preset budget ≤
+        (start.chainTop preset step epochs).exitStep preset budget := by
     unfold RunStart.exitStep
     exact Nat.add_le_add_right (Nat.add_le_add_left load _) _
   have exitRoom := run.exitRoom
@@ -184,12 +361,27 @@ theorem ChainConditions.at {start : RunStart} {step : BlockStep}
       lt_of_le_of_lt (Nat.mul_le_mul_left _ load) loadRoom.2.1,
       lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ load)) loadRoom.2.2⟩ }
 
+/-- The conditions of a chain hold for its start raised by blocks and the rewards of epochs.
+
+The blocks are at most the most blocks of the chain.
+
+The epochs are at most one more than the epochs after the first one. -/
+theorem ChainConditions.at {start : RunStart} {step : BlockStep}
+    {budget epochs lastEpoch blocks elapsed : Nat}
+    (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    (within : blocks ≤ preset.chainBlocks epochs) (early : elapsed ≤ epochs + 1) :
+    RunConditions preset config (start.afterChain step blocks elapsed) budget epochs lastEpoch := by
+  have run := conditions.atSpend within early (spent := 0)
+    ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
+  rwa [RunStart.spend_zero] at run
+
 /-- The conditions of a run are those of a chain whose blocks raise no bound. -/
 theorem RunConditions.toChain {start : RunStart} {budget epochs lastEpoch : Nat}
     (conditions : RunConditions preset config start budget epochs lastEpoch) :
     ChainConditions preset config start BlockStep.zero budget epochs lastEpoch := by
   refine ⟨?_, conditions.firstStart⟩
-  rw [RunStart.afterChain_zero]
+  have zero : BlockStep.zero.allowance + BlockStep.zero.reserve = 0 := rfl
+  rw [RunStart.chainTop, zero, RunStart.spend_zero, RunStart.afterChain_zero]
   exact conditions
 
 /-! ## The facts of a chain -/

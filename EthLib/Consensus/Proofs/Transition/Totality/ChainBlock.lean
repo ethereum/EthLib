@@ -13,11 +13,11 @@ import EthLib.Consensus.Proofs.Transition.Totality.SlashValidator
 /-!
 # Proofs: a bounded block keeps the facts of a chain
 
-A chain keeps bounds that each block may raise by a fixed step.
+A chain keeps bounds that each block may raise by a fixed step, or by what it spends.
 
 The protocol does not cap every amount that a block brings in, such as the Gwei of its deposits.
 
-So a block must stay within stated limits on its body.
+So a block must stay within stated limits on its body, and the chain within an allowance.
 
 A block that the transition accepts, within the limits, keeps the facts of the chain.
 
@@ -63,34 +63,37 @@ structure BlockBounded {fork : Fork} (limits : BlockLimits)
   /-- It carries at most the limit of withdrawal requests. -/
   withdrawals : (blockWithdrawalRequests body).length ≤ limits.withdrawals
 
+/-- What a block body spends: its deposits, the validators that its slashings name, its load. -/
+def blockSpend {fork : Fork} (body : BeaconBlockBody preset fork) : ChainSpend :=
+  ⟨blockDepositAmount body, blockSlashingCount body, blockLoadBound body⟩
+
 /-- A block step covers the limits on a block body, for a chain within a budget.
 
 The budget bounds the effective balances. -/
 structure BlockStep.Covers (preset : Preset) (step : BlockStep) (limits : BlockLimits)
     (start : RunStart) (budget epochs : Nat) : Prop where
-  -- A slashing limit fits only far below what the protocol allows from Electra.
+  -- The chain spends its deposits, slashings and load from the allowance.
   --
-  -- The slashed balances must fit in 64 bits after the most blocks, at the largest cap per name.
-  --
-  -- The step must then cover those limits, at the budget of the effective balances.
-  /-- The slashed step covers the slashings.
+  -- The reserve covers one more block within the limits, outside the chain.
+  /-- The reserve covers the deposits of one block. -/
+  deposits : limits.deposits ≤ step.reserve.deposits
+  /-- The reserve covers the validators that the slashings of one block name. -/
+  slashings : limits.slashings ≤ step.reserve.slashings
+  /-- The reserve covers the load of one block. -/
+  load : limits.load ≤ step.reserve.load
+  /-- The whistle step covers the largest cap of a named validator over the quotient, at every fork.
 
-  It covers the largest cap for each validator that the slashings name. -/
-  slashed : limits.slashings * preset.largestEffectiveBalance ≤ step.slashed
+  So the whistleblower reward for a named validator is at most the whistle step. -/
+  whistle : ∀ fork, preset.largestEffectiveBalance ≤
+    step.whistle * (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat
+  /-- The whistle step, times the proposer weight, fits in 64 bits. -/
+  whistleRoom : step.whistle * PROPOSER_WEIGHT.toNat < 2 ^ 64
   /-- The effective step covers the new validators, at `MAX_EFFECTIVE_BALANCE` for each deposit.
 
   From Electra a deposit of a block adds a validator with no effective balance. -/
   effective : limits.joins * preset.MAX_EFFECTIVE_BALANCE.toNat ≤ step.effective
-  /-- The load step covers twice the load limit, the weight of the load before Electra. -/
-  load : 2 * limits.load ≤ step.load
-  /-- The supply step covers the deposits, the whistleblower rewards and the sync rewards.
-
-  The whistleblower rewards are the share of the slashed step, at every fork.
-
-  The sync rewards are the bound on what the sync aggregate of a block pays. -/
-  supply : ∀ fork, limits.deposits +
-      step.slashed / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
-      syncRewardBound preset budget ≤ step.supply
+  /-- The supply step covers the bound on what the sync aggregate of a block pays. -/
+  supply : syncRewardBound preset budget ≤ step.supply
   /-- The rewards step covers the bound on the weight of the flags, over 448.
 
   In an epoch, the blocks pay at most that weight over 448 for attestations. -/
@@ -103,15 +106,39 @@ structure BlockStep.Covers (preset : Preset) (step : BlockStep) (limits : BlockL
 
   It covers one more epoch, and the exit cost of the registry at the budget.
 
-  That cost reads the load after the most blocks of the chain.
+  That cost reads the load at the most that the chain and one more block reach.
 
   It also covers the cost of each new validator, and of each withdrawal request at the budget. -/
   ceiling : 1 + budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
-      (start.afterBlocks step (preset.chainBlocks epochs)).load +
+      (start.chainTop preset step epochs).load +
       limits.joins *
         (preset.largestEffectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) +
       limits.withdrawals * (budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) ≤
     step.ceiling
+
+/-- A block step still covers the limits after the blocks spent part of its allowance. -/
+theorem BlockStep.Covers.spend {step : BlockStep} {limits : BlockLimits} {start : RunStart}
+    {budget epochs : Nat} (covers : step.Covers preset limits start budget epochs)
+    {spent : ChainSpend} (within : spent ≤ step.allowance) :
+    (step.spend spent).Covers preset limits (start.spend preset step spent) budget epochs :=
+  { covers with
+    ceiling := (start.chainTop_spend preset step epochs within).symm ▸ covers.ceiling }
+
+/-- The whistleblower rewards for a rise of the slashed balances are at most the whistle step.
+
+That rise is at most the largest cap for each named validator. -/
+private theorem BlockStep.Covers.whistle_le {step : BlockStep} {limits : BlockLimits}
+    {start : RunStart} {budget epochs : Nat}
+    (covers : step.Covers preset limits start budget epochs) (fork : Fork) {rise names : Nat}
+    (le : rise ≤ names * preset.largestEffectiveBalance) :
+    rise / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤ names * step.whistle := by
+  apply Nat.div_le_of_le_mul
+  have scaled := Nat.mul_le_mul_left names (covers.whistle fork)
+  have comm : (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat *
+      (names * step.whistle) =
+      names * (step.whistle * (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat) := by
+    rw [Nat.mul_comm, Nat.mul_assoc]
+  omega
 
 /-! ## The signers along the slots -/
 
@@ -219,17 +246,18 @@ The bound plus the cost is at most the ceiling plus one, plus the cost owed befo
 
 It adds a cost of the joined validators and a cost of the withdrawal requests, each within a limit.
 
-The effective balances before are within the budget, and the registry within the load bound. -/
+The effective balances before are within the budget, and the registry within the load bound.
+
+The next exit ceiling counts one more block, and any spending. -/
 private theorem reached_le_ceilingAt {fork : Fork} {start : RunStart} {step : BlockStep}
     {limits : BlockLimits} {budget epochs blocks elapsed paid : Nat}
     {state : BeaconState preset fork}
     (coversCeiling : 1 + budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
-      (start.afterBlocks step (preset.chainBlocks epochs)).load +
+      (start.chainTop preset step epochs).load +
       limits.joins *
         (preset.largestEffectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) +
       limits.withdrawals * (budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) ≤
     step.ceiling)
-    (raised : blocks + 1 ≤ preset.chainBlocks epochs)
     (effectiveLe : effectiveBalanceSum state ≤ budget)
     (sizeLoad : state.validators.data.size ≤ (start.afterChain step blocks paid).load)
     {reached cost joined withdrawn : Nat}
@@ -239,38 +267,45 @@ private theorem reached_le_ceilingAt {fork : Fork} {start : RunStart} {step : Bl
     (joinedLe : joined ≤ limits.joins *
       (preset.largestEffectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1))
     (partialLe : withdrawn ≤ limits.withdrawals *
-      (budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1)) :
-    reached + cost ≤ (start.afterChain step (blocks + 1) paid).ceilingAt preset budget elapsed := by
-  have loadEq : (start.afterChain step (blocks + 1) paid).load =
-      (start.afterChain step blocks paid).load + step.load := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
-    omega
-  have ceilingEq : (start.afterChain step (blocks + 1) paid).ceiling =
+      (budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1))
+    (spent : ChainSpend) :
+    reached + cost ≤
+      ((start.afterChain step (blocks + 1) paid).spend preset step spent).ceilingAt preset budget
+        elapsed := by
+  have loadEq : ((start.afterChain step (blocks + 1) paid).spend preset step spent).load =
+      (start.afterChain step blocks paid).load + 2 * spent.load := by
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks]
+  have ceilingEq : ((start.afterChain step (blocks + 1) paid).spend preset step spent).ceiling =
       (start.afterChain step blocks paid).ceiling + step.ceiling := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
     omega
-  have most : (start.afterChain step blocks paid).load ≤
-      (start.afterBlocks step (preset.chainBlocks epochs)).load := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks]
-    exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_of_succ_le raised)) _
+  -- Blocks do not raise the load bound, which the top raises by the allowance and the reserve.
+  have most :
+      (start.afterChain step blocks paid).load ≤ (start.chainTop preset step epochs).load := by
+    simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks]
+    omega
   have exitCostLe := exitCost_le state
   have divLe : effectiveBalanceSum state / preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
       budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat := Nat.div_le_div_right effectiveLe
   have exitStepLe : (start.afterChain step blocks paid).exitStep preset budget ≤
-      (start.afterChain step (blocks + 1) paid).exitStep preset budget := by
+      ((start.afterChain step (blocks + 1) paid).spend preset step spent).exitStep preset
+        budget := by
     unfold RunStart.exitStep
     omega
   have ceilingLe :
       (start.afterChain step blocks paid).ceilingAt preset budget elapsed + step.ceiling ≤
-      (start.afterChain step (blocks + 1) paid).ceilingAt preset budget elapsed := by
+      ((start.afterChain step (blocks + 1) paid).spend preset step spent).ceilingAt preset budget
+        elapsed := by
     have := Nat.mul_le_mul_left elapsed exitStepLe
     unfold RunStart.ceilingAt
     omega
   omega
 
-/-- A block within the limits keeps the bounds of a chain, raised by one more block.
+/-- A block within the limits keeps the bounds of a chain, raised by one more block and its spend.
 
-The step covers the limits, and one more block is within the most blocks of the chain. -/
+The step covers the limits, and one more block is within the most blocks of the chain.
+
+What the block spends is within the allowance, and moves into the start. -/
 private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
     {start : RunStart} {step : BlockStep} {limits : BlockLimits}
@@ -278,6 +313,7 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     (covers : step.Covers preset limits start budget epochs)
     (raised : blocks + 1 ≤ preset.chainBlocks epochs)
+    (spentLe : blockSpend block.body ≤ step.allowance)
     -- The increment is at most the least balance to activate.
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- The withdrawal delay is positive.
@@ -286,7 +322,8 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
     (holds : RunBounded config (start.afterChain step blocks elapsed) budget elapsed state)
     -- Times 448, the supply after the block is within the bound so far, plus the flag weight.
     (rewarded : 448 * (balanceSum after + pendingDepositSum after) ≤
-      448 * ((start.afterBlocks step (blocks + 1)).supply +
+      448 * (((start.spend preset step (blockSpend block.body)).afterBlocks
+          (step.spend (blockSpend block.body)) (blocks + 1)).supply +
         elapsed * (step.rewards + preset.epochIssuanceBeforeAltair budget)) +
       flagRewardWeight preset (blockPerIncrement preset after) after)
     -- The effective balances after the block are within their caps.
@@ -296,32 +333,39 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
       (start.afterChain step blocks elapsed).ceilingAt preset budget elapsed)
     (bounded : BlockBounded limits block.body)
     (computed : processBlock config checks engine state block = .ok after) :
-    RunBounded config (start.afterChain step (blocks + 1) elapsed) budget elapsed after := by
+    RunBounded config ((start.spend preset step (blockSpend block.body)).afterChain
+      (step.spend (blockSpend block.body)) (blocks + 1) elapsed) budget elapsed after := by
+  rw [RunStart.spend_afterChain]
+  obtain ⟨depositsLe, slashingsLe, loadLe⟩ := spentLe
+  have reserved : blockSpend block.body ≤ step.allowance + step.reserve :=
+    ⟨Nat.le_add_right_of_le depositsLe, Nat.le_add_right_of_le slashingsLe,
+      Nat.le_add_right_of_le loadLe⟩
   have baseRun := conditions.at (Nat.le_of_succ_le raised) (by omega : elapsed ≤ epochs + 1)
-  have raisedRun := conditions.at raised (by omega : elapsed ≤ epochs + 1)
+  have raisedRun := conditions.atSpend raised (by omega : elapsed ≤ epochs + 1) reserved
   -- The cap that the exits read covers the rewards of one more epoch.
-  have capRun := conditions.at raised (by omega : elapsed + 1 ≤ epochs + 1)
-  -- One more block raises each bound by its step.
-  have supplyEq : (start.afterChain step (blocks + 1) elapsed).supply =
-      (start.afterChain step blocks elapsed).supply + step.supply := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
+  have capRun := conditions.atSpend raised (by omega : elapsed + 1 ≤ epochs + 1) reserved
+  -- One more block raises the bounds by its step, and its spending moves into the start.
+  have supplyEq : ((start.afterChain step (blocks + 1) elapsed).spend preset step
+        (blockSpend block.body)).supply =
+      (start.afterChain step blocks elapsed).supply + step.supply +
+        blockDepositAmount block.body + blockSlashingCount block.body * step.whistle := by
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, blockSpend, Nat.add_mul,
+      Nat.one_mul]
     omega
-  have effectiveEq : (start.afterChain step (blocks + 1) elapsed).effective =
+  have effectiveEq : ((start.afterChain step (blocks + 1) elapsed).spend preset step
+        (blockSpend block.body)).effective =
       (start.afterChain step blocks elapsed).effective + step.effective := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
     omega
-  have loadEq : (start.afterChain step (blocks + 1) elapsed).load =
-      (start.afterChain step blocks elapsed).load + step.load := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
-    omega
-  have ceilingEq : (start.afterChain step (blocks + 1) elapsed).ceiling =
-      (start.afterChain step blocks elapsed).ceiling + step.ceiling := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
-    omega
-  have slashedEq : (start.afterChain step (blocks + 1) elapsed).slashed =
-      (start.afterChain step blocks elapsed).slashed + step.slashed := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
-    omega
+  have loadEq : ((start.afterChain step (blocks + 1) elapsed).spend preset step
+        (blockSpend block.body)).load =
+      (start.afterChain step blocks elapsed).load + 2 * blockLoadBound block.body := by
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, blockSpend]
+  have slashedEq : ((start.afterChain step (blocks + 1) elapsed).spend preset step
+        (blockSpend block.body)).slashed =
+      (start.afterChain step blocks elapsed).slashed +
+        blockSlashingCount block.body * preset.largestEffectiveBalance := by
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, blockSpend]
   have positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
     have := UInt64.toNat_inj.not.mpr baseRun.positive.increment
     simp only [UInt64.toNat_zero] at this
@@ -336,21 +380,20 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
   have flagsShare : flagWeightBound preset budget / 448 ≤ step.rewards :=
     Nat.div_le_of_le_mul (by have := covers.rewards; omega)
   have slashedLe := processBlock_slashedBalanceSum_le_count capped computed
-  have slashedStep : blockSlashingCount block.body * preset.largestEffectiveBalance ≤
-      step.slashed := (Nat.mul_le_mul_right _ bounded.slashings).trans covers.slashed
   have whistle : (slashedBalanceSum after - slashedBalanceSum state) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤
-      step.slashed / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat :=
-    Nat.div_le_div_right (by omega)
+      blockSlashingCount block.body * step.whistle :=
+    covers.whistle_le fork (by omega)
   have supplyLe := processBlock_supply_le_cap computed
-  have coversSupply := covers.supply fork
-  have depositsLe := bounded.deposits
+  have coversSupply := covers.supply
   have supplyBefore := holds.supply
-  have raisedBudget : (start.afterChain step (blocks + 1) (elapsed + 1)).supply +
-      epochs * preset.epochIssuanceBeforeAltair budget ≤ budget := capRun.supply_le_budget
-  have capSupply : (start.afterChain step (blocks + 1) (elapsed + 1)).supply =
-      (start.afterChain step blocks elapsed).supply + step.supply + step.rewards := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
+  have raisedBudget := capRun.supply_le_budget
+  have capSupply : ((start.afterChain step (blocks + 1) (elapsed + 1)).spend preset step
+        (blockSpend block.body)).supply =
+      (start.afterChain step blocks elapsed).supply + step.supply + step.rewards +
+        blockDepositAmount block.body + blockSlashingCount block.body * step.whistle := by
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, blockSpend, Nat.add_mul,
+      Nat.one_mul]
     omega
   have issuanceLe : elapsed * preset.epochIssuanceBeforeAltair budget ≤
       epochs * preset.epochIssuanceBeforeAltair budget := Nat.mul_le_mul_right _ le
@@ -358,7 +401,6 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
       (slashedBalanceSum after - slashedBalanceSum state) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
       blockRewardCap preset state ≤ budget := by
-    have syncLe := coversSupply
     omega
   -- The effective balances rise by at most `MAX_EFFECTIVE_BALANCE` for each new validator.
   have sizeLe := processBlock_validators_size_le computed
@@ -368,10 +410,12 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤ step.effective :=
     (Nat.mul_le_mul_right _ (by omega)).trans covers.effective
   have effectiveField : effectiveBalanceSum after ≤
-        (start.afterChain step (blocks + 1) elapsed).effective ∨
+        ((start.afterChain step (blocks + 1) elapsed).spend preset step
+          (blockSpend block.body)).effective ∨
       effectiveBalanceSum after *
           (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) ≤
-        ((start.afterChain step (blocks + 1) elapsed).supply +
+        (((start.afterChain step (blocks + 1) elapsed).spend preset step
+            (blockSpend block.body)).supply +
           elapsed * preset.epochIssuanceBeforeAltair budget) *
           preset.HYSTERESIS_QUOTIENT.toNat := by
     rcases holds.effective with low | ratio
@@ -389,24 +433,22 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
             preset.HYSTERESIS_QUOTIENT.toNat + step.supply * preset.HYSTERESIS_QUOTIENT.toNat := by
             rw [Nat.add_mul]
             exact Nat.add_le_add ratio covers.ratio
-        _ = _ := by
+        _ ≤ _ := by
             rw [← Nat.add_mul]
-            congr 1
-            omega
+            exact Nat.mul_le_mul_right _ (by omega)
   have effectiveAfterLe := raisedRun.effective_le_budget le effectiveField
-  -- The registry load rises by at most the load limit, counted twice before Electra.
+  -- The registry load rises by at most the load of the block, counted twice before Electra.
   have loadAfter := processBlock_registryLoad_le computed
   have factorLe : registryLoadFactor fork ≤ 2 := by
     unfold registryLoadFactor
     split <;> omega
   have loadField : registryLoadFactor fork * registryLoad after ≤
-      (start.afterChain step (blocks + 1) elapsed).load := by
-    have weighted := Nat.mul_le_mul_left (registryLoadFactor fork)
-      (loadAfter.trans (Nat.add_le_add_left bounded.load _))
+      ((start.afterChain step (blocks + 1) elapsed).spend preset step
+        (blockSpend block.body)).load := by
+    have weighted := Nat.mul_le_mul_left (registryLoadFactor fork) loadAfter
     rw [Nat.mul_add] at weighted
-    have doubled := Nat.mul_le_mul_right limits.load factorLe
+    have doubled := Nat.mul_le_mul_right (blockLoadBound block.body) factorLe
     have := holds.load
-    have := covers.load
     omega
   -- The exits that the block starts fit in the ceiling, raised by its step.
   have sizeLoad : state.validators.data.size ≤ (start.afterChain step blocks elapsed).load :=
@@ -430,10 +472,10 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
         (budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) ≤
       limits.withdrawals * (budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) :=
     Nat.mul_le_mul_right _ bounded.withdrawals
-  have reachedLe :
-      reached ≤ (start.afterChain step (blocks + 1) elapsed).ceilingAt preset budget elapsed :=
-    Nat.le_of_add_right_le (reached_le_ceilingAt covers.ceiling raised effectiveLe sizeLoad costLe
-      (fromLe.trans joinsCost) (partialLe.trans withdrawalsCost))
+  have reachedLe : reached ≤ ((start.afterChain step (blocks + 1) elapsed).spend preset step
+      (blockSpend block.body)).ceilingAt preset budget elapsed :=
+    Nat.le_of_add_right_le (reached_le_ceilingAt covers.ceiling effectiveLe sizeLoad costLe
+      (fromLe.trans joinsCost) (partialLe.trans withdrawalsCost) _)
   have kept := processBlock_blockKept computed
   refine ⟨?_, effectiveField, loadField, ?_, fun validator member set =>
     (exitsLe validator member set).trans reachedLe,
@@ -445,7 +487,8 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
     have split := Nat.mul_add elapsed step.rewards (preset.epochIssuanceBeforeAltair budget)
     have succ : (elapsed + 1) * step.rewards = elapsed * step.rewards + step.rewards :=
       Nat.succ_mul elapsed step.rewards
-    simp only [RunStart.afterChain]
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, BlockStep.spend,
+      blockSpend] at rewarded ⊢
     omega
   · -- A block keeps each inactivity score or sets it to zero.
     intro altair score member
@@ -477,7 +520,7 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
 
 /-- A block keeps the supply, times 448, within the bound of a chain plus the weight of the flags.
 
-The bound counts one more block.
+The bound counts one more block, and what the block spends.
 
 Beyond its deposits, whistleblower and sync rewards, a block pays at most the rise of that weight.
 
@@ -494,10 +537,10 @@ private theorem rewarded_of_processBlock {fork : Fork} {engine : ExecutionEngine
       448 * ((start.afterBlocks step blocks).supply +
         elapsed * (step.rewards + preset.epochIssuanceBeforeAltair budget)) +
       flagRewardWeight preset (blockPerIncrement preset state) state)
-    (bounded : BlockBounded limits block.body)
     (computed : processBlock config checks engine state block = .ok after) :
     448 * (balanceSum after + pendingDepositSum after) ≤
-      448 * ((start.afterBlocks step (blocks + 1)).supply +
+      448 * (((start.spend preset step (blockSpend block.body)).afterBlocks
+          (step.spend (blockSpend block.body)) (blocks + 1)).supply +
         elapsed * (step.rewards + preset.epochIssuanceBeforeAltair budget)) +
       flagRewardWeight preset (blockPerIncrement preset after) after := by
   have supplyLe := processBlock_supply_le computed
@@ -506,17 +549,18 @@ private theorem rewarded_of_processBlock {fork : Fork} {engine : ExecutionEngine
   rw [processBlock_blockPerIncrement computed]
   have syncLe := syncRewardCap_le budgeted
   have slashedLe := processBlock_slashedBalanceSum_le_count capped computed
-  have slashedStep : blockSlashingCount block.body * preset.largestEffectiveBalance ≤
-      step.slashed := (Nat.mul_le_mul_right _ bounded.slashings).trans covers.slashed
   have whistle : (slashedBalanceSum after - slashedBalanceSum state) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤
-      step.slashed / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat :=
-    Nat.div_le_div_right (by omega)
-  have coversSupply := covers.supply fork
-  have depositsLe := bounded.deposits
-  have supplyEq : (start.afterBlocks step (blocks + 1)).supply =
-      (start.afterBlocks step blocks).supply + step.supply := by
-    rw [RunStart.afterBlocks_succ]
+      blockSlashingCount block.body * step.whistle :=
+    covers.whistle_le fork (by omega)
+  have coversSupply := covers.supply
+  have supplyEq : ((start.spend preset step (blockSpend block.body)).afterBlocks
+        (step.spend (blockSpend block.body)) (blocks + 1)).supply =
+      (start.afterBlocks step blocks).supply + step.supply + blockDepositAmount block.body +
+        blockSlashingCount block.body * step.whistle := by
+    simp only [RunStart.spend, RunStart.afterBlocks, BlockStep.spend, blockSpend, Nat.add_mul,
+      Nat.one_mul]
+    omega
   omega
 
 /-- One more block after the slots that lead to it fits the count of a chain.
@@ -592,6 +636,8 @@ The facts hold at the state before the slots that lead to the block, with some c
 
 They then hold after the block, with one more block.
 
+What the block spends is within the allowance, and moves from the allowance into the start.
+
 The step covers the limits, and the slot of the block is within the epochs of the chain. -/
 theorem ChainHolds.of_stateTransitionAcross {fork : Fork} {engine : ExecutionEngine preset fork}
     {start : RunStart} {step : BlockStep} {limits : BlockLimits}
@@ -608,13 +654,15 @@ theorem ChainHolds.of_stateTransitionAcross {fork : Fork} {engine : ExecutionEng
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     (holds : ChainHolds config start step budget startEpoch blocks forked.state)
     (bounded : BlockBounded limits signed.message.body)
+    (spentLe : blockSpend signed.message.body ≤ step.allowance)
     (within : signed.message.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
     -- At the end of each epoch before the block, the signers hold at most the active balance.
     (signers : SignersAtEnds config checks forked
       (signed.message.slot.toNat - forked.state.slot.toNat))
     (computed :
       stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
-    ChainHolds config start step budget startEpoch (blocks + 1) after := by
+    ChainHolds config (start.spend preset step (blockSpend signed.message.body))
+      (step.spend (blockSpend signed.message.body)) budget startEpoch (blocks + 1) after := by
   obtain ⟨advanced, later, advancedOk, advancedSlot, blockOk⟩ :=
     stateTransitionAcross_advanced computed
   have laterNat := later
@@ -651,9 +699,10 @@ theorem ChainHolds.of_stateTransitionAcross {fork : Fork} {engine : ExecutionEng
     max_le ((le_max_left _ _).trans baseRun.effectiveStart)
       (advancedHolds.bounded.effective_le baseRun le)
   have rewarded := rewarded_of_processBlock covers budgeted advancedHolds.shaped.capped
-    advancedHolds.rewarded bounded blockOk
-  have afterBounded := RunBounded.of_processBlock conditions covers raised activationIncrement
-    withdrawable le advancedHolds.bounded rewarded advancedHolds.shaped shaped.capped
+    advancedHolds.rewarded blockOk
+  have afterBounded := RunBounded.of_processBlock conditions covers raised spentLe
+    activationIncrement withdrawable le advancedHolds.bounded rewarded advancedHolds.shaped
+    shaped.capped
     (baseRun.first_le_ceilingAt fits started) bounded blockOk
   have pending := stateTransitionAcross_pending inclusion conditions.run.apart holds.wellFormed
     holds.resolved holds.voted holds.early computed
@@ -717,12 +766,9 @@ Then three bounds hold for a validator in the registry at the turn, and one for 
 private theorem slashingTurn_balanceRoom {start : RunStart} {step : BlockStep}
     {limits : BlockLimits} {budget epochs lastEpoch startEpoch blocks : Nat}
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
-    (coversSlashed : limits.slashings * preset.largestEffectiveBalance ≤ step.slashed)
+    (covers : step.Covers preset limits start budget epochs)
     {fork : Fork} {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {advanced turn : BeaconState preset fork} {j : Nat}
-    (coversSupply : limits.deposits +
-      step.slashed / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
-      syncRewardBound preset budget ≤ step.supply)
     -- The facts of the chain hold at `advanced`, after advancing the slots and before the block.
     (advancedHolds : ChainHolds config start step budget startEpoch blocks advanced)
     (raised : blocks + 1 ≤ preset.chainBlocks epochs)
@@ -731,7 +777,7 @@ private theorem slashingTurn_balanceRoom {start : RunStart} {step : BlockStep}
     (turned : SlashingTurn config checks engine advanced block j turn)
     -- The slashing count and the deposits of the block are within the limits.
     --
-    -- The step covers those limits.
+    -- The reserve of the step covers those limits.
     (counted : blockSlashingCount block.body ≤ limits.slashings)
     (deposits : blockDepositAmount block.body ≤ limits.deposits)
     {slashing : AttesterSlashing preset fork}
@@ -754,8 +800,10 @@ private theorem slashingTurn_balanceRoom {start : RunStart} {step : BlockStep}
     balanceSum advanced ≤ budget := by
   have baseRun := conditions.at (elapsed := (getCurrentEpoch advanced).toNat - startEpoch)
     (Nat.le_of_succ_le raised) (by omega)
-  have raisedRun := conditions.at (elapsed := (getCurrentEpoch advanced).toNat - startEpoch)
-    raised (by omega)
+  -- The block spends at most the reserve, which the conditions of the chain cover.
+  have raisedRun := conditions.atSpend (elapsed := (getCurrentEpoch advanced).toNat - startEpoch)
+    raised (by omega) (spent := step.reserve)
+    ⟨Nat.le_add_left _ _, Nat.le_add_left _ _, Nat.le_add_left _ _⟩
   have runBounded := advancedHolds.bounded
   -- The steps before the slashing keep the registry size and the effective balances.
   obtain ⟨sizeTurn, effectiveTurn, slashedTurn⟩ :=
@@ -804,34 +852,36 @@ private theorem slashingTurn_balanceRoom {start : RunStart} {step : BlockStep}
   generalize names : block.body.proposerSlashings.data.size +
     ((block.body.attesterSlashings.data.toList.take j).map fun slashing =>
       slashing.attestation1.attestingIndices.data.size).sum = before at slashedTurn
-  have oneName : before + 1 ≤ limits.slashings := by omega
-  have namesCap : before * preset.largestEffectiveBalance + preset.largestEffectiveBalance ≤
-      step.slashed := by
-    rw [← Nat.succ_mul]
-    exact (Nat.mul_le_mul_right _ oneName).trans coversSlashed
-  have capSlashed : preset.largestEffectiveBalance ≤ step.slashed := by omega
-  have slashedEq : (start.afterChain step (blocks + 1)
-        ((getCurrentEpoch advanced).toNat - startEpoch)).slashed =
-      (start.afterChain step blocks ((getCurrentEpoch advanced).toNat - startEpoch)).slashed +
-        step.slashed := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
+  have oneName : before + 1 ≤ step.reserve.slashings := by
+    have := covers.slashings
     omega
-  have slashedRoom : (start.afterChain step (blocks + 1)
-      ((getCurrentEpoch advanced).toNat - startEpoch)).slashed < 2 ^ 64 :=
+  have namesCap : before * preset.largestEffectiveBalance + preset.largestEffectiveBalance ≤
+      step.reserve.slashings * preset.largestEffectiveBalance := by
+    rw [← Nat.succ_mul]
+    exact Nat.mul_le_mul_right _ oneName
+  have slashedEq : ((start.afterChain step (blocks + 1)
+        ((getCurrentEpoch advanced).toNat - startEpoch)).spend preset step step.reserve).slashed =
+      (start.afterChain step blocks ((getCurrentEpoch advanced).toNat - startEpoch)).slashed +
+        step.reserve.slashings * preset.largestEffectiveBalance := by
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks]
+  have slashedRoom : ((start.afterChain step (blocks + 1)
+      ((getCurrentEpoch advanced).toNat - startEpoch)).spend preset step step.reserve).slashed <
+        2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)) (raisedRun.slashed fork)
   have slashedAdvanced := runBounded.slashed
   -- The balances at the turn are within the budget.
-  have supplyEq : (start.afterChain step (blocks + 1)
-        ((getCurrentEpoch advanced).toNat - startEpoch)).supply =
+  have supplyEq : ((start.afterChain step (blocks + 1)
+        ((getCurrentEpoch advanced).toNat - startEpoch)).spend preset step step.reserve).supply =
       (start.afterChain step blocks ((getCurrentEpoch advanced).toNat - startEpoch)).supply +
-        step.supply := by
-    simp only [RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
+        step.supply + step.reserve.deposits + step.reserve.slashings * step.whistle := by
+    simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, Nat.add_mul, Nat.one_mul]
     omega
   have whistle : (slashedBalanceSum turn - slashedBalanceSum advanced) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤
-      step.slashed / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat :=
-    Nat.div_le_div_right (by omega)
-  have depositsLe := deposits
+      before * step.whistle :=
+    covers.whistle_le fork (by omega)
+  have whistleReserve := Nat.mul_le_mul_right step.whistle (Nat.le_of_succ_le oneName)
+  have depositsLe := deposits.trans covers.deposits
   have supplyBefore := runBounded.supply
   have budgetSupply := raisedRun.supply_le_budget
   have issuanceLe := Nat.mul_le_mul_right (preset.epochIssuanceBeforeAltair budget) le
@@ -851,17 +901,14 @@ private theorem slashingTurn_balanceRoom {start : RunStart} {step : BlockStep}
     rw [UInt64.toNat_div]
     have weight : PROPOSER_WEIGHT.toNat = 8 := rfl
     rw [weight]
+    -- The reward is at most the whistle step, which fits with the proposer weight.
     have divLe : validator.effectiveBalance.toNat /
-          (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤
-        step.slashed / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat :=
-      Nat.div_le_div_right (capLe.trans capSlashed)
-    have room := conditions.run.supplyRoom
-    simp only [RunStart.afterChain, RunStart.afterBlocks] at room
-    have six : 6 ≤ preset.chainBlocks epochs := by
-      unfold Preset.chainBlocks
-      have := conditions.run.slots
-      exact this.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-    have sixSupply := Nat.mul_le_mul_right step.supply six
+          (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤ step.whistle := by
+      have := covers.whistle_le fork (rise := validator.effectiveBalance.toNat) (names := 1)
+        (by omega)
+      omega
+    have room := covers.whistleRoom
+    rw [weight] at room
     omega
   · -- Each balance is at most their sum, within the budget.
     have below := (Array.getElem?_eq_some_iff.mp read).1
@@ -884,7 +931,7 @@ private theorem slashingTurn_exitRoom {start : RunStart} {step : BlockStep}
     (fits : startEpoch + epochs ≤ lastEpoch)
     -- The ceiling step covers the exits.
     (coversCeiling : 1 + budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
-      (start.afterBlocks step (preset.chainBlocks epochs)).load +
+      (start.chainTop preset step epochs).load +
       limits.joins *
         (preset.largestEffectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) +
       limits.withdrawals * (budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) ≤
@@ -940,8 +987,9 @@ private theorem slashingTurn_exitRoom {start : RunStart} {step : BlockStep}
     · exact (partialExitCost_le budget block.body).trans
         (Nat.mul_le_mul_right _ withdrawals)
     · exact Nat.zero_le _
-  have reachedLe := reached_le_ceilingAt coversCeiling raised effectiveLe
-    (RunBounded.size_le runBounded) costLe (by rw [joined]; exact Nat.zero_le _) withdrawn
+  have reachedLe := reached_le_ceilingAt coversCeiling effectiveLe
+    (RunBounded.size_le runBounded) costLe (by rw [joined]; exact Nat.zero_le _) withdrawn 0
+  rw [RunStart.spend_zero] at reachedLe
   have ceilingLe : (start.afterChain step (blocks + 1)
         ((getCurrentEpoch advanced).toNat - startEpoch)).ceilingAt preset budget
         ((getCurrentEpoch advanced).toNat - startEpoch) ≤
@@ -1047,7 +1095,7 @@ theorem slashValidator_total_of_block [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
   obtain ⟨turnProposer, proposerInside⟩ :=
     slashingTurn_proposer conditions.run.apart turned balancesMatch
   obtain ⟨slashedRoom, rewardRoom, balanceRoom, capped⟩ := slashingTurn_balanceRoom conditions
-    covers.slashed (covers.supply fork) advancedHolds raised le turned bounded.slashings
+    covers advancedHolds raised le turned bounded.slashings
     bounded.deposits atJ named read
   have exitTurn := slashingTurn_exitRoom conditions fits covers.ceiling withdrawable
     activationIncrement advancedHolds raised le turned bounded.withdrawals capped inside

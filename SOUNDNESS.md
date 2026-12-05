@@ -9876,30 +9876,35 @@ No witness yet covers a run across the Electra fork epoch.
 
 `processSlotsAcross_exists_ok_of_chain` (`Proofs/Transition/Totality/ChainRun.lean`) extends the run theorem to a chain with blocks.
 Each block of the chain is one that the transition accepts.
-Each block must stay within stated limits on its body (`BlockBounded`), and each raises the bounds by a fixed step (`BlockStep.Covers`).
-The protocol does not cap the Gwei that deposits bring in, so that limit is an assumption on the chain.
-The step charges each block its deposits, its whistleblower rewards and the most that its sync aggregate pays.
+Each block must stay within stated limits on its body (`BlockBounded`).
+Each block raises some bounds by a fixed step, which covers those limits (`BlockStep.Covers`).
+The step charges each block the most that its sync aggregate pays, its new validators and the exits it can start.
 The rewards that blocks pay for attestations are charged once in each epoch instead (`BlockStep.rewards`).
 In an epoch, they add up to at most the weight of the flags over 448.
 A block keeps the base reward per increment, and does not lower that weight.
 `ChainHolds.rewarded` keeps that sum: times 448, the supply is within the bound of the past epochs plus the weight of the flags.
 The weight is bounded with the base reward per increment at its largest, when the total active balance is one increment (`flagWeightBound`).
 It does not read which validators set the flags.
-On mainnet that is about 70,315 ETH an epoch at a budget of `2^57` Gwei, where the old step charged about 70,640 ETH a block.
-So the mainnet corollary covers 64 epochs, up from 16, and not the horizon of the scores.
-From Electra one attester slashing may name `2048 * 64` validators.
-A step that covers that many names would pass `2^64` Gwei over the 2080 blocks of 64 epochs.
-So the slashing limit is far below what the protocol allows at every fork: the mainnet corollary allows `2^10` slashed validators in a block.
-At 2048 ETH each, the slashed balances reach `2^62` Gwei after about 2,180 blocks, so that limit alone stops the corollary at 67 epochs.
-In a block, a new validator joins with at most 32 ETH of effective balance before Electra, and with none from Electra.
-The sync aggregate of a block pays at most about 0.03 ETH at that budget, since its rewards grow with the root of the total active balance.
-So the mainnet step charges 15,000 ETH of supply a block, for the 10,000 ETH deposit limit and 4,096 ETH of whistleblower rewards.
-With fewer slashings a block, the registry load would bind next.
-The body types allow a load of `2^14` a block, a step of `2^15` at the weight before Electra.
-The load reaches the `2^27` pending deposits after about 3,970 blocks, so that limit alone stops the corollary at 123 epochs.
+On mainnet that is about 70,315 ETH an epoch at a budget of `2^57` Gwei.
+The deposits, the slashings and the load are charged over the whole chain instead (`ChainSpend`).
+The chain spends at most an allowance of each (`BlockStep.allowance`): the Gwei of its deposits, the validators that its slashings name, and the rise of its load.
+The protocol caps none of the three over a chain, so the allowance is an assumption on the chain, as the limits on a block are.
+What a block spends moves from the allowance into the start of the bounds (`RunStart.spend`).
+The conditions read the start raised by the whole allowance (`RunStart.chainTop`), so they hold at every block of the chain.
+They also cover one more block within the limits (`BlockStep.reserve`), so that a slashing in any such block succeeds (`slashValidator_total_of_block`).
+On mainnet the allowance is a million ETH of deposits, `2^16` named validators and a load rise of `2^24`.
+The mainnet corollary then covers 800 epochs, up from 64.
+The slashing limit of `2^10` validators a block stopped it at 67 epochs.
+The load of `2^14` a block stopped it at 123 epochs.
+Charged over the chain, neither binds.
+The attestation term binds instead: even with no deposits, slashings or load, the supply ratio stops the corollary at about 870 epochs.
+The hysteresis ratio also asks a supply step of 384 ETH a block for the 512 ETH of effective balance that 16 new validators bring.
 A tight bound on the weight would read the flags, which `FlagsActive` sets only at active validators.
 It also needs the previous active balance to stay near the current one, which is not proved.
-Years of epochs would also need limits on the deposits and the slashings of the whole chain, not of each block.
+The slashing allowance does not follow from the registry.
+Each validator is slashed at most once, but `2^22` validators at 2048 ETH each pass `2^62` Gwei of slashed balances.
+A bound through the effective balances would need a supply bound that also counts what slashed validators lose, which is not proved.
+From Electra one attester slashing may name `2048 * 64` validators, so the reserve of `2^10` names a block is far below what the protocol allows.
 Blocks carry attestations, so the chain takes `SignersAtEnds` in place of `SignersEarly`.
 The signers then hold at most the active balance at the end of every epoch, not only the first two.
 The theorem also assumes a positive inclusion delay, a positive withdrawal delay, and an increment at most the activation balance; mainnet meets all three.
