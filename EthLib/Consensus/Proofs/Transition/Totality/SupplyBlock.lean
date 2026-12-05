@@ -367,7 +367,7 @@ private theorem balanceSum_decreaseBalance_le {s t : BeaconState preset fork}
   omega
 
 /-- A deposit at the end of the queue adds its amount to the pending deposits. -/
-private theorem pendingDepositSum_of_push {s t : BeaconState preset fork}
+theorem pendingDepositSum_of_push {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) {deposit : PendingDeposit}
     (pushed : (t.pendingDeposits electra).data = (s.pendingDeposits electra).data.push deposit) :
     pendingDepositSum t = pendingDepositSum s + deposit.amount.toNat := by
@@ -1701,7 +1701,7 @@ private theorem attestationsStart_same {engine : ExecutionEngine preset fork}
       (ParticipationKept.foldlM (fun _ _ _ ok => flags_attesterSlashing ok) slashings)
 
 /-- Before the sync aggregate, the active balance is that of the state before the block. -/
-private theorem syncStart_same {engine : ExecutionEngine preset fork}
+theorem syncStart_same {engine : ExecutionEngine preset fork}
     {state last after : BeaconState preset fork} {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after)
     (altair : .altair ≤ fork)
@@ -1779,6 +1779,149 @@ theorem flagRewardWeight_le (perIncrement : Nat) (state : BeaconState preset for
     exact potential_le altair state perIncrement state
   · simp [flagRewardWeight, altair]
 
+/-- The steps before the operations of a block reach one input. -/
+private theorem operationsInput_unique {engine : ExecutionEngine preset fork}
+    {state one two : BeaconState preset fork} {block : BeaconBlock preset fork}
+    (first : OperationsInput config checks engine state block one)
+    (second : OperationsInput config checks engine state block two) : one = two := by
+  obtain ⟨_, _, _, _, paid, headed, executed, revealed, voted⟩ := first
+  obtain ⟨_, _, _, _, paid', headed', executed', revealed', voted'⟩ := second
+  cases paid.symm.trans paid'
+  cases headed.symm.trans headed'
+  cases executed.symm.trans executed'
+  cases revealed.symm.trans revealed'
+  cases voted.symm.trans voted'
+  rfl
+
+/-- From Altair, the attestations keep the registry and raise the flag sums over it.
+
+The flag sums at their start are the weight before the block.
+
+The tail keeps them below the weight after it. -/
+private theorem attestation_weights (altair : .altair ≤ fork)
+    {state first attested after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    {total perIncrement : Gwei}
+    (steady : Steady state first) (flags : ParticipationKept state first)
+    (totalState : getTotalActiveBalance state = .ok total)
+    (perIncrementOk : getBaseRewardPerIncrement preset total = .ok perIncrement)
+    (attestedOk : block.body.attestations.data.toList.foldlM
+      (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok attested)
+    (tail : Tail attested after) :
+    attested.validators = first.validators ∧
+      flagRewardWeight preset perIncrement.toNat state =
+        potential altair first perIncrement.toNat first ∧
+      potential altair first perIncrement.toNat first ≤
+        potential altair first perIncrement.toNat attested ∧
+      potential altair first perIncrement.toNat attested ≤
+        flagRewardWeight preset perIncrement.toNat after ∧
+      Rise ((potential altair first perIncrement.toNat attested -
+        potential altair first perIncrement.toNat first) / 448) first attested := by
+  obtain ⟨validators, grown, votes⟩ := rise_attestations altair
+    (steady.total.trans totalState) perIncrementOk attestedOk
+  refine ⟨validators, ?_, grown, ?_, votes⟩
+  · -- The flags and the registry where the attestations start are those before the block.
+    rw [flagRewardWeight_eq altair]
+    simp only [potential_eq]
+    rw [flagSum_congr steady.2.2 steady.2.1, flagSum_congr steady.2.2 steady.2.1, flags.1,
+      flags.2]
+  · -- The tail of the block keeps the flags of the registry at the attestations.
+    have sameSize : attested.validators.data.size = first.validators.data.size := by
+      rw [validators]
+    have sameKept : EffectiveKept first attested :=
+      effectiveKept_data (congrArg (·.data) validators)
+    rw [flagRewardWeight_eq altair]
+    have later := potential_le_of_tail altair perIncrement.toNat tail
+    simp only [potential_eq] at later ⊢
+    rw [← flagSum_congr sameSize sameKept, ← flagSum_congr sameSize sameKept]
+    exact later
+
+/-- An attestation keeps the slashings. -/
+private theorem attestation_slashings {s t : BeaconState preset fork} {parentSlot : Slot}
+    {attestation : Attestation preset fork}
+    (ok : processAttestation config checks s parentSlot attestation = .ok t) :
+    t.slashings = s.slashings := by
+  by_cases altair : .altair ≤ fork
+  · rw [processAttestation_of_altair altair] at ok
+    obtain ⟨-, _, _, _, _, updated, _, _, raised, -, -, -, -, -, -, -, raisedOk, written⟩ :=
+      processAttestationAltair_reads ok
+    -- Weighing a payment from Gloas changes only the pending payments of builders.
+    have last : t.slashings = raised.slashings := by
+      rw [written]
+    rw [last, (increase_facts raisedOk).1]
+    -- Writing the flags keeps the slashings.
+    unfold setEpochParticipation
+    split <;> rfl
+  · obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
+    have kept := recordPendingAttestation_ok recorded
+    split at kept
+    all_goals
+      obtain ⟨_, rest⟩ := kept
+      rw [← rest]
+
+/-- The attestations of a block keep the slashings. -/
+private theorem attestations_slashings {s t : BeaconState preset fork} {parentSlot : Slot}
+    {attestations : List (Attestation preset fork)}
+    (ok : attestations.foldlM (processAttestation config checks · parentSlot ·) s = .ok t) :
+    t.slashings = s.slashings :=
+  foldlM_ok_rel (fun a b : BeaconState preset fork => b.slashings = a.slashings)
+    (fun _ => rfl) (fun one two => two.trans one) (fun _ _ _ step => attestation_slashings step) ok
+
+/-- The attestations of a block raise the balances and the pending deposits by a bounded amount.
+
+The bound is the rise of the weight of the flags over the block, over 448. -/
+theorem attestations_supply_le {engine : ExecutionEngine preset fork}
+    {state after input proposersDone first attested : BeaconState preset fork}
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after)
+    (started : OperationsInput config checks engine state block input)
+    (proposersOk : block.body.proposerSlashings.data.toList.foldlM
+      (processProposerSlashing config checks) input = .ok proposersDone)
+    (slashingsOk : block.body.attesterSlashings.data.toList.foldlM
+      (processAttesterSlashing config checks) proposersDone = .ok first)
+    (attestedOk : block.body.attestations.data.toList.foldlM
+      (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok attested) :
+    balanceSum attested + pendingDepositSum attested ≤
+      balanceSum first + pendingDepositSum first +
+        (flagRewardWeight preset (blockPerIncrement preset state) after -
+          flagRewardWeight preset (blockPerIncrement preset state) state) / 448 := by
+  obtain ⟨input', last, started', operated, -, synced⟩ := processBlock_operationsInput computed
+  -- The attestations keep the slashed balances.
+  have slashed := slashedBalanceSum_eq_of_slashings (attestations_slashings attestedOk)
+  cases operationsInput_unique started' started
+  obtain ⟨proposersDone', first', attested', proposersOk', slashingsOk', attestedOk', -, -,
+    tailKept⟩ := rise_operations operated
+  cases proposersOk'.symm.trans proposersOk
+  cases slashingsOk'.symm.trans slashingsOk
+  cases attestedOk'.symm.trans attestedOk
+  by_cases altair : .altair ≤ fork
+  · simp only [altair, ↓reduceDIte] at synced
+    obtain ⟨total, perIncrement, totalOk, perIncrementOk, -⟩ := rise_syncAggregate synced
+    have totalState := (syncStart_same computed altair synced).symm.trans totalOk
+    have reads : blockPerIncrement preset state = perIncrement.toNat := by
+      simp only [blockPerIncrement, altair, ↓reduceIte, totalState, perIncrementOk]
+    -- The weight reads the effective balances, which the steps before the attestations keep.
+    obtain ⟨steady, flags⟩ := attestationsStart_same started proposersOk slashingsOk
+    -- The tail of the block keeps the flags of the registry at the attestations.
+    have ends : Tail last after := by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      exact ⟨Nat.le_refl _, effectiveKept_data rfl, fun _ _ _ => ⟨rfl, rfl⟩⟩
+    obtain ⟨-, low, grown, high, votes⟩ := attestation_weights altair steady flags
+      totalState perIncrementOk attestedOk (tailKept.trans ends)
+    have bound := votes.2
+    unfold supply quotient at bound
+    rw [slashed, Nat.sub_self, Nat.zero_div] at bound
+    rw [reads, low]
+    have share := Nat.div_le_div_right (c := 448) (show
+      potential altair first perIncrement.toNat attested -
+        potential altair first perIncrement.toNat first ≤
+      flagRewardWeight preset perIncrement.toNat after -
+        potential altair first perIncrement.toNat first by omega)
+    omega
+  · have bound := (rise_attestations_of_lt (Nat.lt_of_not_le altair) attestedOk).2
+    unfold supply quotient at bound
+    rw [slashed, Nat.sub_self, Nat.zero_div] at bound
+    omega
+
 /-- A block raises the supply by its deposits, a share of the slashed balances and its rewards. -/
 private theorem processBlock_rise {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
@@ -1823,29 +1966,16 @@ private theorem processBlock_rise {engine : ExecutionEngine preset fork}
     -- Each flag of each validator is newly set at most once in the previous and the current epoch.
     --
     -- So the proposer earns at most the rise of the weight of the flags, over 448.
-    obtain ⟨validators, grown, votes⟩ := rise_attestations altair
-      (steady.total.trans totalState) perIncrementOk attestedOk
+    --
+    -- The tail of the block keeps the flags of the registry at the attestations.
+    have ends : Tail last after := by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      exact ⟨Nat.le_refl _, effectiveKept_data rfl, fun _ _ _ => ⟨rfl, rfl⟩⟩
+    obtain ⟨validators, low, grown, high, votes⟩ := attestation_weights altair steady flags
+      totalState perIncrementOk attestedOk (tailKept.trans ends)
     rw [reads, sync]
     refine ⟨potential altair first perIncrement.toNat first,
-      potential altair first perIncrement.toNat attested, ?_, grown, ?_, ?_, ?_⟩
-    · -- The flags and the registry are those of the state before the block.
-      rw [flagRewardWeight_eq altair]
-      simp only [potential_eq]
-      rw [flagSum_congr steady.2.2 steady.2.1, flagSum_congr steady.2.2 steady.2.1, flags.1,
-        flags.2]
-    · -- The tail of the block keeps the flags of the registry at the attestations.
-      have sameSize : attested.validators.data.size = first.validators.data.size := by
-        rw [validators]
-      have sameKept : EffectiveKept first attested :=
-        effectiveKept_data (congrArg (·.data) validators)
-      have ends : Tail last after := by
-        obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-        exact ⟨Nat.le_refl _, effectiveKept_data rfl, fun _ _ _ => ⟨rfl, rfl⟩⟩
-      rw [flagRewardWeight_eq altair]
-      have later := potential_le_of_tail altair perIncrement.toNat (tailKept.trans ends)
-      simp only [potential_eq] at later ⊢
-      rw [← flagSum_congr sameSize sameKept, ← flagSum_congr sameSize sameKept]
-      exact later
+      potential altair first perIncrement.toNat attested, low.le, grown, high, ?_, ?_⟩
     · rw [← steady.effectiveBalanceSum_eq]
       exact potential_le altair first perIncrement.toNat attested
     · have whole := head.trans (slashed.trans ((votes.trans tail).trans syncRise))
@@ -1860,6 +1990,14 @@ private theorem processBlock_rise {engine : ExecutionEngine preset fork}
     · have whole := head.trans (slashed.trans (votes.trans tail))
       refine whole.mono (Nat.le_of_eq ?_)
       simp [syncRewardCap, altair]
+
+/-- A block does not lower the slashed balances. -/
+theorem processBlock_slashedBalanceSum_mono {engine : ExecutionEngine preset fork}
+    {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) :
+    slashedBalanceSum state ≤ slashedBalanceSum after := by
+  obtain ⟨_, _, _, _, _, _, rise⟩ := processBlock_rise computed
+  exact rise.1
 
 /-- A block raises the balances plus the pending deposits by a bounded amount. -/
 theorem processBlock_supply_le {engine : ExecutionEngine preset fork}
@@ -2032,20 +2170,6 @@ theorem processOperations_requestsStart {input last : BeaconState preset fork}
     exitsOk, changed, changesOk, requestsOk⟩ := computed
   exact ⟨changed, ⟨_, _, _, _, _, proposersOk, attestersOk, attestedOk, depositedOk, exitsOk,
     changesOk⟩, requestsOk⟩
-
-/-- The steps before the operations of a block reach one input. -/
-private theorem operationsInput_unique {engine : ExecutionEngine preset fork}
-    {state one two : BeaconState preset fork} {block : BeaconBlock preset fork}
-    (first : OperationsInput config checks engine state block one)
-    (second : OperationsInput config checks engine state block two) : one = two := by
-  obtain ⟨_, _, _, _, paid, headed, executed, revealed, voted⟩ := first
-  obtain ⟨_, _, _, _, paid', headed', executed', revealed', voted'⟩ := second
-  cases paid.symm.trans paid'
-  cases headed.symm.trans headed'
-  cases executed.symm.trans executed'
-  cases revealed.symm.trans revealed'
-  cases voted.symm.trans voted'
-  rfl
 
 /-- The operations of a block reach one start of its requests. -/
 private theorem requestsStart_unique {body : BeaconBlockBody preset fork} {parentSlot : Slot}

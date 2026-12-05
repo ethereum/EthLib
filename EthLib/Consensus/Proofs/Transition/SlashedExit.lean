@@ -42,7 +42,8 @@ theorem SlashedExitAssigned.of_validators_eq {f h : Fork} {s : BeaconState prese
     (held : SlashedExitAssigned s) : SlashedExitAssigned t := by
   simpa only [SlashedExitAssigned, same] using held
 
-private theorem Internal.CapStep.slashed_exit_assigned {f h : Fork} {s : BeaconState preset f}
+/-- A step that keeps the caps keeps the slashed exits, when the withdrawal delay is positive. -/
+theorem Internal.CapStep.slashed_exit_assigned {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} (step : CapStep config s t)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (held : SlashedExitAssigned s) : SlashedExitAssigned t := by
