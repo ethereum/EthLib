@@ -489,7 +489,7 @@ theorem RunHolds.toChainHolds_step {start : RunStart} {step : BlockStep} {budget
     cases start
     simp [RunStart.afterChain, RunStart.afterBlocks]
   refine ⟨chain.started, chain.invariant, chain.shaped, chain.wellFormed, chain.resolved,
-    chain.early, chain.voted, chain.counted, ?_, ?_⟩
+    chain.early, chain.voted, chain.counted, ?_, ?_, chain.exiting, chain.queued⟩
   · rw [raised]
     exact holds.bounded.raiseSupply (Nat.le_add_right _ _)
   · have split := Nat.mul_add ((getCurrentEpoch state).toNat - startEpoch) step.rewards

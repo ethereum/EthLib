@@ -2039,6 +2039,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the facts of a run and of a chain carry two invariants, for the bound on the slashed balances of a chain ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
+  - `RunHolds` and `ChainHolds` (`Totality/Run.lean`, `Totality/ChainHolds.lean`) have two new fields: `exiting`, each slashed validator has an assigned exit, and `queued`, the pending consolidations are sound.
+  - `PendingConsolidationsSound` (`Transition/PendingConsolidations.lean`) is new: the pending consolidations are ordered at the current epoch, and each names two different validators, its target in the registry.
+    `PendingApart` is now public.
+    `PendingConsolidationsSound.processBlock`, `.advanceSlot` and `.processUpgrades` state that a block, a slot and the upgrades keep it, and `.invariant` gives `PendingConsolidationInvariant`.
+  - `Internal.CapStep.processBlock`, `Internal.CapStep.advanceSlot` and `Internal.CapStep.processUpgrades` (`Transition/ValidatorStep.lean`) state that a block, a slot and the upgrades are cap steps.
+  - `RunConditions` (`Totality/RunStep.lean`) has a new field `withdrawable`: the withdrawal delay is positive.
+
 - In Lean, the chain theorem charges the deposits, the slashings and the load over the whole chain, not in each block ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
   It also bounds the effective rise of a block by its deposits.
   So `chainConditions_mainnet` and the mainnet corollaries of `ChainRun.lean` cover 1000 epochs, up from 64, for a chain within the mainnet allowance.

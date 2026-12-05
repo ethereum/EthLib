@@ -63,6 +63,8 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
   /-- The largest activation and exit churn is at least one increment. -/
   maximum :
     preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT
+  /-- The withdrawal delay is positive, so a slashing assigns an exit. -/
+  withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   /-- An epoch has at least six slots, which the payload committees need from Gloas. -/
   slots : 6 ≤ preset.SLOTS_PER_EPOCH.toNat
   /-- The budget covers one increment and the effective balances at the start. -/
@@ -714,6 +716,7 @@ theorem runConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 40)
     caps := CapOrder.mainnet
     minimum := by decide
     maximum := by decide
+    withdrawable := by decide
     slots := by decide
     effectiveStart := by dsimp only [RunStart.mainnet]; decide
     supplyRatio := by

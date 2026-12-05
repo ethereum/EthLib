@@ -47,13 +47,17 @@ structure RunHolds (config : Config) (start : RunStart) (budget startEpoch : Nat
   quietCurrent : startEpoch < (getCurrentEpoch state).toNat → QuietCurrent state
   /-- From the third epoch of the run, no one has signed. -/
   quiet : startEpoch + 2 ≤ (getCurrentEpoch state).toNat → Quiet state
+  /-- Each slashed validator has an assigned exit. -/
+  exiting : SlashedExitAssigned state
+  /-- The pending consolidations are ordered, and each names two different validators. -/
+  queued : PendingConsolidationsSound config state
 
 /-- A state that keeps the facts of a run keeps those of a chain whose blocks raise no bound. -/
 theorem RunHolds.toChainHolds {start : RunStart} {budget startEpoch : Nat} {fork : Fork}
     {state : BeaconState preset fork} (holds : RunHolds config start budget startEpoch state) :
     ChainHolds config start BlockStep.zero budget startEpoch 0 state := by
   refine ⟨holds.started, holds.invariant, holds.shaped, holds.wellFormed, holds.resolved,
-    holds.early, holds.voted, Nat.zero_le _, ?_, ?_⟩
+    holds.early, holds.voted, Nat.zero_le _, ?_, ?_, holds.exiting, holds.queued⟩
   · rw [RunStart.afterChain_zero]
     exact holds.bounded
   · -- With no rewards per epoch, the bound is that of the run, with no weight of the flags.
@@ -75,7 +79,7 @@ private theorem RunHolds.of_chainHolds {start : RunStart} {budget startEpoch blo
   have bounded := holds.bounded
   rw [RunStart.afterChain_zero] at bounded
   exact ⟨holds.started, holds.invariant, holds.shaped, holds.wellFormed, holds.resolved,
-    holds.early, holds.voted, bounded, quietCurrent, quiet⟩
+    holds.early, holds.voted, bounded, quietCurrent, quiet, holds.exiting, holds.queued⟩
 
 /-- At the end of each epoch of a run, the signers hold at most the active balance.
 
@@ -401,7 +405,11 @@ theorem runHolds_emptyGenesisState {fork : Fork} (before : fork < .altair) (star
       voted := ?_
       bounded := ?_
       quietCurrent := fun _ => quiet.1
-      quiet := fun _ => quiet }
+      quiet := fun _ => quiet
+      -- The registry is empty, so no validator is slashed.
+      exiting := fun _ _ found => by simp [emptyGenesisState] at found
+      queued := ⟨⟨fun electra => (notElectra electra).elim,
+        fun electra => (notElectra electra).elim⟩, fun electra => (notElectra electra).elim⟩ }
   · exact ⟨rfl, fun altair => (notAltair altair).elim, fun altair => (notAltair altair).elim,
       fun _ member => by simp [emptyGenesisState] at member,
       fun electra => (notElectra electra).elim⟩
