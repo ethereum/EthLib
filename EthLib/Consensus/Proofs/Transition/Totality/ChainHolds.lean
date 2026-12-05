@@ -4,6 +4,9 @@ public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 public import EthLib.Consensus.Proofs.Transition.SlashedExit
 public import EthLib.Consensus.Proofs.Transition.TargetUpgrades
 public import EthLib.Consensus.Proofs.Transition.Totality.PendingBlock
+public import EthLib.Consensus.Proofs.Transition.Totality.PotentialBlock
+public import EthLib.Consensus.Proofs.Transition.Totality.PotentialEpoch
+public import EthLib.Consensus.Proofs.Transition.Totality.PotentialUpgrades
 public import EthLib.Consensus.Proofs.Transition.Totality.RunStep
 public import EthLib.Consensus.Proofs.Transition.Totality.RunUpgrades
 public import EthLib.Consensus.Proofs.Transition.Totality.Slot
@@ -44,36 +47,31 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 structure ChainSpend where
   /-- The Gwei of the deposits and the deposit requests. -/
   deposits : Nat
-  /-- The validators that the slashings name. -/
-  slashings : Nat
   /-- The rise of the validators plus the pending deposits. -/
   load : Nat
 
 /-- Nothing spent. -/
-instance : Zero ChainSpend := ⟨⟨0, 0, 0⟩⟩
+instance : Zero ChainSpend := ⟨⟨0, 0⟩⟩
 
 /-- Two amounts spent, added field by field. -/
 instance : Add ChainSpend :=
-  ⟨fun s t => ⟨s.deposits + t.deposits, s.slashings + t.slashings, s.load + t.load⟩⟩
+  ⟨fun s t => ⟨s.deposits + t.deposits, s.load + t.load⟩⟩
 
 /-- What is left of an amount after spending another, field by field, and at least zero. -/
 instance : Sub ChainSpend :=
-  ⟨fun s t => ⟨s.deposits - t.deposits, s.slashings - t.slashings, s.load - t.load⟩⟩
+  ⟨fun s t => ⟨s.deposits - t.deposits, s.load - t.load⟩⟩
 
 /-- One amount is within another in each field. -/
 instance : LE ChainSpend :=
-  ⟨fun s t => s.deposits ≤ t.deposits ∧ s.slashings ≤ t.slashings ∧ s.load ≤ t.load⟩
+  ⟨fun s t => s.deposits ≤ t.deposits ∧ s.load ≤ t.load⟩
 
 /-- One amount is within another when each of its fields is. -/
 theorem ChainSpend.le_def {s t : ChainSpend} :
-    s ≤ t ↔ s.deposits ≤ t.deposits ∧ s.slashings ≤ t.slashings ∧ s.load ≤ t.load :=
+    s ≤ t ↔ s.deposits ≤ t.deposits ∧ s.load ≤ t.load :=
   Iff.rfl
 
 /-- Nothing spent has no deposits. -/
 @[simp] theorem ChainSpend.zero_deposits : (0 : ChainSpend).deposits = 0 := rfl
-
-/-- Nothing spent names no validator. -/
-@[simp] theorem ChainSpend.zero_slashings : (0 : ChainSpend).slashings = 0 := rfl
 
 /-- Nothing spent raises no load. -/
 @[simp] theorem ChainSpend.zero_load : (0 : ChainSpend).load = 0 := rfl
@@ -82,10 +80,6 @@ theorem ChainSpend.le_def {s t : ChainSpend} :
 @[simp] theorem ChainSpend.add_deposits (s t : ChainSpend) :
     (s + t).deposits = s.deposits + t.deposits := rfl
 
-/-- The names of a sum are the sum of the names. -/
-@[simp] theorem ChainSpend.add_slashings (s t : ChainSpend) :
-    (s + t).slashings = s.slashings + t.slashings := rfl
-
 /-- The load of a sum is the sum of the loads. -/
 @[simp] theorem ChainSpend.add_load (s t : ChainSpend) : (s + t).load = s.load + t.load := rfl
 
@@ -93,16 +87,14 @@ theorem ChainSpend.le_def {s t : ChainSpend} :
 @[simp] theorem ChainSpend.sub_deposits (s t : ChainSpend) :
     (s - t).deposits = s.deposits - t.deposits := rfl
 
-/-- The names left are the difference of the names. -/
-@[simp] theorem ChainSpend.sub_slashings (s t : ChainSpend) :
-    (s - t).slashings = s.slashings - t.slashings := rfl
-
 /-- The load left is the difference of the loads. -/
 @[simp] theorem ChainSpend.sub_load (s t : ChainSpend) : (s - t).load = s.load - t.load := rfl
 
 /-- The amounts by which blocks may raise the bounds of a run.
 
-Some are charged in each block, one in each epoch, and the rest over the whole chain. -/
+Some are charged in each block, one in each epoch, and the rest over the whole chain.
+
+The slashings are not charged: the whistle and slashed bounds cover all that a chain can slash. -/
 structure BlockStep where
   /-- The rise of the balances plus the pending deposits in each block, beyond what it spends. -/
   supply : Nat
@@ -112,8 +104,10 @@ structure BlockStep where
   ceiling : Nat
   /-- The rise of the supply in each epoch, from what its blocks pay for attestations. -/
   rewards : Nat
-  /-- The rise of the supply from the whistleblower rewards, for each validator that is named. -/
+  /-- A bound on the whistleblower rewards of the whole chain and one more block. -/
   whistle : Nat
+  /-- A bound on the rise of the slashed balances over the whole chain and one more block. -/
+  slashed : Nat
   /-- What the blocks of the chain may still spend, in all. -/
   allowance : ChainSpend
   /-- What one more block may spend beyond the allowance, which the conditions of a chain cover. -/
@@ -121,8 +115,8 @@ structure BlockStep where
 
 /-- The block step that raises no bound. -/
 def BlockStep.zero : BlockStep :=
-  { supply := 0, effective := 0, ceiling := 0, rewards := 0, whistle := 0, allowance := 0,
-    reserve := 0 }
+  { supply := 0, effective := 0, ceiling := 0, rewards := 0, whistle := 0, slashed := 0,
+    allowance := 0, reserve := 0 }
 
 /-- The block step after some blocks spent part of its allowance. -/
 def BlockStep.spend (step : BlockStep) (spent : ChainSpend) : BlockStep :=
@@ -131,19 +125,19 @@ def BlockStep.spend (step : BlockStep) (spent : ChainSpend) : BlockStep :=
 /-- Spending one amount and then another leaves what spending their sum leaves. -/
 theorem ChainSpend.sub_sub (whole first second : ChainSpend) :
     whole - first - second = whole - (first + second) := by
-  obtain ⟨_, _, _⟩ := whole
-  obtain ⟨_, _, _⟩ := first
-  obtain ⟨_, _, _⟩ := second
-  show ChainSpend.mk _ _ _ = ChainSpend.mk _ _ _
-  simp only [ChainSpend.mk.injEq, ChainSpend.sub_deposits, ChainSpend.sub_slashings,
-    ChainSpend.sub_load, ChainSpend.add_deposits, ChainSpend.add_slashings, ChainSpend.add_load]
+  obtain ⟨_, _⟩ := whole
+  obtain ⟨_, _⟩ := first
+  obtain ⟨_, _⟩ := second
+  show ChainSpend.mk _ _ = ChainSpend.mk _ _
+  simp only [ChainSpend.mk.injEq, ChainSpend.sub_deposits, ChainSpend.sub_load,
+    ChainSpend.add_deposits, ChainSpend.add_load]
   omega
 
 /-- Spending nothing leaves the step unchanged. -/
 @[simp] theorem BlockStep.spend_zero (step : BlockStep) : step.spend 0 = step := by
-  obtain ⟨_, _, _, _, _, ⟨_, _, _⟩, _⟩ := step
+  obtain ⟨_, _, _, _, _, _, ⟨_, _⟩, _⟩ := step
   simp only [BlockStep.spend, BlockStep.mk.injEq, and_true, true_and]
-  show ChainSpend.mk _ _ _ = ChainSpend.mk _ _ _
+  show ChainSpend.mk _ _ = ChainSpend.mk _ _
   simp
 
 /-- Spending twice is spending the sum. -/
@@ -153,31 +147,23 @@ theorem BlockStep.spend_spend (step : BlockStep) (first second : ChainSpend) :
 
 /-- The bounds at the start of a run, raised by what some blocks spend.
 
-The supply rises by the deposits, and by the whistleblower rewards of each named validator.
-
-The slashed balances rise by the largest cap of each named validator.
+The supply rises by the deposits.
 
 The load rises by twice its rise, its weight before Electra. -/
-def RunStart.spend (preset : Preset) (step : BlockStep) (start : RunStart)
-    (spent : ChainSpend) : RunStart :=
+def RunStart.spend (start : RunStart) (spent : ChainSpend) : RunStart :=
   { start with
-    supply := start.supply + spent.deposits + spent.slashings * step.whistle
-    load := start.load + 2 * spent.load
-    slashed := start.slashed + spent.slashings * preset.largestEffectiveBalance }
+    supply := start.supply + spent.deposits
+    load := start.load + 2 * spent.load }
 
 /-- Spending nothing leaves the start unchanged. -/
-@[simp] theorem RunStart.spend_zero (preset : Preset) (step : BlockStep) (start : RunStart) :
-    start.spend preset step 0 = start := by
+@[simp] theorem RunStart.spend_zero (start : RunStart) : start.spend 0 = start := by
   cases start
   simp [RunStart.spend]
 
-/-- Spending twice is spending the sum, at a step that spent the first part. -/
-theorem RunStart.spend_spend (preset : Preset) (step : BlockStep) (start : RunStart)
-    (first second : ChainSpend) :
-    (start.spend preset step first).spend preset (step.spend first) second =
-      start.spend preset step (first + second) := by
-  simp only [RunStart.spend, BlockStep.spend, ChainSpend.add_deposits, ChainSpend.add_slashings,
-    ChainSpend.add_load, Nat.add_mul, Nat.mul_add]
+/-- Spending twice is spending the sum. -/
+theorem RunStart.spend_spend (start : RunStart) (first second : ChainSpend) :
+    (start.spend first).spend second = start.spend (first + second) := by
+  simp only [RunStart.spend, ChainSpend.add_deposits, ChainSpend.add_load, Nat.mul_add]
   congr 1 <;> omega
 
 /-- The bounds at the start of a run, raised by some number of blocks. -/
@@ -204,12 +190,15 @@ theorem RunStart.afterBlocks_succ (start : RunStart) (step : BlockStep) (blocks 
         ceiling := (start.afterBlocks step blocks).ceiling + step.ceiling } := by
   simp only [RunStart.afterBlocks, Nat.add_mul, Nat.one_mul, Nat.add_assoc]
 
-/-- The bounds at the start of a run, raised by some blocks and by the rewards of some epochs.
+/-- The bounds at the start of a run, raised by some blocks, epochs and the slashings of a chain.
 
-The supply rises by the rewards of each epoch so far, and of the current one. -/
+The supply rises by the rewards of each epoch so far and of the current one.
+
+It also rises by the whistle bound, and the slashed balances by the slashed bound. -/
 def RunStart.afterChain (start : RunStart) (step : BlockStep) (blocks elapsed : Nat) : RunStart :=
   { start.afterBlocks step blocks with
-    supply := (start.afterBlocks step blocks).supply + (elapsed + 1) * step.rewards }
+    supply := (start.afterBlocks step blocks).supply + (elapsed + 1) * step.rewards + step.whistle
+    slashed := start.slashed + step.slashed }
 
 /-- Blocks that raise no bound leave the start unchanged, after any number of epochs. -/
 theorem RunStart.afterChain_zero (start : RunStart) (blocks elapsed : Nat) :
@@ -218,29 +207,38 @@ theorem RunStart.afterChain_zero (start : RunStart) (blocks elapsed : Nat) :
   simp [RunStart.afterChain, RunStart.afterBlocks, BlockStep.zero]
 
 /-- Spending before the blocks and the epochs is spending after them. -/
-theorem RunStart.spend_afterChain (preset : Preset) (step : BlockStep) (start : RunStart)
+theorem RunStart.spend_afterChain (step : BlockStep) (start : RunStart)
     (spent : ChainSpend) (blocks elapsed : Nat) :
-    (start.spend preset step spent).afterChain (step.spend spent) blocks elapsed =
-      (start.afterChain step blocks elapsed).spend preset step spent := by
+    (start.spend spent).afterChain (step.spend spent) blocks elapsed =
+      (start.afterChain step blocks elapsed).spend spent := by
   simp only [RunStart.spend, RunStart.afterChain, RunStart.afterBlocks, BlockStep.spend]
   congr 1
   omega
 
-/-- The bounds of a run hold for a start with a larger bound on the supply. -/
-theorem RunBounded.raiseSupply {fork : Fork} {state : BeaconState preset fork}
+/-- The bounds of a run hold for a start with larger bounds on the supply and the slashings. -/
+theorem RunBounded.raise {fork : Fork} {state : BeaconState preset fork}
     {start : RunStart} {budget elapsed : Nat}
-    (holds : RunBounded config start budget elapsed state) {supply : Nat}
-    (le : start.supply ≤ supply) :
-    RunBounded config { start with supply := supply } budget elapsed state := by
+    (holds : RunBounded config start budget elapsed state) {supply slashed : Nat}
+    (supplyLe : start.supply ≤ supply) (slashedLe : start.slashed ≤ slashed) :
+    RunBounded config { start with supply := supply, slashed := slashed } budget elapsed state := by
   refine ⟨?_, ?_, holds.load, holds.scores, holds.exits, holds.queue, holds.consolidations,
-    holds.roots, holds.summaries, holds.depositChurn, holds.exitChurn, holds.slashed⟩
+    holds.roots, holds.summaries, holds.depositChurn, holds.exitChurn,
+    holds.slashed.trans slashedLe⟩
   · have := holds.supply
     dsimp only
     omega
   · -- The ratio of the hysteresis reads the bound on the supply, which only grows.
     rcases holds.effective with low | ratio
     · exact Or.inl low
-    · exact Or.inr (ratio.trans (Nat.mul_le_mul_right _ (Nat.add_le_add_right le _)))
+    · exact Or.inr (ratio.trans (Nat.mul_le_mul_right _ (Nat.add_le_add_right supplyLe _)))
+
+/-- The bounds of a run hold for a start with a larger bound on the supply. -/
+theorem RunBounded.raiseSupply {fork : Fork} {state : BeaconState preset fork}
+    {start : RunStart} {budget elapsed : Nat}
+    (holds : RunBounded config start budget elapsed state) {supply : Nat}
+    (le : start.supply ≤ supply) :
+    RunBounded config { start with supply := supply } budget elapsed state :=
+  holds.raise le (Nat.le_refl _)
 
 /-- The bounds of a run raised by a chain hold with the rewards of more epochs. -/
 theorem RunBounded.afterChain_mono {fork : Fork} {state : BeaconState preset fork}
@@ -248,7 +246,8 @@ theorem RunBounded.afterChain_mono {fork : Fork} {state : BeaconState preset for
     (holds : RunBounded config (start.afterChain step blocks elapsed) budget counted state)
     (le : elapsed ≤ later) :
     RunBounded config (start.afterChain step blocks later) budget counted state :=
-  holds.raiseSupply (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.succ_le_succ le)) _)
+  holds.raiseSupply (Nat.add_le_add_right
+    (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.succ_le_succ le)) _) _)
 
 /-- The most blocks in the first epoch of a run and the epochs after it, one in each slot. -/
 def Preset.chainBlocks (preset : Preset) (epochs : Nat) : Nat :=
@@ -258,27 +257,53 @@ def Preset.chainBlocks (preset : Preset) (epochs : Nat) : Nat :=
 
 They count the most blocks, the rewards of the epochs, the allowance and the reserve.
 
+They also count the whistle bound in the supply, and the slashed bound in the slashed balances.
+
 The rewards count two epochs more than the epochs after the first one.
 
 One is the first epoch, and one covers the cap that a block reads on its own rewards. -/
 def RunStart.chainTop (start : RunStart) (preset : Preset) (step : BlockStep) (epochs : Nat) :
     RunStart :=
-  (start.afterChain step (preset.chainBlocks epochs) (epochs + 1)).spend preset step
+  (start.afterChain step (preset.chainBlocks epochs) (epochs + 1)).spend
     (step.allowance + step.reserve)
 
 /-- Spending part of the allowance moves it into the start, and keeps the top of the chain. -/
 theorem RunStart.chainTop_spend (start : RunStart) (preset : Preset) (step : BlockStep)
     (epochs : Nat) {spent : ChainSpend} (within : spent ≤ step.allowance) :
-    (start.spend preset step spent).chainTop preset (step.spend spent) epochs =
+    (start.spend spent).chainTop preset (step.spend spent) epochs =
       start.chainTop preset step epochs := by
-  obtain ⟨deposits, slashings, load⟩ := within
+  obtain ⟨deposits, load⟩ := within
   simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks,
-    BlockStep.spend, ChainSpend.add_deposits, ChainSpend.add_slashings, ChainSpend.add_load,
-    ChainSpend.sub_deposits, ChainSpend.sub_slashings, ChainSpend.sub_load]
-  have whistle := Nat.mul_le_mul_right step.whistle slashings
-  have largest := Nat.mul_le_mul_right preset.largestEffectiveBalance slashings
-  simp only [Nat.add_mul, Nat.sub_mul]
+    BlockStep.spend, ChainSpend.add_deposits, ChainSpend.add_load,
+    ChainSpend.sub_deposits, ChainSpend.sub_load]
   congr 1 <;> omega
+
+/-- A bound on the potential of a chain without the slashed balances, plus their rise.
+
+It does not count the whistleblower rewards.
+
+It counts the start of the supply, the allowance of deposits and the most blocks.
+
+It counts the rewards and the issuance of each epoch after the first, and of one more.
+
+That one more epoch covers the weight of the flags.
+
+It also counts twice the budget.
+
+One covers the effective balances when the chain starts, one what the upgrade to Electra queues. -/
+def RunStart.potentialTop (start : RunStart) (preset : Preset) (step : BlockStep)
+    (budget epochs : Nat) : Nat :=
+  start.supply + step.allowance.deposits + preset.chainBlocks epochs * step.supply +
+    (epochs + 1) * (step.rewards + preset.epochIssuanceBeforeAltair budget) + 2 * budget
+
+/-- Spending part of the allowance moves it into the start, and keeps the top of the potential. -/
+theorem RunStart.potentialTop_spend (start : RunStart) (preset : Preset) (step : BlockStep)
+    (budget epochs : Nat) {spent : ChainSpend} (within : spent ≤ step.allowance) :
+    (start.spend spent).potentialTop preset (step.spend spent) budget epochs =
+      start.potentialTop preset step budget epochs := by
+  obtain ⟨deposits, -⟩ := within
+  simp only [RunStart.potentialTop, RunStart.spend, BlockStep.spend, ChainSpend.sub_deposits]
+  omega
 
 /-- The conditions on a chain of slots and blocks that make each of its epochs and upgrades succeed.
 
@@ -297,7 +322,7 @@ theorem ChainConditions.spend {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch : Nat}
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     {spent : ChainSpend} (within : spent ≤ step.allowance) :
-    ChainConditions preset config (start.spend preset step spent) (step.spend spent) budget epochs
+    ChainConditions preset config (start.spend spent) (step.spend spent) budget epochs
       lastEpoch :=
   ⟨(start.chainTop_spend preset step epochs within).symm ▸ conditions.run, conditions.firstStart⟩
 
@@ -313,16 +338,14 @@ theorem ChainConditions.atSpend {start : RunStart} {step : BlockStep}
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     (within : blocks ≤ preset.chainBlocks epochs) (early : elapsed ≤ epochs + 1)
     {spent : ChainSpend} (spentLe : spent ≤ step.allowance + step.reserve) :
-    RunConditions preset config ((start.afterChain step blocks elapsed).spend preset step spent)
+    RunConditions preset config ((start.afterChain step blocks elapsed).spend spent)
       budget epochs lastEpoch := by
   have run := conditions.run
-  obtain ⟨depositsLe, slashingsLe, loadLe⟩ := spentLe
+  obtain ⟨depositsLe, loadLe⟩ := spentLe
   -- Each raised bound is monotone in the number of blocks, the epochs and the spending.
   have raised : ∀ base rise, base + blocks * rise ≤ base + preset.chainBlocks epochs * rise :=
     fun base rise => Nat.add_le_add_left (Nat.mul_le_mul_right rise within) base
-  have whistle := Nat.mul_le_mul_right step.whistle slashingsLe
-  have largest := Nat.mul_le_mul_right preset.largestEffectiveBalance slashingsLe
-  have supply : ((start.afterChain step blocks elapsed).spend preset step spent).supply ≤
+  have supply : ((start.afterChain step blocks elapsed).spend spent).supply ≤
       (start.chainTop preset step epochs).supply := by
     have := raised start.supply step.supply
     have := Nat.mul_le_mul_right step.rewards (Nat.succ_le_succ early)
@@ -330,17 +353,17 @@ theorem ChainConditions.atSpend {start : RunStart} {step : BlockStep}
       Nat.succ_eq_add_one] at this ⊢
     omega
   have effective := raised start.effective step.effective
-  have load : ((start.afterChain step blocks elapsed).spend preset step spent).load ≤
+  have load : ((start.afterChain step blocks elapsed).spend spent).load ≤
       (start.chainTop preset step epochs).load := by
     simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks]
     omega
   have ceiling := raised start.ceiling step.ceiling
-  have slashed : ((start.afterChain step blocks elapsed).spend preset step spent).slashed ≤
+  have slashed : ((start.afterChain step blocks elapsed).spend spent).slashed ≤
       (start.chainTop preset step epochs).slashed := by
     simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks]
     omega
   have exitStep :
-      ((start.afterChain step blocks elapsed).spend preset step spent).exitStep preset budget ≤
+      ((start.afterChain step blocks elapsed).spend spent).exitStep preset budget ≤
         (start.chainTop preset step epochs).exitStep preset budget := by
     unfold RunStart.exitStep
     exact Nat.add_le_add_right (Nat.add_le_add_left load _) _
@@ -373,8 +396,7 @@ theorem ChainConditions.at {start : RunStart} {step : BlockStep}
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     (within : blocks ≤ preset.chainBlocks epochs) (early : elapsed ≤ epochs + 1) :
     RunConditions preset config (start.afterChain step blocks elapsed) budget epochs lastEpoch := by
-  have run := conditions.atSpend within early (spent := 0)
-    ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
+  have run := conditions.atSpend within early (spent := 0) ⟨Nat.zero_le _, Nat.zero_le _⟩
   rwa [RunStart.spend_zero] at run
 
 /-- The conditions of a run are those of a chain whose blocks raise no bound. -/
@@ -387,6 +409,40 @@ theorem RunConditions.toChain {start : RunStart} {budget epochs lastEpoch : Nat}
   exact conditions
 
 /-! ## The facts of a chain -/
+
+/-- What the slashings of a chain have charged so far, and the bounds that it keeps.
+
+The whistleblower rewards so far are `whistled`, and the rise of the slashed balances `raised`.
+
+In an epoch, the blocks pay at most the weight of the flags over 448 for attestations.
+
+So the supply and the potential count that weight, capped at the rewards of one epoch. -/
+structure ChainCharge (start : RunStart) (step : BlockStep) (budget startEpoch blocks : Nat)
+    {fork : Fork} (state : BeaconState preset fork) (whistled raised : Nat) : Prop where
+  /-- A whistleblower reward is at most the slashed effective balance over 512. -/
+  quotient : 512 * whistled ≤ raised
+  /-- The slashed balances are within their start plus their rise. -/
+  slashed : slashedBalanceSum state ≤ start.slashed + raised
+  /-- Times 448, the supply is within the bound so far times 448, plus the capped weight.
+
+  The bound so far counts the blocks, and the rewards and the issuance of the past epochs.
+
+  It also counts the whistleblower rewards so far. -/
+  supply : 448 * (balanceSum state + pendingDepositSum state) ≤
+    448 * ((start.afterBlocks step blocks).supply + ((getCurrentEpoch state).toNat - startEpoch) *
+      (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled) +
+    min (flagRewardWeight preset (blockPerIncrement preset state) state) (448 * step.rewards)
+  /-- Times 448, the potential without the slashed balances, plus their rise, is within a bound.
+
+  The bound is that of the supply plus twice the budget, times 448, plus the capped weight.
+
+  Before Electra the left side also counts the budget, for what the upgrade to Electra queues. -/
+  potential : 448 * (sharedPotential state (getCurrentEpoch state).toNat + raised +
+      if fork < .pectra then budget else 0) ≤
+    448 * ((start.afterBlocks step blocks).supply + 2 * budget +
+      ((getCurrentEpoch state).toNat - startEpoch) *
+        (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled) +
+    min (flagRewardWeight preset (blockPerIncrement preset state) state) (448 * step.rewards)
 
 /-- The facts that each state of a chain of slots and blocks keeps.
 
@@ -425,18 +481,61 @@ structure ChainHolds (config : Config) (start : RunStart) (step : BlockStep)
   --
   -- That weight starts at zero or more, so the rises add up to at most the weight now.
   --
-  -- The bound on the supply then counts the rewards of the past epochs, and not the current one.
-  /-- Times 448, the supply is within the bound so far times 448, plus the weight of the flags.
+  -- The bounds then count the rewards of the past epochs, and not the current one.
+  /-- Some whistleblower rewards and some rise of the slashed balances bound the slashings so far.
 
-  The bound so far is that of the blocks, and the rewards and the issuance of the past epochs. -/
-  rewarded : 448 * (balanceSum state + pendingDepositSum state) ≤
-    448 * ((start.afterBlocks step blocks).supply + ((getCurrentEpoch state).toNat - startEpoch) *
-      (step.rewards + preset.epochIssuanceBeforeAltair budget)) +
-    flagRewardWeight preset (blockPerIncrement preset state) state
+  The supply and the potential stay within the bounds that they raise. -/
+  charged : ∃ whistled raised, ChainCharge start step budget startEpoch blocks state whistled raised
   /-- Each slashed validator has an assigned exit. -/
   exiting : SlashedExitAssigned state
   /-- The pending consolidations are ordered, and each names two different validators. -/
   queued : PendingConsolidationsSound config state
+
+/-- Before any block, the slashings of a chain have charged nothing.
+
+The supply is within the start plus the issuance of the epochs since the first one.
+
+The slashed balances are within the start, and each validator has a balance.
+
+The effective balances are within the budget, which the potential counts. -/
+theorem ChainCharge.zero {start : RunStart} {step : BlockStep} {budget startEpoch : Nat}
+    {fork : Fork} {state : BeaconState preset fork}
+    (supplied : balanceSum state + pendingDepositSum state ≤
+      start.supply + ((getCurrentEpoch state).toNat - startEpoch) *
+        preset.epochIssuanceBeforeAltair budget)
+    (slashed : slashedBalanceSum state ≤ start.slashed) (matched : BalancesMatch state)
+    (budgeted : effectiveBalanceSum state ≤ budget) :
+    ChainCharge start step budget startEpoch 0 state 0 0 := by
+  have shared := sharedPotential_le_supply state (getCurrentEpoch state).toNat matched
+  have slack : (if fork < .pectra then budget else 0) ≤ budget := by split <;> omega
+  have split := Nat.mul_add ((getCurrentEpoch state).toNat - startEpoch) step.rewards
+    (preset.epochIssuanceBeforeAltair budget)
+  refine ⟨Nat.le_refl _, by omega, ?_, ?_⟩ <;> simp only [RunStart.afterBlocks] <;> omega
+
+/-- Within the blocks and the epochs of a chain, the charge stays within the top of the potential.
+
+Times 511, the whistleblower rewards are at most that top.
+
+The rise of the slashed balances is at most that top plus the whistleblower rewards. -/
+theorem ChainCharge.le_top {start : RunStart} {step : BlockStep}
+    {budget epochs startEpoch blocks whistled raised : Nat} {fork : Fork}
+    {state : BeaconState preset fork}
+    (charge : ChainCharge start step budget startEpoch blocks state whistled raised)
+    (within : blocks ≤ preset.chainBlocks epochs)
+    (le : (getCurrentEpoch state).toNat - startEpoch ≤ epochs) :
+    511 * whistled ≤ start.potentialTop preset step budget epochs ∧
+      raised ≤ start.potentialTop preset step budget epochs + whistled := by
+  have potential := charge.potential
+  have quotient := charge.quotient
+  -- The capped weight is at most the rewards of one epoch, times 448.
+  have capped := Nat.min_le_right
+    (flagRewardWeight preset (blockPerIncrement preset state) state) (448 * step.rewards)
+  have blocksLe := Nat.mul_le_mul_right step.supply within
+  have epochsLe := Nat.mul_le_mul_right (step.rewards + preset.epochIssuanceBeforeAltair budget) le
+  have split := Nat.add_one_mul epochs (step.rewards + preset.epochIssuanceBeforeAltair budget)
+  simp only [RunStart.afterBlocks] at potential
+  unfold RunStart.potentialTop
+  constructor <;> omega
 
 /-! ## One empty slot -/
 
@@ -469,12 +568,14 @@ private theorem ChainHolds.of_processSlot {start : RunStart} {step : BlockStep}
   have bounded := holds.bounded.of_processSlot computed
   have invariant := frame.invariant holds.invariant
   have early := holds.early.of_frame frame
-  have rewarded := holds.rewarded
+  obtain ⟨whistled, raised, charge⟩ := holds.charged
   obtain ⟨_, rfl⟩ := processSlot_ok computed
   have shaped := holds.shaped
   exact ⟨holds.started, invariant, ⟨shaped.balancesMatch, shaped.participationMatches,
     shaped.inactivityScoresMatch, shaped.capped, shaped.inside⟩, holds.wellFormed, resolved,
-    early, voted, blocksLe, bounded, rewarded, holds.exiting, holds.queued⟩
+    early, voted, blocksLe, bounded,
+    ⟨whistled, raised, charge.quotient, charge.slashed, charge.supply, charge.potential⟩,
+    holds.exiting, holds.queued⟩
 
 /-- A state of a chain within its epochs meets the conditions of a run at its blocks. -/
 theorem ChainHolds.run {start : RunStart} {step : BlockStep}
@@ -524,6 +625,77 @@ private theorem UpgradesPass.snoc {first reached : ForkedBeaconState preset}
   | refl forked => exact .step due computed (.refl _)
   | step stepDue stepOk rest ih => exact .step stepDue stepOk (ih due computed)
 
+/-- What the slashings of a chain have charged, at the first slot of an epoch.
+
+The bounds need no weight of the flags there: the rewards of the epochs so far count them. -/
+private structure FreshCharge (start : RunStart) (step : BlockStep) (budget startEpoch blocks : Nat)
+    {fork : Fork} (state : BeaconState preset fork) (whistled raised : Nat) : Prop where
+  /-- A whistleblower reward is at most the slashed effective balance over 512. -/
+  quotient : 512 * whistled ≤ raised
+  /-- The slashed balances are within their start plus their rise. -/
+  slashed : slashedBalanceSum state ≤ start.slashed + raised
+  /-- The supply is within the bound so far. -/
+  supply : balanceSum state + pendingDepositSum state ≤
+    (start.afterBlocks step blocks).supply + ((getCurrentEpoch state).toNat - startEpoch) *
+      (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled
+  /-- The potential without the slashed balances, plus their rise, is within its bound so far. -/
+  potential : sharedPotential state (getCurrentEpoch state).toNat + raised +
+      (if fork < .pectra then budget else 0) ≤
+    (start.afterBlocks step blocks).supply + 2 * budget +
+      ((getCurrentEpoch state).toNat - startEpoch) *
+        (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled
+
+/-- The bounds at the first slot of an epoch give those of a chain, with any weight. -/
+private theorem FreshCharge.charge {start : RunStart} {step : BlockStep}
+    {budget startEpoch blocks whistled raised : Nat} {fork : Fork}
+    {state : BeaconState preset fork}
+    (fresh : FreshCharge start step budget startEpoch blocks state whistled raised) :
+    ChainCharge start step budget startEpoch blocks state whistled raised := by
+  have supply := fresh.supply
+  have potential := fresh.potential
+  exact ⟨fresh.quotient, fresh.slashed, by omega, by omega⟩
+
+/-- The upgrades due at a slot do not raise the potential without slashed balances, plus a slack.
+
+The slack is the budget before Electra, and zero from Electra.
+
+The supply must be within the budget, which covers what the upgrade to Electra queues. -/
+private theorem processUpgrades_sharedPotential_le {forked after : ForkedBeaconState preset}
+    {budget : Nat} (caps : CapOrder preset) (shaped : Shaped forked.state)
+    (budgeted : balanceSum forked.state + pendingDepositSum forked.state ≤ budget)
+    (computed : processUpgrades config checks forked = .ok after) (epoch : Nat) :
+    sharedPotential after.state epoch + (if after.fork < .pectra then budget else 0) ≤
+      sharedPotential forked.state epoch + (if forked.fork < .pectra then budget else 0) := by
+  refine (processUpgrades_induction
+    (property := fun state => Shaped state.state ∧
+      balanceSum state.state + pendingDepositSum state.state ≤ budget ∧
+      sharedPotential state.state epoch + (if state.fork < .pectra then budget else 0) ≤
+        sharedPotential forked.state epoch + (if forked.fork < .pectra then budget else 0))
+    (fun {pre post} ⟨held, supplied, bound⟩ stepOk => ?_) ⟨shaped, budgeted, Nat.le_refl _⟩
+    computed).2.2
+  obtain ⟨supplyLe, slashedEq⟩ := upgradeNext_supply_le stepOk
+  refine ⟨upgradeNext_shaped caps stepOk held, supplyLe.trans supplied, Nat.le_trans ?_ bound⟩
+  have rise := upgradeNext_supplyPotential_le caps held stepOk epoch
+  rw [supplyPotential_eq_shared, supplyPotential_eq_shared, slashedEq] at rise
+  have forward := post.property
+  by_cases dencun : pre.fork = .dencun
+  -- The upgrade to Electra queues at most the balances, within the budget, and the slack goes.
+  · have later : ¬ post.val.fork < .pectra := by
+      have after : Fork.dencun < post.val.fork := dencun ▸ forward
+      revert after
+      generalize post.val.fork = fork
+      cases fork <;> decide
+    have excess := slashedExcess_le_balanceSum held.balancesMatch
+    rw [ite_eq_left dencun] at rise
+    rw [ite_eq_right later, ite_eq_left (by rw [dencun]; decide)]
+    omega
+  · rw [ite_eq_right dencun] at rise
+    by_cases early : post.val.fork < .pectra
+    · rw [ite_eq_left early, ite_eq_left (show pre.fork < .pectra from Nat.lt_trans forward early)]
+      omega
+    · rw [ite_eq_right early]
+      omega
+
 /-- One slot keeps the facts of a chain, before the upgrades of the slot it reaches.
 
 When the slot it reaches starts an epoch, a stronger bound on the supply holds there.
@@ -541,9 +713,8 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
     (computed : advanceSlot config checks state = .ok advanced) :
     ChainHolds config start step budget startEpoch blocks advanced ∧
       (advanced.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 →
-        ∃ elapsed, (getCurrentEpoch advanced).toNat - startEpoch = elapsed + 1 ∧
-          RunBounded config (start.afterChain step blocks elapsed) budget (elapsed + 1)
-            advanced) := by
+        ∃ whistled raised, FreshCharge start step budget startEpoch blocks advanced whistled
+          raised) := by
   have stateEpoch := getCurrentEpoch_toNat state
   have advancedEpoch := getCurrentEpoch_toNat advanced
   have slot := advanceSlot_slot computed
@@ -573,7 +744,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
     have := holds.counted
     rw [slot]
     omega
-  have rewarded := holds.rewarded
+  obtain ⟨whistled, raised, charge⟩ := holds.charged
   -- A slot keeps the assigned exits of slashed validators and the order of the pending queue.
   have exiting := (Internal.CapStep.advanceSlot computed).slashed_exit_assigned run.withdrawable
     holds.exiting
@@ -602,18 +773,53 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
     have elapsed : (getCurrentEpoch { epoched with slot := next }).toNat - startEpoch =
         (getCurrentEpoch state).toNat - startEpoch + 1 := by
       omega
-    have freshBounded := epochBounded.withSlot next
-    have supplyLe := freshBounded.supply
-    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_, ?_,
-      exiting, queued⟩, fun _ => ⟨_, elapsed, freshBounded⟩⟩
-    · rw [elapsed]
-      exact freshBounded.afterChain_mono (Nat.le_succ _)
-    · -- The new epoch starts with the rewards of the past epochs, so the weight is not needed.
-      rw [elapsed]
-      simp only [RunStart.afterChain] at supplyLe
-      have split := Nat.mul_add ((getCurrentEpoch state).toNat - startEpoch + 1) step.rewards
-        (preset.epochIssuanceBeforeAltair budget)
+    have advancedIs : (getCurrentEpoch { epoched with slot := next }).toNat =
+        (getCurrentEpoch state).toNat + 1 := by
       omega
+    -- The epoch raises the supply and the potential by at most the issuance.
+    have effectiveLe := cachedBounded.effective_le run (by omega)
+    have budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum cached) ≤
+        budget := max_le ((le_max_left _ _).trans run.effectiveStart) effectiveLe
+    have tripled := run.tripled
+    have within := (RunBounded.size_le cachedBounded).trans run.load.1
+    have supplied := processEpoch_supply_le_of_signers within (increment_pos run.positive)
+      run.fit.perIncrement (by omega) budgeted cachedHolds.shaped.participationMatches
+      cachedHolds.resolved (signers boundaryNat cached cachedOk) epochedOk
+    have potential := processEpoch_supplyPotential_le within (increment_pos run.positive)
+      run.fit.perIncrement (by omega) budgeted cachedHolds.invariant.balancesMatch
+      cachedHolds.queued.invariant cachedHolds.shaped.participationMatches
+      cachedHolds.resolved (signers boundaryNat cached cachedOk) epochedOk
+    have slashedLe := processEpoch_slashedBalanceSum_le epochedOk
+    rw [supplyPotential_eq_shared, supplyPotential_eq_shared, cachedEpoch] at potential
+    -- Before the epoch, the capped weight is at most the rewards of one epoch.
+    obtain ⟨whistled, raised, charge⟩ := cachedHolds.charged
+    have capped := Nat.min_le_right
+      (flagRewardWeight preset (blockPerIncrement preset cached) cached) (448 * step.rewards)
+    have supplyBefore := charge.supply
+    have potentialBefore := charge.potential
+    have slashedBefore := charge.slashed
+    rw [cachedEpoch] at supplyBefore potentialBefore
+    have splitBefore := Nat.mul_add ((getCurrentEpoch state).toNat - startEpoch) step.rewards
+      (preset.epochIssuanceBeforeAltair budget)
+    have splitAfter := Nat.mul_add ((getCurrentEpoch state).toNat - startEpoch + 1) step.rewards
+      (preset.epochIssuanceBeforeAltair budget)
+    have rewardsAfter := Nat.add_one_mul ((getCurrentEpoch state).toNat - startEpoch) step.rewards
+    have issuanceAfter := Nat.add_one_mul ((getCurrentEpoch state).toNat - startEpoch)
+      (preset.epochIssuanceBeforeAltair budget)
+    have fresh : FreshCharge start step budget startEpoch blocks { epoched with slot := next }
+        whistled raised := by
+      refine ⟨charge.quotient, ?_, ?_, ?_⟩
+      · exact slashedLe.trans slashedBefore
+      · show balanceSum epoched + pendingDepositSum epoched ≤ _
+        rw [elapsed]
+        omega
+      · show sharedPotential epoched _ + raised + _ ≤ _
+        rw [elapsed, advancedIs]
+        omega
+    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_,
+      ⟨whistled, raised, fresh.charge⟩, exiting, queued⟩, fun _ => ⟨whistled, raised, fresh⟩⟩
+    rw [elapsed]
+    exact (epochBounded.withSlot next).afterChain_mono (Nat.le_succ _)
   · subst epoched
     have same := nextSlot_epoch_of_inside sum inside
     have elapsed : (getCurrentEpoch { cached with slot := next }).toNat - startEpoch =
@@ -625,14 +831,22 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       rw [← UInt64.toNat_inj, UInt64.toNat_mod, sum]
       simpa using zero
     obtain ⟨-, epochSame, -, -, -, perIncrement, weight⟩ := advanceSlot_flagsKept computed insideNat
-    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_, ?_,
-      exiting, queued⟩, fun zero => absurd (by rw [← sum]; exact zero) insideNat⟩
+    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_,
+      ⟨whistled, raised, ?_⟩, exiting, queued⟩,
+      fun zero => absurd (by rw [← sum]; exact zero) insideNat⟩
     · rw [elapsed]
       exact cachedBounded.withSlot next
-    · -- A slot inside an epoch keeps the supply and the weight of the flags.
-      obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-      rw [elapsed, perIncrement, weight]
-      exact rewarded
+    · -- A slot inside an epoch keeps the supply, the potential and the weight of the flags.
+      obtain ⟨writes, rfl⟩ := processSlot_ok cachedOk
+      have epochEq : (getCurrentEpoch { writes.apply state with slot := next }).toNat =
+          (getCurrentEpoch state).toNat := by
+        rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+        exact same
+      refine ⟨charge.quotient, charge.slashed, ?_, ?_⟩
+      · rw [elapsed, perIncrement, weight]
+        exact charge.supply
+      · rw [epochEq, perIncrement, weight]
+        exact charge.potential
 
 /-- The upgrades due at a slot keep the facts of a chain, while the epoch is within the chain.
 
@@ -644,8 +858,8 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
     (counted : (getCurrentEpoch forked.state).toNat ≤ startEpoch + epochs)
     (holds : ChainHolds config start step budget startEpoch blocks forked.state)
     (fresh : forked.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      ∃ elapsed, (getCurrentEpoch forked.state).toNat - startEpoch = elapsed + 1 ∧
-        RunBounded config (start.afterChain step blocks elapsed) budget (elapsed + 1) forked.state)
+      ∃ whistled raised, FreshCharge start step budget startEpoch blocks forked.state whistled
+        raised)
     (computed : processUpgrades config checks forked = .ok after) :
     ChainHolds config start step budget startEpoch blocks after.state := by
   by_cases first : forked.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0
@@ -661,10 +875,11 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
         rfl
       rw [this, Bool.false_and]
     rw [processUpgrades] at computed
-    simp only [notDue, Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
+    simp only [notDue, Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq]
+      at computed
     subst computed
     exact holds
-  obtain ⟨elapsed, elapsedEq, freshBounded⟩ := fresh first
+  obtain ⟨whistled, raised, charge⟩ := fresh first
   have slotEq := processUpgrades_slot computed
   have epochEq : getCurrentEpoch after.state = getCurrentEpoch forked.state := by
     unfold getCurrentEpoch
@@ -673,27 +888,29 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
   have run := holds.run conditions counted
   have budgeted := bounded.effective_le run (by omega)
   have firstLe := run.first_le_ceilingAt fits holds.started
-  have bounded := bounded.of_processUpgrades budgeted firstLe computed
-  -- The stronger bound holds at the same ceiling, which does not read the supply.
-  rw [elapsedEq] at firstLe
-  have freshAfter := freshBounded.of_processUpgrades budgeted firstLe computed
-  have supplyLe := freshAfter.supply
+  -- The supply before the upgrades is within the budget, which covers what Electra queues.
+  have supplyBudget := run.supply_le_budget
+  have supplyBounded := bounded.supply
+  have issuanceLe := Nat.mul_le_mul_right (preset.epochIssuanceBeforeAltair budget)
+    (by omega : (getCurrentEpoch forked.state).toNat - startEpoch ≤ epochs)
+  have potentialLe := processUpgrades_sharedPotential_le (budget := budget) run.caps holds.shaped
+    (by omega) computed (getCurrentEpoch forked.state).toNat
+  obtain ⟨supplyLe, slashedEq⟩ := processUpgrades_supply_le computed
+  have supplyBefore := charge.supply
+  have potentialBefore := charge.potential
+  have fresh : FreshCharge start step budget startEpoch blocks after.state whistled raised := by
+    refine ⟨charge.quotient, slashedEq.trans_le charge.slashed, ?_, ?_⟩ <;> rw [epochEq] <;> omega
   refine ⟨?_, (processUpgrades_invariant holds.invariant computed).1,
     processUpgrades_shaped run.caps computed holds.shaped,
     holds.wellFormed.of_processUpgrades computed, holds.resolved.of_processUpgrades computed,
     holds.early.of_processUpgrades computed, holds.voted.of_processUpgrades computed,
-    by rw [slotEq]; exact holds.counted, ?_, ?_,
+    by rw [slotEq]; exact holds.counted, ?_, ⟨whistled, raised, fresh.charge⟩,
     (Internal.CapStep.processUpgrades run.caps computed).slashed_exit_assigned run.withdrawable
       holds.exiting, holds.queued.processUpgrades computed⟩
   · rw [epochEq]
     exact holds.started
   · rw [epochEq]
-    exact bounded
-  · -- The upgrades may change the weight of the flags, so this reads the stronger bound.
-    rw [epochEq, elapsedEq]
-    simp only [RunStart.afterChain] at supplyLe
-    have split := Nat.mul_add (elapsed + 1) step.rewards (preset.epochIssuanceBeforeAltair budget)
-    omega
+    exact bounded.of_processUpgrades budgeted firstLe computed
 
 /-- One slot of a chain keeps its facts, with the upgrades on the way.
 

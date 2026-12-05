@@ -303,7 +303,7 @@ private theorem Shaped.le_drawCap_of_electra (shaped : Shaped state) (electra : 
   split at this <;> omega
 
 /-- The increment is positive. -/
-private theorem increment_pos (positive : preset.DivisorsPositive) :
+theorem increment_pos (positive : preset.DivisorsPositive) :
     0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
   have := UInt64.toNat_inj.not.mpr positive.increment
   simp only [UInt64.toNat_zero] at this

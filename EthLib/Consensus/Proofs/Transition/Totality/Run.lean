@@ -54,17 +54,30 @@ structure RunHolds (config : Config) (start : RunStart) (budget startEpoch : Nat
 
 /-- A state that keeps the facts of a run keeps those of a chain whose blocks raise no bound. -/
 theorem RunHolds.toChainHolds {start : RunStart} {budget startEpoch : Nat} {fork : Fork}
-    {state : BeaconState preset fork} (holds : RunHolds config start budget startEpoch state) :
+    {state : BeaconState preset fork} (holds : RunHolds config start budget startEpoch state)
+    -- The effective balances are within the budget.
+    (budgeted : effectiveBalanceSum state ≤ budget) :
     ChainHolds config start BlockStep.zero budget startEpoch 0 state := by
   refine ⟨holds.started, holds.invariant, holds.shaped, holds.wellFormed, holds.resolved,
-    holds.early, holds.voted, Nat.zero_le _, ?_, ?_, holds.exiting, holds.queued⟩
+    holds.early, holds.voted, Nat.zero_le _, ?_, ⟨0, 0, ?_⟩, holds.exiting, holds.queued⟩
   · rw [RunStart.afterChain_zero]
     exact holds.bounded
-  · -- With no rewards per epoch, the bound is that of the run, with no weight of the flags.
-    have := holds.bounded.supply
-    rw [RunStart.afterBlocks_zero]
-    simp only [BlockStep.zero, Nat.zero_add]
-    omega
+  · -- Before any block, the chain has charged nothing.
+    exact ChainCharge.zero holds.bounded.supply holds.bounded.slashed
+      holds.invariant.balancesMatch budgeted
+
+/-- A state of a bounded run, before the end of the run, has its effective balances in the budget.
+-/
+private theorem RunHolds.budgeted {start : RunStart} {budget epochs lastEpoch startEpoch : Nat}
+    {fork : Fork} {state : BeaconState preset fork}
+    (conditions : RunConditions preset config start budget epochs lastEpoch)
+    (holds : RunHolds config start budget startEpoch state)
+    (within : (state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs) :
+    effectiveBalanceSum state ≤ budget := by
+  have epoch := getCurrentEpoch_toNat state
+  have next := Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat)
+    (Nat.le_add_right state.slot.toNat 1)
+  exact holds.bounded.effective_le conditions (by omega)
 
 /-! ## One slot -/
 
@@ -156,7 +169,8 @@ theorem RunHolds.advanceSlotAcross_exists_ok
     (limit : forked.fork < .altair →
       (getCurrentEpoch forked.state).toNat ≤ preset.epochLimitBeforeAltair) :
     ∃ next, advanceSlotAcross config checks forked = .ok next := by
-  exact ChainHolds.advanceSlotAcross_exists_ok conditions.toChain fits holds.toChainHolds within
+  exact ChainHolds.advanceSlotAcross_exists_ok conditions.toChain fits
+    (holds.toChainHolds (holds.budgeted conditions within)) within
     (holds.signers signers) draws upgradeDraws limit
 
 /-- One slot of a bounded run keeps the facts of the run, with the upgrades on the way.
@@ -179,7 +193,8 @@ theorem RunHolds.of_advanceSlotAcross {start : RunStart}
     RunHolds config start budget startEpoch next.state := by
   obtain ⟨quietCurrent, quiet⟩ := holds.quiet_of_advanceSlotAcross computed
   exact RunHolds.of_chainHolds (ChainHolds.of_advanceSlotAcross conditions.toChain fits
-    holds.toChainHolds within (holds.signers signers) computed) quietCurrent quiet
+    (holds.toChainHolds (holds.budgeted conditions within)) within (holds.signers signers) computed)
+    quietCurrent quiet
 
 /-- A run of slots succeeds and keeps a fact when each of its slot advances does. -/
 theorem advanceSlotsAcross_of_step {Holds Ahead : ForkedBeaconState preset → Prop}

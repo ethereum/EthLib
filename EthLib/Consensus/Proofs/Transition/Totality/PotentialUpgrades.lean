@@ -534,4 +534,33 @@ theorem processUpgrades_supplyPotential_le {forked after : ForkedBeaconState pre
     ⟨shaped, le_rfl⟩ computed
   exact (Nat.le_add_right _ _).trans bounded.2
 
+/-- What the upgrade to Electra would queue for the slashed validators is at most the balances.
+
+Each validator has a balance. -/
+theorem slashedExcess_le_balanceSum {fork : Fork} {state : BeaconState preset fork}
+    (matched : BalancesMatch state) : slashedExcess state ≤ balanceSum state := by
+  have balances : balanceSum state = ((List.range state.validators.data.size).map fun j =>
+      ((state.balances.data[j]?).map (·.toNat)).getD 0).sum := by
+    unfold balanceSum
+    rw [← matched]
+    congr 1
+    apply List.ext_getElem
+    · simp
+    · intro i first second
+      simp [Array.getElem?_eq_getElem (by simpa using first)]
+  rw [balances]
+  unfold slashedExcess
+  -- Each validator queues at most its balance.
+  refine sum_map_le_sum_map fun j _ => ?_
+  cases state.validators.data[j]? with
+  | none => exact Nat.zero_le _
+  | some validator =>
+    simp only [Option.map_some, Option.getD_some]
+    unfold slashedQueued
+    split
+    · split
+      · exact Nat.le_refl _
+      · split <;> omega
+    · exact Nat.zero_le _
+
 end EthLib.Consensus

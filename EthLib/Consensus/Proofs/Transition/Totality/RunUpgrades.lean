@@ -635,4 +635,97 @@ theorem RunBounded.of_processUpgrades {start : RunStart} {budget elapsed : Nat}
     rw [slot]
   exact bounded.of_upgradeNext (lower.trans budgeted) (by rw [epoch]; exact first) stepOk
 
+/-- An upgrade does not raise the balances plus the pending deposits, and keeps the slashings. -/
+theorem upgradeNext_supply_le {pre : ForkedBeaconState preset}
+    {next : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok next) :
+    balanceSum next.val.state + pendingDepositSum next.val.state ≤
+        balanceSum pre.state + pendingDepositSum pre.state ∧
+      slashedBalanceSum next.val.state = slashedBalanceSum pre.state := by
+  obtain ⟨fork, state⟩ := pre
+  cases fork
+  -- The upgrade to Altair carries the balances and the slashings, with no pending deposit.
+  case phase0 =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain ⟨-, balances, -⟩ := upgradeToAltair_spec upgraded
+    obtain ⟨middle, folded, committee, shape⟩ := upgradeToAltair_ok upgraded
+    obtain ⟨participation, rfl, -⟩ := foldlM_translateAttestation folded
+    refine ⟨?_, slashedBalanceSum_eq_of_slashings (by subst shape; rfl)⟩
+    rw [balanceSum_eq_of_data balances,
+      pendingDepositSum_of_lt (show Fork.altair < .pectra by decide),
+      pendingDepositSum_of_lt (show Fork.phase0 < .pectra by decide)]
+  case altair =>
+    simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    refine ⟨?_, slashedBalanceSum_eq_of_slashings rfl⟩
+    rw [pendingDepositSum_of_lt (show Fork.bellatrix < .pectra by decide),
+      pendingDepositSum_of_lt (show Fork.altair < .pectra by decide)]
+    exact Nat.add_le_add_right (Nat.le_of_eq (balanceSum_eq_of_data rfl)) 0
+  case bellatrix =>
+    simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    refine ⟨?_, slashedBalanceSum_eq_of_slashings rfl⟩
+    rw [pendingDepositSum_of_lt (show Fork.shapella < .pectra by decide),
+      pendingDepositSum_of_lt (show Fork.bellatrix < .pectra by decide)]
+    exact Nat.add_le_add_right (Nat.le_of_eq (balanceSum_eq_of_data rfl)) 0
+  case shapella =>
+    simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    refine ⟨?_, slashedBalanceSum_eq_of_slashings rfl⟩
+    rw [pendingDepositSum_of_lt (show Fork.dencun < .pectra by decide),
+      pendingDepositSum_of_lt (show Fork.shapella < .pectra by decide)]
+    exact Nat.add_le_add_right (Nat.le_of_eq (balanceSum_eq_of_data rfl)) 0
+  -- The upgrade to Electra moves balances to pending deposits, so the supply stays.
+  case dencun =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain ⟨supply, -, -, -, -, -, -, -, -, slashings⟩ := upgradeToElectra_bounds upgraded
+    exact ⟨supply, slashedBalanceSum_eq_of_slashings slashings⟩
+  case pectra =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    simp only [upgradeToFulu, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at upgraded
+    obtain ⟨_, -, rfl⟩ := upgraded
+    exact ⟨Nat.le_of_eq rfl, rfl⟩
+  -- The upgrade to Gloas can only remove pending deposits, when it funds builders from them.
+  case fusaka =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    unfold upgradeToGloas at upgraded
+    obtain ⟨root, -, rest⟩ := bind_ok_iff.mp upgraded
+    obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+    obtain ⟨⟨builders, pending, rfl⟩, funded⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    have empty : builderBalanceSum { upgradeFields config state root with
+        ptcWindow := fun _ => window } (by decide) = 0 := rfl
+    refine ⟨?_, rfl⟩
+    rw [pendingDepositSum_of_electra (show Fork.pectra ≤ .glamsterdam by decide),
+      pendingDepositSum_of_electra (show Fork.pectra ≤ .fusaka by decide)]
+    have := Nat.le_trans (Nat.le_add_left _ _) funded
+    rw [empty, Nat.zero_add] at this
+    exact Nat.add_le_add_left this _
+  case glamsterdam =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact ⟨Nat.le_of_eq rfl, rfl⟩
+  all_goals simp only [upgradeNext] at computed; cases computed
+
+/-- The upgrades due at a slot do not raise the balances plus the pending deposits.
+
+They keep the slashed balances. -/
+theorem processUpgrades_supply_le {forked after : ForkedBeaconState preset}
+    (computed : processUpgrades config checks forked = .ok after) :
+    balanceSum after.state + pendingDepositSum after.state ≤
+        balanceSum forked.state + pendingDepositSum forked.state ∧
+      slashedBalanceSum after.state = slashedBalanceSum forked.state :=
+  processUpgrades_induction
+    (property := fun state => balanceSum state.state + pendingDepositSum state.state ≤
+        balanceSum forked.state + pendingDepositSum forked.state ∧
+      slashedBalanceSum state.state = slashedBalanceSum forked.state)
+    (fun ⟨supplied, slashed⟩ stepOk =>
+      ⟨(upgradeNext_supply_le stepOk).1.trans supplied,
+        (upgradeNext_supply_le stepOk).2.trans slashed⟩)
+    ⟨Nat.le_refl _, rfl⟩ computed
+
 end EthLib.Consensus
