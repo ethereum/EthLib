@@ -2703,18 +2703,17 @@ Before Glamsterdam the block counts the gas used as execution gas, and no state 
 From Glamsterdam it counts as execution gas at least the gas that the sender pays, minus the state gas (`gasUsed_sub_le_transactionBlockGas`).
 So each receipt records at most the execution gas plus the state gas of the body (`applyTransactions_cumulativeGasUsed_le_add`).
 The gas limit bounds each of the two (`applyTransactions_gas_le`), so a receipt records at most twice the gas limit.
-`stateTransition_gas_lt` derives both bounds for a block that passes its transition, at every fork that the transition runs.
-It needs the gas limit of the parent, as the gas limit rule reads it, below `2^62`.
-The rule then keeps the gas limit of the block below `2^63` (`stateTransition_gasLimit_mul_lt`), so twice that limit stays below `2^64`.
 
 From Fusaka both bounds hold for a parent of any gas limit.
 `processTransaction_gasUsed_le_gas` proves that a transaction uses at most its gas limit, when that limit covers its least gas.
-The inclusion check rejects a transaction whose gas limit does not cover its least gas (`validateTransaction_ok`, `Execution/Proofs/Transactions/Validity.lean`).
+The inclusion check runs the validity check (`checkInclusion_eq_ok_iff`, `Execution/Proofs/Transactions/Inclusion.lean`), which rejects a transaction whose gas limit does not cover its least gas (`validateTransaction_ok`, `Execution/Proofs/Transactions/Validity.lean`).
 So each receipt records at most the sum of the gas limits of the transactions of the body (`applyTransactions_cumulativeGasUsed_le_sum`).
-From Fusaka the inclusion check also keeps each gas limit at most `2^32 - 1` (`validateTransaction_gas_le_of_fusaka`, `applyTransactions_txGas_le_of_fusaka`).
+From Fusaka the inclusion check also keeps each gas limit at most `2^32 - 1`, and at most `2^24` up to BPO5 (`validateTransaction_gas_le_of_fusaka`, `applyTransactions_txGas_le_of_fusaka`).
 A block from Fusaka that passes its checks holds fewer than `2^32 - 1` transactions (`length_transactions_lt_of_checkBlock`, `Execution/Proofs/Blocks/Transition.lean`).
 So a receipt of a block with `n` transactions records at most `n * (2^32 - 1)`, below `2^64`.
 `stateTransition_gas_lt_of_fusaka` derives both bounds for a block that passes its transition, at every fork from Fusaka that the transition runs.
+`stateTransition_gas_lt` derives both bounds at every fork, for a parent below `2^62` as the rule reads it.
+It reads them from `stateTransition_gas_lt_of_lt` before Glamsterdam, and from `stateTransition_gas_lt_of_fusaka` from Fusaka.
 For a block before Fusaka the bound on the parent stays a hypothesis.
 No theorem gives both bounds for such a block whose parent has a gas limit of `2^63` or more, as the rule reads it.
 `processTransaction_logsWeight` and `encode_makeReceipt_processTransaction` hold only before Hegotá: from Hegotá a transaction fails as not yet specified, so it has no receipt.
