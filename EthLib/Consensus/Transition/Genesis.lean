@@ -148,6 +148,9 @@ def emptyGenesisState (config : Config) (before : fork < .altair) (genesisTime :
   payloadExpectedWithdrawals := fun since =>
     (not_since_of_before_altair before (by decide) since).elim
   ptcWindow := fun since => (not_since_of_before_altair before (by decide) since).elim
+  validatorPqRegistrations := fun since =>
+    (not_since_of_before_altair before (by decide) since).elim
+  builderPqRegistrations := fun since => (not_since_of_before_altair before (by decide) since).elim
 
 /-- The largest number of deposits that the deposit contract holds: two to the depth of its tree.
 -/

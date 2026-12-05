@@ -45,15 +45,17 @@ theorem BeaconState.names_nodup : (BeaconState.names fork).Nodup := by
       "pending_partial_withdrawals", "pending_consolidations", "proposer_lookahead",
       "builders", "next_withdrawal_builder_index", "execution_payload_availability",
       "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
-      "payload_expected_withdrawals", "ptc_window"] :
+      "payload_expected_withdrawals", "ptc_window", "validator_pq_registrations",
+      "builder_pq_registrations"] :
       List String).Nodup := by decide
   refine all.sublist ?_
   unfold BeaconState.names
-  exact ((((((((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
+  exact (((((((((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
     (List.Sublist.refl _)).append (untilNames_sublist _)).append (sinceNames_sublist _)).append
     (List.Sublist.refl _)).append (sinceNames_sublist _)).append (duringNames_sublist _)).append
     (sinceNames_sublist _)).append (sinceNames_sublist _)).append (duringNames_sublist _)).append
-    (sinceNames_sublist _)).append (sinceNames_sublist _)).append (sinceNames_sublist _))
+    (sinceNames_sublist _)).append (sinceNames_sublist _)).append (sinceNames_sublist _)).append
+    (sinceNames_sublist _))
 
 /-- At Fulu, the fields of a state are those of Electra and the proposer lookahead. -/
 theorem BeaconState.names_fusaka :
@@ -90,7 +92,9 @@ theorem BeaconState.names_glamsterdam :
         "payload_expected_withdrawals", "ptc_window"] := by
   decide
 
-/-- At Heze, the deposit contract data, its votes and the two deposit indices leave the state. -/
+/-- At Heze, the deposit contract data, its votes and the two deposit indices leave the state.
+
+The PQ data of validators and of builders joins it, after the fields of Gloas. -/
 theorem BeaconState.names_hegota :
     BeaconState.names .hegota =
       ["genesis_time", "genesis_validators_root", "slot", "fork", "latest_block_header",
@@ -105,22 +109,25 @@ theorem BeaconState.names_hegota :
         "pending_partial_withdrawals", "pending_consolidations", "proposer_lookahead", "builders",
         "next_withdrawal_builder_index", "execution_payload_availability",
         "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
-        "payload_expected_withdrawals", "ptc_window"] := by
+        "payload_expected_withdrawals", "ptc_window", "validator_pq_registrations",
+        "builder_pq_registrations"] := by
   decide
 
-/-- Every field of a state at Heze sits at the place it has at Gloas.
+/-- Every field of a state at Gloas that Heze keeps sits at the same place at Heze.
 
 So a proof of one of these fields against a Gloas state root keeps its path at Heze. -/
 theorem BeaconState.fieldPlace_hegota :
-    ∀ name ∈ BeaconState.names .hegota,
+    ∀ name ∈ BeaconState.names .glamsterdam, name ∈ BeaconState.names .hegota →
       fieldPlace (BeaconState.activeFields .hegota) (BeaconState.names .hegota) name =
         fieldPlace (BeaconState.activeFields .glamsterdam) (BeaconState.names .glamsterdam)
           name := by
   decide
 
-/-- Every field of a state at Heze has the generalized index it has at Gloas, at every preset. -/
+/-- Every field of a state at Gloas that Heze keeps has the same generalized index at Heze.
+
+This holds at every preset. -/
 theorem BeaconState.getGeneralizedIndex_hegota {name : String}
-    (kept : name ∈ BeaconState.names .hegota) :
+    (gloas : name ∈ BeaconState.names .glamsterdam) (kept : name ∈ BeaconState.names .hegota) :
     SszType.getGeneralizedIndex (BeaconState preset .hegota) [.field name] =
       SszType.getGeneralizedIndex (BeaconState preset .glamsterdam) [.field name] := by
   have placed : ∀ name ∈ BeaconState.names .hegota,
@@ -131,7 +138,7 @@ theorem BeaconState.getGeneralizedIndex_hegota {name : String}
   unfold SszType.getGeneralizedIndex
   refine getGeneralizedIndex_eq_of_fieldPlace (leftActive := BeaconState.activeFields .hegota)
     (rightActive := BeaconState.activeFields .glamsterdam) ?_ ?_ found
-    ((BeaconState.fieldPlace_hegota name kept) ▸ found) <;> rfl
+    ((BeaconState.fieldPlace_hegota name gloas kept) ▸ found) <;> rfl
 
 /-- At Gloas, the four fields that Heze removes sit at places 8, 9, 10 and 28.
 
@@ -142,6 +149,13 @@ theorem BeaconState.fieldPlace_removed_hegota :
       [some 8, some 9, some 10, some 28] ∧
       [8, 9, 10, 28].map ((BeaconState.activeFields .hegota)[·]?) =
         [some false, some false, some false, some false] := by
+  decide
+
+/-- At Heze, the PQ data of validators and of builders sits at places 46 and 47, of 48 places. -/
+theorem BeaconState.fieldPlace_added_hegota :
+    ["validator_pq_registrations", "builder_pq_registrations"].map
+        (fieldPlace (BeaconState.activeFields .hegota) (BeaconState.names .hegota)) =
+      [some 46, some 47] ∧ (BeaconState.activeFields .hegota).length = 48 := by
   decide
 
 /-- Before Gloas, the registry holds at most the number of validators that the preset allows. -/

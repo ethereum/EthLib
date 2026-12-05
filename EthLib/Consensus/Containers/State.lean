@@ -25,7 +25,12 @@ Its registry, its balances, its flags and its queues then have no limit in their
 
 From Heze the places of the removed fields stay empty, so the other fields keep theirs.
 
+Heze adds the PQ data that validators and builders register, for [EIP-8483].
+
+Heze gives that data no meaning, beyond its first 32 bytes being unique.
+
 [EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#converted-types
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
@@ -201,6 +206,10 @@ structure BeaconState (preset : Preset) (fork : Fork) where
   payloadExpectedWithdrawals : Since .glamsterdam fork (Withdrawals preset fork)
   /-- From Gloas: the payload committees of the previous, current and lookahead epochs. -/
   ptcWindow : Since .glamsterdam fork (PayloadTimelinessCommitteeWindow preset)
+  /-- From Heze: the PQ data that validators registered. -/
+  validatorPqRegistrations : Since .hegota fork ValidatorPQRegistrations
+  /-- From Heze: the PQ data that builders registered. -/
+  builderPqRegistrations : Since .hegota fork BuilderPQRegistrations
 
 namespace BeaconState
 
@@ -228,15 +237,16 @@ def names (fork : Fork) : List String :=
   sinceNames .glamsterdam fork
     ["builders", "next_withdrawal_builder_index", "execution_payload_availability",
       "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
-      "payload_expected_withdrawals", "ptc_window"]
+      "payload_expected_withdrawals", "ptc_window"] ++
+  sinceNames .hegota fork ["validator_pq_registrations", "builder_pq_registrations"]
 
 /-- From Gloas: the layout of a state, forty-six places in their order.
 
-From Heze the places of the four removed fields stay empty. -/
+From Heze the places of the four removed fields stay empty, and two places for PQ data follow. -/
 def activeFields (fork : Fork) : List Bool :=
   if .hegota ≤ fork then
     List.replicate 8 true ++ List.replicate 3 false ++ List.replicate 17 true ++ [false] ++
-      List.replicate 17 true
+      List.replicate 19 true
   else List.replicate 46 true
 
 instance {preset : Preset} {fork : Fork} : SszType (BeaconState preset fork) :=
@@ -255,7 +265,8 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconState preset fork) :=
       s.pendingDeposits, s.pendingPartialWithdrawals, s.pendingConsolidations,
       s.proposerLookahead, s.builders, s.nextWithdrawalBuilderIndex,
       s.executionPayloadAvailability, s.builderPendingPayments, s.builderPendingWithdrawals,
-      s.latestExecutionPayloadBid, s.payloadExpectedWithdrawals, s.ptcWindow))
+      s.latestExecutionPayloadBid, s.payloadExpectedWithdrawals, s.ptcWindow,
+      s.validatorPqRegistrations, s.builderPqRegistrations))
     (fun (genesisTime, genesisValidatorsRoot, slot, forkVersions, latestBlockHeader, blockRoots,
         stateRoots, historicalRoots, eth1Data, eth1DataVotes, eth1DepositIndex, validators,
         balances, randaoMixes, slashings, previousEpochAttestations, currentEpochAttestations,
@@ -268,7 +279,7 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconState preset fork) :=
         pendingDeposits, pendingPartialWithdrawals, pendingConsolidations, proposerLookahead,
         builders, nextWithdrawalBuilderIndex, executionPayloadAvailability, builderPendingPayments,
         builderPendingWithdrawals, latestExecutionPayloadBid, payloadExpectedWithdrawals,
-        ptcWindow) =>
+        ptcWindow, validatorPqRegistrations, builderPqRegistrations) =>
       ⟨genesisTime, genesisValidatorsRoot, slot, forkVersions, latestBlockHeader, blockRoots,
         stateRoots, historicalRoots, eth1Data, eth1DataVotes, eth1DepositIndex, validators,
         balances, randaoMixes, slashings, previousEpochAttestations, currentEpochAttestations,
@@ -281,7 +292,7 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconState preset fork) :=
         pendingDeposits, pendingPartialWithdrawals, pendingConsolidations, proposerLookahead,
         builders, nextWithdrawalBuilderIndex, executionPayloadAvailability, builderPendingPayments,
         builderPendingWithdrawals, latestExecutionPayloadBid, payloadExpectedWithdrawals,
-        ptcWindow⟩)
+        ptcWindow, validatorPqRegistrations, builderPqRegistrations⟩)
 
 /-- The registry holds at most the number of validators that the preset allows.
 

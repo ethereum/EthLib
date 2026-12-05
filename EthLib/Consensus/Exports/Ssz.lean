@@ -177,6 +177,14 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "BuilderDepositRequest", _, fork =>
     if .glamsterdam ≤ fork then some ⟨BuilderDepositRequest⟩ else none
   | "BuilderExitRequest", _, fork => if .glamsterdam ≤ fork then some ⟨BuilderExitRequest⟩ else none
+  | "ValidatorPQRegistrationRequest", _, fork =>
+    if .hegota ≤ fork then some ⟨ValidatorPQRegistrationRequest⟩ else none
+  | "ValidatorPQRegistration", _, fork =>
+    if .hegota ≤ fork then some ⟨ValidatorPQRegistration⟩ else none
+  | "BuilderPQRegistrationRequest", _, fork =>
+    if .hegota ≤ fork then some ⟨BuilderPQRegistrationRequest⟩ else none
+  | "BuilderPQRegistration", _, fork =>
+    if .hegota ≤ fork then some ⟨BuilderPQRegistration⟩ else none
   | "PayloadAttestationData", _, fork =>
     if .glamsterdam ≤ fork then some ⟨PayloadAttestationData⟩ else none
   | "PayloadAttestationMessage", _, fork =>
@@ -249,6 +257,8 @@ def specifiedFromGlamsterdam : List String := [
   "PendingPartialWithdrawal", "PendingConsolidation", "DepositRequest", "WithdrawalRequest",
   "ConsolidationRequest", "Withdrawal", "PowBlock", "Builder", "BuilderPendingPayment",
   "BuilderPendingWithdrawal", "BuilderDepositRequest", "BuilderExitRequest",
+  "ValidatorPQRegistrationRequest", "ValidatorPQRegistration", "BuilderPQRegistrationRequest",
+  "BuilderPQRegistration",
   "PayloadAttestationData", "PayloadAttestationMessage", "ProposerPreferences",
   "SignedProposerPreferences",
   "Attestation", "IndexedAttestation", "AttesterSlashing", "AggregateAndProof",

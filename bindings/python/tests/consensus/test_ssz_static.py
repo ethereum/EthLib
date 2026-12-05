@@ -37,8 +37,18 @@ def test_digests():
         assert hashlib.sha256((FILES / name).read_bytes()).hexdigest() == digest, name
 
 
+# The containers of EIP-8483, which no release of consensus-specs has cases of yet.
+NEW_WITHOUT_CASES = {
+    "ValidatorPQRegistrationRequest",
+    "ValidatorPQRegistration",
+    "BuilderPQRegistrationRequest",
+    "BuilderPQRegistration",
+}
+
+
 def test_every_case_is_a_known_container():
-    assert {container for _, _, container, _ in _cases()} == set(CONTAINERS)
+    found = {container for _, _, container, _ in _cases()}
+    assert found == set(CONTAINERS) - NEW_WITHOUT_CASES
 
 
 @pytest.mark.parametrize(
@@ -121,6 +131,18 @@ def test_mainnet_state_reads_on_the_main_thread():
 def test_unknown_container():
     with raises(SszError, "no container NoSuchContainer at fusaka"):
         consensus.ssz_static("minimal", "fusaka", "NoSuchContainer", b"")
+
+
+@pytest.mark.parametrize(
+    "container, size",
+    [("ValidatorPQRegistrationRequest", 132), ("BuilderPQRegistrationRequest", 100)],
+)
+def test_pq_registration_request_size(container, size):
+    # EIP-8483 gives each request the fixed size of the record of its predeploy contract.
+    _, encoded = consensus.ssz_static("minimal", "hegota", container, bytes(size))
+    assert encoded == bytes(size)
+    with raises(SszError, f"input rejected: EthLib.Serialization.Ssz.Err.scope {size} {size - 1}"):
+        consensus.ssz_static("minimal", "hegota", container, bytes(size - 1))
 
 
 @pytest.mark.parametrize("container", ["InclusionList", "SignedInclusionList"])

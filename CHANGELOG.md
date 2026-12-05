@@ -2047,6 +2047,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, Heze gains the containers and the state fields of EIP-8483, the registration of post-quantum (PQ) data.
+  This change adds the data only: the rules that process the requests come in a later change.
+  - The containers `ValidatorPQRegistrationRequest`, `ValidatorPQRegistration`, `BuilderPQRegistrationRequest` and `BuilderPQRegistration` are new from Heze, with their progressive lists.
+  - `ExecutionRequests` gains `validator_pq_registrations` and `builder_pq_registrations` from Heze, so it has seven fields there, and `BeaconState` gains the two lists of registrations at places 46 and 47, counting from zero, of 48.
+    `upgradeToHeze` starts both lists empty.
+  - The constants `VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE` (`0x05`) and `BUILDER_PQ_REGISTRATION_REQUEST_TYPE` (`0x06`) and the presets `MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD` and `MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD` (both 1024) are new.
+  - `getExecutionRequests` and `getExecutionRequestsList` read and write the two new request types from Heze.
+  - `BeaconState.fieldPlace_hegota` and `BeaconState.getGeneralizedIndex_hegota` now range over the fields of Gloas that Heze keeps, and `getGeneralizedIndex_hegota` takes the hypothesis that the field is a field of Gloas.
+  - The vendored Heze `ssz_static` cases of `ExecutionRequests`, `NewPayloadRequest`, `ExecutionPayloadEnvelope` and `SignedExecutionPayloadEnvelope` are removed, since they lack the two new lists.
+
 - In Lean and Python, the fork Hegotá no longer has the fork-choice enforced inclusion lists of EIP-7805.
   consensus-specs moved EIP-7805 out of Heze into an optional feature on 2026-12-04 ([consensus-specs#5927](https://github.com/ethereum/consensus-specs/pull/5927)), and EthLib specifies forks only, so both layers drop it.
   Heze now has the bid, the topics and the req/resp protocols of Gloas.

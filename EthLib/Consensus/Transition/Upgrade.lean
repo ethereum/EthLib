@@ -195,7 +195,11 @@ def carryFields (config : Config) (post : Fork) {fork : Fork} (pre : BeaconState
     builderPendingWithdrawals := fun gloas => absurd gloas (Nat.not_le_of_lt before)
     latestExecutionPayloadBid := fun gloas => absurd gloas (Nat.not_le_of_lt before)
     payloadExpectedWithdrawals := fun gloas => absurd gloas (Nat.not_le_of_lt before)
-    ptcWindow := fun gloas => absurd gloas (Nat.not_le_of_lt before) }
+    ptcWindow := fun gloas => absurd gloas (Nat.not_le_of_lt before)
+    validatorPqRegistrations := fun heze =>
+      absurd (Nat.le_trans (by decide) heze) (Nat.not_le_of_lt before)
+    builderPqRegistrations := fun heze =>
+      absurd (Nat.le_trans (by decide) heze) (Nat.not_le_of_lt before) }
 
 /-- From Altair: the state with the flags that one pending attestation of Phase 0 earned.
 
@@ -489,7 +493,9 @@ def upgradeFields (config : Config) (pre : BeaconState preset .fusaka) (requests
     builderPendingWithdrawals := fun _ => ⟨#[]⟩
     latestExecutionPayloadBid := fun _ => upgradeBid pre requestsRoot
     payloadExpectedWithdrawals := fun _ => ⟨#[], fun before => absurd before (by decide)⟩
-    ptcWindow := fun _ => .ofVector (Vector.replicate _ (Vector.replicate _ 0)) }
+    ptcWindow := fun _ => .ofVector (Vector.replicate _ (Vector.replicate _ 0))
+    validatorPqRegistrations := fun heze => absurd heze (by decide)
+    builderPqRegistrations := fun heze => absurd heze (by decide) }
 
 /-- The Gloas state of a Fulu state, at the first slot of the fork epoch. -/
 def upgradeToGloas (config : Config) (checks : SignatureChecks) (pre : BeaconState preset .fusaka) :
@@ -525,7 +531,7 @@ def upgradeBidToHeze (bid : ExecutionPayloadBid preset .glamsterdam) :
 
 /-- The Heze state of a Gloas state, with the fields of the deposit contract removed.
 
-Every other field carries over. -/
+The PQ data of validators and of builders starts empty, and every other field carries over. -/
 def upgradeHezeFields (config : Config) (pre : BeaconState preset .glamsterdam) :
     BeaconState preset .hegota :=
   { genesisTime := pre.genesisTime
@@ -580,7 +586,9 @@ def upgradeHezeFields (config : Config) (pre : BeaconState preset .glamsterdam) 
     latestExecutionPayloadBid := fun _ =>
       upgradeBidToHeze (pre.latestExecutionPayloadBid (by decide))
     payloadExpectedWithdrawals := fun _ => toHezeList (pre.payloadExpectedWithdrawals (by decide))
-    ptcWindow := fun _ => pre.ptcWindow (by decide) }
+    ptcWindow := fun _ => pre.ptcWindow (by decide)
+    validatorPqRegistrations := fun _ => ⟨#[]⟩
+    builderPqRegistrations := fun _ => ⟨#[]⟩ }
 
 /-- The Heze state of a Gloas state, at the first slot of the fork epoch, which never fails. -/
 def upgradeToHeze (config : Config) (pre : BeaconState preset .glamsterdam) :
@@ -595,7 +603,7 @@ def upgradeToHeze (config : Config) (pre : BeaconState preset .glamsterdam) :
   --
   -- A network that starts at Fulu or later never sets the start index of the requests.
   --
-  -- The fields of the deposit contract go, and the others carry over.
+  -- The fields of the deposit contract go, the PQ data starts empty, and the others carry over.
   pure (upgradeHezeFields config pre)
 
 end EthLib.Consensus

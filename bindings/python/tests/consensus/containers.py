@@ -85,6 +85,10 @@ CONTAINERS = {
     "BuilderPendingWithdrawal": ("gloas", None),
     "BuilderDepositRequest": ("gloas", None),
     "BuilderExitRequest": ("gloas", None),
+    "ValidatorPQRegistrationRequest": ("heze", None),
+    "ValidatorPQRegistration": ("heze", None),
+    "BuilderPQRegistrationRequest": ("heze", None),
+    "BuilderPQRegistration": ("heze", None),
     "PayloadAttestationData": ("gloas", None),
     "PayloadAttestationMessage": ("gloas", None),
     "PayloadAttestation": ("gloas", None),
@@ -98,9 +102,11 @@ CONTAINERS = {
     "SignedProposerPreferences": ("gloas", None),
 }
 
-# The containers that hold a bid, whose Heze cases EthLib does not run.
-# The Heze cases of the pinned release still hold the inclusion list bits of EIP-7805 in the bid.
-# Heze dropped them after that release, so these cases wait for a later release.
+# The containers whose Heze cases EthLib does not run, since the pinned release predates them.
+# Its cases of a bid still hold the inclusion list bits of EIP-7805, which Heze dropped.
+# Its cases of the execution requests lack the two lists of PQ registrations of EIP-8483.
+# Its release has no cases of the four new containers of EIP-8483.
+# These cases wait for a later release.
 NO_HEZE_CASES = frozenset(
     {
         "BeaconBlockBody",
@@ -109,6 +115,14 @@ NO_HEZE_CASES = frozenset(
         "BeaconState",
         "ExecutionPayloadBid",
         "SignedExecutionPayloadBid",
+        "ExecutionRequests",
+        "NewPayloadRequest",
+        "ExecutionPayloadEnvelope",
+        "SignedExecutionPayloadEnvelope",
+        "ValidatorPQRegistrationRequest",
+        "ValidatorPQRegistration",
+        "BuilderPQRegistrationRequest",
+        "BuilderPQRegistration",
     }
 )
 

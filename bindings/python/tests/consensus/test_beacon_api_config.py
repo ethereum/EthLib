@@ -8,7 +8,15 @@ from ethlib import consensus
 from json_values import as_str
 from raising import raises
 
-from .test_parameters import NOT_IN_CONFIG, PQ_CONFIG, PQ_PRESET, PRESET_FORKS, PRESETS, _load
+from .test_parameters import (
+    HEZE_PRESET,
+    NOT_IN_CONFIG,
+    PQ_CONFIG,
+    PQ_PRESET,
+    PRESET_FORKS,
+    PRESETS,
+    _load,
+)
 
 # The version and epoch names of each fork from Altair, in the order of the schedule.
 SCHEDULED = ("ALTAIR", "BELLATRIX", "CAPELLA", "DENEB", "ELECTRA", "FULU", "GLOAS", "HEZE", "PQ")
@@ -28,6 +36,7 @@ def test_spec_map_is_the_files(name: str) -> None:
     expected = {}
     for fork in PRESET_FORKS:
         expected.update(_load(f"presets/{name}/{fork}.yaml"))
+    expected.update(HEZE_PRESET)
     expected.update(PQ_PRESET[name])
     source = _load(f"configs/{name}.yaml")
     expected.update({key: value for key, value in source.items() if key not in NOT_IN_CONFIG})

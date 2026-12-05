@@ -363,11 +363,17 @@ def processSyncCommitteeContributions (contributions : List (SyncCommitteeContri
 
 /-! ## Execution requests -/
 
-/-- From Electra: the types of the request lists, in their order: three, and from Gloas five. -/
+/-- From Electra: the types of the request lists, in their order: three, from Gloas five.
+
+From Heze there are seven. -/
 def requestTypes (fork : Fork) : List UInt8 :=
   -- The deposit, withdrawal and consolidation types, then from Gloas the two builder types.
   [DEPOSIT_REQUEST_TYPE[0], WITHDRAWAL_REQUEST_TYPE[0], CONSOLIDATION_REQUEST_TYPE[0]] ++
-    if .glamsterdam ≤ fork then [BUILDER_DEPOSIT_REQUEST_TYPE[0], BUILDER_EXIT_REQUEST_TYPE[0]]
+    (if .glamsterdam ≤ fork then [BUILDER_DEPOSIT_REQUEST_TYPE[0], BUILDER_EXIT_REQUEST_TYPE[0]]
+    else []) ++
+    -- From Heze the two types of PQ registrations follow.
+    if .hegota ≤ fork then
+      [VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE[0], BUILDER_PQ_REGISTRATION_REQUEST_TYPE[0]]
     else []
 
 /-- From Electra: the requests with the list of one type decoded from its SSZ bytes.
@@ -390,6 +396,15 @@ def setRequestList (requests : ExecutionRequests preset fork) (type : UInt8) (da
     else if type = BUILDER_EXIT_REQUEST_TYPE[0] then
       let builderExits ← (SszType.deserialize _ data).mapError .ssz
       return { requests with builderExits := fun _ => builderExits }
+    -- From Heze the PQ registrations of validators and of builders have a type too.
+    else if heze : .hegota ≤ fork then
+      if type = VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE[0] then
+        let registrations ← (SszType.deserialize _ data).mapError .ssz
+        return { requests with validatorPqRegistrations := fun _ => registrations }
+      else if type = BUILDER_PQ_REGISTRATION_REQUEST_TYPE[0] then
+        let registrations ← (SszType.deserialize _ data).mapError .ssz
+        return { requests with builderPqRegistrations := fun _ => registrations }
+      else return requests
     else return requests
   else return requests
 
