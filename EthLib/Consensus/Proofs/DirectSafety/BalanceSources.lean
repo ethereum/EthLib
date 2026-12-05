@@ -342,17 +342,20 @@ def attestationCredit {fork : Fork} (s : BeaconState preset fork)
     return (numerator / denominator).toNat
   else return 0
 
-/-- Attestation proposer rewards are the checked numerator divided by the protocol denominator. -/
+/-- An attestation debits nothing, and credits at most its proposer reward.
+
+The reward is the checked numerator divided by the protocol denominator, at every fork. -/
 theorem attestation_proposer_bound {fork : Fork} (s t : BeaconState preset fork)
-    (att : Attestation preset fork) (parent : Slot) (early : fork < .glamsterdam)
+    (att : Attestation preset fork) (parent : Slot)
     (ok : processAttestation config checks s parent att = .ok t) :
     ∃ credit, attestationCredit s att parent = .ok credit ∧
       balanceDebits s t = 0 ∧ balanceCredits s t ≤ credit := by
   by_cases altair : .altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    -- Before Gloas the step ends with the proposer reward.
-    obtain ⟨-, earned, _, total, attesters, updated, numerator, _, earnedOk, -, -, totalOk,
-      attestersOk, flagsOk, -, raised⟩ := processAttestationAltair_reads_of_lt_gloas early ok
+    -- The proposer reward is the last write to the balances; from Gloas a payment follows.
+    obtain ⟨-, earned, _, total, attesters, updated, numerator, _, after, earnedOk, -, -,
+      totalOk, attestersOk, flagsOk, -, raised, written⟩ := processAttestationAltair_reads ok
+    have same : t.balances = after.balances := congrArg (·.balances) written
     refine ⟨(numerator /
       ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR / PROPOSER_WEIGHT)).toNat,
       ?_, ?_⟩
@@ -364,7 +367,7 @@ theorem attestation_proposer_bound {fork : Fork} (s t : BeaconState preset fork)
           (att.data.target.epoch == getCurrentEpoch s) updated).balances = s.balances := by
         unfold setEpochParticipation
         split <;> rfl
-      simpa only [balanceCredits, balanceDebits, actualBalanceAt, kept]
+      simpa only [balanceCredits, balanceDebits, actualBalanceAt, kept, same]
         using And.intro bounds.2 bounds.1.le
   · obtain ⟨_, _, _, _, _, recorded, _⟩ :=
       processAttestation_records (Nat.lt_of_not_le altair) ok
@@ -591,20 +594,32 @@ theorem consolidation_transfer_bound {fork : Fork} (s t : BeaconState preset for
   · simpa only [consumedConsolidations, count, balanceDebits, actualBalanceAt, balances]
       using facts.2.2.2
 
+/-- Withdrawals debit at most their amounts, and credit nothing.
+
+From Gloas a withdrawal to a builder lowers the balance of the builder, so it debits nothing. -/
 theorem withdrawal_debit_bound {fork : Fork} (s t : BeaconState preset fork)
     (withdrawals : Array Withdrawal) (ok : applyWithdrawals s withdrawals = .ok t) :
     balanceCredits s t = 0 ∧ balanceDebits s t ≤
-      (withdrawals.toList.map fun w => w.amount.toNat).sum := by
+      ((withdrawals.toList.filter fun w =>
+        !(decide (.glamsterdam ≤ fork) && isBuilderIndex w.validatorIndex)).map
+          fun w => w.amount.toNat).sum := by
   have one {s t : BeaconState preset fork} (w : Withdrawal)
       (ok : applyWithdrawal s w = .ok t) :
-      balanceCredits s t = 0 ∧ balanceDebits s t ≤ w.amount.toNat := by
-    obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases ok
+      balanceCredits s t = 0 ∧ balanceDebits s t ≤
+        if !(decide (.glamsterdam ≤ fork) && isBuilderIndex w.validatorIndex) then
+          w.amount.toNat else 0 := by
+    obtain ⟨_, ⟨named, _, rfl⟩ | ⟨other, lowered⟩⟩ := applyWithdrawal_cases ok
     · simp [balanceCredits, balanceDebits, actualBalanceAt, BeaconState.putBuilder]
-    · exact debits_decrease lowered
+    · have kept : (!(decide (.glamsterdam ≤ fork) && isBuilderIndex w.validatorIndex)) = true := by
+        by_cases gloas : .glamsterdam ≤ fork <;> simp_all
+      simp only [kept, ↓reduceIte]
+      exact debits_decrease lowered
   have fold (ws : List Withdrawal) (s t : BeaconState preset fork)
       (ok : ws.foldlM applyWithdrawal s = .ok t) :
       balanceCredits s t = 0 ∧
-        balanceDebits s t ≤ (ws.map fun w => w.amount.toNat).sum ∧
+        balanceDebits s t ≤ ((ws.filter fun w =>
+          !(decide (.glamsterdam ≤ fork) && isBuilderIndex w.validatorIndex)).map
+            fun w => w.amount.toNat).sum ∧
         t.balances.data.size = s.balances.data.size := by
     induction ws generalizing s with
     | nil =>
@@ -618,8 +633,14 @@ theorem withdrawal_debit_bound {fork : Fork} (s t : BeaconState preset fork)
       have sizes := (sameSizes_applyWithdrawal first).2
       have credits := credits_triangle s u t b.2.2
       have debits := debits_triangle s u t sizes.symm
-      simp only [List.map_cons, List.sum_cons]
-      exact ⟨by omega, by omega, b.2.2.trans sizes⟩
+      refine ⟨by omega, ?_, b.2.2.trans sizes⟩
+      rw [List.filter_cons]
+      split <;> rename_i kept
+      · simp only [kept, ↓reduceIte] at a
+        simp only [List.map_cons, List.sum_cons]
+        omega
+      · simp only [kept, Bool.false_eq_true, ↓reduceIte] at a
+        omega
   exact (fold withdrawals.toList s t (by simpa [applyWithdrawals,
     ← Array.foldlM_toList] using ok)).imp_right And.left
 
