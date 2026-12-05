@@ -335,6 +335,19 @@ theorem validateTransaction_gas_le_of_gasCap {fork : Fork} (hf : fork ≥ .fusak
   rw [validateTransaction_of_gasCap hg h] at valid
   exact (validateTransaction_ok valid).2.2.2.2.1 hf hg
 
+/-- From Fusaka, a valid transaction has a gas limit of at most `2^32 - 1`.
+
+Up to BPO5 the cap is lower, at `2^24`. -/
+theorem validateTransaction_gas_le_of_fusaka {fork : Fork} (hf : fork ≥ .fusaka)
+    {sender : Address} {tx : Transaction} {gas : Nat}
+    (h : validateTransaction fork sender tx = .ok gas) :
+    tx.gas.toNat ≤ TX_MAX_TOTAL_GAS_LIMIT := by
+  obtain ⟨-, -, -, -, hCap, hTotal⟩ := validateTransaction_ok h
+  by_cases hg : fork ≥ .glamsterdam
+  · exact (hTotal hg).1
+  -- From Fusaka to BPO5 the cap is `2^24`, below `2^32 - 1`.
+  · exact Nat.le_trans (hCap hf (Nat.lt_of_not_le hg)) (by decide)
+
 /-- A valid transaction has a gas limit of at least 12000, the price of its sender. -/
 theorem validateTransaction_gas_ge {fork : Fork} {sender : Address} {tx : Transaction} {gas : Nat}
     (h : validateTransaction fork sender tx = .ok gas) : TX_BASE_COST ≤ tx.gas.toNat := by
