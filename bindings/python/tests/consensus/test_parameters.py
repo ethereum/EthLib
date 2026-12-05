@@ -76,7 +76,7 @@ NOT_IN_CONFIG = {
 
 # Configuration values of PQ, which the files of the pinned release do not hold yet.
 # The epoch is the far future epoch, so PQ is not scheduled.
-# The other values are those of the PQ configuration files, which minimal keeps but for one.
+# Mainnet and minimal share these values; they differ in the fork version and the committee cap.
 _PQ_CONFIG_SHARED: dict[str, JsonValue] = {
     "PQ_FORK_EPOCH": "18446744073709551615",
     "UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY": "16384",

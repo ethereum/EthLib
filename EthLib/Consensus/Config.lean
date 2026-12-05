@@ -18,7 +18,9 @@ They can change until the EIPs are final.
 
 The values of Heze come from EIP-7805, a Draft on 2026-11-03.
 
-The values of PQ come from EIP-8530, a Draft on 2026-12-05.
+EIP-8530, a Draft on 2026-12-05, fixes 16 attestation subnets.
+
+The other values of PQ are provisional.
 
 The parameters of the attestation subnets come from the networking layer, which reads them too.
 -/
@@ -251,22 +253,23 @@ structure Config extends Networking.Gossip.SubnetParameters where
   GAS_LIMIT_SCHEDULE : List GasLimitScheduleEntry
   /-- The largest share of Byzantine validators, in percent, that fast confirmation assumes. -/
   CONFIRMATION_BYZANTINE_THRESHOLD : UInt64
-  /-- From PQ: the epochs from the fork to the withdrawal of a validator that did not register.
+  /-- From PQ: the epochs from the fork until a validator that did not register can withdraw.
 
-  Such a validator exits at the fork, and keeps an earlier withdrawable epoch. -/
+  Such a validator exits at the fork, unless it could already withdraw earlier. -/
   UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY : Epoch
-  /-- From PQ: the part of a slot, in basis points, at which the first aggregator stops collecting.
-  -/
+  /-- From PQ: the time in a slot, in basis points, when the first aggregator stops collecting. -/
   AGGREGATION_CUTOFF_BPS : UInt64
-  /-- From PQ: the part of a slot, in basis points, at which the first aggregate is due. -/
+  /-- From PQ: the time in a slot, in basis points, when the first aggregate is due. -/
   AGGREGATE_DUE_BPS_PQ : UInt64
-  /-- From PQ: the part of a slot, in basis points, by which each next aggregator waits longer. -/
+  /-- From PQ: the delay, in basis points of a slot, of each aggregator after the one before. -/
   AGGREGATOR_DELAY_BPS : UInt64
-  /-- From PQ: the most committees in one slot, for devnet tests only.
+  /-- From PQ: the most committees in one slot, for devnets only.
 
-  It must not exceed the most committees in one slot of the preset. -/
+  It lies between one and the most committees in one slot of the preset. -/
   X_MAX_COMMITTEE_COUNT_PER_SLOT : UInt64
-  /-- From PQ: the committee counts of a rotation, eight epochs each from genesis, for devnets only.
+  /-- From PQ: the committee counts of a rotation from genesis, for devnets only.
+
+  Each count holds for eight epochs, and the rotation then returns to the first.
 
   The empty list turns the rotation off. -/
   X_COMMITTEE_COUNTS : List UInt64

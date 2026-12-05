@@ -18,7 +18,9 @@ EIP-7688 was in Review then, and it asks for the three message size bounds witho
 
 The values of Heze come from EIP-7805, a Draft then, and the same request of EIP-7688.
 
-The values of PQ come from EIP-8530 and EIP-8205, Drafts on 2026-12-05.
+EIP-8530, a Draft on 2026-12-05, fixes 16 committees per slot and an inclusion delay of two slots.
+
+The other values of PQ are provisional, since no EIP fixes them yet.
 -/
 
 @[expose] public section
@@ -215,7 +217,7 @@ structure Preset where
 
   [eip8530-delay]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-inclusion-delay -/
   MIN_ATTESTATION_INCLUSION_DELAY_PQ : Slot
-  /-- From PQ: the most bytes of a STARK proof of attestations, a placeholder for now. -/
+  /-- From PQ: the most bytes of a STARK proof of attestations, a placeholder value. -/
   MAX_STARK_PROOF_SIZE : UInt64
   /-- From PQ: the most attestations in one block. -/
   MAX_ATTESTATIONS_PQ : UInt64
@@ -225,13 +227,13 @@ structure Preset where
   MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD : UInt64
   /-- From PQ: the most preregistrations of each kind that the state can hold. -/
   PREREGISTRATIONS_LIMIT : UInt64
-  /-- From PQ: the epochs after which a preregistration expires. -/
+  /-- From PQ: the epochs from storing a preregistration to its expiry. -/
   PREREGISTRATION_EXPIRY_EPOCHS : Epoch
   /-- From PQ: the most voluntary exit requests in one execution payload. -/
   MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD : UInt64
   /-- From PQ: the most bytes of a signed aggregate with its proof, before compression.
 
-  It is sized for leanXMSS signatures of 1556 bytes, the size of leanVM's scheme. -/
+  It is sized for leanXMSS signatures of 1556 bytes. -/
   MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ : UInt64
   /-- From PQ: the most bytes of an attester slashing, with a proof for each attestation. -/
   MAX_ATTESTER_SLASHING_SIZE_PQ : UInt64
