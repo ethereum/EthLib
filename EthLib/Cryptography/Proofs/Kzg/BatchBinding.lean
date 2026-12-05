@@ -187,6 +187,8 @@ theorem verifyKzgProofBatch_ok_iff_root {s : TrustedSetup} {τ : Fr}
   rw [g1LincombPoints_eq_msm (by rw [hrp, h₅]), g1LincombPoints_eq_msm (by simp [h₁, h₅]),
     g1LincombPoints_eq_msm (by simp [h₂, h₄])] at h
   simp only [pure, Except.pure, bind, Except.bind, Except.ok.injEq] at h
+  -- The lines of the two fixed points are the lines of `-[s]_2` and of `[1]_2`.
+  rw [s.negSLines_eq, generatorLines, Bls.pairingCheckLines_pair] at h
   set r := computeVerifyKzgProofBatchChallenge commitments zs ys proofs
   set n := commitments.size
   set rp := computePowers r n

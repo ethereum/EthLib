@@ -2047,6 +2047,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the batch checks of KZG openings and of cells read the Miller lines of their two fixed G2 points instead of computing them on each call ([#2479](https://github.com/ethereum/EthLib/issues/2479)).
+  Every check returns the same value, and every theorem keeps its statement.
+  - `Kzg.TrustedSetup` has three new fields of lines: `negSLines`, `cellSLines` and `negOneLines`.
+    They default to the lines of `-[s]_2`, `[s^64]_2` and `-[1]_2` from the setup.
+    The fields `negSLines_eq`, `cellSLines_eq` and `negOneLines_eq` state these equations.
+  - `Kzg.generatorLines` holds the lines of `[1]_2`.
+    `verifyKzgProofBatch` and `verifyCellKzgProofBatchImpl` call `pairingCheckLines`.
+  - `pairingCheckLines_pair` (`Proofs/Bls/PairingMap.lean`) is new: the check of two pairs given the lines of their points is `pairingCheck` of the pairs.
+
 - In Lean, the doubling step of the BLS12-381 Miller loop shares `X^2`, `Y^2`, `3 X^2` and `2 Y Z` between its line and the doubling of `T` ([#2478](https://github.com/ethereum/EthLib/issues/2478)).
   Every point, pairing and check over `Fp` returns the same value, and every theorem keeps its statement.
   - `G1.doubleOf` (`Cryptography/Bls/G1.lean`) is new: the `dbl-2009-l` doubling from the squares `A`, `B` and `E = 3 A`.

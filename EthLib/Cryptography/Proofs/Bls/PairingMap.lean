@@ -147,6 +147,12 @@ theorem pairingCheck_eq_millerLoopAll (pairs : Array (G1 F × G2 F)) :
   unfold pairingCheck pairingCheckLines millerLoopAll
   rw [h]
 
+/-- The check of two pairs, given the lines of their points of `G2`, is the check of the pairs. -/
+theorem pairingCheckLines_pair (P P' : G1 F) (Q Q' : G2 F) :
+    pairingCheckLines #[(P, pairingLines Q), (P', pairingLines Q')] =
+      pairingCheck #[(P, Q), (P', Q')] := by
+  simp only [pairingCheck, List.map_toArray, List.map_cons, List.map_nil]
+
 theorem map_finalExponentiation (f : Hom F G) (g : Fp12 F) :
     (finalExponentiation g).map f = finalExponentiation (g.map f) := by
   simp only [finalExponentiation, finalExpEasy, finalExpTail, Fp12.map_mul, Fp12.map_conjugate,

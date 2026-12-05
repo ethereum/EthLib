@@ -381,6 +381,8 @@ theorem verifyCellKzgProofBatchImpl_ok_iff_root {s : TrustedSetup}
   rw [g1LincombPoints_eq_msm hmono, g1LincombPoints_eq_msm hwrp] at h
   simp only [pure, Except.pure] at h
   have hpair := Except.ok.inj h
+  -- The lines of the two fixed points are the lines of `[s^64]_2` and of `-[1]_2`.
+  rw [s.cellSLines_eq, s.negOneLines_eq, Bls.pairingCheckLines_pair] at hpair
   -- The points of the check, as combinations of the scalars.
   have hA := G1.represents_msm (scalars := rp) (hPsz.trans hrp.symm) hP
   have hCm := G1.represents_msm (scalars := W) (hCsz.trans hWsz'.symm) hC

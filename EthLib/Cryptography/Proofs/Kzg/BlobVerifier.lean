@@ -415,6 +415,7 @@ theorem verifyBlobKzgProofBatch_empty (s : TrustedSetup) :
   -- The loop over no entry leaves six empty arrays, and every sum over them is the identity.
   simp [verifyBlobKzgProofBatch, Array.foldlM, verifyKzgProofBatch, hpowers,
     g1LincombPoints_empty]
+  rw [s.negSLines_eq, generatorLines, Bls.pairingCheckLines_pair]
   -- Both pairs hold the point at infinity, so the pairing check sees an empty product.
   have hinf : ∀ pq ∈ #[((G1.zero : G1), G2.neg (s.g2Monomial[1]'(by decide))),
       ((G1.zero : G1).add G1.zero, (G2.generator : G2))],

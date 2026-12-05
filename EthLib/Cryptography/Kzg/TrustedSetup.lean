@@ -37,6 +37,22 @@ structure TrustedSetup where
     Bls.pairingLines (g2Monomial[1]'(by decide))
   /-- The lines are those of `[s]_2`. -/
   sLines_eq : sLines = Bls.pairingLines (g2Monomial[1]'(by decide)) := by rfl
+  /-- The Miller lines of `-[s]_2`, for the batch check of openings, computed once. -/
+  negSLines : Option (List (List (Bls.MillerLine Bls.Fp))) :=
+    Bls.pairingLines (Bls.G2.neg (g2Monomial[1]'(by decide)))
+  /-- The lines are those of `-[s]_2`. -/
+  negSLines_eq : negSLines = Bls.pairingLines (Bls.G2.neg (g2Monomial[1]'(by decide))) := by rfl
+  /-- The Miller lines of `[s^64]_2`, entry 64 of the monomial G2 points, for the check of cells. -/
+  cellSLines : Option (List (List (Bls.MillerLine Bls.Fp))) :=
+    Bls.pairingLines (g2Monomial[FIELD_ELEMENTS_PER_CELL]'(by decide))
+  /-- The lines are those of `[s^64]_2`. -/
+  cellSLines_eq :
+    cellSLines = Bls.pairingLines (g2Monomial[FIELD_ELEMENTS_PER_CELL]'(by decide)) := by rfl
+  /-- The Miller lines of `-[1]_2`, entry 0 of the monomial G2 points negated, for cells. -/
+  negOneLines : Option (List (List (Bls.MillerLine Bls.Fp))) :=
+    Bls.pairingLines (Bls.G2.neg (g2Monomial[0]'(by decide)))
+  /-- The lines are those of `-[1]_2`. -/
+  negOneLines_eq : negOneLines = Bls.pairingLines (Bls.G2.neg (g2Monomial[0]'(by decide))) := by rfl
 
 namespace TrustedSetup
 
