@@ -147,7 +147,8 @@ private theorem funding_registry {fork : Fork} {s t : BeaconState preset fork}
 private theorem funding_slashings {fork : Fork} {s t : BeaconState preset fork}
     (early : fork < .glamsterdam)
     (ok : processSlashings s = .ok t) : fundedStake ⟨fork, t⟩ ≤ fundedStake ⟨fork, s⟩ := by
-  obtain ⟨_, _, credits, _⟩ := delayed_slashing_bounds s t (s.validators.bound early) ok
+  obtain ⟨_, _, credits, _⟩ := delayed_slashing_bounds s t
+    (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) ok
   have registry : t.validators = s.validators := by rw [processSlashings_frame ok]
   have bound := funding_kept_prefix 0 (sameSizes_processSlashings ok).1
     (.of_data (congrArg (·.data) registry)) (frame_processSlashings ok).slot

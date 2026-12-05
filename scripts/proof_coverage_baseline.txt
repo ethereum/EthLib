@@ -2175,6 +2175,15 @@ touched pectra EthLib.Consensus.BeaconBlocksByRootRequest
 touched fusaka EthLib.Consensus.BeaconBlocksByRootRequest
 touched glamsterdam EthLib.Consensus.BeaconBlocksByRootRequest
 touched hegota EthLib.Consensus.BeaconBlocksByRootRequest
+touched phase0 EthLib.Consensus.BeaconState.RegistryIndexable
+touched altair EthLib.Consensus.BeaconState.RegistryIndexable
+touched bellatrix EthLib.Consensus.BeaconState.RegistryIndexable
+touched shapella EthLib.Consensus.BeaconState.RegistryIndexable
+touched dencun EthLib.Consensus.BeaconState.RegistryIndexable
+touched pectra EthLib.Consensus.BeaconState.RegistryIndexable
+touched fusaka EthLib.Consensus.BeaconState.RegistryIndexable
+touched glamsterdam EthLib.Consensus.BeaconState.RegistryIndexable
+touched hegota EthLib.Consensus.BeaconState.RegistryIndexable
 touched phase0 EthLib.Consensus.BeaconState.RegistryWithinLimit
 touched altair EthLib.Consensus.BeaconState.RegistryWithinLimit
 touched bellatrix EthLib.Consensus.BeaconState.RegistryWithinLimit

@@ -77,6 +77,11 @@ theorem withdrawalMaxEffectiveBalance_aligned (maxAligned : MaxEffectiveBalances
     · exact maxAligned.2.1
   · exact maxAligned.1
 
+/-- A registry within the limit of the preset fits 64-bit validator indices. -/
+theorem BeaconState.RegistryWithinLimit.indexable {state : BeaconState preset fork}
+    (within : state.RegistryWithinLimit) : state.RegistryIndexable :=
+  Nat.le_trans within (Nat.le_of_lt preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt)
+
 /-- A position of the validator registry, as a validator index, keeps its value.
 
 The registry must stay within the limit of the preset, which its type says before Gloas. -/

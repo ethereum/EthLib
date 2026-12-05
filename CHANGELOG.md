@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `BeaconState.RegistryIndexable` (`Consensus/Containers/State.lean`) says that each position of the registry fits a 64-bit validator index.
+  From Gloas the registry is a progressive list, so its type no longer bounds it, but every reachable state still has this property.
+  `RegistryWithinLimit.indexable` (`Consensus/Proofs/Accessors.lean`) derives it from the limit of the preset.
+  `Invariant` holds it as the field `registryIndexable`.
+  A new validator takes a checked 64-bit index from Altair, and before Altair the append checks the limit of the preset, so each slot, each valid block and each upgrade keep it.
+  Each state of a run from genesis has it.
+  `processEpoch_registryIndexable` carries it through an epoch transition.
+
 - In Lean and Python, the network form of a blob transaction of eth/72, with its blobs elided, has its own check (`validateElided`, `Execution/Transactions/Network.lean`; `execution.transactions.elided_check`).
   EIP-8070 writes the blobs as the empty list, and keeps the commitments and the cell proofs.
   `validateElided_eq_ok_iff` (`Execution/Proofs/Transactions/Network.lean`) states when the check passes.
@@ -2019,6 +2027,12 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Frame`, `Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) and `UpgradeFrame` (`Consensus/Proofs/Transition/Upgrade.lean`) gain the field `registryIndexable`.
+  A caller that builds one with the anonymous constructor adds it as the last field.
+  `Frame.of_registry`, `Frame.of_validators` and `UpgradeFrame.of_carried` derive it, since they keep the registry.
+  `delayed_slashing_bounds` (`Consensus/Proofs/DirectSafety/BalanceSources.lean`) and `processSlashings_balances_toNat_of_electra` (`Consensus/Proofs/Transition/EpochUpdates.lean`) take `RegistryIndexable` in place of `RegistryWithinLimit`.
+  Migration: a caller that holds `within : state.RegistryWithinLimit` passes `within.indexable`.
 
 - SSZ paths step into a container or a progressive container by field name, as the SSZ specification's paths do.
   `PathStep.field` (`Serialization/Ssz/Type/Paths.lean`) names a field, and a position on a struct names the field whose name its number spells.

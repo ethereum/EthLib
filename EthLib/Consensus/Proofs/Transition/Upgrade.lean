@@ -86,6 +86,8 @@ structure UpgradeFrame (config : Config) {fork post : Fork} (pre : BeaconState p
   builderSweepStartInside : BuilderSweepStartInside pre → BuilderSweepStartInside after
   -- When each queued partial withdrawal names a validator before it, each does after it.
   partialWithdrawalsInside : PartialWithdrawalsInside pre → PartialWithdrawalsInside after
+  -- When each position of the registry fits a 64-bit index before it, each does after it.
+  registryIndexable : pre.RegistryIndexable → after.RegistryIndexable
 
 /-- An upgrade that carries the registry and both lists of flags as the same sequences.
 
@@ -166,6 +168,10 @@ theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset for
     split at member
     · exact holds _ entry member
     · simp at member
+  registryIndexable holds := by
+    unfold BeaconState.RegistryIndexable at holds ⊢
+    rw [validators]
+    exact holds
 
 /-- An upgrade frame followed by a block frame of the new fork is an upgrade frame.
 
@@ -197,6 +203,7 @@ theorem UpgradeFrame.trans_blockFrame {fork post : Fork} {pre : BeaconState pres
   sweepStartInside := two.sweepStartInside ∘ one.sweepStartInside
   builderSweepStartInside := two.builderSweepStartInside ∘ one.builderSweepStartInside
   partialWithdrawalsInside := two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside
+  registryIndexable := two.registryIndexable ∘ one.registryIndexable
 
 /-- An upgrade frame carries the invariant from the state before to the state after. -/
 theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork}
@@ -218,6 +225,7 @@ theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork
   sweepStartInside := frame.sweepStartInside holds.sweepStartInside
   builderSweepStartInside := frame.builderSweepStartInside holds.builderSweepStartInside
   partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
+  registryIndexable := frame.registryIndexable holds.registryIndexable
 
 /-! ## The upgrades -/
 

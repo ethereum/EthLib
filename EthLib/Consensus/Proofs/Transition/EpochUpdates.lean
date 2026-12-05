@@ -1091,7 +1091,7 @@ The validators are those of the first state, and the relation holds at its epoch
 private theorem foldlM_slashingSteps_balances {ε : Type}
     {step : BeaconState preset fork → Nat → Except ε (BeaconState preset fork)}
     (Entry : Epoch → Validator → Option Gwei → Option Gwei → Prop)
-    (within : state.RegistryWithinLimit)
+    (indexable : state.RegistryIndexable)
     -- Each step relates the balance at its position below `2^64` to its old value.
     --
     -- The relation depends on the epoch of the step and on the validator at that position.
@@ -1106,8 +1106,7 @@ private theorem foldlM_slashingSteps_balances {ε : Type}
     (i < state.validators.data.size → ∃ validator, state.validators.data[i]? = some validator ∧
       Entry (getCurrentEpoch state) validator state.balances.data[i]? after.balances.data[i]?) ∧
     (state.validators.data.size ≤ i → after.balances.data[i]? = state.balances.data[i]?) := by
-  have bound : state.validators.data.size ≤ _ := within
-  have limit := preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
+  have bound : state.validators.data.size ≤ 2 ^ 64 := indexable
   refine (foldlM_range_balances
     (fun last => last.validators = state.validators ∧ last.slot = state.slot)
     (fun j old new => ∃ validator, state.validators.data[j]? = some validator ∧
@@ -1155,8 +1154,9 @@ theorem processSlashings_balances_of_lt_electra (before : fork < .pectra)
   -- Before Gloas the type of the registry keeps it within its limit.
   have within : state.RegistryWithinLimit :=
     state.validators.bound (Nat.lt_trans before (by decide))
-  exact ⟨total, sum, totalOk, sumOk, foldlM_slashingSteps_balances (LosesPenalty preset _) within
-    applySlashingPenalty_balances applied⟩
+  exact ⟨total, sum, totalOk, sumOk,
+    foldlM_slashingSteps_balances (LosesPenalty preset _) within.indexable
+      applySlashingPenalty_balances applied⟩
 
 /-- From Electra, the slashings lower the balance of each validator by its penalty when it is due.
 
@@ -1196,8 +1196,9 @@ theorem processSlashings_balances_of_electra (electra : .pectra ≤ fork)
     rw [← UInt64.toNat_inj, UInt64.toNat_div]
     exact (divChecked_ok_iff.mp divided).2
   subst product counted divided
-  exact ⟨total, sum, totalOk, sumOk, foldlM_slashingSteps_balances (LosesPenalty preset _) within
-    applySlashingPenaltyElectra_balances applied⟩
+  exact ⟨total, sum, totalOk, sumOk,
+    foldlM_slashingSteps_balances (LosesPenalty preset _) within.indexable
+      applySlashingPenaltyElectra_balances applied⟩
 
 /-- Before Electra, the slashings lower each balance by its penalty in natural numbers.
 
@@ -1236,7 +1237,7 @@ theorem processSlashings_balances_toNat_of_lt_electra (before : fork < .pectra)
   -- Before Gloas the type of the registry keeps it within its limit.
   have within : state.RegistryWithinLimit :=
     state.validators.bound (Nat.lt_trans before (by decide))
-  have balances := foldlM_slashingSteps_balances (LosesPenaltyToNat preset _) within
+  have balances := foldlM_slashingSteps_balances (LosesPenaltyToNat preset _) within.indexable
     applySlashingPenalty_balances_toNat applied
   -- The cap applies to the checked product, which fits, so it is not reduced modulo `2^64`.
   simp only [UInt64.toNat_min, value] at balances
@@ -1244,9 +1245,9 @@ theorem processSlashings_balances_toNat_of_lt_electra (before : fork < .pectra)
 
 /-- From Electra, the slashings lower each balance by its penalty in natural numbers.
 
-This holds when the step succeeds on a registry within its limit. -/
+This holds when the step succeeds on a registry whose positions fit 64-bit indices. -/
 theorem processSlashings_balances_toNat_of_electra (electra : .pectra ≤ fork)
-    (within : state.RegistryWithinLimit) (computed : processSlashings state = .ok after) :
+    (indexable : state.RegistryIndexable) (computed : processSlashings state = .ok after) :
     ∃ total sum, getTotalActiveBalance state = .ok total ∧ slashingsSum state = .ok sum ∧
       -- The sum of the recent slashed balances times the multiplier of the fork is below `2^64`.
       --
@@ -1276,7 +1277,7 @@ theorem processSlashings_balances_toNat_of_electra (electra : .pectra ≤ fork)
   obtain ⟨total, totalOk, sum, sumOk, slashed, product, perIncrement, ⟨increments, counted,
     divided⟩, applied⟩ := computed
   obtain ⟨fits, value⟩ := mulChecked_ok_iff.mp product
-  have balances := foldlM_slashingSteps_balances (LosesPenaltyToNat preset _) within
+  have balances := foldlM_slashingSteps_balances (LosesPenaltyToNat preset _) indexable
     applySlashingPenaltyElectra_balances_toNat applied
   -- The cap applies to the checked product, which fits, so it is not reduced modulo `2^64`.
   simp only [(divChecked_ok_iff.mp divided).2, (divChecked_ok_iff.mp counted).2, UInt64.toNat_min,
