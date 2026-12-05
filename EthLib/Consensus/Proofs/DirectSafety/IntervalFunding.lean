@@ -2197,6 +2197,94 @@ theorem upgradeBalanceReplay_bounded {s t : ForkedBeaconState preset}
     rw [upgradeBalanceReplay]
     simp [due, pure, Except.pure]
 
+/-- The balance events of a slot, before Heze: its epoch passes, then its fork upgrades. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
+    {x y : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks x = .ok y) (early : y.fork < .hegota)
+    {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    ∃ (advanced cached : BeaconState preset x.fork) (crossings : List (BalanceEvent preset)),
+      advanceSlot config checks x.state = .ok advanced ∧
+      processUpgrades config checks ⟨x.fork, advanced⟩ = .ok y ∧
+      processSlot x.state = .ok cached ∧
+      upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩ =
+        .ok crossings ∧
+      -- At a slot that is not the last of its epoch, the slot keeps the balances.
+      --
+      -- The events are then those of the upgrades.
+      ((advanced.balances = cached.balances ∧ events = crossings) ∨
+        -- The epoch passes run only at the last slot of an epoch.
+        --
+        -- They run on the state after the slot processing.
+        ∃ middle paid updated recorded,
+          epochBalanceReplay (config := config) (checks := checks) cached = .ok (middle, recorded) ∧
+          -- The builder payments follow the replay; they keep the validators and the balances.
+          --
+          -- Before Gloas they keep the state.
+          EpochStage.Edge config checks .payments middle paid ∧
+          paid.validators = middle.validators ∧ paid.balances = middle.balances ∧
+          (x.fork < .glamsterdam → paid = middle) ∧
+          -- The effective-balance updates run on the state after the payments.
+          --
+          -- They give the validators after the slot.
+          processEffectiveBalanceUpdates paid = .ok updated ∧
+          advanced.validators = updated.validators ∧ advanced.balances = middle.balances ∧
+          events = recorded ++ crossings ∧ ∃ next : Slot,
+            next.toNat = x.state.slot.toNat + 1 ∧ advanced.slot = next ∧
+              next % preset.SLOTS_PER_EPOCH = 0 ∧
+                epochBeforePayments config checks cached = .ok middle) := by
+  have before : x.fork < .hegota := Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
+  obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
+  obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
+  have advanceCopy := advanceOk
+  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
+  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, afterEq⟩ := advanceCopy
+  refine ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, ?_⟩
+  obtain ⟨last, epochOk⟩ | ⟨last, rfl⟩ := epochIfLast_cases epochOk
+  · -- The epoch is cut at the payments; the stages before them have a replay.
+    obtain ⟨middle, paid, head, paidOk, tail⟩ := processEpoch_cut .payments epochOk
+    rw [stagesBefore_payments] at head
+    obtain ⟨recorded, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
+    have recordOk : epochBalanceReplay (config := config) (checks := checks) cached =
+        .ok (middle, recorded) := EpochTrace.run_ok_iff.mpr replay
+    have cutOk : epochBeforePayments config checks cached = .ok middle :=
+      (epochBeforePayments_eq_run config checks cached).trans (EpochTrace.run_ok_iff.mpr head)
+    -- The payments change only the builder queues, and nothing before Gloas.
+    have paidEdge := EpochStage.action_cases.mp paidOk
+    have paidSame : paid.validators = middle.validators ∧ paid.balances = middle.balances ∧
+        (x.fork < .glamsterdam → paid = middle) := by
+      simp only [EpochStage.Edge] at paidEdge
+      split at paidEdge
+      · rename_i gloas
+        rw [processBuilderPendingPayments_eq paidEdge]
+        exact ⟨rfl, rfl, fun pre => absurd gloas (Nat.not_le_of_lt pre)⟩
+      · subst paidEdge
+        exact ⟨rfl, rfl, fun _ => rfl⟩
+    -- No stage runs between the payments and the updates.
+    obtain ⟨ready, updated, between, updatedOk, rest⟩ :=
+      tail.cut_after (last := .effectiveBalances) (by decide)
+    have readyEq : ready = paid := between.eq_of_lt_startsAt before (by decide)
+    rw [readyEq] at updatedOk
+    have updatedEdge := EpochStage.action_cases.mp updatedOk
+    have kept := balanceDrift_late rest
+    have validators : updated.validators = epoched.validators := kept.1.symm
+    have balances : middle.balances = epoched.balances :=
+      (paidSame.2.1.symm.trans (processEffectiveBalanceUpdates_balances updatedEdge).symm).trans
+        kept.2.symm
+    refine .inr ⟨middle, paid, updated, recorded, recordOk, paidEdge, paidSame.1, paidSame.2.1,
+      paidSame.2.2, updatedEdge, ?_, ?_, Except.ok.inj
+      (replayed.symm.trans (Step.balanceEvents_epoch_slot ok cachedOk nextOk last recordOk
+        advanceOk crossingOk)), next, ?_, ?_, last, cutOk⟩
+    · rw [← afterEq]
+      exact validators.symm
+    · rw [← afterEq]
+      exact balances.symm
+    · exact (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp
+        (liftAccessor_ok.mp nextOk))).2
+    · rw [← afterEq]
+  · refine .inl ⟨by rw [← afterEq], ?_⟩
+    simpa [Step.balanceEvents, cachedOk, nextOk, last, advanceOk, crossingOk,
+      pure, Except.pure, bind, Except.bind] using replayed.symm
+
 /-- The balance events of a slot, before Gloas: its epoch passes, then its fork upgrades. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks x = .ok y) (early : y.fork < .glamsterdam)
@@ -2227,29 +2315,14 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState
             next.toNat = x.state.slot.toNat + 1 ∧ advanced.slot = next ∧
               next % preset.SLOTS_PER_EPOCH = 0 ∧
                 epochBeforePayments config checks cached = .ok middle) := by
-  have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
-  obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
-  obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
-  have advanceCopy := advanceOk
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, afterEq⟩ := advanceCopy
-  refine ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, ?_⟩
-  obtain ⟨last, epochOk⟩ | ⟨last, rfl⟩ := epochIfLast_cases epochOk
-  · obtain ⟨middle, updated, recorded, recordOk, updatedOk, validators, balances, cutOk⟩ :=
-      epochBalanceReplay_result_before cached epoched before epochOk
-    refine .inr ⟨middle, updated, recorded, recordOk, updatedOk, ?_, ?_, Except.ok.inj
-      (replayed.symm.trans (Step.balanceEvents_epoch_slot ok cachedOk nextOk last recordOk
-        advanceOk crossingOk)), next, ?_, ?_, last, cutOk⟩
-    · rw [← afterEq]
-      exact validators.symm
-    · rw [← afterEq]
-      exact balances.symm
-    · exact (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp
-        (liftAccessor_ok.mp nextOk))).2
-    · rw [← afterEq]
-  · refine .inl ⟨by rw [← afterEq], ?_⟩
-    simpa [Step.balanceEvents, cachedOk, nextOk, last, advanceOk, crossingOk,
-      pure, Except.pure, bind, Except.bind] using replayed.symm
+  obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, kept |
+      ⟨middle, paid, updated, recorded, recordOk, -, -, -, same, updatedOk, rest⟩⟩ :=
+    Step.balanceEvents_slot_of_lt_hegota ok (Nat.lt_trans early (by decide)) replayed
+  · exact ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, .inl kept⟩
+  · have kept := same (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early)
+    subst paid
+    exact ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk,
+      .inr ⟨middle, updated, recorded, recordOk, updatedOk, rest⟩⟩
 
 private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (matched : BalancesMatch x.state)
