@@ -21,7 +21,7 @@ At the end of each epoch on the way, the signers must hold at most the active ba
 
 The draws must end, and a run before Altair must end within the epoch limit.
 
-On mainnet, the step covers the limits for 995 epochs at a budget of `2^57` Gwei.
+On mainnet, the step covers the limits for 6500 epochs at a budget of `2^57` Gwei.
 
 The chain then spends at most the mainnet allowance.
 
@@ -322,9 +322,15 @@ def BlockStep.mainnet : BlockStep :=
   --
   -- The exit ceiling rises by at most `2^32` epochs.
   { supply := 10 ^ 9, effective := 16 * 32 * 10 ^ 9, ceiling := 2 ^ 32,
-    -- In each epoch, the rewards for attestations raise the supply by at most 70,315 ETH.
-    rewards := 70315 * 10 ^ 9,
-    -- The top of the potential over 995 epochs is about 395 million ETH.
+    -- In each epoch, the rewards for the attestations of active validators are at most 6 ETH.
+    --
+    -- A validator that leaves the active set costs about 0.5 ETH, once.
+    --
+    -- The registry load at the top of the chain is 37,781,504, so 19 million ETH covers them all.
+    --
+    -- The attestations of one block pay at most 70,315 ETH at the budget.
+    rewards := 6 * 10 ^ 9, departures := 19 * 10 ^ 15, cap := 70315 * 10 ^ 9,
+    -- The top of the potential over 6500 epochs is about 345 million ETH.
     --
     -- The whistleblower rewards of the chain are at most 778,000 ETH.
     --
@@ -335,10 +341,10 @@ def BlockStep.mainnet : BlockStep :=
     allowance := ⟨10 ^ 15, 2 ^ 24⟩,
     reserve := ⟨10 ^ 13, 2 ^ 14⟩ }
 
-/-- On mainnet the step covers the limits, at a budget of `2^57` Gwei and over 995 epochs. -/
+/-- On mainnet the step covers the limits, at a budget of `2^57` Gwei and over 6500 epochs. -/
 theorem blockStep_covers_mainnet (startEpoch : Nat) :
     BlockStep.mainnet.Covers Preset.mainnet BlockLimits.mainnet (RunStart.mainnet startEpoch)
-      (2 ^ 57) 995 := by
+      (2 ^ 57) 6500 := by
   have largest : Preset.mainnet.largestEffectiveBalance = 2048 * 10 ^ 9 := by decide
   have increment : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 10 ^ 9 := by decide
   have root : Nat.sqrt (10 ^ 9) = 31622 := (Nat.eq_sqrt.mpr ⟨by decide, by decide⟩).symm
@@ -361,8 +367,18 @@ theorem blockStep_covers_mainnet (startEpoch : Nat) :
     unfold Preset.epochIssuanceBeforeAltair
     rw [root]
     decide
-  have blocks : Preset.mainnet.chainBlocks 995 = 31872 := by decide
-  refine ⟨by decide, by decide, fun fork => by cases fork <;> decide, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  have root57 : Nat.sqrt (2 ^ 57) = 379625062 := (Nat.eq_sqrt.mpr ⟨by decide, by decide⟩).symm
+  have attestation : attestationWeightBound Preset.mainnet (2 ^ 57) = 2624077733346 := by
+    unfold attestationWeightBound
+    rw [root57, perIncrement]
+    decide
+  have departure : Preset.mainnet.departureReward = 499615900 := by
+    unfold Preset.departureReward Preset.departureWeight
+    rw [largest, increment, perIncrement]
+    decide
+  have blocks : Preset.mainnet.chainBlocks 6500 = 208032 := by decide
+  refine ⟨by decide, by decide, fun fork => by cases fork <;> decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_⟩
   · simp only [RunStart.potentialTop, BlockLimits.mainnet, BlockStep.mainnet, RunStart.mainnet,
       blocks, issuance, largest]
     omega
@@ -373,6 +389,11 @@ theorem blockStep_covers_mainnet (startEpoch : Nat) :
     omega
   · simp only [BlockStep.mainnet, sync]
     omega
+  · simp only [BlockStep.mainnet, attestation]
+    omega
+  · simp only [BlockStep.mainnet, RunStart.chainTop, RunStart.spend, RunStart.afterChain,
+      RunStart.afterBlocks, RunStart.mainnet, ChainSpend.add_load, departure]
+    omega
   · simp only [BlockStep.mainnet, weight]
     omega
   · simp only [BlockLimits.mainnet, BlockStep.mainnet, RunStart.chainTop, RunStart.spend,
@@ -380,12 +401,12 @@ theorem blockStep_covers_mainnet (startEpoch : Nat) :
       increment, largest]
     omega
 
-/-- On mainnet the conditions of a chain hold for 995 epochs, from any epoch up to `2^40`.
+/-- On mainnet the conditions of a chain hold for 6500 epochs, from any epoch up to `2^40`.
 
 They read the mainnet start and step, and a budget of `2^57` Gwei. -/
 theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 40) :
     ChainConditions Preset.mainnet Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet
-      (2 ^ 57) 995 (startEpoch + 995) := by
+      (2 ^ 57) 6500 (startEpoch + 6500) := by
   have run := runConditions_mainnet early
   have root : Nat.sqrt (2 ^ 57) = 379625062 := (Nat.eq_sqrt.mpr ⟨by decide, by decide⟩).symm
   have seed : Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat = 1 := by decide
@@ -398,16 +419,19 @@ theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 4
   have delay : Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = 256 := by decide
   -- The top of the chain counts the most blocks, the rewards, the allowance and the reserve.
   --
-  -- It also counts the whistle bound in the supply, and the slashed bound in the slashed balances.
-  have top : RunStart.chainTop (RunStart.mainnet startEpoch) Preset.mainnet BlockStep.mainnet 995 =
+  -- It also counts the departure bound, the cap of one block and the whistle bound in the supply.
+  --
+  -- It counts the slashed bound in the slashed balances.
+  have top : RunStart.chainTop (RunStart.mainnet startEpoch) Preset.mainnet BlockStep.mainnet 6500 =
       { RunStart.mainnet startEpoch with
-        supply := 36 * 10 ^ 15 + 31872 * 10 ^ 9 + (995 + 1 + 1) * (70315 * 10 ^ 9) +
+        supply := 36 * 10 ^ 15 + 208032 * 10 ^ 9 + (6500 + 1 + 1) * (6 * 10 ^ 9) +
+          19 * 10 ^ 15 + 70315 * 10 ^ 9 +
           778 * 10 ^ 12 + (10 ^ 15 + 10 ^ 13)
-        effective := 36 * 10 ^ 15 + 31872 * (16 * 32 * 10 ^ 9)
+        effective := 36 * 10 ^ 15 + 208032 * (16 * 32 * 10 ^ 9)
         load := 2 ^ 22 + 2 * (2 ^ 24 + 2 ^ 14)
-        ceiling := startEpoch + 2 ^ 20 + 31872 * 2 ^ 32
+        ceiling := startEpoch + 2 ^ 20 + 208032 * 2 ^ 32
         slashed := 36 * 10 ^ 15 + 4 * 10 ^ 17 } := by
-    have blocks : Preset.mainnet.chainBlocks 995 = 31872 := by decide
+    have blocks : Preset.mainnet.chainBlocks 6500 = 208032 := by decide
     simp only [RunStart.chainTop, RunStart.spend, RunStart.afterChain, RunStart.afterBlocks,
       RunStart.mainnet, BlockStep.mainnet, ChainSpend.add_deposits, ChainSpend.add_load, blocks]
   refine ⟨?_, ?_⟩
@@ -478,8 +502,8 @@ theorem processSlotsAcross_exists_ok_of_chain_mainnet {startEpoch blocks count :
     -- The blocks of the chain spend at most the mainnet allowance.
     (spentLe : spent ≤ BlockStep.mainnet.allowance)
     (later : reached.state.slot < slot)
-    -- The advance ends at most 995 epochs past the first epoch of the chain.
-    (within : slot.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ startEpoch + 995)
+    -- The advance ends at most 6500 epochs past the first epoch of the chain.
+    (within : slot.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ startEpoch + 6500)
     (signers : SignersAtEnds Config.mainnet checks reached (slot.toNat - reached.state.slot.toNat))
     (draws : DrawsEnd Config.mainnet checks reached (slot.toNat - reached.state.slot.toNat))
     (limit : EpochLimitBeforeAltair reached (slot.toNat - reached.state.slot.toNat)) :
@@ -500,10 +524,13 @@ theorem RunHolds.toChainHolds_step {start : RunStart} {step : BlockStep} {budget
     (budgeted : effectiveBalanceSum state ≤ budget) :
     ChainHolds config start step budget startEpoch 0 state := by
   have chain := holds.toChainHolds budgeted
-  -- With no block, the chain raises the supply by the rewards and the whistle bound.
+  -- With no block, the chain raises the supply by the rewards and three fixed bounds.
+  --
+  -- They are the departure bound, the cap of one block and the whistle bound.
   have raised : ∀ elapsed, start.afterChain step 0 elapsed =
       { start with
-        supply := start.supply + (elapsed + 1) * step.rewards + step.whistle
+        supply := start.supply + (elapsed + 1) * step.rewards + step.departures + step.cap +
+          step.whistle
         slashed := start.slashed + step.slashed } := by
     intro elapsed
     cases start
@@ -520,7 +547,7 @@ theorem RunHolds.toChainHolds_step {start : RunStart} {step : BlockStep} {budget
 
 The blocks of the chain spend at most the mainnet allowance.
 
-The advance ends at most 995 epochs past the epoch of the witness.
+The advance ends at most 6500 epochs past the epoch of the witness.
 
 It takes the hypotheses on the signers, the draws and the epoch limit of the general theorem. -/
 theorem processSlotsAcross_exists_ok_of_chain_altairWitnessState {count : Nat}
@@ -529,7 +556,7 @@ theorem processSlotsAcross_exists_ok_of_chain_altairWitnessState {count : Nat}
       count spent reached)
     (spentLe : spent ≤ BlockStep.mainnet.allowance)
     (later : reached.state.slot < slot)
-    (within : slot.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ 74240 + 995)
+    (within : slot.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ 74240 + 6500)
     (signers : SignersAtEnds Config.mainnet checks reached (slot.toNat - reached.state.slot.toNat))
     (draws : DrawsEnd Config.mainnet checks reached (slot.toNat - reached.state.slot.toNat))
     (limit : EpochLimitBeforeAltair reached (slot.toNat - reached.state.slot.toNat)) :

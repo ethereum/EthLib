@@ -9882,10 +9882,16 @@ The step charges each block the most that its sync aggregate pays, its new valid
 The rewards that blocks pay for attestations are charged once in each epoch instead (`BlockStep.rewards`).
 In an epoch, they add up to at most the weight of the flags over 448.
 A block keeps the base reward per increment, and does not lower that weight.
-`ChainHolds.charged` keeps that sum: times 448, the supply is within the bound of the past epochs plus the weight of the flags, capped at the rewards of one epoch.
-The weight is bounded with the base reward per increment at its largest, when the total active balance is one increment (`flagWeightBound`).
-It does not read which validators set the flags.
-On mainnet that is about 70,315 ETH an epoch at a budget of `2^57` Gwei.
+`ChainHolds` carries that flags are set only at active validators (`FlagsActive`).
+So the flags of the previous epoch weigh validators active now, or validators whose exit epoch is the current one.
+The first weigh at most a bound that grows as the root of the budget, which bounds the total active balance (`attestationWeightBound`), about 5.86 ETH an epoch on mainnet at a budget of `2^57` Gwei.
+The others weigh at most the largest cap each, at the largest base reward per increment (`flagRewardWeight_le_departing`).
+A validator leaves the active set at most once, and every step of a chain keeps activity up to the current epoch.
+So the chain charges each one once, about 0.5 ETH on mainnet, and the registry size bounds their count (`departedSince`, `departingAt`).
+`ChainHolds.charged` keeps that sum: times 448, the supply is within the bound of the past epochs plus the weight of the flags.
+The bound counts a share for each validator that left; the weight is capped at the rewards of one epoch plus a share for each validator that leaves at it.
+`BlockStep.departures` covers the shares of the whole chain, at the top of the registry load, and `BlockStep.cap` the most that the attestations of one block can pay at the budget (`flagWeightBound`).
+This needs no bound on the exit churn, no assumption on the exits that the start state assigned, and no special case for Gloas.
 The deposits and the load are charged over the whole chain instead (`ChainSpend`).
 The chain spends at most an allowance of each (`BlockStep.allowance`): the Gwei of its deposits and the rise of its load.
 The protocol caps neither over a chain, so the allowance is an assumption on the chain, as the limits on a block are.
@@ -9903,14 +9909,14 @@ A whistleblower reward is at most the slashed effective balance over 512, so `51
 The potential without the slashed balances, plus T, stays within the supply bound so far, twice the budget and W.
 One budget covers the effective balances when the chain starts, the other what the upgrade to Electra queues.
 So `511 W` and `T - W` are at most the top of the potential over the chain (`RunStart.potentialTop`), and `BlockStep.Covers` asks the whistle and slashed bounds of the step to cover them, plus the slashings of one block.
-On mainnet that top is about 395 million ETH over 995 epochs, the whistle bound 778,000 ETH and the slashed bound 400 million ETH.
+On mainnet that top is about 345 million ETH over 6,500 epochs, the whistle bound 778,000 ETH and the slashed bound 400 million ETH.
 A block raises the effective balances by at most the Gwei of its deposits and deposit requests (`processBlock_effectiveBalanceSum_le_deposits`), and the supply bound counts those in full.
 So the hysteresis ratio needs no supply step for new validators, and the mainnet step charges a block 1 ETH, for its sync rewards.
-The attestation term binds instead: about 70,371 ETH an epoch against about 72.09 million ETH of room under the supply ratio.
-A tight bound on the weight would read the flags, which `FlagsActive` sets only at active validators.
-It also needs the previous active balance to stay near the current one, which is not proved.
-The whistle bound adds 778,000 ETH to the supply bound, so the supply ratio allows 996 epochs, down from 1004 with the old allowance of `2^16` named validators.
-The corollary covers 995, and in exchange it covers any number of slashings.
+On mainnet each epoch charges about 62 ETH: 6 ETH of attestation rewards, 32 blocks of 1 ETH and about 24 ETH of issuance.
+The departures add 19 million ETH once, for a registry load of 37,781,504 at the top, and the cap of one block 70,315 ETH.
+At 6,500 epochs the supply bound at the top of the chain is about 57.1 million ETH, 57.3 million with the issuance, and the supply ratio uses about 53% of its room.
+The binding condition is now `effectiveStart`: with 16 joins of 32 ETH a block, the effective balances stay within the budget up to 6,597 epochs.
+The corollary covers 6,500 epochs, and any number of slashings.
 From Electra one attester slashing may name `2048 * 64` validators; the limit of `2^10` names a block is only for the room within one block, and is far below what the protocol allows.
 Blocks carry attestations, so the chain takes `SignersAtEnds` in place of `SignersEarly`.
 The signers then hold at most the active balance at the end of every epoch, not only the first two.
