@@ -4126,7 +4126,8 @@ private theorem reservedReplay_slashings_frame {fork : Fork} {s t : BeaconState 
           ⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, 0, limit⟩ eventOwned)) := by
   have records := processSlashings_frame ok
   obtain ⟨limit', computed, credits, _⟩ :=
-    delayed_slashing_bounds s t (s.validators.bound early) ok
+    delayed_slashing_bounds s t
+      (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) ok
   have sameLimit : limit' = limit := Except.ok.inj (computed.symm.trans limitOk)
   subst limit'
   have sameSlot : t.slot = s.slot := by

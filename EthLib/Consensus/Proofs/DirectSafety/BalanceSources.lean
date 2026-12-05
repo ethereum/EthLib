@@ -230,7 +230,7 @@ def delayedSlashingLimit {fork : Fork} (s : BeaconState preset fork) :
 
 /-- No penalty is charged merely because a validator has effective stake. -/
 theorem delayed_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
-    (within : s.RegistryWithinLimit)
+    (indexable : s.RegistryIndexable)
     (ok : processSlashings s = .ok t) :
     ∃ limit, delayedSlashingLimit s = .ok limit ∧
       balanceCredits s t = 0 ∧ balanceDebits s t ≤ limit := by
@@ -280,7 +280,7 @@ theorem delayed_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
         Array.getElem?_eq_none (Nat.le_of_not_gt inside)]
   by_cases electra : .pectra ≤ fork
   · obtain ⟨total, slashed, totalOk, slashedOk, _, each⟩ :=
-      processSlashings_balances_toNat_of_electra electra within ok
+      processSlashings_balances_toNat_of_electra electra indexable ok
     let penalty (v : Validator) : Nat :=
       if SlashingPenaltyDue preset (getCurrentEpoch s) v then
         min (slashed.toNat *

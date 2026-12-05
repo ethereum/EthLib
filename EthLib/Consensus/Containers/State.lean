@@ -291,6 +291,12 @@ From Gloas the registry is a progressive list, so a theorem that needs the bound
 def RegistryWithinLimit {preset : Preset} {fork : Fork} (state : BeaconState preset fork) : Prop :=
   state.validators.data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat
 
+/-- Each position of the registry fits a 64-bit validator index.
+
+A registry within its limit does; from Altair each new validator takes a checked 64-bit index. -/
+def RegistryIndexable {preset : Preset} {fork : Fork} (state : BeaconState preset fork) : Prop :=
+  state.validators.data.size ≤ 2 ^ 64
+
 end BeaconState
 
 end EthLib.Consensus

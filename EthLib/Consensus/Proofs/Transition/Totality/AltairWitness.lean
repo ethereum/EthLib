@@ -164,7 +164,8 @@ theorem runHolds_altairWitnessState :
       quietCurrent := fun _ => ?_
       quiet := fun _ => ?_ }
   · refine ⟨?_, ?_, ?_, ?_, ?_, fun capella => (notCapella capella).elim,
-      fun gloas => absurd gloas (by decide), fun electra => (notElectra electra).elim⟩
+      fun gloas => absurd gloas (by decide), fun electra => (notElectra electra).elim,
+      by unfold BeaconState.RegistryIndexable; rw [witness_validators]; decide⟩
     · unfold BalancesMatch
       rw [witness_balances, witness_validators]
       rfl

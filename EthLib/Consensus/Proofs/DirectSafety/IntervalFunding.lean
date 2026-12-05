@@ -1327,7 +1327,8 @@ private theorem epochBalanceReplay_bounded {fork : Fork} {s : BeaconState preset
     simp only [Prod.mk.injEq] at limitOk
     obtain ⟨limit, limitOk, rfl, rfl⟩ := limitOk
     obtain ⟨limit', limitOk', credits, debits⟩ :=
-      delayed_slashing_bounds pre.1 slashed (pre.1.validators.bound early) slashedOk
+      delayed_slashing_bounds pre.1 slashed
+        (BeaconState.RegistryWithinLimit.indexable (pre.1.validators.bound early)) slashedOk
     obtain rfl := Except.ok.inj (limitOk.symm.trans limitOk')
     exact ⟨(frame_processSlashings slashedOk).balancesMatch held.1,
       eventsBounded_append held.2 (single _ credits.le debits)⟩

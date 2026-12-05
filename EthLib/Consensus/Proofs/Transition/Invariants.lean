@@ -16,7 +16,7 @@ public import EthLib.Consensus.Proofs.Transition.SyncAggregate
 /-!
 # Proofs: invariants of the state transition
 
-A valid block keeps eight properties of a state, at every fork.
+A valid block keeps nine properties of a state, at every fork.
 
 * The registry and the balances keep one entry for each validator.
 * Each validator may withdraw no earlier than it exits.
@@ -26,6 +26,7 @@ A valid block keeps eight properties of a state, at every fork.
 * From Capella, the next sweep of withdrawals starts inside the registry, or at zero.
 * From Gloas, the next sweep of builders starts inside the registry of builders, or at zero.
 * From Electra, each queued partial withdrawal names a validator of the registry.
+* Each position of the registry fits a 64-bit validator index.
 
 The fourth one means the next epoch transition cannot lower the finalized epoch.
 
@@ -164,11 +165,13 @@ structure Frame (state after : BeaconState preset fork) : Prop where
   builderSweepStartInside : BuilderSweepStartInside state → BuilderSweepStartInside after
   -- When each queued partial withdrawal names a validator before it, each does after it.
   partialWithdrawalsInside : PartialWithdrawalsInside state → PartialWithdrawalsInside after
+  -- When each position of the registry fits a 64-bit index before it, each does after it.
+  registryIndexable : state.RegistryIndexable → after.RegistryIndexable
 
 theorem Frame.refl (state : BeaconState preset fork) : Frame state state :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, List.prefix_refl _, id,
     fun _ _ _ old found => by cases old.symm.trans found; exact id, id, id,
-    fun _ => id, id, id, id⟩
+    fun _ => id, id, id, id, id⟩
 
 theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame first second)
     (two : Frame second third) : Frame first third := by
@@ -184,7 +187,8 @@ theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame 
     fun maxAligned => two.aligned maxAligned ∘ one.aligned maxAligned,
     two.sweepStartInside ∘ one.sweepStartInside,
     two.builderSweepStartInside ∘ one.builderSweepStartInside,
-    two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside⟩
+    two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside,
+    two.registryIndexable ∘ one.registryIndexable⟩
   -- The registry never shrinks, so a position before both steps is a position between them.
   intro position old validator before after slashed
   have inside := (Array.getElem?_eq_some_iff.mp before).1
@@ -225,7 +229,8 @@ theorem Frame.of_registry (sizes : SameSizes state after)
     balancesMatch_of_sameSizes sizes,
     fun ordered => by rw [ExitsOrdered, validators]; exact ordered,
     fun _ holds => by rw [EffectiveBalancesAligned, validators]; exact holds, sweepStartInside,
-    builderSweepStartInside, partialWithdrawalsInside⟩
+    builderSweepStartInside, partialWithdrawalsInside,
+    fun indexable => by unfold BeaconState.RegistryIndexable; rw [validators]; exact indexable⟩
 
 /-- A step that keeps the slot, the checkpoints, the justification bits and the registry.
 
@@ -514,7 +519,7 @@ theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validato
     fun maxAligned holds =>
       effectiveBalancesAligned_setValidatorAt holds (whole maxAligned holds) set,
     .of_kept (Nat.le_of_eq sizes.1.symm) rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-    .of_kept (Nat.le_of_eq sizes.1.symm) rfl⟩,
+    .of_kept (Nat.le_of_eq sizes.1.symm) rfl, Nat.le_trans (Nat.le_of_eq sizes.1)⟩,
     rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
   -- Only the written position changes, and the new validator there is slashed if the old one was.
   intro i previous next before after marked
@@ -725,6 +730,24 @@ private theorem registryGrows_addValidatorToRegistry {pubkey : BLSPubkey}
     simp
   · cases computed
 
+/-- A new validator goes at a position that fits a 64-bit index. -/
+private theorem size_lt_of_addValidatorToRegistry {pubkey : BLSPubkey}
+    {withdrawalCredentials : Bytes32} {amount : Gwei}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    state.validators.data.size < 2 ^ 64 := by
+  unfold addValidatorToRegistry at computed
+  split at computed
+  -- From Altair the index of the new validator is checked to fit 64 bits.
+  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at computed
+    obtain ⟨_, indexOk, -⟩ := computed
+    exact (getIndexForNewValidator_ok_iff.mp indexOk).1
+  -- Before Altair the registry is checked to be below its limit.
+  split at computed
+  · rename_i fits
+    exact Nat.lt_trans fits.1 preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
+  · cases computed
+
 /-- A validator from a deposit has a whole number of increments as effective balance. -/
 private theorem getValidatorFromDeposit_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
     (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32) (amount : Gwei) :
@@ -781,6 +804,10 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     · exact holds validator (Array.mem_of_getElem? old)
     · exact getValidatorFromDeposit_aligned maxAligned _ _ _
   have grows := registryGrows_addValidatorToRegistry computed
+  have indexable : state.RegistryIndexable → after.RegistryIndexable := fun _ => by
+    unfold BeaconState.RegistryIndexable
+    rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
+    exact size_lt_of_addValidatorToRegistry computed
   unfold addValidatorToRegistry at computed
   split at computed
   · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
@@ -791,7 +818,7 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     -- The new validator gets a zero byte of flags at the registry size, and each other byte stays.
     refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
       exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl⟩, rfl, rfl, rfl, rfl⟩,
+      .of_kept grows rfl, indexable⟩, rfl, rfl, rfl, rfl⟩,
       fun _ position flags => ⟨fun found => ?_, fun found => ?_⟩⟩
     · rw [setOrAppendList_getElem? previousOk] at found
       split at found
@@ -807,7 +834,7 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
   · cases computed
     exact ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
       exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl⟩, rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
+      .of_kept grows rfl, indexable⟩, rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
   · cases computed
 
 /-- The base laws that carry a reflexive, transitive relation through most steps of an epoch.
@@ -3001,6 +3028,8 @@ structure Invariant (state : BeaconState preset fork) : Prop where
   builderSweepStartInside : BuilderSweepStartInside state
   -- From Electra, each queued partial withdrawal names a validator of the registry.
   partialWithdrawalsInside : PartialWithdrawalsInside state
+  -- Each position of the registry fits a 64-bit validator index.
+  registryIndexable : state.RegistryIndexable
 
 theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
     Invariant after where
@@ -3020,6 +3049,7 @@ theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
   sweepStartInside := frame.sweepStartInside holds.sweepStartInside
   builderSweepStartInside := frame.builderSweepStartInside holds.builderSweepStartInside
   partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
+  registryIndexable := frame.registryIndexable holds.registryIndexable
 
 /-- Justification and finalization keep the checkpoints in order, and the finalized epoch rises.
 
@@ -3121,6 +3151,15 @@ theorem processEpoch_partialWithdrawalsInside (holds : PartialWithdrawalsInside 
   rw [processJustificationAndFinalization_eq justifiedOk]
   exact holds
 
+/-- After an epoch transition, each position of the registry still fits a 64-bit index. -/
+theorem processEpoch_registryIndexable (holds : state.RegistryIndexable)
+    (computed : processEpoch config checks state = .ok after) : after.RegistryIndexable := by
+  obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame computed
+  refine frame.registryIndexable ?_
+  -- Justification changes only the checkpoints and their bits.
+  rw [processJustificationAndFinalization_eq justifiedOk]
+  exact holds
+
 /-- The epoch transition keeps the order of the checkpoints and the slot.
 
 The finalized epoch does not decrease.
@@ -3165,8 +3204,9 @@ theorem advanceSlot_invariant (holds : Invariant state)
       processEpoch_builderSweepStartInside cachedHolds.builderSweepStartInside epochedOk
     have partialsInside :=
       processEpoch_partialWithdrawalsInside cachedHolds.partialWithdrawalsInside epochedOk
+    have indexable := processEpoch_registryIndexable cachedHolds.registryIndexable epochedOk
     refine ⟨⟨balancesMatch, exitsOrdered, ordered, ?_, whole, inside, builderInside,
-      partialsInside⟩, ?_⟩
+      partialsInside, indexable⟩, ?_⟩
     · have current' := UInt64.le_iff_toNat_le.mp current
       rw [getCurrentEpoch_toNat, cachedFrame.slot] at current'
       unfold JustifiedSettled
@@ -3178,7 +3218,7 @@ theorem advanceSlot_invariant (holds : Invariant state)
   · have step := nextSlot_epoch_of_inside sum notBoundary
     refine ⟨⟨cachedHolds.balancesMatch, cachedHolds.exitsOrdered, cachedHolds.ordered, ?_,
       cachedHolds.aligned, cachedHolds.sweepStartInside, cachedHolds.builderSweepStartInside,
-      cachedHolds.partialWithdrawalsInside⟩, ?_⟩
+      cachedHolds.partialWithdrawalsInside, cachedHolds.registryIndexable⟩, ?_⟩
     · have settled := UInt64.le_iff_toNat_le.mp holds.settled
       rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat] at settled
       unfold JustifiedSettled
