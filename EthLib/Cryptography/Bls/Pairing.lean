@@ -180,36 +180,47 @@ def millerLoop (s : Nat) (q : Fp2 F × Fp2 F) (p : F × F) : Fp12 F :=
 def finalExpExponent : Nat :=
   (Fp.modulus ^ 12 - 1) / Fr.modulus
 
-/-- Raise `f` to `(p^12 − 1) / r`.
+/-- The easy part of the final exponentiation: `f^((p^6 - 1)(p^2 + 1))`.
 
 It follows [Hayashida, Hayasaka and Teruya][hht], §5, "BLS family with k = 12".
 
-Their `x` is the BLS parameter, here `−|x|`.
-
-For a nonzero input, the easy part outputs an element of the cyclotomic subgroup.
-
-So the hard part squares with the cyclotomic formula, which also maps zero to zero.
-
-The steps compute exactly `f^((p^12 − 1) / r)`, and a theorem proves it.
+For a nonzero input, it outputs an element of the cyclotomic subgroup.
 
 [hht]: https://eprint.iacr.org/2020/875
 -/
-def finalExponentiation (f : Fp12 F) : Fp12 F :=
+def finalExpEasy (f : Fp12 F) : Fp12 F :=
   -- §5: `(p^12 - 1) / r = (p^6 - 1)(p^2 + 1) * Phi_12(p) / r`, with `Phi_12(p) = p^4 - p^2 + 1`.
   --
   -- The factor `p^6 - 1`: in this tower `f^(p^6)` is the conjugate of `f`, so one inversion.
   let t := f.conjugate * f.inverse
   -- The factor `p^2 + 1`: two Frobenius maps and one product.
-  let m := t.frobenius.frobenius * t
+  t.frobenius.frobenius * t
+
+/-- The power of `a` by `(x + p)(x^2 + p^2 - 1)`, for `a` zero or in the cyclotomic subgroup.
+
+Here `x = -|x|` is the BLS parameter.
+
+On the cyclotomic subgroup the power by `-n` is the conjugate of the power by `n`.
+
+So it needs only powers by `|x|`, Frobenius maps and conjugates. -/
+def finalExpTail (a : Fp12 F) : Fp12 F :=
+  -- `b = a^(x + p)`, which is `a^p * conj(a^|x|)`.
+  let b := a.frobenius * (a.compressedPow blsX).conjugate
+  -- `b^(x^2 + p^2 - 1)`, which is `(b^|x|)^|x| * b^(p^2) * conj(b)`.
+  (b.compressedPow blsX).compressedPow blsX * b.frobenius.frobenius * b.conjugate
+
+/-- Raise `f` to `(p^12 − 1) / r`, by [Hayashida, Hayasaka and Teruya][hht], §5.
+
+[hht]: https://eprint.iacr.org/2020/875
+-/
+def finalExponentiation (f : Fp12 F) : Fp12 F :=
+  -- Their `x` is the BLS parameter, here `−|x|`.
+  --
+  -- The hard part squares with the cyclotomic formula, which also maps zero to zero.
+  let m := finalExpEasy f
   -- §5 (k = 12), by Theorem 4: `3 Phi_12(p) / r = (x - 1)^2 (x + p)(x^2 + p^2 - 1) + 3`.
   --
   -- With `x = -|x|`, the hard part is `h = ((|x| + 1)^2 / 3)(p - |x|)(|x|^2 + p^2 - 1) + 1`.
-  --
-  -- The element `m` satisfies `m^(p^6) = m^(-1)`, so its power by `-n` is the conjugate of `m^n`.
-  --
-  -- So `m^h` needs only powers by `|x|` and `(|x| + 1) / 3`, Frobenius maps and conjugates.
-  --
-  -- The exponents `|x|` and `(|x| + 1) / 3` have at most 64 bits.
   --
   -- `a = m^((x - 1)^2 / 3)`, which is `m^((|x| + 1)^2 / 3)`, since `3` divides `|x| + 1`.
   --
@@ -217,12 +228,28 @@ def finalExponentiation (f : Fp12 F) : Fp12 F :=
   --
   -- `(|x| + 1) / 3` has 28 set bits, too many to decompress each power, so it squares in full.
   let a := (m.cyclotomicPow ((blsX + 1) / 3)).compressedPow (blsX + 1)
-  -- `b = a^(x + p)`, which is `a^p * conj(a^|x|)`.
-  let b := a.frobenius * (a.compressedPow blsX).conjugate
-  -- `c = b^(x^2 + p^2 - 1)`, which is `(b^|x|)^|x| * b^(p^2) * conj(b)`.
-  let c := (b.compressedPow blsX).compressedPow blsX * b.frobenius.frobenius * b.conjugate
-  -- `m^h = c * m`, the `+ 1` of `h`.
-  c * m
+  -- `m^h = a^((x + p)(x^2 + p^2 - 1)) * m`, the `+ 1` of `h`.
+  finalExpTail a * m
+
+/-- Raise `f` to `3 (p^12 − 1) / r`, the cube of its final exponentiation.
+
+The final exponentiation outputs zero or an `r`-th root of unity, and `r` is prime to 3.
+
+So the cube is 1 exactly when the final exponentiation is 1.
+
+It avoids the power by `(|x| + 1) / 3`, which has 28 set bits. -/
+def finalExponentiationCube (f : Fp12 F) : Fp12 F :=
+  let m := finalExpEasy f
+  -- [Hayashida, Hayasaka and Teruya](https://eprint.iacr.org/2020/875), §5, Theorem 4:
+  --
+  -- `3 Phi_12(p) / r = (x - 1)^2 (x + p)(x^2 + p^2 - 1) + 3`.
+  --
+  -- `a = m^((x - 1)^2)`, which is `m^((|x| + 1)^2)`, with no division by 3.
+  --
+  -- Both powers by `|x| + 1` have 7 set bits, so both square on four coefficients only.
+  let a := (m.compressedPow (blsX + 1)).compressedPow (blsX + 1)
+  -- The power by `3 Phi_12(p) / r` is `a^((x + p)(x^2 + p^2 - 1)) * m^3`, the `+ 3` above.
+  finalExpTail a * (m.cyclotomicSquare * m)
 
 /-! ## The pairing -/
 
@@ -259,11 +286,12 @@ One Miller loop runs over the pairs without a point at infinity.
 
 A pair with a point at infinity adds no factor.
 
-Then one final exponentiation applies to the conjugate of its product. -/
+Then the cube of the final exponentiation applies to the conjugate of its product. -/
 def pairingCheck (pairs : Array (G1 F × G2 F)) : Bool :=
   -- The conjugate of the product is the product of the factors of the pairs.
   let finite := pairs.toList.filterMap fun pq =>
     if pq.1.isInfinity || pq.2.isInfinity then none else some (pq.2.toAffine, pq.1.toAffine)
-  (finalExponentiation (millerLoopAll blsX finite).conjugate).isOne
+  -- The cube is 1 exactly when the final exponentiation is 1, since 3 is prime to `r`.
+  (finalExponentiationCube (millerLoopAll blsX finite).conjugate).isOne
 
 end EthLib.Cryptography.Bls
