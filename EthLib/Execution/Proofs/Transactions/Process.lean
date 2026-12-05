@@ -836,6 +836,28 @@ theorem processTransaction_gasUsed_le_add {env : BlockEnvironment fork}
     have hState := processTransaction_blockGas_state_of_lt (Nat.lt_of_not_le hGlam) h
     omega
 
+/-- A transaction that runs uses at most its gas limit.
+
+The gas limit must cover the least gas. -/
+theorem processTransaction_gasUsed_le_gas {env : BlockEnvironment fork}
+    {block : State.BlockState} {included : Included} {out : TransactionOutput}
+    (hMin : minimumGas fork included.sender tx ≤ tx.gas.toNat)
+    (h : processTransaction env block included tx = .ok out) :
+    out.gasUsed ≤ tx.gas.toNat := by
+  -- The settlement counts the gas used, whichever meter the run takes.
+  have hUsed : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter],
+      runTransaction Meter env block included tx = .ok out → out.gasUsed ≤ tx.gas.toNat := by
+    intro Meter _ _ hRun
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, hSettle, -⟩ := runTransaction_eq_ok hRun
+    rw [settleGas_gasUsed hSettle]
+    exact gasUsed_le_gas hMin _ _
+  rw [processTransaction_unfold] at h
+  split at h
+  · cases h
+  split at h
+  · exact hUsed h
+  · exact hUsed h
+
 /-- A refund never raises the gas used: the gas used is at most the gas used with no refund. -/
 theorem gasUsed_le_gasUsed_zero (fork : Fork) (sender : Address) (tx : Transaction)
     (gasLeft refundCounter : Nat) :
