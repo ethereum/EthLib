@@ -5123,6 +5123,23 @@ No theorem derives `PinGuarded`; it is an assumption on the run.
 No theorem derives `QuorumDriftWithin` before Altair.
 The rise bound of a Phase 0 epoch needs two facts on the pending attestations that no theorem proves: their includers are proposers of blocks of the previous or current epoch, and their attesters are active in the previous epoch.
 
+`ConfirmedCalls.segmentMembers_cover` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean` covers a one-confirmed segment that the call need not store, as long as its base is recent.
+The segment is the blocks of the call's head chain above a base block `a`, up to a block `b`, and each passes the call's one-confirmation test with the call's balance source.
+Every up-to-date honest head then descends from each member from the call to the horizon, or one of the five alternatives of the call step holds.
+`ConfirmedCalls.walkMembers_cover` is that theorem for the call's walk, with the call's start as the base.
+The segment form assumes more than [#2056](https://github.com/ethereum/EthLib/issues/2056) states, since its induction step reads each of these premises:
+
+- The base covers honest heads from the start of the call's slot, not from the next slot, since the step of the first member reads the coverage of its parent from the call on.
+- The block `b` is on the chain of the call's head; the rule's walk keeps to that chain, but `isOneConfirmed` does not check it.
+- A block at or below the base, of the epoch before the call's or a later one, covers honest heads from the start of the call's epoch to the call.
+  So the base itself is of the epoch before the call's or a later one; the walk's start meets this through the recency test of the rule, but an older block `a` of #2056 does not.
+- Each member has its `MemberObligations`, and the call's observed justified checkpoint is on the chain of the member's parent, at most two epochs before the parent's epoch (`SourceOnParentChain`).
+- Each member is viable (`RootViableAt`), and in the filtered-tree case the receiver's justified epoch is at most the call's epoch.
+  The viability hypothesis of #2056 gives no such bound, and the step reads it to show that near receivers read the source checkpoint.
+
+No counterexample shows that the form of #2056 fails without these premises.
+The theorem takes the step context (`StepCtx` and `Good`), as `walkMembers_cover` does; no endpoint over the premises of the run reads it yet.
+
 `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedRoot.lean` states where the confirmed block of a slot comes from.
 `Store.onFastConfirmation_confirmedRoot` shows that the rule starts from the block stored before, the finalized block or the observed justified block.
 It keeps the block stored before only when that block is in the chain of the head, and at the first slot of an epoch only when `isConfirmedChainSafe` accepts it.
