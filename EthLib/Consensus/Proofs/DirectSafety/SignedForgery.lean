@@ -117,6 +117,7 @@ Only their single check is used here, and they accept no aggregate. -/
 noncomputable def hashChecks (H : ByteArray → G2Sub) : SignatureChecks where
   verify key message signature := byteVerify (packBytes key.bytes) (packBytes signature) (H message)
   fastAggregateVerify _ _ _ := false
+  xmss := .rejectAll
 
 /-- With the hash to `G2`, the single check is EthLib's. -/
 theorem hashChecks_hashPoint_verify :

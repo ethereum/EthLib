@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Except
 public import EthLib.Consensus.Mutators
+public import EthLib.Consensus.Xmss
 public import EthLib.Cryptography.Bls.Signatures
 
 /-!
@@ -399,20 +400,27 @@ def liftAccessor {α : Type} (result : Except AccessorError α) : Except Transit
 def liftSsz {α : Type} (result : Except Err α) : Except TransitionError α :=
   result.mapError .ssz
 
-/-- The BLS signature checks that the transition runs.
+/-- The signature checks that the transition runs.
 
-Each takes the public keys, the message as bytes, and the signature. -/
+Each BLS check takes the public keys, the message as bytes, and the signature.
+
+From PQ, the leanXMSS checks take their place. -/
 structure SignatureChecks where
   /-- The check of one signature by one key. -/
   verify : Cryptography.Bls.BLSPubkey → ByteArray → Cryptography.Bls.BLSSignature → Bool
   /-- The check of one signature by several keys on one message. -/
   fastAggregateVerify :
     Array Cryptography.Bls.BLSPubkey → ByteArray → Cryptography.Bls.BLSSignature → Bool
+  /-- From PQ: the checks of leanXMSS signatures and of their STARK proofs. -/
+  xmss : XMSSChecks
 
-/-- The checks of the BLS signature scheme, which the transition runs on a real chain. -/
+/-- The checks of the BLS signature scheme, which the transition runs on a real chain before PQ.
+
+They reject every leanXMSS signature and proof: a chain at PQ supplies the checks of leanXMSS. -/
 def SignatureChecks.bls : SignatureChecks where
   verify := Cryptography.Bls.Signatures.verify
   fastAggregateVerify := Cryptography.Bls.Signatures.fastAggregateVerify
+  xmss := .rejectAll
 
 /-- Checks that accept every signature.
 
@@ -420,6 +428,7 @@ The consensus test vectors use them for the cases that carry placeholder signatu
 def SignatureChecks.acceptAll : SignatureChecks where
   verify _ _ _ := true
   fastAggregateVerify _ _ _ := true
+  xmss := .acceptAll
 
 /-- From Gloas: the check that a list holds no more entries than the most allowed.
 

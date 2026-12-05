@@ -74,6 +74,13 @@ structure XMSSChecks where
   The structure does not tie this check to the first. -/
   verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool
 
+/-- Checks that reject every signature and every proof.
+
+A chain before PQ carries no leanXMSS signature, so its checks may reject them all. -/
+def XMSSChecks.rejectAll : XMSSChecks where
+  verify _ _ _ := false
+  verifyAggregates _ _ := false
+
 /-- Checks that accept every signature and every proof.
 
 Test vectors use them for the cases that carry placeholder signatures and proofs. -/
