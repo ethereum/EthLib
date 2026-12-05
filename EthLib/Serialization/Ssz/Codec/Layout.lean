@@ -15,7 +15,7 @@ A root mixing in a word `w` is `H(r || w)`, with `r` the root of the contents an
 
 [eip7916]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7916.md#merkleization
 [eip7495]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7495.md#merkleization
-[eip8016]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-8016.md#merkleization
+[eip8016]: https://github.com/ethereum/EIPs/blob/f2a1996987ca6753f026f7265dfac9c036bcfa58/EIPS/eip-8016.md#merkleization
 -/
 
 @[expose] public section
@@ -90,9 +90,8 @@ def MerkleLayout.nesting (values : List (Option (Desc × Value))) (limit : Optio
 
 /-- The option selector a compatible union mixes in, as one little-endian node. -/
 def selectorWord (selector : Nat) : Except Err Bytes := do
-  -- EIP-8016 mixes in the selector `s` in its uint8 serialization: the root is `H(r || s)`.
-  --
-  -- EIP-8016 writes one byte, and a hash operand is one node, so it is zero-extended.
+  -- EIP-8016 mixes in the selector `s` in its uint256 little-endian serialization: the root is
+  -- `H(r || s)`.
   checkSelector selector
   return lengthWord selector
 

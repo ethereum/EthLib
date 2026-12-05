@@ -7,7 +7,7 @@ A path that two compatible types both resolve selects the same generalized index
 
 [EIP-8016][compat] defines when two types have compatible Merkleization.
 
-[compat]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-8016.md#compatible-merkleization
+[compat]: https://github.com/ethereum/EIPs/blob/f2a1996987ca6753f026f7265dfac9c036bcfa58/EIPS/eip-8016.md#compatible-merkleization
 -/
 
 @[expose] public section
