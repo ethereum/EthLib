@@ -17,7 +17,10 @@ Otherwise the transaction has created it by the end of the message.
 
 The deletions at the end of a transaction are not part of a message, so they are not covered here.
 
+From Hegotá, a message marks no new account for deletion, by [EIP-4758][e4758].
+
 [e6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
+[e4758]: https://github.com/ethereum/EIPs/blob/3dd83967d8cda1310c450fd65c48c119ab2da323/EIPS/eip-4758.md#specification
 -/
 
 @[expose] public section
@@ -124,7 +127,7 @@ theorem deletesCreated_finishSelfdestruct (hfork : .dencun ≤ fork) {beneficiar
   · rename_i hd
     rcases Std.ExtTreeSet.mem_insert.mp hx with heq | hx
     · cases Std.LawfulEqCmp.eq_of_compare heq
-      exact .inr (hd.resolve_left (Nat.not_lt.mpr hfork))
+      exact .inr (hd.resolve_left (Nat.not_lt.mpr hfork)).2
     · exact .inl hx
   · exact .inl hx
 
@@ -323,5 +326,85 @@ theorem mem_createdAccounts_of_processMessage [LawfulGasMeter Meter] (hfork : .d
     ∀ address ∈ ended.val.substate.accountsToDelete, address ∈ ended.val.state.createdAccounts :=
   fun address mem => ((deletesCreated_processMessage hfork h).2 address mem).resolve_left
     (empty address)
+
+/-! ## From Hegotá -/
+
+/-- Each account marked for deletion after a step was already marked before it. -/
+def NoNewMarks (evm after : Evm fork Meter) : Prop :=
+  ∀ address ∈ after.substate.accountsToDelete, address ∈ evm.substate.accountsToDelete
+
+/-- From Hegotá, each write of a step marks no new account for deletion. -/
+theorem stepRules_noNewMarks (hfork : .hegota ≤ fork) :
+    StepRules fork (NoNewMarks (fork := fork) (Meter := Meter)) where
+  trans hab hbc x hx := hab x (hbc x hx)
+  static h x hx := h.toDelete ▸ hx
+  sstore _ _ _ _ _ x hx := hx
+  tstore _ _ _ _ x hx := hx
+  log _ _ hsub _ _ x hx := by rw [hsub] at hx; exact hx
+  selfdestruct _ _ h x hx := (finishSelfdestruct_keeps_of_hegota hfork h) ▸ hx
+  incrementNonce _ _ _ _ x hx := hx
+  incorporate h x hx := by
+    rcases mem_accountsToDelete_incorporateChild.mp hx with hx | ⟨-, hx⟩
+    · exact hx
+    · exact h x hx
+
+/-- From Hegotá, every call and creation that returns a frame marks no new account for deletion.
+
+The proof is by strong induction on the gas of the message, for calls and creations together. -/
+theorem noNewMarks_processMessage_induction [LawfulGasMeter Meter] (hfork : .hegota ≤ fork)
+    (n : Nat) :
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        ∀ address ∈ ended.val.substate.accountsToDelete, address ∈ substate.accountsToDelete) ∧
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        ∀ address ∈ ended.val.substate.accountsToDelete, address ∈ substate.accountsToDelete) :=
+  (stepRules_noNewMarks hfork).processMessage
+    (M := fun _ _ substate _ ended =>
+      ∀ address ∈ ended.substate.accountsToDelete, address ∈ substate.accountsToDelete)
+    (fun {_ state _ substate substate1 _ ended} hentry hd x hx => by
+      have h12 : substate1.accountsToDelete = substate.accountsToDelete := by
+        rcases hentry with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> rfl
+      rw [(createdAccounts_rollbackOnError state ended).2] at hx
+      exact h12 ▸ hd x hx)
+    (fun _ hm hd x hx => by
+      rw [(createdAccounts_depositCode hd).2] at hx
+      exact hm x hx)
+    (fun h => h) n
+
+/-- From Hegotá, a call that returns a frame marks no new account for deletion.
+
+That holds whether or not the call ends with an error. -/
+theorem noNewMarks_processMessage [LawfulGasMeter Meter] (hfork : .hegota ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : processMessage fork message state substate meter held = .ok ended) :
+    ∀ address ∈ ended.val.substate.accountsToDelete, address ∈ substate.accountsToDelete :=
+  (noNewMarks_processMessage_induction hfork message.gas).1 message state substate meter held
+    rfl ended h
+
+/-- From Hegotá, a creation that returns a frame marks no new account for deletion.
+
+That holds whether or not the creation ends with an error. -/
+theorem noNewMarks_processCreateMessage [LawfulGasMeter Meter] (hfork : .hegota ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : processCreateMessage fork message state substate meter held = .ok ended) :
+    ∀ address ∈ ended.val.substate.accountsToDelete, address ∈ substate.accountsToDelete :=
+  (noNewMarks_processMessage_induction hfork message.gas).2 message state substate meter held
+    rfl ended h
+
+/-- From Hegotá, a call from a substate with no account to delete ends with none.
+
+So the deletions at the end of a transaction delete nothing. -/
+theorem not_mem_accountsToDelete_processMessage [LawfulGasMeter Meter] (hfork : .hegota ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : processMessage fork message state substate meter held = .ok ended)
+    (empty : ∀ address, address ∉ substate.accountsToDelete) :
+    ∀ address, address ∉ ended.val.substate.accountsToDelete :=
+  fun address mem => empty address (noNewMarks_processMessage hfork h address mem)
 
 end EthLib.Execution.Evm

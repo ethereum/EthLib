@@ -38,7 +38,8 @@ theorem finishSelfdestruct_eq_ok {beneficiary : Address} {refund : Nat}
         running := false
         substate := { evm.substate with
           accountsToDelete :=
-            if fork < .dencun ∨ evm.message.currentTarget ∈ state.createdAccounts then
+            if fork < .dencun ∨
+                (fork < .hegota ∧ evm.message.currentTarget ∈ state.createdAccounts) then
               evm.substate.accountsToDelete.insert evm.message.currentTarget
             else evm.substate.accountsToDelete
           logs := pushTransferLog fork evm.substate.logs evm.message.currentTarget beneficiary
@@ -79,6 +80,17 @@ theorem finishSelfdestruct_deletes {beneficiary : Address} {refund : Nat}
     evm.message.currentTarget ∈ after.substate.accountsToDelete := by
   obtain ⟨-, state, -, rfl⟩ := finishSelfdestruct_eq_ok h
   simp [early]
+
+omit [GasMeter Meter] in
+/-- From Hegotá, SENDALL adds no account to those marked for deletion. -/
+theorem finishSelfdestruct_keeps_of_hegota {beneficiary : Address} {refund : Nat}
+    {evm after : Evm fork Meter} (hegota : fork ≥ .hegota)
+    (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    after.substate.accountsToDelete = evm.substate.accountsToDelete := by
+  obtain ⟨-, state, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  have : ¬ (fork < .dencun) := Nat.not_lt.mpr (Nat.le_trans (by decide) hegota)
+  have : ¬ (fork < .hegota) := Nat.not_lt.mpr hegota
+  simp_all
 
 /-- From London, SELFDESTRUCT gives no refund. -/
 theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
