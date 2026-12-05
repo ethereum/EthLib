@@ -2028,6 +2028,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, what a run keeps of the registry holds at every fork, not only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `withdrawableKept_processRegistryUpdates` (`Consensus/Proofs/Transition/PendingConsolidations.lean`), `EpochStage.Edge.registryKept` and `Run.registryKept` (`Consensus/Proofs/Transition/RegistryKept.lean`) drop their premise `(electra : .pectra ≤ _)`.
+  `PinDrift.Internal.slot_noSync` and `PinDrift.Internal.slot_syncDebit_zero` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) drop it too.
+  Migration: delete the Electra argument.
+
 - In Lean, the quorum drift bound of the fast confirmation rule and the effective-balance bounds that it reads hold from Altair, not only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `effectiveFall_le` (`Consensus/Proofs/Transition/EffectiveFall.lean`) drops its premise `(electra : .pectra ≤ P.fork)` and holds at every fork.
   `effectiveRise_le` (`EffectiveRise.lean`), `quorumDrift_le_quorumReserve` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumDriftBound.lean`) and `Execution.quorumDriftWithin` (`QuorumDrift.lean`) take `(altair : .altair ≤ _)` in place of `(electra : .pectra ≤ _)`, with the same position.

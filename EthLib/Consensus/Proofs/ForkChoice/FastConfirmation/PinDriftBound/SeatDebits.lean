@@ -410,27 +410,30 @@ private theorem replay_stage_noSync {fork : Fork} {k : EpochStage}
       subst ok
       exact held
 
-/-- From Electra, a slot step records no sync pass. -/
-theorem slot_noSync {x y : ForkedBeaconState preset} (electra : .pectra ≤ x.fork)
+/-- A slot step records no sync pass. -/
+theorem slot_noSync {x y : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks x = .ok y) (early : y.fork < .glamsterdam)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok : Step config checks x y).balanceEvents = .ok events) :
     ∀ e ∈ events, e.source ≠ .sync := by
   obtain ⟨advanced, cached, crossings, -, -, -, crossingOk, branch⟩ :=
     Step.balanceEvents_slot ok early replayed
-  have noCrossings : crossings = [] :=
-    DirectSafety.Apriori.Internal.upgradeBalanceReplay_electra_nil
-      (u := ⟨x.fork, advanced⟩) electra crossingOk
+  -- Every crossing event has the crossing source.
+  have crossed : ∀ e ∈ crossings, e.source ≠ .sync := fun e member => by
+    rw [DirectSafety.upgradeBalanceReplay_crossing crossingOk e member]
+    exact nofun
   rcases branch with ⟨_, eventsEq⟩ | ⟨middle, updated, recorded, recordOk, _, _, _, eventsEq, _⟩
-  · rw [eventsEq, noCrossings]
-    intro e member
-    cases member
-  · rw [eventsEq, noCrossings, List.append_nil]
+  · rw [eventsEq]
+    exact crossed
+  · rw [eventsEq]
     have trace := epochBalanceReplay_trace recordOk
     have quiet := trace.transport (fun p q => NoSync p → NoSync q) (fun _ held => held)
       (fun one two held => two (one held))
       (fun _ member _ _ computed => replay_stage_noSync member computed)
-    exact quiet (fun _ member => by cases member)
+    intro e member
+    rcases List.mem_append.mp member with old | added
+    · exact quiet (fun _ member => by cases member) e old
+    · exact crossed e added
 
 /-- The sync movements of a replay over a set of keys add up over the events of two replays. -/
 private theorem sum_syncMoves_append (keys : Finset ℕ) (first second : List (BalanceEvent preset)) :
@@ -446,7 +449,7 @@ private theorem sum_syncMoves_append (keys : Finset ℕ) (first second : List (B
   omega
 
 /-- A slot step neither debits nor credits a key for the sync committee. -/
-theorem slot_syncDebit_zero {x y : ForkedBeaconState preset} (electra : .pectra ≤ x.fork)
+theorem slot_syncDebit_zero {x y : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks x = .ok y) (early : y.fork < .glamsterdam)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok : Step config checks x y).balanceEvents = .ok events) (i : ℕ) :
@@ -454,11 +457,11 @@ theorem slot_syncDebit_zero {x y : ForkedBeaconState preset} (electra : .pectra 
       i)).sum = 0 :=
   ⟨List.sum_eq_zero fun v member => by
       obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
-      simp [PinDrift.Internal.syncDebit, PinDrift.Internal.slot_noSync electra ok early replayed e
+      simp [PinDrift.Internal.syncDebit, PinDrift.Internal.slot_noSync ok early replayed e
         inside],
     List.sum_eq_zero fun v member => by
       obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
-      simp [PinDrift.Internal.syncCredit, PinDrift.Internal.slot_noSync electra ok early replayed e
+      simp [PinDrift.Internal.syncCredit, PinDrift.Internal.slot_noSync ok early replayed e
         inside]⟩
 
 /-- From Electra, a block step records no credit from the deposits source.
@@ -558,8 +561,7 @@ private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run c
       rw [debitsSplit, sum_syncMoves_append]
       cases step with
       | slot ok =>
-        have zero := PinDrift.Internal.slot_syncDebit_zero electraMiddle ok
-          early addedOk
+        have zero := PinDrift.Internal.slot_syncDebit_zero ok early addedOk
         have none : ∀ debited moving : Finset ℕ, PinDrift.Internal.syncSeatMoves debited moving
           added = 0 := by
           intro debited moving

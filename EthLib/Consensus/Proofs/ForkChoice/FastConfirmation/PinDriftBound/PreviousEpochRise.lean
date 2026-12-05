@@ -895,14 +895,12 @@ private theorem previousOnlyKeys_charged_held
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨_, w0, -, foundB0, -, set⟩ := Internal.charge_exits step charged
-  have bFork : b.fork = fork := Internal.fork_eq_of_run (pre.snoc step) post (Nat.le_refl _)
   intro w foundB
   obtain rfl : w = w0 := Option.some.inj (foundB.symm.trans foundB0)
   obtain ⟨u, foundU, activeBefore, notNow⟩ := previousOnlyKeys_previous_only h member
   have exitU := ((previous_only_iff_exit counted u).mp ⟨activeBefore, notNow⟩).2
   have kept := Run.registryKept
-    ((shared.append (fromFin.append (pre.snoc step))).invariant h.genesis.invariant)
-    (by rw [bFork]; exact h.electra) post
+    ((shared.append (fromFin.append (pre.snoc step))).invariant h.genesis.invariant) post
   obtain ⟨x, foundX, life⟩ := kept.life.validators v.toNat w foundB
   obtain rfl : x = u := Option.some.inj (foundX.symm.trans foundU)
   have exitX := congrArg UInt64.toNat (life.exitEpoch set)
@@ -1183,9 +1181,7 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
         step
         foundA foundB cleanA markedB
     have kept := Run.registryKept
-      ((shared.append (fromFin.append (cf.snoc step'))).invariant h.genesis.invariant)
-      (Nat.le_trans h.electra
-        (fork_le_of_chainSteps (cf.snoc step').chainSteps)) post'
+      ((shared.append (fromFin.append (cf.snoc step'))).invariant h.genesis.invariant) post'
     obtain ⟨-, wdEq⟩ := kept.withdrawable v.toNat ww old foundQ foundA setQ
     have same : old.withdrawableEpoch = ww.withdrawableEpoch :=
       wdEq.resolve_left (by simp [cleanA])

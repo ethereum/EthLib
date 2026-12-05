@@ -519,7 +519,7 @@ Up to the pending balances the steps keep the slot, the queue, the churn left an
 
 They also keep effective balances, credentials and slashes.
 
-From Electra they keep assigned exits.
+They keep assigned exits.
 
 The total active balance reads without error after them, since the slashings read it. -/
 private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .altair ≤ f)
@@ -542,7 +542,7 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .al
       reset.slot = c.slot ∧ c.validators.data.size ≤ reset.validators.data.size ∧
       (∀ epoch ≤ activityFixedEpoch c, ∀ i, isActiveAt reset epoch i = isActiveAt c epoch i) ∧
       EffectiveKept c reset ∧ RegistryLifecycle c reset ∧
-      (.pectra ≤ f → WithdrawableKept c reset) ∧
+      WithdrawableKept c reset ∧
       (∃ total, getTotalActiveBalance reset = .ok total) ∧
       (∀ (i : ℕ) (v w : Validator), c.validators.data[i]? = some v →
         reset.validators.data[i]? = some w → v.slashed = true → w.slashed = true) ∧
@@ -630,8 +630,8 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .al
       ((registryLifecycle_processRegistryUpdates gOk).trans
         (RegistryLifecycle.of_data (by rw [eRec.1, lSame])))
   -- A's registry lemma, read across the steps around it, which keep the registry.
-  have wdReset : .pectra ≤ f → WithdrawableKept c reset := fun electra i v w found read =>
-    withdrawableKept_processRegistryUpdates electra gOk i v w (by rw [rewardedV]; exact found)
+  have wdReset : WithdrawableKept c reset := fun i v w found read =>
+    withdrawableKept_processRegistryUpdates gOk i v w (by rw [rewardedV]; exact found)
       (by rw [eRec.1, lSame] at read; exact read)
   have slashedReset : ∀ (i : ℕ) (v w : Validator), c.validators.data[i]? = some v →
       reset.validators.data[i]? = some w → v.slashed = true → w.slashed = true :=
@@ -728,7 +728,7 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
       (∀ epoch ≤ activityFixedEpoch z.state, ∀ i,
         isActiveAt reset epoch i = isActiveAt z.state epoch i) ∧
       EffectiveKept z.state reset ∧ RegistryLifecycle z.state reset ∧
-      (.pectra ≤ z.fork → WithdrawableKept z.state reset) ∧
+      WithdrawableKept z.state reset ∧
       (∃ total, getTotalActiveBalance reset = .ok total) ∧
       (∀ (i : ℕ) (v w : Validator), z.state.validators.data[i]? = some v →
         reset.validators.data[i]? = some w → v.slashed = true → w.slashed = true) ∧
@@ -1368,7 +1368,7 @@ theorem effectiveRise_le
       obtain ⟨vR, readR, -, -, assignedR⟩ := (holdsR electra).2 c inR
       -- The withdrawal epoch at `R` is due by the next epoch.
       obtain ⟨-, movedZ⟩ := wdZ _ vR vZ readR readZ assignedR
-      have wdLe' := (resetWd electra _ vZ vReset readZ readReset assignedZ).1
+      have wdLe' := (resetWd _ vZ vReset readZ readReset assignedZ).1
       have clearZ : vZ.slashed = false := by
         cases flag : vZ.slashed
         · rfl

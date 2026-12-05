@@ -1030,7 +1030,7 @@ private theorem step_gross_le_sources {g m n : ForkedBeaconState preset}
     omega
   | slot ok =>
     have split := slot_credit_split shared genesis early i replayed bounded
-    have zero := (Internal.slot_syncDebit_zero electra ok early replayed i).2
+    have zero := (Internal.slot_syncDebit_zero ok early replayed i).2
     simp only [Internal.stepNet, Internal.stepCredit, replayed, Except.toOption, Option.getD_some,
       List.filter_false, List.map_nil, List.sum_nil] at split ⊢
     omega
@@ -1804,8 +1804,6 @@ theorem credited_piece {g : ForkedBeaconState preset}
       exact ⟨w', found', same' ▸ mem⟩
     cases step with
     | slot ok =>
-      have electra' : .pectra ≤ u.fork :=
-        Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
       refine ⟨B, D ∪ Ds, cardB, cardUnion, fun i pos => ?_, depMem, ?_, hP⟩
       have prior := grossScan_slot_pos i high pre ok pos
       rcases hB i prior with member | ⟨w, found, mem⟩
@@ -1817,7 +1815,7 @@ theorem credited_piece {g : ForkedBeaconState preset}
       split at rest
       · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
         obtain ⟨added, addedOk, rfl⟩ := rest
-        have zero := (Internal.slot_syncDebit_zero electra' ok early addedOk i).1
+        have zero := (Internal.slot_syncDebit_zero ok early addedOk i).1
         simp only [List.map_append, List.sum_append, zero, Nat.add_zero] at pos
         obtain ⟨w, found, mem⟩ := hS prior priorOk i pos
         exact carry i w found mem
@@ -2137,8 +2135,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
           split at rest
           · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
             obtain ⟨added, addedOk, rfl⟩ := rest
-            have zero := (Internal.slot_syncDebit_zero
-              (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)) ok vEarly addedOk i).1
+            have zero := (Internal.slot_syncDebit_zero ok vEarly addedOk i).1
             simp only [List.map_append, List.sum_append, zero, Nat.add_zero] at first
             exact hD₁ prior priorOk i first
           · simp only [pure, Except.pure, Except.ok.injEq] at rest

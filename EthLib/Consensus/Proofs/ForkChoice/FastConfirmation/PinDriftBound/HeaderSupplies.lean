@@ -386,8 +386,7 @@ theorem activeNewlySlashed_unwithdrawn (h : Setting config checks g split fin pu
   -- Otherwise R's withdrawable epoch is the split's, so the key is retired at the split.
   --
   -- A retired key stays unslashed on C's run.
-  · have kept := Run.registryKept ((rf.append rs).invariant h.genesis.invariant)
-      h.electra tailR
+  · have kept := Run.registryKept ((rf.append rs).invariant h.genesis.invariant) tailR
     obtain ⟨-, moved⟩ := kept.withdrawable i s w foundS foundP unset
     have same := congrArg UInt64.toNat (moved.resolve_left (by simp [cleanP]))
     have ordered := UInt64.le_iff_toNat_le.mp
