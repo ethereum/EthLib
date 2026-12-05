@@ -5014,7 +5014,14 @@ The state drift charges twice the stake lost by the keys active and unslashed at
 It also charges twice the unslashed stake that the reached state holds active in its previous epoch but not in its current one, and the a priori drift bounds it.
 An honest validator unslashed at the end falls by at most its two charges, so the drift pays twice the honest fall.
 The a priori drift also charges budgets for gains and rounding, which cause no fall, so this bound is loose; no figure measures it on mainnet against the margin.
-No theorem derives the rise bound from the source state yet.
+`runDriftReserve_of_balances` in `Consensus/Proofs/ForkChoice/FastConfirmation/MarginDrift.lean` reduces both bounds to changes of effective balances, under a seed lookahead of at least four epochs.
+Every activation or exit that a run sets lands after the source's epoch plus `MAX_SEED_LOOKAHEAD`, so the source fixes who is active in each state the reserve reads.
+A validator that leaves is charged its source balance in `exitReserveWithin source 4`, the active stake already scheduled to exit within four epochs.
+A position that joins is charged its source balance in `activationReserveWithin source 4`, the stake already scheduled to activate within four epochs.
+`RunBalanceFallWithin` then bounds the effective fall of honest validators unslashed and active at the source and active in the later state, each counted alone.
+`RunBalanceRiseWithin` bounds the effective rise of the positions active in the later state, over their source balances.
+The lookahead condition holds on mainnet and minimal, where `MAX_SEED_LOOKAHEAD` is four.
+No theorem derives either effective-balance bound from the source state yet.
 The drift's gain counts only unslashed keys, so slashed validators that stay active need their own charge.
 The rise has several sources: deposits, pending consolidations, whistleblower rewards to proposers and hysteresis.
 Before Electra a top-up deposit escapes the churn limit; only the deposits per block and the cap on each effective balance bound it.
