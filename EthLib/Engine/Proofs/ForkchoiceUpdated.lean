@@ -869,25 +869,29 @@ theorem checkAttributes_eq_error_of_unsupportedFork {version : Nat} {head : Know
   | some fork =>
     simp [checkAttributes, hF, h fork hF, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- A version takes exactly the forks from Paris on whose attributes it decodes.
+/-- A version takes exactly the forks from Paris to Hegotá whose attributes it decodes.
 
-The structure is that of the payload attributes at the fork. -/
+The structure is that of the payload attributes at the fork.
+
+PQ changes only the consensus layer, so no payload attributes are of it. -/
 theorem attributesTakeFork_eq_true_iff (version : Nat) (fork : Fork) :
     attributesTakeFork version fork = true ↔
-      .paris ≤ fork ∧ attributesForkAt fork ∈ (attributesVersions version).map attributesFork := by
+      (.paris ≤ fork ∧ fork ≤ .hegota) ∧
+        attributesForkAt fork ∈ (attributesVersions version).map attributesFork := by
   match version with
   | 0 | 1 | 2 | 3 | 4 => cases fork <;> decide
   | n + 5 => cases fork <;> simp [attributesTakeFork, attributesVersions, attributesFork] <;> decide
 
-/-- Some version of the method takes a fork exactly when the fork is from Paris on. -/
+/-- Some version of the method takes a fork exactly when the fork is from Paris to Hegotá. -/
 theorem exists_attributesTakeFork_iff (fork : Fork) :
-    (∃ version, attributesTakeFork version fork = true) ↔ .paris ≤ fork := by
+    (∃ version, attributesTakeFork version fork = true) ↔ .paris ≤ fork ∧ fork ≤ .hegota := by
   constructor
   · rintro ⟨version, h⟩
     exact ((attributesTakeFork_eq_true_iff version fork).mp h).1
-  · intro hLow
+  · intro ⟨hLow, hHigh⟩
     cases fork <;> first
       | exact absurd hLow (by decide)
+      | exact absurd hHigh (by decide)
       | exact ⟨1, rfl⟩
       | exact ⟨2, rfl⟩
       | exact ⟨3, rfl⟩

@@ -469,7 +469,8 @@ theorem Grounded.newPayloadStep (hg : node.Grounded) (hc : node.Consistent) :
           | invalid => exact absurd hk (hNotInvalid blk pow)
           | accepted v' p' => rfl
         -- A checked payload is from Paris on, since some version takes its fork.
-        exact hg.onParent hc hFresh ((exists_acceptsFork_iff checked.fork).mp ⟨_, checked.accepted⟩)
+        exact hg.onParent hc hFresh
+          ((exists_acceptsFork_iff checked.fork).mp ⟨_, checked.accepted⟩).1
 
 /-- The validation of an update keeps a consistent node grounded. -/
 theorem Grounded.validateHead (hg : node.Grounded) (hc : node.Consistent) :

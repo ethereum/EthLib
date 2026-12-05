@@ -536,7 +536,7 @@ theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
         r.stored.built.requests) =
       .ok (.ok ⟨r.stored.fork, accepts, r.stored.built.block⟩) := by
   obtain ⟨-, hActive, hServes, hReq, -, hPay, -, -⟩ := of_getPayload_eq_ok h
-  obtain ⟨-, -, -, -, three, four, five, six⟩ :=
+  obtain ⟨-, -, -, -, three, four, five, six, -⟩ :=
     (acceptsFork_eq_true_iff version' r.stored.fork).mp accepts
   obtain ⟨-, -, -, hHegota, -, threeGet, -⟩ :=
     (acceptsGetPayloadFork_eq_true_iff version r.stored.fork).mp hServes

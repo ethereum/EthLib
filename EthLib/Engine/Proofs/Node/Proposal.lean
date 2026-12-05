@@ -195,7 +195,7 @@ theorem Consistent.newPayloadStep (hc : node.Consistent) :
       · exact hc
       -- A checked payload is from Paris on, since some version takes its fork.
       · exact Consistent.onParent hc hHash
-          ((exists_acceptsFork_iff checked.fork).mp ⟨_, checked.accepted⟩)
+          ((exists_acceptsFork_iff checked.fork).mp ⟨_, checked.accepted⟩).1
 
 /-- A step of `engine_forkchoiceUpdated` keeps a node consistent. -/
 theorem Consistent.forkchoiceUpdatedStep (hc : node.Consistent) :

@@ -39,17 +39,20 @@ theorem PayloadError.code_injective (e₁ e₂ : PayloadError) (h : e₁.code = 
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective PayloadError.code
 
-/-- Some version of the method takes a fork exactly when the fork is from Paris on. -/
+/-- Some version of the method takes a fork exactly when the fork is from Paris to Hegotá.
+
+PQ changes only the consensus layer, so no payload is of it. -/
 theorem exists_acceptsFork_iff (fork : Fork) :
-    (∃ version, acceptsFork version fork = true) ↔ .paris ≤ fork := by
+    (∃ version, acceptsFork version fork = true) ↔ .paris ≤ fork ∧ fork ≤ .hegota := by
   constructor
   · rintro ⟨version, h⟩
     revert h
     unfold acceptsFork
     split <;> cases fork <;> decide
-  · intro hLow
+  · intro ⟨hLow, hHigh⟩
     cases fork <;> first
       | exact absurd hLow (by decide)
+      | exact absurd hHigh (by decide)
       | exact ⟨1, rfl⟩
       | exact ⟨2, rfl⟩
       | exact ⟨3, rfl⟩
@@ -69,7 +72,9 @@ theorem acceptsFork_six_iff (fork : Fork) : acceptsFork 6 fork = true ↔ fork =
 
 Versions 3 to 6 start at the forks that add their parameters: Dencun to Hegotá.
 
-Each ends where the next one starts, and version 6 takes Hegotá, the last fork.
+Each ends where the next one starts, and version 6 takes Hegotá.
+
+No version takes PQ, which changes only the consensus layer.
 
 Version 2 takes Paris and Shapella, and version 1 Paris alone. -/
 theorem acceptsFork_eq_true_iff (version : Nat) (fork : Fork) :
@@ -77,7 +82,7 @@ theorem acceptsFork_eq_true_iff (version : Nat) (fork : Fork) :
       1 ≤ version ∧ version ≤ 6 ∧ .paris ≤ fork ∧
         (version = 1 → fork < .shapella) ∧ (3 ≤ version ↔ .dencun ≤ fork) ∧
         (4 ≤ version ↔ .pectra ≤ fork) ∧ (5 ≤ version ↔ .glamsterdam ≤ fork) ∧
-        (6 ≤ version ↔ .hegota ≤ fork) := by
+        (6 ≤ version ↔ .hegota ≤ fork) ∧ fork ≤ .hegota := by
   match version with
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 => cases fork <;> decide
   | n + 7 => simp [acceptsFork]
