@@ -56,13 +56,15 @@ def exitCarryExcess (x : ForkedBeaconState preset) (high : Nat)
 
 /-- The terms of the source envelope beyond `churn` three times per epoch, from Electra.
 
-The losses of the reference keys enter through `loss`: their correction, or a budget above it. -/
+The losses of the reference keys enter through `loss`: their correction, or a budget above it.
+
+The exit carry enters through `carry`: the carry itself, or a bound above it. -/
 def envelopeExcess (x : ForkedBeaconState preset) (high boundary : Nat)
-    (events : List (BalanceEvent preset)) (churn loss : Nat) : Nat :=
+    (events : List (BalanceEvent preset)) (churn loss carry : Nat) : Nat :=
   -- The exits already scheduled at `x` and the queue balances left there, charged twice.
   --
   -- The epochs before each queue opens are not charged churn, so this excess is net of them.
-  2 * exitCarryExcess (config := config) x high events +
+  2 * carry +
     -- A bound on the non-slashing losses of the reference keys, charged twice.
     2 * loss +
     -- The validators that wait for activation at `x`, and the deposit balance left there.
@@ -101,7 +103,7 @@ theorem sourceDrift_le_envelope {x : ForkedBeaconState preset} (electra : .pectr
     sourceDrift (config := config) x high boundary events ≤
       3 * (driftHorizon x high * churn) +
         envelopeExcess (config := config) x high boundary events churn
-          (lossCorrection x events) := by
+          (lossCorrection x events) (exitCarryExcess (config := config) x high events) := by
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_le electra
   have credits := residualCredit_sum_eq (config := config) high events
   -- The rate is the deposit churn plus the consolidation rate, in each epoch.
@@ -197,10 +199,14 @@ theorem source_safety_of_weakSubjectivityPeriod {g x a b : ForkedBeaconState pre
           200 * max
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
-              (lossCorrection x eventsA))
+              (lossCorrection x eventsA)
+              (exitCarryExcess (config := config) x
+                b.state.finalizedCheckpoint.epoch.toNat eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB
-                churn.toNat (lossCorrection x eventsB)) ∨
+                churn.toNat (lossCorrection x eventsB)
+                (exitCarryExcess (config := config) x
+                  b.state.finalizedCheckpoint.epoch.toNat eventsB)) ∨
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ := source_safety shared left right
     parameters genesis (by omega) twoSlots caps aligned earlyA earlyB startEpoch enoughA enoughB
@@ -240,26 +246,40 @@ theorem source_safety_of_weakSubjectivityPeriod {g x a b : ForkedBeaconState pre
     have := le_max_right
       (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
         (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
-        (lossCorrection x eventsA))
+        (lossCorrection x eventsA)
+        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsA))
       (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
         (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
-        (lossCorrection x eventsB))
+        (lossCorrection x eventsB)
+        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsB))
     omega
   · rw [max_eq_left order] at bound
     have := le_max_left
       (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
         (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
-        (lossCorrection x eventsA))
+        (lossCorrection x eventsA)
+        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsA))
       (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
         (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
-        (lossCorrection x eventsB))
+        (lossCorrection x eventsB)
+        (exitCarryExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat eventsB))
     omega
 
 /-- A larger bound on the losses gives a larger excess, from Electra. -/
 theorem envelopeExcess_mono_loss (x : ForkedBeaconState preset) (high boundary : Nat)
-    (events : List (BalanceEvent preset)) (churn : Nat) {loss bound : Nat} (le : loss ≤ bound) :
-    envelopeExcess (config := config) x high boundary events churn loss ≤
-      envelopeExcess (config := config) x high boundary events churn bound := by
+    (events : List (BalanceEvent preset)) (churn : Nat) {loss bound carry : Nat}
+    (le : loss ≤ bound) :
+    envelopeExcess (config := config) x high boundary events churn loss carry ≤
+      envelopeExcess (config := config) x high boundary events churn bound carry := by
+  unfold envelopeExcess
+  omega
+
+/-- A larger bound on the exit carry gives a larger excess. -/
+theorem envelopeExcess_mono_carry (x : ForkedBeaconState preset) (high boundary : Nat)
+    (events : List (BalanceEvent preset)) (churn loss : Nat) {carry bound : Nat}
+    (le : carry ≤ bound) :
+    envelopeExcess (config := config) x high boundary events churn loss carry ≤
+      envelopeExcess (config := config) x high boundary events churn loss bound := by
   unfold envelopeExcess
   omega
 
@@ -303,11 +323,15 @@ theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeacon
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
               (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsA))
+                eventsA)
+              (exitCarryExcess (config := config) x
+                b.state.finalizedCheckpoint.epoch.toNat eventsA))
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB churn.toNat
               (leakBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)
-                eventsB)) ∨
+                eventsB)
+              (exitCarryExcess (config := config) x
+                b.state.finalizedCheckpoint.epoch.toNat eventsB)) ∨
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ := source_safety_of_weakSubjectivityPeriod
     shared left right parameters genesis delay twoSlots caps aligned electra earlyA earlyB
