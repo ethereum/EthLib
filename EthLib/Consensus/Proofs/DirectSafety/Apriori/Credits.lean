@@ -457,8 +457,8 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
   obtain ⟨headed, headedOk, executed, executedOk, revealed, revealedOk, voted, votedOk, _, _, _,
     _, proposed, proposedOk, slashed, slashedOk, attested, attestedOk, deposited, depositedOk,
     exited, exitedOk, changed, changedOk, consolidated, requestsOk, syncOk⟩ := normalized
-  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
-    Prod.mk.injEq] at syncOk
+  simp only [recordBalance, syncAggregateLimits, bind_ok_iff, pure, Except.pure,
+    Except.ok.injEq, Prod.mk.injEq] at syncOk
   obtain ⟨⟨credit, debit⟩, limitsOk, u, synced, rfl, rfl⟩ := syncOk
   obtain ⟨balances, rfl⟩ := processSyncAggregate_eq synced
   obtain ⟨reward, rewardOk, proposer, proposerOk, rfl, rfl⟩ := limitsOk
@@ -554,8 +554,8 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
     · cases requestsOk
       exact ten
   -- The sync aggregate changes only the balances, and records the one sync credit.
-  simp only [liftAccessor_ok, liftArith, mapError_ok_iff, bind_ok_iff, mulChecked_ok_iff,
-    divChecked_ok_iff] at proposerOk
+  simp only [syncProposerReward, liftAccessor_ok, liftArith, mapError_ok_iff, bind_ok_iff,
+    mulChecked_ok_iff, divChecked_ok_iff] at proposerOk
   obtain ⟨scaled, ⟨_, scaledValue⟩, _, proposerValue⟩ := proposerOk
   have share : proposer.toNat * 7 ≤ reward.toNat := by
     rw [proposerValue, scaledValue, show PROPOSER_WEIGHT.toNat = 8 from rfl,

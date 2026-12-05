@@ -161,6 +161,17 @@ def slashingLimits {fork : Fork} (indices : List ValidatorIndex) (s : BeaconStat
       p.WHISTLEBLOWER_REWARD_QUOTIENT.toNat).sum,
     (slashable.map fun v => v.effectiveBalance.toNat / p.MIN_SLASHING_PENALTY_QUOTIENT.toNat).sum)
 
+/-- The credit and debit limits of a sync aggregate, read at its input state.
+
+Each seat credits its member's reward and the proposer's share, or debits the member's reward.
+-/
+def syncAggregateLimits {fork : Fork} (s : BeaconState preset fork) :
+    Except TransitionError (Nat × Nat) := do
+  let reward ← syncParticipantReward s
+  let proposer ← syncProposerReward reward
+  return (preset.SYNC_COMMITTEE_SIZE.toNat * (reward.toNat + proposer.toNat),
+    preset.SYNC_COMMITTEE_SIZE.toNat * reward.toNat)
+
 /-- Pre-Gloas block replay, with limits read at the actual site of each operation. -/
 def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
     (engine : ExecutionEngine preset fork) (s : BeaconState preset fork)
@@ -210,15 +221,77 @@ def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
           (processConsolidationRequest config · electra request) pre) pre
     else pure pre
   if altair : .altair ≤ fork then
-    recordBalance .sync (fun s => do
-      let reward ← syncParticipantReward s
-      let proposer ← liftAccessor (liftArith do
-        Uint64.divChecked (← Uint64.mulChecked reward PROPOSER_WEIGHT)
-          (WEIGHT_DENOMINATOR - PROPOSER_WEIGHT))
-      return (preset.SYNC_COMMITTEE_SIZE.toNat * (reward.toNat + proposer.toNat),
-        preset.SYNC_COMMITTEE_SIZE.toNat * reward.toNat))
+    recordBalance .sync syncAggregateLimits
       (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) pre
   else pure pre
+
+/-- From Gloas: the limits of the payload of a parent, read at its input state.
+
+Only a switch moves the balance of a validator: its balance above `MIN_ACTIVATION_BALANCE`.
+
+A switch is a consolidation request whose source is its target.
+-/
+def parentSwitchLimits {fork : Fork} (requests : ExecutionRequests preset fork)
+    (s : BeaconState preset fork) : Except TransitionError (Nat × Nat) :=
+  pure (0, ((requests.consolidations.data.toList.filter
+    fun request => request.sourcePubkey == request.targetPubkey).map fun request =>
+      match findValidatorByPubkey s request.sourcePubkey with
+      | none => 0
+      | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat).sum)
+
+/-- From Gloas: the limits of the withdrawals of a block, read at their input state.
+
+They debit at most the expected withdrawals of validators, and only after a full parent.
+
+A withdrawal to a builder debits the registry of builders, not the balances.
+-/
+def gloasWithdrawalLimits {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    (s : BeaconState preset fork) : Except TransitionError (Nat × Nat) := do
+  if isParentBlockFull s gloas then
+    let expected ← getExpectedWithdrawals s (Nat.le_trans (by decide) gloas)
+    return (0, ((expected.withdrawals.toList.filter fun w => !isBuilderIndex w.validatorIndex).map
+      fun w => w.amount.toNat).sum)
+  else return (0, 0)
+
+/-- Gloas block replay before Heze, with limits read at the input of each recorded stage.
+
+The payload of the parent runs first, as one stage charged with the excess of its switches.
+
+The withdrawals and the bid form one stage, whose withdrawals run only after a full parent.
+
+The operations follow the Gloas list.
+-/
+def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork) (early : fork < .hegota)
+    (engine : ExecutionEngine preset fork) (s : BeaconState preset fork)
+    (block : BeaconBlock preset fork) : Except TransitionError (BalanceReplay preset fork) := do
+  -- The payload of the parent moves only the balance above the floor of each switch it requests.
+  let pre ← recordBalance .excess (parentSwitchLimits (block.body.parentExecutionRequests gloas))
+      (processParentExecutionPayload config checks · gloas block.body) (s, [])
+  let pre ← carryBalance (processBlockHeader · block) pre
+  -- The withdrawals debit at most the expected withdrawals of validators, after a full parent.
+  let pre ← recordBalance .withdrawals (gloasWithdrawalLimits gloas)
+      (processBlockExecution config checks engine · block.body (Nat.le_trans (by decide) gloas))
+      pre
+  let pre ← carryBalance (processRandao config checks · block.body) pre
+  let pre ← carryBalance (processEth1Data early · block.body) pre
+  let pre ← block.body.proposerSlashings.data.toList.foldlM (fun pre sl =>
+    recordBalance .slashings (slashingLimits [sl.signedHeader1.message.proposerIndex])
+      (processProposerSlashing config checks · sl) pre) pre
+  let pre ← block.body.attesterSlashings.data.toList.foldlM (fun pre sl =>
+    recordBalance .slashings (slashingLimits (slashingIndices sl))
+      (processAttesterSlashing config checks · sl) pre) pre
+  let pre ← block.body.attestations.data.toList.foldlM (fun pre att =>
+    recordBalance .rewards (fun site => do
+      return (← attestationCredit site att s.latestBlockHeader.slot, 0))
+      (processAttestation config checks · s.latestBlockHeader.slot att) pre) pre
+  let pre ← carryBalance (fun s => block.body.voluntaryExits.data.foldlM
+    (processVoluntaryExit config checks) s) pre
+  let pre ← carryBalance (processBlsToExecutionChanges config checks · block.body) pre
+  let pre ← carryBalance (fun s => (block.body.payloadAttestations gloas).data.foldlM
+    (processPayloadAttestation config checks · gloas ·) s) pre
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
+  recordBalance .sync syncAggregateLimits
+    (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) pre
 
 private theorem replay_fold_result {α : Type} {fork : Fork}
     (action : BeaconState preset fork → α → Except TransitionError (BeaconState preset fork))
@@ -666,6 +739,15 @@ private theorem attestationCredit_result {fork : Fork} {s t : BeaconState preset
   · simp only [attestationCredit, altair, ↓reduceDIte]
     exact ⟨0, rfl⟩
 
+private theorem syncAggregateLimits_result {fork : Fork} {s t : BeaconState preset fork}
+    {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
+    (ok : processSyncAggregate config checks s altair aggregate = .ok t) :
+    ∃ limit, syncAggregateLimits s = .ok limit := by
+  obtain ⟨run, -⟩ := processSyncAggregate_ok ok
+  simp only [syncAggregateLimits, run.rewardOk, run.proposerRewardOk, bind, Except.bind, pure,
+    Except.pure]
+  exact ⟨_, rfl⟩
+
 private theorem execution_bounds {fork : Fork} {s t : BeaconState preset fork}
     (early : fork < .glamsterdam) (engine : ExecutionEngine preset fork)
     (body : BeaconBlockBody preset fork) (bellatrix : .bellatrix ≤ fork)
@@ -693,6 +775,23 @@ private theorem execution_bounds {fork : Fork} {s t : BeaconState preset fork}
     -- Before Capella no withdrawals run.
     rw [run.withdrawnBefore (Nat.lt_of_not_le capella)]
     simp [balanceCredits, balanceDebits]
+
+private theorem gloasWithdrawalLimits_result {fork : Fork} {s t : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork) {engine : ExecutionEngine preset fork}
+    {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
+    (ok : processBlockExecution config checks engine s body bellatrix = .ok t) :
+    ∃ limit, gloasWithdrawalLimits gloas s = .ok limit := by
+  unfold gloasWithdrawalLimits
+  simp only [processBlockExecution, gloas, ↓reduceDIte, bind_ok_iff] at ok
+  obtain ⟨withdrawn, withdrawnOk, -⟩ := ok
+  simp only [processWithdrawals, gloas, ↓reduceDIte] at withdrawnOk
+  by_cases full : isParentBlockFull s gloas = true
+  · simp only [full, ↓reduceIte, bind_ok_iff] at withdrawnOk
+    obtain ⟨expected, expectedOk, -⟩ := withdrawnOk
+    simp only [full, ↓reduceIte, expectedOk, bind, Except.bind, pure, Except.pure]
+    exact ⟨_, rfl⟩
+  · simp only [full, Bool.false_eq_true, ↓reduceIte, pure, Except.pure]
+    exact ⟨_, rfl⟩
 
 /-- Every real pre-Gloas block has the exact endpoint of the instrumented passes. -/
 theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
@@ -797,25 +896,14 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
       exact ⟨depositEvents, by simp only [h, ↓reduceDIte, requestsOk]; rfl⟩
   obtain ⟨requestEvents, requestsReplay⟩ := requestReplay
   have syncedReplay : ∃ events, (if altair : Fork.altair ≤ fork then
-      recordBalance .sync (fun site => do
-        let reward ← syncParticipantReward site
-        let proposer ← liftAccessor (liftArith do
-          Uint64.divChecked (← Uint64.mulChecked reward PROPOSER_WEIGHT)
-            (WEIGHT_DENOMINATOR - PROPOSER_WEIGHT))
-        return (preset.SYNC_COMMITTEE_SIZE.toNat * (reward.toNat + proposer.toNat),
-          preset.SYNC_COMMITTEE_SIZE.toNat * reward.toNat))
+      recordBalance .sync syncAggregateLimits
         (processSyncAggregate config checks · altair (block.body.syncAggregate altair))
         (operated, requestEvents)
       else pure (operated, requestEvents)) =
         (Except.ok (t, events) : Except TransitionError _) := by
     split at syncOk <;> rename_i h
     · simp only [h, ↓reduceDIte]
-      apply recordBalance_result syncOk
-      obtain ⟨run, -⟩ := processSyncAggregate_ok syncOk
-      have proposerOk := run.proposerRewardOk
-      simp only [syncProposerReward, bind, Except.bind] at proposerOk
-      simp only [run.rewardOk, proposerOk, bind, Except.bind, pure, Except.pure]
-      exact ⟨_, rfl⟩
+      exact recordBalance_result syncOk (syncAggregateLimits_result syncOk) _ _
     · simp only [pure, Except.pure, Except.ok.injEq] at syncOk
       exact ⟨requestEvents, by simp only [h, ↓reduceDIte, syncOk]; rfl⟩
   obtain ⟨events, synced⟩ := syncedReplay
@@ -870,6 +958,9 @@ def _root_.EthLib.Consensus.Step.balanceEvents {x y : ForkedBeaconState preset}
     if early : x.fork < .glamsterdam then
       return (← blockBalanceReplay (config := config) (checks := checks)
         early engine x.state signed.message).2
+    else if fork : .glamsterdam ≤ x.fork ∧ x.fork < .hegota then
+      return (← gloasBlockBalanceReplay (config := config) (checks := checks)
+        fork.1 fork.2 engine x.state signed.message).2
     else throw (.accessor (.forkNotYetSpecified x.fork))
   | .slot _ => do
     let cached ← processSlot x.state
@@ -895,6 +986,105 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block {fork : Fork}
   obtain ⟨blockEvents, blockReplay⟩ :=
     blockBalanceReplay_result _ _ early engine signed.message (applySignedBlock_ok ok).2.1
   simp only [Step.balanceEvents, early, ↓reduceDIte, blockReplay,
+    bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
+  subst replayed
+  exact blockReplay
+
+/-- From Gloas to before Heze, a block that the transition accepts replays to the state after it.
+-/
+theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) (early : fork < .hegota) (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork)
+    (ok : processBlock config checks engine s block = .ok t) :
+    ∃ events, gloasBlockBalanceReplay (config := config) (checks := checks)
+      gloas early engine s block = .ok (t, events) := by
+  have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
+  have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
+  obtain ⟨voted, operated, ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk,
+    randaoOk, eth1Ok⟩, operationsOk, _, syncOk⟩ := processBlock_operationsInput ok
+  simp only [gloas, bellatrix, early, altair, ↓reduceDIte] at paidOk executionOk eth1Ok syncOk
+  simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, early, bind_ok_iff,
+    ← Array.foldlM_toList] at operationsOk
+  obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
+    attestedSlashesOk, attested, attestedOk, exited, exitedOk, changed, changedOk,
+    payloadOk⟩ := operationsOk
+  -- The payload of the parent records a limit that is always computed.
+  obtain ⟨paidEvents, paidReplay⟩ := recordBalance_result
+    (limits := parentSwitchLimits (block.body.parentExecutionRequests gloas))
+    (action := (processParentExecutionPayload config checks · gloas block.body))
+    paidOk ⟨_, rfl⟩ .excess []
+  have headerReplay := carryBalance_result (action := (processBlockHeader · block)) headerOk
+    paidEvents
+  -- The withdrawals read the expected withdrawals only after a full parent.
+  obtain ⟨executionEvents, executionReplay⟩ :=
+    recordBalance_result (limits := gloasWithdrawalLimits gloas)
+    (action := (processBlockExecution config checks engine · block.body bellatrix))
+    executionOk (gloasWithdrawalLimits_result gloas executionOk) .withdrawals paidEvents
+  have randaoReplay := carryBalance_result
+    (action := (processRandao config checks · block.body)) randaoOk executionEvents
+  have eth1Replay := carryBalance_result (action := (processEth1Data early · block.body))
+    eth1Ok executionEvents
+  obtain ⟨proposedEvents, proposedReplay⟩ := replay_fold_result
+    (processProposerSlashing config checks)
+    (fun pre sl => recordBalance .slashings
+      (slashingLimits [sl.signedHeader1.message.proposerIndex])
+      (processProposerSlashing config checks · sl) pre)
+    (fun _ _ _ step events => recordBalance_result step (proposerLimits_result step) _ events)
+    _ voted proposed proposedOk executionEvents
+  obtain ⟨slashedEvents, slashedReplay⟩ := replay_fold_result
+    (processAttesterSlashing config checks)
+    (fun pre sl => recordBalance .slashings (slashingLimits (slashingIndices sl))
+      (processAttesterSlashing config checks · sl) pre)
+    (fun _ _ _ step events => recordBalance_result step (attesterLimits_result step) _ events)
+    _ proposed attestedSlashes attestedSlashesOk proposedEvents
+  obtain ⟨attestedEvents, attestedReplay⟩ := replay_fold_result
+    (processAttestation config checks · s.latestBlockHeader.slot ·)
+    (fun pre att => recordBalance .rewards (fun site => do
+      return (← attestationCredit site att s.latestBlockHeader.slot, 0))
+      (processAttestation config checks · s.latestBlockHeader.slot att) pre)
+    (fun site att result step events => recordBalance_result step (by
+      obtain ⟨credit, computed⟩ := attestationCredit_result step
+      exact ⟨(credit, 0), by rw [computed]; rfl⟩) _ events)
+    _ attestedSlashes attested attestedOk slashedEvents
+  have exitReplay := carryBalance_result
+    (action := fun site => block.body.voluntaryExits.data.foldlM
+      (processVoluntaryExit config checks) site)
+    (by simpa only [← Array.foldlM_toList] using exitedOk) attestedEvents
+  -- From Capella the changes of credentials are one fold over the block.
+  have changeReplay := carryBalance_result
+    (action := (processBlsToExecutionChanges config checks · block.body))
+    (by simpa only [processBlsToExecutionChanges, capella, ↓reduceDIte,
+      ← Array.foldlM_toList] using changedOk) attestedEvents
+  have payloadReplay := carryBalance_result
+    (action := fun site => (block.body.payloadAttestations gloas).data.foldlM
+      (processPayloadAttestation config checks · gloas ·) site)
+    (by simpa only [← Array.foldlM_toList] using payloadOk) attestedEvents
+  obtain ⟨events, synced⟩ := recordBalance_result
+    (action := (processSyncAggregate config checks · altair (block.body.syncAggregate altair)))
+    syncOk (syncAggregateLimits_result syncOk)
+    .sync attestedEvents
+  refine ⟨events, ?_⟩
+  simp only [bind, Except.bind] at executionReplay attestedReplay
+  simp only [gloasBlockBalanceReplay, paidReplay, headerReplay, executionReplay, randaoReplay,
+    eth1Replay, proposedReplay, slashedReplay, attestedReplay, exitReplay, changeReplay,
+    payloadReplay, synced, bind, Except.bind]
+
+/-- From Gloas to before Heze, the events of a block step are those of the Gloas replay.
+
+That replay ends at the state after the block. -/
+theorem _root_.EthLib.Consensus.Step.balanceEvents_block_gloas {fork : Fork}
+    {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t}
+    (gloas : .glamsterdam ≤ fork) (early : fork < .hegota) {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    gloasBlockBalanceReplay (config := config) (checks := checks) gloas early engine s
+      signed.message = .ok (t, events) := by
+  obtain ⟨blockEvents, blockReplay⟩ := gloasBlockBalanceReplay_result _ _ gloas early engine
+    signed.message (applySignedBlock_ok ok).2.1
+  have notEarly : ¬ fork < .glamsterdam := Nat.not_lt_of_le gloas
+  simp only [Step.balanceEvents, notEarly, gloas, early, and_self, ↓reduceDIte, blockReplay,
     bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
   subst replayed
   exact blockReplay
@@ -1680,10 +1870,10 @@ theorem blockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
           intro site t credit debit _ limits action
           obtain ⟨reward, proposer, rewardOk, proposerOk, credits, debits, -⟩ :=
             sync_bounds_combined _ _ action
-          rw [rewardOk] at limits
+          rw [syncAggregateLimits, rewardOk] at limits
           dsimp only [bind, Except.bind] at limits
-          simp only [bind, Except.bind] at proposerOk
-          rw [proposerOk] at limits
+          have shared : syncProposerReward reward = .ok proposer := proposerOk
+          rw [shared] at limits
           simp only [pure, Except.pure, Except.ok.injEq] at limits
           cases limits
           exact ⟨credits, debits⟩
