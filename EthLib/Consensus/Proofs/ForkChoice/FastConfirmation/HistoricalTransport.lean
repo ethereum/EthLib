@@ -1219,6 +1219,10 @@ The voters below the parent lie in the head's window by the window-membership pr
 
 The drift bound asks the receiver's store to be up to date.
 
+When the root is in the receiver's filtered tree, its justified epoch is at most the bound.
+
+The near reads then give the drift bound its read of the source checkpoint.
+
 From Gloas, honest justified states' registries must stay within the limit through `last`. -/
 public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
     {anchor : Store preset fork}
@@ -1240,8 +1244,11 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
     {caller : ValidatorIndex}
     (callerHonest : caller ∈ J) (callerTime : (e.world call).time ≤ last)
     (later : (e.world call).time ≤ (e.world n).time)
-    {source : BeaconState preset fork} {shift : Nat}
-    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent call last source shift)
+    {checkpoint : Checkpoint} {source : BeaconState preset fork} {shift : Nat}
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent call last checkpoint source
+      shift)
+    {bound : Epoch}
+    (reads : NearJustifiedReadsSource (e := e) block.parentRoot parent call last checkpoint bound)
     (upToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
     (callerParentFound : ((e.world call).state caller).blocks[block.parentRoot]? = some parent)
@@ -1260,6 +1267,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
       ((⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∧
         ((e.world n).state u).isAncestor head
           ⟨block.parentRoot, .pending⟩ = .ok true ∧
+        ((e.world n).state u).justifiedCheckpoint.epoch ≤ bound ∧
         ∃ maximum sourceMaximum sourceScore,
       ((e.world n).state u).computeCommitteeWeightBetweenSlots head.root state first finish =
         .ok maximum ∧
@@ -1283,7 +1291,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
     HonestCollision (e := e) last := by
   classical
   rcases route with justifiedAbove |
-    ⟨viable, descends, maximum, sourceMaximum, sourceScore, maximumOk, sourceMaximumOk,
+    ⟨viable, descends, boundLe, maximum, sourceMaximum, sourceScore, maximumOk, sourceMaximumOk,
       sourceScoreOk, sourceMargin⟩
   · obtain ⟨justified, justifiedKnown⟩ := Store.filterNodeTree_known tree
     exact .inl (Store.isAncestor_trans justifiedKnown found
@@ -1301,10 +1309,15 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
   · obtain ⟨leftBlock, rightBlock, searched, _, _, _⟩ := collision
     exact .inr ⟨caller, callerHonest, u, honest, call, n, callerTime, time, block.parentRoot,
       (block.parentRoot, leftBlock, rightBlock), searched⟩
+  -- The receiver's justified block reads the source checkpoint, or two honest stores collide.
+  rcases reads u honest n head epoch later time upToDate headRead parentFound descends epochRead
+      horizon boundLe with ⟨ordered, read⟩ | collision
+  swap
+  · exact .inr collision
   left
   have transported := drift u honest n head state score sourceScore current epoch first finish
     maximum sourceMaximum later time upToDate headRead parentFound descends slotRead epochRead
-    horizon firstOk lastOk stateRead scoreOk sourceScoreOk maximumOk sourceMaximumOk
+    horizon ordered read firstOk lastOk stateRead scoreOk sourceScoreOk maximumOk sourceMaximumOk
     {v ∈ store.supportersOf source ⟨root, .pending⟩ | v ∈ J}
     {v ∈ store.parentVotersOf source participants block parent | v ∈ J}
     (fun _ member => (Finset.mem_filter.mp member).2)

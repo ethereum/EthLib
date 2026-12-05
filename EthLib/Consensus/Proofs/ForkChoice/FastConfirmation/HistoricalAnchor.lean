@@ -79,7 +79,10 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time checkpoint source
+      shift)
+    {bound : Epoch}
+    (reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n time checkpoint bound)
     {receiverLast : Slot} {exitAllowance : ℕ}
     (reserve : SourceWindowReserveWith (J := J) (config := config) ((e.world n).state u) head
       source first receiverLast exitAllowance) {horizon : Epoch}
@@ -132,7 +135,8 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     (route : ((e.world k).state w).isAncestor
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
+      ((⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∧
+        ((e.world k).state w).justifiedCheckpoint.epoch ≤ bound))
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time) :
     (((e.world k).state w).isAncestor receiverHead ⟨root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) time) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
@@ -148,15 +152,15 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     participantsOk exit absent registries
   have applyHead (headRoute) := ancestor_head_of_window_margin anchored start membership
     receiver (by rw [atTime]) (UInt64.le_of_eq anchorSlot) absent receiverHeadOk stateOk
-    tree known caller callerTime (by rw [atTime]; exact callerTime) drift upToDate
+    tree known caller callerTime (by rw [atTime]; exact callerTime) drift reads upToDate
     (Store.block_ok_iff.mp parentOk) currentOk receiverEpochOk receiverNear firstOk receiverLastOk
     windowOk participantsOk beforeOk headRoute scoreOk
     (fun gloas w hw k hk => (registries gloas w hw k hk).2)
   rcases sourceResult with justified | surplus | collision | evidence
   · exact .inl (applyHead (.inl justified))
-  · rcases route with justified | viable
+  · rcases route with justified | ⟨viable, boundLe⟩
     · exact .inl (applyHead (.inl justified))
-    · exact .inl (applyHead (.inr ⟨viable, receiverParent, surplus⟩))
+    · exact .inl (applyHead (.inr ⟨viable, receiverParent, boundLe, surplus⟩))
   · exact .inl (.inr collision)
   · exact .inr evidence
 
@@ -214,7 +218,10 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time checkpoint source
+      shift)
+    {bound : Epoch}
+    (reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n time checkpoint bound)
     {receiverLast : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first receiverLast) {horizon : Epoch}
@@ -269,7 +276,8 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     (route : ((e.world k).state w).isAncestor
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes) :
+      ((⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∧
+        ((e.world k).state w).justifiedCheckpoint.epoch ≤ bound)) :
     -- The receiver's head descends from the block at the receiver's time.
     --
     -- The direct-safety evidence is relative to the anchor, and its drift counts from the anchor.
@@ -283,9 +291,9 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     maxLookahead ring admitted half votes fits prompt windows membership anchored sound
     anchorSlot anchorBoundary start caller callerUpToDate headNode slotOk beginOk timeEq blockOk
     parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk registry
-    aligned increment supportOk discountOk adversaryOk margin callerTime sourceReads drift reserve
-    bounded roots unslashed ceiling parameters genesis pre heldEarly enough terminal rootCovers
-    headDescends historicalBelow callerEpochOk historicalEpochOk near epochStartOk
+    aligned increment supportOk discountOk adversaryOk margin callerTime sourceReads drift reads
+    reserve bounded roots unslashed ceiling parameters genesis pre heldEarly enough terminal
+    rootCovers headDescends historicalBelow callerEpochOk historicalEpochOk near epochStartOk
     epochStartTimeOk historyCovers receiver atTime upToDate known finality receiverHeadOk
     receiverParent stateOk currentOk receiverEpochOk receiverNear receiverLastOk windowOk scoreOk
     participantsOk exit absent tree route
