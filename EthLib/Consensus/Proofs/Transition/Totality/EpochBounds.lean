@@ -520,16 +520,17 @@ theorem stateTransition_validators_size_le (gloas : .glamsterdam ≤ fork)
       t.validators.data.size ≤ s.validators.data.size +
         ((getCurrentEpoch t).toNat - (getCurrentEpoch s).toNat) *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok ok
-  obtain ⟨later, grow⟩ := processSlots_validators_size_le slotsOk
-  have block := processBlock_validators_size_le blockOk
+  obtain ⟨run, rfl⟩ := stateTransition_steps ok
+  obtain ⟨later, grow⟩ := processSlots_validators_size_le run.advancedOk
+  have block := processBlock_validators_size_le run.processedOk
   have none : blockDepositCount signed.message.body = 0 := by
     unfold blockDepositCount
     exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
-  have sameEpoch : getCurrentEpoch t = getCurrentEpoch advanced := by
-    simp only [getCurrentEpoch, processBlock_slot blockOk]
+  have sameEpoch : getCurrentEpoch run.result = getCurrentEpoch run.advanced := by
+    simp only [getCurrentEpoch, processBlock_slot run.processedOk]
   rw [sameEpoch]
-  exact ⟨later, by omega⟩
+  -- The result is the state after the block, so the bound of the block applies to it.
+  exact ⟨later, by dsimp only [StateTransitionRun.result]; omega⟩
 
 end RegistryGrowth
 

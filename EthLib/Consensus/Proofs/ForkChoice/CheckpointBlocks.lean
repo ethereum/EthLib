@@ -128,9 +128,9 @@ private theorem Store.Reachable.header_of_zero
   subst keptFound
   obtain ⟨parentState, checks, engine, signed, -, message, parentFound, transition⟩ :=
     fromParent notAnchor
-  obtain ⟨advanced, -, -, -, blockOk, rootOk⟩ := stateTransition_ok transition
-  have stateRoot := Except.ok.inj ((rootOk rfl).symm.trans zero)
-  obtain ⟨bodyRoot, bodyRooted, header⟩ := latestBlockHeader_processBlock blockOk
+  obtain ⟨run, rfl⟩ := stateTransition_steps transition
+  have stateRoot := Except.ok.inj ((run.rootOk rfl).symm.trans zero)
+  obtain ⟨bodyRoot, bodyRooted, header⟩ := latestBlockHeader_processBlock run.processedOk
   have rooted := BeaconBlock.hashTreeRoot_header bodyRooted
   rw [header, ← stateRoot, rooted, message]
   exact reachable.root found
@@ -1060,8 +1060,9 @@ private theorem finalized_transition_bound {state after : BeaconState preset for
     (transition : stateTransition config checks engine state signed true = .ok after) :
     after.finalizedCheckpoint.epoch.toNat ≤ base ∨
       after.finalizedCheckpoint.epoch.toNat + 2 ≤ (getCurrentEpoch after).toNat := by
-  obtain ⟨advanced, slots, _, _, block, _⟩ := stateTransition_ok transition
-  have frame := frame_processBlock block
+  obtain ⟨run, rfl⟩ := stateTransition_steps transition
+  have frame := frame_processBlock run.processedOk
+  have slots := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slots
   obtain ⟨_, _, slots⟩ := slots
   simpa only [frame.finalized, getCurrentEpoch, frame.slot] using

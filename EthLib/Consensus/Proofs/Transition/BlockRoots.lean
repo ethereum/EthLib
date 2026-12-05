@@ -508,7 +508,8 @@ theorem stateTransition_genesisTime {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     after.genesisTime = state.genesisTime := by
-  obtain ⟨_, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok computed
-  exact (frame_processBlock blockOk).genesisTime.trans (processSlots_genesisTime slotsOk)
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  exact (frame_processBlock run.processedOk).genesisTime.trans
+    (processSlots_genesisTime run.advancedOk)
 
 end EthLib.Consensus
