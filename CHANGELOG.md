@@ -2040,7 +2040,11 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, the chain theorem charges the deposits, the slashings and the load over the whole chain, not in each block ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
-  So `chainConditions_mainnet` and the mainnet corollaries of `ChainRun.lean` cover 800 epochs, up from 64, for a chain within the mainnet allowance.
+  It also bounds the effective rise of a block by its deposits.
+  So `chainConditions_mainnet` and the mainnet corollaries of `ChainRun.lean` cover 1000 epochs, up from 64, for a chain within the mainnet allowance.
+  - `processBlock_effectiveBalanceSum_le_deposits` (`Totality/EffectiveBlock.lean`) states that a block raises the sum of the effective balances by at most the Gwei of its deposits and deposit requests.
+    The supply bound already counts that Gwei, so `BlockStep.Covers` loses the field `ratio`, and `BlockStep.mainnet` charges a block 1 ETH of supply, down from 384 ETH.
+    `effectiveBalanceSum_addValidatorToRegistry_le` and `effectiveBalanceSum_applyPendingDeposit_le` (`Totality/Supply.lean`) are now public.
   - `ChainSpend` (`Totality/ChainHolds.lean`) is new: the deposits, the named validators and the load that blocks spend.
     `blockSpend` (`Totality/ChainBlock.lean`) is what one block body spends.
   - `BlockStep` loses the fields `load` and `slashed`, and gains `whistle`, `allowance` and `reserve`.

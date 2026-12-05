@@ -98,10 +98,6 @@ structure BlockStep.Covers (preset : Preset) (step : BlockStep) (limits : BlockL
 
   In an epoch, the blocks pay at most that weight over 448 for attestations. -/
   rewards : flagWeightBound preset budget ≤ 448 * step.rewards
-  /-- The effective step fits the supply step in the ratio of the hysteresis. -/
-  ratio : step.effective *
-      (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) ≤
-    step.supply * preset.HYSTERESIS_QUOTIENT.toNat
   /-- The ceiling step covers the exits that a block can start.
 
   It covers one more epoch, and the exit cost of the registry at the budget.
@@ -403,9 +399,12 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
       blockRewardCap preset state ≤ budget := by
     omega
   -- The effective balances rise by at most `MAX_EFFECTIVE_BALANCE` for each new validator.
+  --
+  -- They also rise by at most the deposits, which the supply bound counts in full.
   have sizeLe := processBlock_validators_size_le computed
   have joinsLe := bounded.joins
   have effectiveAfter := processBlock_effectiveBalanceSum_le computed
+  have depositedAfter := processBlock_effectiveBalanceSum_le_deposits computed
   have risen : (after.validators.data.size - state.validators.data.size) *
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤ step.effective :=
     (Nat.mul_le_mul_right _ (by omega)).trans covers.effective
@@ -425,14 +424,15 @@ private theorem RunBounded.of_processBlock {fork : Fork} {engine : ExecutionEngi
       rw [supplyEq]
       calc effectiveBalanceSum after *
             (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat)
-          ≤ (effectiveBalanceSum state + step.effective) *
+          ≤ (effectiveBalanceSum state + blockDepositAmount block.body) *
             (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) :=
-            Nat.mul_le_mul_right _ (by omega)
+            Nat.mul_le_mul_right _ depositedAfter
         _ ≤ ((start.afterChain step blocks elapsed).supply +
               elapsed * preset.epochIssuanceBeforeAltair budget) *
-            preset.HYSTERESIS_QUOTIENT.toNat + step.supply * preset.HYSTERESIS_QUOTIENT.toNat := by
+            preset.HYSTERESIS_QUOTIENT.toNat +
+              blockDepositAmount block.body * preset.HYSTERESIS_QUOTIENT.toNat := by
             rw [Nat.add_mul]
-            exact Nat.add_le_add ratio covers.ratio
+            exact Nat.add_le_add ratio (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
         _ ≤ _ := by
             rw [← Nat.add_mul]
             exact Nat.mul_le_mul_right _ (by omega)
