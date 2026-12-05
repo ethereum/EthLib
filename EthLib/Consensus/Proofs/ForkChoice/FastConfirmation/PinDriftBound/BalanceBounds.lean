@@ -3739,7 +3739,6 @@ theorem cV_le (h : Setting config checks g split fin pulled anc counted V) (high
         (∑ v ∈ V, Internal.bandR (eventsF ++ eventsC) v.toNat) +
         (∑ v ∈ V, (Internal.syncD eventsF v.toNat + (Internal.syncF events v.toNat + Internal.syncF
           eventsC v.toNat))) +
-        (∑ v ∈ V, Internal.credDepR events v.toNat) +
         (∑ v ∈ V, Internal.consAmt events v.toNat) + preset.upwardBand * Internal.dueAt fin high V +
         (∑ v ∈ (countedInactiveVoters counted V), Internal.exitQ tailC v.toNat) +
         (∑ v ∈ (countedInactiveVoters counted V) with

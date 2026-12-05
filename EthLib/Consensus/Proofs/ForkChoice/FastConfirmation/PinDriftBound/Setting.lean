@@ -244,12 +244,6 @@ end
 
 /-! ## Flows of the two branches -/
 
-/-- The deposits applied to the key on R's branch.
-
-They are over the replayed events of the run from the split. -/
-def credDepR (events : List (BalanceEvent preset)) (v : ℕ) : ℕ :=
-  ((events.filter (·.source = .deposits)).map (Internal.keyCredit v)).sum
-
 /-- The consolidation credits to the key over the replayed events of a run.
 
 The bound sums the consolidation credits over the target keys. -/
