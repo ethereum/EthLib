@@ -293,6 +293,7 @@ structure PinTerms (preset : Preset) where
   floorC : ℕ → ℕ
   drop : ℕ → ℕ
   withdrawnRB : ℕ → Bool
+  depositRecipients : ℕ
 
 /-- The pin reserve as the sum of its named terms, with their weights. -/
 def PinTerms.total (t : PinTerms preset) : ℕ :=
@@ -335,7 +336,11 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   let exitingB (i : ℕ) := decide ((before i || current i) = true ∧
     (slashed i = false ∨ recentSlashing i = true) ∧
     ((validator i).map fun v => decide (v.exitEpoch.toNat ≤ epoch.toNat + 1)).getD false = true)
-  let exiting := ∑ i ∈ positions with exitingB i = true, effective i
+  -- Before Electra, a block deposit can top up an exiting key on another branch, up to its cap.
+  --
+  -- So each such key is charged at least its cap.
+  let exiting := if .pectra ≤ fork then ∑ i ∈ positions with exitingB i = true, effective i
+    else ∑ i ∈ positions with exitingB i = true, max (effective i) (cap i)
   let totalGwei := (getTotalActiveBalance state).toOption.getD 0
   let total := totalGwei.toNat
   -- The rates are read at a quarter of the call's total.
@@ -402,7 +407,30 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   -- So the deposits applied from the finalized block's state are at most its carry and the churn.
   let depositCarry := if electra : .pectra ≤ fork then
       (finalizedState.depositBalanceToConsume electra).toNat else 0
-  let queueDep := 3 * (depthFin * depositChurn + depositCarry)
+  -- Before Electra, there is no deposit queue.
+  --
+  -- A block deposit credits its key at once, and at most `MAX_DEPOSITS` are in a block.
+  --
+  -- Its amount has no bound, but it raises an effective balance by at most the cap of every key.
+  --
+  -- So the deposits up to the epoch after the call's raise effective balances by at most this.
+  let depositBudget := depthFin * slots * preset.MAX_DEPOSITS.toNat *
+    preset.MAX_EFFECTIVE_BALANCE.toNat
+  -- The deposits of the window that credit existing keys, before the new-key terms.
+  --
+  -- Before Electra, the budget holds every deposit, so the new-key terms are zero.
+  let depositFlow := if .pectra ≤ fork then depositCarry + depthFin * depositChurn
+    else depositBudget
+  -- The deposits of the window charged at the cap, for the gains they can compound.
+  --
+  -- From Electra, those are the deposits to new keys; before, the whole budget.
+  let depositCap := if .pectra ≤ fork then
+      depthFin * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat * capMax
+    else depositBudget
+  let newKeyUnits := if .pectra ≤ fork then
+      depthFin * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat * (capMax / inc)
+    else 0
+  let queueDep := if .pectra ≤ fork then 3 * (depthFin * depositChurn + depositCarry) else 0
   -- The exit and consolidation churn of the window, and the two carries.
   let queueWindow := depth * (exitChurn + consolidationChurn) + exitCarry + consolidationCarry
   let queueExit := if tight then 0 else 3 * queueWindow
@@ -550,7 +578,11 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
         ((validator c.sourceIndex.toNat).map fun v =>
           v.slashed || decide (v.withdrawableEpoch ≤ epoch + 1)).getD false
     else []
-  let depositRecipients := preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
+  -- The keys that deposits can credit in one epoch.
+  --
+  -- Before Electra, those are the recipients of the epoch's block deposits.
+  let depositRecipients := if .pectra ≤ fork then preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
+    else slots * preset.MAX_DEPOSITS.toNat
   let creditedKeys := depth * slots + (depth / period + 2) * preset.SYNC_COMMITTEE_SIZE.toNat +
     depth * depositRecipients + due.length
   -- A due consolidation can be applied on one branch and not the other.
@@ -606,7 +638,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   -- They also hold the sync seats of each period from the finalized block's epoch to the next one.
   --
   -- Each period crossing adds one more set of seats.
-  let roundedKeys := depth * slots + depth * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat +
+  let roundedKeys := depth * slots + depth * depositRecipients +
     preset.SYNC_COMMITTEE_SIZE.toNat *
       (((epoch.toNat + 1) / period - (getCurrentEpoch finalizedState).toNat / period + 1) +
         depth / period)
@@ -617,12 +649,10 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   -- Each deposit the window can apply to a new key counts at the largest effective balance.
   --
   -- A key this branch debits keeps one more rounding step, and the leak its sync debits induce.
-  let attesterExcess := (depositCarry + depthFin * depositChurn + consolidationsX +
+  let attesterExcess := (depositFlow + consolidationsX +
       depth * proposerBase + depth * slots * preset.SYNC_COMMITTEE_SIZE.toNat * syncEnvelope) /
         inc +
-    creditedKeys + seatExcess +
-    depthFin * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat * (capMax / inc) +
-    roundedKeys + syncLeak / inc
+    creditedKeys + seatExcess + newKeyUnits + roundedKeys + syncLeak / inc
   -- This follows `syncProposerReward` on natural numbers, at the envelope.
   --
   -- It is a bound on the reward, not a read.
@@ -685,8 +715,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   --
   -- The band of each credited key is not scaled.
   let credits :=
-    (11 * (depth * proposerCredit + depositCarry + depthFin * depositChurn +
-      whistleblowerExtra) + 9) / 10 +
+    (11 * (depth * proposerCredit + depositFlow + whistleblowerExtra) + 9) / 10 +
       creditedKeys * preset.upwardBand
   -- Each increment that a slashing on this branch drops is charged here.
   --
@@ -816,8 +845,11 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   -- A key's balance at the finalized state can exceed its balance and rise here.
   --
   -- Its debits between the start of that epoch and the finalized state are in neither.
+  --
+  -- Before Electra, a block deposit can top up such a key on another branch, up to its cap.
   let exitedSlashable := ∑ i ∈ positions with PinTerms.exitedSlashable ancestor state i = true,
-    max (effective i + rise i) (max (bF i) (finEB i))
+    if .pectra ≤ fork then max (effective i + rise i) (max (bF i) (finEB i))
+    else max (max (effective i + rise i) (max (bF i) (finEB i))) (cap i)
   let reserveW := 3 * (exitedSlashable + (if tight then 0 else
       queueWindow + queueKeys * (preset.upwardBand + depth * gainRateMax))) /
     p.WHISTLEBLOWER_REWARD_QUOTIENT.toNat
@@ -889,7 +921,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   let slashLeak := depthFin * (2 * perIncrement + leakMax inc + 1)
   let otherCredits := 3 * ((slashUnits + 1) * ((∑ i ∈ positions,
           max (max (ebUp i) (effective i + rise i)) (bF i)) +
-        (11 * (depthFin * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat * capMax +
+        (11 * (depositCap +
           consolidationsX + depth * proposerCredit +
           -- The proposer share of the shared segment's seat rewards.
           --
@@ -918,7 +950,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
       30 * depth * (flagRate + 1) + 9) / 10
   let lowRate := 11 * depth * (gainRateMax + 1) ≤ capMax
   let creditCap := if lowRate then 0
-    else depthFin * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat * capMax
+    else depositCap
   let creditGain := creditLow + creditCap
   -- A key here that is not yet eligible can be topped up on the other branch alone.
   --
@@ -952,7 +984,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
       decide (v.withdrawableEpoch.toNat ≤ epoch.toNat + 1),
     tight, queueKeys, queueWindow, gainRateMax, exitFloor, lowKeys, lowB,
     lowEB, newKeySeats, newKeySlack, newKeyFloor, leakAt, ebUp, leak, partialsDue, base0, gainRate,
-    floorC, drop }
+    floorC, drop, depositRecipients }
 
 /-- The reserve of a call for a counting state that may be on another branch.
 

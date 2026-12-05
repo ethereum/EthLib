@@ -1358,6 +1358,7 @@ private theorem budget_branchR_of (h : Setting config checks g split fin pulled 
   classical
   unfold newlySlashedWhistleReward
   obtain ⟨Wh, W, hW, gainW, floorW⟩ := Internal.branchR_split config pulled anc fin
+  rw [Internal.depositRecipients_of_electra config pulled anc fin h.electra] at hW
   obtain ⟨d45, d46, d56, -, -, -⟩ := Internal.classes_disjoint h
   obtain ⟨dSC, -⟩ := newlySlashed_disjoint h
   have slashes := Internal.weighted_le (A := stayingKeys pulled counted V) (B := previousOnlyKeys

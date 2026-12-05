@@ -2708,11 +2708,16 @@ private theorem whistle_exited (h : Setting config checks g split fin pulled anc
   set P := (pinTerms config pulled anc fin).positions.filter
     (PinTerms.exitedSlashable anc pulled · = true)
   have reserveEq : (pinTerms config pulled anc fin).reserveW =
-      3 * (∑ i ∈ P, max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
-          (max ((pinTerms config pulled anc fin).bF i) (balanceAt fin i)) +
+      3 * (∑ i ∈ P, (if .pectra ≤ fork then
+          max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
+            (max ((pinTerms config pulled anc fin).bF i) (balanceAt fin i))
+          else max (max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
+            (max ((pinTerms config pulled anc fin).bF i) (balanceAt fin i)))
+              (PinTerms.capAt ⟨fork, pulled⟩ i)) +
         (if (pinTerms config pulled anc fin).tight = true then 0 else
           (pinTerms config pulled anc fin).queueWindow +
             (pinTerms config pulled anc fin).queueKeys * G)) / W := rfl
+  simp only [ite_eq_left h.electra] at reserveEq
   -- the keys that `exitedSlashable` marks are its terms
   have group1 : ∑ i ∈ S1, Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i ≤
       ∑ i ∈ P, max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)

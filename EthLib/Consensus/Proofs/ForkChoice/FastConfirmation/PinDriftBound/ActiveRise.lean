@@ -463,6 +463,7 @@ theorem budget_units (h : Setting config checks g split fin pulled anc counted V
               (pinTerms config pulled anc fin).slashedR) := by
   classical
   obtain ⟨N, units, slots⟩ := Internal.creditUnits_eq config pulled anc fin
+  rw [Internal.depositRecipients_of_electra config pulled anc fin h.electra] at slots
   obtain ⟨d45, d46, d56, -⟩ := Internal.classes_disjoint h
   obtain ⟨dSC, -⟩ := newlySlashed_disjoint h
   obtain ⟨dCS, -⟩ := createdSlashed_disjoint h

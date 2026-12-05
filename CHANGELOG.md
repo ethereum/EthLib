@@ -2028,6 +2028,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the pin reserve of the fast confirmation rule charges block deposits before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra a block deposit credits its key at once, with no churn, so it can top up any key, an exiting or exited one included.
+  `pinTerms` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) now charges one deposit budget there, `MAX_DEPOSITS` deposits in each slot of the window counted at `MAX_EFFECTIVE_BALANCE`, in place of the deposit churn and the new-key terms.
+  The budget enters the credits at eleven tenths, the attesters' excess increments, the whistleblower base and the cap charge of the gains.
+  The deposit recipients per epoch are `SLOTS_PER_EPOCH * MAX_DEPOSITS` there, in the credited and rounded keys; `PinTerms` gains the field `depositRecipients`.
+  The deposit queue charge `queueDep` is 0 before Electra.
+  Each key whose exit the call reads, and each exited key that can be slashed, is charged at least its cap.
+  A deposit's amount has no bound there, but it raises an effective balance by at most `MAX_EFFECTIVE_BALANCE`.
+  On mainnet, with four epochs from the finalized block's state through the epoch after the call's, the budget is 65,536 ETH and the reserve grows by about 78,000 ETH, 0.24% of 32,000,000 ETH, plus the cap shortfall of the exiting keys.
+  The reserve is unchanged from Electra on; the drift bound still assumes Electra.
+  `PinDrift.Internal.creditUnits_eq` and `PinDrift.Internal.branchR_split` count `depositRecipients` in place of `MAX_PENDING_DEPOSITS_PER_EPOCH`; `PinDrift.Internal.depositRecipients_of_electra` gives it from Electra.
+
 - In Lean, the pin reserve of the fast confirmation rule charges the exit queue of its fork before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   Before Electra the exit churn is a count of validators, the larger of `MIN_PER_EPOCH_CHURN_LIMIT` and the active count over `CHURN_LIMIT_QUOTIENT`, and each exit leaves with at most `MAX_EFFECTIVE_BALANCE`.
   There are no consolidations and no exit carry.

@@ -2245,6 +2245,11 @@ private theorem sum_le_exiting (config : Config)
     (member : ∀ v ∈ S, (pinTerms config state ancestor finalizedState).exitingB v.toNat = true) :
     ∑ v ∈ S, balanceAt state v.toNat ≤ (pinTerms config state ancestor finalizedState).exiting := by
   dsimp only [pinTerms]
+  -- Before Electra the charge is the larger of each key's effective balance and its cap.
+  refine le_trans ?_ (show _ ≤ ite _ _ _ from by
+    split
+    · exact le_rfl
+    · exact Finset.sum_le_sum fun i _ => le_max_left _ _)
   refine voters_sum_le (fun i => balanceAt state i) fun v hv => ?_
   have mark := of_decide_eq_true (member v hv)
   obtain ⟨w, found⟩ := Internal.validator_of_flag (state := state) (Or.inr mark.2.2)
@@ -2894,14 +2899,16 @@ private theorem credDepR_sum_le (V : Finset ValidatorIndex) (events : List (Bala
       simp only [List.map_cons, List.sum_cons]
       omega
 
-/-- The deposit budget counts the window's deposit churn and carry at weight three. -/
+/-- From Electra, the deposit budget counts the window's deposit churn and carry at weight three.
+-/
 private theorem queueDep_eq (config : Config)
-    (state ancestor finalizedState : BeaconState preset fork) :
+    (state ancestor finalizedState : BeaconState preset fork) (electra : .pectra ≤ fork) :
     (pinTerms config state ancestor finalizedState).queueDep =
       3 * (((getCurrentEpoch state).toNat + 2 - (getCurrentEpoch finalizedState).toNat) *
           config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-        (if electra : .pectra ≤ fork then
-          (finalizedState.depositBalanceToConsume electra).toNat else 0)) := rfl
+        (finalizedState.depositBalanceToConsume electra).toNat) := by
+  dsimp only [pinTerms]
+  simp only [electra, ↓reduceIte, ↓reduceDIte]
 
 /-- The funding credits of the deposit events of a run from the split fit the deposit churn.
 
@@ -2932,7 +2939,8 @@ private theorem deposit_events_le (h : Setting config checks g split fin pulled 
         ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
           config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := capacity
   rw [List.map_append, List.sum_append] at bound
-  rw [queueDep_eq]
+  simp only [h.electra, ↓reduceDIte] at bound
+  rw [queueDep_eq config pulled anc fin h.electra]
   omega
 
 /-- The deposit queue bound, from the per-event bound of V's deposit credits.

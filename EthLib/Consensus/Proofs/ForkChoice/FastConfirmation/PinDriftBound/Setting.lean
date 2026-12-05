@@ -60,6 +60,24 @@ theorem slashPenalty_eq (config : Config)
     (pinTerms config state ancestor finalizedState).slashPenalty =
       PinTerms.slashPenaltyAt preset fork := rfl
 
+/-- The pin's deposit recipients per epoch, at its fork.
+
+From Electra, an epoch pass applies at most `MAX_PENDING_DEPOSITS_PER_EPOCH` deposits.
+
+Before, each block applies at most `MAX_DEPOSITS`. -/
+theorem depositRecipients_eq (config : Config)
+    (state ancestor finalizedState : BeaconState preset fork) :
+    (pinTerms config state ancestor finalizedState).depositRecipients =
+      if .pectra ≤ fork then preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
+      else preset.SLOTS_PER_EPOCH.toNat * preset.MAX_DEPOSITS.toNat := rfl
+
+/-- From Electra, the pin's deposit recipients per epoch are the deposits of one epoch pass. -/
+theorem depositRecipients_of_electra (config : Config)
+    (state ancestor finalizedState : BeaconState preset fork) (electra : .pectra ≤ fork) :
+    (pinTerms config state ancestor finalizedState).depositRecipients =
+      preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+  rw [depositRecipients_eq, ite_eq_left electra]
+
 /-- The queue budget separates deposits from exits and consolidations. -/
 theorem queues_split (config : Config)
     (state ancestor finalizedState : BeaconState preset fork) :
