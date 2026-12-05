@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the fast confirmation rule's pin drift gains facts on block deposits before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `PinDrift.Internal.effective_le_max_pre` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`) states that a key's effective balance at a state reached from genesis is at most `MAX_EFFECTIVE_BALANCE` there, for a preset whose caps are in order.
+  `PinDrift.Internal.effective_cut_pre` then cuts the deposits in any bound on that effective balance to `MAX_EFFECTIVE_BALANCE`, since a deposit's amount has no bound before Electra.
+  `PinDrift.Internal.step_block_deposit_keys_pre` and `PinDrift.Internal.run_block_deposit_keys_pre` (`PinDriftBound/Setting.lean`) state that the keys that block deposits credit are at most `MAX_DEPOSITS` for each block of a step or a run.
+
 - In Lean, `BeaconState.RegistryIndexable` (`Consensus/Containers/State.lean`) says that each position of the registry fits a 64-bit validator index.
   From Gloas the registry is a progressive list, so its type no longer bounds it, but every reachable state still has this property.
   `RegistryWithinLimit.indexable` (`Consensus/Proofs/Accessors.lean`) derives it from the limit of the preset.
