@@ -356,6 +356,7 @@ public import EthLib.Consensus.Proofs.Transition.Totality.ChainBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.ChainHolds
 public import EthLib.Consensus.Proofs.Transition.Totality.ChainRun
 public import EthLib.Consensus.Proofs.Transition.Totality.Consolidations
+public import EthLib.Consensus.Proofs.Transition.Totality.Departures
 public import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBalances
 public import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochAltair
