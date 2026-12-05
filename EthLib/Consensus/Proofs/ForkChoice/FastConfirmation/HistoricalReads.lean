@@ -28,7 +28,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
     genesisTimeMs) J}
 
 /-- Honest justified epochs, realized and unrealized, stay within the horizon of store epochs. -/
-private theorem Execution.justified_epoch_le_horizon {anchor : Store preset fork}
+public theorem Execution.justified_epoch_le_horizon {anchor : Store preset fork}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)

@@ -1006,8 +1006,8 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
     slots positive long window roots absent caller anchorEpochBefore atSlots calls nBound
     headOk slotOk selects checked walked
   -- Each walked member is covered from the call to the horizon, from the coverage of its parent.
-  rcases walkMembers_cover ctx good calls nBound headOk slotOk selects checked sourceOk walked
-      confirmedAll obligations startInv startCovers inputs holds onChainAll with covers | bad
+  rcases walkMembers_cover ctx good forkWindow calls nBound headOk slotOk selects checked sourceOk
+      walked confirmedAll obligations startInv startCovers inputs holds onChainAll with covers | bad
   swap
   · exact .inr bad
   exact .inl (walk_invariant ctx calls headOk slotOk checked walked confirmedAll startInv inputs
