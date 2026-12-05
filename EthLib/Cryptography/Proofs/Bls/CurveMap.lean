@@ -46,7 +46,7 @@ theorem map_isInfinity (f : FieldOps.Hom F G) (p : G1 F) :
 
 theorem map_double (f : FieldOps.Hom F G) (p : G1 F) :
     map f p.double = (map f p).double := by
-  unfold double map
+  unfold double doubleOf map
   simp only [f.map_isZero]
   cases FieldOps.isZero p.z
   · simp only [Bool.false_eq_true, ↓reduceIte, f.map_add, f.map_sub, f.map_mul, f.map_square]

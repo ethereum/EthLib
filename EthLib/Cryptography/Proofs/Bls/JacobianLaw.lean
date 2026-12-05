@@ -149,19 +149,19 @@ theorem repOf_double {P : G1 F} (hz : ¬FieldOps.isZero P.z = true) :
   funext i
   fin_cases i
   · show e.toFun (double P).x = (curveOf b).dblX ![e.toFun P.x, e.toFun P.y, e.toFun P.z]
-    rw [double, ite_eq_right hz, dblX, dblU_eq, curve_negY]
+    rw [double, ite_eq_right hz, doubleOf, dblX, dblU_eq, curve_negY]
     push_map
     read_vec
     ring
   · show e.toFun (double P).y = (curveOf b).dblY ![e.toFun P.x, e.toFun P.y, e.toFun P.z]
-    rw [double, ite_eq_right hz, dblY, curve_negY]
+    rw [double, ite_eq_right hz, doubleOf, dblY, curve_negY]
     show _ = -(curveOf b).negDblY _
     rw [negDblY, dblX, dblU_eq, curve_negY]
     push_map
     read_vec
     ring
   · show e.toFun (double P).z = (curveOf b).dblZ ![e.toFun P.x, e.toFun P.y, e.toFun P.z]
-    rw [double, ite_eq_right hz, dblZ, curve_negY]
+    rw [double, ite_eq_right hz, doubleOf, dblZ, curve_negY]
     push_map
     read_vec
     ring
