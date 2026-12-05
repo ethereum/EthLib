@@ -9,7 +9,7 @@ public import EthLib.Cryptography.Proofs.HashSignatures
 
 A key, a message and a signature of the beacon chain read as leanVM's values, little-endian.
 
-A key read so encodes back, under leanVM's encoding, as its own bytes.
+Written back with leanVM's encoding, a decoded key gives its own 32 bytes.
 
 The signature check with leanVM's verification runs leanVM's verification on the decoded values.
 
@@ -66,7 +66,7 @@ private theorem byte_mod_pow (x : Nat) {i k : Nat} (hi : i < k) :
   rw [show i + d + 1 = i + (d + 1) by omega, Nat.pow_add, Nat.mod_mul_right_div_self,
     Nat.mod_mod_of_dvd _ (dvd_pow_self 256 (Nat.succ_ne_zero d))]
 
-/-- leanVM's little-endian bytes of the number that `k` bytes read as are those bytes. -/
+/-- Reading `k` bytes as a little-endian number and writing it back with leanVM gives them. -/
 theorem littleEndianBytes_ofLE {k : Nat} (v : Vector UInt8 k) :
     HashSig.littleEndianBytes k (BitVec.ofNat (8 * k) (ByteOrder.ofLE v)) = v.toList := by
   have h := ByteOrder.toLE_ofLE v
@@ -109,6 +109,14 @@ theorem XMSSPubkey.toLeanVM_toBytes (key : XMSSPubkey) :
     simp [Array.getD_eq_getD_getElem?]
     rw [show 16 + (i - 16) = i by omega, getElem?_pos key.bytes i h32]
     rfl
+
+/-- Two keys that read as the same leanVM key are the same key. -/
+theorem XMSSPubkey.toLeanVM_injective : Function.Injective XMSSPubkey.toLeanVM := by
+  intro a b same
+  have bytes := congrArg HashSig.PublicKey.toBytes same
+  rw [XMSSPubkey.toLeanVM_toBytes, XMSSPubkey.toLeanVM_toBytes] at bytes
+  cases a; cases b
+  simpa [Vector.toList_inj] using bytes
 
 /-! ## The checks with leanVM's verification -/
 

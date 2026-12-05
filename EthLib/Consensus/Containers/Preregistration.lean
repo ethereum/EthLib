@@ -8,7 +8,7 @@ public import EthLib.Serialization.Ssz.Typed.Container
 
 From PQ: the preregistration and exit requests of the execution layer, and the stored records.
 
-A deposit carries no signature from PQ, so a key is first bound to its withdrawal credentials.
+A deposit carries no signature from PQ, so the holder of a key may first bind its credentials.
 
 A validator also binds its VRF root.
 
@@ -34,7 +34,7 @@ structure ValidatorPreregistrationRequest where
   pubkey : XMSSPubkey
   /-- The commitment to the key or address that may withdraw the balance. -/
   withdrawalCredentials : Bytes32
-  /-- The root of the tree of secrets of the validator's RANDAO reveals. -/
+  /-- The root of the tree whose leaves commit to the validator's RANDAO secrets. -/
   vrfRoot : Root
   deriving DecidableEq, Repr
 
@@ -49,7 +49,7 @@ structure ValidatorPreregistration where
   pubkey : XMSSPubkey
   /-- The commitment to the key or address that may withdraw the balance. -/
   withdrawalCredentials : Bytes32
-  /-- The root of the tree of secrets of the validator's RANDAO reveals. -/
+  /-- The root of the tree whose leaves commit to the validator's RANDAO secrets. -/
   vrfRoot : Root
   /-- The first epoch at which the record no longer holds, fixed when it is stored. -/
   expiryEpoch : Epoch
@@ -96,7 +96,7 @@ instance : SszType BuilderPreregistration :=
 
 The system contract checks the signature of the exit by the key, so the request carries none.
 
-No EIP number is assigned to it yet. -/
+It has no EIP of its own yet, and EIP-8530 signs it at a reserved leaf. -/
 structure VoluntaryExitRequest where
   /-- The leanXMSS key of the validator. -/
   pubkey : XMSSPubkey
