@@ -446,9 +446,11 @@ private theorem noAbort_runFrame [LawfulGasMeter Meter] {bound : Nat}
     exact ih (((resultKept_step hchild).2 _ _ resumed).noAbort start) h
   case case8 => cases h; exact start
 
-/-- A precompile fails only for its own failure or for lack of gas, which do not abort. -/
+/-- A precompile that gives a frame fails only for its own failure or for lack of gas.
+
+Neither aborts. -/
 private theorem noAbort_runPrecompile [LawfulGasMeter Meter] {address : Nat}
-    {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after)
+    {evm after : Evm fork Meter} (h : runPrecompile fork address evm = .ok (some after))
     (start : NoAbort evm) : NoAbort after := by
   -- A failed precompile halts its frame with its own error.
   unfold runPrecompile at h
@@ -466,8 +468,29 @@ private theorem noAbort_runPrecompile [LawfulGasMeter Meter] {address : Nat}
       -- A lawful meter that cannot charge halts the frame for lack of gas.
       rw [LawfulGasMeter.charge_error hc]
       rfl
-    · cases h
-      exact start
+    · -- The check of the code of the account that signed halts only for lack of gas.
+      have checked : ∀ {signer : Base.Address} {base : Evm fork Meter} {after : Evm fork Meter},
+          checkSignerCode signer base = .ok after → base.error = evm.error → NoAbort after := by
+        intro signer base after hk hb
+        rcases checkSignerCode_eq_ok hk with ⟨e, hc, rfl⟩ | ⟨_, _, _, _, rfl⟩
+        · intro e' he
+          cases he
+          rw [LawfulGasMeter.charge_error hc]
+          rfl
+        · intro e he
+          exact start e (hb ▸ he)
+      split at h
+      · split at h
+        · simp only [Functor.map, Except.map] at h
+          split at h
+          · cases h
+          · rename_i v hk
+            cases h
+            exact checked hk rfl
+        · cases h
+          exact start
+      · cases h
+        exact start
 
 /-- The rollback of a message keeps its error. -/
 private theorem noAbort_rollbackOnError {snapshot : TransactionState} {evm : Evm fork Meter}

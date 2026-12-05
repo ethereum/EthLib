@@ -573,6 +573,10 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨signer, se, hse, -⟩ := runPrecompile_eq_error_code hrun
+               obtain ⟨code, hc⟩ := entered signer
+               exact absurd (hc.symm.trans hse) (by simp))
             | (rename_i hrun; cases hdo; exact ran entered hrun rfl)
         · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
           · cases hm
@@ -580,6 +584,10 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨signer, se, hse, -⟩ := runPrecompile_eq_error_code hrun
+               obtain ⟨code, hc⟩ := start signer
+               exact absurd (hc.symm.trans hse) (by simp))
             | (rename_i hrun; cases hdo; exact ran start hrun rfl)
       · cases h
     refine ⟨fun message state substate meter held hn available c =>

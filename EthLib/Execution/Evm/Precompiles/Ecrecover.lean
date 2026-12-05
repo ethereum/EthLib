@@ -16,6 +16,8 @@ The source is `Paper.tex` at `efc5f9a`:
 It returns the address that signed a 32-byte hash, so contracts can check signatures.
 
 A rejected signature gives empty output, and the call still succeeds.
+
+From Hegotá, the frame that runs it also checks the code of the account that signed.
 -/
 
 @[expose] public section
@@ -72,6 +74,12 @@ def output (hash : Vector UInt8 32) (v r s : Nat) : ByteArray :=
     | .ok (.affine x y) => ⟨(List.replicate 12 0 ++ (address x y).toList).toArray⟩
     | _ => ByteArray.empty
   else ByteArray.empty
+
+/-- The address in the last 20 bytes of a 32-byte output, or none for any other size. -/
+def outputSigner (output : ByteArray) : Option Base.Address :=
+  -- An output that is not empty has 32 bytes, the address in the last 20.
+  if h : output.size = 32 then some (Vector.ofFn fun i => output[12 + i.val]'(by omega))
+  else none
 
 /-- The operation of the precompile: read the four words, then compute the output. -/
 def compute (data : ByteArray) : ByteArray :=

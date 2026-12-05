@@ -67,8 +67,9 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
             pure ⟨{ evm with running := false }, held⟩
           else
             match h : runPrecompile fork address evm with
-            | some after => pure ⟨after, Nat.le_trans (gasHeld_runPrecompile_le h) held⟩
-            | none => pure ⟨{ evm with running := false }, held⟩
+            | .ok (some after) => pure ⟨after, Nat.le_trans (gasHeld_runPrecompile_le h) held⟩
+            | .ok none => pure ⟨{ evm with running := false }, held⟩
+            | .error e => throw e
         | none =>
           match h : runFrame (step fork) (step_decreases fork) message.gas
               (fun caller child _ =>
@@ -334,6 +335,7 @@ theorem aborts_of_process_eq_error [LawfulGasMeter Meter] (n : Nat) :
           · repeat' split at hdo
             all_goals first
               | (cases hdo; done)
+              | (rename_i hrun; cases hdo; exact runPrecompile_eq_error hrun)
               | (rename_i hrun; cases hdo; exact aborts_of_runFrame_eq_error runner hrun)
       · cases h
     refine ⟨call, fun state substate meter held e h => ?_⟩

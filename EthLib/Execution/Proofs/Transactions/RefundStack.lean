@@ -140,7 +140,7 @@ theorem RunBurns.ends_byKind {R : Evm fork Meter → Evm fork Meter → Prop}
       StepResult.Keeps R (ChildRelByKind Mcall Mcreate) evm result)
     (stop : ∀ evm : Evm fork Meter, Inv evm → R evm { evm with running := false })
     (precompile : ∀ {address : Nat} {evm after : Evm fork Meter},
-      runPrecompile fork address evm = some after → Inv evm → R evm after)
+      runPrecompile fork address evm = .ok (some after) → Inv evm → R evm after)
     (call : ∀ {message : Message fork} {state entry : TransactionState}
       {substate entrySubstate : Substate} {meter : Meter} {ended : Evm fork Meter},
       Entered fork message state substate entry entrySubstate →

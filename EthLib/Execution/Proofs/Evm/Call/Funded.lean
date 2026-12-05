@@ -325,12 +325,18 @@ theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter] (n :
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨_, se, hse, he⟩ := runPrecompile_eq_error_code hrun
+               cases he; cases State.TransactionState.error_getCode hse)
             | (rename_i hrun; cases hdo; exact ran hrun rfl)
         · rcases Base.bind_eq_error hdo with hm | ⟨entry, -, hdo⟩
           · cases hm
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨_, se, hse, he⟩ := runPrecompile_eq_error_code hrun
+               cases he; cases State.TransactionState.error_getCode hse)
             | (rename_i hrun; cases hdo; exact ran hrun rfl)
       · cases h
     refine ⟨call, fun message state substate meter held hn funded address h => ?_⟩

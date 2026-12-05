@@ -150,7 +150,7 @@ def run (fork : Fork) (address : Nat) (data : ByteArray) (gas : Nat) :
 
 It is `none` when the fork has no precompile at that address.
 
-A call that succeeds uses exactly this price.
+A call that succeeds pays this price, and from Hegotá ECRECOVER may pay more.
 
 Some precompiles check the call data before the charge, and such a check can fail with any gas. -/
 def price (fork : Fork) (address : Nat) (data : ByteArray) : Option Nat :=

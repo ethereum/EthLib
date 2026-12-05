@@ -210,12 +210,12 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
     -- It must hold of each precompile skipped, whose frame just stops.
     (skip : ∀ {address : Nat} (evm : Evm fork Meter),
       precompileAddress fork evm.message = some address →
-      (evm.message.disablePrecompiles = true ∨ runPrecompile fork address evm = none) →
+      (evm.message.disablePrecompiles = true ∨ runPrecompile fork address evm = .ok none) →
       F evm { evm with running := false })
     -- It must hold of each precompile that runs.
     (precompile : ∀ {address : Nat} {evm after : Evm fork Meter},
       precompileAddress fork evm.message = some address →
-      evm.message.disablePrecompiles = false → runPrecompile fork address evm = some after →
+      evm.message.disablePrecompiles = false → runPrecompile fork address evm = .ok (some after) →
       F evm after)
     -- A call must satisfy `Mcall` after its rollback, when the fact relates its start to its end.
     (call : ∀ {message : Message fork} {state entry : TransactionState}
@@ -314,6 +314,7 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
                    exact Or.inl ⟨‹_›, rfl,
                      by first | rfl | (split <;> first | rfl | contradiction)⟩))
                 (skip _ hpa (.inr (by split at hnone <;> first | exact hnone | contradiction)))
+            · cases hdo
     refine ⟨callCase, ?_⟩
     intro message state substate meter held hn ended h
     rw [processCreateMessage_unfold] at h
@@ -346,7 +347,7 @@ theorem processMessage_rel_byKind [LawfulGasMeter Meter]
     -- It must hold of each stop and each precompile, from a frame with the invariant.
     (stop : ∀ evm : Evm fork Meter, Inv evm → R evm { evm with running := false })
     (precompile : ∀ {address : Nat} {evm after : Evm fork Meter},
-      runPrecompile fork address evm = some after → Inv evm → R evm after)
+      runPrecompile fork address evm = .ok (some after) → Inv evm → R evm after)
     -- A call must satisfy `Mcall` after its rollback, when its frame ends related to its start.
     --
     -- A call may use that relation only when its start frame has the invariant.
@@ -420,7 +421,7 @@ theorem processMessage_rel [LawfulGasMeter Meter]
     -- It must hold of each stop and each precompile, from a frame with the invariant.
     (stop : ∀ evm : Evm fork Meter, Inv evm → R evm { evm with running := false })
     (precompile : ∀ {address : Nat} {evm after : Evm fork Meter},
-      runPrecompile fork address evm = some after → Inv evm → R evm after)
+      runPrecompile fork address evm = .ok (some after) → Inv evm → R evm after)
     -- A call must satisfy `M` after its rollback, when its frame ends related to its start frame.
     --
     -- A call may use that relation only when its start frame has the invariant.

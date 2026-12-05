@@ -36,19 +36,31 @@ open EthLib.Execution.State (Account EMPTY_ACCOUNT EMPTY_CODE_HASH TransactionSt
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- A precompile is a static step. -/
-theorem staticStep_runPrecompile {address : Nat} {evm after : Evm fork Meter}
-    (h : runPrecompile fork address evm = some after) : StaticStep evm after := by
-  unfold runPrecompile at h
+/-- The check of the code of the account that signed is a static step. -/
+theorem staticStep_checkSignerCode {signer : Address} {evm after : Evm fork Meter}
+    (h : checkSignerCode signer evm = .ok after) : StaticStep evm after := by
+  unfold checkSignerCode at h
+  dsimp only at h
   split at h
   · cases h
-  · cases h
     exact staticStep_exceptionalHalt _ _
-  · split at h
-    · cases h
-      exact staticStep_exceptionalHalt _ _
-    · cases h
-      exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+  · rename_i paid hc
+    obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
+    have step := ((staticStep_accessAddress evm signer).trans
+      (StaticStep.of_sameContext (chargeGas_sameContext hc))).trans
+      (staticStep_recordAccountRead paid signer)
+    split at h <;> cases h
+    · exact step
+    · exact step.trans ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+
+/-- A precompile is a static step. -/
+theorem staticStep_runPrecompile {address : Nat} {evm after : Evm fork Meter}
+    (h : runPrecompile fork address evm = .ok (some after)) : StaticStep evm after := by
+  rcases runPrecompile_eq_ok h with ⟨e, rfl⟩ | ⟨gas, output, -, rfl | ⟨signer, -, -, -, hk⟩⟩
+  · exact staticStep_exceptionalHalt _ _
+  · exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+  · exact (show StaticStep evm { evm with gas := gas, output := output, running := false } from
+      ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩).trans (staticStep_checkSignerCode hk)
 
 omit [GasMeter Meter] in
 /-- The frame that starts a static message is a static frame. -/
@@ -742,6 +754,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
               exact stepCore h1 hp1
                 (.of_staticStep
                   ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩)
+            · cases hdo
     have hval := congrArg Subtype.val rolled
     simp only at hval
     rw [← hval]

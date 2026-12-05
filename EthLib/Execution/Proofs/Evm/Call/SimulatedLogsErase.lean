@@ -926,17 +926,58 @@ private theorem rollbackOnError_prepend (logs : Array Blocks.Log) (snapshot : Tr
   by_cases h : evm.error.isSome = true <;>
     simp only [prepend_proj, h, ite_true, ite_false, Bool.false_eq_true] <;> rfl
 
+/-- The check of the code of the account that signed keeps the logs in front. -/
+private theorem checkSignerCode_prepend (logs : Array Blocks.Log) (signer : Address)
+    (evm : Evm fork Meter) :
+    checkSignerCode signer (evm.prependSimulatedLogs logs) =
+      (·.prependSimulatedLogs logs) <$> checkSignerCode signer evm := by
+  unfold checkSignerCode
+  rw [accessAddress_prepend]
+  dsimp only
+  rw [chargeGas_prepend]
+  cases chargeGas (accessAddress evm signer).2 (externalBaseCost fork (accessAddress evm signer).1)
+    with
+  | error e => rfl
+  | ok paid =>
+    simp only [Functor.map, Except.map, recordAccountRead_prepend, accountCode_prepend,
+      bind, Except.bind]
+    cases accountCode (recordAccountRead paid signer) signer with
+    | error e => rfl
+    | ok code =>
+      dsimp only
+      split <;> rfl
+
 /-- A precompile keeps the logs in front. -/
 private theorem runPrecompile_prepend (logs : Array Blocks.Log) (address : Nat)
     (evm : Evm fork Meter) :
     runPrecompile fork address (evm.prependSimulatedLogs logs) =
-      (·.prependSimulatedLogs logs) <$> runPrecompile fork address evm := by
+      (·.map (·.prependSimulatedLogs logs)) <$> runPrecompile fork address evm := by
   unfold runPrecompile
   simp only [prepend_proj]
-  split
-  · rfl
-  · rfl
-  · split <;> rfl
+  cases Precompiles.run fork address evm.message.data (GasMeter.gasLeft evm.gas) with
+  | none => rfl
+  | some r =>
+    cases r with
+    | error _ => rfl
+    | ok output =>
+      dsimp only
+      cases GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.data).getD 0)
+        with
+      | error _ => rfl
+      | ok gas =>
+        dsimp only
+        split
+        · cases Precompiles.Ecrecover.outputSigner output with
+          | none => rfl
+          | some signer =>
+            dsimp only
+            have := checkSignerCode_prepend logs signer
+              { evm with gas := gas, output := output, running := false }
+            simp only [Evm.prependSimulatedLogs] at this ⊢
+            rw [this]
+            cases checkSignerCode signer { evm with gas := gas, output := output, running := false }
+              <;> rfl
+        · rfl
 
 /-- The deposit of the code keeps the logs in front. -/
 private theorem depositCode_prepend (logs : Array Blocks.Log) (snapshot : TransactionState)
@@ -993,7 +1034,7 @@ theorem processMessage_prependSimulatedLogs [LawfulGasMeter Meter] (logs : Array
         · simp only [hd, Bool.false_eq_true, ite_false]
           split <;> rename_i h1 <;> split <;> rename_i h2 <;>
             simp only [ht, ite_false, startFrame_mk, runPrecompile_prepend] at h1 h2 <;>
-            change (·.prependSimulatedLogs logs) <$> runPrecompile fork address
+            change (·.map (·.prependSimulatedLogs logs)) <$> runPrecompile fork address
               (startFrame message (startState fork message state) substate meter) = _ at h1 <;>
             rw [h2] at h1 <;> cases h1 <;> rfl
     · exact rollbackOnError_prepend logs state x.val

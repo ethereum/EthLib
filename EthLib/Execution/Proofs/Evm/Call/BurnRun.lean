@@ -98,13 +98,14 @@ inductive RunBurns (fork : Fork) (Meter : Type) [GasMeter Meter] :
   -- The frame stops when the message disables precompiles, or when no precompile runs.
   | skipPrecompile (evm : Evm fork Meter) (address : Nat)
       (selected : precompileAddress fork evm.message = some address)
-      (skipped : evm.message.disablePrecompiles = true ∨ runPrecompile fork address evm = none) :
+      (skipped : evm.message.disablePrecompiles = true ∨
+        runPrecompile fork address evm = .ok none) :
       RunBurns fork Meter (.body evm) { evm with running := false } .empty
   -- A precompile runs when the message does not disable precompiles.
   | precompile {address : Nat} {evm after : Evm fork Meter}
       (selected : precompileAddress fork evm.message = some address)
       (enabled : evm.message.disablePrecompiles = false)
-      (h : runPrecompile fork address evm = some after) :
+      (h : runPrecompile fork address evm = .ok (some after)) :
       RunBurns fork Meter (.body evm) after .empty
   -- A call runs its code, or a precompile, from the state it enters.
   --

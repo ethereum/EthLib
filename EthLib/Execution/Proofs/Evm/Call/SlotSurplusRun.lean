@@ -168,21 +168,22 @@ private theorem frameRel_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork St
 
 /-- A precompile pays for its slots from a frame with no error. -/
 private theorem paysSlots_runPrecompile {address : Nat} {evm after : Evm fork StateGasMeter}
-    (herr : evm.error = none) (h : runPrecompile fork address evm = some after) :
+    (herr : evm.error = none) (h : runPrecompile fork address evm = .ok (some after)) :
     PaysSlots evm after := by
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
-    exact paysSlots_exceptionalHalt _ _ _
-  · split at h
-    · cases h
-      exact paysSlots_exceptionalHalt _ _ _
-    · rename_i hc
-      cases h
-      -- A charge of execution gas keeps the net state gas.
-      exact Or.inr ⟨fun hf => hf.2.1 herr, fun _ =>
-        ⟨herr, by unfold slotSurplus; rw [StateGasMeter.stateGasUsed_charge hc]⟩⟩
+  rcases runPrecompile_eq_ok h with ⟨e, rfl⟩ | ⟨gas, output, hc, rfl | ⟨signer, -, -, -, hk⟩⟩
+  · exact paysSlots_exceptionalHalt _ _ _
+  · -- A charge of execution gas keeps the net state gas.
+    exact Or.inr ⟨fun hf => hf.2.1 herr, fun _ =>
+      ⟨herr, by unfold slotSurplus; rw [StateGasMeter.stateGasUsed_charge hc]⟩⟩
+  · rcases checkSignerCode_eq_ok hk with ⟨e, -, rfl⟩ | ⟨gas', _, _, hc', rfl⟩
+    · exact paysSlots_exceptionalHalt _ _ _
+    · -- Two charges of execution gas keep the net state gas.
+      exact Or.inr ⟨fun hf => hf.2.1 herr, fun _ => ⟨herr, by
+        unfold slotSurplus
+        -- The read of the account changes no fresh slot.
+        rw [nonceOrCodeFreshSlots_of_readsMore (State.TransactionState.ReadsMore.recordAccountRead
+          evm.state signer), StateGasMeter.stateGasUsed_charge hc',
+          StateGasMeter.stateGasUsed_charge hc]⟩⟩
 
 /-- The state that a message enters counts the slots of the state it is sent from. -/
 private theorem nonceOrCodeFreshSlots_entered {message : Message fork}

@@ -432,15 +432,6 @@ private theorem rollbackOnError_agrees {state other : TransactionState}
   · exact ⟨rfl, h.state.restoreTxState hs⟩
   · exact h
 
-/-- A precompile on a frame with another state gives the same frame with that state. -/
-private theorem runPrecompile_withState (address : Nat) (evm : Evm fork Meter)
-    (s : TransactionState) :
-    runPrecompile fork address { evm with state := s } =
-      (runPrecompile fork address evm).map fun after => { after with state := s } := by
-  unfold runPrecompile
-  dsimp only
-  split <;> (try split) <;> rfl
-
 /-- The start states of a message agree on agreeing states, when its account is in the sets. -/
 private theorem startState_agrees {message : Message fork} {state other : TransactionState}
     (h : AgreesOn account slot code state other)
@@ -769,8 +760,9 @@ private def runBody [LawfulGasMeter Meter] (fork : Base.Fork) (message : Message
       pure ⟨{ evm with running := false }, held⟩
     else
       match h : runPrecompile fork address evm with
-      | some after => pure ⟨after, Nat.le_trans (gasHeld_runPrecompile_le h) held⟩
-      | none => pure ⟨{ evm with running := false }, held⟩
+      | .ok (some after) => pure ⟨after, Nat.le_trans (gasHeld_runPrecompile_le h) held⟩
+      | .ok none => pure ⟨{ evm with running := false }, held⟩
+      | .error e => throw e
   | none =>
     match h : runFrame (step fork) (step_decreases fork) message.gas (runner fork message.gas)
         evm held with
@@ -849,16 +841,6 @@ private theorem enterState_agrees {message : Message fork} {state other entry : 
     cases hent
     exact ⟨_, rfl, hstart⟩
 
-/-- A precompile keeps the state of the frame. -/
-private theorem state_runPrecompile {address : Nat} {evm after : Evm fork Meter}
-    (h : runPrecompile fork address evm = some after) : after.state = evm.state := by
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
-    rfl
-  · split at h <;> cases h <;> rfl
-
 /-- The body of a message keeps every read of the state it starts from. -/
 private theorem readsLe_runBody [LawfulGasMeter Meter] {message : Message fork}
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
@@ -877,11 +859,163 @@ private theorem readsLe_runBody [LawfulGasMeter Meter] {message : Message fork}
         exact (staticStep_runPrecompile hp).tracker.readsLe
       · cases h
         exact .refl _
+      · cases h
   · split at h
     · cases h
     · rename_i hrun
       cases h
       exact readsLe_runFrame (fun c m lt e hr => (runner_ensures _ c m lt e hr).1.1) hrun
+
+/-- A check of the code of the account that signed agrees on agreeing frames.
+
+The account must be in the account set, whose code hashes the code set holds. -/
+private theorem checkSignerCode_agrees {signer : Address} {b1 b2 : Evm fork Meter}
+    (hrel : FrameAgrees account slot code b1 b2) (hcodes : CodesIn account code b1.state)
+    {after : Evm fork Meter} (h : checkSignerCode signer b1 = .ok after)
+    (hreads : ∀ a, a ∈ after.state.accountReads → account a) :
+    ∃ after', checkSignerCode signer b2 = .ok after' ∧
+      FrameAgrees account slot code after after' := by
+  obtain ⟨s, rfl⟩ : ∃ s, b2 = { b1 with state := s } := ⟨_, hrel.rest⟩
+  -- The access, the charge and the read of the account read no state.
+  have hacc : ∀ e : Evm fork Meter, accessAddress { e with state := s } signer =
+      ((accessAddress e signer).1, { (accessAddress e signer).2 with state := s }) := by
+    intro e
+    unfold accessAddress
+    split <;> rfl
+  have hstate : (accessAddress b1 signer).2.state = b1.state := by
+    unfold accessAddress
+    split <;> rfl
+  have hcharge : ∀ (e : Evm fork Meter) (amount : Nat),
+      chargeGas { e with state := s } amount = (fun x => { x with state := s }) <$>
+        chargeGas e amount := by
+    intro e amount
+    unfold chargeGas
+    cases GasMeter.charge e.gas amount <;> rfl
+  unfold checkSignerCode at h ⊢
+  rw [hacc]
+  dsimp only at h ⊢
+  rw [hcharge]
+  cases hc : chargeGas (accessAddress b1 signer).2
+      (externalBaseCost fork (accessAddress b1 signer).1) with
+  | error e =>
+    rw [hc] at h
+    cases h
+    exact ⟨_, rfl, ⟨rfl, hrel.state⟩⟩
+  | ok paid =>
+    rw [hc] at h
+    have hpaid : paid.state = b1.state := (chargeGas_sameContext hc).state.trans hstate
+    -- The frame that ends records the read of the account, so the sets hold it.
+    have hsigner : account signer := by
+      cases hk : accountCode (recordAccountRead paid signer) signer with
+      | error e => simp [hk, bind, Except.bind] at h
+      | ok bytes =>
+        simp only [hk, bind, Except.bind] at h
+        split at h <;> cases h <;> exact hreads signer (by
+          simp [recordAccountRead, State.TransactionState.recordAccountRead,
+            Std.ExtTreeSet.mem_insert])
+    -- The code of the account is the same in both states, since the sets hold it.
+    have hcode : accountCode (recordAccountRead { paid with state := s } signer) signer =
+        accountCode (recordAccountRead paid signer) signer := by
+      simp only [accountCode, recordAccountRead,
+        State.TransactionState.getAccount_recordAccountRead,
+        State.TransactionState.getCode_recordAccountRead, hpaid]
+      rw [hrel.state.getAccount_eq (.inr hsigner), hrel.state.getCode_eq (hcodes _ hsigner)]
+    simp only [Functor.map, Except.map]
+    rw [hcode]
+    cases hk : accountCode (recordAccountRead paid signer) signer with
+    | error e =>
+      simp [hk, bind, Except.bind] at h
+    | ok bytes =>
+      simp only [hk, bind, Except.bind] at h ⊢
+      have hagree : AgreesOn account slot code (paid.state.recordAccountRead signer)
+          (s.recordAccountRead signer) := by
+        rw [hpaid]
+        exact hrel.state.recordAccountRead signer
+      split at h <;> cases h <;> rename_i hd <;> simp only [hd, ↓reduceIte] <;>
+        exact ⟨_, rfl, ⟨rfl, hagree⟩⟩
+
+/-- A precompile that gives no frame gives none from a frame with another state. -/
+private theorem runPrecompile_none_withState {address : Nat} {g : Evm fork Meter}
+    (h : runPrecompile fork address g = .ok none) (s : TransactionState) :
+    runPrecompile fork address { g with state := s } = .ok none := by
+  unfold runPrecompile at h ⊢
+  dsimp only at h ⊢
+  revert h
+  cases Precompiles.run fork address g.message.data (GasMeter.gasLeft g.gas) with
+  | none => intro _; rfl
+  | some r =>
+    cases r with
+    | error _ => intro h; cases h
+    | ok output =>
+      dsimp only
+      cases GasMeter.charge g.gas ((Precompiles.price fork address g.message.data).getD 0) with
+      | error _ => intro h; cases h
+      | ok gas =>
+        dsimp only
+        intro h
+        split at h
+        · split at h
+          · simp only [Functor.map, Except.map] at h
+            split at h <;> cases h
+          · cases h
+        · cases h
+
+/-- A precompile on agreeing fit frames agrees, when the first ends with its reads in the sets.
+
+From Hegotá, ECRECOVER reads the code of the account that signed, and records the read. -/
+private theorem runPrecompile_agrees {block : BlockState} (covers : CoversBlock block account code)
+    {address : Nat} {g1 g2 : Evm fork Meter} (hrel : FrameAgrees account slot code g1 g2)
+    (horigin : CodeOrigin block g1.state) {after : Evm fork Meter}
+    (h : runPrecompile fork address g1 = .ok (some after))
+    (hreads : ∀ a, a ∈ after.state.accountReads → account a) :
+    ∃ after', runPrecompile fork address g2 = .ok (some after') ∧
+      FrameAgrees account slot code after after' := by
+  obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
+  have hcodes := codesIn_of_codeOrigin covers horigin
+  unfold runPrecompile at h ⊢
+  dsimp only at h ⊢
+  revert h
+  cases Precompiles.run fork address g1.message.data (GasMeter.gasLeft g1.gas) with
+  | none => intro h; cases h
+  | some r =>
+    cases r with
+    | error _ =>
+      intro h
+      cases h
+      exact ⟨_, rfl, ⟨rfl, hrel.state⟩⟩
+    | ok output =>
+      dsimp only
+      cases GasMeter.charge g1.gas ((Precompiles.price fork address g1.message.data).getD 0) with
+      | error _ =>
+        intro h
+        cases h
+        exact ⟨_, rfl, ⟨rfl, hrel.state⟩⟩
+      | ok gas =>
+        dsimp only
+        intro h
+        split at h
+        · rename_i hcond
+          simp only [hcond, and_self, ↓reduceIte]
+          split at h
+          · rename_i signer hsig
+            simp only [Functor.map, Except.map] at h ⊢
+            split at h
+            · cases h
+            · rename_i after1 hk
+              cases h
+              obtain ⟨after', hk', hfa⟩ := checkSignerCode_agrees (account := account)
+                (slot := slot) (code := code) (b1 := { g1 with gas, output, running := false })
+                (b2 := { g1 with gas, output, running := false, state := s })
+                ⟨rfl, hrel.state⟩ hcodes hk hreads
+              refine ⟨after', ?_, hfa⟩
+              simp only [hk']
+          · rename_i hsig
+            cases h
+            exact ⟨_, rfl, ⟨rfl, hrel.state⟩⟩
+        · rename_i hcond
+          simp only [hcond, ↓reduceIte]
+          cases h
+          exact ⟨_, rfl, ⟨rfl, hrel.state⟩⟩
 
 /-- A message body from agreeing fit states agrees when the first ends with reads in the sets. -/
 private theorem runBody_agrees [LawfulGasMeter Meter] {block : BlockState}
@@ -908,33 +1042,38 @@ private theorem runBody_agrees [LawfulGasMeter Meter] {block : BlockState}
       rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]
       exact ⟨_, rfl, rfl, hagree⟩
     · rw [ite_eq_right_of_eq_false _ _ (eq_false ‹_›)]
-      have hws : runPrecompile fork address
-          (startFrame message other (enterSubstate fork message substate) meter) =
-          (runPrecompile fork address
-            (startFrame message state (enterSubstate fork message substate) meter)).map
-            fun after => { after with state := other } :=
-        runPrecompile_withState address
-          (startFrame message state (enterSubstate fork message substate) meter) other
       split at h
       · rename_i after hp
         cases h
-        rw [hp] at hws
+        -- A precompile reads only what its frame records, all in the sets.
+        obtain ⟨after', hp', hfa⟩ := runPrecompile_agrees covers
+          (g2 := startFrame message other (enterSubstate fork message substate) meter)
+          ⟨rfl, hagree⟩ hfit.1 hp hreads.account
         split
         · rename_i heq
-          rw [hws] at heq
+          rw [hp'] at heq
           cases heq
-          exact ⟨_, rfl, rfl, by rw [state_runPrecompile hp]; exact hagree⟩
+          exact ⟨_, rfl, hfa⟩
         · rename_i heq
-          rw [hws] at heq
+          rw [hp'] at heq
+          cases heq
+        · rename_i heq
+          rw [hp'] at heq
           cases heq
       · rename_i hp
         cases h
-        rw [hp] at hws
+        have hp' : runPrecompile fork address
+            (startFrame message other (enterSubstate fork message substate) meter) = .ok none :=
+          runPrecompile_none_withState hp other
         split
         · rename_i heq
-          rw [hws] at heq
+          rw [hp'] at heq
           cases heq
         · exact ⟨_, rfl, rfl, hagree⟩
+        · rename_i heq
+          rw [hp'] at heq
+          cases heq
+      · cases h
   · split at h
     · cases h
     · rename_i after hrun

@@ -350,24 +350,29 @@ private theorem pure_ok {α : Type} {a b : α} {s s' : Tracer}
     (h : (pure b : StateT Tracer (Except EvmError) α) s = .ok (a, s')) : s' = s := by
   simp_all [pure, StateT.pure, Except.pure]
 
-/-- The match on a precompile run leaves the state as it is when both branches are pure. -/
-private theorem precompile_state {β : Type} {x : Option (Evm fork Nat)}
-    {h_1 : (after : Evm fork Nat) → x = some after → StateT Tracer (Except EvmError) β}
-    {h_2 : x = none → StateT Tracer (Except EvmError) β}
+/-- The match on a precompile run leaves the state as it is when it succeeds.
+
+Its two branches that give a frame are pure, and its third throws. -/
+private theorem precompile_state {β : Type} {x : Except EvmError (Option (Evm fork Nat))}
+    {h_1 : (after : Evm fork Nat) → x = .ok (some after) → StateT Tracer (Except EvmError) β}
+    {h_2 : x = .ok none → StateT Tracer (Except EvmError) β}
+    {h_3 : (e : EvmError) → x = .error e → StateT Tracer (Except EvmError) β}
     (p1 : ∀ after e, ∃ v, h_1 after e = pure v) (p2 : ∀ e, ∃ v, h_2 e = pure v)
+    (p3 : ∀ e he, h_3 e he = throw e)
     {s s' : Tracer} {b : β}
-    (h : processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β) x h_1 h_2 s =
-      .ok (b, s')) : s' = s := by
-  cases x with
-  | none =>
-    obtain ⟨v, hv⟩ := p2 rfl
-    rw [show processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β) none
-      h_1 h_2 = h_2 rfl from rfl, hv] at h
+    (h : processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β) x h_1 h_2
+      h_3 s = .ok (b, s')) : s' = s := by
+  rcases x with e | (_ | a)
+  · rw [show processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β)
+      (.error e) h_1 h_2 h_3 = h_3 e rfl from rfl, p3] at h
+    simp [throw, throwThe, MonadExceptOf.throw, StateT.lift, bind, Except.bind] at h
+  · obtain ⟨v, hv⟩ := p2 rfl
+    rw [show processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β)
+      (.ok none) h_1 h_2 h_3 = h_2 rfl from rfl, hv] at h
     exact pure_ok h
-  | some a =>
-    obtain ⟨v, hv⟩ := p1 a rfl
-    rw [show processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β) (some a)
-      h_1 h_2 = h_1 a rfl from rfl, hv] at h
+  · obtain ⟨v, hv⟩ := p1 a rfl
+    rw [show processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β)
+      (.ok (some a)) h_1 h_2 h_3 = h_1 a rfl from rfl, hv] at h
     exact pure_ok h
 
 /-- The match on a deposit of code leaves the state as it is when it succeeds. -/
@@ -430,7 +435,8 @@ private theorem process_after (n : Nat) :
           obtain rfl := pure_ok hj
           exact fresh.after _
         · simp only [hd] at hj
-          obtain rfl := precompile_state (fun _ _ => ⟨_, rfl⟩) (fun _ => ⟨_, rfl⟩) hj
+          obtain rfl := precompile_state (fun _ _ => ⟨_, rfl⟩) (fun _ => ⟨_, rfl⟩)
+            (fun _ _ => rfl) hj
           exact fresh.after _
       | none =>
         simp only [hp] at hj

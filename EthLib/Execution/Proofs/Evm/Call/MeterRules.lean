@@ -67,18 +67,14 @@ theorem runFrame (rules : MeterRules Q) [LawfulGasMeter Meter] {bound : Nat}
 
 /-- A precompile keeps the relation. -/
 theorem runPrecompile (rules : MeterRules Q) {address : Nat} {evm after : Evm fork Meter}
-    (h : Evm.runPrecompile fork address evm = some after) : Q evm.gas after.gas := by
-  unfold Evm.runPrecompile at h
-  split at h
-  · cases h
-  · cases h
-    exact rules.exhaust evm.gas
-  · split at h
-    · cases h
-      exact rules.exhaust evm.gas
-    · rename_i hc
-      cases h
-      exact rules.charge hc
+    (h : Evm.runPrecompile fork address evm = .ok (some after)) : Q evm.gas after.gas := by
+  rcases runPrecompile_eq_ok h with ⟨e, rfl⟩ | ⟨gas, output, hc, rfl | ⟨signer, -, -, -, hk⟩⟩
+  · exact rules.exhaust evm.gas
+  · exact rules.charge hc
+  · refine rules.trans (rules.charge hc) ?_
+    rcases checkSignerCode_eq_ok hk with ⟨e, -, rfl⟩ | ⟨gas', _, _, hc', rfl⟩
+    · exact rules.exhaust _
+    · exact rules.charge hc'
 
 /-- The end of a message keeps the relation, after a revert or a halt. -/
 theorem rollbackOnError (rules : MeterRules Q) (snapshot : TransactionState)

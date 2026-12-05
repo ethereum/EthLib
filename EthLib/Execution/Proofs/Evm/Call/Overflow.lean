@@ -213,6 +213,9 @@ theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter] (n : Nat
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨_, se, hse, he⟩ := runPrecompile_eq_error_code hrun
+               cases he; cases State.TransactionState.error_getCode hse)
             | (rename_i hrun; cases hdo; exact ran (Nat.le_of_eq entered) hrun rfl)
         · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
           · cases hm
@@ -220,6 +223,9 @@ theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter] (n : Nat
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨_, se, hse, he⟩ := runPrecompile_eq_error_code hrun
+               cases he; cases State.TransactionState.error_getCode hse)
             | (rename_i hrun; cases hdo; exact ran (Nat.le_of_eq started) hrun rfl)
       · cases h
     refine ⟨call, fun message state substate meter held hn room address h => ?_⟩

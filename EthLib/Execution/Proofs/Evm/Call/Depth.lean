@@ -247,12 +247,15 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
 
 omit [GasMeter Meter] [LawfulGasMeter Meter] in
 /-- A run of a precompile, whose two branches return at once, keeps the state of the record. -/
-private theorem precompile_match_state {α : Type} {x : Option (Evm fork Meter)}
-    {g : (after : Evm fork Meter) → x = some after → α} {b : x = none → α} {s : σ} {r : α × σ}
+private theorem precompile_match_state {α : Type}
+    {x : Except EvmError (Option (Evm fork Meter))}
+    {g : (after : Evm fork Meter) → x = .ok (some after) → α} {b : x = .ok none → α} {s : σ}
+    {r : α × σ}
     (h : processMessageWith.match_1 fork (fun _ => StateT σ (Except EvmError) α) x
-      (fun after h => StateT.pure (g after h)) (fun h => StateT.pure (b h)) s = .ok r) :
+      (fun after h => StateT.pure (g after h)) (fun h => StateT.pure (b h)) (fun e _ => throw e)
+      s = .ok r) :
     r.2 = s := by
-  cases x <;> cases h <;> rfl
+  rcases x with e | (_ | after) <;> cases h <;> rfl
 
 omit [GasMeter Meter] [LawfulGasMeter Meter] in
 /-- A deposit of code, which fails or returns at once, keeps the state of the record. -/

@@ -326,15 +326,13 @@ private theorem childPaid_of_childRel [LawfulGasMeter Meter] {caller : Evm fork 
 
 /-- A precompile keeps the logs and holds no more gas, so it raises no potential. -/
 private theorem logsPotential_runPrecompile [LawfulGasMeter Meter] {address : Nat}
-    {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after) :
+    {evm after : Evm fork Meter} (h : runPrecompile fork address evm = .ok (some after)) :
     logsPotential after ≤ logsPotential evm := by
   refine logsPotential_le_of_logs ?_ (gasHeld_runPrecompile_le h)
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
-    rfl
-  · split at h <;> cases h <;> rfl
+  rcases runPrecompile_eq_ok h with ⟨e, rfl⟩ | ⟨gas, output, hc, rfl | ⟨signer, -, -, -, hk⟩⟩
+  · rfl
+  · rfl
+  · rcases checkSignerCode_eq_ok hk with ⟨e, -, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
 
 /-- The end of a message keeps the logs and holds no more gas, after a revert or a halt. -/
 private theorem logsPotential_rollbackOnError [LawfulGasMeter Meter] (snapshot : TransactionState)

@@ -590,6 +590,9 @@ private theorem processMessage_state_of_gas [LawfulGasMeter Meter] (n : Nat) :
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨_, se, -, rfl⟩ := runPrecompile_eq_error_code hrun
+               exact ⟨se, rfl⟩)
             | (rename_i hrun; cases hdo; exact ran entered hrun)
         · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
           · cases hm
@@ -597,6 +600,9 @@ private theorem processMessage_state_of_gas [LawfulGasMeter Meter] (n : Nat) :
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨_, se, -, rfl⟩ := runPrecompile_eq_error_code hrun
+               exact ⟨se, rfl⟩)
             | (rename_i hrun; cases hdo; exact ran start hrun)
       · cases h
     refine ⟨call, fun message state substate meter held hn hfit hwords htarget e h => ?_⟩

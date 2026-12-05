@@ -768,18 +768,29 @@ private theorem rebuildStep_skipCall {block : BlockState} {evm after : Evm fork 
   exact RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
 
 private theorem rebuildStep_runPrecompile {block : BlockState} {address : Nat}
-    {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after) :
+    {evm after : Evm fork Meter} (h : runPrecompile fork address evm = .ok (some after)) :
     RebuildStep block evm after := by
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
-    exact rebuildStep_exceptionalHalt evm _
-  · split at h
-    · cases h
-      exact rebuildStep_exceptionalHalt evm _
-    · cases h
-      exact RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
+  rcases runPrecompile_eq_ok h with ⟨e, rfl⟩ | ⟨gas, output, -, rfl | ⟨signer, -, -, -, hk⟩⟩
+  · exact rebuildStep_exceptionalHalt evm _
+  · exact RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
+  · refine (RebuildStep.of_sameWrites
+      (b := { evm with gas := gas, output := output, running := false })
+      ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl).trans ?_
+    -- The check accesses the account, pays, records the read, and keeps or empties the output.
+    unfold checkSignerCode at hk
+    dsimp only at hk
+    split at hk
+    · cases hk
+      exact rebuildStep_exceptionalHalt _ _
+    · rename_i paid hpaid
+      obtain ⟨code, -, hk⟩ := Base.bind_ok_iff.mp hk
+      have step := ((rebuildStep_accessAddress (block := block)
+        { evm with gas := gas, output := output, running := false } signer).trans
+        (.of_sameContext (chargeGas_sameContext hpaid))).trans
+        (rebuildStep_recordAccountRead paid signer)
+      split at hk <;> cases hk
+      · exact step
+      · exact step.trans (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
 
 private theorem rebuildStep_returnOpStep {block : BlockState} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}

@@ -207,6 +207,9 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨_, se, hse, he⟩ := runPrecompile_eq_error_code hrun
+               cases he; cases State.TransactionState.error_getCode hse)
             | (rename_i hrun; cases hdo; exact ran entered hrun rfl)
         · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
           · cases hm
@@ -214,6 +217,9 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
           repeat' split at hdo
           all_goals first
             | (cases hdo; done)
+            | (rename_i hrun; cases hdo
+               obtain ⟨_, se, hse, he⟩ := runPrecompile_eq_error_code hrun
+               cases he; cases State.TransactionState.error_getCode hse)
             | (rename_i hrun; cases hdo; exact ran (SettledLe.refl _) hrun rfl)
       · cases h
     refine ⟨fun message state substate meter held hn hosts address => call message state substate
