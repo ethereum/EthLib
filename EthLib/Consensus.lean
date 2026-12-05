@@ -54,6 +54,7 @@ public import EthLib.Consensus.Containers.Misc
 public import EthLib.Consensus.Containers.Operations
 public import EthLib.Consensus.Containers.PayloadAttestation
 public import EthLib.Consensus.Containers.PowBlock
+public import EthLib.Consensus.Containers.Preregistration
 public import EthLib.Consensus.Containers.ProposerPreferences
 public import EthLib.Consensus.Containers.RelayApi
 public import EthLib.Consensus.Containers.Requests
