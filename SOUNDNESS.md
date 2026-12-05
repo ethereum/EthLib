@@ -4926,7 +4926,8 @@ That reserve is `exitReserveNear`, the active source stake already scheduled to 
 Under `Preset.SeedLookaheadAtLeastThree`, `Execution.receiverWindowExitsNear_of_sourceOnParentChain` bounds each near receiver's exits by it.
 An exit that starts at the source's epoch or later lands at least `MAX_SEED_LOOKAHEAD + 1` epochs after it.
 The near window reaches three epochs past the source, so the proof needs a lookahead of three to keep each such exit out of it.
-No theorem derives the margin's drift bound, `WindowMarginDriftNear`, yet; it is an assumption on the run.
+The margin's drift bound, `WindowMarginDriftNear`, compares the source's stakes with those of a near receiver's justified state.
+Outside the call step it remains an assumption on the run; the call step derives it below.
 It asks the bound only of the receivers that the proof reads, for every pair of honest sets.
 The receivers it keeps are near the parent; how far the source lags the parent is left to the rule's recency checks.
 Such a receiver is up to date, its head descends from the tested block's parent, and its epoch is at most two epochs after the parent's.
@@ -4985,7 +4986,21 @@ When the root is in a receiver's filtered tree, `RootViableAt` bounds the receiv
 `ConfirmedCalls.walkMembers_cover` derives `NearJustifiedReadsSource` for each walked member, with the call's epoch as the bound.
 The order comes from `ConfirmedCalls.observed_epoch_le_justified_of_finality`, and the read from `ConfirmedCalls.justifiedRead_of_call`.
 So `MemberObligations` includes `EarlyJustifiedReadsSource` for the member's parent, against the call's current target.
-`WindowMarginDriftNear` remains an assumption on the run.
+`Execution.windowMarginDriftNear_of_runDriftReserve` in `Consensus/Proofs/ForkChoice/FastConfirmation/MarginDrift.lean` derives `WindowMarginDriftNear` from the run that joins the source to a near receiver's justified state, up to a collision of two honest stores.
+It assumes `RunDriftReserve` of the source and the excess, an assumption on the runs from the source.
+For every state that a run reaches from the source, with an epoch at most four after the source's and no honest validator slashed, it bounds the sum of three terms by the excess.
+A run alone could slash honest validators, since it can carry any block that honest keys could sign; `HonestCountedStatesUnslashed` gives the condition for a receiver's justified state, a held block state with empty slots processed.
+The first is three times the fall of the unslashed active stake of any set of honest validators.
+The second is the rise of the active stake, summed position by position over the later state's registry.
+The third is the rise of the proposer score.
+A window weighs at most its source weight plus that rise, whether it covers a whole epoch or reads its committees, and the two honest sets of the margin fall by at most the fall of their union.
+The falls count honest validators only, since Byzantine validators can slash themselves and drop any amount of stake in one epoch.
+No theorem derives `RunDriftReserve` from the source state yet.
+The rise has several sources: deposits, pending consolidations, whistleblower rewards to proposers and hysteresis.
+Before Electra a top-up deposit escapes the churn limit; only the deposits per block and the cap on each effective balance bound it.
+The run needs the justified epoch before the next fork.
+The theorem derives it from `HonestStoreEpochsBounded` and the premise that the horizon precedes the next fork, which the walk's endpoints already take, since a justified epoch is at most its store's epoch.
+So `MemberObligations` includes `RunDriftReserve` for the member's source in place of the drift bound.
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.
 The run also assumes `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.
@@ -5035,7 +5050,7 @@ The first slot's epoch is at least two, and strictly after the epoch of the anch
 All three assume `CallObligations` of each call of the run.
 They are the target count bounds with the pin reserve and the realized guards.
 The step derives the source reads of later windows (`Execution.sourceWindowReadsAbove_of_sourceOnParentChain`), up to a collision of two honest stores.
-For each walked member they include the margin drift bound, the near exit reserve and the late and newly active voters.
+For each walked member they include the run drift reserve, the near exit reserve and the late and newly active voters.
 All three assume the quorum drift bound only before Electra and derive it from Electra.
 That premise is itself a disjunction: the bound, or a collision of two honest stores.
 

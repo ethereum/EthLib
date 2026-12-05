@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.TargetCount
 public import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
 public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HonestHeads
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.MarginDrift
 public import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Committees
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.ConfirmedWalk
@@ -89,10 +90,10 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
         discount.toNat + 2 * support.toNat ∧
       -- The excess `shift` pays for the drift of each later window from the source's balances.
       --
-      -- An assumption on the run: the drift bound of the excess.
+      -- An assumption on the runs from the source: the excess covers their drift over four epochs.
       --
-      -- It asks only of the receivers whose justified block reads the source checkpoint.
-      WindowMarginDriftNear (e := e) block.parentRoot parent n limit checkpoint source shift ∧
+      -- A near receiver's justified state is such a run's last state, unless two stores collide.
+      RunDriftReserve (config := config) (checks := checks) (J := J) source shift ∧
       -- An assumption on the run: the other early justified checkpoints read the source.
       --
       -- It buys the read of the source checkpoint that the drift bound asks for.
@@ -1888,6 +1889,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     {firstSlot : Slot}
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     (good : Good (e := e) horizon limit)
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     {i n : ℕ} {fcr after : FastConfirmationStore}
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit)
@@ -1984,7 +1986,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
   obtain ⟨beforeBlock, participants, -, beforeOk, participantsOk, -, -⟩ :=
     Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount blockOk parentOk
       firstOk discountOk
-  obtain ⟨shift, margin, drift, earlyReads, reserveAll, late, newlyActive⟩ :=
+  obtain ⟨shift, margin, runReserve, earlyReads, reserveAll, late, newlyActive⟩ :=
     memberObligations m hm block parent first last beforeBlock boost maximum support discount
       adversary participants blockOk parentOk boostOk firstOk lastOk beforeOk maximumOk
       participantsOk supportOk discountOk adversaryOk
@@ -1994,6 +1996,11 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     simp [parentOrSelf, blockOk]] at parentCovers
   -- The member's near exit bound at time T, or a collision.
   have onChain := onChainAll m hm block parent blockOk parentOk
+  -- The drift bound of the member's excess, from the reserve over the runs from the source.
+  have drift := (Execution.windowMarginDriftNear_of_runDriftReserve ctx.anchored ctx.start
+    ctx.anchorSlot ctx.sound ctx.slots ctx.positive (by have := ctx.parameters.roots; omega)
+    ctx.roots ctx.unslashed ctx.bounded forkWindow ctx.caller nBound sourceOk onChain
+    runReserve).resolve_right collision
   have within := source_within ctx nBound sourceOk parentOk onChain.1
   rcases Execution.receiverWindowExitsNear_of_sourceOnParentChain ctx.anchored ctx.start
       ctx.anchorSlot ctx.positive ctx.exitWindow ctx.caller callerTime sourceOk within
