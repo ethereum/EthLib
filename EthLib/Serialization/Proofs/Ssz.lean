@@ -4,6 +4,7 @@ public import EthLib.Serialization.Ssz
 public import EthLib.Serialization.Proofs.Ssz.Codec.Bounds
 public import EthLib.Serialization.Proofs.Ssz.Type.Compatibility
 public import EthLib.Serialization.Proofs.Ssz.Type.CompatibilityIndices
+public import EthLib.Serialization.Proofs.Ssz.Type.CompatiblePaths
 public import EthLib.Serialization.Proofs.Ssz.Type.CompatibilitySymmetry
 public import EthLib.Serialization.Proofs.Ssz.Type.CompatibilityBudget
 public import EthLib.Serialization.Proofs.Ssz.Codec.DefaultLaws
