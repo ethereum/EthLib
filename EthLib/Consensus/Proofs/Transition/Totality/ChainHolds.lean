@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 public import EthLib.Consensus.Proofs.Transition.SlashedExit
 public import EthLib.Consensus.Proofs.Transition.TargetUpgrades
+public import EthLib.Consensus.Proofs.Transition.Totality.Departures
 public import EthLib.Consensus.Proofs.Transition.Totality.FlagsActive
 public import EthLib.Consensus.Proofs.Transition.Totality.PendingBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.PotentialBlock
@@ -23,6 +24,8 @@ Its states keep the invariant, the shape of the state and the bounds of a run.
 A block may raise some of those bounds, by at most a fixed amount for each block.
 
 The rewards that blocks pay for attestations raise the supply once in each epoch instead.
+
+The rewards for the attestations of a validator that leaves the active set are charged once.
 
 The deposits, the slashings and the load of the blocks are charged over the whole chain.
 
@@ -102,8 +105,14 @@ structure BlockStep where
   effective : Nat
   /-- The rise of the exit ceiling in each block. -/
   ceiling : Nat
-  /-- The rise of the supply in each epoch, from what its blocks pay for attestations. -/
+  /-- The rise of the supply in each epoch, from what its blocks pay for attestations.
+
+  It does not count the attestations of the validators that leave the active set at the epoch. -/
   rewards : Nat
+  /-- A bound on what the whole chain pays for the attestations of validators that leave. -/
+  departures : Nat
+  /-- A bound on what one block may pay for attestations, at the budget. -/
+  cap : Nat
   /-- A bound on the whistleblower rewards of the whole chain and one more block. -/
   whistle : Nat
   /-- A bound on the rise of the slashed balances over the whole chain and one more block. -/
@@ -115,8 +124,8 @@ structure BlockStep where
 
 /-- The block step that raises no bound. -/
 def BlockStep.zero : BlockStep :=
-  { supply := 0, effective := 0, ceiling := 0, rewards := 0, whistle := 0, slashed := 0,
-    allowance := 0, reserve := 0 }
+  { supply := 0, effective := 0, ceiling := 0, rewards := 0, departures := 0, cap := 0,
+    whistle := 0, slashed := 0, allowance := 0, reserve := 0 }
 
 /-- The block step after some blocks spent part of its allowance. -/
 def BlockStep.spend (step : BlockStep) (spent : ChainSpend) : BlockStep :=
@@ -135,7 +144,7 @@ theorem ChainSpend.sub_sub (whole first second : ChainSpend) :
 
 /-- Spending nothing leaves the step unchanged. -/
 @[simp] theorem BlockStep.spend_zero (step : BlockStep) : step.spend 0 = step := by
-  obtain ⟨_, _, _, _, _, _, ⟨_, _⟩, _⟩ := step
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _⟩, _⟩ := step
   simp only [BlockStep.spend, BlockStep.mk.injEq, and_true, true_and]
   show ChainSpend.mk _ _ = ChainSpend.mk _ _
   simp
@@ -194,10 +203,13 @@ theorem RunStart.afterBlocks_succ (start : RunStart) (step : BlockStep) (blocks 
 
 The supply rises by the rewards of each epoch so far and of the current one.
 
-It also rises by the whistle bound, and the slashed balances by the slashed bound. -/
+It also rises by the departure bound, the cap of one block and the whistle bound.
+
+The slashed balances rise by the slashed bound. -/
 def RunStart.afterChain (start : RunStart) (step : BlockStep) (blocks elapsed : Nat) : RunStart :=
   { start.afterBlocks step blocks with
-    supply := (start.afterBlocks step blocks).supply + (elapsed + 1) * step.rewards + step.whistle
+    supply := (start.afterBlocks step blocks).supply + (elapsed + 1) * step.rewards +
+      step.departures + step.cap + step.whistle
     slashed := start.slashed + step.slashed }
 
 /-- Blocks that raise no bound leave the start unchanged, after any number of epochs. -/
@@ -246,8 +258,10 @@ theorem RunBounded.afterChain_mono {fork : Fork} {state : BeaconState preset for
     (holds : RunBounded config (start.afterChain step blocks elapsed) budget counted state)
     (le : elapsed ≤ later) :
     RunBounded config (start.afterChain step blocks later) budget counted state :=
-  holds.raiseSupply (Nat.add_le_add_right
-    (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.succ_le_succ le)) _) _)
+  holds.raiseSupply (by
+    have := Nat.mul_le_mul_right step.rewards (Nat.add_le_add_right le 1)
+    simp only [RunStart.afterChain]
+    omega)
 
 /-- The most blocks in the first epoch of a run and the epochs after it, one in each slot. -/
 def Preset.chainBlocks (preset : Preset) (epochs : Nat) : Nat :=
@@ -257,11 +271,13 @@ def Preset.chainBlocks (preset : Preset) (epochs : Nat) : Nat :=
 
 They count the most blocks, the rewards of the epochs, the allowance and the reserve.
 
-They also count the whistle bound in the supply, and the slashed bound in the slashed balances.
+They also count the departure bound, the cap of one block and the whistle bound in the supply.
+
+They count the slashed bound in the slashed balances.
 
 The rewards count two epochs more than the epochs after the first one.
 
-One is the first epoch, and one covers the cap that a block reads on its own rewards. -/
+One is the first epoch, and one is the epoch after a block, where the bound on its own cap reads. -/
 def RunStart.chainTop (start : RunStart) (preset : Preset) (step : BlockStep) (epochs : Nat) :
     RunStart :=
   (start.afterChain step (preset.chainBlocks epochs) (epochs + 1)).spend
@@ -288,13 +304,16 @@ It counts the rewards and the issuance of each epoch after the first, and of one
 
 That one more epoch covers the weight of the flags.
 
+It counts the departure bound, for the validators that leave the active set.
+
 It also counts twice the budget.
 
 One covers the effective balances when the chain starts, one what the upgrade to Electra queues. -/
 def RunStart.potentialTop (start : RunStart) (preset : Preset) (step : BlockStep)
     (budget epochs : Nat) : Nat :=
   start.supply + step.allowance.deposits + preset.chainBlocks epochs * step.supply +
-    (epochs + 1) * (step.rewards + preset.epochIssuanceBeforeAltair budget) + 2 * budget
+    (epochs + 1) * (step.rewards + preset.epochIssuanceBeforeAltair budget) + step.departures +
+      2 * budget
 
 /-- Spending part of the allowance moves it into the start, and keeps the top of the potential. -/
 theorem RunStart.potentialTop_spend (start : RunStart) (preset : Preset) (step : BlockStep)
@@ -410,13 +429,23 @@ theorem RunConditions.toChain {start : RunStart} {budget epochs lastEpoch : Nat}
 
 /-! ## The facts of a chain -/
 
+/-- What a validator that leaves the active set costs the chain at most, once.
+
+It is the bound on the weight of its flags over 448, rounded up. -/
+def Preset.departureReward (preset : Preset) : Nat :=
+  (preset.departureWeight + 447) / 448
+
 /-- What the slashings of a chain have charged so far, and the bounds that it keeps.
 
 The whistleblower rewards so far are `whistled`, and the rise of the slashed balances `raised`.
 
 In an epoch, the blocks pay at most the weight of the flags over 448 for attestations.
 
-So the supply and the potential count that weight, capped at the rewards of one epoch. -/
+So the supply and the potential count that weight, capped.
+
+The cap is the rewards of one epoch, plus a share for each validator that leaves at the epoch.
+
+Those that left in past epochs count in the bound so far. -/
 structure ChainCharge (start : RunStart) (step : BlockStep) (budget startEpoch blocks : Nat)
     {fork : Fork} (state : BeaconState preset fork) (whistled raised : Nat) : Prop where
   /-- A whistleblower reward is at most the slashed effective balance over 512. -/
@@ -427,11 +456,14 @@ structure ChainCharge (start : RunStart) (step : BlockStep) (budget startEpoch b
 
   The bound so far counts the blocks, and the rewards and the issuance of the past epochs.
 
-  It also counts the whistleblower rewards so far. -/
+  It also counts the whistleblower rewards so far, and a share for each validator that left. -/
   supply : 448 * (balanceSum state + pendingDepositSum state) ≤
     448 * ((start.afterBlocks step blocks).supply + ((getCurrentEpoch state).toNat - startEpoch) *
-      (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled) +
-    min (flagRewardWeight preset (blockPerIncrement preset state) state) (448 * step.rewards)
+      (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled +
+        preset.departureReward * departedSince state startEpoch) +
+    min (flagRewardWeight preset (blockPerIncrement preset state) state)
+      (448 * (step.rewards +
+        preset.departureReward * departingAt state (getCurrentEpoch state).toNat))
   /-- Times 448, the potential without the slashed balances, plus their rise, is within a bound.
 
   The bound is that of the supply plus twice the budget, times 448, plus the capped weight.
@@ -441,8 +473,11 @@ structure ChainCharge (start : RunStart) (step : BlockStep) (budget startEpoch b
       if fork < .pectra then budget else 0) ≤
     448 * ((start.afterBlocks step blocks).supply + 2 * budget +
       ((getCurrentEpoch state).toNat - startEpoch) *
-        (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled) +
-    min (flagRewardWeight preset (blockPerIncrement preset state) state) (448 * step.rewards)
+        (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled +
+          preset.departureReward * departedSince state startEpoch) +
+    min (flagRewardWeight preset (blockPerIncrement preset state) state)
+      (448 * (step.rewards +
+        preset.departureReward * departingAt state (getCurrentEpoch state).toNat))
 
 /-- The facts that each state of a chain of slots and blocks keeps.
 
@@ -518,20 +553,29 @@ theorem ChainCharge.zero {start : RunStart} {step : BlockStep} {budget startEpoc
 
 Times 511, the whistleblower rewards are at most that top.
 
-The rise of the slashed balances is at most that top plus the whistleblower rewards. -/
+The rise of the slashed balances is at most that top plus the whistleblower rewards.
+
+The shares of the validators that left the active set, or leave now, must fit the departure bound.
+-/
 theorem ChainCharge.le_top {start : RunStart} {step : BlockStep}
     {budget epochs startEpoch blocks whistled raised : Nat} {fork : Fork}
     {state : BeaconState preset fork}
     (charge : ChainCharge start step budget startEpoch blocks state whistled raised)
     (within : blocks ≤ preset.chainBlocks epochs)
-    (le : (getCurrentEpoch state).toNat - startEpoch ≤ epochs) :
+    (le : (getCurrentEpoch state).toNat - startEpoch ≤ epochs)
+    (departed : preset.departureReward *
+      (departedSince state startEpoch + departingAt state (getCurrentEpoch state).toNat) ≤
+        step.departures) :
     511 * whistled ≤ start.potentialTop preset step budget epochs ∧
       raised ≤ start.potentialTop preset step budget epochs + whistled := by
   have potential := charge.potential
   have quotient := charge.quotient
-  -- The capped weight is at most the rewards of one epoch, times 448.
+  -- The capped weight is at most the rewards of one epoch and the shares leaving now, times 448.
   have capped := Nat.min_le_right
-    (flagRewardWeight preset (blockPerIncrement preset state) state) (448 * step.rewards)
+    (flagRewardWeight preset (blockPerIncrement preset state) state)
+    (448 * (step.rewards +
+      preset.departureReward * departingAt state (getCurrentEpoch state).toNat))
+  rw [Nat.mul_add] at departed
   have blocksLe := Nat.mul_le_mul_right step.supply within
   have epochsLe := Nat.mul_le_mul_right (step.rewards + preset.epochIssuanceBeforeAltair budget) le
   have split := Nat.add_one_mul epochs (step.rewards + preset.epochIssuanceBeforeAltair budget)
@@ -639,13 +683,15 @@ private structure FreshCharge (start : RunStart) (step : BlockStep) (budget star
   /-- The supply is within the bound so far. -/
   supply : balanceSum state + pendingDepositSum state ≤
     (start.afterBlocks step blocks).supply + ((getCurrentEpoch state).toNat - startEpoch) *
-      (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled
+      (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled +
+        preset.departureReward * departedSince state startEpoch
   /-- The potential without the slashed balances, plus their rise, is within its bound so far. -/
   potential : sharedPotential state (getCurrentEpoch state).toNat + raised +
       (if fork < .pectra then budget else 0) ≤
     (start.afterBlocks step blocks).supply + 2 * budget +
       ((getCurrentEpoch state).toNat - startEpoch) *
-        (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled
+        (step.rewards + preset.epochIssuanceBeforeAltair budget) + whistled +
+          preset.departureReward * departedSince state startEpoch
 
 /-- The bounds at the first slot of an epoch give those of a chain, with any weight. -/
 private theorem FreshCharge.charge {start : RunStart} {step : BlockStep}
@@ -752,6 +798,9 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
   have exiting := (Internal.CapStep.advanceSlot computed).slashed_exit_assigned run.withdrawable
     holds.exiting
   have queued := holds.queued.advanceSlot computed
+  -- The slot keeps activity up to the current epoch, so who left the active set stays.
+  have kept := activeKept_advanceSlot computed
+  have fixedLe := UInt64.le_iff_toNat_le.mp (getCurrentEpoch_le_activityFixedEpoch state)
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
   have cachedHolds := holds.of_processSlot cachedOk
   have cachedBounded := bounded.of_processSlot cachedOk
@@ -797,11 +846,26 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
     -- Before the epoch, the capped weight is at most the rewards of one epoch.
     obtain ⟨whistled, raised, charge⟩ := cachedHolds.charged
     have capped := Nat.min_le_right
-      (flagRewardWeight preset (blockPerIncrement preset cached) cached) (448 * step.rewards)
+      (flagRewardWeight preset (blockPerIncrement preset cached) cached)
+      (448 * (step.rewards +
+        preset.departureReward * departingAt cached (getCurrentEpoch cached).toNat))
+    -- The validators that leave at the epoch it ends join those that left before.
+    have cachedKept : ActiveKept (activityFixedEpoch state) state cached := by
+      obtain ⟨writes, rfl⟩ := processSlot_ok cachedOk
+      exact ActiveKept.of_validators rfl _
+    have departingCached := departingAt_of_activeKept cachedKept (epoch :=
+      (getCurrentEpoch state).toNat) fixedLe
+    have departedCached := departedSince_of_activeKept cachedKept cachedEpoch fixedLe startEpoch
+    have departedNext := departedSince_of_next kept advancedIs fixedLe startedState
+    have shares : preset.departureReward *
+        departedSince { epoched with slot := next } startEpoch =
+        preset.departureReward * departedSince cached startEpoch + preset.departureReward *
+          departingAt cached (getCurrentEpoch cached).toNat := by
+      rw [departedNext, Nat.mul_add, cachedEpoch, departingCached, departedCached]
     have supplyBefore := charge.supply
     have potentialBefore := charge.potential
     have slashedBefore := charge.slashed
-    rw [cachedEpoch] at supplyBefore potentialBefore
+    rw [cachedEpoch] at supplyBefore potentialBefore capped shares
     have splitBefore := Nat.mul_add ((getCurrentEpoch state).toNat - startEpoch) step.rewards
       (preset.epochIssuanceBeforeAltair budget)
     have splitAfter := Nat.mul_add ((getCurrentEpoch state).toNat - startEpoch + 1) step.rewards
@@ -846,11 +910,29 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
           (getCurrentEpoch state).toNat := by
         rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
         exact same
+      have departed := departedSince_of_activeKept kept epochEq fixedLe startEpoch
+      have departing := departingAt_of_activeKept kept (epoch := (getCurrentEpoch state).toNat)
+        fixedLe
       refine ⟨charge.quotient, charge.slashed, ?_, ?_⟩
-      · rw [elapsed, perIncrement, weight]
+      · rw [elapsed, perIncrement, weight, departed, epochEq, departing]
         exact charge.supply
-      · rw [epochEq, perIncrement, weight]
+      · rw [epochEq, perIncrement, weight, departed, departing]
         exact charge.potential
+
+/-- The upgrades due at a slot keep activity up to the fixed epoch of the state before them. -/
+private theorem processUpgrades_activeKept {forked after : ForkedBeaconState preset}
+    (computed : processUpgrades config checks forked = .ok after) :
+    ActiveKept (activityFixedEpoch forked.state) forked.state after.state :=
+  (processUpgrades_induction
+    (property := fun upgraded =>
+      ActiveKept (activityFixedEpoch forked.state) forked.state upgraded.state ∧
+        upgraded.state.slot = forked.state.slot)
+    (fun {pre} _ ⟨active, slot⟩ stepOk => by
+      have epoch : activityFixedEpoch pre.state = activityFixedEpoch forked.state :=
+        activityFixedEpoch_eq_of_slot slot
+      exact ⟨active.trans (epoch ▸ activeKept_upgradeNext stepOk),
+        (upgradeFrame_upgradeNext stepOk).slot.trans slot⟩)
+    ⟨ActiveKept.refl _ _, rfl⟩ computed).1
 
 /-- The upgrades due at a slot keep the facts of a chain, while the epoch is within the chain.
 
@@ -902,8 +984,13 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
   obtain ⟨supplyLe, slashedEq⟩ := processUpgrades_supply_le computed
   have supplyBefore := charge.supply
   have potentialBefore := charge.potential
+  -- The upgrades keep activity, so who left the active set stays.
+  have departed := departedSince_of_activeKept (processUpgrades_activeKept computed)
+    (congrArg UInt64.toNat epochEq)
+    (UInt64.le_iff_toNat_le.mp (getCurrentEpoch_le_activityFixedEpoch forked.state)) startEpoch
   have fresh : FreshCharge start step budget startEpoch blocks after.state whistled raised := by
-    refine ⟨charge.quotient, slashedEq.trans_le charge.slashed, ?_, ?_⟩ <;> rw [epochEq] <;> omega
+    refine ⟨charge.quotient, slashedEq.trans_le charge.slashed, ?_, ?_⟩ <;>
+      rw [epochEq, departed] <;> omega
   refine ⟨?_, (processUpgrades_invariant holds.invariant computed).1,
     processUpgrades_shaped run.caps computed holds.shaped,
     holds.wellFormed.of_processUpgrades computed, holds.resolved.of_processUpgrades computed,

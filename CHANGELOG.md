@@ -2047,6 +2047,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the chain theorem charges the attestation rewards of an epoch only for active validators, at a bound that grows as the root of the budget, and those of each validator that leaves the active set once ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
+  So `chainConditions_mainnet` and the mainnet corollaries of `ChainRun.lean` cover 6,500 epochs, up from 995.
+  - `BlockStep` (`Totality/ChainHolds.lean`) has two new fields: `departures`, a bound on what the blocks of the whole chain pay for the attestations of validators that leave the active set, and `cap`, a bound on what the attestations of one block can pay at the budget.
+    `RunStart.afterChain` adds both to the supply, and `RunStart.potentialTop` adds `departures`.
+  - `Preset.departureReward` is new: the weight of one leaving validator (`Preset.departureWeight`) over 448, rounded up.
+  - `ChainCharge` and the bound of the supply and the potential count `departureReward` for each validator that left since the start of the chain (`departedSince`), and cap the weight of the flags at the rewards of one epoch plus `departureReward` for each validator that leaves at it (`departingAt`).
+    `ChainCharge.le_top` takes that these shares fit `BlockStep.departures`.
+  - `BlockStep.Covers.rewards` now covers `attestationWeightBound`; the new fields `departures` and `cap` cover the shares at the top of the registry load and `flagWeightBound`.
+  - `BlockStep.mainnet` charges 6 ETH of attestation rewards an epoch, down from 70,315 ETH, with `departures` of 19 million ETH and a `cap` of 70,315 ETH.
+    The binding condition is now `effectiveStart`, at 6,597 epochs.
+
 - In Lean, the facts of a run and of a chain also carry that flags are set only at active validators ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
   - `RunHolds` and `ChainHolds` (`Totality/Run.lean`, `Totality/ChainHolds.lean`) have a new field `flagged`: each validator with a participation flag set is active at the epoch of the flag (`FlagsActive`).
   - `FlagsActive.of_processUpgrades` (`Totality/FlagsActive.lean`) is new: the upgrades due at a slot keep it, for well-formed pending attestations.
