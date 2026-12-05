@@ -870,7 +870,7 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
     (absent : AnchorParentAbsent (e := e) limit)
     (pinned : JustifiedPinned (e := e) anchorEpoch 0 0 limit)
     (signedAll : JustifiedHonestlySigned (e := e) anchorEpoch 0 limit)
-    (beforeElectra : fork < .pectra → QuorumDriftWithin (e := e) horizon limit)
+    (beforeAltair : fork < .altair → QuorumDriftWithin (e := e) horizon limit)
     (band : preset.IncrementWithinUpwardBand)
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
@@ -937,15 +937,15 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
   · exact .inr (.inl collision)
   -- The stake of each call's voters drifts by at most the call's reserve.
   have quorum : QuorumDriftWithin (e := e) horizon limit := by
-    -- Before Electra the premise supplies the bound.
-    by_cases electra : .pectra ≤ fork
+    -- Before Altair the premise supplies the bound.
+    by_cases altair : .altair ≤ fork
     swap
-    · exact beforeElectra (Nat.lt_of_not_le electra)
+    · exact beforeAltair (Nat.lt_of_not_le altair)
     subst bls
     have maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := by
       have : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := exitWindow
       omega
-    exact e.quorumDriftWithin anchored start anchorSlot slots positive genesis pre room electra
+    exact e.quorumDriftWithin anchored start anchorSlot slots positive genesis pre room altair
       forkWindow bounded maxLookahead band withdrawDelay caps activation
   have good : Good (e := e) horizon limit := ⟨agree, finality, blocks, quorum⟩
   have anchorFacts := anchor_facts ctx
@@ -1048,7 +1048,7 @@ The call is any one of the validator's consecutive calls, at a time by the limit
 
 The alternatives are a collision of two honest stores and four kinds of accountable-safety evidence.
 
-Before Electra it assumes the quorum drift bound, which also accepts a collision of honest stores.
+Before Altair it assumes the quorum drift bound, which also accepts a collision of honest stores.
 -/
 theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
@@ -1121,8 +1121,8 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     --
     -- It buys the honest signer of each later justification.
     (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 limit)
-    -- An assumption on the run: before Electra its quorum drift is within each call's reserve.
-    (beforeElectra : fork < .pectra → QuorumDriftWithin (e := e) horizon limit)
+    -- An assumption on the run: before Altair its quorum drift is within each call's reserve.
+    (beforeAltair : fork < .altair → QuorumDriftWithin (e := e) horizon limit)
     (band : preset.IncrementWithinUpwardBand)
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
@@ -1202,7 +1202,7 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
       room weights supply admitted half long maxAligned votes fits prompt windows fit anchored
       anchorSlot anchorBoundary start anchorEpochOk increment bounded roots unslashed ceiling
       scoreFits parameters genesis heldEarly enough terminal absent pinnedRun signedAll
-      beforeElectra band withdrawDelay caps activation forkWindow included stale reference caller
+      beforeAltair band withdrawDelay caps activation forkWindow included stale reference caller
       confirmationEpoch anchorEpochBefore upToDate atSlots calls bound
       (obligations i n fcr after calls)
       -- The run's calls are ordered in time, so an earlier call is also by the limit.
@@ -1220,7 +1220,7 @@ The alternatives are a collision of two honest stores and four kinds of accounta
 
 The evidence is historical, cross-store direct-safety, cross-store justified or held-state finality.
 
-Before Electra it assumes the quorum drift bound, which also accepts a collision of honest stores.
+Before Altair it assumes the quorum drift bound, which also accepts a collision of honest stores.
 -/
 theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
@@ -1293,8 +1293,8 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     --
     -- It buys the honest signer of each later justification.
     (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 limit)
-    -- An assumption on the run: before Electra its quorum drift is within each call's reserve.
-    (beforeElectra : fork < .pectra → QuorumDriftWithin (e := e) horizon limit)
+    -- An assumption on the run: before Altair its quorum drift is within each call's reserve.
+    (beforeAltair : fork < .altair → QuorumDriftWithin (e := e) horizon limit)
     (band : preset.IncrementWithinUpwardBand)
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
@@ -1364,7 +1364,7 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
       room weights supply admitted half long maxAligned votes fits prompt windows fit anchored
       anchorSlot anchorBoundary start anchorEpochOk increment bounded roots unslashed ceiling
       scoreFits parameters genesis enough terminal absent pinned pinOrGuard anchorHeader
-      anchorZero delay byzantine beforeElectra band withdrawDelay caps activation forkWindow
+      anchorZero delay byzantine beforeAltair band withdrawDelay caps activation forkWindow
       included stale reference caller confirmationEpoch anchorEpochBefore upToDate atSlots
       obligations calls (timeLe _ _ calls.1) with
       holds | bad

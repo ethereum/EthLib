@@ -369,9 +369,9 @@ Not yet released.
   It lies on every up-to-date honest head from the start of the following slot through the inclusive time limit.
   Otherwise two honest stores collide or accountable-safety evidence holds.
   `Execution.confirmedWalk_end_on_honest_heads` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) assumes the obligations of each call of the run.
-  It assumes a quorum drift within each call's reserve only before Electra, and derives it from Electra.
+  It assumes a quorum drift within each call's reserve only before Altair, and derives it from Altair.
   That premise is itself a disjunction: the bound, or a collision of two honest stores.
-  No endpoint yet derives the call obligations or the drift premise before Electra.
+  No endpoint yet derives the call obligations or the drift premise before Altair.
   The walk assumes `JustifiedPinned`; from Electra to before Gloas the pin follows under the setting's hypotheses.
   `Execution.callInvariant_of_run` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) gives the call invariant at each call by the limit, or that evidence; `Execution.confirmedRoot_covers` reads it.
 
@@ -1161,7 +1161,7 @@ Not yet released.
   The preset keeps the bands of hysteresis, its seed lookahead covers at least one epoch, and the withdrawal delay is at least one epoch.
   The preset meets `CapOrder` and the new `ActivationWithinMaxEffective`, which together make `MAX_EFFECTIVE_BALANCE` equal `MIN_ACTIVATION_BALANCE`.
   `ActivationWithinMaxEffective.mainnet` and `ActivationWithinMaxEffective.minimal` show that it holds on both presets.
-  No separate headline discharges `QuorumDriftWithin`: from Electra a caller with BLS checks composes `Execution.quorumDriftWithin` with `Execution.rootViable_of_checked_call` or `Execution.honestHeadsCover_of_checked_call`, passing the anchor's registry room from Gloas.
+  No separate headline discharges `QuorumDriftWithin`: from Altair a caller with BLS checks composes `Execution.quorumDriftWithin` with `Execution.rootViable_of_checked_call` or `Execution.honestHeadsCover_of_checked_call`, passing the anchor's registry room from Gloas.
   `Execution.heldStatesBeforeUpgrade_of_bounded` derives their premise `HeldStatesBeforeUpgrade` from the horizon and `HonestStoreEpochsBounded`.
   `effectiveRise_le` bounds the rise of the active effective balances over an epoch end, and `effectiveFall_le` the fall of a voter's.
   `Run.balanceCorrections_of_same_epoch` bounds the balances along a branch inside one epoch.
@@ -2027,6 +2027,13 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the quorum drift bound of the fast confirmation rule and the effective-balance bounds that it reads hold from Altair, not only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  `effectiveFall_le` (`Consensus/Proofs/Transition/EffectiveFall.lean`) drops its premise `(electra : .pectra ≤ P.fork)` and holds at every fork.
+  `effectiveRise_le` (`EffectiveRise.lean`), `quorumDrift_le_quorumReserve` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumDriftBound.lean`) and `Execution.quorumDriftWithin` (`QuorumDrift.lean`) take `(altair : .altair ≤ _)` in place of `(electra : .pectra ≤ _)`, with the same position.
+  `Execution.callInvariant_of_run`, `Execution.confirmedRoot_covers` (`ConfirmedCallStep.lean`) and `Execution.confirmedWalk_end_on_honest_heads` (`FastConfirmationSafety.lean`) take their quorum drift premise for `fork < .altair` in place of `fork < .pectra`; in `ConfirmedCallStep.lean` it is named `beforeAltair` in place of `beforeElectra`.
+  Migration: delete the Electra argument of `effectiveFall_le`, and pass `Nat.le_trans (by decide : Fork.altair ≤ .pectra) electra` to the other three.
+  For the endpoints, with `old` the former premise, pass `fun h => old (Nat.lt_of_lt_of_le h (by decide))`.
 
 - In Lean, `Frame`, `Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) and `UpgradeFrame` (`Consensus/Proofs/Transition/Upgrade.lean`) gain the field `registryIndexable`.
   A caller that builds one with the anonymous constructor adds it as the last field.
