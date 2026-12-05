@@ -2047,6 +2047,22 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the Miller loop of BLS12-381 computes the lines of `Q` apart from their evaluation at `P`, and the KZG proof check computes the lines of its two G2 points once ([#2479](https://github.com/ethereum/EthLib/issues/2479)).
+  Every pairing and check returns the same value, and every theorem about `pairing`, `pairingCheck` and the KZG checks keeps its statement.
+  - `MillerLine` (`Cryptography/Bls/Pairing.lean`) holds the coefficients of a line, and `MillerLine.eval` multiplies by it at `P`.
+    `doubleLine` and `addLine` replace `millerDouble` and `millerAdd`, and `MillerState` is gone.
+  - `millerLinesFrom` and `millerLinesOf` list the lines of `Q`, one group per bit.
+    `millerLines` and `millerSteps` take the remaining lines and the point `P` of each pair, and `millerSteps` no longer takes `s`.
+  - `pairingLines` gives the lines of a point of `G2`, and `pairingCheckLines` checks pairs of a point and lines.
+    `pairingCheck` runs it on the lines of its points.
+  - `Kzg.TrustedSetup` has two new fields, `sLines` and `sLines_eq`, which default to the lines of `[s]_2`.
+    `Kzg.negGeneratorLines` and `Kzg.verifyKzgProofLines` are new; `verifyKzgProofWith` and `verifyKzgProofImpl` call the latter.
+  - `doubleLine_eval` and `addLine_eval` (`Proofs/Bls/MillerLoop.lean`) replace `millerDouble_snd` and `millerAdd_snd`.
+    `finalExponentiation_millerDouble`, `finalExponentiation_millerAdd`, `millerSteps_succ`, `finalExponentiation_millerSteps` and `millerSteps_eq_prod` are restated on the lines.
+  - In `Proofs/Bls/PairingMap.lean`, `map_doubleLine` and `map_addLine` replace `map_millerDouble` and `map_millerAdd`, and `millerPairMap` replaces `MillerState.map`.
+    `map_millerLines` and `map_millerSteps` are restated on the lines; `MillerLine.map`, `MillerLine.map_eval`, `map_millerLinesFrom` and `map_millerLinesOf` are new.
+  - `pairingCheck_eq_millerLoopAll` (`Proofs/Bls/PairingMap.lean`), `Kzg.verifyKzgProofWith_eq` and `Kzg.verifyKzgProofImpl_eq` (`Proofs/Kzg/Verify.lean`) are new.
+
 - In Lean, the chain theorem charges the attestation rewards of an epoch only for active validators, at a bound that grows as the root of the budget, and those of each validator that leaves the active set once ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
   So `chainConditions_mainnet` and the mainnet corollaries of `ChainRun.lean` cover 6,500 epochs, up from 995.
   - `BlockStep` (`Totality/ChainHolds.lean`) has two new fields: `departures`, a bound on what the blocks of the whole chain pay for the attestations of validators that leave the active set, and `cap`, a bound on what the attestations of one block can pay at the budget.

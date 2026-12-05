@@ -5,6 +5,7 @@ public import EthLib.Cryptography.Proofs.Bls.FinalExponentiation
 public import EthLib.Cryptography.Proofs.Bls.G1Group
 public import EthLib.Cryptography.Proofs.Bls.G2Group
 public import EthLib.Cryptography.Proofs.Bls.MillerLoop
+public import EthLib.Cryptography.Proofs.Bls.PairingMap
 
 /-!
 # Proofs: the pairing check depends only on affine points
@@ -34,59 +35,54 @@ theorem G2.toAffine_congr {P Q : G2} (hP : G2.Valid P) (hQ : G2.Valid Q)
     (h : G2.toPoint P = G2.toPoint Q) : P.isInfinity = Q.isInfinity ∧ P.toAffine = Q.toAffine :=
   G1.Law.toAffine_congr Fp2.embedding G2.bTwist hP hQ h
 
-/-- A doubling step multiplies `f` by a factor that does not depend on `f`. -/
-private theorem millerDouble_eq (T : G2) (xp yp : Fp) (f : Fp12) :
-    millerDouble T xp yp f = ((millerDouble T xp yp 1).1, f * (millerDouble T xp yp 1).2) := by
-  simp only [millerDouble, mulLine_eq, one_mul]
-
-/-- An addition step multiplies `f` by a factor that does not depend on `f`. -/
-private theorem millerAdd_eq (T : G2) (xq yq : Fp2) (xp yp : Fp) (f : Fp12) :
-    millerAdd T xq yq xp yp f =
-      ((millerAdd T xq yq xp yp 1).1, f * (millerAdd T xq yq xp yp 1).2) := by
-  simp only [millerAdd, mulLine_eq, one_mul]
+/-- The lines of one bit multiply `f` by a factor that does not depend on `f`. -/
+private theorem foldl_eval_eq (ls : List (MillerLine Fp)) (xp yp : Fp) (f : Fp12) :
+    ls.foldl (fun f l => l.eval xp yp f) f = f * ls.foldl (fun f l => l.eval xp yp f) 1 := by
+  induction ls generalizing f with
+  | nil => simp
+  | cons l ls ih =>
+    simp only [List.foldl_cons]
+    rw [ih (l.eval xp yp f), ih (l.eval xp yp 1)]
+    simp only [MillerLine.eval, mulLine_eq, one_mul, mul_assoc]
 
 /-- One bit of the loop of several pairs is the bit of each pair, with the product of the lines. -/
-private theorem millerLines_eq (b : Bool) (xs : List (MillerState Fp)) (f : Fp12) :
-    millerLines b xs f = (xs.flatMap fun x => (millerLines b [x] 1).1,
-      f * (xs.map fun x => (millerLines b [x] 1).2).prod) := by
+private theorem millerLines_eq (xs : List (List (List (MillerLine Fp)) × (Fp × Fp))) (f : Fp12) :
+    millerLines xs f = (xs.map fun x => (x.1.tail, x.2),
+      f * (xs.map fun x => (millerLines [x] 1).2).prod) := by
   induction xs generalizing f with
   | nil => simp [millerLines]
   | cons x xs ih =>
-    rw [millerLines.eq_2, List.flatMap_cons, List.map_cons, List.prod_cons,
-      millerLines.eq_2 b 1 x [], millerDouble_eq x.t _ _ f]
-    cases b
-    · simp [millerLines.eq_1, ih, mul_assoc]
-    · simp [millerLines.eq_1, millerAdd_eq _ _ _ _ _ (f * _),
-        millerAdd_eq _ _ _ _ _ (millerDouble x.t x.p.1 x.p.2 1).2, ih, mul_assoc]
+    obtain ⟨ls, p⟩ := x
+    cases ls with
+    | nil => simp [millerLines, ih]
+    | cons g ls =>
+      simp only [millerLines, ih, List.map_cons, List.prod_cons, List.tail_cons]
+      rw [foldl_eval_eq _ _ _ f, mul_assoc]
 
-/-- A product over a flattened list, regrouped by the outer list. -/
-private theorem prod_pow_mul_flatMap {α : Type} (xs : List α) (a : α → Fp12)
-    (c : α → List (MillerState Fp)) (h : MillerState Fp → Fp12) (k : ℕ) :
-    (xs.map a).prod ^ k * ((xs.flatMap c).map h).prod =
-      (xs.map fun x => a x ^ k * ((c x).map h).prod).prod := by
-  induction xs with
+/-- The product of powers is the power of the product. -/
+private theorem prod_map_pow {α : Type} (l : List α) (a : α → Fp12) (k : ℕ) :
+    (l.map fun x => a x ^ k).prod = (l.map a).prod ^ k := by
+  induction l with
   | nil => simp
-  | cons x xs ih =>
-    simp only [List.map_cons, List.prod_cons, List.flatMap_cons, List.map_append,
-      List.prod_append, mul_pow, ← ih]
-    ring
+  | cons x l ih => simp [ih, mul_pow]
 
 /-- The loop of several pairs is the product of the loops of each pair, from `f^(2^n)`. -/
-theorem millerSteps_eq_prod (s n : ℕ) (xs : List (MillerState Fp)) (f : Fp12) :
-    millerSteps s n xs f = f ^ (2 ^ n) * (xs.map fun x => millerSteps s n [x] 1).prod := by
+theorem millerSteps_eq_prod (n : ℕ) (xs : List (List (List (MillerLine Fp)) × (Fp × Fp)))
+    (f : Fp12) :
+    millerSteps n xs f = f ^ (2 ^ n) * (xs.map fun x => millerSteps n [x] 1).prod := by
   induction n generalizing xs f with
   | zero => simp [millerSteps]
   | succ n ih =>
     simp only [millerSteps]
     rw [ih, millerLines_eq]
-    have hx : ∀ x, millerSteps s n (millerLines ((s >>> n) &&& 1 = 1) [x] 1).1
-        (millerLines ((s >>> n) &&& 1 = 1) [x] 1).2 =
-          (millerLines ((s >>> n) &&& 1 = 1) [x] 1).2 ^ (2 ^ n) *
-            ((millerLines ((s >>> n) &&& 1 = 1) [x] 1).1.map fun y => millerSteps s n [y] 1).prod :=
-      fun x => ih _ _
-    simp only [Fp12.square_eq, mul_one, hx]
-    rw [mul_pow, mul_assoc, prod_pow_mul_flatMap]
-    rw [← sq, ← pow_mul, ← pow_succ']
+    have hx : ∀ x : List (List (MillerLine Fp)) × (Fp × Fp),
+        millerSteps n (millerLines [x] 1).1 (millerLines [x] 1).2 =
+          (millerLines [x] 1).2 ^ (2 ^ n) * millerSteps n [(x.1.tail, x.2)] 1 := by
+      intro x
+      rw [ih, millerLines_eq [x] 1]
+      simp
+    simp only [Fp12.square_eq, mul_one, hx, List.map_map, Function.comp_def]
+    rw [List.prod_map_mul, prod_map_pow, ← sq, mul_pow, ← pow_mul, ← pow_succ', mul_assoc]
 
 /-- The joint Miller loop is the product of the Miller loops of the pairs. -/
 theorem millerLoopAll_eq_prod (s : ℕ) (pairs : List ((Fp2 × Fp2) × (Fp × Fp))) :
@@ -121,10 +117,8 @@ private theorem filterMap_pairFactor (l : List (G1 × G2)) :
 theorem pairingCheck_eq_finalExp_prod (pairs : Array (G1 × G2)) :
     pairingCheck pairs =
       (finalExponentiation ((pairs.toList.filterMap pairFactor).foldl (· * ·) Fp12.one)).isOne := by
-  unfold pairingCheck
-  dsimp only
-  rw [finalExponentiationCube_isOne, millerLoopAll_eq_prod, conjugate_prod, List.map_map,
-    filterMap_pairFactor, Fp12.one_eq_one, ← List.prod_eq_foldl]
+  rw [pairingCheck_eq_millerLoopAll, finalExponentiationCube_isOne, millerLoopAll_eq_prod,
+    conjugate_prod, List.map_map, filterMap_pairFactor, Fp12.one_eq_one, ← List.prod_eq_foldl]
   rfl
 
 /-- Pairs whose points have the same group elements have the same factor. -/

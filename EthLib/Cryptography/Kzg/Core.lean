@@ -200,14 +200,20 @@ def computeKzgProof (setup : TrustedSetup) (blob : Blob) (zBytes : Bytes32) :
   -- The proof and `y` as 32 big-endian bytes.
   return (proof, blsFieldToBytes y)
 
-/-- Verify a KZG proof that `p(z) = y`, given only the setup point `[s]_2`.
+/-- The Miller lines of `-[1]_2`, computed once. -/
+def negGeneratorLines : Option (List (List (Bls.MillerLine Bls.Fp))) :=
+  Bls.pairingLines (Bls.G2.neg Bls.G2.generator)
+
+/-- Verify a KZG proof that `p(z) = y`, given the Miller lines of the setup point `[s]_2`.
+
+The lines must be those of `[s]_2`, as the two checks below pass them.
 
 It checks `e(P - [y] + [z] proof, -[1]) * e(proof, [s]) = 1`, where `P` commits to `p`.
 
 By bilinearity this is the check `e(P - [y], -[1]) * e(proof, [s] - [z]) = 1`.
 
-A caller that holds only `[s]_2`, such as the point evaluation precompile, can use it. -/
-def verifyKzgProofWith (s : G2)
+Both points of `G2` are fixed, so their lines are computed once, not on each call. -/
+def verifyKzgProofLines (sLines : Option (List (List (Bls.MillerLine Bls.Fp))))
     (commitmentG1 : G1) (z y : Fr) (proofG1 : G1) : Bool :=
   -- `e(proof, [s - z]_2) = e(proof, [s]_2) * e([z] proof, -[1]_2)`.
   --
@@ -217,20 +223,21 @@ def verifyKzgProofWith (s : G2)
   --
   -- The two products share one chain of doublings.
   let lhs : G1 := Bls.G1.add commitmentG1 (Bls.G1.mulAdd Bls.G1.generator (-y) proofG1 z)
-  -- Here `[s]_2` is entry 1 of the monomial form of the `G2` setup, which the caller passes.
-  --
   -- The proof is valid when `e(P - [y]_1 + [z] proof, -[1]_2) * e(proof, [s]_2) = 1`.
-  let pairs : Array (G1 × G2) := #[
-    (lhs, Bls.G2.neg Bls.G2.generator),
-    (proofG1, s)
-  ]
-  Bls.pairingCheck pairs
+  Bls.pairingCheckLines #[(lhs, negGeneratorLines), (proofG1, sLines)]
+
+/-- Verify a KZG proof that `p(z) = y`, given only the setup point `[s]_2`.
+
+A caller that holds only `[s]_2`, such as the point evaluation precompile, can use it. -/
+def verifyKzgProofWith (s : G2)
+    (commitmentG1 : G1) (z y : Fr) (proofG1 : G1) : Bool :=
+  verifyKzgProofLines (Bls.pairingLines s) commitmentG1 z y proofG1
 
 /-- Verify a KZG proof that `p(z) = y` for the committed polynomial `p`. -/
 def verifyKzgProofImpl (setup : TrustedSetup)
     (commitmentG1 : G1) (z y : Fr) (proofG1 : G1) : Bool :=
-  -- The check above, with `[s]_2` the entry 1 of the monomial form of the `G2` setup.
-  verifyKzgProofWith (setup.g2Monomial[1]'(by decide)) commitmentG1 z y proofG1
+  -- The check above, with the lines of `[s]_2` that the setup holds.
+  verifyKzgProofLines setup.sLines commitmentG1 z y proofG1
 
 /-- Verify a KZG proof, taking inputs as raw bytes.
 
