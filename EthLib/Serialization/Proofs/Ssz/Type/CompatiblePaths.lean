@@ -3,7 +3,7 @@ module
 public import EthLib.Serialization.Proofs.Ssz.Type.CompatibilityIndices
 
 /-!
-A path that two compatible types both resolve selects one generalized index in each.
+A path that two compatible types both resolve selects the same generalized index in both.
 
 [EIP-8016][compat] defines when two types have compatible Merkleization.
 
@@ -454,7 +454,7 @@ theorem getGeneralizedIndex_stable_at : ∀ (path : List PathStep) {budget : Nat
           rw [resolved] at resolved'
           exact Except.ok.inj resolved'
 
-/-- EIP-8016: a path both of two compatible types resolve selects one generalized index in each. -/
+/-- EIP-8016: a path that two compatible types both resolve selects the same index in both. -/
 theorem getGeneralizedIndex_stable {left right : Desc} (compatible : isCompatible left right = true)
     {path : List PathStep} {index index' : Nat}
     (resolved : getGeneralizedIndex left path = .ok index)

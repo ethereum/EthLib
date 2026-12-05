@@ -205,59 +205,8 @@ theorem progressiveContainer_field_index {active : List Bool} {names : List Stri
   simp only [getGeneralizedIndex, Bind.bind, Except.bind]
   exact gindexConcat_root_right (progressiveChunkGindex_pos position 0 2 (by omega))
 
-/--
-Compatible progressive containers address a field of one name at one node.
-
-The two declarations are required to differ.
-
-Appending a field leaves every earlier field where it was.
-
-A proof of a field written against the shorter declaration therefore reads against the longer one.
--/
-theorem compatible_named_field_index
-    {leftActive rightActive : List Bool} {leftNames rightNames : List String}
-    {leftFields rightFields : List Desc}
-    (compatible : isCompatible (.progressiveContainer leftActive leftNames leftFields)
-        (.progressiveContainer rightActive rightNames rightFields) = true)
-    -- A declaration that repeats a field name disagrees with its own layout.
-    --
-    -- Yet it is compatible with itself.
-    --
-    -- That is only because the self-comparison comes before its layout is read.
-    (distinct : Desc.progressiveContainer leftActive leftNames leftFields
-        ≠ .progressiveContainer rightActive rightNames rightFields)
-    {leftOrdinal rightOrdinal leftPosition rightPosition : Nat} {name : String}
-    {leftChild rightChild : Desc}
-    (leftPlaced : layoutPosition leftActive leftOrdinal = .ok leftPosition)
-    (rightPlaced : layoutPosition rightActive rightOrdinal = .ok rightPosition)
-    (leftSelected : leftFields[leftOrdinal]? = some leftChild)
-    (rightSelected : rightFields[rightOrdinal]? = some rightChild)
-    -- Where no name is shared the two say nothing about each other.
-    --
-    -- That is the other half of the rule.
-    (leftNamed : leftNames.idxOf? name = some leftOrdinal)
-    (rightNamed : rightNames.idxOf? name = some rightOrdinal) :
-    getGeneralizedIndex (.progressiveContainer leftActive leftNames leftFields) [.field name]
-      = getGeneralizedIndex (.progressiveContainer rightActive rightNames rightFields)
-        [.field name] := by
-  -- The comparison always has a step to spend, both declarations nesting at least one level.
-  have positive := Desc.nesting_pos (Desc.progressiveContainer leftActive leftNames leftFields)
-  obtain ⟨spare, budget⟩ : ∃ spare,
-      (Desc.progressiveContainer leftActive leftNames leftFields).nesting
-        + (Desc.progressiveContainer rightActive rightNames rightFields).nesting = spare + 1 :=
-    ⟨(Desc.progressiveContainer leftActive leftNames leftFields).nesting
-        + (Desc.progressiveContainer rightActive rightNames rightFields).nesting - 1, by omega⟩
-  rw [isCompatible, budget] at compatible
-  -- A shared name is a shared position, and a shared position is a shared node.
-  have same := layoutsAgree_named_field_position
-    (compatibleAt_progressiveContainer compatible distinct)
-    leftPlaced rightPlaced (getElem?_of_idxOf? leftNamed) (getElem?_of_idxOf? rightNamed)
-  rw [progressiveContainer_field_index leftNamed leftSelected leftPlaced,
-    progressiveContainer_field_index rightNamed rightSelected rightPlaced, same]
-
-
 /-
-A worked pair, so the theorems above are known to say something about real declarations.
+A worked pair, so the field index theorem is known to say something about real declarations.
 
 In both declarations, the field named `"b"` sits at position 1.
 

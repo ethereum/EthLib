@@ -34,6 +34,8 @@ A field step names a field of a struct by its name.
 
 A position is an element of a sequence or a union selector.
 
+On a struct, a position names the field whose name its number spells, as SSZ paths read it.
+
 The other three name the words a root is hashed against, and each ends the path.
 -/
 inductive PathStep where
