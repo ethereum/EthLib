@@ -557,37 +557,42 @@ end PinDrift.Internal
 
 /-- The preset facts that the pin's drift bound needs.
 
-Each field is a fact about the preset alone, and a deployed preset has it. -/
+Each field is a fact about the preset alone, and a deployed preset has it.
+
+The slashing facts hold at every fork, as the pin needs them before Electra too. -/
 structure PinPresetFacts (preset : Preset) : Prop where
   /-- (preset fact) An increment is at least 900 times the slashings vector. -/
   rounding : 900 * preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-  /-- (preset fact) An increment is at least 14 times the slashing quotient. -/
-  slash : 14 * (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
-    preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+  /-- (preset fact) At every fork an increment is at least 14 times the slashing quotient. -/
+  slash : ∀ fork : Fork,
+    14 * (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat
   /-- (preset fact) The slashings vector has at least four epochs. -/
   vector : 4 ≤ preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat
-  /-- (preset fact) The slashing quotient is at least two. -/
-  quotient : 2 ≤ (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
-  /-- (preset fact) The margin leaves room for the climb after a third of the stake is lost.
+  /-- (preset fact) At every fork the slashing quotient is at least two. -/
+  quotient : ∀ fork : Fork,
+    2 ≤ (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+  /-- (preset fact) At every fork the margin leaves room to climb after losing a third of the stake.
 
   It reads the maximum effective balance, the band, and the slashing quotient. -/
-  margin : 2400 * (2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
+  margin : ∀ fork : Fork, 2400 * (2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
       preset.MAX_EFFECTIVE_BALANCE.toNat /
-        (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
+        (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
       preset.downwardBand - 1) + 2400 * preset.downwardBand +
     2400 * ((preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
-      (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) /
-        (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat) ≤
+      (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) /
+        (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat) ≤
     1591 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand)
   /-- (preset fact) Ten upward bands fit in the maximum effective balance. -/
   band : 10 * preset.upwardBand ≤ preset.MAX_EFFECTIVE_BALANCE.toNat
   /-- (preset fact) The upward band is at most the downward band and one increment. -/
   upward : preset.upwardBand ≤ preset.downwardBand + preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-  /-- (preset fact) The largest slashing penalty and the downward band fit in an increment. -/
-  slashBand : preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat /
-      preset.MIN_SLASHING_PENALTY_QUOTIENT_ELECTRA.toNat + preset.downwardBand ≤
-    preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+  /-- (preset fact) At every fork eleven largest slashing penalties fit in ten times the drop.
+
+  The drop is the penalty and the downward band, rounded up to whole increments. -/
+  slashGain : ∀ fork : Fork, 11 * PinTerms.slashPenaltyAt preset fork <
+    10 * (PinTerms.slashUnitsAt preset fork * preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
   /-- (preset fact) At every fork the floor of a new key is at least an increment. -/
   newKey : ∀ fork : Fork, preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
@@ -597,6 +602,16 @@ structure PinPresetFacts (preset : Preset) : Prop where
   /-- (preset fact) At every fork the whistleblower quotient is at least thirty. -/
   whistleblower : ∀ fork : Fork,
     30 ≤ (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat
+  /-- (preset fact) A large penalty is at most one gwei above its drop less one increment.
+
+  A penalty is large when it is an increment or more. -/
+  slashRound : ∀ fork : Fork,
+    preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ PinTerms.slashPenaltyAt preset fork →
+      PinTerms.slashPenaltyAt preset fork ≤
+        (PinTerms.slashUnitsAt preset fork - 1) * preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1
+  /-- (preset fact) The whistleblower quotient is thirty times a slashing's increments or more. -/
+  whistleSlash : ∀ fork : Fork, 30 * PinTerms.slashUnitsAt preset fork ≤
+    (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat
   /-- (preset fact) The increment times the base reward factor is `2 ^ 35` or more, never small. -/
   rewardScale : 2 ^ 35 ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat
   /-- (preset fact) An increment is at least `10 ^ 8` gwei, which rules out a small increment. -/
@@ -627,6 +642,20 @@ theorem PinPresetFacts.below (facts : PinPresetFacts preset) :
   have := facts.incrementSize
   omega
 
+/-- A slashing's largest penalty and the downward band fit in the increments that it drops. -/
+theorem PinPresetFacts.slashBand (facts : PinPresetFacts preset) (fork : Fork) :
+    PinTerms.slashPenaltyAt preset fork + preset.downwardBand ≤
+      PinTerms.slashUnitsAt preset fork * preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+  have := facts.incrementSize
+  unfold PinTerms.slashUnitsAt
+  generalize PinTerms.slashPenaltyAt preset fork + preset.downwardBand = a
+  generalize preset.EFFECTIVE_BALANCE_INCREMENT.toNat = inc at *
+  have split := Nat.div_add_mod (a + inc - 1) inc
+  have small := Nat.mod_lt (a + inc - 1) (show 0 < inc by omega)
+  have most := Nat.mul_le_mul_right inc (le_max_right 1 ((a + inc - 1) / inc))
+  rw [Nat.mul_comm] at split
+  omega
+
 /-- The base reward factor is positive, since its product with an increment is at least `2 ^ 35`. -/
 theorem PinPresetFacts.reward (facts : PinPresetFacts preset) :
     1 ≤ preset.BASE_REWARD_FACTOR.toNat := by
@@ -651,10 +680,12 @@ end PinDrift.Internal
 
 /-- The mainnet preset has the preset facts of the pin. -/
 theorem PinPresetFacts.mainnet : PinPresetFacts Preset.mainnet :=
-  ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+  ⟨by decide, fun fork => by cases fork <;> decide, by decide,
     fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide, by decide,
-    by decide, by decide, by decide, by decide, by decide, by decide,
-    ActivationWithinMaxEffective.mainnet⟩
+    by decide, fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide,
+    fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide,
+    fun fork => by cases fork <;> decide, by decide, by decide, by decide, by decide, by decide,
+    by decide, by decide, ActivationWithinMaxEffective.mainnet⟩
 
 /-- The minimal preset has the preset facts of the pin.
 
@@ -662,10 +693,12 @@ On minimal, half the slashings vector is 32 epochs.
 
 So the pin's guard holds only at a call at most 27 epochs past the finalized state. -/
 theorem PinPresetFacts.minimal : PinPresetFacts Preset.minimal :=
-  ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+  ⟨by decide, fun fork => by cases fork <;> decide, by decide,
     fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide, by decide,
-    by decide, by decide, by decide, by decide, by decide, by decide,
-    ActivationWithinMaxEffective.minimal⟩
+    by decide, fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide,
+    fun fork => by cases fork <;> decide, fun fork => by cases fork <;> decide,
+    fun fork => by cases fork <;> decide, by decide, by decide, by decide, by decide, by decide,
+    by decide, by decide, ActivationWithinMaxEffective.minimal⟩
 
 namespace PinDrift.Internal
 
@@ -697,7 +730,7 @@ theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
   have anti := PinDrift.Internal.stakeFloorAt_anti (config := config) (x := x) (high := high)
     (Nat.zero_le (high + 1 - (getCurrentEpoch x.state).toNat))
   have rounding := facts.rounding
-  have slash := facts.slash
+  have slash := facts.slash .fusaka
   simp only [stakeCeilingAt, stakeFloorAt, zero] at unit anti ratio ⊢
   unfold driftHorizon at window
   constructor <;> omega

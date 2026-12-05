@@ -2096,7 +2096,7 @@ private theorem whist_seat (h : Setting config checks g split fin pulled anc cou
 
 It counts these keys of the split's registry at weight one.
 
-A key that R slashes holds a second unit, counted against the number of slashings on R. -/
+A key that R slashes holds a unit per slashing increment, counted against R's slashing count. -/
 private theorem whist_units (h : Setting config checks g split fin pulled anc counted V)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
@@ -2112,7 +2112,8 @@ private theorem whist_units (h : Setting config checks g split fin pulled anc co
     ∑ i ∈ T, (Internal.unitK (pinTerms config pulled anc fin) tailC highC eventsC events eventsF i +
       Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) i +
       (if 0 < Internal.slashW (pinTerms config pulled anc fin) i then
-        (pinTerms config pulled anc fin).unitGain else 0)) ≤
+        (pinTerms config pulled anc fin).slashUnits * (pinTerms config pulled anc fin).unitGain
+          else 0)) ≤
       (pinTerms config pulled anc fin).creditUnits + (pinTerms config pulled anc fin).syncLeak +
         (pinTerms config pulled anc fin).unitGain *
           ((pinTerms config pulled anc fin).consolidationsXCount +
@@ -2155,17 +2156,21 @@ private theorem whist_units (h : Setting config checks g split fin pulled anc co
     f => by
     rw [← conv f]
     exact Finset.sum_le_sum_of_subset inSC
-  -- the second unit of the keys that R slashes
+  -- the units of the increments that R's slashing of each key drops
   have second : ∑ i ∈ T, (if 0 < Internal.slashW (pinTerms config pulled anc fin) i then
-      (pinTerms config pulled anc fin).unitGain else 0) ≤
+      (pinTerms config pulled anc fin).slashUnits * (pinTerms config pulled anc fin).unitGain
+        else 0) ≤
       (pinTerms config pulled anc fin).unitGain * (pinTerms config pulled anc fin).slashedR := by
     rw [← conv (fun i => if 0 < Internal.slashW (pinTerms config pulled anc fin) i then
-      (pinTerms config pulled anc fin).unitGain else 0)]
+      (pinTerms config pulled anc fin).slashUnits * (pinTerms config pulled anc fin).unitGain
+        else 0)]
     have pointwise : ∀ v ∈ T.image UInt64.ofNat,
         (if 0 < Internal.slashW (pinTerms config pulled anc fin) v.toNat then
-          (pinTerms config pulled anc fin).unitGain else 0) ≤
+          (pinTerms config pulled anc fin).slashUnits * (pinTerms config pulled anc fin).unitGain
+            else 0) ≤
         if (pinTerms config pulled anc fin).slashedRB v.toNat = true then
-          (pinTerms config pulled anc fin).unitGain else 0 := fun v _ => by
+          (pinTerms config pulled anc fin).slashUnits * (pinTerms config pulled anc fin).unitGain
+            else 0 := fun v _ => by
       by_cases pos : 0 < Internal.slashW (pinTerms config pulled anc fin) v.toNat
       · have flag : (pinTerms config pulled anc fin).slashedRB v.toNat = true := by
           by_contra no
@@ -2173,8 +2178,33 @@ private theorem whist_units (h : Setting config checks g split fin pulled anc co
         simp [pos, flag]
       · simp [pos]
     refine (Finset.sum_le_sum pointwise).trans ?_
-    rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, Nat.mul_comm]
-    exact Nat.mul_le_mul_left _ (Internal.slashedRB_card_le config pulled anc fin _)
+    rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
+    -- Each slashed key counts its slashing units in the branch's slashing count.
+    obtain ⟨S, hS⟩ : ∃ S, S = (T.image UInt64.ofNat).filter
+        (fun v => (pinTerms config pulled anc fin).slashedRB v.toNat = true) := ⟨_, rfl⟩
+    rw [← hS]
+    have charged := Internal.slashR_le config pulled anc fin S
+    have each : ∑ v ∈ S, Internal.slashR (pinTerms config pulled anc fin) v.toNat =
+        S.card * ((pinTerms config pulled anc fin).slashUnits *
+          preset.EFFECTIVE_BALANCE_INCREMENT.toNat) := by
+      refine Finset.sum_const_nat fun v member => ?_
+      rw [hS] at member
+      simp [Internal.slashR, (Finset.mem_filter.mp member).2]
+    rw [each] at charged
+    have incPos := h.bands.1
+    have units : S.card * (pinTerms config pulled anc fin).slashUnits ≤
+        (pinTerms config pulled anc fin).slashedR := by
+      refine Nat.le_of_mul_le_mul_left ?_ incPos
+      calc preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+            (S.card * (pinTerms config pulled anc fin).slashUnits)
+          = S.card * ((pinTerms config pulled anc fin).slashUnits *
+            preset.EFFECTIVE_BALANCE_INCREMENT.toNat) := by ring
+        _ ≤ _ := charged
+    calc S.card * ((pinTerms config pulled anc fin).slashUnits *
+          (pinTerms config pulled anc fin).unitGain)
+        = (pinTerms config pulled anc fin).unitGain *
+          (S.card * (pinTerms config pulled anc fin).slashUnits) := by ring
+      _ ≤ _ := Nat.mul_le_mul_left _ units
   simp only [Finset.sum_add_distrib]
   have u := sumSC (fun i => Internal.unitK (pinTerms config pulled anc fin) tailC highC eventsC
     events
@@ -2201,7 +2231,7 @@ private theorem whist_slack_arith (S Yp Y X0 Wc u SB SU slotsInc B F cu sl e1 e2
 
 /-- The reserve's whistleblower budget bounds the credits to any set of keys on C's branch.
 
-The base reads each key of R's registry at twice its bound.
+The base reads each key of R's registry at its bound, once more for each slashing increment.
 
 It reads each deposited or created key at the largest cap.
 
@@ -2275,14 +2305,14 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
   set e1 := t.unitGain * (t.consolidationsXCount + 2 * t.slashedR) with he1
   set e2 := t.slashedR * t.slashLeak with he2
   set slots' := t.depth * slots + (t.depth / P + 2) * SCS + t.depth * MPD with hslots'
-  obtain ⟨L, hX⟩ : ∃ L : ℕ, t.otherGain = (3 * (2 * (Sx + (11 * Y + 9) / 10 +
+  obtain ⟨L, hX⟩ : ∃ L : ℕ, t.otherGain = (3 * ((t.slashUnits + 1) * (Sx + (11 * Y + 9) / 10 +
         (slots' + L) * inc + F + t.creditUnits + t.syncLeak + e1 + e2) / (W - 2) +
       (t.depth + ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat)) * slots * SCS *
         env + t.depth * t.syncProposer)) / inc * t.perIncrement *
           (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat :=
     ⟨_, rfl⟩
-  refine ⟨2 * (Sx + (11 * Y + 9) / 10 + (slots' + L) * inc + F + t.creditUnits + t.syncLeak + e1 +
-    e2) / (W - 2), ?_, fun keys => ?_⟩
+  refine ⟨(t.slashUnits + 1) * (Sx + (11 * Y + 9) / 10 + (slots' + L) * inc + F + t.creditUnits +
+    t.syncLeak + e1 + e2) / (W - 2), ?_, fun keys => ?_⟩
   · rw [hX, Nat.add_assoc _ ((t.depth + _) * _ * _ * _)]
   -- the slack of the registry keys that C slashes and no deposit credits
   set T1 := (Internal.slashedOnC split counted).filter (fun i => i < split.validators.data.size)

@@ -687,21 +687,23 @@ private theorem leak_arith (dF P X Q D inc A F S R SL Sig : ℕ) (hinc : 1 < inc
   have := Nat.mul_le_mul_right SL count
   nlinarith
 
-/-- A key's penalty on R's branch is at most one increment, and only a slashed key has one. -/
+/-- A key's penalty on R's branch is at most the increments that a slashing drops.
+
+Only a slashed key has one. -/
 private theorem slashW_le (h : Setting config checks g split fin pulled anc counted V) (i : ℕ) :
     Internal.slashW (pinTerms config pulled anc fin) i ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
-      (if (pinTerms config pulled anc fin).slashedRB i = true then 1 else 0) := by
-  unfold Internal.slashW
-  split_ifs
-  · rw [Nat.mul_one]
-    exact (Nat.le_add_right _ _).trans h.facts.slashBand
-  · exact Nat.zero_le _
+      (if (pinTerms config pulled anc fin).slashedRB i = true then
+        (pinTerms config pulled anc fin).slashUnits else 0) := by
+  have band := Internal.slashW_add_downwardBand_le h i
+  rw [Nat.mul_comm] at band
+  unfold Internal.slashW at *
+  split_ifs at * <;> omega
 
 /-- The leak budget covers extra penalties due to sync debits and slashings.
 
 A key withdrawn by R's horizon induces no leak.
 
-A key's induced leak is that of its debited increments and of its penalty's increment.
+A key's induced leak is that of its debited increments and of its penalty's increments.
 
 The slashing allowance counts keys slashed by R after the finalized epoch. -/
 private theorem syncLeak_of_envelope (h : Setting config checks g split fin pulled anc counted V)
@@ -731,12 +733,13 @@ private theorem syncLeak_of_envelope (h : Setting config checks g split fin pull
   obtain ⟨a, ha⟩ : ∃ a : ValidatorIndex → ℕ, ∀ v, a v = (Internal.syncD eventsF v.toNat +
     Internal.syncD events v.toNat) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat := ⟨_, fun _ => rfl⟩
   obtain ⟨s, hs⟩ : ∃ s : ValidatorIndex → ℕ, ∀ v, s v =
-    if (pinTerms config pulled anc fin).slashedRB v.toNat = true then 1 else 0 := ⟨_, fun _ => rfl⟩
+    if (pinTerms config pulled anc fin).slashedRB v.toNat = true then
+      (pinTerms config pulled anc fin).slashUnits else 0 := ⟨_, fun _ => rfl⟩
   have total := Finset.sum_le_sum fun v (member : v ∈ W) => by
     by_cases late : ∀ w, pulled.validators.data[v.toNat]? = some w →
         (getCurrentEpoch pulled).toNat + 1 < w.withdrawableEpoch.toNat
     · refine Internal.inducedR_le config pulled anc fin incPos perPos _ v.toNat (a v) (s v)
-        (by rw [hs]; split_ifs <;> omega) fun z inPath =>
+        fun z inPath =>
           (envelope v member late z inPath).trans ?_
       refine Nat.add_le_add_left (Nat.mul_le_mul_left _ ?_) _
       have within := slashW_le h v.toNat
@@ -775,7 +778,8 @@ private theorem syncLeak_of_envelope (h : Setting config checks g split fin pull
     refine Nat.le_of_mul_le_mul_left (le_trans (le_of_eq ?_)
       (Internal.slashR_le config pulled anc fin W)) incPos
     rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun v _ => by unfold Internal.slashR; rw [hs]; split_ifs <;> simp
+    exact Finset.sum_congr rfl fun v _ => by
+      unfold Internal.slashR; rw [hs]; split_ifs <;> simp [Nat.mul_comm]
   have floors := (DirectSafety.Apriori.Internal.sum_div_le W
     (fun v => preset.EFFECTIVE_BALANCE_INCREMENT.toNat * a v *
     ((pinTerms config pulled anc fin).scoreMaxFin +
@@ -803,7 +807,7 @@ def keyCeiling (anc : BeaconState preset fork)
     (Internal.credC tailC highC i +
       Internal.keyExtra (pinTerms config pulled anc fin) run tailC highC eventsC events eventsF i) +
     Internal.whistC tailC highC i + (Internal.syncF events i + Internal.syncF eventsC i) +
-    -- The slacks are one increment for a slashing on R's branch.
+    -- The slacks are the increments that a slashing on R's branch drops.
     --
     -- They are one rounding step for a credit on C's branch.
     Internal.slashR (pinTerms config pulled anc fin) i + Internal.bandC tailC highC i +
@@ -812,17 +816,18 @@ def keyCeiling (anc : BeaconState preset fork)
     -- They are one rounding step for a sync debit on the segment that R's branch shares with C's.
     Internal.bandR (eventsF ++ events) i + Internal.bandX fin highC i
 
-/-- The gain of the flows `Z0` and a penalty `W` is within a tenth of `Z0`, rounded up, and a unit.
+/-- The gain of the flows `Z0` and a penalty `W` is within a tenth of `Z0`, rounded up, and units.
 
 The gain of the flows alone is within a tenth of them, by `key`.
 
-A penalty below an increment adds at most one increment to the floor of the flows' gain.
+A penalty whose eleven tenths stay below `k` increments adds at most `k` increments to the floor.
 
-That increment gains at most one unit. -/
-private theorem flow_gain_slack {I WD F P D Z0 W U : ℕ} (hI : 0 < I)
-    (key : 11 * D * (P * F) < WD * I) (hW : 11 * W < 10 * I)
+Each such increment gains at most one unit. -/
+private theorem flow_gain_slack {I WD F P D Z0 W U k : ℕ} (hI : 0 < I)
+    (key : 11 * D * (P * F) < WD * I) (hW : 11 * W < 10 * (k * I))
     (unit : D * (P * F / WD + 2) ≤ U) :
-    D * (11 * (Z0 + W) / (10 * I) * P * F / WD) ≤ (Z0 + 9) / 10 + (if 0 < W then U else 0) := by
+    D * (11 * (Z0 + W) / (10 * I) * P * F / WD) ≤
+      (Z0 + 9) / 10 + (if 0 < W then k * U else 0) := by
   have hWD : 0 < WD := by
     rcases Nat.eq_zero_or_pos WD with z | p
     · subst z
@@ -851,25 +856,46 @@ private theorem flow_gain_slack {I WD F P D Z0 W U : ℕ} (hI : 0 < I)
   by_cases w : 0 < W
   · simp only [w, ↓reduceIte]
     obtain ⟨x0, hx0⟩ : ∃ x0, x0 = 11 * Z0 / (10 * I) := ⟨_, rfl⟩
-    have hx : 11 * (Z0 + W) / (10 * I) ≤ x0 + 1 := by
-      have : 11 * (Z0 + W) ≤ 11 * Z0 + 10 * I := by omega
-      calc 11 * (Z0 + W) / (10 * I) ≤ (11 * Z0 + 10 * I) / (10 * I) :=
+    have kPos : 0 < k := by
+      rcases Nat.eq_zero_or_pos k with z | p
+      · subst z
+        omega
+      · exact p
+    have hx : 11 * (Z0 + W) / (10 * I) ≤ x0 + k := by
+      have : 11 * (Z0 + W) ≤ 11 * Z0 + 10 * I * k := by
+        rw [Nat.mul_comm (10 * I) k, Nat.mul_left_comm]
+        omega
+      calc 11 * (Z0 + W) / (10 * I) ≤ (11 * Z0 + 10 * I * k) / (10 * I) :=
             Nat.div_le_div_right this
-        _ = x0 + 1 := by rw [hx0, Nat.add_div_right _ (by omega)]
-    have step : 11 * (Z0 + W) / (10 * I) * P * F / WD ≤ x0 * P * F / WD + P * F / WD + 1 := by
-      calc 11 * (Z0 + W) / (10 * I) * P * F / WD ≤ (x0 + 1) * P * F / WD :=
+        _ = x0 + k := by rw [hx0, Nat.add_mul_div_left _ _ (by omega)]
+    -- The floor of `k` increments' gain is at most `k` floors of one increment's and `k - 1`.
+    have split : k * (P * F) / WD ≤ k * (P * F / WD) + (k - 1) := by
+      have parts := Nat.div_add_mod (P * F) WD
+      have small := Nat.mod_lt (P * F) hWD
+      have bound : k * ((P * F) % WD) < k * WD := Nat.mul_lt_mul_of_pos_left small kPos
+      have eq : k * (P * F) = WD * (k * (P * F / WD)) + k * ((P * F) % WD) := by
+        conv_lhs => rw [← parts]
+        ring
+      rw [eq, Nat.mul_add_div hWD]
+      have : k * ((P * F) % WD) / WD < k := (Nat.div_lt_iff_lt_mul hWD).2 bound
+      omega
+    have step : 11 * (Z0 + W) / (10 * I) * P * F / WD ≤
+        x0 * P * F / WD + k * (P * F / WD + 2) := by
+      calc 11 * (Z0 + W) / (10 * I) * P * F / WD ≤ (x0 + k) * P * F / WD :=
             Nat.div_le_div_right (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hx))
-        _ = (x0 * P * F + P * F) / WD := by
+        _ = (x0 * P * F + k * (P * F)) / WD := by
             congr 1
             ring
-        _ ≤ x0 * P * F / WD + P * F / WD + 1 := Nat.add_div_le_div_add_div_add_one _ _ _
+        _ ≤ x0 * P * F / WD + k * (P * F) / WD + 1 := Nat.add_div_le_div_add_div_add_one _ _ _
+        _ ≤ x0 * P * F / WD + k * (P * F / WD + 2) := by
+            rw [Nat.mul_add]
+            omega
     have g1 : D * (11 * (Z0 + W) / (10 * I) * P * F / WD) ≤
-        D * (x0 * P * F / WD) + D * (P * F / WD + 2) := by
+        D * (x0 * P * F / WD) + k * U := by
       calc D * (11 * (Z0 + W) / (10 * I) * P * F / WD)
-          ≤ D * (x0 * P * F / WD + P * F / WD + 1) := Nat.mul_le_mul_left _ step
-        _ ≤ D * (x0 * P * F / WD) + D * (P * F / WD + 2) := by
-            rw [← Nat.mul_add]
-            exact Nat.mul_le_mul_left _ (by omega)
+          ≤ D * (x0 * P * F / WD + k * (P * F / WD + 2)) := Nat.mul_le_mul_left _ step
+        _ = D * (x0 * P * F / WD) + k * (D * (P * F / WD + 2)) := by ring
+        _ ≤ D * (x0 * P * F / WD) + k * U := Nat.add_le_add_left (Nat.mul_le_mul_left _ unit) _
     rw [← hx0] at g0
     omega
   · simp only [w, ↓reduceIte]
@@ -905,11 +931,11 @@ private theorem whistle_of_close (h : Setting config checks g split fin pulled a
     -- The key's bands of the prefix are within those of the whole run.
     (hband : Internal.bandC pre highC i ≤ Internal.bandC tailC highC i)
     (kept : t.keptArm i = true) :
-    -- The stake bound adds an increment if R's branch also slashed the key.
+    -- The stake bound adds the slashing's increments if R's branch also slashed the key.
     X ≤ Internal.whistleEnv t pulled anc fin i +
       -- The gain of the flows is within a tenth of the credits, rounded up.
       --
-      -- A unit is added for the penalty of R's slashing.
+      -- A unit is added for each increment that R's slashing drops.
       Internal.whistleSlack t tailC rrun highC high eventsC eventsF events fin i := by
   -- The key's unit of the prefix is within that of the whole run.
   have incPos := h.bands.1
@@ -922,11 +948,10 @@ private theorem whistle_of_close (h : Setting config checks g split fin pulled a
       (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat + 2) := by
     subst ht
     rfl
-  have hW : 11 * Internal.slashW t i < 10 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+  have hW : 11 * Internal.slashW t i <
+      10 * (t.slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat) := by
     subst ht
-    have hWdb := Internal.slashW_add_downwardBand_le h i
-    have := h.facts.bandLow
-    omega
+    exact Internal.slashW_gain_lt h i
   have envLe : balanceAt pulled i + t.rise i + Internal.slashR t i ≤ Internal.whistleEnv t pulled
     anc fin i := by
     unfold Internal.whistleEnv Internal.slashR
@@ -1533,6 +1558,59 @@ private theorem key_close (h : Setting config checks g split fin pulled anc coun
       simp only [List.map_append, List.sum_append] at this
       split_ifs at this <;> omega
     have Cr0 : Cr = 0 := noCredit hbC hbX
+    have kPos : 1 ≤ (pinTerms config pulled anc fin).slashUnits := by
+      rw [Internal.slashUnits_eq]
+      exact le_max_left _ _
+    by_cases several : 0 < Internal.slashW (pinTerms config pulled anc fin) v.toNat ∧
+        1 < (pinTerms config pulled anc fin).slashUnits
+    -- A slashing of several increments pays a whole increment of rounding.
+    --
+    -- Its penalty is at most one gwei above all but one of the increments that it drops.
+    · obtain ⟨pos, many⟩ := several
+      have slashed : Internal.slashR (pinTerms config pulled anc fin) v.toNat =
+          (pinTerms config pulled anc fin).slashUnits *
+            preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+        unfold Internal.slashW at pos
+        unfold Internal.slashR
+        split_ifs at pos ⊢ with flag
+        · rfl
+        · omega
+      have cover : Internal.slashW (pinTerms config pulled anc fin) v.toNat +
+          (preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) ≤
+            Internal.slashR (pinTerms config pulled anc fin) v.toNat := by
+        rw [slashed]
+        obtain ⟨k, hk⟩ : ∃ k, k + 1 = (pinTerms config pulled anc fin).slashUnits :=
+          ⟨_, Nat.sub_add_cancel kPos⟩
+        rw [← hk, Nat.add_mul, Nat.one_mul]
+        have two : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
+            k * preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
+          Nat.le_mul_of_pos_left _ (by omega)
+        by_cases big : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
+            Internal.slashW (pinTerms config pulled anc fin) v.toNat
+        · have round := h.facts.slashRound fork
+          have hW : Internal.slashW (pinTerms config pulled anc fin) v.toNat =
+              PinTerms.slashPenaltyAt preset fork := by
+            unfold Internal.slashW at pos ⊢
+            split_ifs at pos ⊢
+            · exact Internal.slashPenalty_eq config pulled anc fin
+            · omega
+          rw [hW] at big ⊢
+          have := round big
+          rw [← Internal.slashUnits_eq config pulled anc fin, ← hk, Nat.add_sub_cancel] at this
+          omega
+        · omega
+      have := close _ (preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) gap
+        (Or.inr (Or.inl (by omega))) (capped _ _ (Or.inl ⟨by omega, by omega, by omega⟩))
+      omega
+    have hWdb1 : Internal.slashW (pinTerms config pulled anc fin) v.toNat + preset.downwardBand ≤
+        preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+      rcases Nat.eq_zero_or_pos (Internal.slashW (pinTerms config pulled anc fin) v.toNat) with
+        zero | pos
+      · have := Internal.PinPresetFacts.below h.facts
+        omega
+      · have k1 : (pinTerms config pulled anc fin).slashUnits = 1 := by omega
+        rw [k1, Nat.one_mul] at hWdb
+        exact hWdb
     have hW : Internal.slashW (pinTerms config pulled anc fin) v.toNat <
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
       have := h.facts.bandLow
@@ -1564,7 +1642,7 @@ private theorem key_close (h : Setting config checks g split fin pulled anc coun
           D * (P * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat + 2)
           else 0) := ⟨_, rfl⟩
     rw [← hεn] at gainNet
-    have small := slash_gain_small h.bands.1 key h.facts.bandLow hWdb (by
+    have small := slash_gain_small h.bands.1 key h.facts.bandLow hWdb1 (by
       have := Internal.depthFin_lt_half h
       have := (Internal.PinPresetFacts.vectorSmall h.facts)
       omega)
@@ -1594,9 +1672,10 @@ private theorem key_close (h : Setting config checks g split fin pulled anc coun
     have hsl : 0 < Internal.slashW (pinTerms config pulled anc fin) v.toNat →
         Internal.slashR (pinTerms config pulled anc fin) v.toNat =
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat := fun pos => by
+      have k1 : (pinTerms config pulled anc fin).slashUnits = 1 := by omega
       unfold Internal.slashW at pos
       unfold Internal.slashR
-      split_ifs at pos ⊢ <;> omega
+      split_ifs at pos ⊢ <;> simp_all
     have slack : Internal.slashW (pinTerms config pulled anc fin) v.toNat + εn = 0 ∨
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
           (Internal.slashR (pinTerms config pulled anc fin) v.toNat -
@@ -2395,7 +2474,7 @@ theorem budget_syncLeak (h : Setting config checks g split fin pulled anc counte
       3 * (∑ v ∈ Internal.cutKeys config pulled anc fin split,
           Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat) ≤
       (pinTerms config pulled anc fin).syncLeak +
-        -- The bounds include the leak induced by one increment for each key slashed on R's branch.
+        -- The bounds include the leak induced by the slashing increments of each key slashed on R.
         --
         -- That allowance weighs three in the combined bound.
         --

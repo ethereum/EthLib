@@ -201,6 +201,21 @@ def PinTerms.exitedSlashable (anc pulled : BeaconState preset fork) (i : ℕ) : 
     ((pulled.validators.data[i]?).any fun v =>
       decide (anc.finalizedCheckpoint.epoch.toNat < v.withdrawableEpoch.toNat)) = true)
 
+/-- The largest initial slashing penalty at a fork.
+
+It is the largest effective balance of the fork over its slashing quotient. -/
+def PinTerms.slashPenaltyAt (preset : Preset) (fork : Fork) : ℕ :=
+  (if .pectra ≤ fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+    else preset.MAX_EFFECTIVE_BALANCE.toNat) /
+    (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+
+/-- The increments of effective balance that one slashing can drop at a fork, at least one.
+
+The penalty and the downward band of the rounding are rounded up to whole increments. -/
+def PinTerms.slashUnitsAt (preset : Preset) (fork : Fork) : ℕ :=
+  max 1 ((PinTerms.slashPenaltyAt preset fork + preset.downwardBand +
+    preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+
 /-- The charges in the pin reserve and the quantities used to compute them. -/
 structure PinTerms (preset : Preset) where
   quorum : ℕ
@@ -256,6 +271,8 @@ structure PinTerms (preset : Preset) where
   exitedRB : ℕ → Bool
   slashedR : ℕ
   slashedRB : ℕ → Bool
+  slashPenalty : ℕ
+  slashUnits : ℕ
   tight : Bool
   queueKeys : ℕ
   queueWindow : ℕ
@@ -617,7 +634,11 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
       max (effective i + rise i) (finEB i)) + seatExcess * inc) /
     p.WHISTLEBLOWER_REWARD_QUOTIENT.toNat
   let slashedRB (i : ℕ) := decide (slashed i = true ∧ recentSlashing i = true)
-  let slashedR := (positions.filter fun i => slashedRB i = true).card
+  -- A slashing on this branch can drop a key's effective balance by `slashUnits` increments.
+  --
+  -- Each such key counts once for each of those increments.
+  let slashUnits := PinTerms.slashUnitsAt preset fork
+  let slashedR := slashUnits * (positions.filter fun i => slashedRB i = true).card
   -- The largest gain rate of one key, its gain rate at the largest effective balance.
   let gainRateMax := gainOf capMax
   -- A late key is charged three times its effective balance here, and its rise once.
@@ -650,7 +671,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
     (11 * (depth * proposerCredit + depositCarry + depthFin * depositChurn +
       whistleblowerExtra) + 9) / 10 +
       creditedKeys * preset.upwardBand
-  -- A key slashed on this branch drops by at most one increment of effective balance.
+  -- Each increment that a slashing on this branch drops is charged here.
   --
   -- Its leak over the window is then read at the dropped balance, so the drop's leak is charged.
   let slashCharge := inc + depthFin * (2 * (2 * perIncrement) + leakMax (2 * inc) + 1)
@@ -660,7 +681,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   --
   -- Each credited key pays it once, and a key pays two more if the call reads its exit.
   let unitGain := depth * (flagRate + 2)
-  -- A key slashed on this branch can also take one more increment, which earns `unitGain`.
+  -- Each increment that a slashing here drops can stay on the other branch and earn `unitGain`.
   --
   -- The rounding is weighted 3 exactly once, by the `3 *` of this branch term.
   let branchR := 3 * (whistleblowerR + slashCharge * slashedR + unitGain * slashedR +
@@ -826,6 +847,10 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   --
   -- A key's whistleblower base is the larger of its envelope and its effective balance plus rise.
   --
+  -- A slashing here adds its increments to the envelope.
+  --
+  -- So the base counts once more for each of them.
+  --
   -- Its credits count at eleven tenths, with one increment for each credited key.
   --
   -- Its seat debits from the finalized block's state count as a second seat term.
@@ -845,7 +870,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   let creditUnits := (creditedKeys + seatUnits + 2 * (exitingCount + queueKeys)) * unitGain
   -- The leak of one increment over the window, at the largest score of the finalized state.
   let slashLeak := depthFin * (2 * perIncrement + leakMax inc + 1)
-  let otherCredits := 3 * (2 * ((∑ i ∈ positions,
+  let otherCredits := 3 * ((slashUnits + 1) * ((∑ i ∈ positions,
           max (max (ebUp i) (effective i + rise i)) (bF i)) +
         (11 * (depthFin * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat * capMax +
           consolidationsX + depth * proposerCredit +
@@ -905,6 +930,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
     joining := joiningStake state,
     joinRise,
     exitingB, lateB, exitedRB, slashedR, slashedRB,
+    slashPenalty := PinTerms.slashPenaltyAt preset fork, slashUnits,
     withdrawnRB := fun i => (validator i).any fun v =>
       decide (v.withdrawableEpoch.toNat ≤ epoch.toNat + 1),
     tight, queueKeys, queueWindow, gainRateMax, exitFloor, lowKeys, lowB,
