@@ -10336,6 +10336,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 
 <!-- generated: vcvio-users -->
 - `EthLib/Consensus/Proofs/Accessors/`
+- `EthLib/Consensus/Proofs/AggregationCommitteeBias.lean`
 - `EthLib/Consensus/Proofs/DataAvailability/`
 - `EthLib/Consensus/Proofs/DepositRandomOracle.lean`
 - `EthLib/Consensus/Proofs/DepositRandomOracleAccepted.lean`

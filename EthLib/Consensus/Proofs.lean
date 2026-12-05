@@ -422,6 +422,7 @@ public import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
 public import EthLib.Consensus.Proofs.WeakSubjectivity
 public import EthLib.Consensus.Proofs.WeakSubjectivitySync
+public import EthLib.Consensus.Proofs.Xmss
 
 /-!
 # `EthLib.Consensus.Proofs`
