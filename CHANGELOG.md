@@ -2057,6 +2057,19 @@ Not yet released.
   - `BeaconState.fieldPlace_hegota` and `BeaconState.getGeneralizedIndex_hegota` now range over the fields of Gloas that Heze keeps, and `getGeneralizedIndex_hegota` takes the hypothesis that the field is a field of Gloas.
   - The vendored Heze `ssz_static` cases of `ExecutionRequests`, `NewPayloadRequest`, `ExecutionPayloadEnvelope` and `SignedExecutionPayloadEnvelope` are removed, since they lack the two new lists.
 
+- In Lean, a rooted fork-chosen list can encode its elements by a codec that its type names, not only by the codec of their type.
+  The structure is now `RootedForkListWith switch fork α codec limit`, and `RootedForkList switch fork α limit` is the abbreviation that takes the codec of `α`.
+  Its operations and lemmas take the codec as an implicit argument, so a list keeps the codec of its type.
+  A caller that matched on `RootedForkList.mk` now matches on `RootedForkListWith.mk`.
+  - `LawfulSszProjection` (`Serialization/Proofs/Ssz/Typed/Class.lean`) holds every law of `LawfulSszType` but one.
+    A value need not read back from its untyped value, since that value may omit a part of it.
+    Every lawful type is one, and `LawfulSszType.ofProjection` adds the missing law.
+    `LawfulSszFieldsProjection` does the same for the fields of a container.
+  - The root, byte and decoding lemmas that need no read back (`serialize_eq`, `hashTreeRoot_eq`, `hashTreeRoot_total`, `serialize_deserialize` and others) now take `LawfulSszProjection`.
+    `deserialize_serialize_of` reads back the bytes of a value that reads back from its untyped value.
+    `LawfulSszType.decode_cases` is now `LawfulSszProjection.decode_cases`, and `LawfulSszFields.roots_total` is now `LawfulSszFieldsProjection.roots_total`.
+  - Containers, progressive and fork-chosen containers, fork-chosen lists and rooted fork-chosen lists are lawful projections when their parts are (`LawfulSszProjection.container`, `LawfulSszProjection.progressiveContainer`, `LawfulSszProjection.forkContainer`, and instances for the lists).
+
 - In Lean and Python, the fork Hegotá no longer has the fork-choice enforced inclusion lists of EIP-7805.
   consensus-specs moved EIP-7805 out of Heze into an optional feature on 2026-12-04 ([consensus-specs#5927](https://github.com/ethereum/consensus-specs/pull/5927)), and EthLib specifies forks only, so both layers drop it.
   Heze now has the bid, the topics and the req/resp protocols of Gloas.

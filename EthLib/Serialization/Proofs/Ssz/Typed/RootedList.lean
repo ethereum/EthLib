@@ -24,19 +24,19 @@ open Base SszType RootedForkList
 
 namespace RootedForkList
 
-variable {switch fork : Fork} {α : Type} [SszType α] {limit : Nat}
+variable {switch fork : Fork} {α : Type} {codec : SszType α} {limit : Nat}
 
 /-- The elements of the list built from an array are that array. -/
 @[simp] theorem data_ofData (data : Array α) (bound : fork < switch → data.size ≤ limit) :
-    (ofData (switch := switch) data bound).data = data := rfl
+    (ofData (switch := switch) (codec := codec) data bound).data = data := rfl
 
 /-- The elements of the list built from a fork-chosen list are its elements. -/
 @[simp] theorem data_ofForkList (l : ForkList switch fork α limit) :
-    (ofForkList l).data = l.data := rfl
+    (ofForkList (codec := codec) l).data = l.data := rfl
 
 /-- The fork-chosen list of a list built from one is that list. -/
 @[simp] theorem toForkList_ofForkList (l : ForkList switch fork α limit) :
-    (ofForkList l).toForkList = l := by
+    (ofForkList (codec := codec) l).toForkList = l := by
   simp [toForkList]
 
 /-- The elements after a write are the elements with that one replaced. -/
@@ -51,7 +51,9 @@ variable {switch fork : Fork} {α : Type} [SszType α] {limit : Nat}
 
 end RootedForkList
 
-variable {α : Type} [SszType α] [LawfulSszType α]
+section Leaves
+
+variable {α : Type} [SszType α] [LawfulSszProjection α]
 
 /-- A list of composite elements within its limit has the root of the roots of its elements. -/
 theorem hashTreeRoot_list_leafRoots {limit : Nat} (composite : (desc α).isBasic = false)
@@ -160,9 +162,11 @@ theorem spineRoot_spineLevels (leaves : Array Bytes) :
       merkleizeProgressiveUnchecked_unfold, List.drop_eq_nil_of_le (by simp; omega)]
     rfl
 
+end Leaves
+
 namespace RootedForkList
 
-variable {switch fork : Fork} {limit : Nat}
+variable {switch fork : Fork} {α : Type} {codec : SszType α} [LawfulSszProjection α] {limit : Nat}
 
 /-- The root of a rooted list is the root of its elements as a fork-chosen list. -/
 theorem root_eq (l : RootedForkList switch fork α limit) :
@@ -187,17 +191,11 @@ theorem root_eq (l : RootedForkList switch fork α limit) :
 
 end RootedForkList
 
-variable {switch fork : Fork} {limit : Nat}
-
-/-- A rooted list is lawful when its elements are. -/
-instance : LawfulSszType (RootedForkList switch fork α limit) where
-  wellFormed := LawfulSszType.wellFormed (α := ForkList switch fork α limit)
-  fits l := LawfulSszType.fits (α := ForkList switch fork α limit) l.toForkList
-  ofValue_toValue l := by
-    change ofForkList <$>
-      (ofValue (toValue l.toForkList) : Except Err (ForkList switch fork α limit)) = .ok l
-    rw [LawfulSszType.ofValue_toValue]
-    exact congrArg Except.ok (ext (data_ofForkList _))
+/-- A rooted list is a lawful projection when its elements are. -/
+instance {switch fork : Fork} {α : Type} {codec : SszType α} [LawfulSszProjection α]
+    {limit : Nat} : LawfulSszProjection (RootedForkList switch fork α limit) where
+  wellFormed := LawfulSszProjection.wellFormed (α := ForkList switch fork α limit)
+  fits l := LawfulSszProjection.fits (α := ForkList switch fork α limit) l.toForkList
   toValue_of_ofValue {value l} made := by
     change ofForkList <$> (ofValue value : Except Err (ForkList switch fork α limit)) = .ok l
       at made
@@ -208,15 +206,24 @@ instance : LawfulSszType (RootedForkList switch fork α limit) where
       subst made
       show toValue (ofForkList m).toForkList = value
       rw [toForkList_ofForkList]
-      exact LawfulSszType.toValue_of_ofValue (α := ForkList switch fork α limit) read
+      exact LawfulSszProjection.toValue_of_ofValue (α := ForkList switch fork α limit) read
   ofValue_ne_error {value fault} fits made := by
     change ofForkList <$> (ofValue value : Except Err (ForkList switch fork α limit)) =
       .error fault at made
     cases read : (ofValue value : Except Err (ForkList switch fork α limit)) with
     | error fault =>
-      exact LawfulSszType.ofValue_ne_error (α := ForkList switch fork α limit) fits read
+      exact LawfulSszProjection.ofValue_ne_error (α := ForkList switch fork α limit) fits read
     | ok w => simp [read, Functor.map, Except.map] at made
   root_eq := RootedForkList.root_eq
-  encode_eq l := LawfulSszType.encode_eq (α := ForkList switch fork α limit) l.toForkList
+  encode_eq l := LawfulSszProjection.encode_eq (α := ForkList switch fork α limit) l.toForkList
+
+/-- A rooted list is lawful when its elements are. -/
+instance {switch fork : Fork} {α : Type} {codec : SszType α} [LawfulSszType α] {limit : Nat} :
+    LawfulSszType (RootedForkList switch fork α limit) :=
+  .ofProjection fun l => by
+    change ofForkList <$>
+      (ofValue (toValue l.toForkList) : Except Err (ForkList switch fork α limit)) = .ok l
+    rw [LawfulSszType.ofValue_toValue]
+    exact congrArg Except.ok (RootedForkList.ext (RootedForkList.data_ofForkList _))
 
 end EthLib.Serialization.Ssz

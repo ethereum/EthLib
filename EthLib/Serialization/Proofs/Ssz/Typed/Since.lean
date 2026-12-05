@@ -18,11 +18,11 @@ namespace EthLib.Serialization.Ssz
 
 open Base SszType SszFields
 
-/-- A field present when `p` holds, in front of lawful fields, is lawful. -/
-theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszType α]
-    [LawfulSszType α] [SszFields β] [LawfulSszFields β] :
-    @LawfulSszFields ((p → α) × β) (presentFieldsProd p α β) := by
-  refine @LawfulSszFields.mk _ (presentFieldsProd p α β) ?allWellFormed ?fits ?ofValues_toValues
+/-- A field present when `p` holds, in front of projection fields, is a projection of fields. -/
+theorem lawful_presentFieldsProd_projection (p : Prop) [Decidable p] (α β : Type) [SszType α]
+    [LawfulSszProjection α] [SszFields β] [LawfulSszFieldsProjection β] :
+    @LawfulSszFieldsProjection ((p → α) × β) (presentFieldsProd p α β) := by
+  refine @LawfulSszFieldsProjection.mk _ (presentFieldsProd p α β) ?allWellFormed ?fits
     ?toValues_of_ofValues ?roots_eq ?ofValues_ne_error ?encodes_eq ?decodeSlots_check
     ?decodeSlots_read
   case ofValues_ne_error =>
@@ -34,29 +34,31 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
         simp only [descs, ite_eq_left present, List.length_cons, List.zip_cons_cons, List.mem_cons,
           forall_eq_or_imp] at count each
         cases head : ofValue (α := α) value with
-        | error other => exact absurd head (LawfulSszType.ofValue_ne_error each.1)
+        | error other => exact absurd head (LawfulSszProjection.ofValue_ne_error each.1)
         | ok a =>
           cases tail : SszFields.ofValues (β := β) rest with
-          | error other => exact absurd tail (LawfulSszFields.ofValues_ne_error (by omega) each.2)
+          | error other =>
+            exact absurd tail (LawfulSszFieldsProjection.ofValues_ne_error (by omega) each.2)
           | ok b => simp [ofValues, present, head, tail, bind, Except.bind, pure, Except.pure]
     · simp only [descs, ite_eq_right present] at count each
       cases tail : SszFields.ofValues (β := β) values with
-      | error other => exact absurd tail (LawfulSszFields.ofValues_ne_error count each)
+      | error other => exact absurd tail (LawfulSszFieldsProjection.ofValues_ne_error count each)
       | ok b => simp [ofValues, present, tail, bind, Except.bind, pure, Except.pure]
   case encodes_eq =>
     intro pair
     by_cases present : p
     · simp only [encodes, descs, toValues, dite_eq_left present, ite_eq_left present,
-        LawfulSszType.encode_eq, serializeFields_cons, LawfulSszFields.encodes_eq (β := β)]
+        LawfulSszProjection.encode_eq, serializeFields_cons,
+        LawfulSszFieldsProjection.encodes_eq (β := β)]
     · simp only [encodes, descs, toValues, dite_eq_right present, ite_eq_right present,
-        LawfulSszFields.encodes_eq (β := β)]
+        LawfulSszFieldsProjection.encodes_eq (β := β)]
   case decodeSlots_check =>
     intro slots
     by_cases present : p
     · match slots with
       | .inline bytes :: slots =>
-        have rest := LawfulSszFields.decodeSlots_check (β := β) slots
-        rcases LawfulSszType.decode_cases (α := α) bytes with
+        have rest := LawfulSszFieldsProjection.decodeSlots_check (β := β) slots
+        rcases LawfulSszProjection.decode_cases (α := α) bytes with
           ⟨fault, read, dec⟩ | ⟨value, a, read, -, dec⟩
         · simp [decodeSlots, descs, present, checkInline, read, dec, bind,
             Except.bind, Functor.map, Except.map]
@@ -65,19 +67,19 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
           cases SszFields.decodeSlots (β := β) slots <;> rfl
       | .body _ :: slots =>
         simp only [decodeSlots, descs, dite_eq_left present, ite_eq_left present,
-          checkInline, ← LawfulSszFields.decodeSlots_check (β := β) slots, bind,
+          checkInline, ← LawfulSszFieldsProjection.decodeSlots_check (β := β) slots, bind,
           Except.bind]
         cases SszFields.decodeSlots (β := β) slots <;> rfl
       | [] => simp [decodeSlots, descs, present, checkInline, Functor.map, Except.map]
     · simp only [decodeSlots, descs, dite_eq_right present, ite_eq_right present,
-        ← LawfulSszFields.decodeSlots_check (β := β) slots, bind, Except.bind]
+        ← LawfulSszFieldsProjection.decodeSlots_check (β := β) slots, bind, Except.bind]
       cases SszFields.decodeSlots (β := β) slots <;> rfl
   case decodeSlots_read =>
     intro slots read bodies made count starts
     by_cases present : p
     · match slots, made, count, starts with
       | .inline bytes :: slots, made, count, starts =>
-        rcases LawfulSszType.decode_cases (α := α) bytes with
+        rcases LawfulSszProjection.decode_cases (α := α) bytes with
           ⟨fault, -, dec⟩ | ⟨value, a, read, conv, dec⟩
         · simp [decodeSlots, present, dec, bind, Except.bind] at made
         cases rest : SszFields.decodeSlots (β := β) slots with
@@ -86,7 +88,7 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
           simp only [decodeSlots, dite_eq_left present, dec, rest, bind, Except.bind, pure,
             Except.pure, Except.ok.injEq] at made
           subst made
-          have tail := LawfulSszFields.decodeSlots_read bodies rest
+          have tail := LawfulSszFieldsProjection.decodeSlots_read bodies rest
             (by simpa [descs, present] using count) (by simpa [bodyStarts] using starts)
           simp only [descs, ite_eq_left present, fillSlots, deserializeFields, read, tail, ofValues,
             dite_eq_left present, bind, Except.bind, pure, Except.pure]
@@ -103,9 +105,9 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
           match bodies, starts with
           | [], starts => simp [bodyStarts] at starts
           | bytes :: bodies, starts =>
-            have tail := LawfulSszFields.decodeSlots_read bodies rest
+            have tail := LawfulSszFieldsProjection.decodeSlots_read bodies rest
               (by simpa [descs, present] using count) (by simpa [bodyStarts] using starts)
-            rcases LawfulSszType.decode_cases (α := α) bytes with
+            rcases LawfulSszProjection.decode_cases (α := α) bytes with
               ⟨fault, read, dec⟩ | ⟨value, a, read, conv, dec⟩
             · simp [descs, present, fillSlots, deserializeFields, read, dec, bind, Except.bind]
             · simp only [descs, ite_eq_left present, fillSlots, deserializeFields, read, dec, tail,
@@ -120,7 +122,7 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
         simp only [decodeSlots, dite_eq_right present, rest, bind, Except.bind, pure, Except.pure,
           Except.ok.injEq] at made
         subst made
-        have tail := LawfulSszFields.decodeSlots_read bodies rest
+        have tail := LawfulSszFieldsProjection.decodeSlots_read bodies rest
           (by simpa [descs, present] using count) starts
         simp only [descs, ite_eq_right present, tail, ofValues, dite_eq_right present, bind,
           Except.bind, pure, Except.pure]
@@ -130,30 +132,22 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
   case roots_eq =>
     intro pair
     by_cases present : p <;>
-      simp [roots, descs, toValues, present, LawfulSszType.root_eq,
-        LawfulSszFields.roots_eq (β := β)]
+      simp [roots, descs, toValues, present, LawfulSszProjection.root_eq,
+        LawfulSszFieldsProjection.roots_eq (β := β)]
   case allWellFormed =>
     by_cases present : p <;>
       simp [descs, present, Desc.allWellFormed,
-        LawfulSszType.wellFormed (α := α), LawfulSszFields.allWellFormed (β := β), bind,
-        Except.bind]
+        LawfulSszProjection.wellFormed (α := α), LawfulSszFieldsProjection.allWellFormed (β := β),
+        bind, Except.bind]
   case fits =>
     intro pair
-    obtain ⟨count, each⟩ := LawfulSszFields.fits pair.2
+    obtain ⟨count, each⟩ := LawfulSszFieldsProjection.fits pair.2
     by_cases present : p
     · refine ⟨by simp [descs, toValues, present, count], ?_⟩
       simp only [descs, toValues, present, ite_true, dite_true,
         List.zip_cons_cons, List.mem_cons, forall_eq_or_imp]
-      exact ⟨LawfulSszType.fits (pair.1 present), each⟩
+      exact ⟨LawfulSszProjection.fits (pair.1 present), each⟩
     · simpa [descs, toValues, present] using And.intro count each
-  case ofValues_toValues =>
-    intro pair
-    by_cases present : p
-    · simp [toValues, ofValues, present, LawfulSszType.ofValue_toValue,
-        LawfulSszFields.ofValues_toValues, bind, Except.bind, pure, Except.pure]
-    · simp only [toValues, ofValues, present, dite_false,
-        LawfulSszFields.ofValues_toValues, bind, Except.bind, pure, Except.pure]
-      exact congrArg Except.ok (Prod.ext (funext fun h => absurd h present) rfl)
   case toValues_of_ofValues =>
     intro values pair read
     by_cases present : p
@@ -169,20 +163,34 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
           | ok others =>
             simp only [head, tail, pure, Except.pure, Except.ok.injEq] at read
             subst read
-            simp [toValues, present, LawfulSszType.toValue_of_ofValue head,
-              LawfulSszFields.toValues_of_ofValues tail]
+            simp [toValues, present, LawfulSszProjection.toValue_of_ofValue head,
+              LawfulSszFieldsProjection.toValues_of_ofValues tail]
     · simp only [ofValues, present, dite_false, bind, Except.bind] at read
       cases tail : SszFields.ofValues (β := β) values with
       | error fault => simp [tail] at read
       | ok others =>
         simp only [tail, pure, Except.pure, Except.ok.injEq] at read
         subst read
-        simp [toValues, present, LawfulSszFields.toValues_of_ofValues tail]
+        simp [toValues, present, LawfulSszFieldsProjection.toValues_of_ofValues tail]
 
-/-- A field present when `p` holds, as the last field of a container, is lawful. -/
-theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
-    [LawfulSszType α] : @LawfulSszFields (p → α) (presentFields p α) := by
-  refine @LawfulSszFields.mk _ (presentFields p α) ?allWellFormed ?fits ?ofValues_toValues
+/-- A field present when `p` holds, in front of lawful fields, is lawful. -/
+theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszType α]
+    [LawfulSszType α] [SszFields β] [LawfulSszFields β] :
+    @LawfulSszFields ((p → α) × β) (presentFieldsProd p α β) := by
+  letI := presentFieldsProd p α β
+  haveI := lawful_presentFieldsProd_projection p α β
+  refine .ofProjection fun pair => ?_
+  by_cases present : p
+  · simp [toValues, ofValues, present, LawfulSszType.ofValue_toValue,
+      LawfulSszFields.ofValues_toValues, bind, Except.bind, pure, Except.pure]
+  · simp only [toValues, ofValues, present, dite_false,
+      LawfulSszFields.ofValues_toValues, bind, Except.bind, pure, Except.pure]
+    exact congrArg Except.ok (Prod.ext (funext fun h => absurd h present) rfl)
+
+/-- A field present when `p` holds, as the last field of a container, is a projection. -/
+theorem lawful_presentFields_projection (p : Prop) [Decidable p] (α : Type) [SszType α]
+    [LawfulSszProjection α] : @LawfulSszFieldsProjection (p → α) (presentFields p α) := by
+  refine @LawfulSszFieldsProjection.mk _ (presentFields p α) ?allWellFormed ?fits
     ?toValues_of_ofValues ?roots_eq ?ofValues_ne_error ?encodes_eq ?decodeSlots_check
     ?decodeSlots_read
   case ofValues_ne_error =>
@@ -192,7 +200,7 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
       | [value], _, each =>
         have fits := each (desc α, value) (by simp [descs, present])
         cases made : ofValue (α := α) value with
-        | error other => exact absurd made (LawfulSszType.ofValue_ne_error fits)
+        | error other => exact absurd made (LawfulSszProjection.ofValue_ne_error fits)
         | ok a => simp [ofValues, present, made, Functor.map, Except.map]
       | [], count, _ | _ :: _ :: _, count, _ => simp [descs, present] at count
     · match values, count with
@@ -202,7 +210,7 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
     intro field
     by_cases present : p
     · simp only [encodes, descs, toValues, dite_eq_left present, ite_eq_left present,
-        LawfulSszType.encode_eq, serializeFields_cons, serializeFields_nil]
+        LawfulSszProjection.encode_eq, serializeFields_cons, serializeFields_nil]
       cases Ssz.serialize (desc α) (toValue (field present)) <;> rfl
     · simp [encodes, descs, toValues, present, serializeFields_nil, pure, Except.pure]
   case decodeSlots_check =>
@@ -210,7 +218,7 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
     by_cases present : p
     · match slots with
       | .inline bytes :: _ =>
-        rcases LawfulSszType.decode_cases (α := α) bytes with
+        rcases LawfulSszProjection.decode_cases (α := α) bytes with
           ⟨fault, read, dec⟩ | ⟨value, a, read, -, dec⟩ <;>
         simp [decodeSlots, descs, present, checkInline, read, dec, bind,
           Except.bind, Functor.map, Except.map, pure, Except.pure]
@@ -224,7 +232,7 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
       | [.inline bytes], made, _, starts =>
         obtain rfl : bodies = [] := List.eq_nil_of_length_eq_zero (by
           simpa [bodyStarts] using starts.symm)
-        rcases LawfulSszType.decode_cases (α := α) bytes with
+        rcases LawfulSszProjection.decode_cases (α := α) bytes with
           ⟨fault, -, dec⟩ | ⟨value, a, read, conv, dec⟩
         · simp [decodeSlots, present, dec, bind, Except.bind] at made
         · simp only [decodeSlots, dite_eq_left present, dec, bind, Except.bind, pure, Except.pure,
@@ -237,7 +245,7 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
         | [bytes], _ =>
           simp only [decodeSlots, dite_eq_left present, Except.ok.injEq] at made
           subst made
-          rcases LawfulSszType.decode_cases (α := α) bytes with
+          rcases LawfulSszProjection.decode_cases (α := α) bytes with
             ⟨fault, read, dec⟩ | ⟨value, a, read, conv, dec⟩
           · simp [descs, present, fillSlots, deserializeFields, read, dec, bind, Except.bind,
               Functor.map, Except.map]
@@ -256,26 +264,19 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
   case roots_eq =>
     intro field
     by_cases present : p
-    · simp only [roots, descs, toValues, present, dite_true, ite_true, LawfulSszType.root_eq,
+    · simp only [roots, descs, toValues, present, dite_true, ite_true, LawfulSszProjection.root_eq,
         List.zip_cons_cons, List.zip_nil_right, List.mapM_cons, List.mapM_nil]
       cases Ssz.hashTreeRoot (desc α) (toValue (field present)) <;> rfl
     · simp [roots, descs, toValues, present, pure, Except.pure]
   case allWellFormed =>
     by_cases present : p <;>
       simp [descs, present, Desc.allWellFormed,
-        LawfulSszType.wellFormed (α := α), bind, Except.bind]
+        LawfulSszProjection.wellFormed (α := α), bind, Except.bind]
   case fits =>
     intro field
     by_cases present : p
-    · simpa [descs, toValues, present] using LawfulSszType.fits (field present)
+    · simpa [descs, toValues, present] using LawfulSszProjection.fits (field present)
     · simp [descs, toValues, present]
-  case ofValues_toValues =>
-    intro field
-    by_cases present : p
-    · simp [toValues, ofValues, present, LawfulSszType.ofValue_toValue,
-        Functor.map, Except.map]
-    · simp only [toValues, ofValues, present, dite_false]
-      exact congrArg Except.ok (funext fun h => absurd h present)
   case toValues_of_ofValues =>
     intro values field read
     by_cases present : p
@@ -287,11 +288,47 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
         | ok item =>
           simp only [head, Functor.map, Except.map] at read
           obtain rfl := Except.ok.inj read
-          simp [toValues, present, LawfulSszType.toValue_of_ofValue head]
+          simp [toValues, present, LawfulSszProjection.toValue_of_ofValue head]
       | [], read | _ :: _ :: _, read => simp [ofValues, present] at read
     · match values, read with
       | [], _ => simp [toValues, present]
       | _ :: _, read => simp [ofValues, present] at read
+
+/-- A field present when `p` holds, as the last field of a container, is lawful. -/
+theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
+    [LawfulSszType α] : @LawfulSszFields (p → α) (presentFields p α) := by
+  letI := presentFields p α
+  haveI := lawful_presentFields_projection p α
+  refine .ofProjection fun field => ?_
+  by_cases present : p
+  · simp [toValues, ofValues, present, LawfulSszType.ofValue_toValue,
+      Functor.map, Except.map]
+  · simp only [toValues, ofValues, present, dite_false]
+    exact congrArg Except.ok (funext fun h => absurd h present)
+
+instance {first fork : Fork} {α β : Type} [SszType α] [LawfulSszProjection α] [SszFields β]
+    [LawfulSszFieldsProjection β] : LawfulSszFieldsProjection (Since first fork α × β) :=
+  lawful_presentFieldsProd_projection (first ≤ fork) α β
+
+instance {last fork : Fork} {α β : Type} [SszType α] [LawfulSszProjection α] [SszFields β]
+    [LawfulSszFieldsProjection β] : LawfulSszFieldsProjection (Until last fork α × β) :=
+  lawful_presentFieldsProd_projection (fork < last) α β
+
+instance {first last fork : Fork} {α β : Type} [SszType α] [LawfulSszProjection α] [SszFields β]
+    [LawfulSszFieldsProjection β] : LawfulSszFieldsProjection (During first last fork α × β) :=
+  lawful_presentFieldsProd_projection (first ≤ fork ∧ fork < last) α β
+
+instance {first fork : Fork} {α : Type} [SszType α] [LawfulSszProjection α] :
+    LawfulSszFieldsProjection (Since first fork α) :=
+  lawful_presentFields_projection (first ≤ fork) α
+
+instance {last fork : Fork} {α : Type} [SszType α] [LawfulSszProjection α] :
+    LawfulSszFieldsProjection (Until last fork α) :=
+  lawful_presentFields_projection (fork < last) α
+
+instance {first last fork : Fork} {α : Type} [SszType α] [LawfulSszProjection α] :
+    LawfulSszFieldsProjection (During first last fork α) :=
+  lawful_presentFields_projection (first ≤ fork ∧ fork < last) α
 
 instance {first fork : Fork} {α β : Type} [SszType α] [LawfulSszType α] [SszFields β]
     [LawfulSszFields β] : LawfulSszFields (Since first fork α × β) :=

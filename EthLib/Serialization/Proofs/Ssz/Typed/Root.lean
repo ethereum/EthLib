@@ -22,7 +22,11 @@ open SszType
 
 namespace SszType
 
-variable {α : Type} [SszType α] [LawfulSszType α]
+variable {α : Type} [SszType α]
+
+section Projection
+
+variable [LawfulSszProjection α]
 
 /-- The typed root is the untyped root of the value. -/
 theorem hashTreeRoot_ok_iff {a : α} {root : Vector UInt8 32} :
@@ -37,12 +41,17 @@ theorem hashTreeRoot_ok_iff {a : α} {root : Vector UInt8 32} :
 /-- Every value has a root. -/
 theorem hashTreeRoot_total (a : α) : ∃ root, hashTreeRoot a = .ok root := by
   obtain ⟨root, rooted, width⟩ :=
-    Ssz.hashTreeRoot_total (desc α) (toValue a) LawfulSszType.wellFormed (LawfulSszType.fits a)
+    Ssz.hashTreeRoot_total (desc α) (toValue a) LawfulSszProjection.wellFormed
+      (LawfulSszProjection.fits a)
   exact ⟨⟨root.data, width⟩, hashTreeRoot_ok_iff.mpr rooted⟩
 
 /-- A 32-byte value is its own root. -/
 theorem hashTreeRoot_bytes32 (root : Vector UInt8 32) : hashTreeRoot root = .ok root :=
   hashTreeRoot_ok_iff.mpr (hashTreeRoot_chunk (by simp [bytesPerChunk]))
+
+end Projection
+
+variable [LawfulSszType α]
 
 /--
 Two values with one root are equal, or a search finds a SHA-256 collision.

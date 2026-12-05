@@ -175,13 +175,13 @@ theorem getElem_set_ne (v : RootedVector α length) {index other : Nat} (a : α)
 
 end RootedVector
 
-variable {α : Type} [SszType α] [LawfulSszType α]
+variable {α : Type} [SszType α] [LawfulSszProjection α]
 
 /-- A lawful element has a root, which is its leaf. -/
 theorem root_eq_leafRoot (a : α) : root a = .ok (leafRoot a) := by
   obtain ⟨node, rooted, -⟩ := Ssz.hashTreeRoot_total (desc α) (toValue a)
-    LawfulSszType.wellFormed (LawfulSszType.fits a)
-  rw [← LawfulSszType.root_eq] at rooted
+    LawfulSszProjection.wellFormed (LawfulSszProjection.fits a)
+  rw [← LawfulSszProjection.root_eq] at rooted
   simp [leafRoot, rooted]
 
 /-- Rooting the elements one by one gives their leaves. -/
@@ -189,7 +189,7 @@ theorem mapM_hashTreeRoot_toValue (items : List α) :
     items.mapM (fun a => Ssz.hashTreeRoot (desc α) (toValue a)) = .ok (items.map leafRoot) := by
   have same : (fun a : α => Ssz.hashTreeRoot (desc α) (toValue a)) = fun a => .ok (leafRoot a) := by
     funext a
-    rw [← LawfulSszType.root_eq, root_eq_leafRoot]
+    rw [← LawfulSszProjection.root_eq, root_eq_leafRoot]
   rw [same]
   induction items with
   | nil => rfl
@@ -248,7 +248,7 @@ section Packed
 theorem serialize_elementBytes (basic : (desc α).isBasic = true) (a : α) :
     Ssz.serialize (desc α) (toValue a) = .ok (elementBytes a)
       ∧ (elementBytes a).size = (desc α).itemLength := by
-  have fits := LawfulSszType.fits a
+  have fits := LawfulSszProjection.fits a
   unfold elementBytes
   generalize desc α = shape at fits basic ⊢
   generalize toValue a = value at fits ⊢
@@ -268,7 +268,7 @@ theorem serializeEach_elementBytes (basic : (desc α).isBasic = true) :
 /-- A basic type of a well-formed shape fills a node with a whole number of elements. -/
 theorem itemLength_mul_perChunk (basic : (desc α).isBasic = true) :
     (desc α).itemLength * perChunk α = bytesPerChunk := by
-  have sound := LawfulSszType.wellFormed (α := α)
+  have sound := LawfulSszProjection.wellFormed (α := α)
   unfold perChunk
   generalize desc α = shape at sound basic ⊢
   cases shape <;> simp [Desc.isBasic] at basic
@@ -364,6 +364,8 @@ theorem root_eq (v : RootedVector α length) :
       hashTreeRoot_vector_leafRoots (by simpa using basic)]
 
 end RootedVector
+
+variable [LawfulSszType α]
 
 /-- A rooted vector is lawful when its elements are and its length is positive. -/
 instance {length : Nat} [NeZero length] : LawfulSszType (RootedVector α length) where

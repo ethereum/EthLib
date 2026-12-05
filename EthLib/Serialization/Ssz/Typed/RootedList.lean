@@ -240,8 +240,13 @@ theorem spineWrite_spineLevels (leaves : Array Bytes) (node : Bytes) :
       spineLevels_unfold (leaves.push node), ite_eq_left (by simp; omega), slice,
       spineLevels_unfold (leaves.push node), ite_eq_right (by simp; omega)]
 
-/-- A list with a limit before the switch fork and a progressive list from it on, with its tree. -/
-structure RootedForkList (switch fork : Fork) (α : Type) [SszType α] (limit : Nat) where
+/--
+A list with a limit before the switch fork and a progressive list from it on, with its tree.
+
+The codec that its type names encodes the elements and gives the leaves of the tree.
+-/
+structure RootedForkListWith (switch fork : Fork) (α : Type) (codec : SszType α) (limit : Nat)
+    where
   /-- The elements, in order. -/
   data : Array α
   /-- Before the switch, the count stays within the limit. -/
@@ -255,9 +260,16 @@ structure RootedForkList (switch fork : Fork) (α : Type) [SszType α] (limit : 
   /-- The spine trees are those over the leaves of the elements. -/
   spineBuilt : spine.get = forkListSpine switch fork (sequenceLeaves data)
 
+/-- A rooted fork-chosen list whose elements encode by the codec of their type. -/
+abbrev RootedForkList (switch fork : Fork) (α : Type) [codec : SszType α] (limit : Nat) :=
+  RootedForkListWith switch fork α codec limit
+
 namespace RootedForkList
 
-variable {switch fork : Fork} {α : Type} [SszType α] {limit : Nat}
+-- The codec is implicit, so that a list whose type names another codec keeps it.
+--
+-- Such a list is written `@RootedForkList switch fork α codec limit`, so its operations stay here.
+variable {switch fork : Fork} {α : Type} {codec : SszType α} {limit : Nat}
 
 /-- A list with the levels of its trees, built from the leaves up on their first read. -/
 def ofData (data : Array α) (bound : fork < switch → data.size ≤ limit) :
@@ -386,7 +398,7 @@ From the switch on, it folds the tops of the spine trees.
 
 Either way, the length is mixed in last.
 -/
-instance {switch fork : Fork} {α : Type} [SszType α] {limit : Nat} :
+instance {switch fork : Fork} {α : Type} {codec : SszType α} {limit : Nat} :
     SszType (RootedForkList switch fork α limit) where
   desc := desc (ForkList switch fork α limit)
   toValue l := toValue l.toForkList
