@@ -132,6 +132,9 @@ def checkSchedules (preset : Preset) (config : Config) : Result Config := do
   unless config.gasLimitScheduleValid do
     rejectArgument none
       "configuration: a gas limit schedule needs distinct epochs, each at least GLOAS_FORK_EPOCH"
+  unless config.committeeCountsValid preset do
+    rejectArgument none ("configuration: committee counts need distinct powers of two, each at " ++
+      "most X_MAX_COMMITTEE_COUNT_PER_SLOT, itself at most MAX_COMMITTEES_PER_SLOT_PQ")
   return config
 
 /-- The configuration of a name, with some of its values replaced by those of a JSON object. -/

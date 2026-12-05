@@ -103,9 +103,10 @@ They are the known equivocators of the committees that the store reads for the r
 These supply the equivocator term of arXiv 2405.00549v4, Definition 5. -/
 theorem exists_stake_equivocatorsOf_of_getEquivocationScore {head : Root}
     {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot} {score : Gwei}
-    (computed : store.getEquivocationScore head balanceSource startSlot endSlot = .ok score) :
+    (computed :
+      store.getEquivocationScore config head balanceSource startSlot endSlot = .ok score) :
     ∃ participants,
-      store.getCommitteesBetweenSlots head startSlot endSlot = .ok participants ∧
+      store.getCommitteesBetweenSlots config head startSlot endSlot = .ok participants ∧
         stake (fun v => balanceAt balanceSource v.toNat)
           (store.equivocatorsOf balanceSource participants) = score.toNat := by
   simp only [getEquivocationScore, bind_ok_iff] at computed
@@ -159,8 +160,9 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     (boostOk : computeProposerScore config balanceSource = .ok proposerScore)
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
-    (maximumOk : store.computeCommitteeWeightBetweenSlots head balanceSource firstSlot lastSlot =
-      .ok maximumSupport)
+    (maximumOk :
+      store.computeCommitteeWeightBetweenSlots config head balanceSource firstSlot lastSlot =
+        .ok maximumSupport)
     (discountOk :
       store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)
     (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
@@ -176,11 +178,12 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     (supportersIn : store.supportersOf balanceSource ⟨root, .pending⟩ ⊆ W)
     -- `W` must hold each active member of the committees of the range.
     (membersIn : ∀ participants,
-      store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants →
+      store.getCommitteesBetweenSlots config head startSlot lastSlot = .ok participants →
         activeMembers balanceSource participants ⊆ W)
     -- The store's weight of the range must cover the stake of `W`.
     (weighed : ∀ weight,
-      store.computeCommitteeWeightBetweenSlots head balanceSource startSlot lastSlot = .ok weight →
+      store.computeCommitteeWeightBetweenSlots config head balanceSource startSlot lastSlot =
+        .ok weight →
         stake (fun v => balanceAt balanceSource v.toNat) W ≤ weight.toNat)
     -- Each effective balance of the source must be a whole number of increments.
     --
@@ -244,8 +247,9 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     (boostOk : computeProposerScore config balanceSource = .ok proposerScore)
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
-    (maximumOk : store.computeCommitteeWeightBetweenSlots head balanceSource firstSlot lastSlot =
-      .ok maximumSupport)
+    (maximumOk :
+      store.computeCommitteeWeightBetweenSlots config head balanceSource firstSlot lastSlot =
+        .ok maximumSupport)
     (discountOk :
       store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)
     (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
@@ -254,7 +258,8 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     -- The range that the rule uses for the block is one such range.
     (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
       .ok adversary)
-    (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants)
+    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+      .ok participants)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
       (store.tallyVotes balanceSource) root = .ok true)
     -- Each supporter must be a member of the committees of the range.
@@ -313,8 +318,9 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
     (boostOk : computeProposerScore config balanceSource = .ok proposerScore)
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
-    (maximumOk : store.computeCommitteeWeightBetweenSlots head balanceSource firstSlot lastSlot =
-      .ok maximumSupport)
+    (maximumOk :
+      store.computeCommitteeWeightBetweenSlots config head balanceSource firstSlot lastSlot =
+        .ok maximumSupport)
     (discountOk :
       store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)
     (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
@@ -452,7 +458,7 @@ theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head roo
       -- The voters come from the committees of the slots between the parent and the block.
       --
       -- When no slot lies between them, the store reads no committee, so no validator is a voter.
-      store.getCommitteesBetweenSlots head firstSlot lastSlot = .ok participants ∧
+      store.getCommitteesBetweenSlots config head firstSlot lastSlot = .ok participants ∧
       -- The adversary is the store's adversarial weight of those slots.
       store.computeAdversarialWeight config head balanceSource firstSlot lastSlot =
         .ok adversary ∧
@@ -539,7 +545,8 @@ theorem le_honest_parentVotersOf_of_computeEmptySlotSupportDiscount {J : Set Val
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked block.slot 1 = .ok lastSlot)
     -- The voters come from the committees of the slots between the parent and the block.
-    (participantsOk : store.getCommitteesBetweenSlots head firstSlot lastSlot = .ok participants)
+    (participantsOk : store.getCommitteesBetweenSlots config head firstSlot lastSlot =
+      .ok participants)
     (discountOk :
       store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)
     -- Each effective balance of the source must be a whole number of increments.

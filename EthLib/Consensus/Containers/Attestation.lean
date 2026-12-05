@@ -32,14 +32,20 @@ namespace EthLib.Consensus
 
 open Base Cryptography.Bls Serialization.Ssz
 
+/-- The most committees in one slot at a fork, which is the number of committee bits.
+
+From PQ it is the number of that fork. -/
+def maxCommitteesPerSlot (preset : Preset) (fork : Fork) : UInt64 :=
+  if .pq ≤ fork then preset.MAX_COMMITTEES_PER_SLOT_PQ else preset.MAX_COMMITTEES_PER_SLOT
+
 /-- The largest number of validators that one attestation covers at a fork.
 
 Before Electra it is the largest size of a committee.
 
-From Electra it is that size times the largest number of committees in a slot. -/
+From Electra it is that size times the most committees in a slot. -/
 def maxAttesters (preset : Preset) (fork : Fork) : Nat :=
   if .pectra ≤ fork then
-    preset.MAX_VALIDATORS_PER_COMMITTEE.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat
+    preset.MAX_VALIDATORS_PER_COMMITTEE.toNat * (maxCommitteesPerSlot preset fork).toNat
   else preset.MAX_VALIDATORS_PER_COMMITTEE.toNat
 
 /-- An aggregate vote of validators, with one bit for each validator that signed. -/
@@ -51,7 +57,7 @@ structure Attestation (preset : Preset) (fork : Fork) where
   /-- The aggregate signature of the validators whose bit is set. -/
   signature : BLSSignature
   /-- From Electra: one bit for each committee of the slot, set when it takes part. -/
-  committeeBits : Since .pectra fork (Bitvector preset.MAX_COMMITTEES_PER_SLOT.toNat)
+  committeeBits : Since .pectra fork (Bitvector (maxCommitteesPerSlot preset fork).toNat)
 
 namespace Attestation
 

@@ -47,7 +47,7 @@ def blockStepVotes (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset forked.fork),
     after = ⟨forked.fork, state⟩ ∧
       applySignedBlock config checks engine forked.state signed validateResult = .ok state ∧
-      vote ∈ blockVotes forked.state signed.message}
+      vote ∈ blockVotes config forked.state signed.message}
 
 /-- The state on which an attestation checks its indexed form, and the check.
 
@@ -56,7 +56,7 @@ private theorem processAttestation_checked {fork : Fork} {state after : BeaconSt
     {parentSlot : Slot} {attestation : Attestation preset fork}
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
     ∃ indexed,
-      getIndexedAttestation (if .altair ≤ fork then state else after) attestation =
+      getIndexedAttestation config (if .altair ≤ fork then state else after) attestation =
         .ok indexed ∧
       isValidIndexedAttestation config checks (if .altair ≤ fork then state else after)
         indexed = .ok true := by
@@ -103,7 +103,7 @@ inductive AttestationSite (config : Config) (checks : SignatureChecks) {fork : F
       (earlier : pre.foldlM (processAttestation config checks · parentSlot ·) slashingsDone =
         .ok mid)
       (processed : processAttestation config checks mid parentSlot attestation = .ok next)
-      (indexedOk : getIndexedAttestation (if .altair ≤ fork then mid else next) attestation =
+      (indexedOk : getIndexedAttestation config (if .altair ≤ fork then mid else next) attestation =
         .ok indexed) :
       AttestationSite config checks input body parentSlot
         (if .altair ≤ fork then mid else next) indexed
@@ -209,7 +209,7 @@ theorem processBlock_attestation_checked
       -- The check reads the indexed form that the state before the block reads.
       --
       -- The two forms agree, since the attesters agree.
-      getIndexedAttestation state attestation = .ok indexed ∧
+      getIndexedAttestation config state attestation = .ok indexed ∧
       isValidIndexedAttestation config checks checked indexed = .ok true ∧
       (attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
@@ -241,11 +241,11 @@ theorem processBlock_attestation_checked
         (processAttestation_registry processedA).2.trans midKept.2⟩
   -- The attesters at the check are those of the state before the block.
   obtain ⟨indexed, indexedOk, valid⟩ := processAttestation_checked processedA
-  have attesters : getAttestingIndices (if .altair ≤ fork then mid else next) attestation =
-      getAttestingIndices state attestation :=
+  have attesters : getAttestingIndices config (if .altair ≤ fork then mid else next) attestation =
+      getAttestingIndices config state attestation :=
     (getAttestingIndices_eq_of_eq (congrArg (·.data) kept.1)
       (congrArg (·.elements) kept.2) attestation).trans same
-  have before : getIndexedAttestation state attestation = .ok indexed := by
+  have before : getIndexedAttestation config state attestation = .ok indexed := by
     rw [← indexedOk]
     simp only [getIndexedAttestation, attesters]
   have site : AttestationSite config checks input block.body state.latestBlockHeader.slot
@@ -279,7 +279,7 @@ theorem blockVotes_verified
     {fork : Fork} {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork} {vote : ValidatorIndex × AttestationData}
     (computed : processBlock config checks engine state block = .ok after)
-    (cast : vote ∈ blockVotes state block) :
+    (cast : vote ∈ blockVotes config state block) :
     ∃ (input checked : BeaconState preset fork) (indexed : IndexedAttestation preset fork),
       OperationsInput config checks engine state block input ∧
       AttestationSite config checks input block.body state.latestBlockHeader.slot checked
@@ -339,7 +339,8 @@ theorem blockStepVotes_verified
 - Its target flags and pending attestations come from votes of a set for their links.
 - Its justified checkpoints are below the roots it records from their epochs on.
 - Its two justified checkpoints are slack-justified in the model, for the votes of that set. -/
-structure SlackChainInvariant (V U : Models.Ffg.Checkpoint β → Finset ValidatorIndex)
+structure SlackChainInvariant (config : Config) (V U : Models.Ffg.Checkpoint β →
+  Finset ValidatorIndex)
     (W : Models.Ffg.Checkpoint β → Set (ValidatorIndex → ℕ)) (genesis : β)
     (attested : Set (ValidatorIndex × AttestationData)) (block : Root → β)
     (forked : ForkedBeaconState preset) : Prop where
@@ -352,7 +353,7 @@ structure SlackChainInvariant (V U : Models.Ffg.Checkpoint β → Finset Validat
   /-- From Altair, each target flag comes from a vote of the set for its link. -/
   flagsVoted : TargetFlagsVoted attested forked.state
   /-- Before Altair, each pending attestation is a vote of the set for its link. -/
-  pendingVoted : PendingVoted attested forked.state
+  pendingVoted : PendingVoted config attested forked.state
   /-- The justified checkpoints are below the roots recorded from their epochs on. -/
   roots : RootsAbove block forked.state
   /-- The two justified checkpoints are slack-justified in the model, for the votes of the set. -/
@@ -433,11 +434,11 @@ theorem votedParticipation_advanceSlotAcross (positive : 0 < preset.SLOTS_PER_EP
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {forked after : ForkedBeaconState preset} (early : JustifiedEarly forked.state)
     (flagsVoted : TargetFlagsVoted attested forked.state)
-    (pendingVoted : PendingVoted attested forked.state)
+    (pendingVoted : PendingVoted config attested forked.state)
     (computed : advanceSlotAcross config checks forked = .ok after) :
-    TargetFlagsVoted attested after.state ∧ PendingVoted attested after.state := by
+    TargetFlagsVoted attested after.state ∧ PendingVoted config attested after.state := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-  have pending : PendingVoted attested advanced := by
+  have pending : PendingVoted config attested advanced := by
     by_cases before : forked.fork < .altair
     · exact pendingVoted.of_advanceSlot before apart early advancedOk
     · exact fun before' => absurd before' before
@@ -459,10 +460,11 @@ theorem votedParticipation_processBlock
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork}
-    (flagsVoted : TargetFlagsVoted attested state) (pendingVoted : PendingVoted attested state)
-    (sub : blockVotes state block ⊆ attested)
+    (flagsVoted : TargetFlagsVoted attested state)
+      (pendingVoted : PendingVoted config attested state)
+    (sub : blockVotes config state block ⊆ attested)
     (computed : processBlock config checks engine state block = .ok after) :
-    TargetFlagsVoted attested after ∧ PendingVoted attested after :=
+    TargetFlagsVoted attested after ∧ PendingVoted config attested after :=
   ⟨(flagsVoted.of_voteFrame (voteFrame_processBlock apart computed)).mono
       (Set.union_subset subset_rfl sub),
     fun before => (PendingVoted.of_processBlock before apart pendingVoted computed).mono
@@ -497,10 +499,10 @@ theorem SlackChainInvariant.of_chainStep (positive : 0 < preset.SLOTS_PER_EPOCH.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {forked after : ForkedBeaconState preset}
-    (holds : SlackChainInvariant V U W genesis attested block forked)
+    (holds : SlackChainInvariant config V U W genesis attested block forked)
     (hypotheses : SlackStepHypotheses config checks V U W attested block forked after)
     (step : ChainStep config checks forked after) :
-    SlackChainInvariant V U W genesis attested block after := by
+    SlackChainInvariant config V U W genesis attested block after := by
   obtain ⟨invariant, early, separated⟩ :=
     invariant_justified_of_chainStep holds.invariant holds.early holds.separated step
   cases step with
@@ -530,7 +532,7 @@ theorem SlackChainInvariant.of_chainStep (positive : 0 < preset.SLOTS_PER_EPOCH.
   | @block _ pre _ engine signed validateResult applied =>
     obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
     have frame := frame_processBlock blockOk
-    have sub : blockVotes pre signed.message ⊆ attested := fun vote member =>
+    have sub : blockVotes config pre signed.message ⊆ attested := fun vote member =>
       hypotheses.applied ⟨engine, signed, validateResult, _, rfl, applied, member⟩
     obtain ⟨flags, pending⟩ :=
       votedParticipation_processBlock apart holds.flagsVoted holds.pendingVoted sub blockOk
@@ -548,9 +550,9 @@ theorem SlackChainInvariant.of_chain (positive : 0 < preset.SLOTS_PER_EPOCH.toNa
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {first last : ForkedBeaconState preset}
-    (holds : SlackChainInvariant V U W genesis attested block first)
+    (holds : SlackChainInvariant config V U W genesis attested block first)
     (steps : Relation.ReflTransGen (SlackStep config checks V U W attested block) first last) :
-    SlackChainInvariant V U W genesis attested block last := by
+    SlackChainInvariant config V U W genesis attested block last := by
   induction steps with
   | refl => exact holds
   | tail _ step ih => exact ih.of_chainStep positive window apart step.2 step.1
@@ -565,7 +567,7 @@ theorem initializeBeaconStateFromEth1_slackChainInvariant {fork : Fork}
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state) :
-    SlackChainInvariant V U W (block (Vector.replicate 32 0)) attested block
+    SlackChainInvariant config V U W (block (Vector.replicate 32 0)) attested block
       ⟨fork, state⟩ := by
   have before := lt_altair_of_phase0 phase0
   have holds := initializeBeaconStateFromEth1_invariant computed

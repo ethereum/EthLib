@@ -96,8 +96,12 @@ Each full epoch of the window must lie between the source's epoch and three epoc
 
 The committees of a full epoch hold every validator active in it at the head state.
 
-So each omitted source validator is inactive there, and the near reserve bounds their stake. -/
-private theorem windowExitBoundWith_of_activeKept (store : Store preset fork)
+So each omitted source validator is inactive there, and the near reserve bounds their stake.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+private theorem windowExitBoundWith_of_activeKept {config : Config}
+    (valid : config.CommitteeCountsValid preset)
+    (store : Store preset fork)
     (source : BeaconState preset fork) (head : Root) (first last : Slot)
     {headState : BeaconState preset fork} (within : source.RegistryWithinLimit)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (fixedWindow : preset.SeedLookaheadAtLeastThree)
@@ -108,7 +112,7 @@ private theorem windowExitBoundWith_of_activeKept (store : Store preset fork)
       addChecked epochStart preset.SLOTS_PER_EPOCH = .ok next →
       subChecked next 1 = .ok epochEnd → first ≤ epochStart → epochEnd ≤ last →
       getCurrentEpoch source ≤ epoch ∧ epoch.toNat ≤ (getCurrentEpoch source).toNat + 3) :
-    WindowExitBoundWith store source head first last (exitReserveNear source) := by
+    WindowExitBoundWith config store source head first last (exitReserveNear source) := by
   intro epoch epochStart next epochEnd members startOk nextOk endOk firstLe lastLe membersOk
   obtain ⟨low, high⟩ := near epoch epochStart next epochEnd startOk nextOk endOk firstLe lastLe
   refine Nat.le_trans (stake_mono ?_)
@@ -123,7 +127,7 @@ private theorem windowExitBoundWith_of_activeKept (store : Store preset fork)
     have nextNat := (addChecked_ok_iff.mp nextOk).2
     have endNat := (subChecked_ok_iff.mp endOk)
     simp only [UInt64.toNat_one] at endNat
-    exact absurd (Store.mem_getCommitteesBetweenSlots_of_active (store := store) positive
+    exact absurd (Store.mem_getCommitteesBetweenSlots_of_active valid (store := store) positive
       membersOk headOk (by omega) (by rw [Nat.succ_mul]; omega)
       (mem_getActiveValidatorIndices_of_isActiveAt active)) member.2
 
@@ -235,9 +239,11 @@ Each full epoch of a near receiver's window omits some active source stake.
 
 That omitted stake is at most the near exit reserve.
 
-The alternative is a block collision between two honest stores by the horizon. -/
+The alternative is a block collision between two honest stores by the horizon.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
-    {anchor : Store preset fork}
+    (valid : config.CommitteeCountsValid preset) {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The bound needs a seed lookahead of at least three.
@@ -279,7 +285,7 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
   obtain ⟨headState, headStateFound, run, sourceEpoch⟩ :=
     e.headRun_of_sourceOnParentChain anchored start anchorSlot positive caller receiver same
       sourceOk parentOk onChain descends
-  refine windowExitBoundWith_of_activeKept _ source head.root first finish within
+  refine windowExitBoundWith_of_activeKept valid _ source head.root first finish within
     positive fixedWindow (Store.blockState_ok_iff.mpr headStateFound) run.active ?_
   -- A full epoch of the window is after the parent's epoch and before the receiver's.
   intro epoch epochStart next epochEnd startOk nextOk endOk firstLe lastLe

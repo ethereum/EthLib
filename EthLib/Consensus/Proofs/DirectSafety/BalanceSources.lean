@@ -144,15 +144,15 @@ private theorem debits_triangle_growing {fork : Fork} (s u t : BeaconState prese
   omega
 
 /-- Rewards and ordinary penalties are kept separate from the inactivity pass. -/
-def rewardPasses {fork : Fork} (s : BeaconState preset fork) :
+def rewardPasses (config : Config) {fork : Fork} (s : BeaconState preset fork) :
     Except TransitionError (List (Array Gwei × Array Gwei)) := do
   if getCurrentEpoch s = GENESIS_EPOCH then return []
   if altair : .altair ≤ fork then
     (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).mapM (getFlagIndexDeltas s altair)
   else
     let early := Nat.lt_of_not_le altair
-    return [← getSourceDeltas s early, ← getTargetDeltas s early,
-      ← getHeadDeltas s early, ← getInclusionDelayDeltas s early]
+    return [← getSourceDeltas config s early, ← getTargetDeltas config s early,
+      ← getHeadDeltas config s early, ← getInclusionDelayDeltas config s early]
 
 /-- Both recipient credits are included, also when proposer and whistleblower coincide. -/
 theorem initial_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
@@ -327,7 +327,7 @@ theorem sync_reward_bounds {fork : Fork} (s t : BeaconState preset fork)
     omega
 
 /-- Recompute the proposer credit from the newly set participation flags. -/
-def attestationCredit {fork : Fork} (s : BeaconState preset fork)
+def attestationCredit (config : Config) {fork : Fork} (s : BeaconState preset fork)
     (att : Attestation preset fork) (parent : Slot) : Except TransitionError Nat := do
   if altair : .altair ≤ fork then
     let earned ← liftAccessor
@@ -335,7 +335,7 @@ def attestationCredit {fork : Fork} (s : BeaconState preset fork)
     let participation := if att.data.target.epoch == getCurrentEpoch s then
         s.currentEpochParticipation altair else s.previousEpochParticipation altair
     let total ← liftAccessor (getTotalActiveBalance s)
-    let attesters ← liftAccessor (getAttestingIndices s att)
+    let attesters ← liftAccessor (getAttestingIndices config s att)
     let (_, numerator) ← attesters.foldlM (addAttesterFlags s total earned) (participation, 0)
     let denominator :=
       (WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR / PROPOSER_WEIGHT
@@ -348,7 +348,7 @@ The reward is the checked numerator divided by the protocol denominator, at ever
 theorem attestation_proposer_bound {fork : Fork} (s t : BeaconState preset fork)
     (att : Attestation preset fork) (parent : Slot)
     (ok : processAttestation config checks s parent att = .ok t) :
-    ∃ credit, attestationCredit s att parent = .ok credit ∧
+    ∃ credit, attestationCredit config s att parent = .ok credit ∧
       balanceDebits s t = 0 ∧ balanceCredits s t ≤ credit := by
   by_cases altair : .altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok

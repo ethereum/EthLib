@@ -69,10 +69,10 @@ def getMatchingHeadAttestations (state : BeaconState preset fork) (before : fork
 /-- The members of the committee of a pending attestation whose bit is set.
 
 A committee with more members than bits is an error. -/
-def getPendingAttestingIndices (state : BeaconState preset fork)
+def getPendingAttestingIndices (config : Config) (state : BeaconState preset fork)
     (attestation : PendingAttestation preset) : Except AccessorError (List ValidatorIndex) := do
   -- The committee of the slot and index of the data.
-  let committee ← getBeaconCommittee state attestation.data.slot attestation.data.index
+  let committee ← getBeaconCommittee config state attestation.data.slot attestation.data.index
   -- Member `i` signed when bit `i` of the aggregation bits is set.
   committeeAttesters attestation.aggregationBits.bits 0 committee
 
@@ -88,19 +88,19 @@ def unslashedAmong (state : BeaconState preset fork) (signers : List (List Valid
 /-- The unslashed validators that some of a list of pending attestations show as signers.
 
 They form a set, in increasing order. -/
-def getUnslashedAttestingIndices (state : BeaconState preset fork)
+def getUnslashedAttestingIndices (config : Config) (state : BeaconState preset fork)
     (attestations : Array (PendingAttestation preset)) :
     Except AccessorError (List ValidatorIndex) := do
   -- The union of the signers of each attestation, without the slashed validators.
-  unslashedAmong state (← attestations.toList.mapM (getPendingAttestingIndices state))
+  unslashedAmong state (← attestations.toList.mapM (getPendingAttestingIndices config state))
 
 /-- The total effective balance of the unslashed signers of some pending attestations.
 
 It is at least one increment, so that no division by it is by zero. -/
-def getAttestingBalance (state : BeaconState preset fork)
+def getAttestingBalance (config : Config) (state : BeaconState preset fork)
     (attestations : Array (PendingAttestation preset)) : Except AccessorError Gwei := do
   -- The total balance of those signers, at least `EFFECTIVE_BALANCE_INCREMENT`.
-  getTotalBalance state (← getUnslashedAttestingIndices state attestations)
+  getTotalBalance state (← getUnslashedAttestingIndices config state attestations)
 
 /-- The checkpoint of an epoch and the root of its first block, if the epoch is justified.
 
@@ -203,7 +203,7 @@ def processJustificationAndFinalizationAltair (state : BeaconState preset fork)
     weighJustificationAndFinalization state total previousBalance currentBalance
 
 /-- The state after justification and finalization. -/
-def processJustificationAndFinalization (state : BeaconState preset fork) :
+def processJustificationAndFinalization (config : Config) (state : BeaconState preset fork) :
     Except TransitionError (BeaconState preset fork) :=
   -- From Altair the participation flags give the target balances.
   if altair : .altair ≤ fork then processJustificationAndFinalizationAltair state altair
@@ -215,8 +215,8 @@ def processJustificationAndFinalization (state : BeaconState preset fork) :
     let previous ← getMatchingTargetAttestations state before (getPreviousEpoch state)
     let current ← getMatchingTargetAttestations state before (getCurrentEpoch state)
     let total ← liftAccessor (getTotalActiveBalance state)
-    let previousBalance ← liftAccessor (getAttestingBalance state previous)
-    let currentBalance ← liftAccessor (getAttestingBalance state current)
+    let previousBalance ← liftAccessor (getAttestingBalance config state previous)
+    let currentBalance ← liftAccessor (getAttestingBalance config state current)
     weighJustificationAndFinalization state total previousBalance currentBalance
 
 end EthLib.Consensus

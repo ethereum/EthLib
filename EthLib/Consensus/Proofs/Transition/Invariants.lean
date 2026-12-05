@@ -2593,7 +2593,7 @@ theorem processSyncCommitteeUpdates {altair : .altair ≤ fork}
     | exact (laws.syncCommittees _ _ _)
 
 theorem processPtcWindow {gloas : .glamsterdam ≤ fork}
-    (computed : Consensus.processPtcWindow state gloas = .ok after) : R state after := by
+    (computed : Consensus.processPtcWindow config state gloas = .ok after) : R state after := by
   simp only [Consensus.processPtcWindow, bind_ok_iff, pure, Except.pure,
     Except.ok.injEq] at computed
   obtain ⟨_, _, _, _, rfl⟩ := computed
@@ -2689,7 +2689,7 @@ theorem processEpochAltair_paymentSplit {altair : .altair ≤ fork}
 /-- Before Altair, the epoch transition is justification, then steps in the relation. -/
 theorem processEpoch_split_of_lt_altair (before : fork < .altair)
     (computed : Consensus.processEpoch config checks state = .ok after) :
-    ∃ justified, processJustificationAndFinalization state = .ok justified ∧
+    ∃ justified, processJustificationAndFinalization config state = .ok justified ∧
       R justified after := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   have later (stage : Fork) (ordered : Fork.altair ≤ stage) : ¬ stage ≤ fork :=
@@ -2760,7 +2760,7 @@ theorem processPendingBalances
 /-- The steps of an epoch before the payments are justification, then steps in the relation. -/
 theorem epochBeforePayments_split
     (computed : epochBeforePayments config checks state = .ok after) :
-    ∃ justified, processJustificationAndFinalization state = .ok justified ∧
+    ∃ justified, processJustificationAndFinalization config state = .ok justified ∧
       R justified after := by
   rw [epochBeforePayments_eq_run] at computed
   have trace := EpochTrace.run_ok_iff.mp computed
@@ -2786,7 +2786,7 @@ theorem processEpochAltair_rotationSplit
       processBuilderPendingPayments state gloas = .ok after → R state after)
     {altair : .altair ≤ fork}
     (computed : Consensus.processEpochAltair config checks state altair = .ok after) :
-    ∃ justified rooted, processJustificationAndFinalization state = .ok justified ∧
+    ∃ justified rooted, processJustificationAndFinalization config state = .ok justified ∧
       R justified rooted ∧ R (processParticipationFlagUpdates rooted altair) after := by
   obtain ⟨pending, paid, rooted, initial, payment, middle, tail⟩ :=
     laws.processEpochAltair_paymentSplit computed
@@ -2930,7 +2930,7 @@ theorem frame_processProposerLookahead {fulu : .fusaka ≤ fork}
   mutatorEpochFrameLaws.processProposerLookahead computed
 
 theorem frame_processPtcWindow {gloas : .glamsterdam ≤ fork}
-    (computed : processPtcWindow state gloas = .ok after) : MutatorFrame state after :=
+    (computed : processPtcWindow config state gloas = .ok after) : MutatorFrame state after :=
   mutatorEpochFrameLaws.processPtcWindow computed
 
 theorem frame_processBuilderPendingPayments {gloas : .glamsterdam ≤ fork}
@@ -2948,7 +2948,7 @@ theorem frame_processParticipationFlagUpdates (state : BeaconState preset fork)
 The rotation of the participation flags follows, then another mutator frame. -/
 theorem processEpochAltair_split {altair : .altair ≤ fork}
     (computed : processEpochAltair config checks state altair = .ok after) :
-    ∃ justified rooted, processJustificationAndFinalization state = .ok justified ∧
+    ∃ justified rooted, processJustificationAndFinalization config state = .ok justified ∧
       MutatorFrame justified rooted ∧
       MutatorFrame (processParticipationFlagUpdates rooted altair) after := by
   exact mutatorEpochFrameLaws.processEpochAltair_rotationSplit
@@ -2957,7 +2957,7 @@ theorem processEpochAltair_split {altair : .altair ≤ fork}
 /-- From Altair, the epoch transition is justification, then steps that form an epoch frame. -/
 theorem processEpochAltair_frame {altair : .altair ≤ fork}
     (computed : processEpochAltair config checks state altair = .ok after) :
-    ∃ justified, processJustificationAndFinalization state = .ok justified ∧
+    ∃ justified, processJustificationAndFinalization config state = .ok justified ∧
       EpochFrame justified after := by
   obtain ⟨justified, rooted, justifiedOk, head, tail⟩ := processEpochAltair_split computed
   exact ⟨justified, justifiedOk, head.toEpochFrame.trans <|
@@ -2967,7 +2967,7 @@ theorem processEpochAltair_frame {altair : .altair ≤ fork}
 
 This holds at every fork. -/
 theorem processEpoch_frame (computed : processEpoch config checks state = .ok after) :
-    ∃ justified, processJustificationAndFinalization state = .ok justified ∧
+    ∃ justified, processJustificationAndFinalization config state = .ok justified ∧
       EpochFrame justified after := by
   by_cases altair : .altair ≤ fork
   · rw [processEpoch_of_altair altair] at computed
@@ -2986,7 +2986,7 @@ They keep the registry, the fork versions and the genesis validators root.
 
 They also keep the flags of both epochs. -/
 theorem processJustificationAndFinalization_keeps
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     after.genesisTime = state.genesisTime ∧ after.blockRoots = state.blockRoots ∧
       after.latestBlockHeader = state.latestBlockHeader ∧
       after.latestBlockHash = state.latestBlockHash ∧
@@ -3058,7 +3058,7 @@ They change neither the slot, nor the registry, nor the balances.
 The new current justified epoch is at most the current epoch. -/
 theorem processJustificationAndFinalization_invariant (ordered : CheckpointsOrdered state)
     (settled : JustifiedSettled state)
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     CheckpointsOrdered after ∧
       state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch ∧
       after.currentJustifiedCheckpoint.epoch ≤ getCurrentEpoch state ∧
@@ -3082,7 +3082,7 @@ theorem processJustificationAndFinalization_invariant (ordered : CheckpointsOrde
 
 /-- What an epoch transition keeps when it is justification, then steps that keep the frame. -/
 private theorem epoch_invariant {justified : BeaconState preset fork} (holds : Invariant state)
-    (justifiedOk : processJustificationAndFinalization state = .ok justified)
+    (justifiedOk : processJustificationAndFinalization config state = .ok justified)
     (frame : Frame justified after) :
     after.slot = state.slot ∧ BalancesMatch after ∧ ExitsOrdered after ∧
       CheckpointsOrdered after ∧

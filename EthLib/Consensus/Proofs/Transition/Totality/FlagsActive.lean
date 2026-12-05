@@ -162,7 +162,7 @@ private theorem flagsFrameLaws : EpochFrameLaws (@FlagsFrame preset fork) where
 /-- Each member of a committee is active at the epoch of its slot, at its own position. -/
 private theorem isActiveAt_of_getBeaconCommittee {slot : Slot} {index : CommitteeIndex}
     {committee : Array ValidatorIndex}
-    (computed : getBeaconCommittee state slot index = .ok committee)
+    (computed : getBeaconCommittee config state slot index = .ok committee)
     {member : ValidatorIndex} (mem : member ∈ committee) :
     isActiveAt state (computeEpochAtSlot preset slot) member.toNat = true := by
   obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee computed
@@ -203,7 +203,7 @@ private theorem foldlM_addAttesterFlags_positions {total : Gwei} {earned : List 
 /-- Each signer of an attestation is active at the epoch of its slot, at its own position. -/
 theorem isActiveAt_of_getAttestingIndices {attestation : Attestation preset fork}
     {attesters : List ValidatorIndex}
-    (computed : getAttestingIndices state attestation = .ok attesters)
+    (computed : getAttestingIndices config state attestation = .ok attesters)
     {attester : ValidatorIndex} (mem : attester ∈ attesters) :
     isActiveAt state (computeEpochAtSlot preset attestation.data.slot) attester.toNat = true := by
   obtain ⟨_, _, -, committeeOk, inCommittee⟩ :=
@@ -529,7 +529,7 @@ private theorem FlagsActive.of_upgrade {post : Fork} {other : BeaconState preset
 /-- Each signer of a pending attestation is active at the epoch of its slot, at its position. -/
 private theorem isActiveAt_of_getPendingAttestingIndices {attestation : PendingAttestation preset}
     {attesters : List ValidatorIndex}
-    (computed : getPendingAttestingIndices state attestation = .ok attesters)
+    (computed : getPendingAttestingIndices config state attestation = .ok attesters)
     {attester : ValidatorIndex} (mem : attester ∈ attesters) :
     isActiveAt state (computeEpochAtSlot preset attestation.data.slot) attester.toNat = true := by
   simp only [getPendingAttestingIndices, bind_ok_iff] at computed
@@ -539,11 +539,11 @@ private theorem isActiveAt_of_getPendingAttestingIndices {attestation : PendingA
 /-- A translated attestation sets flags of the previous epoch only at its signers. -/
 private theorem translateAttestation_positions {altair : .altair ≤ fork}
     {attestation : PendingAttestation preset}
-    (computed : translateAttestation state altair attestation = .ok after) {j : Nat}
+    (computed : translateAttestation config state altair attestation = .ok after) {j : Nat}
     {flags : ParticipationFlags}
     (found : (after.previousEpochParticipation altair).data[j]? = some flags) :
     (state.previousEpochParticipation altair).data[j]? = some flags ∨
-      ∃ attesters, getPendingAttestingIndices state attestation = .ok attesters ∧
+      ∃ attesters, getPendingAttestingIndices config state attestation = .ok attesters ∧
         ∃ attester ∈ attesters, attester.toNat = j := by
   simp only [translateAttestation, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
   obtain ⟨_, -, attesters, attestersOk, participation, folded, rfl⟩ := computed
@@ -570,7 +570,7 @@ private theorem translateAttestation_positions {altair : .altair ≤ fork}
 private theorem flagsActive_upgradeToAltair {pre : BeaconState preset .phase0}
     {middle post : BeaconState preset .altair} (wellFormed : PendingWellFormed pre)
     (folded : (pre.previousEpochAttestations (by decide)).data.toList.foldlM
-      (fun state attestation => translateAttestation state (by decide) attestation)
+      (fun state attestation => translateAttestation config state (by decide) attestation)
       (carryFields config .altair pre (by decide) (by decide)) = .ok middle)
     (validators : post.validators = middle.validators) (slot : post.slot = pre.slot)
     (previous : post.previousEpochParticipation = middle.previousEpochParticipation)

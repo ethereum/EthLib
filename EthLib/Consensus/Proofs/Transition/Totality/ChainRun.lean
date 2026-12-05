@@ -139,12 +139,12 @@ private theorem advanceSlotsAcross_chain
     (Holds := fun f => ChainHolds config start step budget startEpoch blocks f.state)
     (Ahead := fun f =>
       ((f.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-        ∀ cached, processSlot f.state = .ok cached → SignersWithinActive cached) ∧
+        ∀ cached, processSlot f.state = .ok cached → SignersWithinActive config cached) ∧
       ((f.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
         ∀ cached, processSlot f.state = .ok cached → EpochDrawsEnd config checks cached) ∧
       ∀ advanced, advanceSlot config checks f.state = .ok advanced →
         ∀ upgrading, UpgradesPass config checks ⟨f.fork, advanced⟩ upgrading →
-          upgradeDue config upgrading = true → UpgradeDrawsEnd upgrading)
+          upgradeDue config upgrading = true → UpgradeDrawsEnd config upgrading)
     (fun {forked} holds stepWithin ahead stepLimit => by
       obtain ⟨stepSigners, stepDraws, stepUpgradeDraws⟩ := ahead
       obtain ⟨next, nextOk⟩ := ChainHolds.advanceSlotAcross_exists_ok conditions fits holds

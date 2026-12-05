@@ -108,17 +108,28 @@ theorem payloadMatches_of_sameSlot {state : BeaconState preset fork}
 
 /-- From Gloas, a vote for an earlier block matches its payload when its index is the bit.
 
-The bit is the availability of the payload at the parent slot. -/
+Before PQ the bit is the availability of the payload at the parent slot.
+
+From PQ it is the one at the slot of the latest block at or before the slot of the vote. -/
 theorem payloadMatches_of_not_sameSlot {state : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {data : AttestationData} {parentSlot : Slot} {available : Bool}
+    {gloas : .glamsterdam ≤ fork} {data : AttestationData} {parentSlot blockSlot : Slot}
+    {available : Bool}
     (notSame : isAttestationSameSlot state data = .ok false)
+    (located : (if .pq ≤ fork then getLatestBlockSlot state data.slot parentSlot
+      else pure parentSlot) = .ok blockSlot)
     (bit : (state.executionPayloadAvailability gloas).bits[
-      (parentSlot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat]? = some available) :
+      (blockSlot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat]? = some available) :
     payloadMatches state gloas data parentSlot =
       .ok (data.index == if available then 1 else 0) := by
   unfold payloadMatches
-  simp only [notSame, bind, Except.bind, Bool.false_eq_true, ↓reduceIte, bit]
-  rfl
+  simp only [notSame, bind, Except.bind, Bool.false_eq_true, ↓reduceIte]
+  by_cases pq : .pq ≤ fork
+  · simp only [pq, ↓reduceIte] at located ⊢
+    simp only [located, bit]
+    rfl
+  · simp only [pq, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at located ⊢
+    subst located
+    simp only [bit]
 
 /-- From Gloas, an attestation earns the head flag only when its payload vote matches. -/
 theorem payloadMatches_of_head {state : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)

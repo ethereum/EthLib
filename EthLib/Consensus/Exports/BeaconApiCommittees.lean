@@ -29,7 +29,8 @@ def apiCommitteesOf
   let (name, fork, state, epoch, index, slot) := args
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let state ← decodeInput (BeaconState preset fork) state
-  let envelope ← toResult none (BeaconApi.committeesResponse state epoch index slot)
+  let envelope ← toResult none
+    (BeaconApi.committeesResponse (← configOf name) state epoch index slot)
   return PyValue.ofJson envelope.toJson
 
 /-- The JSON response of the committees endpoint, as a `dict`.

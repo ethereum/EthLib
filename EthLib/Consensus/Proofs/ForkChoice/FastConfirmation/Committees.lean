@@ -78,7 +78,8 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees_of_near
     (near : (computeEpochAtSlot preset currentSlot).toNat ≤
       (computeEpochAtSlot preset startSlot).toNat + 1)
     -- The rule reads the committees in the state of the head.
-    (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants) :
+    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+      .ok participants) :
     ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩, v ∈ participants := by
   intro v supporter
   have found : store.blocks[root]? = some block := Store.block_ok_iff.mp blockOk
@@ -149,7 +150,8 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees {checks : Signatu
     -- The range holds no whole epoch.
     (partialRange : isFullValidatorSetCovered preset startSlot lastSlot = .ok false)
     -- The rule reads the committees in the state of the head.
-    (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants) :
+    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+      .ok participants) :
     ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩, v ∈ participants :=
   reached.supportersOf_mem_committees_of_near anchorSlot minLookahead maxLookahead ring slotOk
     blockOk startLe lastOk descends
@@ -189,8 +191,9 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     -- The range ends at the slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
-    (maximumOk : store.computeCommitteeWeightBetweenSlots head balanceSource firstSlot lastSlot =
-      .ok maximumSupport)
+    (maximumOk :
+      store.computeCommitteeWeightBetweenSlots config head balanceSource firstSlot lastSlot =
+        .ok maximumSupport)
     (discountOk :
       store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)
     (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
@@ -202,7 +205,8 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
       .ok adversary)
     (partialRange : isFullValidatorSetCovered preset startSlot lastSlot = .ok false)
-    (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants)
+    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+      .ok participants)
     -- The head descends from the block.
     (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource

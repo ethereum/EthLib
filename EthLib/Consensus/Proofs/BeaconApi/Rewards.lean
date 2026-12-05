@@ -26,7 +26,7 @@ namespace EthLib.Consensus.BeaconApi
 
 open Base
 
-variable {preset : Preset} {fork : Fork} {state : BeaconState preset fork}
+variable {preset : Preset} {fork : Fork} {state : BeaconState preset fork} {config : Config}
 
 /-- A checked run over deltas moves a balance by the rewards minus the penalties.
 
@@ -143,10 +143,10 @@ theorem attestationRewards_parts_of_lt_altair {config : Config} (before : fork <
     {ids : List ValidatorId} {entries : List AttestationRewards}
     {source target head inactivity : Array Gwei × Array Gwei} {inclusion : Array Gwei}
     (answered : attestationRewards config state ids = .ok entries)
-    (sourced : getSourceDeltas state before = .ok source)
-    (targeted : getTargetDeltas state before = .ok target)
-    (headed : getHeadDeltas state before = .ok head)
-    (included : attesterInclusionRewards state before = .ok inclusion)
+    (sourced : getSourceDeltas config state before = .ok source)
+    (targeted : getTargetDeltas config state before = .ok target)
+    (headed : getHeadDeltas config state before = .ok head)
+    (included : attesterInclusionRewards config state before = .ok inclusion)
     (penalized : getInactivityPenaltyDeltas config state = .ok inactivity)
     {entry : AttestationRewards} (member : entry ∈ entries) :
     entry.source = netDelta source entry.validatorIndex.toNat ∧
@@ -199,11 +199,11 @@ The signer earns its base reward less the proposer share, divided by the inclusi
 The proposer of that inclusion earns the proposer share of the signer's base reward. -/
 theorem attesterInclusionRewards_split (before : fork < .altair)
     {rewards penalties parts : Array Gwei}
-    (inclusion : getInclusionDelayDeltas state before = .ok (rewards, penalties))
-    (own : attesterInclusionRewards state before = .ok parts) :
+    (inclusion : getInclusionDelayDeltas config state before = .ok (rewards, penalties))
+    (own : attesterInclusionRewards config state before = .ok parts) :
     ∃ attestations signers attesters total,
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
-      attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers ∧
+      attestations.toList.mapM (getPendingAttestingIndices config state) = .ok signers ∧
       unslashedAmong state signers = .ok attesters ∧
       getTotalActiveBalance state = .ok total ∧
       ∃ shares : List (ValidatorIndex × PendingAttestation preset × Gwei),
@@ -254,7 +254,8 @@ theorem attestationRewards_inclusionDelay_le_of_lt_altair {config : Config}
     (before : fork < .altair) {ids : List ValidatorId} {entries : List AttestationRewards}
     {inclusionRewards inclusionPenalties : Array Gwei}
     (answered : attestationRewards config state ids = .ok entries)
-    (included : getInclusionDelayDeltas state before = .ok (inclusionRewards, inclusionPenalties))
+    (included : getInclusionDelayDeltas config state before = .ok (inclusionRewards,
+      inclusionPenalties))
     {entry : AttestationRewards} (member : entry ∈ entries) :
     (entry.inclusionDelay.getD 0).toNat ≤
       (inclusionRewards.getD entry.validatorIndex.toNat 0).toNat := by
@@ -283,7 +284,7 @@ An eligible validator whose votes matched, included one slot after its vote, ear
 
 /-- The ideal rewards list distinct effective balances, in increasing order. -/
 theorem idealAttestationRewards_sorted {ideal : List IdealAttestationRewards}
-    (idealed : idealAttestationRewards state = .ok ideal) :
+    (idealed : idealAttestationRewards config state = .ok ideal) :
     (ideal.map (·.effectiveBalance.toNat)).Pairwise (· < ·) := by
   simp only [idealAttestationRewards, idealBalances, bind_ok_iff, pure, Except.pure] at idealed
   obtain ⟨sorted, ⟨eligible, -, firsts, folded, sortedOk⟩, mapped⟩ := idealed
@@ -490,10 +491,11 @@ private theorem idealBalances_mem {balances : List (Gwei × ValidatorIndex)}
 
 That validator has the effective balance of the entry. -/
 theorem idealAttestationRewards_mem {ideal : List IdealAttestationRewards}
-    (idealed : idealAttestationRewards state = .ok ideal) {rates : IdealAttestationRewards}
+    (idealed : idealAttestationRewards config state = .ok ideal) {rates : IdealAttestationRewards}
     (member : rates ∈ ideal) :
     ∃ balance index validator, getValidator state index = .ok validator ∧
-      validator.effectiveBalance = balance ∧ idealRewardsOf state balance index = .ok rates := by
+      validator.effectiveBalance = balance ∧ idealRewardsOf config state balance index =
+        .ok rates := by
   simp only [idealAttestationRewards, bind_ok_iff] at idealed
   obtain ⟨balances, balanced, mapped⟩ := idealed
   obtain ⟨⟨balance, index⟩, pairMember, computed⟩ := mapM_ok_mem mapped rates member
@@ -542,7 +544,7 @@ theorem attestationRewards_ideal_of_altair {config : Config} (altair : .altair �
     {ids : List ValidatorId} {entries : List AttestationRewards}
     {ideal : List IdealAttestationRewards} {eligible : List ValidatorIndex}
     (answered : attestationRewards config state ids = .ok entries)
-    (idealed : idealAttestationRewards state = .ok ideal)
+    (idealed : idealAttestationRewards config state = .ok ideal)
     {entry : AttestationRewards} (member : entry ∈ entries)
     (listed : getEligibleValidatorIndices state = .ok eligible)
     (eligibleMember : entry.validatorIndex ∈ eligible)
@@ -606,11 +608,11 @@ An unslashed signer's part is its base reward less the proposer share.
 
 That difference is divided by the delay of its earliest inclusion, rounding down. -/
 private theorem attesterInclusionRewards_getD (before : fork < .altair) {parts : Array Gwei}
-    (own : attesterInclusionRewards state before = .ok parts) :
+    (own : attesterInclusionRewards config state before = .ok parts) :
     ∃ attestations signers attesters total,
       -- The matching source attestations are those of the previous epoch.
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
-      attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers ∧
+      attestations.toList.mapM (getPendingAttestingIndices config state) = .ok signers ∧
       unslashedAmong state signers = .ok attesters ∧
       getTotalActiveBalance state = .ok total ∧
       -- A validator that is not an unslashed signer has no part.
@@ -661,15 +663,15 @@ The ideal reward may be read at any validator of the registry with the same effe
 private theorem idealComponentReward_eq_netDelta
     {attestations : Array (PendingAttestation preset)} {deltas : Array Gwei × Array Gwei}
     (within : state.RegistryWithinLimit)
-    (computed : getAttestationComponentDeltas state attestations = .ok deltas)
+    (computed : getAttestationComponentDeltas config state attestations = .ok deltas)
     {eligible : List ValidatorIndex} (listed : getEligibleValidatorIndices state = .ok eligible)
     {index first : ValidatorIndex} (eligibleMember : index ∈ eligible)
     {validator firstValidator : Validator} (read : getValidator state index = .ok validator)
     (firstRead : getValidator state first = .ok firstValidator)
     (same : firstValidator.effectiveBalance = validator.effectiveBalance)
-    (present : ∀ attesters, getUnslashedAttestingIndices state attestations = .ok attesters →
+    (present : ∀ attesters, getUnslashedAttestingIndices config state attestations = .ok attesters →
       index ∈ attesters)
-    {reward : Gwei} (idealed : idealComponentReward state attestations first = .ok reward) :
+    {reward : Gwei} (idealed : idealComponentReward config state attestations first = .ok reward) :
     (reward.toNat : Int) = netDelta deltas index.toNat := by
   obtain ⟨rewards, penalties⟩ := deltas
   have inside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).1
@@ -711,7 +713,7 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config} (before : f
     (same : firstValidator.effectiveBalance = validator.effectiveBalance)
     (present : ∀ attestations attesters,
       getMatchingTargetAttestations state before (getPreviousEpoch state) = .ok attestations →
-      getUnslashedAttestingIndices state attestations = .ok attesters → index ∈ attesters)
+      getUnslashedAttestingIndices config state attestations = .ok attesters → index ∈ attesters)
     {penalty : Gwei} (idealed : idealInactivityPenalty state first = .ok penalty) :
     -(penalty.toNat : Int) = netDelta deltas index.toNat := by
   obtain ⟨rewards, penalties⟩ := deltas
@@ -754,7 +756,7 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config} (before : f
 /-- Before Altair, the ideal rewards read at a validator, from its base reward. -/
 theorem idealRewardsOf_parts_of_lt_altair (before : fork < .altair) {balance : Gwei}
     {index : ValidatorIndex} {rates : IdealAttestationRewards}
-    (computed : idealRewardsOf state balance index = .ok rates) :
+    (computed : idealRewardsOf config state balance index = .ok rates) :
     ∃ total base leak, getTotalActiveBalance state = .ok total ∧
       getBaseReward state total index = .ok base ∧ isInInactivityLeak state = .ok leak ∧
       -- The balance is only copied into the entry.
@@ -764,7 +766,7 @@ theorem idealRewardsOf_parts_of_lt_altair (before : fork < .altair) {balance : G
           (getMatchingTargetAttestations state before, rates.target),
           (getMatchingHeadAttestations state before, rates.head)],
         ∃ attestations matched, vote.1 (getPreviousEpoch state) = .ok attestations ∧
-          getAttestingBalance state attestations = .ok matched ∧
+          getAttestingBalance config state attestations = .ok matched ∧
           -- In a leak that is the base reward of the validator.
           --
           -- Otherwise it is the base reward times the increments of the matched unslashed balance.
@@ -799,8 +801,8 @@ theorem idealRewardsOf_parts_of_lt_altair (before : fork < .altair) {balance : G
     exact ⟨leak, leakOk⟩
   -- Each vote reads the component reward of its matching attestations.
   have part {attestations : Array (PendingAttestation preset)} {reward : Gwei}
-      (idealOk : idealComponentReward state attestations index = .ok reward) :
-      ∃ matched, getAttestingBalance state attestations = .ok matched ∧
+      (idealOk : idealComponentReward config state attestations index = .ok reward) :
+      ∃ matched, getAttestingBalance config state attestations = .ok matched ∧
         ((reward.toNat : Nat) : Int) = ((if leak then base.toNat else
           base.toNat * (matched.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) /
             (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) : Nat) : Int) := by
@@ -862,18 +864,18 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
     {ids : List ValidatorId} {entries : List AttestationRewards}
     {ideal : List IdealAttestationRewards} {eligible : List ValidatorIndex}
     (answered : attestationRewards config state ids = .ok entries)
-    (idealed : idealAttestationRewards state = .ok ideal)
+    (idealed : idealAttestationRewards config state = .ok ideal)
     {entry : AttestationRewards} (member : entry ∈ entries)
     (listed : getEligibleValidatorIndices state = .ok eligible)
     (eligibleMember : entry.validatorIndex ∈ eligible)
     (matched : ∀ matching ∈ [getMatchingSourceAttestations state before,
         getMatchingTargetAttestations state before, getMatchingHeadAttestations state before],
       ∀ attestations attesters, matching (getPreviousEpoch state) = .ok attestations →
-        getUnslashedAttestingIndices state attestations = .ok attesters →
+        getUnslashedAttestingIndices config state attestations = .ok attesters →
         entry.validatorIndex ∈ attesters)
     (prompt : ∀ attestations signers earliest,
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations →
-      attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers →
+      attestations.toList.mapM (getPendingAttestingIndices config state) = .ok signers →
       (earliestInclusions state.validators.data.size (attestations.zip signers.toArray)).getD
         entry.validatorIndex.toNat none = some earliest →
       earliest.inclusionDelay = 1) :
@@ -922,8 +924,8 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
       (listedMatching : matching ∈ [getMatchingSourceAttestations state before,
         getMatchingTargetAttestations state before, getMatchingHeadAttestations state before])
       (attested : matching (getPreviousEpoch state) = .ok attestations)
-      (computed : getAttestationComponentDeltas state attestations = .ok deltas)
-      (idealOk : idealComponentReward state attestations first = .ok reward) :=
+      (computed : getAttestationComponentDeltas config state attestations = .ok deltas)
+      (idealOk : idealComponentReward config state attestations first = .ok reward) :=
     idealComponentReward_eq_netDelta within computed listed eligibleMember read firstRead same
       (fun attesters signed => matched matching listedMatching attestations attesters attested
         signed) idealOk
@@ -931,7 +933,7 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
   obtain ⟨attestations, signers, attesters, total', sourceListed'', signersOk, amongOk, totalOk',
     parted⟩ := attesterInclusionRewards_getD before partsOk
   obtain rfl := Except.ok.inj (totalOk.symm.trans totalOk')
-  have signed : getUnslashedAttestingIndices state attestations = .ok attesters := by
+  have signed : getUnslashedAttestingIndices config state attestations = .ok attesters := by
     unfold getUnslashedAttestingIndices
     rw [signersOk]
     exact amongOk
@@ -974,7 +976,8 @@ theorem attestationRewards_sum_of_lt_altair {config : Config} (before : fork < .
     {rewards penalties inclusionRewards inclusionPenalties : Array Gwei}
     (answered : attestationRewards config state ids = .ok entries)
     (deltas : getAttestationDeltas config state before = .ok (rewards, penalties))
-    (included : getInclusionDelayDeltas state before = .ok (inclusionRewards, inclusionPenalties))
+    (included : getInclusionDelayDeltas config state before = .ok (inclusionRewards,
+      inclusionPenalties))
     {entry : AttestationRewards} (member : entry ∈ entries) :
     entry.head + entry.target + entry.source + entry.inactivity +
         ((inclusionRewards.getD entry.validatorIndex.toNat 0).toNat : Int) =
@@ -1043,7 +1046,8 @@ theorem attestationRewards_balance_of_lt_altair {config : Config} (before : fork
     {ids : List ValidatorId} {entries : List AttestationRewards}
     (answered : attestationRewards config state ids = .ok entries)
     {inclusionRewards inclusionPenalties : Array Gwei}
-    (included : getInclusionDelayDeltas state before = .ok (inclusionRewards, inclusionPenalties))
+    (included : getInclusionDelayDeltas config state before = .ok (inclusionRewards,
+      inclusionPenalties))
     {entry : AttestationRewards} (member : entry ∈ entries) {balance : Gwei}
     (held : state.balances.data[entry.validatorIndex.toNat]? = some balance)
     (covered : ∀ rewards penalties,
@@ -1141,8 +1145,8 @@ private theorem foldlM_exists_ok_of_le
 /-- Before Altair, the attesters' own inclusion parts succeed when the inclusion deltas do. -/
 private theorem attesterInclusionRewards_exists_ok (before : fork < .altair)
     {deltas : Array Gwei × Array Gwei}
-    (inclusion : getInclusionDelayDeltas state before = .ok deltas) :
-    ∃ parts, attesterInclusionRewards state before = .ok parts := by
+    (inclusion : getInclusionDelayDeltas config state before = .ok deltas) :
+    ∃ parts, attesterInclusionRewards config state before = .ok parts := by
   simp only [getInclusionDelayDeltas, bind_ok_iff, liftAccessor_ok] at inclusion
   obtain ⟨attestations, attestationsOk, signers, signersOk, attesters, attestersOk, total,
     totalOk, rewards, folded, -⟩ := inclusion
@@ -1204,7 +1208,7 @@ theorem processEpoch_stateBeforeRewards {config : Config} {checks : SignatureChe
   obtain _ | ⟨inactiveOk, head⟩ := head
   cases head
   refine ⟨inactive, middle, ?_, EpochStage.action_cases.mp middleOk⟩
-  have justifiedOk : processJustificationAndFinalization state = .ok _ :=
+  have justifiedOk : processJustificationAndFinalization config state = .ok _ :=
     EpochStage.action_cases.mp justifiedOk
   have inactiveOk := EpochStage.action_cases.mp inactiveOk
   by_cases altair : .altair ≤ fork
@@ -1227,7 +1231,7 @@ theorem attestationRewardsResponse_ok {config : Config} {epoch : Epoch}
     getCurrentEpoch state ≠ GENESIS_EPOCH ∧ getPreviousEpoch state = epoch ∧
       (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       ∃ rewarded ideal entries, stateBeforeRewards config state = .ok rewarded ∧
-        idealAttestationRewards rewarded = .ok ideal ∧
+        idealAttestationRewards config rewarded = .ok ideal ∧
         attestationRewards config rewarded ids = .ok entries ∧
         ideal.all (·.fits) = true ∧ entries.all (·.fits) = true ∧
         envelope = { data := .mkObj [("ideal_rewards", .arr (ideal.map (·.toJson)).toArray),
@@ -1258,7 +1262,7 @@ theorem attestationRewardsResponse_eq_rewardOutOfRange_iff {config : Config} {ep
       getCurrentEpoch state ≠ GENESIS_EPOCH ∧ getPreviousEpoch state = epoch ∧
         (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
         ∃ rewarded ideal entries, stateBeforeRewards config state = .ok rewarded ∧
-          idealAttestationRewards rewarded = .ok ideal ∧
+          idealAttestationRewards config rewarded = .ok ideal ∧
           attestationRewards config rewarded ids = .ok entries ∧
           (ideal.all (·.fits) = false ∨ entries.all (·.fits) = false) := by
   unfold attestationRewardsResponse
@@ -1283,7 +1287,7 @@ theorem attestationRewardsResponse_eq_rewardOutOfRange_iff {config : Config} {ep
     | error fault =>
       simp [Except.mapError, bind, Except.bind, rewardOutOfRange, internalError, toString]
     | ok rewarded =>
-    cases idealOk : idealAttestationRewards rewarded with
+    cases idealOk : idealAttestationRewards config rewarded with
     | error fault =>
       simp [idealOk, Except.mapError, bind, Except.bind, rewardOutOfRange, internalError,
         toString]
@@ -1373,7 +1377,8 @@ private theorem idealFlagReward_lt {altair : .altair ≤ fork}
 
 Each ideal inactivity part is zero. -/
 theorem idealAttestationRewards_lt_of_altair (altair : .altair ≤ fork)
-    {ideal : List IdealAttestationRewards} (idealed : idealAttestationRewards state = .ok ideal)
+    {ideal : List IdealAttestationRewards} (idealed : idealAttestationRewards config state =
+      .ok ideal)
     {rates : IdealAttestationRewards} (member : rates ∈ ideal) :
     0 ≤ rates.head ∧ rates.head < 2 ^ 58 ∧ 0 ≤ rates.target ∧ rates.target < 2 ^ 58 ∧
       0 ≤ rates.source ∧ rates.source < 2 ^ 58 ∧ rates.inactivity = 0 := by

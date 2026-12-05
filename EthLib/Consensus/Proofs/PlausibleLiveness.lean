@@ -40,13 +40,13 @@ structure ContinuationConditions (config : Config) (honest : Finset ValidatorInd
   slot : ∃ next, advanceSlotAcross config .bls w = .ok next
   /-- The active validators times the committees of the current epoch fit in 64 bits. -/
   shuffleRoom : (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).length *
-    ((getCommitteeCountPerSlot w.state (getCurrentEpoch w.state)).toNat *
+    ((getCommitteeCountPerSlot config w.state (getCurrentEpoch w.state)).toNat *
       preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64
   /-- The committees of each slot of the current epoch have values. -/
   committees : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch w.state →
     ∃ committees : List (Array ValidatorIndex), (List.range
-        (getCommitteeCountPerSlot w.state (getCurrentEpoch w.state)).toNat).mapM
-      (fun position => getBeaconCommittee w.state slot position.toUInt64) = .ok committees
+        (getCommitteeCountPerSlot config w.state (getCurrentEpoch w.state)).toNat).mapM
+      (fun position => getBeaconCommittee config w.state slot position.toUInt64) = .ok committees
   /-- At a slot of a proposal after the latest block header, the proposer is honest.
 
   There the state meets the conditions of its honest proposal, for some budget. -/
@@ -63,11 +63,13 @@ That epoch is at most two after that of `x`, and the first state has no upgrade 
 
 Its slot is after its latest block header.
 
-The run gathers the votes of all slots of the epoch but the last. -/
+The run gathers the votes of all slots of the epoch but the last.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
 private theorem exists_epochStage
     [∀ fork, LawfulSszType (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
     (parameters : DirectSafety.Parameters preset) (roots : preset.RootsReachPreviousEpoch)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
@@ -104,7 +106,7 @@ private theorem exists_epochStage
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧
       z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
       z.state.justificationBits = s.state.justificationBits ∧
-      VotesGathered honest z.state := by
+      VotesGathered config honest z.state := by
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     have := roots.twoSlots
     omega
@@ -129,7 +131,7 @@ private theorem exists_epochStage
       conditions.propose proposed fresh'
     have altairW : .altair ≤ fork :=
       Nat.le_trans altair (fork_le_of_chainSteps (pre.append run).chainSteps)
-    exact exists_honestBlock_gathersVotes altairW conditions.beforeGloas parameters.lookahead
+    exact exists_honestBlock_gathersVotes valid altairW conditions.beforeGloas parameters.lookahead
       periodFits roots increment scaled incrementLe inclusion committeesPositive
       proposerOk honestProposer fresh' (run.notDue_of_fresh notDue fresh') proposal
 
@@ -165,11 +167,13 @@ These conditions include that the state is before Gloas.
 
 Then a run from `x` by honest steps finalizes `e + 1`, above the current justified epoch at `x`.
 
-Its votes are votes of honest validators, and no honest validator becomes slashable. -/
+Its votes are votes of honest validators, and no honest validator becomes slashable.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem plausible_liveness_beacon
     [∀ fork, LawfulSszType (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
     (periodFits :
@@ -245,7 +249,7 @@ theorem plausible_liveness_beacon
   -- The first epoch of the continuation gathers its votes.
   obtain ⟨z1, q1, honestQ1, blocksQ1, forkZ1, epochZ1, lastZ1, behindZ1, justifiedZ1, bitsZ1,
       gatheredZ1⟩ :=
-    exists_epochStage parameters roots periodFits increment scaled incrementLe inclusion
+    exists_epochStage valid parameters roots periodFits increment scaled incrementLe inclusion
       committeesPositive altair covered continuation r1 honest1 blocks1 (by omega)
       (by omega) first1 fresh1 notDue1
   have epochZ1Nat : (getCurrentEpoch z1.state).toNat = (getCurrentEpoch x.state).toNat + 1 := by
@@ -272,7 +276,7 @@ theorem plausible_liveness_beacon
   -- The second epoch of the continuation gathers its votes.
   obtain ⟨z2, q2, honestQ2, blocksQ2, forkZ2, epochZ2, lastZ2, behindZ2, justifiedZ2, bitsZ2,
       gatheredZ2⟩ :=
-    exists_epochStage parameters roots periodFits increment scaled incrementLe inclusion
+    exists_epochStage valid parameters roots periodFits increment scaled incrementLe inclusion
       committeesPositive altair covered continuation (r1.append (q1.snoc (.slot ok1)))
       honest2 blocks2 (by omega) (by omega) first2 fresh2 ((Step.slot ok1).notDue_of_fresh fresh2)
   have epochZ2Nat : (getCurrentEpoch z2.state).toNat = (getCurrentEpoch x.state).toNat + 2 := by
@@ -292,13 +296,13 @@ theorem plausible_liveness_beacon
     Nat.le_trans altair (fork_le_of_chainSteps (r1.append tail).chainSteps)
   -- The margin keeps their stake at two thirds of the active stake at both ends.
   obtain ⟨counted1, counted1Ok, quorum1⟩ :=
-    exists_counted_quorum shared (r1.append q1) genesis parameters caps aligned roots lookahead
-      guard (honest1.append honestQ1) active unslashed margin altairZ1 conditions1.beforeGloas
-      (by omega) (by omega) lastZ1 conditions1.shuffleRoom
+    exists_counted_quorum valid shared (r1.append q1) genesis parameters caps aligned roots
+      lookahead guard (honest1.append honestQ1) active unslashed margin altairZ1
+      conditions1.beforeGloas (by omega) (by omega) lastZ1 conditions1.shuffleRoom
       (conditions1.committees z1.state.slot rfl) gatheredZ1
   obtain ⟨counted2, counted2Ok, quorum2⟩ :=
-    exists_counted_quorum shared (r1.append tail) genesis parameters caps aligned roots lookahead
-      guard honest3 active unslashed margin altairZ2 conditions2.beforeGloas
+    exists_counted_quorum valid shared (r1.append tail) genesis parameters caps aligned roots
+      lookahead guard honest3 active unslashed margin altairZ2 conditions2.beforeGloas
       (by omega) (by omega) lastZ2 conditions2.shuffleRoom
       (conditions2.committees z2.state.slot rfl) gatheredZ2
   have lateZ1 : GENESIS_EPOCH + 1 < getCurrentEpoch z1.state := by
@@ -319,7 +323,7 @@ theorem plausible_liveness_beacon
   have room : ∀ (before after : ForkedBeaconState preset)
       (step : Step config .bls before after), (r1.append tail).Contains step →
       (getActiveValidatorIndices before.state (getCurrentEpoch before.state)).length *
-        ((getCommitteeCountPerSlot before.state (getCurrentEpoch before.state)).toNat *
+        ((getCommitteeCountPerSlot config before.state (getCurrentEpoch before.state)).toNat *
           preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 := by
     intro before after step member
     obtain ⟨pre, post, split⟩ := (r1.append tail).contains_split step member

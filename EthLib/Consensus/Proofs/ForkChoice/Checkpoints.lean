@@ -796,10 +796,10 @@ theorem onTick_justifiedCheckpoint_of_unrealized {s t : Store preset fork} {time
 /-- The pull-up of each held block is at most the unrealized justified checkpoint.
 
 It is at most the justified checkpoint once the epoch is past that of the block. -/
-private def Adoption (store : Store preset fork) (epoch : Epoch) : Prop :=
+private def Adoption (config : Config) (store : Store preset fork) (epoch : Epoch) : Prop :=
   ∀ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
     store.blocks[root]? = some block → store.blockStates[root]? = some state →
-    processJustificationAndFinalization state = .ok pulled →
+    processJustificationAndFinalization config state = .ok pulled →
     pulled.currentJustifiedCheckpoint.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch ∧
       (computeEpochAtSlot preset block.slot < epoch →
         pulled.currentJustifiedCheckpoint.epoch ≤ store.justifiedCheckpoint.epoch)
@@ -827,7 +827,7 @@ theorem onBlock_pulledUp {before after : Store preset fork} {checks : SignatureC
       after.blocks = before.blocks.insert blockRoot signed.message ∧
       after.blockStates = before.blockStates.insert blockRoot state ∧
       -- The store pulls up the state of the block, by justification and finalization.
-      processJustificationAndFinalization state = .ok pulled ∧
+      processJustificationAndFinalization config state = .ok pulled ∧
       before.getCurrentStoreEpoch config = .ok epoch ∧
       -- The store before the pull-up has the old justified checkpoint or the state's current one.
       (base.justifiedCheckpoint = before.justifiedCheckpoint ∨
@@ -928,7 +928,7 @@ theorem onBlock_unrealized_epoch_le {before after : Store preset fork}
       (after.justifiedCheckpoint = before.justifiedCheckpoint ∨
         ∃ (root : Root) (state pulled : BeaconState preset fork),
           after.blockStates[root]? = some state ∧
-          processJustificationAndFinalization state = .ok pulled ∧
+          processJustificationAndFinalization config state = .ok pulled ∧
           pulled.currentJustifiedCheckpoint.epoch ≤ after.unrealizedJustifiedCheckpoint.epoch ∧
           (after.justifiedCheckpoint = state.currentJustifiedCheckpoint ∨
             after.justifiedCheckpoint = pulled.currentJustifiedCheckpoint)) := by
@@ -964,9 +964,9 @@ private theorem adoption_block {before after : Store preset fork} {epoch : Epoch
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
     (clock : before.getCurrentStoreEpoch config = .ok epoch)
-    (old : Adoption before epoch)
+    (old : Adoption config before epoch)
     (added : before.onBlock config checks sources signed = .ok after) :
-    Adoption after epoch := by
+    Adoption config after epoch := by
   have monotone := Store.onBlock_checkpointsAdvance added
   have raised := (onBlock_unrealized_epoch_le added).1
   rcases onBlock_pulledUp added with rfl | ⟨blockRoot, state, pulled, base, now, -, -,
@@ -979,7 +979,7 @@ private theorem adoption_block {before after : Store preset fork} {epoch : Epoch
         after.unrealizedJustifiedCheckpoint.epoch)
       (realized : computeEpochAtSlot preset signed.message.slot < epoch →
         pulled.currentJustifiedCheckpoint.epoch ≤ after.justifiedCheckpoint.epoch) :
-      Adoption after epoch := by
+      Adoption config after epoch := by
     intro r b s p known held runAt
     rw [fields, Std.TreeMap.getElem?_insert] at held
     rw [blockFields, Std.TreeMap.getElem?_insert] at known
@@ -1195,7 +1195,7 @@ private theorem Store.ForwardReachable.adoption (anchor : Invariant anchorState)
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS) :
     ∃ current, store.getCurrentSlot config = .ok current ∧
-      store.Adoption (computeEpochAtSlot preset current) := by
+      Adoption config store (computeEpochAtSlot preset current) := by
   induction forward with
   | anchor made =>
     refine ⟨anchorState.slot, getCurrentSlot_getForkchoiceStore slots made, ?_⟩
@@ -1259,7 +1259,7 @@ theorem Store.ForwardReachable.justified_le_of_pulledUp (anchor : Invariant anch
     {current : Slot} (currentOk : store.getCurrentSlot config = .ok current) {root : Root}
     {block : BeaconBlock preset fork} {state pulled : BeaconState preset fork}
     (known : store.blocks[root]? = some block) (held : store.blockStates[root]? = some state)
-    (run : processJustificationAndFinalization state = .ok pulled)
+    (run : processJustificationAndFinalization config state = .ok pulled)
     (earlier : computeEpochAtSlot preset block.slot < computeEpochAtSlot preset current) :
     pulled.currentJustifiedCheckpoint.epoch ≤ store.justifiedCheckpoint.epoch := by
   -- A block of an earlier epoch passes its pull-up to the store when it arrives.
@@ -1279,7 +1279,7 @@ theorem Store.ForwardReachable.pulledUp_le_unrealized (anchor : Invariant anchor
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
     {root : Root} {block : BeaconBlock preset fork} {state pulled : BeaconState preset fork}
     (known : store.blocks[root]? = some block) (held : store.blockStates[root]? = some state)
-    (run : processJustificationAndFinalization state = .ok pulled) :
+    (run : processJustificationAndFinalization config state = .ok pulled) :
     pulled.currentJustifiedCheckpoint.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch := by
   obtain ⟨_, _, adopted⟩ := forward.adoption anchor positive slots
   exact (adopted root block state pulled known held run).1

@@ -690,7 +690,7 @@ private theorem ScoresBelowAt.inactivity {f : Fork} {s t : BeaconState preset f}
 private theorem ScoresBelowAt.pass {f : Fork} {s cached just pass : BeaconState preset f}
     {n : Nat} {bound : Nat → Nat} (altair : .altair ≤ f) (below : ScoresBelowAt n bound ⟨f, s⟩)
     (cachedOk : processSlot s = .ok cached)
-    (justified : processJustificationAndFinalization cached = .ok just)
+    (justified : processJustificationAndFinalization config cached = .ok just)
     (scored : processInactivityUpdates config just altair = .ok pass) :
     ScoresBelowAt n (fun i => bound i + config.INACTIVITY_SCORE_BIAS.toNat) ⟨f, pass⟩ := by
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
@@ -851,7 +851,7 @@ theorem ScoresBelow.inactivity {f : Fork} {s t : BeaconState preset f} {n bound 
 private theorem ScoresBelow.pass {f : Fork} {s cached just pass : BeaconState preset f}
     {n bound : Nat} (altair : .altair ≤ f) (below : ScoresBelow n bound ⟨f, s⟩)
     (cachedOk : processSlot s = .ok cached)
-    (justified : processJustificationAndFinalization cached = .ok just)
+    (justified : processJustificationAndFinalization config cached = .ok just)
     (scored : processInactivityUpdates config just altair = .ok pass) :
     ScoresBelow n (bound + config.INACTIVITY_SCORE_BIAS.toNat) ⟨f, pass⟩ :=
   ScoresBelowAt.pass (bound := fun _ => bound) altair below cachedOk justified scored

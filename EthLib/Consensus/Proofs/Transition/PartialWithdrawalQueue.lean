@@ -466,7 +466,7 @@ theorem effectiveBalances_departureQueues {fork : Fork} {s t : BeaconState prese
 /-- Settling checkpoints keeps both departure queues. -/
 theorem justification_departureQueues {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork)
-    (ok : processJustificationAndFinalization s = .ok t) :
+    (ok : processJustificationAndFinalization config s = .ok t) :
     departureQueues electra t = departureQueues electra s := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
   · rfl

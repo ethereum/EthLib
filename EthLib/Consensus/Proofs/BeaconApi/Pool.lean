@@ -84,10 +84,10 @@ theorem mem_selectPoolAttestations_of_electra (electra : .pectra ≤ fork)
     {attestation : Attestation preset fork} :
     attestation ∈ selectPoolAttestations pool slot (some committeeIndex) ↔
       attestation ∈ pool ∧ (∀ s ∈ slot, s = attestation.data.slot) ∧
-        ∃ below : committeeIndex.toNat < preset.MAX_COMMITTEES_PER_SLOT.toNat,
+        ∃ below : committeeIndex.toNat < (maxCommitteesPerSlot preset fork).toNat,
           (attestation.committeeBits electra).bits[committeeIndex.toNat] = true := by
   rw [mem_selectPoolAttestations, attestationCommittees_of_electra _ electra,
-    ← mem_getCommitteeIndices_iff (Nat.le_of_lt preset.MAX_COMMITTEES_PER_SLOT.toNat_lt)]
+    ← mem_getCommitteeIndices_iff (Nat.le_of_lt (maxCommitteesPerSlot preset fork).toNat_lt)]
   simp
 
 /-- The answer keeps the order of the pool. -/

@@ -26,7 +26,7 @@ namespace EthLib.Consensus
 
 open Base Uint64 Serialization.Ssz
 
-variable {preset : Preset} {fork : Fork}
+variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-! ## Checkpoint blocks on one chain -/
 
@@ -320,7 +320,7 @@ theorem Store.Reachable.checkpoint_terminalView {config : Config}
       checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
     ∃ (root : Root) (state : BeaconState preset fork)
       (tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩)
-      (view : DirectSafety.TerminalView ⟨fork, state⟩),
+      (view : DirectSafety.TerminalView config ⟨fork, state⟩),
       store.blockStates[root]? = some state ∧ checkpoint = field view.state ∧
       ∃ extra : List BeaconBlockHeader,
         (pre.append tail).headers = pre.headers ++ extra ∧
@@ -337,14 +337,15 @@ theorem Store.Reachable.checkpoint_terminalView {config : Config}
         store.blockStates[root]? = some state ∧ checkpoint = field state) ∨
       ∃ (root : Root) (state pulled : BeaconState preset fork),
         store.blockStates[root]? = some state ∧
-        processJustificationAndFinalization state = .ok pulled ∧ checkpoint = field pulled := by
+        processJustificationAndFinalization config state = .ok pulled ∧ checkpoint =
+          field pulled := by
     rcases selected with ⟨rfl, selected⟩ | ⟨rfl, selected⟩
     · exact reachable.justified_origins checkpoint selected
     · exact reachable.finalized_origins checkpoint selected
   rcases origin with anchor | origin
   · exact .inl anchor
   · have viewed : ∃ (root : Root) (state : BeaconState preset fork)
-        (view : DirectSafety.TerminalView ⟨fork, state⟩),
+        (view : DirectSafety.TerminalView config ⟨fork, state⟩),
         store.blockStates[root]? = some state ∧ checkpoint = field view.state := by
       -- The held state gives the checkpoint in one of two ways.
       rcases origin with ⟨root, state, held, eq⟩ | ⟨root, state, pulled, held, ok, eq⟩
@@ -541,9 +542,9 @@ private theorem Store.Reachable.terminalView_of_after {config : Config}
           checkpoint = store.unrealizedFinalizedCheckpoint))) :
     ∃ (root : Root) (state : BeaconState preset fork)
       (tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩)
-      (view : DirectSafety.TerminalView ⟨fork, state⟩),
+      (view : DirectSafety.TerminalView config ⟨fork, state⟩),
       store.blockStates[root]? = some state ∧ checkpoint = field view.state ∧
-      (view.state = state ∨ processJustificationAndFinalization state = .ok view.state) ∧
+      (view.state = state ∨ processJustificationAndFinalization config state = .ok view.state) ∧
       view.enough high ∧
       ∃ extra : List BeaconBlockHeader,
         (pre.append tail).headers = pre.headers ++ extra ∧
@@ -587,11 +588,12 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
     (ordered : earlier.finalizedCheckpoint.epoch ≤ j.epoch)
     {rootB : Root} {stateB : BeaconState preset fork}
     {right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩}
-    {vb : DirectSafety.TerminalView ⟨fork, stateB⟩}
+    {vb : DirectSafety.TerminalView config ⟨fork, stateB⟩}
     -- `j` is the current justified field of a terminal view of a held state of another store.
     (heldB : store.blockStates[rootB]? = some stateB)
     (fieldB : j = vb.state.currentJustifiedCheckpoint)
-    (selectedB : vb.state = stateB ∨ processJustificationAndFinalization stateB = .ok vb.state)
+    (selectedB : vb.state = stateB ∨ processJustificationAndFinalization config stateB =
+      .ok vb.state)
     (terminalB : vb.enough j.epoch.toNat)
     (pathB : ∃ extra : List BeaconBlockHeader,
       (pre.append right).headers = pre.headers ++ extra ∧
@@ -617,7 +619,7 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
     -- One run goes to the held state of `j`, the other to a held state of the first store.
     ∃ (stateA : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
-      (va : DirectSafety.TerminalView ⟨fork, stateA⟩),
+      (va : DirectSafety.TerminalView config ⟨fork, stateA⟩),
       (∃ rootA : Root, earlier.blockStates[rootA]? = some stateA) ∧
       -- The finalized checkpoint is a field of a terminal view of a held state of the first store.
       va.state.finalizedCheckpoint = earlier.finalizedCheckpoint ∧
@@ -639,12 +641,12 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
   -- Each field of a view is one of the three checkpoints of its held state or of the step on it.
   have member {state : BeaconState preset fork} {view : BeaconState preset fork}
       {checkpoint : Checkpoint}
-      (selected : view = state ∨ processJustificationAndFinalization state = .ok view)
+      (selected : view = state ∨ processJustificationAndFinalization config state = .ok view)
       (field : checkpoint = view.currentJustifiedCheckpoint ∨
         checkpoint = view.finalizedCheckpoint) :
       checkpoint ∈ [state.currentJustifiedCheckpoint, state.previousJustifiedCheckpoint,
           state.finalizedCheckpoint] ∨
-        ∃ pulled, processJustificationAndFinalization state = .ok pulled ∧
+        ∃ pulled, processJustificationAndFinalization config state = .ok pulled ∧
           checkpoint ∈ [pulled.currentJustifiedCheckpoint, pulled.previousJustifiedCheckpoint,
             pulled.finalizedCheckpoint] := by
     rcases selected with rfl | ok
@@ -741,8 +743,8 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_between {confi
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-      (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-      (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+      (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+      (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
       (∃ rootA : Root, earlier.blockStates[rootA]? = some stateA) ∧
       (∃ rootB : Root, store.blockStates[rootB]? = some stateB) ∧
       va.state.finalizedCheckpoint = earlier.finalizedCheckpoint ∧
@@ -824,8 +826,8 @@ theorem Store.Reachable.finalized_ancestor_or_accountable {config : Config}
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-      (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-      (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+      (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+      (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
       (∃ rootA : Root, store.blockStates[rootA]? = some stateA) ∧
       (∃ rootB : Root, store.blockStates[rootB]? = some stateB) ∧
       va.state.finalizedCheckpoint = store.finalizedCheckpoint ∧
@@ -953,8 +955,8 @@ private theorem Store.Reachable.held_finalized_read_or_accountable {config : Con
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-      (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-      (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+      (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+      (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
       (∃ rootA : Root, earlier.blockStates[rootA]? = some stateA) ∧
       (∃ rootB : Root, store.blockStates[rootB]? = some stateB) ∧
       va.state.finalizedCheckpoint = earlier.finalizedCheckpoint ∧
@@ -1051,8 +1053,8 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-      (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-      (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+      (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+      (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
       (∃ rootA : Root, earlier.blockStates[rootA]? = some stateA) ∧
       (∃ rootB : Root, store.blockStates[rootB]? = some stateB) ∧
       va.state.finalizedCheckpoint = earlier.finalizedCheckpoint ∧
@@ -1132,8 +1134,8 @@ theorem Store.Reachable.justified_eq_or_accountable {config : Config}
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-      (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-      (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+      (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+      (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
       (∃ rootA : Root, store.blockStates[rootA]? = some stateA) ∧
       (∃ rootB : Root, other.blockStates[rootB]? = some stateB) ∧
       va.state.currentJustifiedCheckpoint = first ∧
@@ -1347,8 +1349,8 @@ theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
       ∃ (stateA stateB : BeaconState preset fork)
         (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
         (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-        (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-        (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+        (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+        (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
         (∃ rootA : Root, ((e.world i).state a).blockStates[rootA]? = some stateA) ∧
         (∃ rootB : Root, ((e.world j).state b).blockStates[rootB]? = some stateB) ∧
         -- A view of the first store holds the finalized checkpoint.
@@ -1428,8 +1430,8 @@ theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq �
       ∃ (stateA stateB : BeaconState preset fork)
         (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
         (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-        (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-        (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+        (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+        (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
         (∃ rootA : Root, ((e.world i).state w).blockStates[rootA]? = some stateA) ∧
         (∃ rootB : Root, ((e.world k).state w).blockStates[rootB]? = some stateB) ∧
         va.state.finalizedCheckpoint = ((e.world i).state w).finalizedCheckpoint ∧
@@ -1512,8 +1514,8 @@ theorem Execution.justified_eq_or_accountable {ν κ : Type*} [DecidableEq ν]
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-      (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-      (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+      (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+      (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
       (∃ rootA : Root, ((e.world i).state a).blockStates[rootA]? = some stateA) ∧
       (∃ rootB : Root, ((e.world j).state b).blockStates[rootB]? = some stateB) ∧
       va.state.currentJustifiedCheckpoint = first ∧
@@ -1590,8 +1592,8 @@ theorem Execution.held_finalized_read_or_accountable {ν κ : Type*} [DecidableE
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-      (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-      (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+      (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+      (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
       (∃ rootA : Root, ((e.world i).state a).blockStates[rootA]? = some stateA) ∧
       (∃ rootB : Root, ((e.world j).state b).blockStates[rootB]? = some stateB) ∧
       va.state.finalizedCheckpoint = ((e.world i).state a).finalizedCheckpoint ∧

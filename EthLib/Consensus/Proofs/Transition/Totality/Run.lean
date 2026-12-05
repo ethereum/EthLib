@@ -36,11 +36,11 @@ structure RunHolds (config : Config) (start : RunStart) (budget startEpoch : Nat
   /-- Each pending attestation has its slot in its epoch, a nonzero delay, and a known proposer. -/
   wellFormed : PendingWellFormed state
   /-- The committee and the signers of each pending attestation succeed. -/
-  resolved : PendingResolved state
+  resolved : PendingResolved config state
   /-- In the first two epochs after genesis, the two justified checkpoints are equal. -/
   early : JustifiedEarly state
   /-- Each pending attestation has the target and the source that its block checked. -/
-  voted : PendingVoted Set.univ state
+  voted : PendingVoted config Set.univ state
   /-- The bounds of the run hold, after as many epochs as the state is past the first one. -/
   bounded : RunBounded config start budget ((getCurrentEpoch state).toNat - startEpoch) state
   /-- From the second epoch of the run, no one has signed in the current epoch. -/
@@ -105,9 +105,9 @@ private theorem RunHolds.signers {start : RunStart} {budget startEpoch : Nat} {f
     {state : BeaconState preset fork} (holds : RunHolds config start budget startEpoch state)
     (signers : (getCurrentEpoch state).toNat < startEpoch + 2 →
       (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      ∀ cached, processSlot state = .ok cached → SignersWithinActive cached) :
+      ∀ cached, processSlot state = .ok cached → SignersWithinActive config cached) :
     (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      ∀ cached, processSlot state = .ok cached → SignersWithinActive cached := by
+      ∀ cached, processSlot state = .ok cached → SignersWithinActive config cached := by
   intro boundary cached cachedOk
   by_cases early : (getCurrentEpoch state).toNat < startEpoch + 2
   · exact signers early boundary cached cachedOk
@@ -161,14 +161,14 @@ theorem RunHolds.advanceSlotAcross_exists_ok
     -- In the first two epochs of the run, the signers hold at most the active balance.
     (signers : (getCurrentEpoch forked.state).toNat < startEpoch + 2 →
       (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive cached)
+      ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive config cached)
     -- At the end of an epoch, the draws of the epoch transition end.
     (draws : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot forked.state = .ok cached → EpochDrawsEnd config checks cached)
     -- The draws of the upgrades due at the next slot end.
     (upgradeDraws : ∀ advanced, advanceSlot config checks forked.state = .ok advanced →
       ∀ upgrading, UpgradesPass config checks ⟨forked.fork, advanced⟩ upgrading →
-        upgradeDue config upgrading = true → UpgradeDrawsEnd upgrading)
+        upgradeDue config upgrading = true → UpgradeDrawsEnd config upgrading)
     -- Before Altair, the epoch is within the limit before Altair.
     (limit : forked.fork < .altair →
       (getCurrentEpoch forked.state).toNat ≤ preset.epochLimitBeforeAltair) :
@@ -192,7 +192,7 @@ theorem RunHolds.of_advanceSlotAcross {start : RunStart}
     (within : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
     (signers : (getCurrentEpoch forked.state).toNat < startEpoch + 2 →
       (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive cached)
+      ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive config cached)
     (computed : advanceSlotAcross config checks forked = .ok next) :
     RunHolds config start budget startEpoch next.state := by
   obtain ⟨quietCurrent, quiet⟩ := holds.quiet_of_advanceSlotAcross computed
@@ -274,7 +274,7 @@ private theorem advanceSlotsAcross_run
       (∀ steps < count, ∀ reached, advanceSlotsAcross config checks steps forked = .ok reached →
         (getCurrentEpoch reached.state).toNat < startEpoch + 2 →
         (reached.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-        ∀ cached, processSlot reached.state = .ok cached → SignersWithinActive cached) →
+        ∀ cached, processSlot reached.state = .ok cached → SignersWithinActive config cached) →
       DrawsEnd config checks forked count → EpochLimitBeforeAltair forked count →
       ∃ after, advanceSlotsAcross config checks count forked = .ok after ∧
         RunHolds config start budget startEpoch after.state :=
@@ -284,12 +284,12 @@ private theorem advanceSlotsAcross_run
     (Ahead := fun f =>
       ((getCurrentEpoch f.state).toNat < startEpoch + 2 →
         (f.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-        ∀ cached, processSlot f.state = .ok cached → SignersWithinActive cached) ∧
+        ∀ cached, processSlot f.state = .ok cached → SignersWithinActive config cached) ∧
       ((f.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
         ∀ cached, processSlot f.state = .ok cached → EpochDrawsEnd config checks cached) ∧
       ∀ advanced, advanceSlot config checks f.state = .ok advanced →
         ∀ upgrading, UpgradesPass config checks ⟨f.fork, advanced⟩ upgrading →
-          upgradeDue config upgrading = true → UpgradeDrawsEnd upgrading)
+          upgradeDue config upgrading = true → UpgradeDrawsEnd config upgrading)
     (fun {forked} holds stepWithin ahead stepLimit => by
       obtain ⟨stepSigners, stepDraws, stepUpgradeDraws⟩ := ahead
       obtain ⟨next, nextOk⟩ := RunHolds.advanceSlotAcross_exists_ok conditions fits holds

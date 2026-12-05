@@ -180,7 +180,7 @@ public theorem duty_after_call {time : ℕ} {anchor : Store preset fork}
     (currentOk : ((e.world n).state u).getCurrentSlot config = .ok current)
     (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset current) = .ok first)
     (lastOk : subChecked current 1 = .ok last)
-    (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots head.root first last =
+    (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head.root first last =
       .ok participants)
     {v : ValidatorIndex} (honest : v ∈ J) (unseen : v ∉ participants)
     {slot : Slot} {index : CommitteeIndex} (low : first ≤ slot)

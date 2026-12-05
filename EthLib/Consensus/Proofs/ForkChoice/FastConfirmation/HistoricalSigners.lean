@@ -194,11 +194,12 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
   -- The slots and the cached slot keep the backing.
   have backed : TargetFlagsVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
         ((e.world k).state w).votesBelow config checks root) counted ∧
-      PendingVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
+      PendingVoted config ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
         ((e.world k).state w).votesBelow config checks root) counted := by
     rcases shape with rfl | ⟨state, -, -, -, -, -, path, -, countedOk⟩
     · exact ⟨baseFlags, basePending⟩
-    · obtain ⟨stateFlags, statePending, -⟩ : TargetFlagsVoted _ state ∧ PendingVoted _ state ∧
+    · obtain ⟨stateFlags, statePending, -⟩ : TargetFlagsVoted _ state ∧
+      PendingVoted config _ state ∧
           JustifiedEarly state := by
         rcases path with rfl | ⟨_, slotsOk⟩
         · exact ⟨baseFlags, basePending, baseEarly⟩

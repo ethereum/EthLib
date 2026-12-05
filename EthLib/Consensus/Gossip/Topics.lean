@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Fork
 public import EthLib.Consensus.Config
+public import EthLib.Consensus.ForkSchedule
 public import EthLib.Consensus.Shuffle
 public import EthLib.Networking.Enr.Consensus
 public import EthLib.Networking.Gossip.Subnet
@@ -133,6 +134,18 @@ def Config.blobSidecarSubnetCount (config : Config) (fork : Fork) : UInt64 :=
   -- `BLOB_SIDECAR_SUBNET_COUNT` at Deneb.
   else config.BLOB_SIDECAR_SUBNET_COUNT
 
+/-- The number of attestation subnets at a fork: its own count from PQ, the earlier one before. -/
+def Config.attestationSubnetCount (config : Config) (fork : Fork) : UInt64 :=
+  if .pq ≤ fork then config.ATTESTATION_SUBNET_COUNT_PQ else config.ATTESTATION_SUBNET_COUNT
+
+/-- The parameters of the attestation subnets in an epoch, with the number of its fork.
+
+The fork is that of the epoch, so a vote of a slot before PQ keeps the number before PQ. -/
+def Config.subnetParametersAt (config : Config) (epoch : Epoch) :
+    Networking.Gossip.SubnetParameters :=
+  { config.toSubnetParameters with
+    ATTESTATION_SUBNET_COUNT := config.attestationSubnetCount (config.forkAtEpoch epoch) }
+
 /-- One topic for each subnet ID below a count, in increasing order. -/
 def subnetTopics (count : UInt64) (topic : SubnetID → GossipTopic) : List GossipTopic :=
   -- The topics of the IDs `0, 1, ..., n - 1`, for the count `n`.
@@ -145,20 +158,24 @@ A fork before Altair has the topics of Phase 0.
 -/
 def Config.gossipTopics (config : Config) (fork : Fork) : List GossipTopic :=
   -- Phase 0 has the block and aggregate topics, and `ATTESTATION_SUBNET_COUNT` attestation subnets.
+  --
+  -- From PQ there are `ATTESTATION_SUBNET_COUNT_PQ` attestation subnets.
   [.beaconBlock, .beaconAggregateAndProof] ++
-  subnetTopics config.ATTESTATION_SUBNET_COUNT .beaconAttestation ++
-  -- Phase 0 also has the exit topic and the two slashing topics.
-  [.voluntaryExit, .proposerSlashing, .attesterSlashing] ++
+  subnetTopics (config.attestationSubnetCount fork) .beaconAttestation ++
+  -- Phase 0 also has the exit topic and the two slashing topics; PQ removes the exit topic.
+  (if fork < .pq then [.voluntaryExit] else []) ++ [.proposerSlashing, .attesterSlashing] ++
   -- Altair adds the contribution topic and `SYNC_COMMITTEE_SUBNET_COUNT` sync committee subnets.
   --
   -- It adds the two light client update topics too.
-  (if .altair ≤ fork then
+  --
+  -- PQ removes the sync committees, and with them these topics.
+  (if .altair ≤ fork ∧ fork < .pq then
     .syncCommitteeContributionAndProof ::
       subnetTopics SYNC_COMMITTEE_SUBNET_COUNT .syncCommittee ++
       [.lightClientFinalityUpdate, .lightClientOptimisticUpdate]
   else []) ++
-  -- Capella adds the topic of withdrawal credential changes.
-  (if .shapella ≤ fork then [.blsToExecutionChange] else []) ++
+  -- Capella adds the topic of withdrawal credential changes, which PQ removes.
+  (if .shapella ≤ fork ∧ fork < .pq then [.blsToExecutionChange] else []) ++
   -- Deneb and Electra have one topic per blob sidecar subnet, and the other forks none.
   subnetTopics (config.blobSidecarSubnetCount fork) .blobSidecar ++
   -- Fulu adds `DATA_COLUMN_SIDECAR_SUBNET_COUNT` data column sidecar subnets.
@@ -169,26 +186,27 @@ def Config.gossipTopics (config : Config) (fork : Fork) : List GossipTopic :=
   (if .glamsterdam ≤ fork then GossipTopic.gloas else [])
 
 /--
-The subnet of an attestation, from the committees per slot, its slot and its committee index.
+The subnet of an attestation at a fork, from the committees per slot, its slot and its index.
 
-The committees before it in its epoch, plus its index, modulo the number of subnets.
+The committees before it in its epoch, plus its index, modulo the number of subnets of the fork.
 
 A product or a sum of 2^64 or more is an error, as in 64-bit arithmetic.
 -/
-def computeSubnetForAttestation (preset : Preset) (config : Config)
+def computeSubnetForAttestation (preset : Preset) (config : Config) (fork : Fork)
     (committeesPerSlot : UInt64) (slot : Slot) (committeeIndex : CommitteeIndex) :
     Except (SubnetError ShuffleError) SubnetID := do
-  -- A zero count of attestation subnets is an error.
-  if config.ATTESTATION_SUBNET_COUNT = 0 then throw .zeroSubnetCount
+  -- Let `n` be the number of attestation subnets, and `n = 0` is an error.
+  let count := config.attestationSubnetCount fork
+  if count = 0 then throw .zeroSubnetCount
   -- Let `k` be the committees per slot, `s` the slot and `c` the committee index.
   --
-  -- The subnet is `(k * (s mod SLOTS_PER_EPOCH) + c) mod ATTESTATION_SUBNET_COUNT`.
+  -- The subnet is `(k * (s mod SLOTS_PER_EPOCH) + c) mod n`.
   let slotsSinceEpochStart := slot % preset.SLOTS_PER_EPOCH
   let committees ← (Uint64.mulChecked committeesPerSlot slotsSinceEpochStart).mapError
     fun _ => .subnetOverflow committeesPerSlot slotsSinceEpochStart
   let position ← (Uint64.addChecked committees committeeIndex).mapError
     fun _ => .subnetOverflow committees committeeIndex
-  return position % config.ATTESTATION_SUBNET_COUNT
+  return position % count
 
 /--
 From Deneb to Electra: the subnet of a blob sidecar, its blob index modulo the number of subnets.
@@ -216,12 +234,14 @@ def computeSubnetForDataColumnSidecar (config : Config) (columnIndex : UInt64) :
 The attestation subnets that a node subscribes to in an epoch.
 
 The swap-or-not shuffle of the preset permutes the prefix of the node ID.
+
+The number of subnets is that of the fork of the epoch.
 -/
 def computeSubscribedSubnets (preset : Preset) (config : Config)
     (nodeId : Networking.Gossip.NodeID) (epoch : Epoch) :
     Except (SubnetError ShuffleError) (List SubnetID) :=
   -- The rule of the network layer, with the shuffle of the preset as its permutation.
-  Networking.Gossip.computeSubscribedSubnets config.toSubnetParameters
+  Networking.Gossip.computeSubscribedSubnets (config.subnetParametersAt epoch)
     (computeShuffledIndex preset)
     nodeId epoch
 

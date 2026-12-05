@@ -309,7 +309,8 @@ theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ ∃ state counted, store.blockStates[root]? = some state ∧
         -- It runs justification and finalization on the held state of the tip.
-        processJustificationAndFinalization state = .ok counted ∧ ∃ moved : Store preset fork,
+        processJustificationAndFinalization config state = .ok counted ∧
+          ∃ moved : Store preset fork,
           -- The result updates the unrealized checkpoints of the store.
           (moved = store.updateUnrealizedCheckpoints counted.currentJustifiedCheckpoint
               counted.finalizedCheckpoint ∨
@@ -324,7 +325,7 @@ theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
   simp only [bind_ok_iff] at pulled
   obtain ⟨state, found, counted, countedOk, block, -, epoch, -, pulled⟩ := pulled
   have origin : store.blockStates[root]? = some state ∧
-      processJustificationAndFinalization state = .ok counted :=
+      processJustificationAndFinalization config state = .ok counted :=
     ⟨blockState_ok_iff.mp found, mapError_ok_iff.mp countedOk⟩
   split at pulled <;> simp only [pure, Except.pure, Except.ok.injEq] at pulled <;> subst pulled
   · refine ⟨(CheckpointsAdvance.of_eq (by simp) (by simp)).trans
@@ -1709,7 +1710,7 @@ theorem onAttestation_committees {checks : SignatureChecks}
     {attestation : Attestation preset fork} {isFromBlock : Bool} {after : Store preset fork}
     (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
     ∃ targetState, after.checkpointStates[attestation.data.target]? = some targetState ∧
-      checkAttestationCommittees targetState attestation = .ok () := by
+      checkAttestationCommittees config targetState attestation = .ok () := by
   unfold onAttestation at attested
   simp only [bind_ok_iff] at attested
   obtain ⟨_, _, stored, _, targetState, found, _, mapped, indexed, _, valid, _, attested⟩ :=
@@ -1719,7 +1720,7 @@ theorem onAttestation_committees {checks : SignatureChecks}
     subst attested
     refine ⟨targetState, ?_, ?_⟩
     · simpa [updateLatestMessages] using checkpointState_ok_iff.mp found
-    · cases g : checkAttestationCommittees targetState attestation <;>
+    · cases g : checkAttestationCommittees config targetState attestation <;>
         simp_all [Except.mapError]
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
 
@@ -1732,7 +1733,7 @@ theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestatio
     {isFromBlock : Bool} {after : Store preset fork}
     (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
     ∃ targetState indexed, after.checkpointStates[attestation.data.target]? = some targetState ∧
-      getIndexedAttestation targetState attestation = .ok indexed ∧
+      getIndexedAttestation config targetState attestation = .ok indexed ∧
       ∀ i ∈ indexed.attestingIndices.data.toList, i ∉ after.equivocatingIndices →
         ∃ m, after.latestMessages[i]? = some m ∧
           (LatestMessage.ofAttestation attestation).rank ≤ m.rank := by
@@ -1745,7 +1746,7 @@ theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestatio
     subst attested
     refine ⟨targetState, indexed, ?_, ?_, fun i voted honest => ?_⟩
     · simpa [updateLatestMessages] using checkpointState_ok_iff.mp found
-    · cases g : getIndexedAttestation targetState attestation <;> simp_all [Except.mapError]
+    · cases g : getIndexedAttestation config targetState attestation <;> simp_all [Except.mapError]
     · exact foldl_recordVote _ _ voted honest
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
 

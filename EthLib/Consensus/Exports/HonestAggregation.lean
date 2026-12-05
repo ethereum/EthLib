@@ -143,7 +143,8 @@ def constructAggregateExport (name fork state data : ByteArray) (attestations : 
   let state ← decodeInput (BeaconState preset fork) state
   let data ← decodeInput AttestationData data
   let attestations ← attestations.toList.mapM (decodeInput (Attestation preset fork))
-  let aggregate ← toResult none (constructAggregate state before data attestations)
+  let aggregate ← toResult none (constructAggregate (← configOf (← nameOf name)) state before data
+    attestations)
   toResult none ((SszType.serialize aggregate).mapError fun e =>
     UnreadArgument.mk s!"aggregate rejected: {reprStr e}")
 
@@ -159,7 +160,8 @@ def constructAggregateOfSingleAttestationsExport (name fork state data : ByteArr
   let data ← decodeInput AttestationData data
   let singles ← singles.toList.mapM (decodeInput SingleAttestation)
   let aggregate ← toResult none
-    (constructAggregateOfSingleAttestations state data committeeIndex singles)
+    (constructAggregateOfSingleAttestations (← configOf (← nameOf name)) state data committeeIndex
+      singles)
   toResult none ((SszType.serialize aggregate).mapError fun e =>
     UnreadArgument.mk s!"aggregate rejected: {reprStr e}")
 

@@ -22,6 +22,7 @@ namespace EthLib.Consensus
 open Base Uint64 Models
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
+  {config : Config}
 
 /-- A test of the current epoch that passes justifies that epoch and sets the newest bit.
 
@@ -91,11 +92,11 @@ The active stake is that of the current epoch, with effective balances.
 
 Every target index that justification counts for the epoch must include the honest set. -/
 private theorem weighJustificationAndFinalization_of_honest
-    (computed : processJustificationAndFinalization state = .ok after)
+    (computed : processJustificationAndFinalization config state = .ok after)
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch state)
     {honest : Finset ValidatorIndex}
     -- From Altair, justification counts the unslashed validators with the timely target flag.
-    (counted : ∀ indices, targetIndices state (getCurrentEpoch state) = .ok indices →
+    (counted : ∀ indices, targetIndices config state (getCurrentEpoch state) = .ok indices →
       honest ⊆ indices.toFinset)
     (quorum : 2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
@@ -125,11 +126,11 @@ Justification must run, after the first two epochs.
 
 Every target index that justification counts for the epoch must include the honest set. -/
 theorem processJustificationAndFinalization_justifiesCurrent
-    (computed : processJustificationAndFinalization state = .ok after)
+    (computed : processJustificationAndFinalization config state = .ok after)
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch state)
     {honest : Finset ValidatorIndex}
     -- Every target index that justification counts for the epoch must include the honest set.
-    (counted : ∀ indices, targetIndices state (getCurrentEpoch state) = .ok indices →
+    (counted : ∀ indices, targetIndices config state (getCurrentEpoch state) = .ok indices →
       honest ⊆ indices.toFinset)
     (quorum : 2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
@@ -158,10 +159,10 @@ The two states may be at different forks, as when an upgrade comes between the t
 theorem processJustificationAndFinalization_finalizesTwoEpochs {fork' : Base.Fork}
     {first firstAfter : BeaconState preset fork} {second secondAfter : BeaconState preset fork'}
     {firstHonest secondHonest : Finset ValidatorIndex}
-    (firstComputed : processJustificationAndFinalization first = .ok firstAfter)
+    (firstComputed : processJustificationAndFinalization config first = .ok firstAfter)
     -- Justification must run in the first step, after the first two epochs.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch first)
-    (firstCounted : ∀ indices, targetIndices first (getCurrentEpoch first) = .ok indices →
+    (firstCounted : ∀ indices, targetIndices config first (getCurrentEpoch first) = .ok indices →
       firstHonest ⊆ indices.toFinset)
     (firstQuorum : 2 * stake (fun index => balanceAt first index.toNat)
         (getActiveValidatorIndices first (getCurrentEpoch first)).toFinset ≤
@@ -170,8 +171,8 @@ theorem processJustificationAndFinalization_finalizesTwoEpochs {fork' : Base.For
     (justifiedKept : second.currentJustifiedCheckpoint = firstAfter.currentJustifiedCheckpoint)
     (bitsKept : second.justificationBits = firstAfter.justificationBits)
     (next : (getCurrentEpoch second).toNat = (getCurrentEpoch first).toNat + 1)
-    (secondComputed : processJustificationAndFinalization second = .ok secondAfter)
-    (secondCounted : ∀ indices, targetIndices second (getCurrentEpoch second) = .ok indices →
+    (secondComputed : processJustificationAndFinalization config second = .ok secondAfter)
+    (secondCounted : ∀ indices, targetIndices config second (getCurrentEpoch second) = .ok indices →
       secondHonest ⊆ indices.toFinset)
     (secondQuorum : 2 * stake (fun index => balanceAt second index.toNat)
         (getActiveValidatorIndices second (getCurrentEpoch second)).toFinset ≤

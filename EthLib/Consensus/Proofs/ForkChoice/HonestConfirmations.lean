@@ -503,7 +503,7 @@ theorem exists_votes_and_confirmations_execution {store : Store preset fork}
     (before : fork < .pectra)
     (parent : ∀ root, SszType.hashTreeRoot anchorBlock = .ok root → anchorBlock.parentRoot ≠ root)
     {committee : Array ValidatorIndex}
-    (committeeOk : getBeaconCommittee anchorState 0 0 = .ok committee) {v : ValidatorIndex}
+    (committeeOk : getBeaconCommittee config anchorState 0 0 = .ok committee) {v : ValidatorIndex}
     (first : committee[0]? = some v) (small : committee.size ≤ maxAttesters preset fork)
     (slots : 0 < config.SLOT_DURATION_MS) {due : UInt64}
     (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)

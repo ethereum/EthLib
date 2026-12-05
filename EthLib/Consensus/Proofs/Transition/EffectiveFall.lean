@@ -120,7 +120,7 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f}
     (active : isActiveAt c (getCurrentEpoch c) i = true) (unslashed : old.slashed = false)
     (capped : old.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset f old) :
     ∃ justified scored rewarded : BeaconState preset f,
-      processJustificationAndFinalization c = .ok justified ∧
+      processJustificationAndFinalization config c = .ok justified ∧
       EpochStage.Edge config checks .inactivity justified scored ∧
       processRewardsAndPenalties config scored = .ok rewarded ∧
       old.effectiveBalance.toNat ≤ effectiveAt ⟨f, t⟩ i +
@@ -142,7 +142,7 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f}
     EpochStage.action_cases.mp slashedOk
   have updatedEq : processEffectiveBalanceUpdates settled = .ok updated :=
     EpochStage.action_cases.mp updatedOk
-  have justifiedEq : processJustificationAndFinalization c = .ok justified := justifiedEdge
+  have justifiedEq : processJustificationAndFinalization config c = .ok justified := justifiedEdge
   refine ⟨justified, scored, rewarded, justifiedEq, scoredEdge, rewardedEq, ?_⟩
   -- Justification, the scores and the rewards keep the registry and the slot.
   have justifiedSame := justifiedEdge.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
@@ -360,7 +360,7 @@ private theorem crossing_fall {z z' : ForkedBeaconState preset}
     (capped : old.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset z.fork old) :
     ∃ cached justified scored rewarded : BeaconState preset z.fork,
       processSlot z.state = .ok cached ∧
-      processJustificationAndFinalization cached = .ok justified ∧
+      processJustificationAndFinalization config cached = .ok justified ∧
       EpochStage.Edge config checks .inactivity justified scored ∧
       processRewardsAndPenalties config scored = .ok rewarded ∧
       old.effectiveBalance.toNat ≤ effectiveAt z' i +
@@ -2062,7 +2062,7 @@ private theorem reach_invariant {g x : ForkedBeaconState preset}
 
 /-- Justification and finalization keep the registry, the balances, the slot and the scores. -/
 private theorem justification_same {f : Fork} {s t : BeaconState preset f}
-    (ok : processJustificationAndFinalization s = .ok t) :
+    (ok : processJustificationAndFinalization config s = .ok t) :
     t.validators = s.validators ∧ t.balances = s.balances ∧ t.slot = s.slot ∧
       t.inactivityScores = s.inactivityScores := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
@@ -2160,7 +2160,7 @@ private theorem rewards_fall_of_lt_altair {f : Fork} {s after : BeaconState pres
   -- Each kind of vote charges at most one base reward.
   have component : ∀ {attestations : Array (PendingAttestation preset)}
       {rewards penalties : Array Gwei},
-      getAttestationComponentDeltas s attestations = .ok (rewards, penalties) →
+      getAttestationComponentDeltas config s attestations = .ok (rewards, penalties) →
       (penalties.getD j 0).toNat ≤ base := by
     intro attestations rewards penalties ok
     obtain ⟨total, attesters, attesting, totalOk, -, -, facts⟩ :=

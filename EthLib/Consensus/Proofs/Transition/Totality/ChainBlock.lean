@@ -160,7 +160,7 @@ def SignersAtEnds (config : Config) (checks : SignatureChecks) (forked : ForkedB
     (count : Nat) : Prop :=
   ∀ steps < count, ∀ reached, advanceSlotsAcross config checks steps forked = .ok reached →
     (reached.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-    ∀ cached, processSlot reached.state = .ok cached → SignersWithinActive cached
+    ∀ cached, processSlot reached.state = .ok cached → SignersWithinActive config cached
 
 /-! ## The slots before a block -/
 

@@ -32,6 +32,7 @@ namespace EthLib.Consensus
 open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
+  {config : Config}
 
 /-- The finalized, previous justified and current justified epochs are in increasing order. -/
 def CheckpointsOrdered (state : BeaconState preset fork) : Prop :=
@@ -52,7 +53,7 @@ theorem getMatchingSourceAttestations_epoch {before : fork < .altair} {epoch : E
 It is a member of a committee, so an active validator. -/
 theorem getPendingAttestingIndices_lt {attestation : PendingAttestation preset}
     {attesters : List ValidatorIndex}
-    (ok : getPendingAttestingIndices state attestation = .ok attesters) :
+    (ok : getPendingAttestingIndices config state attestation = .ok attesters) :
     ∀ index ∈ attesters, index.toNat < state.validators.data.size := by
   intro index member
   simp only [getPendingAttestingIndices, bind_ok_iff] at ok
@@ -362,7 +363,7 @@ theorem weighJustificationAndFinalization_ordered {total previous current : Gwei
 /-- In the first two epochs, justification and finalization change nothing before Altair. -/
 theorem processJustificationAndFinalization_early (before : fork < .altair)
     (early : getCurrentEpoch state ≤ GENESIS_EPOCH + 1) :
-    processJustificationAndFinalization state = .ok state := by
+    processJustificationAndFinalization config state = .ok state := by
   have notAltair : ¬Fork.altair ≤ fork := fun le => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le before le)
   simp [processJustificationAndFinalization, notAltair, early, pure, Except.pure]
 
@@ -371,24 +372,24 @@ theorem processJustificationAndFinalization_early (before : fork < .altair)
 From Altair they are the unslashed validators with the timely target flag.
 
 Before Altair they are the unslashed attesters of the matching target attestations. -/
-def targetIndices (state : BeaconState preset fork) (epoch : Epoch) :
+def targetIndices (config : Config) (state : BeaconState preset fork) (epoch : Epoch) :
     Except TransitionError (List ValidatorIndex) := do
   if altair : .altair ≤ fork then
     liftAccessor (getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX epoch)
   else
     let pending ← getMatchingTargetAttestations state (Nat.lt_of_not_le altair) epoch
-    liftAccessor (getUnslashedAttestingIndices state pending)
+    liftAccessor (getUnslashedAttestingIndices config state pending)
 
 /-- The target indices come from the target flags from Altair.
 
 Before Altair they come from the unslashed attesters of the matching target attestations. -/
 theorem targetIndices_ok {epoch : Epoch} {indices : List ValidatorIndex}
-    (computed : targetIndices state epoch = .ok indices) :
+    (computed : targetIndices config state epoch = .ok indices) :
     (∃ altair : .altair ≤ fork,
       getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX epoch = .ok indices) ∨
       ∃ (before : fork < .altair) (pending : _),
         getMatchingTargetAttestations state before epoch = .ok pending ∧
-        getUnslashedAttestingIndices state pending = .ok indices := by
+        getUnslashedAttestingIndices config state pending = .ok indices := by
   unfold targetIndices at computed
   split at computed
   · exact .inl ⟨‹_›, liftAccessor_ok.mp computed⟩
@@ -404,12 +405,12 @@ Later it read the target indices of the previous and the current epoch and their
 
 It also read the total active balance, then weighed the three balances. -/
 theorem processJustificationAndFinalization_reads
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     (getCurrentEpoch state ≤ GENESIS_EPOCH + 1 ∧ after = state) ∨
       GENESIS_EPOCH + 1 < getCurrentEpoch state ∧
       ∃ (previous current : List ValidatorIndex) (total previousBalance currentBalance : Gwei),
-        targetIndices state (getPreviousEpoch state) = .ok previous ∧
-        targetIndices state (getCurrentEpoch state) = .ok current ∧
+        targetIndices config state (getPreviousEpoch state) = .ok previous ∧
+        targetIndices config state (getCurrentEpoch state) = .ok current ∧
         getTotalActiveBalance state = .ok total ∧
         getTotalBalance state previous = .ok previousBalance ∧
         getTotalBalance state current = .ok currentBalance ∧
@@ -454,7 +455,7 @@ theorem processJustificationAndFinalization_reads
 
 It changed nothing in the first two epochs, and else weighed some target balances. -/
 theorem processJustificationAndFinalization_ok
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     after = state ∨ ∃ total previous current,
       weighJustificationAndFinalization state total previous current = .ok after := by
   rcases processJustificationAndFinalization_reads computed with ⟨-, same⟩ |
@@ -464,7 +465,7 @@ theorem processJustificationAndFinalization_ok
 
 /-- Justification and finalization change only the checkpoints and their bits. -/
 theorem processJustificationAndFinalization_eq
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     after = { state with
       previousJustifiedCheckpoint := after.previousJustifiedCheckpoint
       currentJustifiedCheckpoint := after.currentJustifiedCheckpoint
@@ -477,7 +478,7 @@ theorem processJustificationAndFinalization_eq
 
 /-- Justification and finalization keep the slot. -/
 theorem processJustificationAndFinalization_slot
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     after.slot = state.slot := by
   rcases processJustificationAndFinalization_ok computed with rfl | ⟨_, _, _, weighed⟩
   · rfl
@@ -490,7 +491,7 @@ A recent epoch is the previous or the current epoch of the state before.
 
 The root of the new checkpoint is the block root that this state records for the epoch. -/
 theorem processJustificationAndFinalization_currentJustified
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∨
       (after.currentJustifiedCheckpoint.epoch = getPreviousEpoch state ∨
           after.currentJustifiedCheckpoint.epoch = getCurrentEpoch state) ∧
@@ -509,14 +510,14 @@ theorem processJustificationAndFinalization_currentJustified
 /-- From Altair, in the first two epochs, justification and finalization change nothing. -/
 theorem processJustificationAndFinalization_early_altair (altair : .altair ≤ fork)
     (early : getCurrentEpoch state ≤ GENESIS_EPOCH + 1) :
-    processJustificationAndFinalization state = .ok state := by
+    processJustificationAndFinalization config state = .ok state := by
   simp [processJustificationAndFinalization, processJustificationAndFinalizationAltair, altair,
     early, pure, Except.pure]
 
 /-- In the first two epochs, justification and finalization change nothing, at every fork. -/
 theorem processJustificationAndFinalization_early_eq
     (early : getCurrentEpoch state ≤ GENESIS_EPOCH + 1)
-    (computed : processJustificationAndFinalization state = .ok after) : after = state := by
+    (computed : processJustificationAndFinalization config state = .ok after) : after = state := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processJustificationAndFinalization_early_altair altair early] at computed
     exact (Except.ok.inj computed).symm
@@ -530,7 +531,7 @@ The current justified epoch must be at most the previous epoch.
 The finalized epoch then does not decrease. -/
 theorem processJustificationAndFinalization_ordered (ordered : CheckpointsOrdered state)
     (settled : state.currentJustifiedCheckpoint.epoch ≤ getPreviousEpoch state)
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     CheckpointsOrdered after ∧
       state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch := by
   obtain same | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
@@ -539,7 +540,7 @@ theorem processJustificationAndFinalization_ordered (ordered : CheckpointsOrdere
   · exact weighJustificationAndFinalization_ordered ordered settled weighed
 
 theorem sameSizes_processJustificationAndFinalization
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     SameSizes state after := by
   obtain same | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · subst same
@@ -587,7 +588,7 @@ theorem weighJustificationAndFinalization_justifies {state after : BeaconState p
 /-- A weighing past the first two epochs reads the total active balance. -/
 theorem processJustificationAndFinalization_totalActiveBalance {state after : BeaconState preset
     fork}
-    (computed : processJustificationAndFinalization state = .ok after)
+    (computed : processJustificationAndFinalization config state = .ok after)
     (counted : GENESIS_EPOCH + 1 < getCurrentEpoch state) :
     ∃ total, getTotalActiveBalance state = .ok total := by
   rcases processJustificationAndFinalization_reads computed with ⟨early, -⟩ |

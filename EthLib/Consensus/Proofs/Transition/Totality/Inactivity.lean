@@ -21,7 +21,7 @@ namespace EthLib.Consensus
 
 open Base Uint64
 
-variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
+variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork} {config : Config}
 
 /-- For a registry within its limit, the eligible validators are listed without an error. -/
 theorem getEligibleValidatorIndices_exists_ok (within : state.RegistryWithinLimit) :
@@ -130,7 +130,7 @@ The checkpoints must be in order before, and the current justified one at most t
 The new finalized checkpoint is then the old one or one of the two old justified ones. -/
 theorem processJustificationAndFinalization_finalizedSettled {after : BeaconState preset fork}
     (ordered : CheckpointsOrdered state) (settled : JustifiedSettled state)
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     FinalizedSettled after := by
   -- Before this step, the invariant gives the finalized epoch at most the previous epoch.
   --
@@ -155,7 +155,7 @@ theorem processJustificationAndFinalization_finalizedSettled {after : BeaconStat
 
 /-- Justification and finalization leave the inactivity scores as they are. -/
 theorem processJustificationAndFinalization_inactivityScores {after : BeaconState preset fork}
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     after.inactivityScores = state.inactivityScores := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · rfl

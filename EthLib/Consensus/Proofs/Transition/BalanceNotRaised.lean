@@ -770,7 +770,7 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
     (computed : processEpochAltair config checks state altair = .ok after) :
     ∃ justified scored rewarded settled updated,
       -- Justification comes first.
-      processJustificationAndFinalization state = .ok justified ∧
+      processJustificationAndFinalization config state = .ok justified ∧
       -- Justification keeps the balances and the registry.
       justified.balances = state.balances ∧ justified.validators = state.validators ∧
       -- The update of the inactivity scores comes next.
@@ -814,7 +814,7 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
       registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
       consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
       laterOk := trace, .. } => ?_
-  have justifiedEq : processJustificationAndFinalization state = .ok justified :=
+  have justifiedEq : processJustificationAndFinalization config state = .ok justified :=
     EpochStage.action_cases.mp justifiedOk
   have scoredEq := EpochStage.action_cases.mp scoredOk
   simp only [EpochStage.Edge, altair, ↓reduceDIte] at scoredEq
@@ -979,7 +979,7 @@ theorem balanceNotRaised_processEpochAltair {altair : .altair ≤ fork}
         consolidation.targetIndex.toNat ≠ index) :
     ∃ justified scored rewarded settled updated kept,
       -- Justification comes first.
-      processJustificationAndFinalization state = .ok justified ∧
+      processJustificationAndFinalization config state = .ok justified ∧
       -- Justification keeps the balances and the registry.
       justified.balances = state.balances ∧ justified.validators = state.validators ∧
       -- The update of the inactivity scores comes next.
@@ -1027,7 +1027,7 @@ This holds when the epoch succeeds, at each position of the registry before the 
 It needs no premise on the deposits or the consolidations. -/
 theorem scoresKept_processEpochAltair {altair : .altair ≤ fork}
     (computed : processEpochAltair config checks state altair = .ok after) :
-    ∃ justified scored, processJustificationAndFinalization state = .ok justified ∧
+    ∃ justified scored, processJustificationAndFinalization config state = .ok justified ∧
       -- The update of the scores follows justification, as in the epoch itself.
       processInactivityUpdates config justified altair = .ok scored ∧
       (∀ index, index < state.validators.data.size → ScoreKept index scored after) ∧
@@ -1053,7 +1053,7 @@ The update of the scores follows justification, as in the epoch itself. -/
 theorem scoreKept_processEpochAltair {altair : .altair ≤ fork}
     (computed : processEpochAltair config checks state altair = .ok after) {index : Nat}
     (inside : index < state.validators.data.size) :
-    ∃ justified scored, processJustificationAndFinalization state = .ok justified ∧
+    ∃ justified scored, processJustificationAndFinalization config state = .ok justified ∧
       processInactivityUpdates config justified altair = .ok scored ∧
       ScoreKept index scored after := by
   obtain ⟨justified, scored, justifiedOk, scoredOk, kept, -⟩ :=

@@ -31,7 +31,7 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 The two states must agree on what the attestations read. -/
 theorem honestAttestation_eq_of_kept {state input : BeaconState preset fork}
-    (kept : AttestationReadsKept state input) {honest : Finset ValidatorIndex}
+    (kept : AttestationReadsKept config state input) {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
     {committeeIndex : CommitteeIndex}
     (low : getPreviousEpoch state ≤ computeEpochAtSlot preset data.slot)
@@ -39,8 +39,8 @@ theorem honestAttestation_eq_of_kept {state input : BeaconState preset fork}
     honestAttestation config input honest key data committeeIndex =
       honestAttestation config state honest key data committeeIndex := by
   -- The committees of the slot of the data are the same on both states.
-  have committees : ∀ index, getBeaconCommittee input data.slot index =
-      getBeaconCommittee state data.slot index :=
+  have committees : ∀ index, getBeaconCommittee config input data.slot index =
+      getBeaconCommittee config state data.slot index :=
     fun index => kept.committees _ low high data.slot index rfl
   -- The signature reads only the fork versions and the genesis validators root.
   have signature : getAttestationSignature config input = getAttestationSignature config state := by
@@ -55,7 +55,7 @@ theorem honestAttestation_eq_of_kept {state input : BeaconState preset fork}
 
 The two states must agree on what the attestations read. -/
 theorem honestSlotAggregate_eq_of_kept (electra : .pectra ≤ fork)
-    {state input : BeaconState preset fork} (kept : AttestationReadsKept state input)
+    {state input : BeaconState preset fork} (kept : AttestationReadsKept config state input)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {data : AttestationData}
     (low : getPreviousEpoch state ≤ computeEpochAtSlot preset data.slot)
@@ -63,13 +63,13 @@ theorem honestSlotAggregate_eq_of_kept (electra : .pectra ≤ fork)
     honestSlotAggregate electra config input honest key data =
       honestSlotAggregate electra config state honest key data := by
   -- The count of committees reads only the registry.
-  have count : ∀ epoch, getCommitteeCountPerSlot input epoch =
-      getCommitteeCountPerSlot state epoch := by
+  have count : ∀ epoch, getCommitteeCountPerSlot config input epoch =
+      getCommitteeCountPerSlot config state epoch := by
     intro epoch
     unfold getCommitteeCountPerSlot getActiveValidatorIndices
     rw [kept.validators]
-  have committees : ∀ index, getBeaconCommittee input data.slot index =
-      getBeaconCommittee state data.slot index :=
+  have committees : ∀ index, getBeaconCommittee config input data.slot index =
+      getBeaconCommittee config state data.slot index :=
     fun index => kept.committees _ low high data.slot index rfl
   -- The honest attestation of each committee is the same on both states.
   have attestations : honestAttestation config input honest key data =
@@ -417,7 +417,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
         (64 * preset.baseRewardCeiling) / 448) +
           ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
     (marks : BeaconState preset fork → Prop)
-    (attests : ∀ input, AttestationReadsKept state input →
+    (attests : ∀ input, AttestationReadsKept config state input →
       getBeaconProposerIndex input = .ok block.proposerIndex →
       ∃ attested, block.body.attestations.data.toList.foldlM
         (processAttestation config .bls · state.latestBlockHeader.slot ·) input = .ok attested ∧
@@ -660,19 +660,19 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     (deadline : ∀ vote ∈ votes, fork < .dencun →
       state.slot.toNat ≤ vote.1.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
     (indexed : ∀ vote ∈ votes, vote.1.index = if .pectra ≤ fork then 0 else vote.2)
-    (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot state vote.1.target.epoch)
+    (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot config state vote.1.target.epoch)
     (source : ∀ vote ∈ votes, vote.1.source =
       if vote.1.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
     (sum : ∀ vote ∈ votes, ∀ committee,
-      getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
+      getBeaconCommittee config state vote.1.slot vote.2 = .ok committee →
         (((honestSigners honest committee).map key).map (·.val)).sum ≠ 0)
     (built : List.Forall₂ (fun vote attestation =>
       honestAttestation config state honest key vote.1 vote.2 = .ok attestation)
         votes block.body.attestations.data.toList) :
     ∃ after, processBlock config .bls engine state block = .ok after ∧
       ∀ vote ∈ votes, getBlockRoot state vote.1.target.epoch = .ok vote.1.target.root →
-        ∀ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
+        ∀ committee, getBeaconCommittee config state vote.1.slot vote.2 = .ok committee →
           ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after altair
             (vote.1.target.epoch == getCurrentEpoch state)) index.toNat := by
   obtain ⟨proposer, found, pubkey⟩ := registered block.proposerIndex (Finset.mem_insert_self _ _)
@@ -685,7 +685,7 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     (fun preElectra before => by rw [lengths]; exact depositRoom preElectra before)
     (fun attested => ∀ vote ∈ votes,
       getBlockRoot state vote.1.target.epoch = .ok vote.1.target.root →
-        ∀ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
+        ∀ committee, getBeaconCommittee config state vote.1.slot vote.2 = .ok committee →
           ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation attested altair
             (vote.1.target.epoch == getCurrentEpoch state)) index.toNat)
     -- The steps before the operations keep every value that the attestations read.
@@ -718,7 +718,8 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
         · exact ⟨this, UInt64.le_refl _⟩
       -- The committees of each vote are the same on both states.
       have committeesI : ∀ vote ∈ votes, ∀ index,
-          getBeaconCommittee input vote.1.slot index = getBeaconCommittee state vote.1.slot index :=
+          getBeaconCommittee config input vote.1.slot index =
+            getBeaconCommittee config state vote.1.slot index :=
         fun vote member index =>
           kept.committees _ (bounds vote member).1 (bounds vote member).2 _ index rfl
       -- The honest attestations built on the state are those built on the input state.
@@ -842,14 +843,15 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
     (indexed : ∀ data ∈ datas, data.index = 0)
     (shuffleRoom : ∀ data ∈ datas, (getActiveValidatorIndices state data.target.epoch).length *
-      ((getCommitteeCountPerSlot state data.target.epoch).toNat *
+      ((getCommitteeCountPerSlot config state data.target.epoch).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     (source : ∀ data ∈ datas, data.source =
       if data.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
     (sum : ∀ data ∈ datas, ∀ committees, (List.range
-        (getCommitteeCountPerSlot state data.target.epoch).toNat).mapM
-      (fun position => getBeaconCommittee state data.slot position.toUInt64) = .ok committees →
+        (getCommitteeCountPerSlot config state data.target.epoch).toNat).mapM
+      (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
+        .ok committees →
         (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0)
     (built : List.Forall₂ (fun data attestation =>
       honestSlotAggregate electra config state honest key data = .ok attestation)
@@ -857,8 +859,8 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
     ∃ after, processBlock config .bls engine state block = .ok after ∧
       ∀ data ∈ datas, getBlockRoot state data.target.epoch = .ok data.target.root →
         ∀ committeeIndex committee,
-          committeeIndex < getCommitteeCountPerSlot state data.target.epoch →
-          getBeaconCommittee state data.slot committeeIndex = .ok committee →
+          committeeIndex < getCommitteeCountPerSlot config state data.target.epoch →
+          getBeaconCommittee config state data.slot committeeIndex = .ok committee →
             ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after
               (Nat.le_trans (by decide) electra) (data.target.epoch == getCurrentEpoch state))
                 index.toNat := by
@@ -875,8 +877,8 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
     (fun attested => ∀ data ∈ datas,
       getBlockRoot state data.target.epoch = .ok data.target.root →
         ∀ committeeIndex committee,
-          committeeIndex < getCommitteeCountPerSlot state data.target.epoch →
-          getBeaconCommittee state data.slot committeeIndex = .ok committee →
+          committeeIndex < getCommitteeCountPerSlot config state data.target.epoch →
+          getBeaconCommittee config state data.slot committeeIndex = .ok committee →
             ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation attested
               altair (data.target.epoch == getCurrentEpoch state)) index.toNat)
     fun input kept proposerI => by
@@ -908,7 +910,8 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
         · exact ⟨this, UInt64.le_refl _⟩
       -- The committees of each slot, and their count, are the same on both states.
       have committeesI : ∀ data ∈ datas, ∀ index,
-          getBeaconCommittee input data.slot index = getBeaconCommittee state data.slot index :=
+          getBeaconCommittee config input data.slot index =
+            getBeaconCommittee config state data.slot index :=
         fun data member index =>
           kept.committees _ (bounds data member).1 (bounds data member).2 _ index rfl
       have activeI : ∀ epoch,
@@ -917,7 +920,8 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
         unfold getActiveValidatorIndices
         rw [validatorsI]
       have countI : ∀ epoch,
-          getCommitteeCountPerSlot input epoch = getCommitteeCountPerSlot state epoch := by
+          getCommitteeCountPerSlot config input epoch =
+            getCommitteeCountPerSlot config state epoch := by
         intro epoch
         unfold getCommitteeCountPerSlot
         rw [activeI]

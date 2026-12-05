@@ -36,7 +36,7 @@ def ReadsAttestation (store : Store preset fork) (attestation : Attestation pres
   ∃ withTarget targetState,
     store.storeTargetCheckpointState config checks attestation.data.target = .ok withTarget ∧
       withTarget.checkpointState attestation.data.target = .ok targetState ∧
-      getIndexedAttestation targetState attestation = .ok indexed ∧
+      getIndexedAttestation config targetState attestation = .ok indexed ∧
       isValidIndexedAttestation config checks targetState indexed = .ok true
 
 /-- The statements of an indexed attestation: each of its validators with its data. -/
@@ -247,7 +247,7 @@ def VoteCommittees (store : Store preset fork)
   ∀ withTarget targetState,
     store.storeTargetCheckpointState config checks attestation.data.target = .ok withTarget →
     withTarget.checkpointState attestation.data.target = .ok targetState →
-    checkAttestationCommittees targetState attestation = .ok ()
+    checkAttestationCommittees config targetState attestation = .ok ()
 
 /-- Assigned honest validators vote in the half-open slot interval `[first, last)`.
 
@@ -367,7 +367,7 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
     {attestation : Attestation preset fork}
     (stored : store.checkpointStates[attestation.data.target]? = some state)
     {committee : Array ValidatorIndex}
-    (committeeOk : getBeaconCommittee state 0 0 = .ok committee)
+    (committeeOk : getBeaconCommittee config state 0 0 = .ok committee)
     (slotZero : attestation.data.slot = 0) (indexZero : attestation.data.index = 0)
     {v : ValidatorIndex} (first : committee[0]? = some v)
     (bits : attestation.aggregationBits.bits =
@@ -401,7 +401,7 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
       exact member
     · rintro rfl
       exact ⟨0, seated, member, by simp [seated]⟩
-  have indicesOk : getAttestingIndices state attestation = .ok [v] := by
+  have indicesOk : getAttestingIndices config state attestation = .ok [v] := by
     rw [getAttestingIndices_of_lt_electra before]
     simp only [slotZero, indexZero, committeeOk, attestersOk, bind, Except.bind, pure,
       Except.pure, attestersEq]
@@ -477,7 +477,7 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
     (parent : ∀ root, SszType.hashTreeRoot anchorBlock = .ok root → anchorBlock.parentRoot ≠ root)
     {committee : Array ValidatorIndex}
     -- The committee is the first committee of slot zero, in the anchor state.
-    (committeeOk : getBeaconCommittee anchorState 0 0 = .ok committee) {v : ValidatorIndex}
+    (committeeOk : getBeaconCommittee config anchorState 0 0 = .ok committee) {v : ValidatorIndex}
     -- The validator `v` holds the first seat of that committee.
     --
     -- That committee fits in the bits of an attestation.
@@ -578,7 +578,7 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
     obtain ⟨_, read, -, ⟨_, targetState, -, -, readIndexed, -⟩, member⟩ := mem
     rw [member.2]
     -- The read succeeds, so the signers have a value, and the indexed form keeps the data.
-    cases computed : getAttestingIndices targetState attestation with
+    cases computed : getAttestingIndices config targetState attestation with
     | error failure =>
       rw [← getIndexedAttestation_eq_error_iff, readIndexed] at computed
       cases computed

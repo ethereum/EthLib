@@ -74,9 +74,9 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
     computeProposerScore config source = .ok boost →
     addChecked parent.slot 1 = .ok first → subChecked slot 1 = .ok last →
     subChecked block.slot 1 = .ok beforeBlock →
-    ((e.world n).state u).computeCommitteeWeightBetweenSlots head source first last =
+    ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum →
-    ((e.world n).state u).getCommitteesBetweenSlots head first beforeBlock =
+    ((e.world n).state u).getCommitteesBetweenSlots config head first beforeBlock =
       .ok parentParticipants →
     ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
       ⟨member, .pending⟩ = .ok support →
@@ -189,7 +189,7 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     (boostOk : computeProposerScore config balanceSource = .ok proposerScore)
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
-    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head balanceSource
+    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots config head balanceSource
       firstSlot lastSlot = .ok maximumSupport)
     (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head balanceSource
       root = .ok discount)
@@ -197,7 +197,8 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
       .ok adversary)
     (rangeOk : ((e.world n).state u).computeAdversarialWeight config head balanceSource startSlot
       lastSlot = .ok adversary)
-    (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots head startSlot lastSlot =
+    (participantsOk :
+      ((e.world n).state u).getCommitteesBetweenSlots config head startSlot lastSlot =
       .ok participants)
     (confirmed : ((e.world n).state u).isOneConfirmed config (optimistic n) head balanceSource
       (((e.world n).state u).tallyVotes balanceSource) root = .ok true)
@@ -1994,8 +1995,8 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     ctx.roots ctx.unslashed ctx.bounded forkWindow ctx.caller nBound sourceOk onChain
     runReserve).resolve_right collision
   have within := source_within ctx nBound sourceOk parentOk onChain.1
-  rcases Execution.receiverWindowExitsNear_of_sourceOnParentChain ctx.anchored ctx.start
-      ctx.anchorSlot ctx.positive ctx.exitWindow ctx.caller callerTime sourceOk within
+  rcases Execution.receiverWindowExitsNear_of_sourceOnParentChain ctx.fit.valid ctx.anchored
+      ctx.start ctx.anchorSlot ctx.positive ctx.exitWindow ctx.caller callerTime sourceOk within
       parentOk firstOk onChain parentCovers
     with exits | collision
   swap
@@ -2020,7 +2021,8 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     exact (Store.parentRoot_of_getAncestorRoots (split ▸ walked) blockOk).2.1
   have historicalBelowParent := Store.isAncestor_trans baseHeld historicalKnown
     (parent_above baseHeld walked hm blockOk) historicalBelow
-  have membership := Execution.votersInHeadWindow_of_newlyActive ctx.anchored ctx.start
+  have membership :=
+    Execution.votersInHeadWindow_of_newlyActive ctx.fit.valid ctx.anchored ctx.start
     (UInt64.le_of_eq ctx.anchorSlot) ctx.positive ctx.minLookahead maxLookahead ctx.ring
     (fun w hw k low high => newlyActive w hw k low (high.trans hT))
   -- The member is viable at each time up to `T`, since every member is covered up to it.

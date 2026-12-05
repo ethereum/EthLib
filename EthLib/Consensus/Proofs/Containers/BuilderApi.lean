@@ -65,7 +65,7 @@ instance : LawfulSszType BuilderPreferencesRequest :=
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
 variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
 
 instance : LawfulSszType (BuilderBid preset fork) :=
   .container
@@ -117,7 +117,7 @@ instance : LawfulSszType (ExecutionPayloadAndBlobsBundle preset fork) :=
     (fun _ => rfl) (fun _ => rfl)
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- From Deneb, the revealed bytes read exactly as a payload with its blobs bundle. -/
 theorem RevealedPayload.deserialize_of_deneb (deneb : Fork.dencun ≤ fork) (data : ByteArray) :
     SszType.deserialize (RevealedPayload preset fork) data =
@@ -134,7 +134,7 @@ theorem RevealedPayload.deserialize_of_deneb (deneb : Fork.dencun ≤ fork) (dat
   exact key _ deneb
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- Before Deneb, the revealed bytes read exactly as a payload alone. -/
 theorem RevealedPayload.deserialize_of_not_deneb (early : ¬Fork.dencun ≤ fork)
     (data : ByteArray) :
@@ -152,7 +152,7 @@ theorem RevealedPayload.deserialize_of_not_deneb (early : ¬Fork.dencun ≤ fork
   exact key _ early
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- The payload of a revealed payload with its bundle is the payload of the bundle. -/
 theorem RevealedPayload.executionPayload_ofBundle (deneb : Fork.dencun ≤ fork)
     (bundle : ExecutionPayloadAndBlobsBundle preset fork) :
@@ -163,7 +163,7 @@ theorem RevealedPayload.executionPayload_ofBundle (deneb : Fork.dencun ≤ fork)
   exact congrArg (·.executionPayload) ((cast_cast _ _ bundle).trans (cast_eq _ bundle))
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- The payload of a revealed payload alone is that payload. -/
 theorem RevealedPayload.executionPayload_ofPayload (early : ¬Fork.dencun ≤ fork)
     (payload : ExecutionPayload preset fork) :

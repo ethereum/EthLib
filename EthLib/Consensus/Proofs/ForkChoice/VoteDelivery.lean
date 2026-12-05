@@ -451,7 +451,7 @@ theorem Store.onAttestation_eq_of_reads {store after : Store preset fork}
     cases value
     simp only [valid, stored, found, indexedOk, signed, bind, Except.bind, Except.mapError,
       ↓reduceIte] at accepted
-    cases committees : checkAttestationCommittees targetState attestation <;>
+    cases committees : checkAttestationCommittees config targetState attestation <;>
       simp_all [pure, Except.pure]
 
 /-- An up-to-date store holds a vote for each non-equivocating signer of an accepted attestation.
@@ -626,7 +626,7 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
       ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
       withTarget.checkpointState attestation.data.target = .ok targetState →
-      checkAttestationCommittees targetState attestation = .ok ())
+      checkAttestationCommittees config targetState attestation = .ok ())
     (nBound : (e.world n).time ≤ last) (kBound : (e.world k).time ≤ last)
     {targetBlock : BeaconBlock preset fork}
     (known : ((e.world k).state w).blocks[attestation.data.target.root]? = some targetBlock)
@@ -693,7 +693,7 @@ theorem VoteAt.accepted_at_slot_of_payloadVote {anchor : Store preset fork}
       ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
       withTarget.checkpointState attestation.data.target = .ok targetState →
-      checkAttestationCommittees targetState attestation = .ok ())
+      checkAttestationCommittees config targetState attestation = .ok ())
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok current)
     (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
       attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
@@ -740,7 +740,7 @@ theorem VoteAt.accepted_at_next_slot_of_payloadVote {anchor : Store preset fork}
       ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
       withTarget.checkpointState attestation.data.target = .ok targetState →
-      checkAttestationCommittees targetState attestation = .ok ())
+      checkAttestationCommittees config targetState attestation = .ok ())
     (dataSlot : attestation.data.slot = slot)
     (nextOk : addChecked slot 1 = .ok next)
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok next)
@@ -845,7 +845,7 @@ theorem VoteAt.accepted_at_next_slot (preGloas : fork < .glamsterdam) {anchor : 
       ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
       withTarget.checkpointState attestation.data.target = .ok targetState →
-      checkAttestationCommittees targetState attestation = .ok ())
+      checkAttestationCommittees config targetState attestation = .ok ())
     (dataSlot : attestation.data.slot = slot)
     (nextOk : addChecked slot 1 = .ok next)
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok next)
@@ -885,7 +885,7 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
       ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
       withTarget.checkpointState attestation.data.target = .ok targetState →
-      checkAttestationCommittees targetState attestation = .ok ())
+      checkAttestationCommittees config targetState attestation = .ok ())
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok current)
     (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
       attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
@@ -944,7 +944,7 @@ theorem VoteAt.recorded_at_next_slot {Δ : ℕ} (sync : e.Synchronous Δ)
       ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
       withTarget.checkpointState attestation.data.target = .ok targetState →
-      checkAttestationCommittees targetState attestation = .ok ())
+      checkAttestationCommittees config targetState attestation = .ok ())
     (dataSlot : attestation.data.slot = slot)
     (nextOk : addChecked slot 1 = .ok next)
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok next)

@@ -44,12 +44,13 @@ Both participation flags and pending votes select unslashed validators active at
 
 Only the pending votes of the state and distinct keys are inputs. -/
 private theorem counted_recent {fork : Fork} {state : BeaconState preset fork}
-    {votes : Set (ValidatorIndex × AttestationData)} (pending : PendingVoted votes state)
+    {votes : Set (ValidatorIndex × AttestationData)} (pending : PendingVoted config votes state)
     (unique : PubkeysDistinct state)
     (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) (current : Bool) (target : Checkpoint)
     (targetEpoch : target.epoch =
       if current then getCurrentEpoch state else getPreviousEpoch state)
-    {indices : List ValidatorIndex} (counted : targetIndices state target.epoch = .ok indices) :
+    {indices : List ValidatorIndex} (counted : targetIndices config state target.epoch =
+      .ok indices) :
     keysAt state indices ⊆ recentKeys state := by
   classical
   have facts : ∀ i ∈ indices, i ∈ getActiveValidatorIndices state
@@ -112,7 +113,7 @@ The quorum is a quorum call of the run, or the test of one justification step at
 The run starts at a genesis built from deposits, and the preset meets the parameters. -/
 theorem view_voters_recent {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
-    {view : TerminalView a} (call : ViewQuorum run view) :
+    {view : TerminalView config a} (call : ViewQuorum run view) :
     call.voters ⊆ recentKeys call.state.state := by
   cases call with
   | inl c => exact quorum_voters_recent run parameters genesis c

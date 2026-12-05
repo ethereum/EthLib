@@ -82,12 +82,12 @@ structure EpochDraws (config : Config) (checks : SignatureChecks)
       -- The payload committees of the slots of that epoch are drawn.
       ∀ slot, computeEpochAtSlot preset slot =
           getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1 →
-        ∀ members, slotCommitteeMembers moved slot = .ok members →
+        ∀ members, slotCommitteeMembers config moved slot = .ok members →
           ∃ index ∈ members, ∃ validator, getValidator moved index = .ok validator ∧
             validator.effectiveBalance.toNat = drawCap preset fork
 
 /-- The draws of the upgrade from the fork of a state stop at a validator at the cap. -/
-def UpgradeDraws (forked : ForkedBeaconState preset) : Prop :=
+def UpgradeDraws (config : Config) (forked : ForkedBeaconState preset) : Prop :=
   match forked with
   -- The upgrade to Altair draws a sync committee.
   --
@@ -112,7 +112,7 @@ def UpgradeDraws (forked : ForkedBeaconState preset) : Prop :=
   | ⟨.fusaka, pre⟩ =>
     ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat, ∀ slot,
       computeEpochAtSlot preset slot = getCurrentEpoch pre + offset.toUInt64 →
-      ∀ members, slotCommitteeMembers pre slot = .ok members →
+      ∀ members, slotCommitteeMembers config pre slot = .ok members →
         ∃ index ∈ members, ∃ validator, getValidator pre index = .ok validator ∧
           validator.effectiveBalance.toNat = drawCap preset .fusaka
   | _ => True
@@ -144,7 +144,7 @@ def DrawsAtCap (config : Config) (checks : SignatureChecks) (forked : ForkedBeac
       ∀ cached, processSlot reached.state = .ok cached → EpochDraws config checks cached) ∧
     ∀ advanced, advanceSlot config checks reached.state = .ok advanced →
       ∀ upgrading, UpgradesPass config checks ⟨reached.fork, advanced⟩ upgrading →
-        upgradeDue config upgrading = true → UpgradeDraws upgrading
+        upgradeDue config upgrading = true → UpgradeDraws config upgrading
 
 /-! ## The draws end -/
 
@@ -200,12 +200,12 @@ structure EpochDrawsEnd (config : Config) (checks : SignatureChecks)
         validator.effectiveBalance.toNat ≤ drawCap preset fork) →
       moved.validators.data.size ≤ 2 ^ 40 →
       preset.PTC_SIZE.toNat * moved.validators.data.size < 2 ^ 64 →
-      PtcDrawsEnd moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
+      PtcDrawsEnd config moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
 
 /-- The draws of the upgrade from the fork of a state end, under the bounds that it reads.
 
 Each draw ends under the bounds that it reads. -/
-def UpgradeDrawsEnd (forked : ForkedBeaconState preset) : Prop :=
+def UpgradeDrawsEnd (config : Config) (forked : ForkedBeaconState preset) : Prop :=
   match forked with
   -- The upgrade to Altair draws a sync committee.
   --
@@ -245,7 +245,7 @@ def UpgradeDrawsEnd (forked : ForkedBeaconState preset) : Prop :=
         validator.effectiveBalance.toNat ≤ drawCap preset .fusaka) →
       pre.validators.data.size ≤ 2 ^ 40 →
       preset.PTC_SIZE.toNat * pre.validators.data.size < 2 ^ 64 →
-      PtcDrawsEnd pre (getCurrentEpoch pre + offset.toUInt64)
+      PtcDrawsEnd config pre (getCurrentEpoch pre + offset.toUInt64)
   | _ => True
 
 /-- The draws of a run of slots end, at each state they read.
@@ -281,7 +281,7 @@ def DrawsEnd (config : Config) (checks : SignatureChecks) (forked : ForkedBeacon
     -- The upgrades due at the next slot read the states they pass through.
     ∀ advanced, advanceSlot config checks reached.state = .ok advanced →
       ∀ upgrading, UpgradesPass config checks ⟨reached.fork, advanced⟩ upgrading →
-        upgradeDue config upgrading = true → UpgradeDrawsEnd upgrading
+        upgradeDue config upgrading = true → UpgradeDrawsEnd config upgrading
 
 /-- The draws of an epoch end when each meets a validator at the cap of its fork.
 
@@ -300,8 +300,8 @@ theorem EpochDraws.drawsEnd {state : BeaconState preset fork} (fits : DrawFits p
 
 The products of each draw fit in 64 bits. -/
 theorem UpgradeDraws.drawsEnd {forked : ForkedBeaconState preset}
-    (fits : ∀ fork, DrawFits preset fork) (draws : UpgradeDraws forked) :
-    UpgradeDrawsEnd forked := by
+    (fits : ∀ fork, DrawFits preset fork) (draws : UpgradeDraws config forked) :
+    UpgradeDrawsEnd config forked := by
   obtain ⟨fork, pre⟩ := forked
   cases fork with
   | phase0 =>
@@ -343,7 +343,7 @@ def SignersEarly (config : Config) (checks : SignatureChecks) (forked : ForkedBe
     -- The run applies no block, so from the third epoch no one has signed and the bound holds.
     (getCurrentEpoch reached.state).toNat < (getCurrentEpoch forked.state).toNat + 2 →
     (reached.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-    ∀ cached, processSlot reached.state = .ok cached → SignersWithinActive cached
+    ∀ cached, processSlot reached.state = .ok cached → SignersWithinActive config cached
 
 /-! ## The epochs before Altair -/
 

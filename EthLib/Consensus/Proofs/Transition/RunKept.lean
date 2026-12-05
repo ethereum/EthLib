@@ -225,9 +225,9 @@ theorem RunKept.committeesKept (run : RunKept state after)
     (fixed : epoch ≤ activityFixedEpoch state)
     (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    CommitteesKept epoch state after :=
+    CommitteesKept config epoch state after :=
   let ⟨active, checked, seed⟩ := run.seedKept final fixed inRing
-  CommitteesKept.of_seed active checked seed
+  CommitteesKept.of_seed Iff.rfl active checked seed
 
 /-- A run keeps the attesters of each attestation of an early enough epoch.
 
@@ -240,7 +240,7 @@ theorem RunKept.getAttestingIndices_eq (run : RunKept state after)
     (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset attestation.data.slot).toNat +
         preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    getAttestingIndices after attestation = getAttestingIndices state attestation :=
+    getAttestingIndices config after attestation = getAttestingIndices config state attestation :=
   let ⟨active, checked, seed⟩ := run.seedKept final fixed inRing
   getAttestingIndices_eq_of_seed active checked seed
 
@@ -253,9 +253,11 @@ theorem RunKept.getPendingAttestingIndices_eq (run : RunKept state after)
     (starts : computeEpochAtSlot preset pending.data.slot ≤ getCurrentEpoch state)
     (ends : (getCurrentEpoch after).toNat ≤
       (computeEpochAtSlot preset pending.data.slot).toNat + 1) :
-    getPendingAttestingIndices after pending = getPendingAttestingIndices state pending := by
+    getPendingAttestingIndices config after pending =
+      getPendingAttestingIndices config state pending := by
   have startsNat := UInt64.le_iff_toNat_le.mp starts
-  have committees : CommitteesKept (computeEpochAtSlot preset pending.data.slot) state after :=
+  have committees : CommitteesKept config
+    (computeEpochAtSlot preset pending.data.slot) state after :=
     run.committeesKept (by omega)
       (UInt64.le_trans starts (getCurrentEpoch_le_activityFixedEpoch state)) (by omega)
   unfold getPendingAttestingIndices
@@ -269,8 +271,9 @@ theorem RunKept.committees_count (run : RunKept state after) {epoch : Epoch}
     (fixed : epoch ≤ activityFixedEpoch state)
     (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    CommitteesKept epoch state after ∧
-      getCommitteeCountPerSlot after epoch = getCommitteeCountPerSlot state epoch := by
+    CommitteesKept config epoch state after ∧
+      getCommitteeCountPerSlot config after epoch =
+        getCommitteeCountPerSlot config state epoch := by
   refine ⟨run.committeesKept final fixed inRing, ?_⟩
   unfold getCommitteeCountPerSlot
   rw [run.active.getActiveValidatorIndices_eq fixed]
@@ -291,8 +294,9 @@ theorem RunKept.committees_agree {common other : BeaconState preset fork}
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (otherInRing : (getCurrentEpoch other).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    CommitteesKept epoch state other ∧
-      getCommitteeCountPerSlot other epoch = getCommitteeCountPerSlot state epoch := by
+    CommitteesKept config epoch state other ∧
+      getCommitteeCountPerSlot config other epoch =
+        getCommitteeCountPerSlot config state epoch := by
   obtain ⟨keptOne, countOne⟩ := one.committees_count final fixed inRing
   obtain ⟨keptTwo, countTwo⟩ := two.committees_count final fixed otherInRing
   exact ⟨fun slot index inside => (keptTwo slot index inside).trans

@@ -76,11 +76,11 @@ theorem TargetFlagsVoted.of_upgradeFrame {fork post : Fork} {pre : BeaconState p
 Its target root is then the root of the block at the first slot of its target epoch. -/
 private theorem translateAttestation_target {fork : Fork} {state after : BeaconState preset fork}
     {altair : .altair ≤ fork} {pending : PendingAttestation preset}
-    (computed : translateAttestation state altair pending = .ok after) (position : Nat)
+    (computed : translateAttestation config state altair pending = .ok after) (position : Nat)
     (flagged : TargetFlagAt (after.previousEpochParticipation altair) position) :
     TargetFlagAt (state.previousEpochParticipation altair) position ∨
       getBlockRoot state pending.data.target.epoch = .ok pending.data.target.root ∧
-        ∃ attesters, getPendingAttestingIndices state pending = .ok attesters ∧
+        ∃ attesters, getPendingAttestingIndices config state pending = .ok attesters ∧
           ∃ attester ∈ attesters, attester.toNat = position := by
   simp only [translateAttestation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
     Except.ok.injEq] at computed
@@ -116,7 +116,7 @@ Each pending attestation of Phase 0 must be a vote of the set for the link of it
 The flags of the current epoch start empty. -/
 theorem TargetFlagsVoted.of_upgradeToAltair {pre : BeaconState preset .phase0}
     {after : BeaconState preset .altair}
-    (holds : PendingVoted votes pre) (computed : upgradeToAltair config pre = .ok after) :
+    (holds : PendingVoted config votes pre) (computed : upgradeToAltair config pre = .ok after) :
     TargetFlagsVoted votes after := by
   -- The upgrade from Phase 0 builds the flags of the previous epoch from the pending attestations.
   --
@@ -138,7 +138,8 @@ theorem TargetFlagsVoted.of_upgradeToAltair {pre : BeaconState preset .phase0}
   have walk : ∀ (list : List (PendingAttestation preset)),
       (∀ pending ∈ list, pending ∈ recentPending pre (by decide) false) →
       ∀ (state final : BeaconState preset .altair), Claim state →
-        list.foldlM (fun state attestation => translateAttestation state (by decide) attestation)
+        list.foldlM (fun state attestation => translateAttestation config state
+          (by decide) attestation)
           state = .ok final → Claim final := by
     intro list
     induction list with
@@ -161,9 +162,9 @@ theorem TargetFlagsVoted.of_upgradeToAltair {pre : BeaconState preset .phase0}
       · exact flags position old
       obtain ⟨epoch, slotEpoch, source, voted⟩ :=
         holds (by decide) false first (listed first List.mem_cons_self)
-      have committees : CommitteesKept first.data.target.epoch pre state :=
-        CommitteesKept.of_eq validators mixes _
-      have attestersPre : getPendingAttestingIndices pre first = .ok attesters := by
+      have committees : CommitteesKept config first.data.target.epoch pre state :=
+        CommitteesKept.of_eq (by decide) validators mixes _
+      have attestersPre : getPendingAttestingIndices config pre first = .ok attesters := by
         unfold getPendingAttestingIndices at attestersOk ⊢
         rw [← committees _ _ slotEpoch]
         exact attestersOk
@@ -270,10 +271,10 @@ theorem upgradeNext_altair {pre : ForkedBeaconState preset}
 
 An upgrade moves the state to Altair or later, where no pending attestation remains. -/
 theorem PendingVoted.of_processUpgrades {forked after : ForkedBeaconState preset}
-    (holds : PendingVoted votes forked.state)
+    (holds : PendingVoted config votes forked.state)
     (computed : processUpgrades config checks forked = .ok after) :
-    PendingVoted votes after.state :=
-  processUpgrades_induction (property := fun state => PendingVoted votes state.state)
+    PendingVoted config votes after.state :=
+  processUpgrades_induction (property := fun state => PendingVoted config votes state.state)
     (fun _ stepOk before => absurd (upgradeNext_altair stepOk).1 (Nat.not_le_of_lt before))
     holds computed
 
@@ -299,7 +300,7 @@ That vote is for the link of the epoch of the flag.
 
 Each pending attestation of Phase 0 must be a vote of the set for the link of its epoch. -/
 theorem TargetFlagsVoted.of_processUpgrades_of_phase0 {forked after : ForkedBeaconState preset}
-    (phase0 : forked.fork = .phase0) (holds : PendingVoted votes forked.state)
+    (phase0 : forked.fork = .phase0) (holds : PendingVoted config votes forked.state)
     (computed : processUpgrades config checks forked = .ok after) :
     TargetFlagsVoted votes after.state := by
   obtain ⟨fork, state⟩ := forked
@@ -323,7 +324,7 @@ That vote is for the link of the epoch of the flag.
 Each pending attestation must be a vote of the set for the link of its epoch. -/
 theorem TargetFlagsVoted.of_processUpgrades_of_lt_altair
     {forked after : ForkedBeaconState preset} (before : forked.fork < .altair)
-    (holds : PendingVoted votes forked.state)
+    (holds : PendingVoted config votes forked.state)
     (computed : processUpgrades config checks forked = .ok after) :
     TargetFlagsVoted votes after.state := by
   by_cases phase0 : forked.fork = .phase0

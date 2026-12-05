@@ -172,9 +172,10 @@ theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : Signat
     (headInRing : (getCurrentEpoch headState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset attestation.data.slot).toNat +
         preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    CommitteesKept (computeEpochAtSlot preset attestation.data.slot) targetState headState ∧
-      getCommitteeCountPerSlot headState (computeEpochAtSlot preset attestation.data.slot) =
-        getCommitteeCountPerSlot targetState (computeEpochAtSlot preset attestation.data.slot) := by
+    CommitteesKept config (computeEpochAtSlot preset attestation.data.slot) targetState headState ∧
+      getCommitteeCountPerSlot config headState (computeEpochAtSlot preset attestation.data.slot) =
+        getCommitteeCountPerSlot config targetState
+          (computeEpochAtSlot preset attestation.data.slot) := by
   have reachable := reached.reachable
   -- The target state is the state of the target block, perhaps processed to the start.
   obtain ⟨base, start, baseFound, startOk, fromBlock⟩ :=

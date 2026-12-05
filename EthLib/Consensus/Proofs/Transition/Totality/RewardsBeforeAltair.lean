@@ -122,7 +122,7 @@ theorem rewardsCeilingBeforeAltair_minimal :
   simp only [Preset.rewardsCeilingBeforeAltair, Preset.baseRewardBoundBeforeAltair, root]
   decide
 
-variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
+variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork} {config : Config}
 
 /-- Before Altair, each recent pending attestation is as inclusion in a block stored it.
 
@@ -330,9 +330,9 @@ private theorem getAttestationComponentDeltas_exists_le {budget ceiling : Nat}
     (fits : ceiling * preset.budgetIncrements budget < 2 ^ 64)
     {attestations : Array (PendingAttestation preset)}
     (resolved : ∀ attestation ∈ attestations,
-      ∃ signers, getPendingAttestingIndices state attestation = .ok signers) :
+      ∃ signers, getPendingAttestingIndices config state attestation = .ok signers) :
     ∃ rewards penalties,
-      getAttestationComponentDeltas state attestations = .ok (rewards, penalties) ∧
+      getAttestationComponentDeltas config state attestations = .ok (rewards, penalties) ∧
       ∀ j < state.validators.data.size,
         (rewards.getD j 0).toNat ≤ ceiling * preset.budgetIncrements budget ∧
           (penalties.getD j 0).toNat ≤ ceiling := by
@@ -352,7 +352,7 @@ private theorem getAttestationComponentDeltas_exists_le {budget ceiling : Nat}
   have eligibleLt := getEligibleValidatorIndices_lt within eligibleOk
   have leakOk := isInInactivityLeak_eq_ok finalized
   obtain ⟨⟨rewards, penalties⟩, computed⟩ :
-      ∃ out, getAttestationComponentDeltas state attestations = .ok out := by
+      ∃ out, getAttestationComponentDeltas config state attestations = .ok out := by
     simp only [getAttestationComponentDeltas, liftAccessor, totalOk, attestersOk, balanceOk,
       eligibleOk, Except.mapError, bind, Except.bind]
     refine foldlM_exists_ok_of_distinct UInt64.toNat
@@ -519,8 +519,8 @@ private theorem getInclusionDelayDeltas_exists_le {budget : Nat} (before : fork 
       state.validators.data[index.toNat]? = some validator →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardBoundBeforeAltair validator.effectiveBalance.toNat)
-    (resolved : PendingResolved state) (wellFormed : PendingWellFormed state) :
-    ∃ rewards penalties, getInclusionDelayDeltas state before = .ok (rewards, penalties) ∧
+    (resolved : PendingResolved config state) (wellFormed : PendingWellFormed state) :
+    ∃ rewards penalties, getInclusionDelayDeltas config state before = .ok (rewards, penalties) ∧
       ∀ j, (rewards.getD j 0).toNat ≤ preset.baseRewardBoundBeforeAltair budget := by
   have sourceOk := getMatchingSourceAttestations_eq_ok (state := state) before (.inl rfl)
   rw [previousSource_eq before genesis] at sourceOk
@@ -529,7 +529,7 @@ private theorem getInclusionDelayDeltas_exists_le {budget : Nat} (before : fork 
   -- Each one must be as inclusion in a block stored it.
   obtain ⟨signers, signersOk⟩ := mapM_exists_ok
     (xs := (state.previousEpochAttestations before).data.toList)
-    (f := getPendingAttestingIndices state) fun attestation member =>
+    (f := getPendingAttestingIndices config state) fun attestation member =>
       resolved before attestation (.inl (Array.mem_toList_iff.mp member))
   obtain ⟨attesters, attestersOk, inside⟩ := getUnslashedAttestingIndices_exists_ok
     (attestations := (state.previousEpochAttestations before).data)
@@ -689,7 +689,7 @@ private theorem getInactivityPenaltyDeltas_exists_le {config : Config} {ceiling 
     (horizon : (getCurrentEpoch state).toNat ≤ epochBound) (within : state.RegistryWithinLimit)
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
-    (finalized : FinalizedSettled state) (resolved : PendingResolved state) {total : Gwei}
+    (finalized : FinalizedSettled state) (resolved : PendingResolved config state) {total : Gwei}
     (totalOk : getTotalActiveBalance state = .ok total)
     (baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧ base.toNat ≤ ceiling)
@@ -835,7 +835,7 @@ theorem processRewardsAndPenalties_total_of_lt_altair {config : Config} {budget 
     -- The finalized epoch must be at most the previous epoch, so that the test for a leak succeeds.
     --
     -- The committee and the signers of each recent pending attestation must succeed.
-    (finalized : FinalizedSettled state) (resolved : PendingResolved state)
+    (finalized : FinalizedSettled state) (resolved : PendingResolved config state)
     -- Each recent pending attestation must be as inclusion in a block stored it.
     (wellFormed : PendingWellFormed state) :
     ∃ after, processRewardsAndPenalties config state = .ok after ∧
@@ -871,7 +871,7 @@ theorem processRewardsAndPenalties_total_of_lt_altair {config : Config} {budget 
       preset.budgetIncrements budget < 2 ^ 64 := by omega
   -- The source, target and head deltas read the matching votes of the previous epoch.
   have previousResolved : ∀ attestation ∈ (state.previousEpochAttestations before).data,
-      ∃ signers, getPendingAttestingIndices state attestation = .ok signers :=
+      ∃ signers, getPendingAttestingIndices config state attestation = .ok signers :=
     fun attestation member => resolved before attestation (.inl member)
   have sourceOk := getMatchingSourceAttestations_eq_ok (state := state) before (.inl rfl)
   rw [previousSource_eq before genesis] at sourceOk

@@ -99,18 +99,23 @@ Those are the bounds of their types at Electra.
 
 From Gloas, the size limits of aggregates and attester slashings are their largest Electra sizes.
 
-This holds for the mainnet and minimal presets. -/
+This holds for the mainnet and minimal presets.
+
+The fork is before PQ, whose topics differ. -/
 theorem topicBound_eq_pectra (named : preset = .mainnet ∨ preset = .minimal)
-    (electra : .pectra ≤ fork)
+    (electra : .pectra ≤ fork) (beforePq : fork < .pq)
     (attesting : topic = .beaconAggregateAndProof ∨ (∃ subnet, topic = .beaconAttestation subnet) ∨
       topic = .attesterSlashing) :
     topicBound preset config fork topic =
       (topicDesc preset config .pectra topic).map fun shape =>
         (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 := by
   -- These topics are listed at every fork, so only their types and size limits can differ.
+  have notPq : ¬ (.pq ≤ fork) := Nat.not_le_of_lt beforePq
+  have subnets : config.attestationSubnetCount fork = config.attestationSubnetCount .pectra := by
+    simp +decide [Config.attestationSubnetCount, notPq]
   have listed : topic ∈ config.gossipTopics fork ↔ topic ∈ config.gossipTopics .pectra := by
     rcases attesting with rfl | ⟨subnet, rfl⟩ | rfl <;>
-      simp [Config.gossipTopics, subnetTopics, GossipTopic.gloas]
+      simp [Config.gossipTopics, subnetTopics, GossipTopic.gloas, subnets]
   -- Their size limits do not read the configuration.
   have sizeLimit_eq : ∀ fork, topic.sizeLimit preset config fork =
       topic.sizeLimit preset Config.mainnet fork := by
@@ -127,7 +132,8 @@ theorem topicBound_eq_pectra (named : preset = .mainnet ∨ preset = .minimal)
     rw [sizeLimit_eq]
     rcases attesting with rfl | ⟨subnet, rfl⟩ | rfl
     · rcases named with rfl | rfl <;> cases fork <;>
-        first | exact absurd electra (by decide) | decide +kernel
+        first | exact absurd electra (by decide) | exact absurd beforePq (by decide) |
+          decide +kernel
     · -- From Electra, an attestation subnet carries a single attestation, with no size limit.
       have single : ∀ fork, .pectra ≤ fork → (GossipTopic.beaconAttestation subnet).messageDesc
           preset fork = SszType.desc SingleAttestation := fun _ later => ite_eq_left later
@@ -136,7 +142,8 @@ theorem topicBound_eq_pectra (named : preset = .mainnet ∨ preset = .minimal)
           from rfl]
       exact beq_self_eq_true _
     · rcases named with rfl | rfl <;> cases fork <;>
-        first | exact absurd electra (by decide) | decide +kernel
+        first | exact absurd electra (by decide) | exact absurd beforePq (by decide) |
+          decide +kernel
   · simp [topicBound, topicDesc, member, mt listed.mp member]
 
 /-- A payload that the gossip decoder accepts at its topic's bound is within the largest size. -/

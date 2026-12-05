@@ -188,7 +188,7 @@ private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset 
     (early : f < .glamsterdam) (altair : .altair ≤ f)
     {att : Attestation preset f} {parent : Slot} {credit : Nat}
     (ok : processAttestation config checks u parent att = .ok u')
-    (credited : attestationCredit u att parent = .ok credit)
+    (credited : attestationCredit config u att parent = .ok credit)
     {previous current : Finset ValidatorIndex} {base : ValidatorIndex → Nat}
     (previousActive : ∀ i ∈ getActiveValidatorIndices u (getPreviousEpoch u), i ∈ previous)
     (currentActive : ∀ i ∈ getActiveValidatorIndices u (getCurrentEpoch u), i ∈ current)
@@ -203,7 +203,7 @@ private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset 
     earnedOk, -, -, totalOk, attestersOk, flagsOk, -, raised⟩ :=
     processAttestationAltair_reads_of_lt_gloas early ok
   -- The credit is the numerator over `448`, rounding down.
-  have value : attestationCredit u att parent = .ok (numerator /
+  have value : attestationCredit config u att parent = .ok (numerator /
       ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR / PROPOSER_WEIGHT)).toNat := by
     simp only [attestationCredit, altair, ↓reduceDIte, liftAccessor, earnedOk, totalOk,
       attestersOk, Except.mapError, bind, Except.bind, flagsOk]
@@ -435,7 +435,7 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
     (_attest : ∀ {u u' : BeaconState preset f} {att : Attestation preset f} {credit : Nat},
       EffectiveKept b u → ActiveStep b u →
       processAttestation config checks u b.latestBlockHeader.slot att = .ok u' →
-      attestationCredit u att b.latestBlockHeader.slot = .ok credit →
+      attestationCredit config u att b.latestBlockHeader.slot = .ok credit →
       flagPotential previous current base ⟨f, u⟩ + 448 * credit ≤
         flagPotential previous current base ⟨f, u'⟩),
     flagPotential previous current base ⟨f, b⟩ + 448 * sourceCredits .rewards events ≤
@@ -739,7 +739,7 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
         (siteEffective : EffectiveKept before u) (siteActive : ActiveStep before u)
         (attested : processAttestation config checks u before.latestBlockHeader.slot att =
           .ok u')
-        (credited : attestationCredit u att before.latestBlockHeader.slot = .ok credit) :
+        (credited : attestationCredit config u att before.latestBlockHeader.slot = .ok credit) :
         flagPotential previous current base ⟨f, u⟩ + 448 * credit ≤
           flagPotential previous current base ⟨f, u'⟩ := by
       have uEpoch : getCurrentEpoch u = getCurrentEpoch r.state := by

@@ -56,7 +56,11 @@ def gossipTopicsExport (args : PyValue) : Result PyValue := pyExport gossipTopic
 def computeSubnetForAttestationExport (name : ByteArray)
     (committeesPerSlot slot committeeIndex : UInt64) : Result UInt64 := do
   let name ← nameOf name
-  toResult "subnet rejected" (computeSubnetForAttestation (← presetOf name) (← configOf name)
+  let preset ← presetOf name
+  let config ← configOf name
+  -- The fork is that of the epoch of the slot, under the configuration of the name.
+  let fork := config.forkAtEpoch (computeEpochAtSlot preset slot)
+  toResult "subnet rejected" (computeSubnetForAttestation preset config fork
     committeesPerSlot slot committeeIndex)
 
 /-- The subnet of a blob sidecar at a fork, from its blob index. -/

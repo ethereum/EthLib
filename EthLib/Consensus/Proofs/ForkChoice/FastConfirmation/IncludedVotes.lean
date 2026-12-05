@@ -20,7 +20,7 @@ namespace EthLib.Consensus
 
 open Base Uint64 Models Serialization.Ssz
 
-variable {preset : Preset} {fork : Fork}
+variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-- Each held state of a reachable store reads its pending attestations at their own epoch.
 
@@ -231,7 +231,8 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
         ∃ pending ∈ recentPending seedState before
             (decide (computeEpochAtSlot preset seedBlock.slot = target.epoch)),
           pending.data.target = target ∧
-          ∃ indices, getPendingAttestingIndices seedState pending = .ok indices ∧ v ∈ indices)
+          ∃ indices, getPendingAttestingIndices config seedState pending = .ok indices ∧
+            v ∈ indices)
     -- The voters are active at the target epoch in each block state above the seed.
     (active : ∀ (P : Root) (Ps : BeaconState preset fork), store.blockStates[P]? = some Ps →
       store.isAncestor ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
@@ -310,7 +311,8 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
           ∃ before : fork < .altair, ∃ pending ∈ recentPending W before
               (decide (computeEpochAtSlot preset seedBlock.slot = target.epoch)),
             pending.data.target.root = target.root ∧
-            ∃ indices, getPendingAttestingIndices W pending = .ok indices ∧ v ∈ indices) := by
+            ∃ indices, getPendingAttestingIndices config W pending = .ok indices ∧
+              v ∈ indices) := by
     intro P Ps W total stored aboveSeed counts shape epochP kept totalOk
     obtain ⟨run, epochW, readW, flagsW, pendingW⟩ := kept
     have epochSeed := epochW.trans seedEpochEq

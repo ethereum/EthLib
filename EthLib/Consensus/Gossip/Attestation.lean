@@ -191,16 +191,17 @@ def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen
   -- So the committee is the committee of the vote's epoch on its branch, not the head's.
   let state ← store.blockStateAtEpoch config checks data.beaconBlockRoot data.target.epoch
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
-  let committees := getCommitteeCountPerSlot state data.target.epoch
+  let committees := getCommitteeCountPerSlot config state data.target.epoch
   (rejectUnless (data.index < committees) "committee index out of range").andThenM fun _ => do
   -- REJECT unless the subnet of the topic is that of the committee at the slot of the vote.
-  let subnet ← (computeSubnetForAttestation preset config committees data.slot data.index).mapError
-    SubnetError.toForkChoice
+  let subnet ←
+    (computeSubnetForAttestation preset config fork committees data.slot data.index).mapError
+      SubnetError.toForkChoice
   (rejectUnless (subnet == subnetId) "attestation is for wrong subnet").andThenM fun _ => do
   -- REJECT unless exactly one bit is set.
   (rejectUnless (bits.count true == 1) "attestation is not unaggregated").andThenM fun _ => do
   -- REJECT unless there is one bit for each member of the committee.
-  let committee ← (getBeaconCommittee state data.slot data.index).mapError .accessor
+  let committee ← (getBeaconCommittee config state data.slot data.index).mapError .accessor
   (rejectUnless (bits.size == committee.size)
     "aggregation bits length does not match committee size").andThenM fun _ => do
   -- The attester is the member whose bit is set.
@@ -212,7 +213,7 @@ def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen
   (ignoreUnless (!seen.attestationValidatorEpochs.contains (data.target.epoch, attester))
     "already seen attestation for this epoch and validator").andThenM fun _ => do
   -- REJECT unless the attestation, in indexed form, is valid: its attester signed its data.
-  let indexed ← (getIndexedAttestation state attestation).mapError .accessor
+  let indexed ← (getIndexedAttestation config state attestation).mapError .accessor
   let valid ← (isValidIndexedAttestation config checks state indexed).mapError .transition
   (rejectUnless valid "invalid attestation signature").andThenM fun _ =>
   -- The checks of the target and of the finalized checkpoint.
@@ -225,8 +226,9 @@ def beaconAttestationAttester (config : Config) (checks : SignatureChecks)
   -- The member whose bit is set, in the voted block's state advanced to the target epoch.
   let state ← store.blockStateAtEpoch config checks attestation.data.beaconBlockRoot
     attestation.data.target.epoch
-  let committee ← (getBeaconCommittee state attestation.data.slot attestation.data.index).mapError
-    .accessor
+  let committee ←
+    (getBeaconCommittee config state attestation.data.slot attestation.data.index).mapError
+      .accessor
   return firstAttester committee attestation.aggregationBits.bits
 
 /-- The keys after a valid attestation: its target epoch and its attester. -/
@@ -269,14 +271,14 @@ def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen
   -- So the committee is the committee of the vote's epoch on its branch, not the head's.
   let state ← store.blockStateAtEpoch config checks data.beaconBlockRoot data.target.epoch
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
-  let committees := getCommitteeCountPerSlot state data.target.epoch
+  let committees := getCommitteeCountPerSlot config state data.target.epoch
   (rejectUnless (index < committees) "committee index out of range").andThenM fun _ => do
   -- REJECT unless the subnet of the topic is that of the committee at the slot of the vote.
-  let subnet ← (computeSubnetForAttestation preset config committees data.slot index).mapError
+  let subnet ← (computeSubnetForAttestation preset config fork committees data.slot index).mapError
     SubnetError.toForkChoice
   (rejectUnless (subnet == subnetId) "attestation is for wrong subnet").andThenM fun _ => do
   -- REJECT unless the attester is a member of the committee, as EIP-7549 specifies.
-  let committee ← (getBeaconCommittee state data.slot index).mapError .accessor
+  let committee ← (getBeaconCommittee config state data.slot index).mapError .accessor
   (rejectUnless (committee.contains attestation.attesterIndex)
     "attester is not a member of the committee").andThenM fun _ => do
   -- REJECT unless the attester signed the data, under `DOMAIN_BEACON_ATTESTER` at the target epoch.
@@ -340,14 +342,14 @@ def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (s
   -- So the committee is the committee of the vote's epoch on its branch, not the head's.
   let state ← store.blockStateAtEpoch config checks data.beaconBlockRoot data.target.epoch
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
-  (rejectUnless (index < getCommitteeCountPerSlot state data.target.epoch)
+  (rejectUnless (index < getCommitteeCountPerSlot config state data.target.epoch)
     "committee index out of range").andThenM fun _ => do
   let epoch := computeEpochAtSlot preset data.slot
   -- The active validators and the shuffle of the epoch of the slot.
   --
   -- The committee alone would read this shuffle first, so sharing it changes no error.
   let (active, shuffled) ← (attesterShuffle state epoch).mapError .accessor
-  let perSlot := getCommitteeCountPerSlot state epoch
+  let perSlot := getCommitteeCountPerSlot config state epoch
   -- REJECT unless there is one bit for each member of the committee at the slot.
   let committee ← (beaconCommitteeOf preset data.slot index perSlot active shuffled).mapError
     .accessor

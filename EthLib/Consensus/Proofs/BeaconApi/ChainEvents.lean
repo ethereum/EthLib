@@ -27,6 +27,7 @@ namespace EthLib.Consensus.BeaconApi
 open Base
 
 variable {preset : Preset} {fork : Fork} {optimistic : OptimisticStore preset fork}
+  {config : Config}
 
 /-- The root without a lag for an epoch is the root with a lag of one for the next epoch.
 
@@ -110,7 +111,7 @@ private theorem dutiesResponse_attester {config : Config} {state : BeaconState p
     ∃ root, dependentRoot state 1 epoch genesisRoot = .ok root ∧
       envelope.dependentRoot = some root := by
   simp only [dutiesResponse, bind, Except.bind, pure, Except.pure] at made
-  rcases duties : attesterDuties state epoch indices with _ | list <;>
+  rcases duties : attesterDuties config state epoch indices with _ | list <;>
     rcases root : dependentRoot state 1 epoch genesisRoot with _ | found <;>
     simp only [duties, root, reduceCtorEq, Except.ok.injEq] at made
   exact ⟨found, rfl, by rw [← made]⟩

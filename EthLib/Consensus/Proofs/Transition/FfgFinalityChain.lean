@@ -36,11 +36,12 @@ They are those for the justified checkpoints, and three more:
 - The map from roots to blocks keeps in order the roots the state records at consecutive slots.
 - The two newest bits carry their facts for the current epoch.
 - The finalized checkpoint is slack-finalized in the model. -/
-structure SlackFinalityInvariant (V U : Models.Ffg.Checkpoint β → Finset ValidatorIndex)
+structure SlackFinalityInvariant (config : Config) (V U : Models.Ffg.Checkpoint β →
+  Finset ValidatorIndex)
     (W : Models.Ffg.Checkpoint β → Set (ValidatorIndex → ℕ)) (genesis : β)
     (attested : Set (ValidatorIndex × AttestationData)) (block : Root → β)
     (forked : ForkedBeaconState preset) : Prop
-    extends SlackChainInvariant V U W genesis attested block forked where
+    extends SlackChainInvariant config V U W genesis attested block forked where
   /-- The map from roots to blocks keeps the roots of consecutive slots in order. -/
   links : ∀ link ∈ rootLinks forked.state, block link.1 ≤ block link.2
   /-- The two newest bits carry their facts for the current epoch.
@@ -66,10 +67,10 @@ theorem SlackFinalityInvariant.of_chainStep (positive : 0 < preset.SLOTS_PER_EPO
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {forked after : ForkedBeaconState preset}
-    (holds : SlackFinalityInvariant V U W genesis attested block forked)
+    (holds : SlackFinalityInvariant config V U W genesis attested block forked)
     (hypotheses : SlackStepHypotheses config checks V U W attested block forked after)
     (step : ChainStep config checks forked after) :
-    SlackFinalityInvariant V U W genesis attested block after := by
+    SlackFinalityInvariant config V U W genesis attested block after := by
   have base := holds.toSlackChainInvariant.of_chainStep positive (by omega) apart hypotheses step
   cases step with
   | slot computed =>
@@ -115,7 +116,7 @@ theorem initializeBeaconStateFromEth1_slackFinalityInvariant {fork : Fork}
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state) :
-    SlackFinalityInvariant V U W (block (Vector.replicate 32 0)) attested block
+    SlackFinalityInvariant config V U W (block (Vector.replicate 32 0)) attested block
       ⟨fork, state⟩ := by
   obtain ⟨bitsEq, finalizedEq⟩ := initializeBeaconStateFromEth1_finality computed
   refine ⟨initializeBeaconStateFromEth1_slackChainInvariant computed, fun link member => ?_,
@@ -158,7 +159,8 @@ theorem slackFinalized_of_chainSteps (positive : 0 < preset.SLOTS_PER_EPOCH.toNa
       (last.state.finalizedCheckpoint.toFfg block) := by
   have chain := chainSteps_and steps meets
   clear steps meets
-  suffices holds : SlackFinalityInvariant V U W (block (Vector.replicate 32 0)) attested block
+  suffices holds : SlackFinalityInvariant config V U W (block
+    (Vector.replicate 32 0)) attested block
       last from holds.finalized
   induction chain with
   | refl => exact initializeBeaconStateFromEth1_slackFinalityInvariant computed

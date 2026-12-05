@@ -157,6 +157,47 @@ def isAttestationSameSlot (state : BeaconState preset fork) (data : AttestationD
   let previousRoot ← getBlockRootAtSlot state (data.slot - 1)
   return data.beaconBlockRoot == slotRoot && data.beaconBlockRoot != previousRoot
 
+/-- From PQ: the search back from a slot for the first slot of the block whose root it has.
+
+It moves back one slot while the slot before has the same root, which is a slot with no block.
+
+It stops at slot 0, and at the oldest slot whose root the state keeps. -/
+def latestBlockSlotSearch (state : BeaconState preset fork) (blockRoot : Root) (slot : Slot) :
+    Except AccessorError Slot :=
+  -- Let `s` be the slot and `x` that of the state: the search needs `0 < s` and `x < s + H`.
+  --
+  -- Here `H = SLOTS_PER_HISTORICAL_ROOT`.
+  --
+  -- The caller ensures `s - 1 < x`, so slot `s - 1` keeps a root.
+  if inside : 0 < slot.toNat ∧
+      state.slot.toNat < slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat then do
+    -- It moves to `s - 1` while the root there is the same.
+    if (← getBlockRootAtSlot state (slot - 1)) = blockRoot then
+      latestBlockSlotSearch state blockRoot (slot - 1)
+    else return slot
+  else return slot
+termination_by slot.toNat
+decreasing_by
+  have one : (1 : UInt64).toNat = 1 := rfl
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), one]
+  omega
+
+/-- From PQ: the slot of the latest block at or before a slot.
+
+The parent slot is that of the parent of the block being processed.
+
+A slot from the parent slot on gives the parent slot.
+
+An earlier slot gives the start of the run of slots with its root.
+
+That run stops at slot 0, and at the oldest root that the state keeps. -/
+def getLatestBlockSlot (state : BeaconState preset fork) (slot parentSlot : Slot) :
+    Except AccessorError Slot := do
+  -- The parent block is the latest block at or before any slot from its own.
+  if parentSlot ≤ slot then return parentSlot
+  -- Otherwise the block at the slot is the one whose root the state keeps there.
+  latestBlockSlotSearch state (← getBlockRootAtSlot state slot) slot
+
 /-- From Gloas: whether the payload vote of an attestation matches the chain. -/
 def payloadMatches (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (data : AttestationData) (parentSlot : Slot) : Except AccessorError Bool := do
@@ -165,10 +206,18 @@ def payloadMatches (state : BeaconState preset fork) (gloas : .glamsterdam ≤ f
     if data.index = 0 then return true else throw (.sameSlotIndexNotZero data.index)
   -- Any other vote names by its index, 1 or 0, whether the payload of its block is available.
   --
-  -- The bit read is that of the parent slot of the block being processed.
+  -- Before PQ the bit read is that of the parent slot of the block being processed.
   --
   -- A vote that can earn the head flag names the head at its slot, which is that parent.
-  let position := (parentSlot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat
+  --
+  -- From PQ a vote is included at least `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots after its slot.
+  --
+  -- Its head may then be older than the parent.
+  --
+  -- The bit read is then that of the latest block at or before the slot of the vote.
+  let blockSlot ← if .pq ≤ fork then getLatestBlockSlot state data.slot parentSlot
+    else pure parentSlot
+  let position := (blockSlot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat
   let some available := (state.executionPayloadAvailability gloas).bits[position]?
     | throw (.bitOutOfRange position)
   return data.index == if available then 1 else 0
@@ -188,6 +237,8 @@ def getAttestationParticipationFlagIndices (state : BeaconState preset fork)
   let matchingTarget :=
     matchingSource && data.target.root == (← getBlockRoot state data.target.epoch)
   -- From Gloas, the payload vote matches, read at the slot of the parent block.
+  --
+  -- From PQ it is read at the slot of the latest block at or before the slot of the vote.
   let payload ← (if gloas : .glamsterdam ≤ fork then payloadMatches state gloas data parentSlot
     else pure true)
   -- The head matches when the target does and its root is that of the block at its slot.
@@ -205,8 +256,12 @@ def getAttestationParticipationFlagIndices (state : BeaconState preset fork)
       -- From Deneb any delay counts, as EIP-7045 specifies.
       (if matchingTarget && (.dencun ≤ fork || inclusionDelay ≤ preset.SLOTS_PER_EPOCH) then
         [TIMELY_TARGET_FLAG_INDEX] else []) ++
-      -- A timely head: a matching head at the least delay `MIN_ATTESTATION_INCLUSION_DELAY`.
-      (if matchingHead && inclusionDelay == preset.MIN_ATTESTATION_INCLUSION_DELAY then
+      -- A timely head: a matching head at the least delay, `MIN_ATTESTATION_INCLUSION_DELAY`.
+      --
+      -- From PQ that least delay is `MIN_ATTESTATION_INCLUSION_DELAY_PQ`.
+      (if matchingHead && inclusionDelay == (if .pq ≤ fork then
+          preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ
+        else preset.MIN_ATTESTATION_INCLUSION_DELAY) then
         [TIMELY_HEAD_FLAG_INDEX] else [])
   else throw (.wrongSource data.source.epoch data.source.root justified.epoch justified.root)
 

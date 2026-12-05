@@ -56,10 +56,10 @@ def runDeltas {preset : Preset} {fork : Fork} (config : Config) (component : Str
   else
     have before := Nat.lt_of_not_le altair
     match component with
-    | "source_deltas" => toResult none (getSourceDeltas state before)
-    | "target_deltas" => toResult none (getTargetDeltas state before)
-    | "head_deltas" => toResult none (getHeadDeltas state before)
-    | "inclusion_delay_deltas" => toResult none (getInclusionDelayDeltas state before)
+    | "source_deltas" => toResult none (getSourceDeltas config state before)
+    | "target_deltas" => toResult none (getTargetDeltas config state before)
+    | "head_deltas" => toResult none (getHeadDeltas config state before)
+    | "inclusion_delay_deltas" => toResult none (getInclusionDelayDeltas config state before)
     | "inactivity_penalty_deltas" => toResult none (getInactivityPenaltyDeltas config state)
     | component => rejectArgument none s!"no deltas {component} at {fork.name}"
 

@@ -223,7 +223,7 @@ private theorem keep {after : BeaconState preset fork} (_ : BlockFrame state aft
   of_validators (congrArg (·.data) same)
 
 private theorem processJustificationAndFinalization
-    (ok : Consensus.processJustificationAndFinalization state = .ok after) :
+    (ok : Consensus.processJustificationAndFinalization config state = .ok after) :
     SlashedKept state after :=
   of_validators (by rw [(processJustificationAndFinalization_keeps ok).2.2.2.2.2.1])
 

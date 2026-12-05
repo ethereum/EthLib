@@ -1085,7 +1085,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
       rw [Std.TreeMap.mem_iff_contains.mp mem] at notHeld
       cases notHeld
     -- The state after the block is in epoch zero, where justification changes nothing.
-    have justifiedPost : processJustificationAndFinalization post = .ok post := by
+    have justifiedPost : processJustificationAndFinalization config post = .ok post := by
       have low : getCurrentEpoch post ≤ GENESIS_EPOCH + 1 := by
         simp [getCurrentEpoch, postSlot, computeEpochAtSlot_one epochs, GENESIS_EPOCH]
       unfold processJustificationAndFinalization processJustificationAndFinalizationAltair

@@ -32,7 +32,7 @@ namespace EthLib.Consensus
 
 open Base Uint64 Models Serialization.Ssz
 
-variable {preset : Preset} {fork : Fork}
+variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-! ## Counted target votes justify at an epoch boundary -/
 
@@ -66,14 +66,14 @@ private theorem mem_unslashedAttesting_of_pending {state : BeaconState preset fo
     {attestations : Array (PendingAttestation preset)} {indices : List ValidatorIndex}
     (matching : getMatchingTargetAttestations state before
       (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok attestations)
-    (read : getUnslashedAttestingIndices state attestations = .ok indices)
+    (read : getUnslashedAttestingIndices config state attestations = .ok indices)
     {v : ValidatorIndex}
     (active : v ∈ getActiveValidatorIndices state
       (if recent then getCurrentEpoch state else getPreviousEpoch state))
     (clean : UnslashedAt state v)
     {pending : PendingAttestation preset} (member : pending ∈ recentPending state before recent)
     (target : pending.data.target.root = root) {signers : List ValidatorIndex}
-    (signersOk : getPendingAttestingIndices state pending = .ok signers)
+    (signersOk : getPendingAttestingIndices config state pending = .ok signers)
     (signed : v ∈ signers) : v ∈ indices := by
   have ne := previousEpoch_ne_current state counted
   have sourceOk : getMatchingSourceAttestations state before
@@ -109,7 +109,7 @@ private theorem mem_unslashedAttesting_of_pending {state : BeaconState preset fo
 /-- Included active, unslashed target voters with two thirds of the total justify their epoch. -/
 theorem processJustificationAndFinalization_justifies
     {state after : BeaconState preset fork}
-    (computed : processJustificationAndFinalization state = .ok after)
+    (computed : processJustificationAndFinalization config state = .ok after)
     (counted : GENESIS_EPOCH + 1 < getCurrentEpoch state)
     (recent : Bool) {root : Root}
     (rootOk : getBlockRoot state
@@ -125,7 +125,7 @@ theorem processJustificationAndFinalization_justifies
           TargetFlagAt (recentParticipation state altair recent) v.toNat) ∨
         ∃ before : fork < .altair, ∃ pending ∈ recentPending state before recent,
           pending.data.target.root = root ∧
-          ∃ indices, getPendingAttestingIndices state pending = .ok indices ∧ v ∈ indices)) :
+          ∃ indices, getPendingAttestingIndices config state pending = .ok indices ∧ v ∈ indices)) :
     (if recent then getCurrentEpoch state else getPreviousEpoch state) ≤
       after.currentJustifiedCheckpoint.epoch := by
   have enough : ∀ (indices : List ValidatorIndex) (balance : Gwei),
@@ -195,7 +195,7 @@ theorem advanceSlot_justifies {config : Config} {checks : SignatureChecks}
           TargetFlagAt (recentParticipation state altair recent) v.toNat) ∨
         ∃ before : fork < .altair, ∃ pending ∈ recentPending state before recent,
           pending.data.target.root = root ∧
-          ∃ indices, getPendingAttestingIndices state pending = .ok indices ∧ v ∈ indices)) :
+          ∃ indices, getPendingAttestingIndices config state pending = .ok indices ∧ v ∈ indices)) :
     (if recent then getCurrentEpoch state else getPreviousEpoch state) ≤
       after.currentJustifiedCheckpoint.epoch := by
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advanced
@@ -227,8 +227,8 @@ theorem advanceSlot_justifies {config : Config} {checks : SignatureChecks}
       intro epoch
       rw [cachedEq]
       rfl
-    have pendingEq : ∀ pending, getPendingAttestingIndices cached pending =
-        getPendingAttestingIndices state pending := by
+    have pendingEq : ∀ pending, getPendingAttestingIndices config cached pending =
+        getPendingAttestingIndices config state pending := by
       intro pending
       rw [cachedEq]
       rfl

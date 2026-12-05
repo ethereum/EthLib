@@ -43,8 +43,8 @@ structure VoteOrigin (config : Config) (store : Store preset fork) (validator : 
   In that state the committees of the attestation pass the check of block processing. -/
   committees : ∃ targetState indexed,
     store.checkpointStates[attestation.data.target]? = some targetState ∧
-      checkAttestationCommittees targetState attestation = .ok () ∧
-      getIndexedAttestation targetState attestation = .ok indexed ∧
+      checkAttestationCommittees config targetState attestation = .ok () ∧
+      getIndexedAttestation config targetState attestation = .ok indexed ∧
       validator ∈ indexed.attestingIndices.data.toList
   /-- The slot is before the current slot of the store. -/
   past : ∃ current, store.getCurrentSlot config = .ok current ∧ attestation.data.slot < current
@@ -88,9 +88,9 @@ theorem VoteOrigin.exists_mem_committee {validator : ValidatorIndex}
     (origin : store.VoteOrigin config validator attestation) :
     ∃ targetState index committee,
       store.checkpointStates[attestation.data.target]? = some targetState ∧
-      index < getCommitteeCountPerSlot targetState
+      index < getCommitteeCountPerSlot config targetState
         (computeEpochAtSlot preset attestation.data.slot) ∧
-      getBeaconCommittee targetState attestation.data.slot index = .ok committee ∧
+      getBeaconCommittee config targetState attestation.data.slot index = .ok committee ∧
       validator ∈ committee := by
   obtain ⟨targetState, indexed, state, checked, indexedOk, voter⟩ := origin.committees
   obtain ⟨index, committee, below, committeeOk, member⟩ :=
@@ -192,7 +192,7 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
         ∃ stored targetState indexed,
           store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
           stored.checkpointState attestation.data.target = .ok targetState ∧
-          getIndexedAttestation targetState attestation = .ok indexed ∧
+          getIndexedAttestation config targetState attestation = .ok indexed ∧
           isValidIndexedAttestation config checks targetState indexed = .ok true ∧
           validator ∈ indexed.attestingIndices.data.toList) := by
   have frame := onAttestation_frame attested

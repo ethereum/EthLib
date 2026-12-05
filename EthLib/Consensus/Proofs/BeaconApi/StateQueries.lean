@@ -141,7 +141,7 @@ From the third epoch on, they may justify the previous or the current epoch, bot
 Each other checkpoint that they write is one of the state before. -/
 private theorem GenesisCheckpointsZero.of_processJustificationAndFinalization
     {state after : BeaconState preset fork} (holds : GenesisCheckpointsZero state)
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     GenesisCheckpointsZero after := by
   rcases processJustificationAndFinalization_reads computed with ⟨-, rfl⟩ |
     ⟨late, _, _, _, _, _, -, -, -, -, -, weighed⟩

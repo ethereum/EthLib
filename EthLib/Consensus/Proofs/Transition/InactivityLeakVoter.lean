@@ -328,7 +328,7 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
       registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
       consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
       laterOk := trace, .. } => ?_
-  have justifiedEq : processJustificationAndFinalization state = .ok justified :=
+  have justifiedEq : processJustificationAndFinalization config state = .ok justified :=
     EpochStage.action_cases.mp justifiedOk
   have scoredEq := EpochStage.action_cases.mp scoredOk
   simp only [EpochStage.Edge, altair, ↓reduceDIte] at scoredEq

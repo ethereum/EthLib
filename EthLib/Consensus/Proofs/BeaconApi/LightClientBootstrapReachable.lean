@@ -42,6 +42,7 @@ It needs the sizes of the preset that the block and the state hold to be nonzero
 It needs the state type to be lawful. -/
 theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszType (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
@@ -79,6 +80,7 @@ It holds for a store of any fork from Altair.
 It holds under any schedule that puts Electra at or before Fulu, and Gloas at or before Heze. -/
 theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszType (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store)
@@ -132,6 +134,7 @@ That case is a block whose fork is not the fork that the schedule gives at its s
 It needs the state type to be lawful, and the sizes of the preset in the block to be nonzero. -/
 theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszType (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store)
@@ -184,6 +187,7 @@ It needs the sizes of the preset that the block and the state hold to be nonzero
 It needs the state type to be lawful. -/
 theorem bootstrapFor_valid_of_onInvalidPayload [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszType (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store)

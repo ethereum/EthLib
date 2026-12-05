@@ -37,7 +37,7 @@ def JustifiedEarly (state : BeaconState preset fork) : Prop :=
 
 In the first two epochs it changes nothing, so there the two must already be equal. -/
 theorem JustifiedEarly.previousJustified_of_justification (early : JustifiedEarly state)
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint := by
   by_cases first : getCurrentEpoch state ≤ GENESIS_EPOCH + 1
   · rw [processJustificationAndFinalization_early_eq first computed]

@@ -142,7 +142,7 @@ def constructAttestation (config : Config) (state : BeaconState preset fork)
     (before : fork < .pectra) (data : AttestationData) (validatorIndex : ValidatorIndex)
     (key : Signatures.SecretKey) : Except ValidatorDutyError (Attestation preset fork) := do
   -- The committee `C` of the slot and the index of the data.
-  let committee ← (getBeaconCommittee state data.slot data.index).mapError .accessor
+  let committee ← (getBeaconCommittee config state data.slot data.index).mapError .accessor
   -- The first seat `j` of the validator in `C`, which must hold it.
   let position := committee.idxOf validatorIndex
   unless position < committee.size do throw (.notInCommittee validatorIndex)
@@ -180,7 +180,7 @@ It also fails when the committee of the data has no value, and when a signature 
 It fails when an attestation does not have one bit for each member of that committee.
 
 It fails when the aggregate signature is the point at infinity. -/
-def constructAggregate (state : BeaconState preset fork) (before : fork < .pectra)
+def constructAggregate (config : Config) (state : BeaconState preset fork) (before : fork < .pectra)
     (data : AttestationData) (attestations : List (Attestation preset fork)) :
     Except ValidatorDutyError (Attestation preset fork) := do
   -- The attestations `A` with that data.
@@ -189,7 +189,7 @@ def constructAggregate (state : BeaconState preset fork) (before : fork < .pectr
   | [] => throw (.noMessages data.slot data.beaconBlockRoot)
   | first :: rest =>
     -- The committee `C` of the slot and the index of the data.
-    let committee ← (getBeaconCommittee state data.slot data.index).mapError .accessor
+    let committee ← (getBeaconCommittee config state data.slot data.index).mapError .accessor
     -- Each attestation of `A` has one bit for each seat of `C`.
     match found : (first :: rest).find? (·.aggregationBits.bits.size ≠ committee.size) with
     | some other => throw (.bitsLength other.aggregationBits.bits.size committee.size)
@@ -227,11 +227,11 @@ It fails when an attester holds no seat in the committee.
 Before Gloas it fails when the committee exceeds the limit of an attestation.
 
 It fails when the aggregate signature is the point at infinity. -/
-def constructAggregateOfSingleAttestations (state : BeaconState preset fork)
+def constructAggregateOfSingleAttestations (config : Config) (state : BeaconState preset fork)
     (data : AttestationData) (committeeIndex : CommitteeIndex)
     (singles : List SingleAttestation) : Except ValidatorDutyError (Attestation preset fork) := do
-  -- The committee index `i` is below `MAX_COMMITTEES_PER_SLOT`.
-  if inside : committeeIndex < preset.MAX_COMMITTEES_PER_SLOT then
+  -- The committee index `i` is below the most committees in a slot.
+  if inside : committeeIndex < maxCommitteesPerSlot preset fork then
     -- The single attestations `S` of committee `i` with that data.
     let same := singles.filter fun single =>
       single.data = data ∧ single.committeeIndex = committeeIndex
@@ -239,7 +239,7 @@ def constructAggregateOfSingleAttestations (state : BeaconState preset fork)
     if same.isEmpty then throw (.noMessages data.slot data.beaconBlockRoot)
     else
       -- The committee `C` of index `i` at the slot of the data.
-      let committee ← (getBeaconCommittee state data.slot committeeIndex).mapError .accessor
+      let committee ← (getBeaconCommittee config state data.slot committeeIndex).mapError .accessor
       -- Each attester of `S` holds a seat of `C`.
       match same.find? (·.attesterIndex ∉ committee) with
       | some other => throw (.notInCommittee other.attesterIndex)
@@ -258,12 +258,12 @@ def constructAggregateOfSingleAttestations (state : BeaconState preset fork)
           return {
             aggregationBits := ⟨bits, bound⟩, data, signature
             committeeBits := fun _ =>
-              ⟨Vector.ofFn fun index : Fin preset.MAX_COMMITTEES_PER_SLOT.toNat =>
+              ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
                 index.val.toUInt64 == committeeIndex⟩ }
         -- More bits than the limit are an error.
         else throw (.tooManyBits bits.size (maxAttesters preset fork))
-  -- An index of `MAX_COMMITTEES_PER_SLOT` or more is an error.
-  else throw (.indexOutOfRange committeeIndex preset.MAX_COMMITTEES_PER_SLOT)
+  -- An index of that many or more is an error.
+  else throw (.indexOutOfRange committeeIndex (maxCommitteesPerSlot preset fork))
 
 /-! ## Sync committee contributions -/
 

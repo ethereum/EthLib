@@ -67,19 +67,19 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
     state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64
   /-- The active validators times the committees of the current epoch fit in 64 bits. -/
   shuffleRoom : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
-    ((getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat *
+    ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *
       preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64
   /-- Each committee of the current epoch has at most the largest size of a committee.
 
   This is an assumption. -/
   committeeSizes : ∀ (slot : Slot) (index : CommitteeIndex) committee,
     computeEpochAtSlot preset slot = getCurrentEpoch state →
-    index < getCommitteeCountPerSlot state (getCurrentEpoch state) →
-    getBeaconCommittee state slot index = .ok committee →
+    index < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+    getBeaconCommittee config state slot index = .ok committee →
       committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat
   /-- The gap times the attestations of one slot fit in a block. -/
   capacity : gap * (if .pectra ≤ fork then 1
-      else (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat) ≤
+      else (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat) ≤
     (parameters preset fork).MAX_ATTESTATIONS.toNat
   /-- The signatures of the vote of a committee of the gap by its honest members do not cancel.
 
@@ -89,8 +89,9 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
   committeeKeys : ∀ (slot : Slot) (index : CommitteeIndex) committee,
     computeEpochAtSlot preset slot = getCurrentEpoch state → slot < state.slot →
     state.slot.toNat ≤ slot.toNat + gap →
-    index < getCommitteeCountPerSlot state (getCurrentEpoch state) →
-    getBeaconCommittee state slot index = .ok committee → honestSigners honest committee ≠ [] →
+    index < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+    getBeaconCommittee config state slot index = .ok committee →
+      honestSigners honest committee ≠ [] →
     ∀ root, IsVoteRoot config state slot index root →
       Signatures.Apart ((honestSigners honest committee).map key) (packBytes root)
   /-- From Electra, the honest signatures of the vote of a slot of the gap do not cancel.
@@ -99,8 +100,8 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
   slotKeys : .pectra ≤ fork → ∀ (slot : Slot) committees,
     computeEpochAtSlot preset slot = getCurrentEpoch state → slot < state.slot →
     state.slot.toNat ≤ slot.toNat + gap →
-    (List.range (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
-      (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees →
+    (List.range (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
+      (fun position => getBeaconCommittee config state slot position.toUInt64) = .ok committees →
     committees.flatMap (honestSigners honest) ≠ [] →
     ∀ root, IsVoteRoot config state slot 0 root →
       Signatures.Apart ((committees.flatMap (honestSigners honest)).map key) (packBytes root)
@@ -179,20 +180,22 @@ private theorem exists_window (state : BeaconState preset fork) (gap : Nat)
 The active validators times the committees of the epoch of the slot must fit in 64 bits. -/
 private theorem committees_exists_ok {state : BeaconState preset fork} {slot : Slot}
     {index : CommitteeIndex} {members : Array ValidatorIndex} {member : ValidatorIndex}
-    (committeeOk : getBeaconCommittee state slot index = .ok members) (seated : member ∈ members)
+    (committeeOk : getBeaconCommittee config state slot index = .ok members)
+      (seated : member ∈ members)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (room : (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
-      ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+      ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64) :
     ∃ committees, (List.range
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).mapM
-      (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees := by
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).mapM
+      (fun position => getBeaconCommittee config state slot position.toUInt64) =
+        .ok committees := by
   obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
   obtain ⟨seed, -, activeEq⟩ := attesterShuffle_ok shuffleOk
   -- The member is active, so the count of committees alone fits in 64 bits.
   have nonempty : 0 < (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length :=
     List.length_pos_of_mem (mem_getActiveValidatorIndices_of_getBeaconCommittee committeeOk seated)
-  have countFits : (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+  have countFits : (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat *
       preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ nonempty) room
   refine mapM_exists_ok fun position listed => ?_
@@ -216,13 +219,13 @@ private theorem exists_signed_of_processBlock [LawfulSszType (BeaconState preset
       validator.pubkey = Signatures.skToPk (key block.proposerIndex))
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
     (processed : processBlock config .bls engine state block = .ok after)
-    (votes : ∀ vote ∈ blockVotes state block, HonestVote honest state vote)
-    (gathers : GathersVotes honest gap state after) :
+    (votes : ∀ vote ∈ blockVotes config state block, HonestVote config honest state vote)
+    (gathers : GathersVotes config honest gap state after) :
     ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config .bls engine state signed true = .ok after),
       (Step.block engine signed due ok).Honest config honest key ∧
-        GathersVotes honest gap state after := by
+        GathersVotes config honest gap state after := by
   obtain ⟨root, signature, -, -, applied⟩ :=
     applySignedBlock_of_processBlock honestBlock.slot owned processed
   -- The block steps read no state root, so the signed block is honest too.
@@ -256,9 +259,12 @@ The encodings of a block body and of a state are lawful.
 
 Then a block of the proposer passes the step of a run, with the signature and state-root checks.
 
-It is a step of an honest continuation, and it gathers the votes of the gap. -/
+It is a step of an honest continuation, and it gathers the votes of the gap.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset fork)]
     [LawfulSszType (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    (valid : config.CommitteeCountsValid preset)
     {budget scoreBound gap : Nat}
     (altair : .altair ≤ fork) (beforeGloas : fork < .glamsterdam)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -280,7 +286,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config .bls engine state signed true = .ok after),
       (Step.block engine signed due ok).Honest config honest key ∧
-        GathersVotes honest gap state after := by
+        GathersVotes config honest gap state after := by
   classical
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     have := roots.twoSlots
@@ -378,10 +384,10 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     exact ⟨domain, root, domained, rooted⟩
   -- An honest member of a committee of a slot of the gap casts an honest vote with that data.
   have honestVote : ∀ slot ∈ window, ∀ (committeeIndex : CommitteeIndex) members index,
-      committeeIndex < getCommitteeCountPerSlot state (getCurrentEpoch state) →
-      getBeaconCommittee state slot committeeIndex = .ok members → index ∈ members →
+      committeeIndex < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+      getBeaconCommittee config state slot committeeIndex = .ok members → index ∈ members →
       index ∈ honest → ∀ position, (¬.pectra ≤ fork → position = committeeIndex) →
-        HonestVote honest state (index, voteData slot position) := by
+        HonestVote config honest state (index, voteData slot position) := by
     intro slot member committeeIndex members index below committeeOk seated honestIndex position
       named
     obtain ⟨sameEpoch, -, -⟩ := (windowMem slot).mp member
@@ -414,13 +420,13 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     obtain ⟨datas, datasMem, datasLength⟩ : ∃ datas : List AttestationData,
         (∀ data, data ∈ datas ↔ ∃ slot ∈ window, (∃ committeeIndex : CommitteeIndex,
           ∃ members, ∃ index,
-            committeeIndex < getCommitteeCountPerSlot state (getCurrentEpoch state) ∧
-            getBeaconCommittee state slot committeeIndex = .ok members ∧ index ∈ members ∧
+            committeeIndex < getCommitteeCountPerSlot config state (getCurrentEpoch state) ∧
+            getBeaconCommittee config state slot committeeIndex = .ok members ∧ index ∈ members ∧
             index ∈ honest) ∧ data = voteData slot 0) ∧ datas.length ≤ gap := by
       refine ⟨(window.filter fun slot => decide (∃ committeeIndex : CommitteeIndex,
           ∃ members, ∃ index,
-            committeeIndex < getCommitteeCountPerSlot state (getCurrentEpoch state) ∧
-            getBeaconCommittee state slot committeeIndex = .ok members ∧ index ∈ members ∧
+            committeeIndex < getCommitteeCountPerSlot config state (getCurrentEpoch state) ∧
+            getBeaconCommittee config state slot committeeIndex = .ok members ∧ index ∈ members ∧
             index ∈ honest)).map (voteData · 0), fun data => ?_, ?_⟩
       · simp only [List.mem_map, List.mem_filter, decide_eq_true_eq]
         constructor
@@ -432,19 +438,25 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         exact (List.length_filter_le _ _).trans windowLength
     -- The committees of a slot of the gap with an honest member have values.
     have committeesOk : ∀ slot ∈ window, ∀ (committeeIndex : CommitteeIndex) members index,
-        getBeaconCommittee state slot committeeIndex = .ok members → index ∈ members →
+        getBeaconCommittee config state slot committeeIndex = .ok members → index ∈ members →
         ∃ committees, (List.range
-            (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
-          (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees := by
+            (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
+          (fun position => getBeaconCommittee config state slot position.toUInt64) =
+            .ok committees := by
       intro slot member committeeIndex members index committeeOk seated
       have sameEpoch := ((windowMem slot).mp member).1
       have room := conditions.shuffleRoom
       rw [← sameEpoch] at room ⊢
       exact committees_exists_ok committeeOk seated positive room
+    -- Before PQ the largest number of committees is that of the preset, which is positive.
+    have most : maxCommitteesPerSlot preset fork = preset.MAX_COMMITTEES_PER_SLOT := by
+      have beforePq : ¬ Fork.pq ≤ fork :=
+        Nat.not_le_of_lt (Nat.lt_of_lt_of_le beforeGloas (by decide))
+      simp only [maxCommitteesPerSlot, beforePq, ↓reduceIte]
     -- The count of committees of a slot is at most the largest number, which is positive.
-    have countBelow : (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat ≤
-        preset.MAX_COMMITTEES_PER_SLOT.toNat := by
-      exact toNat_getCommitteeCountPerSlot_le state _ committeesPositive
+    have countBelow : (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat ≤
+        (maxCommitteesPerSlot preset fork).toNat :=
+      toNat_getCommitteeCountPerSlot_le valid state _ (most ▸ committeesPositive)
     -- Each slot of the gap with an honest member has an honest aggregate.
     obtain ⟨attestations, attestationsOk⟩ := mapM_exists_ok
         (f := honestSlotAggregate electra config state honest key) (xs := datas)
@@ -459,7 +471,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         List.ne_nil_of_mem (List.mem_flatMap.mpr ⟨members,
           mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below)
             committeeOk, mem_honestSigners.mpr ⟨seated, honestIndex⟩⟩)
-      refine honestSlotAggregate_exists_ok electra committeesPositive (committees := committees)
+      refine honestSlotAggregate_exists_ok valid electra (most ▸ committeesPositive)
+        (committees := committees)
         (by rw [voteDataEq]; dsimp only; rw [sameEpoch]; exact listedOk) (fun _ => ?_)
         ⟨members, mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below)
           committeeOk, List.ne_nil_of_mem (mem_honestSigners.mpr ⟨seated, honestIndex⟩)⟩
@@ -584,15 +597,17 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
   · -- Before Electra the block carries one honest attestation per committee with an honest member.
     obtain ⟨votes, votesMem, votesLength⟩ : ∃ votes : List (AttestationData × CommitteeIndex),
         (∀ vote, vote ∈ votes ↔ ∃ slot ∈ window, ∃ committeeIndex : CommitteeIndex, ∃ members,
-          committeeIndex < getCommitteeCountPerSlot state (getCurrentEpoch state) ∧
-          getBeaconCommittee state slot committeeIndex = .ok members ∧
+          committeeIndex < getCommitteeCountPerSlot config state (getCurrentEpoch state) ∧
+          getBeaconCommittee config state slot committeeIndex = .ok members ∧
           honestSigners honest members ≠ [] ∧
           vote = (voteData slot committeeIndex, committeeIndex)) ∧
-        votes.length ≤ gap * (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat := by
+        votes.length ≤ gap * (getCommitteeCountPerSlot config state
+          (getCurrentEpoch state)).toNat := by
       refine ⟨window.flatMap fun slot => (((List.range
-          (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).map Nat.toUInt64).filter
+          (getCommitteeCountPerSlot config state
+            (getCurrentEpoch state)).toNat).map Nat.toUInt64).filter
             fun committeeIndex => decide (∃ members,
-              getBeaconCommittee state slot committeeIndex = .ok members ∧
+              getBeaconCommittee config state slot committeeIndex = .ok members ∧
                 honestSigners honest members ≠ [])).map
           fun committeeIndex => (voteData slot committeeIndex, committeeIndex),
         fun vote => ?_, ?_⟩
@@ -608,7 +623,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
             UInt64.lt_iff_toNat_lt.mp below, by simp⟩, members, committeeOk, someSigner⟩, rfl⟩
       · rw [List.length_flatMap]
         refine Nat.le_trans (Base.sum_map_le (xs := window)
-          (high := (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat)
+          (high := (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat)
           fun slot _ => ?_) (Nat.mul_le_mul_right _ windowLength)
         rw [List.length_map]
         exact (List.length_filter_le _ _).trans (by simp)

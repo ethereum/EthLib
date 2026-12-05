@@ -24,7 +24,7 @@ namespace EthLib.Consensus
 
 open Base Uint64 Cryptography.Bls Serialization.Ssz
 
-variable {preset : Preset} {fork : Base.Fork}
+variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 /-! ## Attestation data -/
 
@@ -372,7 +372,7 @@ theorem constructAttestation_spec {config : Config} {state : BeaconState preset 
     {before : fork < .pectra} {data : AttestationData} {validatorIndex : ValidatorIndex}
     {key : Signatures.SecretKey} {attestation : Attestation preset fork}
     (built : constructAttestation config state before data validatorIndex key = .ok attestation) :
-    ∃ committee, getBeaconCommittee state data.slot data.index = .ok committee ∧
+    ∃ committee, getBeaconCommittee config state data.slot data.index = .ok committee ∧
       committee.idxOf validatorIndex < committee.size ∧
       attestation.aggregationBits.bits =
         Array.ofFn (fun seat : Fin committee.size =>
@@ -399,7 +399,7 @@ theorem getAttestingIndices_constructAttestation {config : Config}
     {validatorIndex : ValidatorIndex} {key : Signatures.SecretKey}
     {attestation : Attestation preset fork}
     (built : constructAttestation config state before data validatorIndex key = .ok attestation) :
-    getAttestingIndices state attestation = .ok [validatorIndex] := by
+    getAttestingIndices config state attestation = .ok [validatorIndex] := by
   obtain ⟨committee, committeeOk, seated, bits, sameData, -⟩ := constructAttestation_spec built
   obtain ⟨attesters, attestersOk⟩ :=
     committeeAttesters_ok (bits := attestation.aggregationBits.bits) (committee := committee)
@@ -433,9 +433,9 @@ theorem getAttestingIndices_constructAttestation_getAttestationData {config : Co
     (made : getAttestationData state headRoot headSlot committeeIndex payloadStatus = .ok data)
     (built : constructAttestation config state before data validatorIndex key = .ok attestation) :
     attestation.data = data ∧
-      (∃ committee, getBeaconCommittee state state.slot committeeIndex = .ok committee ∧
+      (∃ committee, getBeaconCommittee config state state.slot committeeIndex = .ok committee ∧
         validatorIndex ∈ committee) ∧
-      getAttestingIndices state attestation = .ok [validatorIndex] := by
+      getAttestingIndices config state attestation = .ok [validatorIndex] := by
   obtain ⟨indexed, -, slot, -⟩ := getAttestationData_eq_ok_iff.mp made
   rw [attestationDataIndex_of_lt_pectra before, Except.ok.injEq] at indexed
   obtain ⟨committee, committeeOk, seated, -, sameData, -⟩ := constructAttestation_spec built
@@ -451,9 +451,9 @@ theorem mem_getAttestingIndices_of_lt_electra {state : BeaconState preset fork}
     (before : fork < .pectra) {attestation : Attestation preset fork}
     {committee : Array ValidatorIndex}
     (committeeOk :
-      getBeaconCommittee state attestation.data.slot attestation.data.index = .ok committee)
+      getBeaconCommittee config state attestation.data.slot attestation.data.index = .ok committee)
     (sized : attestation.aggregationBits.bits.size = committee.size) :
-    ∃ indices, getAttestingIndices state attestation = .ok indices ∧
+    ∃ indices, getAttestingIndices config state attestation = .ok indices ∧
       ∀ validatorIndex, validatorIndex ∈ indices ↔ ∃ (seat : Nat) (inside : seat < committee.size),
         committee[seat] = validatorIndex ∧
           attestation.aggregationBits.bits.getD seat false = true := by
@@ -476,8 +476,8 @@ It holds the data, and the aggregate of the signatures of those attestations. -/
 theorem constructAggregate_spec {state : BeaconState preset fork} {before : fork < .pectra}
     {data : AttestationData} {attestations : List (Attestation preset fork)}
     {aggregate : Attestation preset fork}
-    (built : constructAggregate state before data attestations = .ok aggregate) :
-    ∃ committee, getBeaconCommittee state data.slot data.index = .ok committee ∧
+    (built : constructAggregate config state before data attestations = .ok aggregate) :
+    ∃ committee, getBeaconCommittee config state data.slot data.index = .ok committee ∧
       attestations.filter (·.data = data) ≠ [] ∧
       (∀ attestation ∈ attestations.filter (·.data = data),
         attestation.aggregationBits.bits.size = committee.size) ∧
@@ -515,16 +515,17 @@ Each such attestation has attesters, and a validator attests the aggregate when 
 theorem mem_getAttestingIndices_constructAggregate {state : BeaconState preset fork}
     {before : fork < .pectra} {data : AttestationData}
     {attestations : List (Attestation preset fork)} {aggregate : Attestation preset fork}
-    (built : constructAggregate state before data attestations = .ok aggregate) :
-    ∃ indices, getAttestingIndices state aggregate = .ok indices ∧
+    (built : constructAggregate config state before data attestations = .ok aggregate) :
+    ∃ indices, getAttestingIndices config state aggregate = .ok indices ∧
       ∀ validatorIndex, validatorIndex ∈ indices ↔
         ∃ attestation ∈ attestations, attestation.data = data ∧
-          ∃ attesters, getAttestingIndices state attestation = .ok attesters ∧
+          ∃ attesters, getAttestingIndices config state attestation = .ok attesters ∧
             validatorIndex ∈ attesters := by
   obtain ⟨committee, committeeOk, -, sized, bits, sameData, -⟩ := constructAggregate_spec built
   -- Every attestation with the data reads the committee of the aggregate.
   have read : ∀ attestation : Attestation preset fork, attestation.data = data →
-      getBeaconCommittee state attestation.data.slot attestation.data.index = .ok committee :=
+      getBeaconCommittee config state attestation.data.slot attestation.data.index =
+        .ok committee :=
     fun attestation same => same ▸ committeeOk
   obtain ⟨indices, indicesOk, members⟩ := mem_getAttestingIndices_of_lt_electra before
     (read aggregate sameData) (by simp [bits])
@@ -562,9 +563,9 @@ When no attestation has the data, the third fault occurs, since an empty list ha
 theorem exists_constructAggregate_eq_error_iff {state : BeaconState preset fork}
     {before : fork < .pectra} {data : AttestationData}
     {attestations : List (Attestation preset fork)} :
-    (∃ fault, constructAggregate state before data attestations = .error fault) ↔
-      (∃ error, getBeaconCommittee state data.slot data.index = .error error) ∨
-        ∃ committee, getBeaconCommittee state data.slot data.index = .ok committee ∧
+    (∃ fault, constructAggregate config state before data attestations = .error fault) ↔
+      (∃ error, getBeaconCommittee config state data.slot data.index = .error error) ∨
+        ∃ committee, getBeaconCommittee config state data.slot data.index = .ok committee ∧
           ((∃ attestation ∈ attestations.filter (·.data = data),
               attestation.aggregationBits.bits.size ≠ committee.size) ∨
             (∃ error, getAggregateSignature (attestations.filter (·.data = data)) =
@@ -572,7 +573,7 @@ theorem exists_constructAggregate_eq_error_iff {state : BeaconState preset fork}
             getAggregateSignature (attestations.filter (·.data = data)) = .ok none) := by
   unfold constructAggregate
   generalize attestations.filter (·.data = data) = same
-  cases committeeOk : getBeaconCommittee state data.slot data.index with
+  cases committeeOk : getBeaconCommittee config state data.slot data.index with
   | error error =>
     refine iff_of_true ?_ (.inl ⟨error, rfl⟩)
     cases same <;> exact ⟨_, rfl⟩
@@ -678,10 +679,10 @@ The committee bits mark the index alone, and the aggregate holds the data and th
 theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset fork}
     {data : AttestationData} {committeeIndex : CommitteeIndex} {singles : List SingleAttestation}
     {aggregate : Attestation preset fork}
-    (built : constructAggregateOfSingleAttestations state data committeeIndex singles =
+    (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok aggregate) :
-    committeeIndex < preset.MAX_COMMITTEES_PER_SLOT ∧
-    ∃ committee, getBeaconCommittee state data.slot committeeIndex = .ok committee ∧
+    committeeIndex < maxCommitteesPerSlot preset fork ∧
+    ∃ committee, getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
       (∀ single ∈ singles.filter (fun single =>
           single.data = data ∧ single.committeeIndex = committeeIndex),
         single.attesterIndex ∈ committee) ∧
@@ -691,7 +692,7 @@ theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset 
             (·.attesterIndex = committee[seat])) ∧
       aggregate.data = data ∧
       (∀ electra, aggregate.committeeBits electra =
-        ⟨Vector.ofFn fun index : Fin preset.MAX_COMMITTEES_PER_SLOT.toNat =>
+        ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
           index.val.toUInt64 == committeeIndex⟩) ∧
       Signatures.aggregate ((singles.filter (fun single =>
           single.data = data ∧ single.committeeIndex = committeeIndex)).map
@@ -729,7 +730,7 @@ theorem getCommitteeIndices_constructAggregateOfSingleAttestations
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
     {singles : List SingleAttestation} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : constructAggregateOfSingleAttestations state data committeeIndex singles =
+    (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok aggregate) :
     getCommitteeIndices (aggregate.committeeBits electra) = [committeeIndex] := by
   obtain ⟨inside, -, -, -, -, -, committeeBits, -⟩ :=
@@ -744,9 +745,9 @@ theorem mem_getAttestingIndices_constructAggregateOfSingleAttestations
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
     {singles : List SingleAttestation} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : constructAggregateOfSingleAttestations state data committeeIndex singles =
+    (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok aggregate) :
-    ∃ indices, getAttestingIndices state aggregate = .ok indices ∧
+    ∃ indices, getAttestingIndices config state aggregate = .ok indices ∧
       ∀ validatorIndex, validatorIndex ∈ indices ↔
         ∃ single ∈ singles, single.data = data ∧ single.committeeIndex = committeeIndex ∧
           single.attesterIndex = validatorIndex := by
@@ -794,11 +795,11 @@ When no such single attestation exists, the fifth fault occurs: an empty list ha
 theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
     {singles : List SingleAttestation} :
-    (∃ fault, constructAggregateOfSingleAttestations state data committeeIndex singles =
+    (∃ fault, constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .error fault) ↔
-      preset.MAX_COMMITTEES_PER_SLOT ≤ committeeIndex ∨
-        (∃ error, getBeaconCommittee state data.slot committeeIndex = .error error) ∨
-        ∃ committee, getBeaconCommittee state data.slot committeeIndex = .ok committee ∧
+      maxCommitteesPerSlot preset fork ≤ committeeIndex ∨
+        (∃ error, getBeaconCommittee config state data.slot committeeIndex = .error error) ∨
+        ∃ committee, getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
           ((∃ single ∈ singles.filter (fun single =>
               single.data = data ∧ single.committeeIndex = committeeIndex),
               single.attesterIndex ∉ committee) ∨
@@ -810,7 +811,7 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
               single.data = data ∧ single.committeeIndex = committeeIndex)).map
                 (·.signature)).toArray = .ok Signatures.G2_POINT_AT_INFINITY) := by
   unfold constructAggregateOfSingleAttestations
-  by_cases inside : committeeIndex < preset.MAX_COMMITTEES_PER_SLOT
+  by_cases inside : committeeIndex < maxCommitteesPerSlot preset fork
   swap
   · rw [dite_eq_right inside]
     exact iff_of_true ⟨_, rfl⟩ (.inl (UInt64.not_lt.mp inside))
@@ -818,7 +819,7 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
   simp only [UInt64.not_le.mpr inside, false_or]
   generalize singles.filter (fun single =>
     single.data = data ∧ single.committeeIndex = committeeIndex) = same
-  cases committeeOk : getBeaconCommittee state data.slot committeeIndex with
+  cases committeeOk : getBeaconCommittee config state data.slot committeeIndex with
   | error error =>
     refine iff_of_true ?_ (.inl ⟨error, rfl⟩)
     split <;> exact ⟨_, rfl⟩

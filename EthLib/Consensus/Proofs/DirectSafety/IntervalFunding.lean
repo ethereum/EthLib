@@ -89,7 +89,7 @@ def replayDeltas {fork : Fork} (penaltySource : BalanceSource)
 def replayRewards {fork : Fork} (pre : BalanceReplay preset fork) :
     Except TransitionError (BalanceReplay preset fork) := do
   if getCurrentEpoch pre.1 = GENESIS_EPOCH then return pre
-  let ordinary ← rewardPasses pre.1
+  let ordinary ← rewardPasses config pre.1
   let inactivity ← getInactivityPenaltyDeltas config pre.1
   if .altair ≤ fork then
     let pre ← ordinary.foldlM (fun pre deltas => replayDeltas .penalties deltas pre) pre
@@ -108,7 +108,7 @@ def epochReplayAction {fork : Fork} (stage : EpochStage) (pre : BalanceReplay pr
     Except TransitionError (BalanceReplay preset fork) :=
   match stage with
   -- Justification and inactivity change no balance and record nothing.
-  | .justification => carryBalance processJustificationAndFinalization pre
+  | .justification => carryBalance (processJustificationAndFinalization config) pre
   | .inactivity =>
     if altair : .altair ≤ fork then carryBalance (processInactivityUpdates config · altair) pre
     else pure pre
@@ -199,7 +199,7 @@ def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
       (processAttesterSlashing config checks · sl) pre) pre
   let pre ← block.body.attestations.data.toList.foldlM (fun pre att =>
     recordBalance .rewards (fun site => do
-      return (← attestationCredit site att s.latestBlockHeader.slot, 0))
+      return (← attestationCredit config site att s.latestBlockHeader.slot, 0))
       (processAttestation config checks · s.latestBlockHeader.slot att) pre) pre
   let pre ← (block.body.deposits before).data.toList.foldlM (fun pre dep =>
     recordBalance .deposits (fun _ => pure (if fork < .pectra then dep.data.amount.toNat else 0, 0))
@@ -282,7 +282,7 @@ def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork) (early
       (processAttesterSlashing config checks · sl) pre) pre
   let pre ← block.body.attestations.data.toList.foldlM (fun pre att =>
     recordBalance .rewards (fun site => do
-      return (← attestationCredit site att s.latestBlockHeader.slot, 0))
+      return (← attestationCredit config site att s.latestBlockHeader.slot, 0))
       (processAttestation config checks · s.latestBlockHeader.slot att) pre) pre
   let pre ← carryBalance (fun s => block.body.voluntaryExits.data.foldlM
     (processVoluntaryExit config checks) s) pre
@@ -728,7 +728,7 @@ private theorem attesterLimits_result {fork : Fork} {s t : BeaconState preset fo
 private theorem attestationCredit_result {fork : Fork} {s t : BeaconState preset fork}
     {att : Attestation preset fork} {parent : Slot}
     (ok : processAttestation config checks s parent att = .ok t) :
-    ∃ credit, attestationCredit s att parent = .ok credit := by
+    ∃ credit, attestationCredit config s att parent = .ok credit := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at ok
     obtain ⟨-, earned, _, total, attesters, updated, numerator, _, _, earnedOk, -, -, totalOk,
@@ -848,7 +848,7 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
   obtain ⟨attestedEvents, attestedReplay⟩ := replay_fold_result
     (processAttestation config checks · s.latestBlockHeader.slot ·)
     (fun pre att => recordBalance .rewards (fun site => do
-      return (← attestationCredit site att s.latestBlockHeader.slot, 0))
+      return (← attestationCredit config site att s.latestBlockHeader.slot, 0))
       (processAttestation config checks · s.latestBlockHeader.slot att) pre)
     (fun site att result step events => recordBalance_result step (by
       obtain ⟨credit, computed⟩ := attestationCredit_result step
@@ -1045,7 +1045,7 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
   obtain ⟨attestedEvents, attestedReplay⟩ := replay_fold_result
     (processAttestation config checks · s.latestBlockHeader.slot ·)
     (fun pre att => recordBalance .rewards (fun site => do
-      return (← attestationCredit site att s.latestBlockHeader.slot, 0))
+      return (← attestationCredit config site att s.latestBlockHeader.slot, 0))
       (processAttestation config checks · s.latestBlockHeader.slot att) pre)
     (fun site att result step events => recordBalance_result step (by
       obtain ⟨credit, computed⟩ := attestationCredit_result step
@@ -1351,10 +1351,10 @@ private theorem epochBalanceReplay_bounded {fork : Fork} {s : BeaconState preset
   cases k <;> simp only [epochReplayAction] at step
   case justification =>
     exact carry (fun _ _ ok => balancesMatch_of_sameSizes
-      (sameSizes_processJustificationAndFinalization ok))
+      (sameSizes_processJustificationAndFinalization (config := config) ok))
       (fun _ _ ok fit => by
         unfold BeaconState.RegistryIndexable at fit ⊢
-        rw [(sameSizes_processJustificationAndFinalization ok).1]
+        rw [(sameSizes_processJustificationAndFinalization (config := config) ok).1]
         exact fit) held step
   case inactivity =>
     split at step
@@ -1997,7 +1997,7 @@ private theorem replayBounded_attester {fork : Fork} {pre post : BalanceReplay p
 private theorem replayBounded_attestation {fork : Fork} {pre post : BalanceReplay preset fork}
     {parent : Slot} (att : Attestation preset fork) (initial : ReplayBounded pre)
     (ok : recordBalance .rewards (fun site => do
-        return (← attestationCredit site att parent, 0))
+        return (← attestationCredit config site att parent, 0))
       (processAttestation config checks · parent att) pre = .ok post) :
     ReplayBounded post := by
   apply recordBalance_matched _ _ _ (fun _ _ ok => (frame_processAttestation ok).balancesMatch)

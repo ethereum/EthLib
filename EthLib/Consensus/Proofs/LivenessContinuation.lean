@@ -32,7 +32,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 The head and the target are read on the chain that carries the vote, with no reorganization.
 
 A proposer may also carry other valid votes; this model of an honest block carries only these. -/
-structure HonestVote (honest : Finset ValidatorIndex) {fork : Fork}
+structure HonestVote (config : Config) (honest : Finset ValidatorIndex) {fork : Fork}
     (state : BeaconState preset fork) (vote : ValidatorIndex × AttestationData) : Prop where
   /-- The validator is honest. -/
   honest : vote.1 ∈ honest
@@ -50,8 +50,8 @@ structure HonestVote (honest : Finset ValidatorIndex) {fork : Fork}
 
   From Electra the index is zero. -/
   committee : ∃ (index : CommitteeIndex) (members : Array ValidatorIndex),
-    index < getCommitteeCountPerSlot state (getCurrentEpoch state) ∧
-      getBeaconCommittee state vote.2.slot index = .ok members ∧ vote.1 ∈ members ∧
+    index < getCommitteeCountPerSlot config state (getCurrentEpoch state) ∧
+      getBeaconCommittee config state vote.2.slot index = .ok members ∧ vote.1 ∈ members ∧
       vote.2.index = if .pectra ≤ fork then 0 else index
   /-- The state is before Gloas, where the index also votes on the presence of the payload. -/
   beforeGloas : fork < .glamsterdam
@@ -69,7 +69,8 @@ def Step.Honest (config : Config) (honest : Finset ValidatorIndex)
   | .slot _ => True
   | .block _ signed _ _ => signed.message.proposerIndex ∈ honest ∧
       HonestBlock config before.state (key signed.message.proposerIndex) signed.message ∧
-      ∀ vote ∈ blockVotes before.state signed.message, HonestVote honest before.state vote
+      ∀ vote ∈ blockVotes config before.state signed.message,
+        HonestVote config honest before.state vote
 
 /-- A run whose steps are all steps of an honest continuation. -/
 def Run.Honest (config : Config) (honest : Finset ValidatorIndex)
@@ -128,14 +129,14 @@ Take a slot of the current epoch before the slot of the state, by at most the ga
 Each honest member of each committee of that slot then holds the timely target flag after it.
 
 Before Altair it says nothing. -/
-def GathersVotes (honest : Finset ValidatorIndex) (gap : Nat) {fork : Fork}
+def GathersVotes (config : Config) (honest : Finset ValidatorIndex) (gap : Nat) {fork : Fork}
     (state after : BeaconState preset fork) : Prop :=
   ∀ (altair : .altair ≤ fork) (slot : Slot),
     computeEpochAtSlot preset slot = getCurrentEpoch state → slot < state.slot →
     state.slot.toNat ≤ slot.toNat + gap →
     ∀ (index : CommitteeIndex) (members : Array ValidatorIndex),
-      index < getCommitteeCountPerSlot state (getCurrentEpoch state) →
-      getBeaconCommittee state slot index = .ok members →
+      index < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+      getBeaconCommittee config state slot index = .ok members →
       ∀ member ∈ members, member ∈ honest →
         TargetFlagAt (after.currentEpochParticipation altair) member.toNat
 
@@ -144,14 +145,14 @@ def GathersVotes (honest : Finset ValidatorIndex) (gap : Nat) {fork : Fork}
 Each honest member of each committee of such a slot holds the timely target flag.
 
 The justification test reads these flags at the last slot of the epoch. -/
-def VotesGathered (honest : Finset ValidatorIndex) {fork : Fork}
+def VotesGathered (config : Config) (honest : Finset ValidatorIndex) {fork : Fork}
     (state : BeaconState preset fork) : Prop :=
   ∀ (altair : .altair ≤ fork) (slot : Slot),
     computeEpochAtSlot preset slot = getCurrentEpoch state →
     (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0 →
     ∀ (index : CommitteeIndex) (members : Array ValidatorIndex),
-      index < getCommitteeCountPerSlot state (getCurrentEpoch state) →
-      getBeaconCommittee state slot index = .ok members →
+      index < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+      getBeaconCommittee config state slot index = .ok members →
       ∀ member ∈ members, member ∈ honest →
         TargetFlagAt (state.currentEpochParticipation altair) member.toNat
 
@@ -305,7 +306,8 @@ private theorem slotStep_inside {fork : Fork} {w : BeaconState preset fork}
     split <;> rfl
 
 /-- The facts that a walk through an epoch keeps, from its first state to a later state. -/
-private def EpochKept (honest : Finset ValidatorIndex) (gap : Nat) (proposals : Set Slot)
+private def EpochKept (config : Config) (honest : Finset ValidatorIndex) (gap : Nat)
+  (proposals : Set Slot)
     {fork : Fork} (altair : .altair ≤ fork) (start w : BeaconState preset fork) (bound : Nat) :
     Prop :=
   -- The later state is in the same epoch.
@@ -324,8 +326,8 @@ private def EpochKept (honest : Finset ValidatorIndex) (gap : Nat) (proposals : 
       (∃ proposal ∈ proposals, slot < proposal ∧ proposal.toNat < bound ∧
         proposal.toNat ≤ slot.toNat + gap) →
       ∀ (index : CommitteeIndex) (members : Array ValidatorIndex),
-        index < getCommitteeCountPerSlot start (getCurrentEpoch start) →
-        getBeaconCommittee start slot index = .ok members →
+        index < getCommitteeCountPerSlot config start (getCurrentEpoch start) →
+        getBeaconCommittee config start slot index = .ok members →
         ∀ member ∈ members, member ∈ honest →
           TargetFlagAt (w.currentEpochParticipation altair) member.toNat
 
@@ -336,9 +338,9 @@ theorem committees_of_runKept
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {start w : BeaconState preset fork} (run : RunKept start w)
     (same : getCurrentEpoch w = getCurrentEpoch start) :
-    CommitteesKept (getCurrentEpoch start) start w ∧
-      getCommitteeCountPerSlot w (getCurrentEpoch start) =
-        getCommitteeCountPerSlot start (getCurrentEpoch start) :=
+    CommitteesKept config (getCurrentEpoch start) start w ∧
+      getCommitteeCountPerSlot config w (getCurrentEpoch start) =
+        getCommitteeCountPerSlot config start (getCurrentEpoch start) :=
   run.committees_count (by omega) (getCurrentEpoch_le_activityFixedEpoch start)
     (by rw [same]; omega)
 
@@ -362,15 +364,15 @@ private theorem exists_blockPhase {fork : Fork}
         (signed : SignedBeaconBlock preset fork') (due : upgradeDue config ⟨fork', w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
         (Step.block engine signed due ok).Honest config honest key ∧
-          GathersVotes honest gap w after)
+          GathersVotes config honest gap w after)
     (run : Run config checks ⟨fork, start⟩ ⟨fork, u⟩) (honestRun : run.Honest config honest key)
     (blocksRun : run.BlocksAt proposals)
-    (kept : EpochKept honest gap proposals altair start u u.slot.toNat)
+    (kept : EpochKept config honest gap proposals altair start u u.slot.toNat)
     (fresh : u.latestBlockHeader.slot < u.slot) :
     ∃ (v : BeaconState preset fork) (walked : Run config checks ⟨fork, start⟩ ⟨fork, v⟩),
       walked.Honest config honest key ∧ walked.BlocksAt proposals ∧ v.slot = u.slot ∧
       v.latestBlockHeader.slot ≤ v.slot ∧
-      EpochKept honest gap proposals altair start v (u.slot.toNat + 1) := by
+      EpochKept config honest gap proposals altair start v (u.slot.toNat + 1) := by
   obtain ⟨same, runKept, justified, bits, flags⟩ := kept
   by_cases proposed : u.slot ∈ proposals
   · obtain ⟨after, engine, signed, due, ok, honestStep, gathers⟩ :=
@@ -429,9 +431,9 @@ private theorem votesGathered_of_last {fork : Fork} {start v : BeaconState prese
       ∃ proposal ∈ proposals, slot < proposal ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch start ∧
         proposal.toNat ≤ slot.toNat + gap)
-    (kept : EpochKept honest gap proposals altair start v (v.slot.toNat + 1))
+    (kept : EpochKept config honest gap proposals altair start v (v.slot.toNat + 1))
     (last : (v.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0) :
-    VotesGathered honest v := by
+    VotesGathered config honest v := by
   obtain ⟨same, runKept, -, -, flags⟩ := kept
   obtain ⟨committees, count⟩ := committees_of_runKept apart runKept same
   intro _ slot epoch notLast index members inside committee voter mem good
@@ -480,10 +482,10 @@ private theorem exists_epochWalk {fork : Fork}
         (signed : SignedBeaconBlock preset fork') (due : upgradeDue config ⟨fork', w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
         (Step.block engine signed due ok).Honest config honest key ∧
-          GathersVotes honest gap w after) (n : Nat) :
+          GathersVotes config honest gap w after) (n : Nat) :
     ∀ (u : BeaconState preset fork) (run : Run config checks ⟨fork, start⟩ ⟨fork, u⟩),
       run.Honest config honest key → run.BlocksAt proposals →
-      EpochKept honest gap proposals altair start u u.slot.toNat →
+      EpochKept config honest gap proposals altair start u u.slot.toNat →
       u.latestBlockHeader.slot < u.slot →
       preset.SLOTS_PER_EPOCH.toNat * ((getCurrentEpoch start).toNat + 1) -
         (u.slot.toNat + 1) = n →
@@ -494,7 +496,7 @@ private theorem exists_epochWalk {fork : Fork}
         v.latestBlockHeader.slot ≤ v.slot ∧
         v.currentJustifiedCheckpoint = start.currentJustifiedCheckpoint ∧
         v.justificationBits = start.justificationBits ∧
-        VotesGathered honest v := by
+        VotesGathered config honest v := by
   induction n with
   | zero =>
     intro u run honestRun blocksRun kept fresh left
@@ -617,7 +619,7 @@ theorem exists_epochContinuation {s : ForkedBeaconState preset}
         (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
         (Step.block engine signed due ok).Honest config honest key ∧
-          GathersVotes honest gap w after) :
+          GathersVotes config honest gap w after) :
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
       run.Honest config honest key ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
@@ -625,11 +627,11 @@ theorem exists_epochContinuation {s : ForkedBeaconState preset}
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧
       z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
       z.state.justificationBits = s.state.justificationBits ∧
-      VotesGathered honest z.state := by
+      VotesGathered config honest z.state := by
   obtain ⟨fork, start⟩ := s
   dsimp only at *
   -- At the first slot of the epoch no slot of the epoch is before, so no flag is owed yet.
-  have initial : EpochKept honest gap proposals altair start start start.slot.toNat := by
+  have initial : EpochKept config honest gap proposals altair start start start.slot.toNat := by
     refine ⟨rfl, RunKept.refl start, rfl, rfl, ?_⟩
     intro slot epoch ⟨proposal, _, after, below, _⟩
     exfalso

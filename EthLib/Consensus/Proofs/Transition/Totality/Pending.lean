@@ -63,8 +63,8 @@ Each recent pending attestation must be as inclusion in a block stored it.
 There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
 theorem PendingResolved.of_advanceSlot
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (wellFormed : PendingWellFormed state) (resolved : PendingResolved state)
-    (computed : advanceSlot config checks state = .ok after) : PendingResolved after := by
+    (wellFormed : PendingWellFormed state) (resolved : PendingResolved config state)
+    (computed : advanceSlot config checks state = .ok after) : PendingResolved config after := by
   intro before attestation member
   obtain ⟨previous, current⟩ := wellFormed before
   have afterPrevious := getPreviousEpoch_toNat after
@@ -72,8 +72,8 @@ theorem PendingResolved.of_advanceSlot
   -- The signers read only the committee, which the slot keeps for a recent epoch of both states.
   have signers : ∀ epoch, computeEpochAtSlot preset attestation.data.slot = epoch →
       getPreviousEpoch after ≤ epoch → epoch ≤ getCurrentEpoch state →
-      getPendingAttestingIndices after attestation =
-        getPendingAttestingIndices state attestation := by
+      getPendingAttestingIndices config after attestation =
+        getPendingAttestingIndices config state attestation := by
     intro epoch atSlot low high
     unfold getPendingAttestingIndices
     rw [committeesKept_advanceSlot apart computed low high _ _ atSlot]
@@ -121,8 +121,8 @@ There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
 theorem PendingResolved.of_advanceSlots
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     ∀ {count : Nat} {state after : BeaconState preset fork},
-      PendingWellFormed state → PendingResolved state →
-      advanceSlots config checks count state = .ok after → PendingResolved after
+      PendingWellFormed state → PendingResolved config state →
+      advanceSlots config checks count state = .ok after → PendingResolved config after
   | 0, state, after, _, resolved, computed => by
     simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
     exact computed ▸ resolved
@@ -143,7 +143,7 @@ theorem PendingWellFormed.of_altair (altair : .altair ≤ fork) (state : BeaconS
 
 No fork from Altair on has pending attestations. -/
 theorem PendingResolved.of_altair (altair : .altair ≤ fork) (state : BeaconState preset fork) :
-    PendingResolved state :=
+    PendingResolved config state :=
   fun before => absurd before (Nat.not_lt_of_le altair)
 
 end EthLib.Consensus

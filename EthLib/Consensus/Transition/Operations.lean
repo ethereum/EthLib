@@ -163,18 +163,19 @@ The bits must reach past each committee, else the attestation is invalid.
 The committees share one shuffle of the active validators, computed once for the list.
 
 A list that names no committee computes no shuffle. -/
-def attestationCommitteesSize (state : BeaconState preset fork) (data : AttestationData)
-    (bits : Array Bool) : List CommitteeIndex → Nat → Except TransitionError Nat
+def attestationCommitteesSize (config : Config) (state : BeaconState preset fork)
+    (data : AttestationData) (bits : Array Bool) :
+    List CommitteeIndex → Nat → Except TransitionError Nat
   | [], offset => pure offset
   | index :: rest, offset => do
-    let count ← liftAccessor (getCommitteeCountPerSlotChecked state data.target.epoch)
+    let count ← liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch)
     -- A first index out of range fails here, before the shuffle is computed.
     ensure (index < count) (.committeeIndexOutOfRange index count)
     let epoch := computeEpochAtSlot preset data.slot
     let (active, shuffled) ← liftAccessor (attesterShuffle state epoch)
     -- The walk checks the first index again, and that check never fails.
-    attestationCommitteesSizeOf preset data.slot bits count (getCommitteeCountPerSlot state epoch)
-      active shuffled (index :: rest) offset
+    attestationCommitteesSizeOf preset data.slot bits count
+      (getCommitteeCountPerSlot config state epoch) active shuffled (index :: rest) offset
 
 /-- The check that an attestation has one bit for each member of its committees.
 
@@ -185,7 +186,7 @@ From Gloas its index is its vote on the payload, as [EIP-7732] specifies.
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
 -/
-def checkAttestationCommittees (state : BeaconState preset fork)
+def checkAttestationCommittees (config : Config) (state : BeaconState preset fork)
     (attestation : Attestation preset fork) : Except TransitionError Unit := do
   let data := attestation.data
   let bits := attestation.aggregationBits.bits
@@ -195,16 +196,16 @@ def checkAttestationCommittees (state : BeaconState preset fork)
     -- In Electra and Fulu the index is 0, as EIP-7549 specifies.
     else ensure (data.index = 0) (.attestationIndexNotZero data.index)
     -- The committees that the committee bits name, in increasing order, each with an attester.
-    let size ← attestationCommitteesSize state data bits
+    let size ← attestationCommitteesSize config state data bits
       (getCommitteeIndices (attestation.committeeBits electra)) 0
     -- The aggregation bits number the members of those committees together.
     ensure (bits.size = size) (.aggregationBitsLength bits.size size)
   else
     -- Before Electra the index names one committee of the slot.
-    let count ← liftAccessor (getCommitteeCountPerSlotChecked state data.target.epoch)
+    let count ← liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch)
     ensure (data.index < count) (.committeeIndexOutOfRange data.index count)
     -- The aggregation bits number its members.
-    let committee ← liftAccessor (getBeaconCommittee state data.slot data.index)
+    let committee ← liftAccessor (getBeaconCommittee config state data.slot data.index)
     ensure (bits.size = committee.size) (.aggregationBitsLength bits.size committee.size)
 
 /-- From Gloas: the position of the pending payment of the block at a slot.
@@ -279,7 +280,7 @@ def processAttestationAltair (config : Config) (checks : SignatureChecks)
     -- Before Deneb, at most one epoch after it.
     checkInclusionDeadline state data.slot
     -- It has one bit for each member of its committees.
-    checkAttestationCommittees state attestation
+    checkAttestationCommittees config state attestation
     -- The flags that its source, target and head earn at its inclusion delay.
     --
     -- From Gloas the head flag also needs the payload vote to match at the parent slot.
@@ -288,7 +289,7 @@ def processAttestationAltair (config : Config) (checks : SignatureChecks)
     let earned ← liftAccessor
       (getAttestationParticipationFlagIndices state data (state.slot - data.slot) parentSlot)
     -- Its signature is the aggregate signature of its attesters.
-    let indexed ← liftAccessor (getIndexedAttestation state attestation)
+    let indexed ← liftAccessor (getIndexedAttestation config state attestation)
     let valid ← isValidIndexedAttestation config checks state indexed
     ensure (valid = true) (.invalidAttestation data.slot indexed.attestingIndices.data.size)
     -- The flags of the epoch of the target.
@@ -297,7 +298,7 @@ def processAttestationAltair (config : Config) (checks : SignatureChecks)
       else state.previousEpochParticipation altair
     -- Each attester gets the flags it earned, and the numerator `n` sums the rewards of new flags.
     let total ← liftAccessor (getTotalActiveBalance state)
-    let attesters ← liftAccessor (getAttestingIndices state attestation)
+    let attesters ← liftAccessor (getAttestingIndices config state attestation)
     let (updated, numerator) ←
       attesters.foldlM (addAttesterFlags state total earned) (participation, 0)
     let state := setEpochParticipation state current updated
@@ -341,9 +342,9 @@ def processAttestation (config : Config) (checks : SignatureChecks)
     let latest ← liftAccessor (liftArith (addChecked data.slot preset.SLOTS_PER_EPOCH))
     ensure (state.slot ≤ latest) (.attestationTooLate data.slot state.slot)
     -- The index names a committee of the slot, and the bits number its members.
-    let count ← liftAccessor (getCommitteeCountPerSlotChecked state data.target.epoch)
+    let count ← liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch)
     ensure (data.index < count) (.committeeIndexOutOfRange data.index count)
-    let committee ← liftAccessor (getBeaconCommittee state data.slot data.index)
+    let committee ← liftAccessor (getBeaconCommittee config state data.slot data.index)
     let bits := attestation.aggregationBits.bits
     ensure (bits.size = committee.size) (.aggregationBitsLength bits.size committee.size)
     -- The pending attestation keeps its bits, its data, its inclusion delay and the proposer.
@@ -360,7 +361,7 @@ def processAttestation (config : Config) (checks : SignatureChecks)
     -- It joins the pending attestations of the target epoch.
     let updated ← recordPendingAttestation state before current pending
     -- Its signature is then the aggregate signature of the members whose bit is set.
-    let indexed ← liftAccessor (getIndexedAttestation updated attestation)
+    let indexed ← liftAccessor (getIndexedAttestation config updated attestation)
     let valid ← isValidIndexedAttestation config checks updated indexed
     ensure (valid = true) (.invalidAttestation data.slot indexed.attestingIndices.data.size)
     return updated

@@ -541,9 +541,10 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
-    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head source first last =
+    (maximumOk :
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
     (aligned : EffectiveBalancesAligned source)
@@ -721,7 +722,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
           receiver).blockStatesFromParents headFound
       have windowsOk : ∀ current high, ((e.world k).state w).getCurrentSlot config = .ok current →
           high < current → ∃ participants,
-            ((e.world k).state w).getCommitteesBetweenSlots receiverHead.root first high =
+            ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first high =
               .ok participants :=
         fun _ _ currentOk before => Store.getCommitteesBetweenSlots_exists fit
           (Store.blockState_ok_iff.mpr headStateFound)
@@ -865,9 +866,10 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
-    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head source first last =
+    (maximumOk :
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
     (aligned : EffectiveBalancesAligned source)
@@ -965,7 +967,8 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
     (room := fun gloas => absurd gloas (Nat.not_le_of_lt preGloas)) sync slots minLookahead
     maxLookahead ring
     admitted half votes fits prompt windows
-    (Execution.votersInHeadWindow_of_newlyActive anchored start (UInt64.le_of_eq anchorSlot)
+    (Execution.votersInHeadWindow_of_newlyActive fit.valid anchored start
+      (UInt64.le_of_eq anchorSlot)
       fit.positive minLookahead maxLookahead ring newVoters)
     anchored sound anchorSlot anchorBoundary
     start caller callerUpToDate headNode slotOk beginOk timeEq blockOk parentOk sourceOk boostOk
@@ -1019,9 +1022,10 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
-    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head source first last =
+    (maximumOk :
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
     (aligned : EffectiveBalancesAligned source)
@@ -1116,7 +1120,8 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
     (room := fun gloas => absurd gloas (Nat.not_le_of_lt preGloas)) sync slots minLookahead
     maxLookahead ring
     admitted half votes fits prompt windows
-    (Execution.votersInHeadWindow_of_newlyActive anchored start (UInt64.le_of_eq anchorSlot)
+    (Execution.votersInHeadWindow_of_newlyActive fit.valid anchored start
+      (UInt64.le_of_eq anchorSlot)
       positive minLookahead maxLookahead ring newVoters)
     anchored sound anchorSlot anchorBoundary
     start caller callerUpToDate headNode slotOk beginOk timeEq blockOk parentOk sourceOk boostOk
@@ -1185,9 +1190,10 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
-    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head source first last =
+    (maximumOk :
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
     (aligned : EffectiveBalancesAligned source)
@@ -1313,7 +1319,8 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     {head : ForkChoiceNode}
-    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head.root source first
+    (maximumOk :
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config head.root source first
       last = .ok maximum)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
     (aligned : EffectiveBalancesAligned source)
@@ -1500,9 +1507,10 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
-    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head source first last =
+    (maximumOk :
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
     (aligned : EffectiveBalancesAligned source)
@@ -1615,7 +1623,8 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
     (room := room) sync slots minLookahead
       maxLookahead ring
       admitted half votes fits prompt windows
-      (Execution.votersInHeadWindow_of_newlyActive anchored start (UInt64.le_of_eq anchorSlot)
+      (Execution.votersInHeadWindow_of_newlyActive fit.valid anchored start
+        (UInt64.le_of_eq anchorSlot)
         fit.positive minLookahead maxLookahead ring newVoters)
       anchored sound anchorSlot anchorBoundary start caller callerUpToDate ⟨_, headOk, rfl⟩ slotOk
       beginOk timeEq blockOk parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk
@@ -1666,9 +1675,10 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
-    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots head source first last =
+    (maximumOk :
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryWithinLimit)
     (aligned : EffectiveBalancesAligned source)

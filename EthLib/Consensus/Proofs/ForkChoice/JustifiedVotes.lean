@@ -42,7 +42,7 @@ def Store.votesBelow (store : Store preset fork) (config : Config) (checks : Sig
     store.isAncestor ⟨root, .pending⟩ ⟨blockRoot, .pending⟩ = .ok true ∧
     store.blockStates[block.parentRoot]? = some parent ∧
     processSlots config checks parent block.slot = .ok advanced ∧
-    vote ∈ blockVotes advanced block}
+    vote ∈ blockVotes config advanced block}
 
 /-- Slots keep the participation backed by a set of votes, and the early justified checkpoints.
 
@@ -54,9 +54,9 @@ theorem votedParticipation_processSlots {votes : Set (ValidatorIndex × Attestat
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (flags : TargetFlagsVoted votes state) (pending : PendingVoted votes state)
+    (flags : TargetFlagsVoted votes state) (pending : PendingVoted config votes state)
     (early : JustifiedEarly state) (computed : processSlots config checks state slot = .ok after) :
-    TargetFlagsVoted votes after ∧ PendingVoted votes after ∧ JustifiedEarly after := by
+    TargetFlagsVoted votes after ∧ PendingVoted config votes after ∧ JustifiedEarly after := by
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
   obtain ⟨_, -, slots⟩ := computed
   exact ⟨TargetFlagsVoted.of_advanceSlots positive window early flags slots,
@@ -75,13 +75,13 @@ theorem Store.ForwardReachableWith.held_participation {store : Store preset fork
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (flags : TargetFlagsVoted votes anchorState) (pending : PendingVoted votes anchorState)
+    (flags : TargetFlagsVoted votes anchorState) (pending : PendingVoted config votes anchorState)
     (early : JustifiedEarly anchorState)
     {root : Root} {base : BeaconState preset fork}
     (held : store.blockStates[root]? = some base) :
     TargetFlagsVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
         store.votesBelow config checks root) base ∧
-      PendingVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
+      PendingVoted config ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
         store.votesBelow config checks root) base ∧
       JustifiedEarly base := by
   have reachable := reached.reachable
@@ -121,7 +121,7 @@ theorem Store.ForwardReachableWith.held_participation {store : Store preset fork
       exact ⟨blockRoot, voter, parent, voterAdvanced, voterFound,
         Store.isAncestor_of_parent found parentKnown parentLower descends, rest⟩
     -- The block's own votes are below its root, as it descends from itself.
-    have own : blockVotes advanced block ⊆
+    have own : blockVotes config advanced block ⊆
         {vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
           store.votesBelow config checks root := fun vote cast =>
       .inr ⟨root, block, parentState, advanced, found, Store.isAncestor_self found,
@@ -180,7 +180,7 @@ private theorem advanceSlots_last_justification {base : BeaconState preset fork}
         advanceSlots config checks steps base = .ok state ∧ state.slot < final.slot ∧
         (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
         processSlot state = .ok counted ∧
-        processJustificationAndFinalization counted = .ok pulled ∧
+        processJustificationAndFinalization config counted = .ok pulled ∧
         pulled.currentJustifiedCheckpoint = final.currentJustifiedCheckpoint ∧
         counted.currentJustifiedCheckpoint ≠ final.currentJustifiedCheckpoint
   | 0, _, _, _, _, computed => by
@@ -234,7 +234,7 @@ private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store 
           (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
           (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
           processSlot state = .ok counted) ∧
-      processJustificationAndFinalization counted = .ok pulled ∧
+      processJustificationAndFinalization config counted = .ok pulled ∧
       pulled.currentJustifiedCheckpoint = checkpoint ∧
       counted.currentJustifiedCheckpoint ≠ checkpoint := by
   induction hslot : held.slot.toNat using Nat.strong_induction_on generalizing root held with
@@ -293,7 +293,7 @@ theorem Store.ForwardReachableWith.justified_counted {store : Store preset fork}
           (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
           (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
           processSlot state = .ok counted) ∧
-      processJustificationAndFinalization counted = .ok pulled ∧
+      processJustificationAndFinalization config counted = .ok pulled ∧
       pulled.currentJustifiedCheckpoint = store.justifiedCheckpoint ∧
       counted.currentJustifiedCheckpoint ≠ store.justifiedCheckpoint := by
   rcases reached.reachable.justified_origins _ (.inl rfl) with ⟨_, -, anchored⟩ |
@@ -675,9 +675,10 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
     · rw [current]
       omega
   have epochFits := (computeEpochAtSlot preset attestation.data.slot).toNat_lt
-  have attesters := run.getAttestingIndices_eq (attestation := attestation) (by omega)
+  have attesters := run.getAttestingIndices_eq (config := config) (attestation := attestation)
+    (by omega)
     (UInt64.le_iff_toNat_le.mpr (by rw [activityFixedEpoch_toNat]; omega)) (by omega)
-  have boundaryIndexed : getIndexedAttestation boundary attestation = .ok indexed := by
+  have boundaryIndexed : getIndexedAttestation config boundary attestation = .ok indexed := by
     rw [← indexedOk]
     simp only [getIndexedAttestation, ← attesters]
   -- The signature checked in the block holds in the target state.

@@ -154,9 +154,10 @@ def getSlotCommittee (head : Root) (slot : Slot) :
   -- The shuffle comes from the state of the head.
   let shufflingSource ← store.blockState head
   -- The union of the committees of index `0` to `c - 1`, for `c` committees per slot.
-  let count := getCommitteeCountPerSlot shufflingSource (computeEpochAtSlot preset slot)
+  let count := getCommitteeCountPerSlot config shufflingSource (computeEpochAtSlot preset slot)
   (List.range count.toNat).foldlM (init := ∅) fun participants index => do
-    let committee ← (getBeaconCommittee shufflingSource slot index.toUInt64).mapError .accessor
+    let committee ←
+      (getBeaconCommittee config shufflingSource slot index.toUInt64).mapError .accessor
     return committee.foldl (·.insert ·) participants
 
 /-- The members of every committee of the slots from a start to an end, both included. -/
@@ -165,7 +166,7 @@ def getCommitteesBetweenSlots (head : Root) (startSlot endSlot : Slot) :
   -- The union of the committees of each slot `s` with `a ≤ s ≤ b`, for the bounds `a` and `b`.
   let afterEnd ← (addChecked endSlot 1).mapError .arith
   (List.range (afterEnd.toNat - startSlot.toNat)).foldlM (init := ∅) fun participants offset => do
-    let committee ← store.getSlotCommittee head (startSlot + offset.toUInt64)
+    let committee ← store.getSlotCommittee config head (startSlot + offset.toUInt64)
     return committee.foldl (·.insert ·) participants
 
 /-- The weight of the committees of the slots from a start to an end, both included.
@@ -180,7 +181,7 @@ def computeCommitteeWeightAndMembers (head : Root) (balanceSource : BeaconState 
   if ← isFullValidatorSetCovered preset startSlot endSlot then
     return (← (getTotalActiveBalance balanceSource).mapError .accessor, none)
   -- Else each member of the committees counts once.
-  let participants ← store.getCommitteesBetweenSlots head startSlot endSlot
+  let participants ← store.getCommitteesBetweenSlots config head startSlot endSlot
   -- It counts when it is active in the current epoch of the source of balances.
   let epoch := getCurrentEpoch balanceSource
   let active ← participants.toList.filterM fun index =>
@@ -192,7 +193,7 @@ def computeCommitteeWeightAndMembers (head : Root) (balanceSource : BeaconState 
 def computeCommitteeWeightBetweenSlots (head : Root) (balanceSource : BeaconState preset fork)
     (startSlot endSlot : Slot) : Except ForkChoiceError Gwei := do
   -- The weight alone, without the members.
-  return (← store.computeCommitteeWeightAndMembers head balanceSource startSlot endSlot).1
+  return (← store.computeCommitteeWeightAndMembers config head balanceSource startSlot endSlot).1
 
 /-- The state of the head, with its slots processed to the current epoch if it is older.
 
@@ -219,7 +220,7 @@ A vote from outside the range by a member of it may count too, which keeps the r
 def getNodeSupportBetweenSlots (head : Root) (balanceSource : BeaconState preset fork)
     (nodes : List ForkChoiceNode) (startSlot endSlot : Slot) : Except ForkChoiceError Gwei := do
   -- The members of the committees of the range.
-  let participants ← store.getCommitteesBetweenSlots head startSlot endSlot
+  let participants ← store.getCommitteesBetweenSlots config head startSlot endSlot
   -- Those not slashed and active in the current epoch of the source of balances.
   let epoch := getCurrentEpoch balanceSource
   let counted ← participants.toList.filterM fun index => do
@@ -253,7 +254,7 @@ def getEquivocationScore (head : Root) (balanceSource : BeaconState preset fork)
     (startSlot endSlot : Slot) : Except ForkChoiceError Gwei := do
   -- The weight of the equivocators among the members of the committees of the range.
   store.getEquivocationScoreOf balanceSource
-    (← store.getCommitteesBetweenSlots head startSlot endSlot)
+    (← store.getCommitteesBetweenSlots config head startSlot endSlot)
 
 /-- The largest weight that the adversary can hold in the committees of a range of slots.
 
@@ -264,14 +265,14 @@ def computeAdversarialWeight (head : Root) (balanceSource : BeaconState preset f
   --
   -- Let `β` be `CONFIRMATION_BYZANTINE_THRESHOLD`.
   let (maximumWeight, members) ←
-    store.computeCommitteeWeightAndMembers head balanceSource startSlot endSlot
+    store.computeCommitteeWeightAndMembers config head balanceSource startSlot endSlot
   -- The Byzantine share is `floor(W / 100) * β`.
   let maxAdversarialWeight ←
     (mulChecked (maximumWeight / 100) config.CONFIRMATION_BYZANTINE_THRESHOLD).mapError .arith
   -- The members come from the weight when it read them, so they are read once, the same set.
   let participants ← match members with
     | some participants => pure participants
-    | none => store.getCommitteesBetweenSlots head startSlot endSlot
+    | none => store.getCommitteesBetweenSlots config head startSlot endSlot
   -- Let `Q` be the weight of the equivocators among them.
   let equivocationScore ← store.getEquivocationScoreOf balanceSource participants
   -- The share less `Q`, or 0 when `Q` is larger.
@@ -325,7 +326,7 @@ def computeEmptySlotSupportDiscount (head : Root) (balanceSource : BeaconState p
   -- Let `S` be the votes for those nodes from the committees of slots `p + 1` to `s - 1`.
   let lastEmpty ← (subChecked block.slot 1).mapError .arith
   let parentSupport ←
-    store.getNodeSupportBetweenSlots head balanceSource parentNodes firstEmpty lastEmpty
+    store.getNodeSupportBetweenSlots config head balanceSource parentNodes firstEmpty lastEmpty
   -- Let `A` be the adversarial weight of the same slots.
   let adversarialWeight ←
     store.computeAdversarialWeight config head balanceSource firstEmpty lastEmpty
@@ -346,7 +347,7 @@ def computeSafetyThreshold (head : Root) (root : Root) (balanceSource : BeaconSt
   -- Let `B` be the boost, from the source of balances.
   let proposerScore ← computeProposerScore config balanceSource
   -- Let `M` be the weight of the committees of slots `p + 1` to `t - 1`.
-  let maximumSupport ← store.computeCommitteeWeightBetweenSlots head balanceSource
+  let maximumSupport ← store.computeCommitteeWeightBetweenSlots config head balanceSource
     (← (addChecked parentBlock.slot 1).mapError .arith)
     (← (subChecked currentSlot 1).mapError .arith)
   -- Let `D` be the discount for the empty slots before the block.
@@ -446,7 +447,7 @@ def computeHonestFfgSupportForCurrentTarget (head : Root) : Except ForkChoiceErr
   let epochStart ← (computeStartSlotAtEpoch preset currentEpoch).mapError .arith
   let lastSlot ← (subChecked currentSlot 1).mapError .arith
   let ffgWeightTillNow ←
-    store.computeCommitteeWeightBetweenSlots head balanceSource epochStart lastSlot
+    store.computeCommitteeWeightBetweenSlots config head balanceSource epochStart lastSlot
   -- Let `β` be `CONFIRMATION_BYZANTINE_THRESHOLD`.
   --
   -- The honest share of the slots to come is `floor((T - W) / 100) * (100 - β)`.

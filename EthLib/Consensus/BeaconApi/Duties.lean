@@ -158,12 +158,13 @@ def requestedValidator (state : BeaconState preset fork) (index : ValidatorIndex
 /-! ## Attester duties -/
 
 /-- The attester duty of a validator in an epoch, or none when it sits in no committee of it. -/
-def attesterDuty (state : BeaconState preset fork) (epoch : Epoch) (index : ValidatorIndex) :
+def attesterDuty (config : Config) (state : BeaconState preset fork) (epoch : Epoch)
+    (index : ValidatorIndex) :
     Except ErrorMessage (Option AttesterDuty) := do
   -- The index must name a validator of the state, else code 400.
   let validator ← requestedValidator state index
   -- Its committee, its index and its slot in the epoch, which is at most the next one, else 400.
-  match ← (getCommitteeAssignment state epoch index).mapError (dutyError epoch) with
+  match ← (getCommitteeAssignment config state epoch index).mapError (dutyError epoch) with
   -- A validator in no committee of the epoch has no duty.
   | none => return none
   | some (committee, committeeIndex, slot) =>
@@ -173,19 +174,19 @@ def attesterDuty (state : BeaconState preset fork) (epoch : Epoch) (index : Vali
       validatorIndex := index
       committeeIndex
       committeeLength := committee.size.toUInt64
-      committeesAtSlot := getCommitteeCountPerSlot state epoch
+      committeesAtSlot := getCommitteeCountPerSlot config state epoch
       validatorCommitteeIndex := (committee.idxOf index).toUInt64
       slot }
 
 /-- The attester duties of the requested validators in an epoch, in the order of the request. -/
-def attesterDuties (state : BeaconState preset fork) (epoch : Epoch)
+def attesterDuties (config : Config) (state : BeaconState preset fork) (epoch : Epoch)
     (indices : List ValidatorIndex) : Except ErrorMessage (List AttesterDuty) := do
   -- The source: at least one index, else code 400.
   if indices.isEmpty then throw emptyIndices
   -- An epoch that the state cannot answer for: code 400.
   checkDutyEpoch state epoch
   -- The duty of each requested validator in turn; the first index that fails ends the answer.
-  return (← indices.mapM (attesterDuty state epoch)).filterMap id
+  return (← indices.mapM (attesterDuty config state epoch)).filterMap id
 
 /-! ## Proposer duties -/
 
@@ -355,7 +356,7 @@ def dutiesResponse (config : Config) (state : BeaconState preset fork) (kind : D
     Except ErrorMessage ApiEnvelope :=
   match kind with
   | .attester => do
-    let duties ← attesterDuties state epoch indices
+    let duties ← attesterDuties config state epoch indices
     -- The source: the dependent root at slot start(epoch - 1) - 1, and the array of the duties.
     return { dependentRoot := some (← dependentRoot state 1 epoch genesisRoot),
              data := .arr (duties.map AttesterDuty.toJson).toArray }

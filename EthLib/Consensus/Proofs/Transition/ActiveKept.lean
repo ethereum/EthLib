@@ -782,7 +782,7 @@ theorem stepKeeps_processBlock {block : BeaconBlock preset fork}
 /-! ## The steps of an epoch -/
 
 private theorem blockKeeps_processJustificationAndFinalization
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     BlockKeeps state after :=
   BlockKeeps.of_step
     (by rw [(processJustificationAndFinalization_keeps computed).2.2.2.2.2.1]; exact Nat.le_refl _)
@@ -1153,7 +1153,8 @@ theorem getAttestingIndices_eq_of_foldlM {first last : BeaconState preset fork}
     (attested :
       attestations.foldlM (processAttestation config checks · parentSlot ·) first = .ok last) :
     ∀ attestation ∈ attestations,
-      getAttestingIndices first attestation = getAttestingIndices state attestation := by
+      getAttestingIndices config first attestation =
+        getAttestingIndices config state attestation := by
   intro attestation member
   -- The fold runs the attestation at a state with the slot of the earlier state.
   obtain ⟨index, bound, found⟩ := List.getElem_of_mem member
@@ -1223,7 +1224,7 @@ theorem getAttestingIndices_attestationsStart
       (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok last)
     {attestation : Attestation preset fork}
     (member : attestation ∈ block.body.attestations.data.toList) :
-    getAttestingIndices first attestation = getAttestingIndices state attestation :=
+    getAttestingIndices config first attestation = getAttestingIndices config state attestation :=
   let head := beforeVotes_attestationsStart started proposers slashings
   getAttestingIndices_eq_of_foldlM apart head.frame.slot
     (head.step.2.2.mono (getCurrentEpoch_le_activityFixedEpoch _)) head.mixes attested
@@ -1240,7 +1241,8 @@ theorem processBlock_attestationSplit
     (computed : processBlock config checks engine state block = .ok after) :
     ∃ first last, BlockFrame state first ∧
       (∀ attestation ∈ block.body.attestations.data,
-        getAttestingIndices first attestation = getAttestingIndices state attestation) ∧
+        getAttestingIndices config first attestation =
+          getAttestingIndices config state attestation) ∧
       block.body.attestations.data.toList.foldlM
         (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok last ∧
       BlockFrame last after := by

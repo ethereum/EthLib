@@ -23,7 +23,7 @@ namespace EthLib.Consensus
 
 open Base Uint64 Serialization.Ssz
 
-variable {preset : Preset} {fork : Base.Fork}
+variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 /-- Each validator that the search draws is a candidate, when each position of the order is.
 
@@ -95,8 +95,8 @@ theorem mem_of_computeBalanceWeightedSelection {state : BeaconState preset fork}
 /-- Each member of the payload committee of a slot is on a beacon committee of the slot. -/
 theorem mem_of_computePtc {state : BeaconState preset fork} {slot : Slot}
     {committee : PayloadTimelinessCommittee preset}
-    (computed : computePtc state slot = .ok committee) :
-    ∃ members, slotCommitteeMembers state slot = .ok members ∧
+    (computed : computePtc config state slot = .ok committee) :
+    ∃ members, slotCommitteeMembers config state slot = .ok members ∧
       ∀ index ∈ committee.toList, index ∈ members := by
   simp only [computePtc, computePtcOf, bind_ok_iff] at computed
   obtain ⟨_, _, ⟨active, shuffled⟩, shuffleOk, members, found, selected⟩ := computed
@@ -335,11 +335,11 @@ The new committees share the two seeds and the shuffle of their epoch, with the 
 
 The two sides fail with the same error too. -/
 theorem processPtcWindow_eq (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
-    processPtcWindow state gloas = (do
+    processPtcWindow config state gloas = (do
       let nextEpoch ← liftArith do
         addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
       let fresh ← (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM fun offset => do
-        computePtc state (← committeeWindowSlot preset nextEpoch offset)
+        computePtc config state (← committeeWindowSlot preset nextEpoch offset)
       return { state with
         ptcWindow := fun _ => (state.ptcWindow gloas).shift fresh
           (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)) }) := by
@@ -349,7 +349,7 @@ theorem processPtcWindow_eq (state : BeaconState preset fork) (gloas : .glamster
   · rfl
   rename_i nextEpoch _
   rw [vector_mapM_congr (g := fun offset => do
-      computePtc state (← committeeWindowSlot preset nextEpoch offset))]
+      computePtc config state (← committeeWindowSlot preset nextEpoch offset))]
   · rfl
   intro offset inRange
   simp only [Vector.getElem_range, bind, Except.bind]
@@ -370,7 +370,7 @@ Moving the window shifts every committee back by one epoch.
 
 The last epoch holds the computed committees of the epoch after the lookahead. -/
 theorem processPtcWindow_spec {state after : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} (computed : processPtcWindow state gloas = .ok after) :
+    {gloas : .glamsterdam ≤ fork} (computed : processPtcWindow config state gloas = .ok after) :
     (∀ (position : Nat) (kept : position + preset.SLOTS_PER_EPOCH.toNat <
         (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat),
       (after.ptcWindow gloas)[position] =
@@ -383,7 +383,7 @@ theorem processPtcWindow_spec {state after : BeaconState preset fork}
           position + preset.SLOTS_PER_EPOCH.toNat →
         ∃ slot, committeeWindowSlot preset nextEpoch (position + preset.SLOTS_PER_EPOCH.toNat -
             (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat) = .ok slot ∧
-          computePtc state slot = .ok (after.ptcWindow gloas)[position] := by
+          computePtc config state slot = .ok (after.ptcWindow gloas)[position] := by
   rw [processPtcWindow_eq] at computed
   simp only [bind_ok_iff, liftArith, mapError_ok_iff, addChecked_ok_iff,
     pure, Except.pure, Except.ok.injEq] at computed
@@ -862,11 +862,11 @@ The committees of an epoch share its two seeds, its shuffle and its count of com
 
 Sharing them changes no committee and no error. -/
 theorem initializePtcWindow_eq (state : BeaconState preset fork) :
-    initializePtcWindow state =
+    initializePtcWindow config state =
       (RootedVector.ofVector <$> (Vector.range _).mapM fun position => do
         let perEpoch := preset.SLOTS_PER_EPOCH.toNat
         if position < perEpoch then return Vector.replicate _ 0
-        computePtc state
+        computePtc config state
           (← committeeWindowSlot preset (getCurrentEpoch state) (position - perEpoch))) := by
   unfold initializePtcWindow
   refine congrArg (RootedVector.ofVector <$> ·) (vector_mapM_congr fun position inRange => ?_)
@@ -905,7 +905,7 @@ The slot must be from the fork, in the current epoch or the lookahead.
 The window must fit in 64 bits, and so must the last epoch of the lookahead. -/
 theorem getPtc_initializePtcWindow {config : Config} {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {window : PayloadTimelinessCommitteeWindow preset}
-    (initialized : initializePtcWindow state = .ok window) {slot : Slot}
+    (initialized : initializePtcWindow config state = .ok window) {slot : Slot}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (forkEpoch : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot)
     (current : getCurrentEpoch state ≤ computeEpochAtSlot preset slot)
@@ -915,7 +915,7 @@ theorem getPtc_initializePtcWindow {config : Config} {state : BeaconState preset
     (windowFits :
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
     getPtc config { state with ptcWindow := fun _ => window } gloas slot =
-      computePtc state slot := by
+      computePtc config state slot := by
   -- The window is the vector of computed committees, with its tree.
   rw [initializePtcWindow_eq] at initialized
   obtain ⟨committees, mapped, rfl⟩ := map_ok_iff.mp initialized

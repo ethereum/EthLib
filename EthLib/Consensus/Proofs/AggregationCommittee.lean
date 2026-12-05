@@ -20,7 +20,7 @@ namespace EthLib.Consensus
 
 open Base Uint64 Serialization.Ssz
 
-variable {preset : Preset} {fork : Base.Fork}
+variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 /-! ## The draws of one aggregation committee -/
 
@@ -217,15 +217,15 @@ Each is the aggregation committee of the beacon committee at its index, with the
 The seed of each reads the seed of the epoch of the slot for selection proofs. -/
 theorem computeAggregationCommittees_spec {state : BeaconState preset fork} {slot : Slot}
     {committees : AggregationCommittees}
-    (computed : computeAggregationCommittees state slot = .ok committees) :
+    (computed : computeAggregationCommittees config state slot = .ok committees) :
     committees.data.size =
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat ∧
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat ∧
       ∀ (index : Nat) (lt : index < committees.data.size), ∃ epochSeed committee,
         getSeed state (computeEpochAtSlot preset slot) DOMAIN_SELECTION_PROOF = .ok epochSeed ∧
-        getBeaconCommittee state slot index.toUInt64 = .ok committee ∧
+        getBeaconCommittee config state slot index.toUInt64 = .ok committee ∧
         computeAggregationCommitteeOf state (aggregationCommitteeSeed epochSeed slot index.toUInt64)
           committee = .ok committees.data[index] := by
-  by_cases none : getCommitteeCountPerSlot state (computeEpochAtSlot preset slot) = 0
+  by_cases none : getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) = 0
   · -- A slot with no committee has no aggregation committee.
     simp only [computeAggregationCommittees, aggregationCommitteesAt, none, ↓reduceIte, pure,
       Except.pure,
@@ -253,9 +253,9 @@ theorem computeAggregationCommittees_spec {state : BeaconState preset fork} {slo
 /-- Each member of an aggregation committee of a slot is in its beacon committee. -/
 theorem mem_getBeaconCommittee_of_computeAggregationCommittees {state : BeaconState preset fork}
     {slot : Slot} {committees : AggregationCommittees}
-    (computed : computeAggregationCommittees state slot = .ok committees) {index : Nat}
+    (computed : computeAggregationCommittees config state slot = .ok committees) {index : Nat}
     (lt : index < committees.data.size) :
-    ∃ committee, getBeaconCommittee state slot index.toUInt64 = .ok committee ∧
+    ∃ committee, getBeaconCommittee config state slot index.toUInt64 = .ok committee ∧
       ∀ member ∈ committees.data[index].data, member ∈ committee := by
   obtain ⟨_, each⟩ := computeAggregationCommittees_spec computed
   obtain ⟨_, committee, _, cut, drew⟩ := each index lt
@@ -264,7 +264,7 @@ theorem mem_getBeaconCommittee_of_computeAggregationCommittees {state : BeaconSt
 /-- No validator is twice in an aggregation committee of a slot. -/
 theorem nodup_of_computeAggregationCommittees {state : BeaconState preset fork} {slot : Slot}
     {committees : AggregationCommittees}
-    (computed : computeAggregationCommittees state slot = .ok committees) {index : Nat}
+    (computed : computeAggregationCommittees config state slot = .ok committees) {index : Nat}
     (lt : index < committees.data.size) : committees.data[index].data.toList.Nodup := by
   obtain ⟨_, each⟩ := computeAggregationCommittees_spec computed
   obtain ⟨_, _, _, _, drew⟩ := each index lt
@@ -278,16 +278,17 @@ The registry must stay within its limit, and the bounds of the epoch must fit in
 theorem size_of_computeAggregationCommittees {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit) {slot : Slot}
     (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
-      ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+      ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {committees : AggregationCommittees}
-    (computed : computeAggregationCommittees state slot = .ok committees) {index : Nat}
+    (computed : computeAggregationCommittees config state slot = .ok committees) {index : Nat}
     (lt : index < committees.data.size) :
-    ∃ committee, getBeaconCommittee state slot index.toUInt64 = .ok committee ∧
+    ∃ committee, getBeaconCommittee config state slot index.toUInt64 = .ok committee ∧
       committees.data[index].data.size = min AGGREGATORS_PER_COMMITTEE.toNat committee.size := by
   obtain ⟨size, each⟩ := computeAggregationCommittees_spec computed
   obtain ⟨_, committee, _, cut, drew⟩ := each index lt
-  have below : index.toUInt64 < getCommitteeCountPerSlot state (computeEpochAtSlot preset slot) :=
+  have below : index.toUInt64 < getCommitteeCountPerSlot config state
+    (computeEpochAtSlot preset slot) :=
     Base.Uint64.toUInt64_lt_of_lt (size ▸ lt)
   exact ⟨committee, cut,
     size_computeAggregationCommitteeOf (nodup_of_getBeaconCommittee within below fits cut) drew⟩
@@ -296,14 +297,15 @@ theorem size_of_computeAggregationCommittees {state : BeaconState preset fork}
 
 /-- With the inputs of the epoch of a slot, the committees of the slot are as computed. -/
 theorem aggregationCommitteesAt_aggregationInputs (state : BeaconState preset fork) (slot : Slot) :
-    aggregationCommitteesAt state slot (aggregationInputs state (computeEpochAtSlot preset slot)) =
-      computeAggregationCommittees state slot :=
+    aggregationCommitteesAt config state slot (aggregationInputs config state
+      (computeEpochAtSlot preset slot)) =
+      computeAggregationCommittees config state slot :=
   rfl
 
 /-- After the window is initialized, the previous epoch holds no aggregation committee. -/
 theorem initializeAggregationCommitteeWindow_previous {state : BeaconState preset fork}
     {window : AggregationCommitteeWindow preset}
-    (initialized : initializeAggregationCommitteeWindow state = .ok window) {position : Nat}
+    (initialized : initializeAggregationCommitteeWindow config state = .ok window) {position : Nat}
     (previous : position < preset.SLOTS_PER_EPOCH.toNat) :
     window.elements[position]'(Nat.lt_of_lt_of_le previous
       (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))) = ⟨#[]⟩ :=
@@ -318,7 +320,7 @@ The slot must be in the current epoch or the lookahead.
 The window must fit in 64 bits, and so must the last epoch of the lookahead. -/
 theorem windowAggregationCommittee_initialize {state : BeaconState preset fork}
     {window : AggregationCommitteeWindow preset}
-    (initialized : initializeAggregationCommitteeWindow state = .ok window) {slot : Slot}
+    (initialized : initializeAggregationCommitteeWindow config state = .ok window) {slot : Slot}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (current : getCurrentEpoch state ≤ computeEpochAtSlot preset slot)
     (lookahead : (computeEpochAtSlot preset slot).toNat ≤
@@ -328,9 +330,9 @@ theorem windowAggregationCommittee_initialize {state : BeaconState preset fork}
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (index : CommitteeIndex) :
     windowAggregationCommittee window state slot index =
-      (computeAggregationCommittees state slot >>= (aggregationCommitteeAt · index)) := by
+      (computeAggregationCommittees config state slot >>= (aggregationCommitteeAt · index)) := by
   obtain ⟨position, positionOk, inRange, computed⟩ :=
-    initializeCommitteeWindow_entry (direct := computeAggregationCommittees state)
+    initializeCommitteeWindow_entry (direct := computeAggregationCommittees config state)
       (fun _ => rfl) initialized (.aggregationSlotOutOfRange slot state.slot) positive current
       lookahead fits windowFits
   rw [computed]
@@ -341,7 +343,7 @@ theorem windowAggregationCommittee_initialize {state : BeaconState preset fork}
 The last epoch holds the computed committees of the epoch after the lookahead. -/
 theorem shiftAggregationCommitteeWindow_spec {state : BeaconState preset fork}
     {window after : AggregationCommitteeWindow preset}
-    (computed : shiftAggregationCommitteeWindow state window = .ok after) :
+    (computed : shiftAggregationCommitteeWindow config state window = .ok after) :
     (∀ (position : Nat) (kept : position + preset.SLOTS_PER_EPOCH.toNat <
         (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat),
       after[position] = window[position + preset.SLOTS_PER_EPOCH.toNat]) ∧
@@ -353,7 +355,8 @@ theorem shiftAggregationCommitteeWindow_spec {state : BeaconState preset fork}
           position + preset.SLOTS_PER_EPOCH.toNat →
         ∃ slot, committeeWindowSlot preset nextEpoch (position + preset.SLOTS_PER_EPOCH.toNat -
             (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat) = .ok slot ∧
-          computeAggregationCommittees state slot = .ok after[position] :=
-  shiftCommitteeWindow_spec (direct := computeAggregationCommittees state) (fun _ => rfl) computed
+          computeAggregationCommittees config state slot = .ok after[position] :=
+  shiftCommitteeWindow_spec (direct := computeAggregationCommittees config state)
+    (fun _ => rfl) computed
 
 end EthLib.Consensus

@@ -35,6 +35,7 @@ theorem ExecutionPayload.values_blockHash (capella : .shapella ≤ fork)
 -- The theorems take the lawful type of the body, at every preset whose sizes are nonzero.
 variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
 
 /-- From Capella to the forks before Gloas, node 25 of a body is the root of its payload. -/
 theorem BeaconBlockBody.nodeRoot_executionPayload (capella : .shapella ≤ fork)
@@ -96,7 +97,8 @@ theorem BeaconBlockBody.nodeRoot_executionBlockHash (capella : .shapella ≤ for
   exact selected.nodeRoot_eq (executionBlockHashGindex_eq_of_lt capella beforeGloas)
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- From Capella to the forks before Gloas, a valid header proves its execution root.
 
 This holds for a slot from Capella.
@@ -139,7 +141,8 @@ theorem isValidLightClientHeader_executionBranch {config : Config}
     · exact Except.ok.inj valid
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- From Capella to the forks before Gloas, a valid header opens node 25 of its body.
 
 Take any value whose root is the body root of the beacon header, at a slot from Capella.
@@ -210,7 +213,8 @@ theorem isValidLightClientHeader_executionPayload {config : Config}
 /-! ## From Capella to Fulu: the fields of the execution header -/
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- Every count in a payload header fits the word mixed into its root.
 
 The only count is the length of the extra data, below the 64-bit limit of the preset. -/
@@ -233,7 +237,8 @@ theorem ExecutionPayloadHeader.commitmentSized (header : ExecutionPayloadHeader 
       | exact .byteList extra
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- The Capella header of a Capella header is that header. -/
 theorem ExecutionPayloadHeader.toCapella_self (header : ExecutionPayloadHeader preset .shapella) :
     header.toCapella (Nat.le_refl _) = header := by
@@ -243,7 +248,8 @@ theorem ExecutionPayloadHeader.toCapella_self (header : ExecutionPayloadHeader p
   congr 1 <;> funext later <;> exact absurd later (by decide)
 
 omit [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- From Capella to Fulu, the execution root of a header is the root of its execution header.
 
 This holds at a slot from Capella, and from Deneb when the header is from Deneb. -/
@@ -385,7 +391,8 @@ From Deneb the binding reaches the blob gas fields of [EIP-4844].
 -/
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- The header of a payload keeps the blob gas used and the excess blob gas of the payload. -/
 theorem ExecutionPayload.header_blobGas {payload : ExecutionPayload preset fork}
     {header : ExecutionPayloadHeader preset fork} (made : payload.header = .ok header) :
@@ -401,7 +408,8 @@ theorem ExecutionPayload.header_blobGas {payload : ExecutionPayload preset fork}
     exact ⟨rfl, rfl⟩
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- From Deneb to Fulu, a valid header of a slot before Deneb uses no blob gas.
 
 Its execution header has zero blob gas used and zero excess blob gas, as the check requires. -/
@@ -484,7 +492,8 @@ The fields of the block's payload header carry over, and a field of a later fork
 -/
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- From Deneb, a payload header with no blob gas is the upgrade of its Capella header. -/
 theorem ExecutionPayloadHeader.eq_upgrade_toCapella (deneb : .dencun ≤ fork)
     (header : ExecutionPayloadHeader preset fork) (used : header.blobGasUsed deneb = 0)
@@ -499,7 +508,8 @@ theorem ExecutionPayloadHeader.eq_upgrade_toCapella (deneb : .dencun ≤ fork)
   · exact excess
 
 omit [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- From Capella to Fulu, the execution root of a header is the root of its Capella form.
 
 This holds at a slot from Capella and before Deneb.
@@ -786,7 +796,8 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
   exact selected.nodeRoot_eq (executionBlockHashGindexGloas_eq_of_le gloas)
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- From Gloas, a valid header proves its block hash by the index of the fork of its slot.
 
 The index is that of Gloas from Gloas, else that of Deneb from Deneb, else that of Capella.
@@ -896,7 +907,8 @@ theorem isValidLightClientHeader_executionBlockHash {config : Config}
     (BeaconBlockBody.nodeRoot_executionBlockHash bodyCapella bodyBefore body)
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- The root that a Gloas header rebuilds for an execution header, for every flag, branch and fork.
 
 A branch shorter than the slice of the climb from the block hash gives an error. -/
@@ -932,7 +944,8 @@ theorem rebuildLcExecutionRoot_eq {empty : Bool} {blockHash : Hash32} {branch : 
   · simp
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- From Gloas, the execution root of a header is rebuilt for a slot before Gloas.
 
 The slot must be from Capella or from Deneb, since the configuration does not order these forks.
@@ -964,7 +977,8 @@ theorem getLcExecutionRoot_rebuild {config : Config} (gloas : .glamsterdam ≤ f
 /-! ## The headers that the client checks -/
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- The header of a bootstrap that starts a store is valid. -/
 theorem initializeLightClientStore_header_valid {config : Config} {trustedBlockRoot : Root}
     {bootstrap : LightClientBootstrap preset fork} {store : LightClientStore preset fork}
@@ -978,7 +992,8 @@ theorem initializeLightClientStore_header_valid {config : Config} {trustedBlockR
   exact valid
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- The attested header of an accepted update is valid. -/
 theorem validateLightClientUpdate_attestedHeader_valid {config : Config}
     {checks : SignatureChecks} {store : LightClientStore preset fork}
@@ -989,7 +1004,8 @@ theorem validateLightClientUpdate_attestedHeader_valid {config : Config}
   (validateLightClientUpdate_eq_ok_iff.mp accepted).2.2.1
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
 /-- The finalized header of an accepted update that proves finality is valid.
 
 This holds for a header other than the empty one. -/

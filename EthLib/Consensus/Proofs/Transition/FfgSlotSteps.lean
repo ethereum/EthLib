@@ -40,11 +40,11 @@ private theorem advanceSlotAcross_justification {forked after : ForkedBeaconStat
     -- A run of the chain ends an epoch with the slot step of its last slot.
     (lastSlot : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0) :
     ∃ cached justified : BeaconState preset forked.fork,
-      processJustificationAndFinalization cached = .ok justified ∧
+      processJustificationAndFinalization config cached = .ok justified ∧
       getCurrentEpoch cached = getCurrentEpoch forked.state ∧
       getActiveValidatorIndices cached = getActiveValidatorIndices forked.state ∧
       balanceAt cached = balanceAt forked.state ∧
-      targetIndices cached = targetIndices forked.state ∧
+      targetIndices config cached = targetIndices config forked.state ∧
       -- It also has its current justified checkpoint and its bits of justification.
       cached.currentJustifiedCheckpoint = forked.state.currentJustifiedCheckpoint ∧
       cached.justificationBits = forked.state.justificationBits ∧
@@ -66,7 +66,7 @@ private theorem advanceSlotAcross_justification {forked after : ForkedBeaconStat
   have bits := processUpgrades_justificationBits upgraded
   have finalized := processUpgrades_finalized upgraded
   -- From Altair the target votes are flags, which caching the roots keeps.
-  have targets : targetIndices cached = targetIndices state := by
+  have targets : targetIndices config cached = targetIndices config state := by
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     funext epoch
     unfold targetIndices
@@ -96,7 +96,7 @@ theorem advanceSlotAcross_justifiesCurrent {forked after : ForkedBeaconState pre
     {honest : Finset ValidatorIndex}
     -- Every target index that justification counts for the epoch must include the honest set.
     (counted : ∀ indices,
-      targetIndices forked.state (getCurrentEpoch forked.state) = .ok indices →
+      targetIndices config forked.state (getCurrentEpoch forked.state) = .ok indices →
         honest ⊆ indices.toFinset)
     -- The active stake is that of the current epoch, with effective balances, before the step.
     (quorum : 2 * stake (fun index => balanceAt forked.state index.toNat)
@@ -138,7 +138,7 @@ theorem advanceSlotAcross_finalizesTwoEpochs
     -- The first epoch must be past the first two, so that justification runs.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch first.state)
     (firstCounted : ∀ indices,
-      targetIndices first.state (getCurrentEpoch first.state) = .ok indices →
+      targetIndices config first.state (getCurrentEpoch first.state) = .ok indices →
         firstHonest ⊆ indices.toFinset)
     (firstQuorum : 2 * stake (fun index => balanceAt first.state index.toNat)
         (getActiveValidatorIndices first.state (getCurrentEpoch first.state)).toFinset ≤
@@ -151,7 +151,7 @@ theorem advanceSlotAcross_finalizesTwoEpochs
     (secondAdvanced : advanceSlotAcross config checks second = .ok secondAfter)
     (secondLast : (second.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     (secondCounted : ∀ indices,
-      targetIndices second.state (getCurrentEpoch second.state) = .ok indices →
+      targetIndices config second.state (getCurrentEpoch second.state) = .ok indices →
         secondHonest ⊆ indices.toFinset)
     (secondQuorum : 2 * stake (fun index => balanceAt second.state index.toNat)
         (getActiveValidatorIndices second.state (getCurrentEpoch second.state)).toFinset ≤

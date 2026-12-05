@@ -59,13 +59,13 @@ def Committee.toJson (committee : Committee) : Json :=
 /-- The committees of an epoch that match the filters, slot after slot, then index after index.
 
 It fails when a slot of the epoch overflows 64 bits, or as the shuffle or a cut does. -/
-def epochCommittees (state : BeaconState preset fork) (epoch : Epoch)
+def epochCommittees (config : Config) (state : BeaconState preset fork) (epoch : Epoch)
     (index : Option CommitteeIndex) (slot : Option Slot) :
     Except AccessorError (List Committee) := do
   -- The slots of the epoch, each below 2^64.
   let slots ← liftArith (epochSlots preset epoch)
   -- The count of committees in each slot of the epoch.
-  let perSlot := getCommitteeCountPerSlot state epoch
+  let perSlot := getCommitteeCountPerSlot config state epoch
   -- One shuffle of the active validators of the epoch, which every committee cuts.
   let (active, shuffled) ← attesterShuffle state epoch
   -- The indices below that count that match the index filter, any index when it is absent.
@@ -78,7 +78,7 @@ def epochCommittees (state : BeaconState preset fork) (epoch : Epoch)
              validators := ← beaconCommitteeOf preset s i perSlot active shuffled }
 
 /-- The response of the committees endpoint, without the two flags that come from the store. -/
-def committeesResponse (state : BeaconState preset fork) (epoch : Option Epoch)
+def committeesResponse (config : Config) (state : BeaconState preset fork) (epoch : Option Epoch)
     (index : Option CommitteeIndex) (slot : Option Slot) : Except ErrorMessage ApiEnvelope := do
   -- The source: the epoch of the state when no epoch is present.
   let epoch := epoch.getD (getCurrentEpoch state)
@@ -99,7 +99,7 @@ def committeesResponse (state : BeaconState preset fork) (epoch : Option Epoch)
   -- An index filter only restricts the list: an index that names no committee gives an empty list.
   --
   -- A committee that cannot be computed gives code 500.
-  let committees ← (epochCommittees state epoch index slot).mapError fun _ =>
+  let committees ← (epochCommittees config state epoch index slot).mapError fun _ =>
     internalError "no committees"
   -- The data is the array of the committees.
   return { data := .arr (committees.map Committee.toJson).toArray }

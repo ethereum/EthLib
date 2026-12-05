@@ -157,8 +157,8 @@ theorem processAttestation_checks {attestation : Attestation preset fork}
       -- It is included at most one epoch after its slot.
       state.slot.toNat ≤ attestation.data.slot.toNat + preset.SLOTS_PER_EPOCH.toNat ∧
       -- It names a committee of its slot, with one bit for each member.
-      attestation.data.index < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
-      (∃ committee, getBeaconCommittee state attestation.data.slot attestation.data.index =
+      attestation.data.index < getCommitteeCountPerSlot config state attestation.data.target.epoch ∧
+      (∃ committee, getBeaconCommittee config state attestation.data.slot attestation.data.index =
           .ok committee ∧ attestation.aggregationBits.bits.size = committee.size) ∧
       -- Its source is the justified checkpoint that the state holds for its target epoch.
       attestation.data.source =
@@ -168,7 +168,7 @@ theorem processAttestation_checks {attestation : Attestation preset fork}
   unfold processAttestation at computed
   split at computed
   · exact absurd ‹_› (Nat.not_le_of_lt before)
-  have countOk := getCommitteeCountPerSlotChecked_of_within
+  have countOk := getCommitteeCountPerSlotChecked_of_within (config := config)
     (state.validators.bound (Nat.lt_trans before (by decide))) attestation.data.target.epoch
   dsimp only at computed
   rw [countOk] at computed
@@ -201,12 +201,12 @@ theorem processAttestation_records {attestation : Attestation preset fork}
       getBeaconProposerIndex state = .ok pending.proposerIndex ∧
       recordPendingAttestation state before
           (attestation.data.target.epoch == getCurrentEpoch state) pending = .ok after ∧
-      ∃ indexed, getIndexedAttestation after attestation = .ok indexed ∧
+      ∃ indexed, getIndexedAttestation config after attestation = .ok indexed ∧
         isValidIndexedAttestation config checks after indexed = .ok true := by
   unfold processAttestation at computed
   split at computed
   · exact absurd ‹_› (Nat.not_le_of_lt before)
-  have countOk := getCommitteeCountPerSlotChecked_of_within
+  have countOk := getCommitteeCountPerSlotChecked_of_within (config := config)
     (state.validators.bound (Nat.lt_trans before (by decide))) attestation.data.target.epoch
   dsimp only at computed
   rw [countOk] at computed
@@ -262,13 +262,14 @@ theorem attestationCommitteesSize_of_attesterShuffle {data : AttestationData}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
     (shuffleOk :
       attesterShuffle state (computeEpochAtSlot preset data.slot) = .ok (active, shuffled))
-    (countOk : getCommitteeCountPerSlotChecked state data.target.epoch =
-      .ok (getCommitteeCountPerSlot state data.target.epoch))
+    (countOk : getCommitteeCountPerSlotChecked config state data.target.epoch =
+      .ok (getCommitteeCountPerSlot config state data.target.epoch))
     (bits : Array Bool) (committees : List CommitteeIndex) (offset : Nat) :
-    attestationCommitteesSize state data bits committees offset =
+    attestationCommitteesSize config state data bits committees offset =
       attestationCommitteesSizeOf preset data.slot bits
-        (getCommitteeCountPerSlot state data.target.epoch)
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot)) active shuffled
+        (getCommitteeCountPerSlot config state data.target.epoch)
+        (getCommitteeCountPerSlot config state
+          (computeEpochAtSlot preset data.slot)) active shuffled
         committees offset := by
   cases committees with
   | nil => rfl
@@ -277,13 +278,13 @@ theorem attestationCommitteesSize_of_attesterShuffle {data : AttestationData}
       liftAccessor,
       Except.mapError, bind, Except.bind]
     -- The left side checks the first index twice, and a check that passed passes again.
-    cases ensure (index < getCommitteeCountPerSlot state data.target.epoch)
+    cases ensure (index < getCommitteeCountPerSlot config state data.target.epoch)
       (TransitionError.committeeIndexOutOfRange index
-        (getCommitteeCountPerSlot state data.target.epoch)) <;> rfl
+        (getCommitteeCountPerSlot config state data.target.epoch)) <;> rfl
 
 /-- From Electra: the total size of no committee is the offset that it starts from. -/
 theorem attestationCommitteesSize_nil (data : AttestationData) (bits : Array Bool)
-    (offset : Nat) : attestationCommitteesSize state data bits [] offset = .ok offset :=
+    (offset : Nat) : attestationCommitteesSize config state data bits [] offset = .ok offset :=
   rfl
 
 /-- From Electra: the total size of a list of committees adds the first committee, then the rest.
@@ -293,14 +294,14 @@ The committees share one shuffle, and the first committee alone passes the same 
 The two sides fail with the same error too. -/
 theorem attestationCommitteesSize_cons (data : AttestationData) (bits : Array Bool)
     (index : CommitteeIndex) (rest : List CommitteeIndex) (offset : Nat) :
-    attestationCommitteesSize state data bits (index :: rest) offset = (do
-      let count ← liftAccessor (getCommitteeCountPerSlotChecked state data.target.epoch)
+    attestationCommitteesSize config state data bits (index :: rest) offset = (do
+      let count ← liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch)
       ensure (index < count) (.committeeIndexOutOfRange index count)
-      let committee ← liftAccessor (getBeaconCommittee state data.slot index)
+      let committee ← liftAccessor (getBeaconCommittee config state data.slot index)
       let attesters ← liftAccessor (committeeAttesters bits offset committee)
       ensure (attesters ≠ []) (.noCommitteeAttester index)
-      attestationCommitteesSize state data bits rest (offset + committee.size)) := by
-  cases countOk : getCommitteeCountPerSlotChecked state data.target.epoch with
+      attestationCommitteesSize config state data bits rest (offset + committee.size)) := by
+  cases countOk : getCommitteeCountPerSlotChecked config state data.target.epoch with
   | error error =>
     simp [attestationCommitteesSize, countOk, liftAccessor, Except.mapError, bind, Except.bind]
   | ok count =>
@@ -322,17 +323,17 @@ theorem attestationCommitteesSize_cons (data : AttestationData) (bits : Array Bo
 The count is that of the committees in each slot of the target epoch. -/
 theorem lt_getCommitteeCountPerSlot_of_checkAttestationCommittees
     {attestation : Attestation preset fork} {index : CommitteeIndex}
-    (checked : checkAttestationCommittees state attestation = .ok ())
+    (checked : checkAttestationCommittees config state attestation = .ok ())
     (named : if electra : .pectra ≤ fork then
         index ∈ getCommitteeIndices (attestation.committeeBits electra)
       else index = attestation.data.index) :
-    index < getCommitteeCountPerSlot state attestation.data.target.epoch := by
+    index < getCommitteeCountPerSlot config state attestation.data.target.epoch := by
   -- Each committee of the walk has its index checked against the count.
   have walk : ∀ {committees : List CommitteeIndex} {offset size : Nat},
-      attestationCommitteesSize state attestation.data attestation.aggregationBits.bits
+      attestationCommitteesSize config state attestation.data attestation.aggregationBits.bits
         committees offset = .ok size →
       index ∈ committees →
-        index < getCommitteeCountPerSlot state attestation.data.target.epoch := by
+        index < getCommitteeCountPerSlot config state attestation.data.target.epoch := by
     intro committees
     induction committees with
     | nil =>
@@ -353,7 +354,7 @@ theorem lt_getCommitteeCountPerSlot_of_checkAttestationCommittees
   by_cases electra : .pectra ≤ fork
   · simp only [electra, ↓reduceDIte] at named
     simp only [checkAttestationCommittees, electra, ↓reduceDIte] at checked
-    obtain ⟨size, sizeOk⟩ : ∃ size, attestationCommitteesSize state attestation.data
+    obtain ⟨size, sizeOk⟩ : ∃ size, attestationCommitteesSize config state attestation.data
         attestation.aggregationBits.bits
         (getCommitteeIndices (attestation.committeeBits electra)) 0 = .ok size := by
       split at checked <;>
@@ -375,12 +376,12 @@ Its index is below the count of committees in each slot of the target epoch. -/
 theorem exists_mem_getBeaconCommittee_of_checkAttestationCommittees
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     {validator : ValidatorIndex}
-    (checked : checkAttestationCommittees state attestation = .ok ())
-    (indexedOk : getIndexedAttestation state attestation = .ok indexed)
+    (checked : checkAttestationCommittees config state attestation = .ok ())
+    (indexedOk : getIndexedAttestation config state attestation = .ok indexed)
     (attests : validator ∈ indexed.attestingIndices.data.toList) :
     ∃ index committee,
-      index < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
-      getBeaconCommittee state attestation.data.slot index = .ok committee ∧
+      index < getCommitteeCountPerSlot config state attestation.data.target.epoch ∧
+      getBeaconCommittee config state attestation.data.slot index = .ok committee ∧
       validator ∈ committee := by
   obtain ⟨attesters, attestersOk, data⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
   rw [data] at attests
@@ -634,15 +635,15 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
           state.slot.toNat ∧
         -- It meets the inclusion deadline, and its bits fit its committees.
         checkInclusionDeadline state attestation.data.slot = .ok () ∧
-        checkAttestationCommittees state attestation = .ok ()) ∧
+        checkAttestationCommittees config state attestation = .ok ()) ∧
       ∃ earned indexed total attesters updated numerator proposer raised,
         getAttestationParticipationFlagIndices state attestation.data
           (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
         -- Its indexed form passes the signature check.
-        getIndexedAttestation state attestation = .ok indexed ∧
+        getIndexedAttestation config state attestation = .ok indexed ∧
         isValidIndexedAttestation config checks state indexed = .ok true ∧
         getTotalActiveBalance state = .ok total ∧
-        getAttestingIndices state attestation = .ok attesters ∧
+        getAttestingIndices config state attestation = .ok attesters ∧
         -- Each attester gets the flags it earned in the epoch of the target.
         --
         -- The numerator sums the rewards of the new flags.
@@ -722,14 +723,14 @@ theorem processAttestationAltair_reads {attestation : Attestation preset fork}
       attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
         state.slot.toNat ∧
       checkInclusionDeadline state attestation.data.slot = .ok () ∧
-      checkAttestationCommittees state attestation = .ok ()) ∧
+      checkAttestationCommittees config state attestation = .ok ()) ∧
     ∃ earned indexed total attesters updated numerator proposer raised,
       getAttestationParticipationFlagIndices state attestation.data
         (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
-      getIndexedAttestation state attestation = .ok indexed ∧
+      getIndexedAttestation config state attestation = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true ∧
       getTotalActiveBalance state = .ok total ∧
-      getAttestingIndices state attestation = .ok attesters ∧
+      getAttestingIndices config state attestation = .ok attesters ∧
       attesters.foldlM (addAttesterFlags state total earned)
         ((if attestation.data.target.epoch == getCurrentEpoch state then
           state.currentEpochParticipation altair
@@ -783,14 +784,14 @@ theorem processAttestationAltair_reads_of_lt_gloas {attestation : Attestation pr
       attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
         state.slot.toNat ∧
       checkInclusionDeadline state attestation.data.slot = .ok () ∧
-      checkAttestationCommittees state attestation = .ok ()) ∧
+      checkAttestationCommittees config state attestation = .ok ()) ∧
     ∃ earned indexed total attesters updated numerator proposer,
       getAttestationParticipationFlagIndices state attestation.data
         (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
-      getIndexedAttestation state attestation = .ok indexed ∧
+      getIndexedAttestation config state attestation = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true ∧
       getTotalActiveBalance state = .ok total ∧
-      getAttestingIndices state attestation = .ok attesters ∧
+      getAttestingIndices config state attestation = .ok attesters ∧
       attesters.foldlM (addAttesterFlags state total earned)
         ((if attestation.data.target.epoch == getCurrentEpoch state then
           state.currentEpochParticipation altair

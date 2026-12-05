@@ -525,7 +525,7 @@ The total active balance reads without error after them, since the slashings rea
 private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .altair ≤ f)
     (ok : processEpoch config checks c = .ok t) :
     ∃ justified scored rewarded reset before after : BeaconState preset f,
-      processJustificationAndFinalization c = .ok justified ∧
+      processJustificationAndFinalization config c = .ok justified ∧
       processInactivityUpdates config justified altair = .ok scored ∧
       -- The rewards read the state after the inactivity update, which follows justification.
       processRewardsAndPenalties config scored = .ok rewarded ∧
@@ -573,7 +573,7 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .al
   have cE := EpochStage.action_cases.mp cA
   have pE := EpochStage.action_cases.mp pA
   have uE := EpochStage.action_cases.mp uA
-  have jOk : processJustificationAndFinalization c = .ok justified := jE
+  have jOk : processJustificationAndFinalization config c = .ok justified := jE
   have sOk : processInactivityUpdates config justified altair = .ok scored := by
     simpa only [EpochStage.Edge, altair, ↓reduceDIte] using sE
   have rOk : processRewardsAndPenalties config scored = .ok rewarded := rE
@@ -717,7 +717,7 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
     (next : (getCurrentEpoch z'.state).toNat = (getCurrentEpoch z.state).toNat + 1) :
     ∃ cached justified scored rewarded reset before : BeaconState preset z.fork,
       processSlot z.state = .ok cached ∧
-      processJustificationAndFinalization cached = .ok justified ∧
+      processJustificationAndFinalization config cached = .ok justified ∧
       processInactivityUpdates config justified altair = .ok scored ∧
       -- The rewards read the state after the inactivity update, which follows justification.
       processRewardsAndPenalties config scored = .ok rewarded ∧

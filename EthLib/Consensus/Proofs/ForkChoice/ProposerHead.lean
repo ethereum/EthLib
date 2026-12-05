@@ -259,13 +259,14 @@ private theorem forIn_committees_ok_iff {state justified : BeaconState preset fo
     {indices : List Nat} {start stop : Nat} (small : start < 2 ^ 64) :
     forIn indices start (fun (index weight : Nat) => do
         let committee ← Except.mapError ForkChoiceError.accessor
-          (getBeaconCommittee state slot index.toUInt64)
+          (getBeaconCommittee config state slot index.toUInt64)
         let next ← forIn committee weight (equivocatorStep store justified)
         if 2 ^ 64 ≤ next then do
           throw (ForkChoiceError.arith ArithError.overflow)
           Except.ok (ForInStep.yield next)
         else Except.ok (ForInStep.yield next)) = .ok stop ↔
-      ∃ committees, indices.mapM (fun index => getBeaconCommittee state slot index.toUInt64) =
+      ∃ committees, indices.mapM
+        (fun index => getBeaconCommittee config state slot index.toUInt64) =
           .ok committees ∧
         (∀ validator ∈ committees.flatMap Array.toList,
           store.equivocatingIndices.contains validator = true →
@@ -331,8 +332,10 @@ theorem isHeadWeak_ok_iff {root : Root} {weak : Bool} :
         store.getAttestationScore ⟨root, .pending⟩ justified = .ok votes ∧
         -- Its equivocators are those of the committees of its slot, in the state of the head.
         (List.range
-            (getCommitteeCountPerSlot state (computeEpochAtSlot preset block.slot)).toNat).mapM
-          (fun index => getBeaconCommittee state block.slot index.toUInt64) = .ok committees ∧
+            (getCommitteeCountPerSlot config state
+              (computeEpochAtSlot preset block.slot)).toNat).mapM
+          (fun index => getBeaconCommittee config state block.slot index.toUInt64) =
+            .ok committees ∧
         -- The justified state must hold each equivocator.
         (∀ validator ∈ committees.flatMap Array.toList,
           store.equivocatingIndices.contains validator = true →

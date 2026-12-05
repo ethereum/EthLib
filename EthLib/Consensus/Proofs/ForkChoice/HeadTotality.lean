@@ -700,16 +700,15 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
       exact Nat.div_le_div_right (by omega)
     have := fit.seeds
     omega
-  have committeeRoom : headState.validators.data.size *
-      (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ headWithin))
-      fit.committees
+  have committeeRoom := fit.committeeRoom (fork := fork) headWithin
   obtain ⟨committees, mapped⟩ := mapM_exists_ok (xs := List.range
-      (getCommitteeCountPerSlot headState (computeEpochAtSlot preset block.slot)).toNat)
-    (f := fun index => getBeaconCommittee headState block.slot index.toUInt64) fun i mem => by
+      (getCommitteeCountPerSlot config headState (computeEpochAtSlot preset block.slot)).toNat)
+    (f := fun index => getBeaconCommittee config headState block.slot index.toUInt64)
+      fun i mem => by
       have lt := List.mem_range.mp mem
-      refine getBeaconCommittee_exists seedRoom fit.lookahead (Nat.le_trans headWithin fit.registry)
-        committeeRoom fit.positive (Base.Uint64.toUInt64_lt_of_lt lt)
+      refine getBeaconCommittee_exists fit.valid seedRoom fit.lookahead
+        (Nat.le_trans headWithin fit.registry) committeeRoom fit.positive
+          (Base.Uint64.toUInt64_lt_of_lt lt)
   -- Each equivocating member is active in the block's state, so the justified state holds it.
   have known : ∀ v ∈ committees.flatMap Array.toList,
       store.equivocatingIndices.contains v = true → state.validators.data[v.toNat]?.isSome := by
@@ -723,7 +722,7 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
     simp [lt]
   -- The votes leave out the equivocators, and the members are distinct, so the sum is a stake.
   have distinct := getBeaconCommittees_nodup headWithin
-    (committeeCount_fits (computeEpochAtSlot preset block.slot) committeeRoom).2 mapped
+    (committeeCount_fits fit.valid (computeEpochAtSlot preset block.slot) committeeRoom).2 mapped
   set members := (committees.flatMap Array.toList).filter store.equivocatingIndices.contains
   have weightEq : equivocatorWeight store.equivocatingIndices state
       (committees.flatMap Array.toList) =

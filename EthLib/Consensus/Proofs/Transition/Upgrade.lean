@@ -262,7 +262,7 @@ theorem carryFields_of_lt_altair {fork post : Fork} (pre : BeaconState preset fo
 -/
 theorem translateAttestation_spec {fork : Fork} {state after : BeaconState preset fork}
     {altair : .altair ≤ fork} {attestation : PendingAttestation preset}
-    (computed : translateAttestation state altair attestation = .ok after) :
+    (computed : translateAttestation config state altair attestation = .ok after) :
     ∃ participation : EpochParticipation preset fork,
       after = { state with previousEpochParticipation := fun _ => participation } ∧
         participation.data.size = (state.previousEpochParticipation altair).data.size := by
@@ -284,7 +284,7 @@ Those flags keep their count. -/
 theorem foldlM_translateAttestation {fork : Fork} {altair : .altair ≤ fork}
     {attestations : List (PendingAttestation preset)} {state after : BeaconState preset fork}
     (computed : attestations.foldlM (fun state attestation =>
-      translateAttestation state altair attestation) state = .ok after) :
+      translateAttestation config state altair attestation) state = .ok after) :
     ∃ participation : EpochParticipation preset fork,
       after = { state with previousEpochParticipation := fun _ => participation } ∧
         participation.data.size = (state.previousEpochParticipation altair).data.size := by
@@ -303,7 +303,7 @@ It then sets both sync committees to one committee. -/
 theorem upgradeToAltair_ok {pre : BeaconState preset .phase0}
     {after : BeaconState preset .altair} (computed : upgradeToAltair config pre = .ok after) :
     ∃ middle, (pre.previousEpochAttestations (by decide)).data.toList.foldlM
-        (fun state attestation => translateAttestation state (by decide) attestation)
+        (fun state attestation => translateAttestation config state (by decide) attestation)
         (carryFields config .altair pre (by decide) (by decide)) = .ok middle ∧
       ∃ committee, after = { middle with
         currentSyncCommittee := fun _ => committee, nextSyncCommittee := fun _ => committee } := by

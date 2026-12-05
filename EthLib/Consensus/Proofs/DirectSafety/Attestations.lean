@@ -32,7 +32,7 @@ def Step.votes {before after : ForkedBeaconState preset}
     (step : Step config checks before after) : Set (ValidatorIndex × AttestationData) :=
   match step with
   | .slot _ => ∅
-  | .block _ signed _ _ => blockVotes before.state signed.message
+  | .block _ signed _ _ => blockVotes config before.state signed.message
 
 /-- The votes that the steps of a run cast. -/
 def Run.votes {first last : ForkedBeaconState preset}

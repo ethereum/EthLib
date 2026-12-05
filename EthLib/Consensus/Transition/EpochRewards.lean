@@ -112,13 +112,13 @@ def componentDelta (state : BeaconState preset fork) (matched : Bool)
 /-- The rewards and penalties of each validator for one kind of vote.
 
 The matching votes are those of some pending attestations. -/
-def getAttestationComponentDeltas (state : BeaconState preset fork)
+def getAttestationComponentDeltas (config : Config) (state : BeaconState preset fork)
     (attestations : Array (PendingAttestation preset)) :
     Except TransitionError (Array Gwei × Array Gwei) := do
   let size := state.validators.data.size
   let total ← liftAccessor (getTotalActiveBalance state)
   -- The unslashed signers of the attestations match, with their total balance `A`.
-  let attesters ← liftAccessor (getUnslashedAttestingIndices state attestations)
+  let attesters ← liftAccessor (getUnslashedAttestingIndices config state attestations)
   let attestingBalance ← liftAccessor (getTotalBalance state attesters)
   let matched := markIndices size attesters
   let zeros : Array Gwei := Array.replicate size 0
@@ -131,24 +131,24 @@ def getAttestationComponentDeltas (state : BeaconState preset fork)
       return (← addDelta rewards index reward, ← addDelta penalties index penalty)
 
 /-- Before Altair: the rewards and penalties of each validator for its source vote. -/
-def getSourceDeltas (state : BeaconState preset fork) (before : fork < .altair) :
+def getSourceDeltas (config : Config) (state : BeaconState preset fork) (before : fork < .altair) :
     Except TransitionError (Array Gwei × Array Gwei) := do
   -- The matching votes are the source votes of the previous epoch.
-  getAttestationComponentDeltas state
+  getAttestationComponentDeltas config state
     (← getMatchingSourceAttestations state before (getPreviousEpoch state))
 
 /-- Before Altair: the rewards and penalties of each validator for its target vote. -/
-def getTargetDeltas (state : BeaconState preset fork) (before : fork < .altair) :
+def getTargetDeltas (config : Config) (state : BeaconState preset fork) (before : fork < .altair) :
     Except TransitionError (Array Gwei × Array Gwei) := do
   -- The matching votes are the target votes of the previous epoch.
-  getAttestationComponentDeltas state
+  getAttestationComponentDeltas config state
     (← getMatchingTargetAttestations state before (getPreviousEpoch state))
 
 /-- Before Altair: the rewards and penalties of each validator for its head vote. -/
-def getHeadDeltas (state : BeaconState preset fork) (before : fork < .altair) :
+def getHeadDeltas (config : Config) (state : BeaconState preset fork) (before : fork < .altair) :
     Except TransitionError (Array Gwei × Array Gwei) := do
   -- The matching votes are the head votes of the previous epoch.
-  getAttestationComponentDeltas state
+  getAttestationComponentDeltas config state
     (← getMatchingHeadAttestations state before (getPreviousEpoch state))
 
 /-- The first included attestation with the least inclusion delay, for each signer. -/
@@ -193,12 +193,13 @@ def addInclusionReward (state : BeaconState preset fork) (totalActiveBalance : G
 
 /-- Before Altair: the rewards of each validator for the inclusion of the previous epoch's votes.
 -/
-def getInclusionDelayDeltas (state : BeaconState preset fork) (before : fork < .altair) :
+def getInclusionDelayDeltas (config : Config) (state : BeaconState preset fork)
+    (before : fork < .altair) :
     Except TransitionError (Array Gwei × Array Gwei) := do
   let size := state.validators.data.size
   -- The source votes of the previous epoch, and the signers of each.
   let attestations ← getMatchingSourceAttestations state before (getPreviousEpoch state)
-  let signers ← liftAccessor (attestations.toList.mapM (getPendingAttestingIndices state))
+  let signers ← liftAccessor (attestations.toList.mapM (getPendingAttestingIndices config state))
   -- The unslashed signers, as a set in increasing order of index.
   let attesters ← liftAccessor (unslashedAmong state signers)
   let total ← liftAccessor (getTotalActiveBalance state)
@@ -270,7 +271,7 @@ def getInactivityPenaltyDeltas (config : Config) (state : BeaconState preset for
       -- The target is hit by the unslashed signers of the target votes of the previous epoch.
       let attestations ← getMatchingTargetAttestations state (Nat.lt_of_not_le altair)
         (getPreviousEpoch state)
-      let attesters ← liftAccessor (getUnslashedAttestingIndices state attestations)
+      let attesters ← liftAccessor (getUnslashedAttestingIndices config state attestations)
       let targetMatched := markIndices size attesters
       let total ← liftAccessor (getTotalActiveBalance state)
       let delay ← getFinalityDelay state
@@ -341,10 +342,10 @@ def getAttestationDeltas (config : Config) (state : BeaconState preset fork)
     (before : fork < .altair) :
     Except TransitionError (Array Gwei × Array Gwei) := do
   -- The deltas of the source, target and head votes, of inclusion and of inactivity.
-  let (sourceRewards, sourcePenalties) ← getSourceDeltas state before
-  let (targetRewards, targetPenalties) ← getTargetDeltas state before
-  let (headRewards, headPenalties) ← getHeadDeltas state before
-  let (inclusionRewards, _) ← getInclusionDelayDeltas state before
+  let (sourceRewards, sourcePenalties) ← getSourceDeltas config state before
+  let (targetRewards, targetPenalties) ← getTargetDeltas config state before
+  let (headRewards, headPenalties) ← getHeadDeltas config state before
+  let (inclusionRewards, _) ← getInclusionDelayDeltas config state before
   let (_, inactivityPenalties) ← getInactivityPenaltyDeltas config state
   -- The rewards and the penalties are summed apart.
   --

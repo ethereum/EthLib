@@ -232,7 +232,7 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
       -- Then five facts hold.
       --
       -- The indexed attestation exists.
-      ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
+      ∃ indexed, getIndexedAttestation config state attestation = .ok indexed ∧
         -- Its aggregate signature passes the checks of the step.
         --
         -- With the BLS checks, it verifies under keys that include the attester's.

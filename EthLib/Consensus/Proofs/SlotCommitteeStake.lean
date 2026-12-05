@@ -31,19 +31,19 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 Its place counts the committees of the earlier slots of the epoch, then its index. -/
 private theorem size_of_getBeaconCommittee {fork : Base.Fork} {state : BeaconState preset fork}
     {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex}
-    (computed : getBeaconCommittee state slot index = .ok committee) :
+    (computed : getBeaconCommittee config state slot index = .ok committee) :
     committee.size =
       (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
           ((slot % preset.SLOTS_PER_EPOCH).toNat *
-            (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat +
+            (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat +
               index.toNat + 1) /
-        ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+        ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat *
           preset.SLOTS_PER_EPOCH.toNat) -
       (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
           ((slot % preset.SLOTS_PER_EPOCH).toNat *
-            (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat +
+            (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat +
               index.toNat) /
-        ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+        ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat *
           preset.SLOTS_PER_EPOCH.toNat) := by
   obtain ⟨seed, position, count, -, positionEq, countEq, committeeOk⟩ :=
     getBeaconCommittee_ok computed
@@ -59,13 +59,13 @@ The committees are read in turn, one for each index below the count of the slot.
 theorem sum_size_le_of_mapM_getBeaconCommittee {fork : Base.Fork}
     {state : BeaconState preset fork} {slot : Slot} {committees : List (Array ValidatorIndex)}
     (committeesOk : (List.range
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).mapM
-      (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees) :
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).mapM
+      (fun position => getBeaconCommittee config state slot position.toUInt64) = .ok committees) :
     (committees.map Array.size).sum ≤
       (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 := by
   set active := (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length
-  set perSlot := (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat
+  set perSlot := (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat
   set before := (slot % preset.SLOTS_PER_EPOCH).toNat
   set slots := preset.SLOTS_PER_EPOCH.toNat
   -- The bound of a place among the committees of the epoch, in the shuffled active validators.
@@ -83,7 +83,7 @@ theorem sum_size_le_of_mapM_getBeaconCommittee {fork : Base.Fork}
     have read := mapM_ok_getElem committeesOk place (by simpa [lengthEq] using lt)
     simp only [List.getElem_range] at read
     have small : place < 2 ^ 64 := by
-      have := (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat_lt
+      have := (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat_lt
       simp [lengthEq] at lt
       omega
     have placeEq : place.toUInt64.toNat = place := by
@@ -152,8 +152,8 @@ theorem quorum_without_slot_of_stakeMargin {g x w : ForkedBeaconState preset}
     {slot : Slot} (fixed : computeEpochAtSlot preset slot ≤ activityFixedEpoch x.state)
     {committees : List (Array ValidatorIndex)}
     (committeesOk : (List.range
-        (getCommitteeCountPerSlot w.state (computeEpochAtSlot preset slot)).toNat).mapM
-      (fun position => getBeaconCommittee w.state slot position.toUInt64) = .ok committees)
+        (getCommitteeCountPerSlot config w.state (computeEpochAtSlot preset slot)).toNat).mapM
+      (fun position => getBeaconCommittee config w.state slot position.toUInt64) = .ok committees)
     (margin : ∀ excluded ⊆
         (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).toFinset,
       excluded.card ≤ (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).length /

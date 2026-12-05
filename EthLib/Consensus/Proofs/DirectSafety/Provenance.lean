@@ -22,7 +22,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 /-- The pending attestations and the target flags of the state hold only votes of the run. -/
 def ParticipationBacked {g a : ForkedBeaconState preset} (run : Run config checks g a)
     {fork : Fork} (state : BeaconState preset fork) : Prop :=
-  PendingVoted run.votes state ∧ TargetFlagsVoted run.votes state
+  PendingVoted config run.votes state ∧ TargetFlagsVoted run.votes state
 
 /-- The last state of a run keeps the state invariant and its justified checkpoints apart.
 

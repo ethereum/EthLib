@@ -19,7 +19,7 @@ namespace EthLib.Consensus
 
 open Base
 
-variable {preset : Preset} {fork : Base.Fork}
+variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 /-- The operations of an epoch, in specification order. -/
 inductive EpochStage where
@@ -75,7 +75,7 @@ theorem stagesAfter_eq_cut {first last : EpochStage} (later : last ∈ stagesAft
 def action (config : Config) (checks : SignatureChecks) (stage : EpochStage)
     (state : BeaconState preset fork) : Except TransitionError (BeaconState preset fork) :=
   match stage with
-  | .justification => processJustificationAndFinalization state
+  | .justification => processJustificationAndFinalization config state
   | .inactivity =>
     if altair : .altair ≤ fork then processInactivityUpdates config state altair else pure state
   | .rewards => processRewardsAndPenalties config state
@@ -106,14 +106,14 @@ def action (config : Config) (checks : SignatureChecks) (stage : EpochStage)
     if fulu : .fusaka ≤ fork then liftAccessor (processProposerLookahead state fulu)
     else pure state
   | .ptcWindow =>
-    if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow state gloas)
+    if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow config state gloas)
     else pure state
 
 /-- A stage equation in the operation's native error type, or an identity when disabled. -/
 def Edge (config : Config) (checks : SignatureChecks) (stage : EpochStage)
     (s t : BeaconState preset fork) : Prop :=
   match stage with
-  | .justification => processJustificationAndFinalization s = .ok t
+  | .justification => processJustificationAndFinalization config s = .ok t
   | .inactivity =>
     if h : .altair ≤ fork then processInactivityUpdates config s h = .ok t else s = t
   | .rewards => processRewardsAndPenalties config s = .ok t
@@ -141,7 +141,7 @@ def Edge (config : Config) (checks : SignatureChecks) (stage : EpochStage)
   | .proposerLookahead =>
     if h : .fusaka ≤ fork then processProposerLookahead s h = .ok t else s = t
   | .ptcWindow =>
-    if h : .glamsterdam ≤ fork then processPtcWindow s h = .ok t else s = t
+    if h : .glamsterdam ≤ fork then processPtcWindow config s h = .ok t else s = t
 
 /-- The lower fork bound of a stage, before which the stage keeps the state.
 
@@ -278,7 +278,7 @@ It runs the steps of the epoch transition that come before that step, in their o
 Before Altair it skips the inactivity scores, as the epoch transition does. -/
 def epochBeforePayments (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) : Except TransitionError (BeaconState preset fork) := do
-  let state ← processJustificationAndFinalization state
+  let state ← processJustificationAndFinalization config state
   let state ← (if altair : .altair ≤ fork then processInactivityUpdates config state altair
     else pure state)
   let state ← processRewardsAndPenalties config state
@@ -651,7 +651,7 @@ theorem processEpochAltair_eq_epochBeforePayments_bind (config : Config) (checks
       let state ← processSyncCommitteeUpdates state altair
       let state ← (if fulu : .fusaka ≤ fork then liftAccessor (processProposerLookahead state fulu)
         else pure state)
-      if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow state gloas)
+      if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow config state gloas)
       else pure state) := by
   rw [processEpochAltair_eq_run, epochBeforePayments_eq_run]
   by_cases capella : Fork.shapella ≤ fork <;>

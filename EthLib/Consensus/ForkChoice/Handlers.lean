@@ -284,7 +284,7 @@ def updateUnrealizedCheckpoints (justified finalized : Checkpoint) : Store prese
 def computePulledUpTip (blockRoot : Root) : Except ForkChoiceError (Store preset fork) := do
   -- The state after the block runs the justification and finalization of an epoch.
   let state ← store.blockState blockRoot
-  let state ← (processJustificationAndFinalization state).mapError .transition
+  let state ← (processJustificationAndFinalization config state).mapError .transition
   -- The store records the justified checkpoint of that state as the unrealized justification.
   let store := { store with
     unrealizedJustifications :=
@@ -463,9 +463,9 @@ def onAttestation (checks : SignatureChecks) (attestation : Attestation preset f
   let store ← store.storeTargetCheckpointState config checks attestation.data.target
   let targetState ← store.checkpointState attestation.data.target
   -- Its committees are those of its slot, one bit for each member, read in that state.
-  (checkAttestationCommittees targetState attestation).mapError .transition
+  (checkAttestationCommittees config targetState attestation).mapError .transition
   -- Its indexed form is valid in that state, with its signature.
-  let indexed ← (getIndexedAttestation targetState attestation).mapError .accessor
+  let indexed ← (getIndexedAttestation config targetState attestation).mapError .accessor
   unless ← (isValidIndexedAttestation config checks targetState indexed).mapError .transition do
     throw (.invalidIndexedAttestation attestation.data)
   -- Its attesters record its vote.

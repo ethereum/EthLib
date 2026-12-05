@@ -27,7 +27,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 They are those of the totality theorem of that upgrade.
 
 A fork with no next fork, such as Heze, is never ready, since its upgrade always fails. -/
-def UpgradeReady (forked : ForkedBeaconState preset) : Prop :=
+def UpgradeReady (config : Config) (forked : ForkedBeaconState preset) : Prop :=
   match forked with
   | ⟨.phase0, pre⟩ =>
     (getCurrentEpoch pre).toNat + 1 + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64 ∧
@@ -36,7 +36,7 @@ def UpgradeReady (forked : ForkedBeaconState preset) : Prop :=
       ∀ attestation ∈ (pre.previousEpochAttestations (by decide)).data.toList,
         (∃ flags, getAttestationParticipationFlagIndices pre attestation.data
             attestation.inclusionDelay pre.latestBlockHeader.slot = .ok flags) ∧
-          ∃ attesters, getPendingAttestingIndices pre attestation = .ok attesters
+          ∃ attesters, getPendingAttestingIndices config pre attestation = .ok attesters
   | ⟨.altair, _⟩ => True
   | ⟨.bellatrix, _⟩ => True
   | ⟨.shapella, _⟩ => True
@@ -60,7 +60,7 @@ def UpgradeReady (forked : ForkedBeaconState preset) : Prop :=
         preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64 ∧
       preset.SLOTS_PER_EPOCH ≠ 0 ∧
       (∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
-        PtcDrawable pre (getCurrentEpoch pre + offset.toUInt64)) ∧
+        PtcDrawable config pre (getCurrentEpoch pre + offset.toUInt64)) ∧
       pendingAmount (pre.pendingDeposits (by decide)).data.toList < 2 ^ 64
   | ⟨.glamsterdam, _⟩ => True
   | _ => False
@@ -69,7 +69,7 @@ def UpgradeReady (forked : ForkedBeaconState preset) : Prop :=
 theorem upgradeNext_exists_ok {forked : ForkedBeaconState preset}
     -- The upgrade to Electra divides by the churn quotient.
     (quotient : forked.fork = .dencun → config.CHURN_LIMIT_QUOTIENT ≠ 0)
-    (ready : UpgradeReady forked) : ∃ next, upgradeNext config checks forked = .ok next := by
+    (ready : UpgradeReady config forked) : ∃ next, upgradeNext config checks forked = .ok next := by
   obtain ⟨fork, pre⟩ := forked
   cases fork with
   | phase0 =>

@@ -1038,7 +1038,7 @@
   "The payload of a gossip message at the fork of its topic's digest, with that fork and the topic."
 
 #define DOC_consensus_compute_subnet_for_attestation \
-  "The subnet of an attestation, from the committees per slot, its slot and its committee index."
+  "The subnet of an attestation at a fork, from the committees per slot, its slot and its index."
 
 #define DOC_consensus_compute_subnet_for_blob_sidecar \
   "From Deneb to Electra: the subnet of a blob sidecar, its blob index modulo the number of subnets."

@@ -163,12 +163,12 @@ def findCommitteeOf (preset : Preset) (validatorIndex : ValidatorIndex) (perSlot
     findCommitteeOf preset validatorIndex perSlot active shuffled rest
 
 /-- The slots of an epoch, each with the indices of its committees, in order. -/
-def committeePositions (state : BeaconState preset fork) (epoch : Epoch) :
+def committeePositions (config : Config) (state : BeaconState preset fork) (epoch : Epoch) :
     Except ValidatorDutyError (List (Slot × CommitteeIndex)) := do
   -- The `SLOTS_PER_EPOCH` slots of the epoch `e`, from slot `e * SLOTS_PER_EPOCH`.
   let slots ← (epochSlots preset epoch).mapError .arith
   -- The count `c` of committees per slot in `e`.
-  let perSlot := getCommitteeCountPerSlot state epoch
+  let perSlot := getCommitteeCountPerSlot config state epoch
   -- Each slot with each index `i`, for `0 ≤ i < c`, slot by slot.
   return slots.flatMap fun slot =>
     (List.range perSlot.toNat).map fun index => (slot, index.toUInt64)
@@ -184,14 +184,14 @@ It also fails when a committee it reads, up to the one with the validator, has n
 It fails too when the next epoch, the first slot or that slot plus an epoch overflows 64 bits.
 
 The committees share one shuffle of the active validators, computed at most once per call. -/
-def getCommitteeAssignment (state : BeaconState preset fork) (epoch : Epoch)
+def getCommitteeAssignment (config : Config) (state : BeaconState preset fork) (epoch : Epoch)
     (validatorIndex : ValidatorIndex) :
     Except ValidatorDutyError (Option (Array ValidatorIndex × CommitteeIndex × Slot)) := do
   -- Let `e` be the epoch asked, and `n = c + 1` for the current epoch `c`.
   let nextEpoch ← (addChecked (getCurrentEpoch state) 1).mapError .arith
   -- `e ≤ n`, since the committees of later epochs are not known yet.
   if epoch ≤ nextEpoch then
-    match ← committeePositions state epoch with
+    match ← committeePositions config state epoch with
     -- Only a preset with no slot in an epoch lists no committee.
     --
     -- There a failing shuffle would turn the empty answer into an error, so it is not read.
@@ -204,8 +204,8 @@ def getCommitteeAssignment (state : BeaconState preset fork) (epoch : Epoch)
     | positions@(_ :: _) =>
       let (active, shuffled) ← (attesterShuffle state epoch).mapError .accessor
       -- The first committee of `e` that holds the validator, slot by slot and index by index.
-      findCommitteeOf preset validatorIndex (getCommitteeCountPerSlot state epoch) active shuffled
-        positions
+      findCommitteeOf preset validatorIndex (getCommitteeCountPerSlot config state epoch) active
+        shuffled positions
   -- An epoch after `n` is an error.
   else throw (.epochTooFar epoch nextEpoch)
 

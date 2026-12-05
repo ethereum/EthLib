@@ -12285,7 +12285,7 @@
    "docstring":
    "The payload of a gossip message at the fork of its topic's digest, with that fork and the topic.\n\nThe configuration of the name holds, with the replacements that a `dict` gives."},
   {"summary":
-   "The subnet of an attestation, from the committees per slot, its slot and its committee index.",
+   "The subnet of an attestation at a fork, from the committees per slot, its slot and its index.",
    "signature":
    "(name: str, committees_per_slot: int, slot: int, committee_index: int) -> int",
    "sequence_reader": null,
@@ -12302,7 +12302,7 @@
       {"constructor": "shuffle", "code": 106}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "The subnet of an attestation, from the committees per slot, its slot and its committee index.\n\nThe committees before it in its epoch, plus its index, modulo the number of subnets.\n\nA product or a sum of 2^64 or more is an error, as in 64-bit arithmetic."},
+   "The subnet of an attestation at a fork, from the committees per slot, its slot and its index.\n\nThe committees before it in its epoch, plus its index, modulo the number of subnets of the fork.\n\nA product or a sum of 2^64 or more is an error, as in 64-bit arithmetic."},
   {"summary":
    "From Deneb to Electra: the subnet of a blob sidecar, its blob index modulo the number of subnets.",
    "signature": "(name: str, fork: str, blob_index: int) -> int",
@@ -12355,7 +12355,7 @@
       {"constructor": "shuffle", "code": 106}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "The attestation subnets that a node subscribes to in an epoch.\n\nThe swap-or-not shuffle of the preset permutes the prefix of the node ID."},
+   "The attestation subnets that a node subscribes to in an epoch.\n\nThe swap-or-not shuffle of the preset permutes the prefix of the node ID.\n\nThe number of subnets is that of the fork of the epoch."},
   {"summary":
    "The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.",
    "signature": "(n: int) -> int",

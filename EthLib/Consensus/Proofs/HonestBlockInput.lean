@@ -78,7 +78,8 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
 /-- Two states agree on what the attestations of a block read from Altair, and on its deposits.
 
 Every budget that bounds the first state bounds the second. -/
-structure AttestationReadsKept (state input : BeaconState preset fork) : Prop where
+structure AttestationReadsKept (config : Config)
+  (state input : BeaconState preset fork) : Prop where
   /-- The slot is the same. -/
   slot : input.slot = state.slot
   /-- The registry is the same. -/
@@ -99,7 +100,7 @@ structure AttestationReadsKept (state input : BeaconState preset fork) : Prop wh
   genesisValidatorsRoot : input.genesisValidatorsRoot = state.genesisValidatorsRoot
   /-- The committees of the previous and of the current epoch are the same. -/
   committees : ∀ epoch, getPreviousEpoch state ≤ epoch → epoch ≤ getCurrentEpoch state →
-    CommitteesKept epoch state input
+    CommitteesKept config epoch state input
   /-- Before Heze, the number of deposits that a block must carry is the same. -/
   deposits : ∀ before : fork < .hegota,
     expectedDepositCount input before = expectedDepositCount state before
@@ -300,7 +301,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed) :
     ∃ input, stateBeforeOperations config .bls engine state block = .ok input ∧
       getBeaconProposerIndex input = .ok block.proposerIndex ∧
-      AttestationReadsKept state input ∧
+      AttestationReadsKept config state input ∧
       input.eth1DepositIndex = state.eth1DepositIndex ∧
       (∀ before : fork < .hegota, input.eth1Data before = state.eth1Data before) ∧
       input.pendingDeposits = state.pendingDeposits ∧
@@ -426,7 +427,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
   · intro epoch low high
     have previous := getPreviousEpoch_toNat state
     have lowNat := UInt64.le_iff_toNat_le.mp low
-    exact CommitteesKept.of_activeKept apart
+    exact CommitteesKept.of_activeKept Iff.rfl apart
       (ActiveKept.of_validators (by rw [validators]) _) mixes high (by omega)
   -- The deposits read the deposit index, the deposit contract data and the start of requests.
   · intro early
@@ -473,7 +474,7 @@ theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed) :
     ∃ input, stateBeforeOperations config .bls engine state block = .ok input ∧
       getBeaconProposerIndex input = .ok block.proposerIndex ∧
-      AttestationReadsKept state input := by
+      AttestationReadsKept config state input := by
   obtain ⟨input, computed, proposer, kept, -⟩ := stateBeforeOperations_honestBlock_deposits
     beforeGloas apart honest owned fresh votesRoom periodFits executes
   exact ⟨input, computed, proposer, kept⟩

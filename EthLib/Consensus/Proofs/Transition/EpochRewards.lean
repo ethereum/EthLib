@@ -37,6 +37,7 @@ namespace EthLib.Consensus
 open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
+  {config : Config}
 
 /-- Adding a delta keeps the entries at the other indices. -/
 theorem addDelta_getD_of_ne {deltas result : Array Gwei} {index : ValidatorIndex}
@@ -88,9 +89,9 @@ theorem componentDelta_unmatched (state : BeaconState preset fork)
 This holds in a leak and outside one. -/
 theorem getAttestationComponentDeltas_absent {attestations : Array (PendingAttestation preset)}
     {rewards penalties : Array Gwei}
-    (computed : getAttestationComponentDeltas state attestations = .ok (rewards, penalties))
+    (computed : getAttestationComponentDeltas config state attestations = .ok (rewards, penalties))
     {attesters : List ValidatorIndex}
-    (signers : getUnslashedAttestingIndices state attestations = .ok attesters) {index : Nat}
+    (signers : getUnslashedAttestingIndices config state attestations = .ok attesters) {index : Nat}
     (absent : ∀ attester ∈ attesters, attester.toNat ≠ index) : rewards.getD index 0 = 0 := by
   simp only [getAttestationComponentDeltas, bind_ok_iff, liftAccessor_ok, signers] at computed
   obtain ⟨_, _, _, found, _, _, eligible, _, folded⟩ := computed

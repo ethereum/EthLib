@@ -47,27 +47,27 @@ def honestAttestation (config : Config) (state : BeaconState preset fork)
     Except ValidatorDutyError (Attestation preset fork) :=
   if electra : .pectra ≤ fork then do
     -- From Electra the committee is the given one.
-    let committee ← (getBeaconCommittee state data.slot committeeIndex).mapError .accessor
+    let committee ← (getBeaconCommittee config state data.slot committeeIndex).mapError .accessor
     -- Each honest member of the committee signs the data of its slot with its key.
     --
     -- Each member sends a single attestation that names its committee.
     let singles ← (honestSigners honest committee).mapM fun index =>
       constructSingleAttestation config state data committeeIndex index (key index)
     -- The aggregate joins those, and marks that one committee in its committee bits.
-    constructAggregateOfSingleAttestations state data committeeIndex singles
+    constructAggregateOfSingleAttestations config state data committeeIndex singles
   else do
     have before : fork < .pectra := Nat.lt_of_not_le electra
     -- Before Electra the committee is that of the index of the data.
     --
     -- The given index is not read.
-    let committee ← (getBeaconCommittee state data.slot data.index).mapError .accessor
+    let committee ← (getBeaconCommittee config state data.slot data.index).mapError .accessor
     -- Each honest member of the committee signs the data of its slot with its key.
     --
     -- Each member sends an attestation with its one bit.
     let singles ← (honestSigners honest committee).mapM fun index =>
       constructAttestation config state before data index (key index)
     -- The aggregate joins them, with a bit for each signer.
-    constructAggregate state before data singles
+    constructAggregate config state before data singles
 
 /-- A computation that does not fail has a value. -/
 private theorem exists_ok_of_not_error {ε α : Type} {result : Except ε α}
@@ -121,7 +121,7 @@ The committee must fit the bits of an attestation. -/
 private theorem constructAttestation_exists_ok {config : Config} {before : fork < .pectra}
     {data : AttestationData} {index : ValidatorIndex} {key : Signatures.SecretKey}
     {committee : Array ValidatorIndex} {signature : BLSSignature}
-    (committeeOk : getBeaconCommittee state data.slot data.index = .ok committee)
+    (committeeOk : getBeaconCommittee config state data.slot data.index = .ok committee)
     (member : index ∈ committee) (fits : committee.size ≤ maxAttesters preset fork)
     (signed : getAttestationSignature config state data key = .ok signature) :
     ∃ attestation, constructAttestation config state before data index key = .ok attestation := by
@@ -170,9 +170,9 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {committee : Array ValidatorIndex}
     (indexed : ¬.pectra ≤ fork → data.index = committeeIndex)
-    (committeeOk : getBeaconCommittee state data.slot committeeIndex = .ok committee)
+    (committeeOk : getBeaconCommittee config state data.slot committeeIndex = .ok committee)
     (fits : fork < .glamsterdam → committee.size ≤ maxAttesters preset fork)
-    (below : .pectra ≤ fork → committeeIndex < preset.MAX_COMMITTEES_PER_SLOT)
+    (below : .pectra ≤ fork → committeeIndex < maxCommitteesPerSlot preset fork)
     (someSigner : honestSigners honest committee ≠ [])
     (apart : ∀ domain root,
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
@@ -201,7 +201,7 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     have made := List.mapM_eq_ok_iff_forall₂.mp mapped
     have kept := filter_singles_eq made
     have aggregated : ∃ aggregate : Attestation preset fork,
-        constructAggregateOfSingleAttestations state data committeeIndex singles =
+        constructAggregateOfSingleAttestations config state data committeeIndex singles =
           .ok aggregate := by
       refine exists_ok_of_not_error fun failed => ?_
       rcases exists_constructAggregateOfSingleAttestations_eq_error_iff.mp failed with
@@ -238,7 +238,7 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
   · rw [dite_eq_right electra]
     have before : fork < .pectra := Nat.lt_of_not_le electra
     -- Before Electra the data names the committee, and the committee fits the bits.
-    have committeeOk' : getBeaconCommittee state data.slot data.index = .ok committee :=
+    have committeeOk' : getBeaconCommittee config state data.slot data.index = .ok committee :=
       indexed electra ▸ committeeOk
     have fitted : committee.size ≤ maxAttesters preset fork :=
       fits (Nat.lt_trans before (by decide))
@@ -249,7 +249,7 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     have made := List.mapM_eq_ok_iff_forall₂.mp mapped
     have kept := filter_attestations_eq made
     have aggregated : ∃ aggregate,
-        constructAggregate state before data attestations = .ok aggregate := by
+        constructAggregate config state before data attestations = .ok aggregate := by
       refine exists_ok_of_not_error fun failed => ?_
       rcases exists_constructAggregate_eq_error_iff.mp failed with
         ⟨error, failedCommittee⟩ | ⟨other, otherOk, fault⟩
@@ -296,7 +296,7 @@ theorem honestAttestation_spec (electra : .pectra ≤ fork) {honest : Finset Val
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {attestation : Attestation preset fork}
     (built : honestAttestation config state honest key data committeeIndex = .ok attestation) :
-    ∃ committee, getBeaconCommittee state data.slot committeeIndex = .ok committee ∧
+    ∃ committee, getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
       getCommitteeIndices (attestation.committeeBits electra) = [committeeIndex] ∧
       attestation.data = data ∧
       attestation.aggregationBits.bits =
@@ -347,9 +347,11 @@ theorem honestAttestation_signers (before : ¬.pectra ≤ fork)
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {attestation : Attestation preset fork}
     (built : honestAttestation config state honest key data committeeIndex = .ok attestation) :
-    attestation.data = data ∧ ∀ indices, getAttestingIndices state attestation = .ok indices →
+    attestation.data = data ∧ ∀ indices, getAttestingIndices config state attestation =
+      .ok indices →
       ∀ index ∈ indices, index ∈ honest ∧ ∃ committee,
-        getBeaconCommittee state data.slot data.index = .ok committee ∧ index ∈ committee := by
+        getBeaconCommittee config state data.slot data.index = .ok committee ∧
+          index ∈ committee := by
   unfold honestAttestation at built
   rw [dite_eq_right before] at built
   obtain ⟨committee, committeeOk, built⟩ := bind_ok_iff.mp built
@@ -403,8 +405,8 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
     (early : data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
     (deadline : fork < .dencun → state.slot.toNat ≤ data.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
     (indexed : data.index = if .pectra ≤ fork then 0 else committeeIndex)
-    (below : committeeIndex < getCommitteeCountPerSlot state data.target.epoch)
-    (committeeOk : getBeaconCommittee state data.slot committeeIndex = .ok committee)
+    (below : committeeIndex < getCommitteeCountPerSlot config state data.target.epoch)
+    (committeeOk : getBeaconCommittee config state data.slot committeeIndex = .ok committee)
     (source : data.source = if data.target.epoch = getCurrentEpoch state then
         state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
@@ -453,7 +455,7 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
       refine List.ne_nil_of_mem
         ((mem_committeeAttesters_iff attestersOk).mpr ⟨seat, inside, seated, ?_⟩)
       simp [bits, inside, seated, honestMember]
-    have committees : checkAttestationCommittees state attestation = .ok () := by
+    have committees : checkAttestationCommittees config state attestation = .ok () := by
       unfold checkAttestationCommittees
       rw [dite_eq_left electra,
         getCommitteeIndices_constructAggregateOfSingleAttestations electra built,
@@ -495,7 +497,7 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
     have valid := isValidIndexedAttestation_constructAggregate (by rw [kept]; exact made)
       (List.nodup_dedup _) registered sum built
     -- The count of committees has a value, the index is below it, and the bits fit.
-    have committees : checkAttestationCommittees state attestation = .ok () := by
+    have committees : checkAttestationCommittees config state attestation = .ok () := by
       unfold checkAttestationCommittees
       have sized : attestation.aggregationBits.bits.size = committee.size := by simp [bits]
       rw [dite_eq_right electra, sameData]

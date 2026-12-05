@@ -24,7 +24,7 @@ namespace EthLib.Consensus.BeaconApi
 
 open Base Cryptography.Bls
 
-variable {preset : Preset} {fork : Fork}
+variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-! ## Errors -/
 
@@ -368,11 +368,11 @@ private theorem aggregateAttestation_lt {state : BeaconState preset fork}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (before : fork < .pectra)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     ∃ first, attestations.find? (matchesRequest · dataRoot slot committeeIndex) = some first ∧
       isExecutionOptimistic optimistic first.data.beaconBlockRoot = false ∧
-      constructAggregate state before first.data attestations = .ok aggregate := by
+      constructAggregate config state before first.data attestations = .ok aggregate := by
   unfold aggregateAttestation at built
   simp only [before, ↓reduceDIte] at built
   cases found : attestations.find? (matchesRequest · dataRoot slot committeeIndex) with
@@ -391,11 +391,11 @@ private theorem aggregateAttestation_ge {state : BeaconState preset fork}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     ∃ first, singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) = some first ∧
       isNodeExecutionOptimistic optimistic (attestationNode fork first.data) = false ∧
-      constructAggregateOfSingleAttestations state first.data committeeIndex singles =
+      constructAggregateOfSingleAttestations config state first.data committeeIndex singles =
         .ok aggregate := by
   unfold aggregateAttestation at built
   have notBefore : ¬ fork < .pectra := fun h => Nat.not_le_of_lt h electra
@@ -415,7 +415,7 @@ theorem aggregateAttestation_matching {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     hasRoot aggregate.data dataRoot = true ∧ aggregate.data.slot = slot ∧
       isNodeExecutionOptimistic optimistic (attestationNode fork aggregate.data) = false := by
@@ -443,10 +443,10 @@ theorem aggregateAttestation_construct_of_lt_electra {state : BeaconState preset
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (before : fork < .pectra)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     aggregate.data.index = committeeIndex ∧
-      constructAggregate state before aggregate.data attestations = .ok aggregate := by
+      constructAggregate config state before aggregate.data attestations = .ok aggregate := by
   obtain ⟨first, found, _, made⟩ := aggregateAttestation_lt before built
   have matched := List.find?_some found
   obtain ⟨_, _, _, _, _, sameData, _⟩ := constructAggregate_spec made
@@ -460,9 +460,9 @@ theorem aggregateAttestation_construct_of_electra {state : BeaconState preset fo
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
-    constructAggregateOfSingleAttestations state aggregate.data committeeIndex singles =
+    constructAggregateOfSingleAttestations config state aggregate.data committeeIndex singles =
       .ok aggregate := by
   obtain ⟨first, _, _, made⟩ := aggregateAttestation_ge electra built
   obtain ⟨_, _, _, _, _, sameData, _, _⟩ := constructAggregateOfSingleAttestations_spec made
@@ -477,9 +477,10 @@ theorem aggregateAttestation_bits_of_lt_electra {state : BeaconState preset fork
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (before : fork < .pectra)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
-    ∃ committee, getBeaconCommittee state aggregate.data.slot committeeIndex = .ok committee ∧
+    ∃ committee, getBeaconCommittee config state aggregate.data.slot committeeIndex =
+      .ok committee ∧
       (∀ attestation ∈ attestations, attestation.data = aggregate.data →
         attestation.aggregationBits.bits.size = committee.size) ∧
       aggregate.aggregationBits.bits.size = committee.size ∧
@@ -502,9 +503,9 @@ theorem aggregateAttestation_attesters_of_electra {state : BeaconState preset fo
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
-    ∃ indices, getAttestingIndices state aggregate = .ok indices ∧
+    ∃ indices, getAttestingIndices config state aggregate = .ok indices ∧
       ∀ validatorIndex, validatorIndex ∈ indices ↔
         ∃ single ∈ singles, single.data = aggregate.data ∧
           single.committeeIndex = committeeIndex ∧ single.attesterIndex = validatorIndex := by
@@ -517,7 +518,7 @@ theorem aggregateAttestation_committeeBits_of_electra {state : BeaconState prese
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     getCommitteeIndices (aggregate.committeeBits electra) = [committeeIndex] :=
   getCommitteeIndices_constructAggregateOfSingleAttestations electra
@@ -532,7 +533,7 @@ theorem aggregateAttestation_valid_of_lt_electra {config : Config}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex}
     {aggregate : Attestation preset fork} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} (before : fork < .pectra)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate)
     (honest : List.Forall₂ (fun index attestation =>
       constructAttestation config state before aggregate.data index (key index) = .ok attestation)
@@ -541,7 +542,7 @@ theorem aggregateAttestation_valid_of_lt_electra {config : Config}
     (registered : ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : ((signers.map key).map (·.val)).sum ≠ 0) :
-    ∃ indexed, getIndexedAttestation state aggregate = .ok indexed ∧
+    ∃ indexed, getIndexedAttestation config state aggregate = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true := by
   exact isValidIndexedAttestation_constructAggregate honest distinct registered sum
     (aggregateAttestation_construct_of_lt_electra before built).2
@@ -557,7 +558,7 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex}
     {aggregate : Attestation preset fork} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate)
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state aggregate.data committeeIndex index (key index) =
@@ -569,7 +570,7 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
     (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork) :
-    ∃ indexed, getIndexedAttestation state aggregate = .ok indexed ∧
+    ∃ indexed, getIndexedAttestation config state aggregate = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true := by
   exact isValidIndexedAttestation_constructAggregateOfSingleAttestations electra honest distinct
     registered sum bounded (aggregateAttestation_construct_of_electra electra built)
@@ -578,7 +579,8 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
 private theorem constructAggregate_ne_indexOutOfRange {state : BeaconState preset fork}
     {before : fork < .pectra} {data : AttestationData}
     {attestations : List (Attestation preset fork)} {index limit : UInt64} :
-    constructAggregate state before data attestations ≠ .error (.indexOutOfRange index limit) := by
+    constructAggregate config state before data attestations ≠ .error
+      (.indexOutOfRange index limit) := by
   intro failed
   unfold constructAggregate at failed
   split at failed
@@ -601,11 +603,12 @@ That case is a committee index not below the most committees a slot can have. -/
 private theorem constructAggregateOfSingleAttestations_indexOutOfRange_iff
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
     {singles : List SingleAttestation} :
-    (∃ index limit, constructAggregateOfSingleAttestations state data committeeIndex singles =
+    (∃ index limit,
+      constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .error (.indexOutOfRange index limit)) ↔
-      preset.MAX_COMMITTEES_PER_SLOT ≤ committeeIndex := by
+      maxCommitteesPerSlot preset fork ≤ committeeIndex := by
   unfold constructAggregateOfSingleAttestations
-  by_cases inside : committeeIndex < preset.MAX_COMMITTEES_PER_SLOT
+  by_cases inside : committeeIndex < maxCommitteesPerSlot preset fork
   swap
   · simp [inside, throw, throwThe, MonadExceptOf.throw]
     exact UInt64.not_lt.mp inside
@@ -635,7 +638,7 @@ theorem aggregateAttestation_error_iff_of_lt_electra {state : BeaconState preset
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {code : Nat} (before : fork < .pectra)
     (notInternal : code ≠ 500) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = code) ↔
       -- Code 404 when no attestation matches the data root, slot and committee.
       code = 404 ∧ (¬∃ attestation ∈ attestations, hasRoot attestation.data dataRoot = true ∧
@@ -665,7 +668,7 @@ theorem aggregateAttestation_error_iff_of_electra {state : BeaconState preset fo
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {code : Nat} (electra : .pectra ≤ fork)
     (notInternal : code ≠ 500) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = code) ↔
       -- Code 404 when no single attestation matches the data root, slot and committee.
       code = 404 ∧ (¬∃ single ∈ singles, hasRoot single.data dataRoot = true ∧
@@ -681,7 +684,7 @@ theorem aggregateAttestation_error_iff_of_electra {state : BeaconState preset fo
           -- A lower index never gives code 400, even when the epoch has fewer committees.
           isNodeExecutionOptimistic optimistic (attestationNode fork first.data) = false ∧
             code = 400 ∧
-            preset.MAX_COMMITTEES_PER_SLOT ≤ committeeIndex) := by
+            maxCommitteesPerSlot preset fork ≤ committeeIndex) := by
   unfold aggregateAttestation
   have notBefore : ¬ fork < .pectra := fun h => Nat.not_le_of_lt h electra
   simp only [notBefore, ↓reduceDIte]
@@ -706,19 +709,19 @@ theorem aggregateAttestation_internal_iff_of_lt_electra {state : BeaconState pre
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (before : fork < .pectra) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
       ∃ first, attestations.find? (matchesRequest · dataRoot slot committeeIndex) = some first ∧
         isExecutionOptimistic optimistic first.data.beaconBlockRoot = false ∧
-        ∃ fault, constructAggregate state before first.data attestations = .error fault := by
+        ∃ fault, constructAggregate config state before first.data attestations = .error fault := by
   unfold aggregateAttestation
   simp only [before, ↓reduceDIte]
   cases attestations.find? (matchesRequest · dataRoot slot committeeIndex) with
   | none => simp [noMatch]
   | some first =>
-    have anyFault : (∃ fault, constructAggregate state before first.data attestations =
+    have anyFault : (∃ fault, constructAggregate config state before first.data attestations =
         .error fault ∧ ∀ index limit, fault ≠ .indexOutOfRange index limit) ↔
-        ∃ fault, constructAggregate state before first.data attestations = .error fault :=
+        ∃ fault, constructAggregate config state before first.data attestations = .error fault :=
       ⟨fun ⟨fault, failed, _⟩ => ⟨fault, failed⟩, fun ⟨fault, failed⟩ => ⟨fault, failed,
         fun _ _ same => constructAggregate_ne_indexOutOfRange (same ▸ failed)⟩⟩
     simp only [checkVerified_bind_error_iff, mapError_constructionError_internal_iff, anyFault]
@@ -733,27 +736,29 @@ theorem aggregateAttestation_internal_iff_of_electra {state : BeaconState preset
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (electra : .pectra ≤ fork) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
       ∃ first, singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) = some first ∧
         isNodeExecutionOptimistic optimistic (attestationNode fork first.data) = false ∧
         -- It also needs a committee index below the most committees a slot can have.
-        committeeIndex < preset.MAX_COMMITTEES_PER_SLOT ∧
-        ∃ fault, constructAggregateOfSingleAttestations state first.data committeeIndex singles =
-          .error fault := by
+        committeeIndex < maxCommitteesPerSlot preset fork ∧
+        ∃ fault,
+          constructAggregateOfSingleAttestations config state first.data committeeIndex singles =
+            .error fault := by
   unfold aggregateAttestation
   have notBefore : ¬ fork < .pectra := fun h => Nat.not_le_of_lt h electra
   simp only [notBefore, ↓reduceDIte]
   cases singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) with
   | none => simp [noMatch]
   | some first =>
-    have outside := constructAggregateOfSingleAttestations_indexOutOfRange_iff (state := state)
+    have outside := constructAggregateOfSingleAttestations_indexOutOfRange_iff (config := config)
+      (state := state)
       (data := first.data) (committeeIndex := committeeIndex) (singles := singles)
-    have inRangeFault : (∃ fault, constructAggregateOfSingleAttestations state first.data
+    have inRangeFault : (∃ fault, constructAggregateOfSingleAttestations config state first.data
         committeeIndex singles = .error fault ∧
           ∀ index limit, fault ≠ .indexOutOfRange index limit) ↔
-        committeeIndex < preset.MAX_COMMITTEES_PER_SLOT ∧
-          ∃ fault, constructAggregateOfSingleAttestations state first.data committeeIndex
+        committeeIndex < maxCommitteesPerSlot preset fork ∧
+          ∃ fault, constructAggregateOfSingleAttestations config state first.data committeeIndex
             singles = .error fault := by
       constructor
       · rintro ⟨fault, failed, inRange⟩
@@ -800,13 +805,13 @@ theorem aggregateAttestation_internal_iff_faults_of_lt_electra {state : BeaconSt
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (before : fork < .pectra) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
       ∃ first, attestations.find? (matchesRequest · dataRoot slot committeeIndex) = some first ∧
         isExecutionOptimistic optimistic first.data.beaconBlockRoot = false ∧
         -- The committee of the requested slot and index has no value.
-        ((∃ error, getBeaconCommittee state slot committeeIndex = .error error) ∨
-          ∃ committee, getBeaconCommittee state slot committeeIndex = .ok committee ∧
+        ((∃ error, getBeaconCommittee config state slot committeeIndex = .error error) ∨
+          ∃ committee, getBeaconCommittee config state slot committeeIndex = .ok committee ∧
             -- An attestation with the data of the first match has bits of another size.
             ((∃ attestation ∈ attestations.filter (·.data = first.data),
                 attestation.aggregationBits.bits.size ≠ committee.size) ∨
@@ -840,15 +845,15 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (electra : .pectra ≤ fork) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
       ∃ first, singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) = some first ∧
         isNodeExecutionOptimistic optimistic (attestationNode fork first.data) = false ∧
         -- It also needs a committee index below the most committees a slot can have.
-        committeeIndex < preset.MAX_COMMITTEES_PER_SLOT ∧
+        committeeIndex < maxCommitteesPerSlot preset fork ∧
         -- The committee of the requested slot and index has no value.
-        ((∃ error, getBeaconCommittee state slot committeeIndex = .error error) ∨
-          ∃ committee, getBeaconCommittee state slot committeeIndex = .ok committee ∧
+        ((∃ error, getBeaconCommittee config state slot committeeIndex = .error error) ∨
+          ∃ committee, getBeaconCommittee config state slot committeeIndex = .ok committee ∧
             -- A single attestation of the committee with that data has an attester outside it.
             ((∃ single ∈ singles.filter (fun single =>
                 single.data = first.data ∧ single.committeeIndex = committeeIndex),
@@ -1206,9 +1211,9 @@ theorem aggregateAttestationResponse_error_iff {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {code : Nat} (notInternal : code ≠ 500) :
-    (∃ error, aggregateAttestationResponse state optimistic attestations singles dataRoot slot
-      committeeIndex = .error error ∧ error.code = code) ↔
-      ∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestationResponse config state optimistic attestations singles dataRoot
+      slot committeeIndex = .error error ∧ error.code = code) ↔
+      ∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
         committeeIndex = .error error ∧ error.code = code := by
   unfold aggregateAttestationResponse versioned
   exact apiJsonOr500_bind_error_iff notInternal
@@ -1268,14 +1273,15 @@ theorem payloadAttestationDataResponse_eq_error_iff {config : Config} {store : S
 /-- The aggregate response refuses exactly when the answer does, with the same error.
 
 It needs a preset with at least one committee per slot. -/
-theorem aggregateAttestationResponse_eq_error_iff [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+theorem aggregateAttestationResponse_eq_error_iff
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     {state : BeaconState preset fork} {optimistic : OptimisticStore preset fork}
     {attestations : List (Attestation preset fork)} {singles : List SingleAttestation}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex} {error : ErrorMessage} :
-    aggregateAttestationResponse state optimistic attestations singles dataRoot slot
+    aggregateAttestationResponse config state optimistic attestations singles dataRoot slot
         committeeIndex = .error error ↔
-      aggregateAttestation state optimistic attestations singles dataRoot slot committeeIndex =
-        .error error := by
+      aggregateAttestation config state optimistic attestations singles dataRoot slot
+        committeeIndex = .error error := by
   unfold aggregateAttestationResponse
   exact versioned_eq_error_iff fun aggregate _ => toApiJson_total aggregate
 

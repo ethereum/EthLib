@@ -120,7 +120,8 @@ private theorem weigh_eq {moved : BeaconState preset fork} (same : Moved state m
 /-- Before Altair, the balance of the signers is the same in both states. -/
 private theorem attestingBalance_eq {moved : BeaconState preset fork} (same : Moved state moved)
     {attestations : Array (PendingAttestation preset)} :
-    getAttestingBalance moved attestations = getAttestingBalance state attestations := by
+    getAttestingBalance config moved attestations =
+      getAttestingBalance config state attestations := by
   obtain ⟨_, _, rfl⟩ := same
   rfl
 
@@ -155,8 +156,9 @@ private theorem matchingTarget_eq {moved : BeaconState preset fork} (same : Move
 /-- Justification on a moved state with the same epoch and roots ends the same way. -/
 private theorem justification_eq {moved : BeaconState preset fork} (same : Moved state moved)
     (epoch : getCurrentEpoch moved = getCurrentEpoch state) (roots : SameRoots state moved)
-    (one : processJustificationAndFinalization state = .ok tip)
-    (two : processJustificationAndFinalization moved = .ok after) : SameOutcome tip after := by
+    (one : processJustificationAndFinalization config state = .ok tip)
+    (two : processJustificationAndFinalization config moved =
+      .ok after) : SameOutcome tip after := by
   have previous := previous_eq epoch
   unfold processJustificationAndFinalization at one two
   split at one
@@ -284,7 +286,7 @@ private theorem KeepsRoots.processSlot {cached : BeaconState preset fork}
 The last of them runs the epoch transition, on a state that reads the same values. -/
 private theorem advanceSlots_outcome
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (pulled : processJustificationAndFinalization state = .ok tip) :
+    (pulled : processJustificationAndFinalization config state = .ok tip) :
     ∀ {count : Nat} {moved after : BeaconState preset fork}, Moved state moved →
       KeepsRoots state moved → state.slot.toNat ≤ moved.slot.toNat →
       moved.slot.toNat + count + 1 =
@@ -347,7 +349,7 @@ theorem processSlots_checkpoints_eq_of_justification
     -- Justification and finalization on the state give the tip.
     --
     -- That step reads the same participation, balances and block roots as the epoch transition.
-    (pulled : processJustificationAndFinalization state = .ok tip)
+    (pulled : processJustificationAndFinalization config state = .ok tip)
     (start : computeStartSlotAtEpoch preset (getCurrentEpoch state + 1) = .ok next)
     -- With no other block before the next epoch, the slot advance runs the same step at its end.
     (advanced : processSlots config checks state next = .ok after) :

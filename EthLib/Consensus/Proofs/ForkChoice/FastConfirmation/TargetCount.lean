@@ -124,7 +124,7 @@ private theorem computeHonestFfgSupportForCurrentTarget_eq
       getTotalActiveBalance state = .ok total ∧
       computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart ∧
       subChecked slot 1 = .ok lastSlot ∧
-      store.computeCommitteeWeightBetweenSlots head state epochStart lastSlot = .ok soFar ∧
+      store.computeCommitteeWeightBetweenSlots config head state epochStart lastSlot = .ok soFar ∧
       store.getCurrentTargetScore config head = .ok score ∧
       store.computeAdversarialWeight config head state epochStart lastSlot = .ok adversary ∧
       support.toNat = score.toNat - adversary.toNat +
@@ -184,7 +184,8 @@ def StaleHeadVotersInWindow (last : ℕ) : Prop :=
     -- The rule reads the committees of the current epoch from the state of the head.
     --
     -- That state has not processed the epochs in between.
-    ((e.world k).state w).getCommitteesBetweenSlots head.root first lastSlot = .ok participants →
+    ((e.world k).state w).getCommitteesBetweenSlots config head.root first lastSlot =
+      .ok participants →
     ((e.world k).state w).getCurrentTarget config head.root = .ok attestation.data.target →
     ((e.world k).state w).VoteOrigin config v attestation →
     -- An assumption on the run: the committees that this state gives still hold the voter.
@@ -206,9 +207,10 @@ def TargetCountBounds [DecidablePred (· ∈ J)] (margin : ℕ) (u : ValidatorIn
     ((e.world n).state u).getCurrentSlot config = .ok slot →
     computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart →
     subChecked slot 1 = .ok lastSlot →
-    ((e.world n).state u).computeCommitteeWeightBetweenSlots head state epochStart lastSlot =
+    ((e.world n).state u).computeCommitteeWeightBetweenSlots config head state epochStart lastSlot =
       .ok soFar →
-    ((e.world n).state u).getCommitteesBetweenSlots head epochStart lastSlot = .ok participants →
+    ((e.world n).state u).getCommitteesBetweenSlots config head epochStart lastSlot =
+      .ok participants →
     -- The Byzantine validators hold at most the threshold share of the stake of the active members.
     --
     -- Those members are in the committees of the epoch so far.
@@ -277,7 +279,7 @@ private theorem Execution.mem_window_of_target {anchor : Store preset fork}
     (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first)
     (lastOk : subChecked slot 1 = .ok lastSlot)
     -- The rule reads the committees of the current epoch so far, in the state of the head.
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots head.root first lastSlot =
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config head.root first lastSlot =
       .ok participants)
     -- The target is the one of the current epoch, in the chain of the head.
     (targetOk : ((e.world k).state w).getCurrentTarget config head.root =
@@ -334,10 +336,11 @@ private theorem Execution.mem_window_of_target {anchor : Store preset fork}
   -- The target state and the state of the head agree on the committees of the vote.
   obtain ⟨targetState, index, committee, targetFound, below, committeeOk, member⟩ :=
     origin.exists_mem_committee
-  have agree : CommitteesKept (computeEpochAtSlot preset attestation.data.slot) targetState
+  have agree : CommitteesKept config (computeEpochAtSlot preset attestation.data.slot) targetState
         headState ∧
-      getCommitteeCountPerSlot headState (computeEpochAtSlot preset attestation.data.slot) =
-        getCommitteeCountPerSlot targetState (computeEpochAtSlot preset attestation.data.slot) := by
+      getCommitteeCountPerSlot config headState (computeEpochAtSlot preset attestation.data.slot) =
+        getCommitteeCountPerSlot config targetState
+          (computeEpochAtSlot preset attestation.data.slot) := by
     rcases inReach with near | atOrAfter
     · exact reached.committeesKept_of_voteOrigin anchorSlot minLookahead maxLookahead (by omega)
         rootFound headDescends origin rfl voteDescends
@@ -402,7 +405,7 @@ private theorem Execution.mem_window_of_target_or_stale {anchor : Store preset f
     (slotOk : ((e.world k).state w).getCurrentSlot config = .ok slot)
     (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first)
     (lastOk : subChecked slot 1 = .ok lastSlot)
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots head.root first lastSlot =
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config head.root first lastSlot =
       .ok participants)
     (targetOk : ((e.world k).state w).getCurrentTarget config head.root =
       .ok attestation.data.target)

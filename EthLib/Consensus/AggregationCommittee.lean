@@ -82,25 +82,26 @@ def computeAggregationCommitteesOf (state : BeaconState preset fork) (slot : Slo
 /-- The inputs that the aggregation committees of an epoch share.
 
 These are the seed of the epoch for this duty, its count of committees per slot and its shuffle. -/
-def aggregationInputs (state : BeaconState preset fork) (epoch : Epoch) :
+def aggregationInputs (config : Config) (state : BeaconState preset fork) (epoch : Epoch) :
     Except AccessorError (Bytes32 × UInt64 × Array ValidatorIndex × Array UInt64) := do
   -- The seed is the epoch seed under the domain of the selection proof.
-  return (← getSeed state epoch DOMAIN_SELECTION_PROOF, getCommitteeCountPerSlot state epoch,
+  return (← getSeed state epoch DOMAIN_SELECTION_PROOF, getCommitteeCountPerSlot config state epoch,
     ← attesterShuffle state epoch)
 
 /-- The aggregation committees of a slot, from the inputs shared by its epoch. -/
-def aggregationCommitteesAt (state : BeaconState preset fork) (slot : Slot)
+def aggregationCommitteesAt (config : Config) (state : BeaconState preset fork) (slot : Slot)
     (inputs : Except AccessorError (Bytes32 × UInt64 × Array ValidatorIndex × Array UInt64)) :
     Except AccessorError AggregationCommittees := do
   -- A slot with no committee has no aggregation committee, and reads none of the inputs.
-  if getCommitteeCountPerSlot state (computeEpochAtSlot preset slot) = 0 then return ⟨#[]⟩
+  if getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) = 0 then return ⟨#[]⟩
   let (epochSeed, perSlot, active, shuffled) ← inputs
   computeAggregationCommitteesOf state slot epochSeed perSlot active shuffled
 
 /-- The aggregation committees of a slot, one for each of its beacon committees, in order. -/
-def computeAggregationCommittees (state : BeaconState preset fork) (slot : Slot) :
+def computeAggregationCommittees (config : Config) (state : BeaconState preset fork) (slot : Slot) :
     Except AccessorError AggregationCommittees :=
-  aggregationCommitteesAt state slot (aggregationInputs state (computeEpochAtSlot preset slot))
+  aggregationCommitteesAt config state slot
+    (aggregationInputs config state (computeEpochAtSlot preset slot))
 
 /-- The aggregation committee at an index, among the aggregation committees of a slot. -/
 def aggregationCommitteeAt (committees : AggregationCommittees) (index : CommitteeIndex) :
@@ -126,17 +127,19 @@ def windowAggregationCommittee (window : AggregationCommitteeWindow preset)
 The previous epoch holds no committee.
 
 The other epochs hold their computed committees. -/
-def initializeAggregationCommitteeWindow (state : BeaconState preset fork) :
+def initializeAggregationCommitteeWindow (config : Config) (state : BeaconState preset fork) :
     Except AccessorError (AggregationCommitteeWindow preset) :=
-  initializeCommitteeWindow state ⟨#[]⟩ (aggregationInputs state) (aggregationCommitteesAt state)
+  initializeCommitteeWindow state ⟨#[]⟩ (aggregationInputs config state)
+    (aggregationCommitteesAt config state)
     (.aggregationSlotOutOfRange · state.slot)
 
 /-- A window of aggregation committees moved by one epoch, as at an epoch boundary.
 
 It drops its first epoch, and appends the computed committees of the epoch after the lookahead. -/
-def shiftAggregationCommitteeWindow (state : BeaconState preset fork)
+def shiftAggregationCommitteeWindow (config : Config) (state : BeaconState preset fork)
     (window : AggregationCommitteeWindow preset) :
     Except AccessorError (AggregationCommitteeWindow preset) :=
-  shiftCommitteeWindow state window (aggregationInputs state) (aggregationCommitteesAt state)
+  shiftCommitteeWindow state window (aggregationInputs config state)
+    (aggregationCommitteesAt config state)
 
 end EthLib.Consensus

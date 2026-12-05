@@ -326,7 +326,7 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
       ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
         ((e.world m).state u).blocks[root]? = some block ∧
         ((e.world m).state u).blockStates[root]? = some state ∧
-        processJustificationAndFinalization state = .ok pulled ∧
+        processJustificationAndFinalization config state = .ok pulled ∧
         checkpoint = pulled.currentJustifiedCheckpoint ∧
         -- That block is of an epoch before the receiver's current epoch.
         computeEpochAtSlot preset block.slot < computeEpochAtSlot preset receiverSlot)

@@ -23,6 +23,7 @@ namespace EthLib.Consensus
 open Base Uint64 EpochStage EpochTrace
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
+  {config : Config}
 
 /-- A bound on what the rewards of one epoch add to the supply, before Altair.
 
@@ -85,10 +86,10 @@ The weight is its effective balance times the factor, over the root of the activ
 private theorem four_mul_componentReward_le (before : fork < .altair)
     (within : state.RegistryWithinLimit)
     {attestations : Array (PendingAttestation preset)} {rewards penalties : Array Gwei}
-    (computed : getAttestationComponentDeltas state attestations = .ok (rewards, penalties))
+    (computed : getAttestationComponentDeltas config state attestations = .ok (rewards, penalties))
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
     {attesters : List ValidatorIndex} {attestingBalance : Gwei}
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters)
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     (kept : attestingBalance ≤ total) {j : Nat} (inside : j < state.validators.data.size) :
     4 * (rewards.getD j 0).toNat ≤
@@ -155,8 +156,8 @@ private theorem mem_getUnslashedAttestingIndices_of_subset
     {fewer more : Array (PendingAttestation preset)}
     (sub : ∀ attestation ∈ fewer, attestation ∈ more)
     {few many : List ValidatorIndex}
-    (fewOk : getUnslashedAttestingIndices state fewer = .ok few)
-    (manyOk : getUnslashedAttestingIndices state more = .ok many) :
+    (fewOk : getUnslashedAttestingIndices config state fewer = .ok few)
+    (manyOk : getUnslashedAttestingIndices config state more = .ok many) :
     ∀ index ∈ few, index ∈ many := by
   intro index member
   unfold getUnslashedAttestingIndices at fewOk manyOk
@@ -251,12 +252,12 @@ private theorem sum_range_shares_le (n : Nat) :
 The weight of a signer is its effective balance times the factor, over the root of the total. -/
 private theorem four_mul_inclusionRewards_le (before : fork < .altair)
     {rewards penalties : Array Gwei}
-    (computed : getInclusionDelayDeltas state before = .ok (rewards, penalties))
+    (computed : getInclusionDelayDeltas config state before = .ok (rewards, penalties))
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
     {attestations : Array (PendingAttestation preset)} {attesters : List ValidatorIndex}
     (matching :
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations)
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters) (n : Nat) :
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters) (n : Nat) :
     4 * ((List.range n).map fun j => (rewards.getD j 0).toNat).sum ≤
       (attesters.map fun index => ((state.validators.data[index.toNat]?).map
         (·.effectiveBalance.toNat)).getD 0 * preset.BASE_REWARD_FACTOR.toNat /
@@ -265,7 +266,7 @@ private theorem four_mul_inclusionRewards_le (before : fork < .altair)
     shares, named, facts, entries⟩ := getInclusionDelayDeltas_getD before computed
   obtain rfl : attestations = attestations' := Except.ok.inj (matching.symm.trans matching')
   obtain rfl : total = total' := Except.ok.inj (active.symm.trans active')
-  have listed' : getUnslashedAttestingIndices state attestations = .ok attesters' := by
+  have listed' : getUnslashedAttestingIndices config state attestations = .ok attesters' := by
     unfold getUnslashedAttestingIndices
     rw [signersOk]
     exact among
@@ -311,7 +312,7 @@ private theorem sum_range_weights_le (within : state.RegistryWithinLimit)
 /-- The weights of the unslashed signers sum to their weights read over the registry. -/
 private theorem sum_weights_eq (within : state.RegistryWithinLimit)
     {attestations : Array (PendingAttestation preset)} {attesters : List ValidatorIndex}
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters)
     {attestingBalance : Gwei}
     (weighed : getTotalBalance state attesters = .ok attestingBalance) (root : Nat) :
     (attesters.map fun index => ((state.validators.data[index.toNat]?).map
@@ -364,11 +365,11 @@ That needs the signers of the source to hold no more balance than is active. -/
 private theorem four_mul_componentReward_le_of_subset (before : fork < .altair)
     (within : state.RegistryWithinLimit)
     {fewer attestations : Array (PendingAttestation preset)} {rewards penalties : Array Gwei}
-    (computed : getAttestationComponentDeltas state fewer = .ok (rewards, penalties))
+    (computed : getAttestationComponentDeltas config state fewer = .ok (rewards, penalties))
     (sub : ∀ attestation ∈ fewer, attestation ∈ attestations)
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
     {attesters : List ValidatorIndex} {attestingBalance : Gwei}
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters)
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     (kept : attestingBalance ≤ total) {j : Nat} (inside : j < state.validators.data.size) :
     4 * (rewards.getD j 0).toNat ≤
@@ -400,7 +401,7 @@ private theorem sum_attestationRewards_le {config : Config} (before : fork < .al
     {attestingBalance : Gwei}
     (matching :
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations)
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters)
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     (kept : attestingBalance ≤ total) :
     ((List.range state.validators.data.size).map fun j => (rewards.getD j 0).toNat).sum ≤
@@ -410,7 +411,8 @@ private theorem sum_attestationRewards_le {config : Config} (before : fork < .al
     targetOk, headOk, inclusionOk, inactivityOk, entries⟩ :=
     getAttestationDeltas_getD before computed
   have sourceDeltas :
-      getAttestationComponentDeltas state attestations = .ok (sourceRewards, sourcePenalties) := by
+      getAttestationComponentDeltas config state attestations = .ok (sourceRewards,
+        sourcePenalties) := by
     unfold getSourceDeltas at sourceOk
     rw [matching] at sourceOk
     exact sourceOk
@@ -483,7 +485,7 @@ theorem processRewardsAndPenalties_measure_le_of_lt_altair {config : Config}
     {attestingBalance : Gwei}
     (matching :
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations)
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters)
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     -- The signers are the unslashed ones of the previous epoch.
     --
@@ -520,7 +522,7 @@ theorem processRewardsAndPenalties_balanceSum_le_of_lt_altair {config : Config}
     {attestingBalance : Gwei}
     (matching :
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations)
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters)
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     -- The signers are the unslashed ones of the previous epoch.
     --
@@ -562,7 +564,7 @@ private theorem balanceSum_le_of_tail {config : Config} {checks : SignatureCheck
 
 These are the registry, the slot, the balances, the mixes, the votes and the flags. -/
 private theorem processJustificationAndFinalization_rewardFields
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     after.validators = state.validators ∧ after.slot = state.slot ∧
       after.balances = state.balances ∧ after.randaoMixes = state.randaoMixes ∧
       after.previousEpochAttestations = state.previousEpochAttestations ∧
@@ -577,13 +579,14 @@ private theorem getUnslashedAttestingIndices_congr {other : BeaconState preset f
     (validators : other.validators = state.validators)
     (mixes : other.randaoMixes = state.randaoMixes)
     (attestations : Array (PendingAttestation preset)) :
-    getUnslashedAttestingIndices other attestations =
-      getUnslashedAttestingIndices state attestations := by
+    getUnslashedAttestingIndices config other attestations =
+      getUnslashedAttestingIndices config state attestations := by
   have committees : ∀ slot index,
-      getBeaconCommittee other slot index = getBeaconCommittee state slot index :=
-    fun slot index => CommitteesKept.of_eq (congrArg (·.data) validators)
+      getBeaconCommittee config other slot index = getBeaconCommittee config state slot index :=
+    fun slot index => CommitteesKept.of_eq Iff.rfl (congrArg (·.data) validators)
       (congrArg (·.elements) mixes) _ slot index rfl
-  have pending : getPendingAttestingIndices other = getPendingAttestingIndices state :=
+  have pending : getPendingAttestingIndices config other =
+    getPendingAttestingIndices config state :=
     funext fun attestation => by simp only [getPendingAttestingIndices, committees]
   simp only [getUnslashedAttestingIndices, unslashedAmong, pending, getValidator, validators]
 
@@ -608,7 +611,7 @@ theorem measure_le_of_head_of_lt_altair {config : Config} {checks : SignatureChe
     {attestingBalance : Gwei}
     (matching :
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations)
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters)
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     -- That assumption fails when validators that signed exit at the epoch boundary.
     (kept : attestingBalance ≤ total)
@@ -621,7 +624,7 @@ theorem measure_le_of_head_of_lt_altair {config : Config} {checks : SignatureChe
   obtain _ | ⟨rewardedOk, trace⟩ := trace
   cases trace
   rename_i justified scored
-  have justifiedEq : processJustificationAndFinalization state = .ok justified :=
+  have justifiedEq : processJustificationAndFinalization config state = .ok justified :=
     action_cases.mp justifiedOk
   have scoredEq := action_cases.mp scoredOk
   simp only [Edge, notAltair, ↓reduceDIte] at scoredEq
@@ -663,7 +666,7 @@ theorem processEpoch_supply_le_of_lt_altair {config : Config} {checks : Signatur
     {attestingBalance : Gwei}
     (matching :
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations)
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters)
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     -- That assumption fails when validators that signed exit at the epoch boundary.
     (kept : attestingBalance ≤ total)
@@ -694,7 +697,7 @@ theorem attestingBalance_le_of_empty (before : fork < .altair)
     {attestingBalance total : Gwei}
     (matching :
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations)
-    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (listed : getUnslashedAttestingIndices config state attestations = .ok attesters)
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     (active : getTotalActiveBalance state = .ok total) :
     attestingBalance ≤ total := by

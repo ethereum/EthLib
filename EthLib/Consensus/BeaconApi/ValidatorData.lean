@@ -170,7 +170,7 @@ def singleMatchesRequest (single : SingleAttestation) (dataRoot : Root) (slot : 
     single.committeeIndex == committeeIndex
 
 /-- The aggregate of the collected attestations that match a data root, a slot and a committee. -/
-def aggregateAttestation (state : BeaconState preset fork)
+def aggregateAttestation (config : Config) (state : BeaconState preset fork)
     (optimistic : OptimisticStore preset fork) (attestations : List (Attestation preset fork))
     (singles : List SingleAttestation) (dataRoot : Root) (slot : Slot)
     (committeeIndex : CommitteeIndex) : Except ErrorMessage (Attestation preset fork) :=
@@ -182,7 +182,7 @@ def aggregateAttestation (state : BeaconState preset fork)
     -- The source: code 503 when the block of the data is optimistic.
     checkVerified optimistic first.data.beaconBlockRoot
     -- The source: the aggregate of all the attestations with the data of that match.
-    (constructAggregate state before first.data attestations).mapError constructionError
+    (constructAggregate config state before first.data attestations).mapError constructionError
   -- From Electra: the single attestations.
   else do
     -- As above: the first match, else code 404; then code 503 when its node is optimistic.
@@ -191,7 +191,7 @@ def aggregateAttestation (state : BeaconState preset fork)
     -- From Gloas the check reads the node that the data votes for, full for an index of 1.
     checkNodeVerified optimistic (attestationNode fork first.data)
     -- The aggregate of the single attestations with that data and of the requested committee.
-    (constructAggregateOfSingleAttestations state first.data committeeIndex singles).mapError
+    (constructAggregateOfSingleAttestations config state first.data committeeIndex singles).mapError
       constructionError
 
 /-! ## Sync committee contributions -/
@@ -252,13 +252,13 @@ def payloadAttestationDataResponse (config : Config) (store : Store preset fork)
   | some data => return some (← versioned fork (.ok data))
 
 /-- The response of the aggregate endpoint, which names the consensus version of the state. -/
-def aggregateAttestationResponse (state : BeaconState preset fork)
+def aggregateAttestationResponse (config : Config) (state : BeaconState preset fork)
     (optimistic : OptimisticStore preset fork) (attestations : List (Attestation preset fork))
     (singles : List SingleAttestation) (dataRoot : Root) (slot : Slot)
     (committeeIndex : CommitteeIndex) : Except ErrorMessage ApiEnvelope :=
   -- The source: the version of the fork, and the aggregate as data.
   versioned fork
-    (aggregateAttestation state optimistic attestations singles dataRoot slot committeeIndex)
+    (aggregateAttestation config state optimistic attestations singles dataRoot slot committeeIndex)
 
 /-- The response of the contribution endpoint, with no metadata. -/
 def syncCommitteeContributionResponse (state : BeaconState preset fork)

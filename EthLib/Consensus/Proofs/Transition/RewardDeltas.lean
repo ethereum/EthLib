@@ -610,9 +610,10 @@ theorem componentDelta_matched {base attestingBalance total reward penalty : Gwe
 The matching votes are those of some pending attestations. -/
 theorem getAttestationComponentDeltas_getD {attestations : Array (PendingAttestation preset)}
     {rewards penalties : Array Gwei} (within : state.RegistryWithinLimit)
-    (computed : getAttestationComponentDeltas state attestations = .ok (rewards, penalties)) :
+    (computed : getAttestationComponentDeltas config state attestations = .ok (rewards,
+      penalties)) :
     ∃ total attesters attestingBalance, getTotalActiveBalance state = .ok total ∧
-      getUnslashedAttestingIndices state attestations = .ok attesters ∧
+      getUnslashedAttestingIndices config state attestations = .ok attesters ∧
       getTotalBalance state attesters = .ok attestingBalance ∧
       ∀ j (inside : j < state.validators.data.size), ∃ eligible,
         isEligibleValidator (getPreviousEpoch state) state.validators.data[j] = .ok eligible ∧
@@ -762,7 +763,7 @@ theorem getInactivityPenaltyDeltas_getD_of_lt_altair {config : Config} (before :
       (leak = false → ∀ j, penalties.getD j 0 = 0) ∧
       (leak = true → ∃ attestations attesters total delay,
         getMatchingTargetAttestations state before (getPreviousEpoch state) = .ok attestations ∧
-        getUnslashedAttestingIndices state attestations = .ok attesters ∧
+        getUnslashedAttestingIndices config state attestations = .ok attesters ∧
         getTotalActiveBalance state = .ok total ∧ getFinalityDelay state = .ok delay ∧
         ∀ j (inside : j < state.validators.data.size), ∃ eligible,
           isEligibleValidator (getPreviousEpoch state) state.validators.data[j] = .ok eligible ∧
@@ -1145,12 +1146,12 @@ theorem foldlM_addInclusionReward_getD {total : Gwei}
 
 /-- The inclusion rewards before Altair, at each entry. -/
 theorem getInclusionDelayDeltas_getD (before : fork < .altair) {rewards penalties : Array Gwei}
-    (computed : getInclusionDelayDeltas state before = .ok (rewards, penalties)) :
+    (computed : getInclusionDelayDeltas config state before = .ok (rewards, penalties)) :
     -- They hold no penalty.
     (∀ j, penalties.getD j 0 = 0) ∧
     ∃ attestations signers attesters total,
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
-      attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers ∧
+      attestations.toList.mapM (getPendingAttestingIndices config state) = .ok signers ∧
       unslashedAmong state signers = .ok attesters ∧
       getTotalActiveBalance state = .ok total ∧
       ∃ shares : List (ValidatorIndex × PendingAttestation preset × Gwei),
@@ -1202,7 +1203,8 @@ theorem addDelta_size {deltas result : Array Gwei} {index : ValidatorIndex} {amo
 /-- The deltas for one kind of vote have one reward and one penalty for each validator. -/
 theorem getAttestationComponentDeltas_size {attestations : Array (PendingAttestation preset)}
     {rewards penalties : Array Gwei}
-    (computed : getAttestationComponentDeltas state attestations = .ok (rewards, penalties)) :
+    (computed : getAttestationComponentDeltas config state attestations = .ok (rewards,
+      penalties)) :
     rewards.size = state.validators.data.size ∧ penalties.size = state.validators.data.size := by
   simp only [getAttestationComponentDeltas, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, _, _, _, _, _, _, folded⟩ := computed
@@ -1248,9 +1250,10 @@ theorem getAttestationDeltas_getD {config : Config} (before : fork < .altair)
     {rewards penalties : Array Gwei}
     (computed : getAttestationDeltas config state before = .ok (rewards, penalties)) :
     ∃ source target head inclusion inactivity,
-      getSourceDeltas state before = .ok source ∧ getTargetDeltas state before = .ok target ∧
-      getHeadDeltas state before = .ok head ∧
-      getInclusionDelayDeltas state before = .ok inclusion ∧
+      getSourceDeltas config state before = .ok source ∧ getTargetDeltas config state before =
+        .ok target ∧
+      getHeadDeltas config state before = .ok head ∧
+      getInclusionDelayDeltas config state before = .ok inclusion ∧
       getInactivityPenaltyDeltas config state = .ok inactivity ∧
       ∀ j, j < state.validators.data.size →
         (rewards.getD j 0).toNat = (source.1.getD j 0).toNat + (target.1.getD j 0).toNat +

@@ -98,7 +98,7 @@ theorem GossipMessage.record_of_accept
     | some attester =>
       refine ⟨seen.recordAttestation attestation.data.target.epoch attester, ?_⟩
       simp only [GossipMessage.record, beaconAttestationAttester, head, bind, Except.bind]
-      cases h : getBeaconCommittee state attestation.data.slot attestation.data.index with
+      cases h : getBeaconCommittee config state attestation.data.slot attestation.data.index with
       | error e => rw [h] at committeeOf; cases committeeOf
       | ok c =>
         rw [h] at committeeOf
@@ -132,8 +132,8 @@ theorem validateGossipMessage_eq_error {e : ForkChoiceError}
     (failed : validateGossipMessage config checks setup blockHashOf seen store statuses
         currentTimeMs
       message = .error e) :
-    message.validate config checks setup blockHashOf seen store statuses currentTimeMs = .error e :=
-        by
+    message.validate config checks setup blockHashOf seen store statuses currentTimeMs =
+      .error e := by
   unfold validateGossipMessage at failed
   cases validated : message.validate config checks setup blockHashOf seen store statuses
       currentTimeMs with

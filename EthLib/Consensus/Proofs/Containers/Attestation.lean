@@ -32,7 +32,7 @@ theorem maxAttesters_of_lt (before : fork < .pectra) :
 /-- From Electra, an attestation covers at most the validators of all committees of a slot. -/
 theorem maxAttesters_of_le (after : .pectra ≤ fork) :
     maxAttesters preset fork =
-      preset.MAX_VALIDATORS_PER_COMMITTEE.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat := by
+      preset.MAX_VALIDATORS_PER_COMMITTEE.toNat * (maxCommitteesPerSlot preset fork).toNat := by
   simp [maxAttesters, after]
 
 /-- The field names of an attestation are distinct at every fork. -/
@@ -41,10 +41,17 @@ theorem Attestation.names_nodup : (Attestation.names fork).Nodup := by
     by decide
   exact all.sublist ((List.Sublist.refl _).append (sinceNames_sublist _))
 
+-- A slot of any fork has a committee bit when both counts of the preset are positive.
+instance [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] :
+    NeZero (maxCommitteesPerSlot preset fork).toNat := by
+  unfold maxCommitteesPerSlot
+  split <;> infer_instance
+
 -- The bit vector of committees needs at least one committee in a slot.
 --
 -- From Gloas the progressive layout holds every field, so it is lawful too.
-instance [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] :
+instance [NeZero (maxCommitteesPerSlot preset fork).toNat] :
     LawfulSszType (Attestation preset fork) :=
   .forkContainer
     (fun gloas => by
@@ -65,11 +72,11 @@ instance : LawfulSszType (IndexedAttestation preset fork) :=
 instance : LawfulSszType (AttesterSlashing preset fork) :=
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
-instance [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] :
+instance [NeZero (maxCommitteesPerSlot preset fork).toNat] :
     LawfulSszType (AggregateAndProof preset fork) :=
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
-instance [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] :
+instance [NeZero (maxCommitteesPerSlot preset fork).toNat] :
     LawfulSszType (SignedAggregateAndProof preset fork) :=
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 

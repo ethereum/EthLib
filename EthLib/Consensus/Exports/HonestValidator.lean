@@ -54,9 +54,9 @@ def getCommitteeAssignmentOf
     Result (Option (List UInt64 × UInt64 × UInt64)) := do
   let (name, fork, state, replacements, epoch, validatorIndex) := args
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
-  let _ ← configWithValue name replacements
+  let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) state
-  let assignment ← toResult none (getCommitteeAssignment state epoch validatorIndex)
+  let assignment ← toResult none (getCommitteeAssignment config state epoch validatorIndex)
   return assignment.map fun (committee, index, slot) => (committee.toList, index, slot)
 
 /-- The committee assignment of a validator in an epoch, if it has one.

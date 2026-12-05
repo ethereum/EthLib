@@ -29,7 +29,7 @@ variable {config : Config} {checks : SignatureChecks} {engine : ExecutionEngine 
 /-- Justification and finalization cannot lower a settled current justified epoch. -/
 private theorem processJustificationAndFinalization_currentJustified_mono
     (settled : JustifiedSettled state)
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     state.currentJustifiedCheckpoint.epoch ≤ after.currentJustifiedCheckpoint.epoch := by
   rcases processJustificationAndFinalization_currentJustified computed with same | ⟨recent, -⟩
   · rw [same]
@@ -119,7 +119,7 @@ variable {config : Config} {checks : SignatureChecks} {engine : ExecutionEngine 
 Justification finalizes a checkpoint only below one it justifies at the same time. -/
 private theorem justification_step (holds : Invariant state) (below : FinalBelow a state)
     (linked : BitLinked a state)
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     FinalBelow a after ∧
       (((getCurrentEpoch state).toNat ≤ 1 ∧ after = state) ∨
         (after.justificationBits.bits[0] = true →

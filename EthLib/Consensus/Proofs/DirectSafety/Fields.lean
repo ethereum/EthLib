@@ -40,7 +40,7 @@ structure EpochCall {g a : ForkedBeaconState preset} (run : Run config checks g 
   cached : BeaconState preset before.fork
   weighed : BeaconState preset before.fork
   cachedOk : processSlot before.state = .ok cached
-  weighedOk : processJustificationAndFinalization cached = .ok weighed
+  weighedOk : processJustificationAndFinalization config cached = .ok weighed
   later : GENESIS_EPOCH + 1 < getCurrentEpoch cached
 
 /-- An epoch call splits the run before its slot step.
@@ -123,7 +123,7 @@ structure QuorumCall {g a : ForkedBeaconState preset} (run : Run config checks g
     if current then getCurrentEpoch cached else getPreviousEpoch cached
   targetRoot : getBlockRoot cached target.epoch = .ok target.root
   indices : List ValidatorIndex
-  counted : targetIndices cached target.epoch = .ok indices
+  counted : targetIndices config cached target.epoch = .ok indices
   passes : JustificationPasses cached indices
 
 /-- The justified checkpoint that the counted votes name as their source. -/
@@ -296,7 +296,8 @@ private theorem counted_accepted {g a : ForkedBeaconState preset} (run : Run con
     (targetEpoch : target.epoch =
       if current then getCurrentEpoch state else getPreviousEpoch state)
     (targetRoot : getBlockRoot state target.epoch = .ok target.root)
-    {indices : List ValidatorIndex} (counted : targetIndices state target.epoch = .ok indices)
+    {indices : List ValidatorIndex} (counted : targetIndices config state target.epoch =
+      .ok indices)
     (accept : ∀ (index : ValidatorIndex) (data : AttestationData) (validator : Validator),
       state.validators.data[index.toNat]? = some validator → (index, data) ∈ run.votes →
         run.Accepted validator.pubkey data) :
@@ -352,24 +353,25 @@ theorem quorum_attestations {g a : ForkedBeaconState preset} (run : Run config c
 /-- One passing test of justification at a state, for its previous or its current epoch.
 
 The target is the checkpoint of that epoch, with the root that the state records for it. -/
-private structure PassingTest {fork : Fork} (state : BeaconState preset fork) where
+private structure PassingTest (config : Config) {fork : Fork}
+  (state : BeaconState preset fork) where
   current : Bool
   target : Checkpoint
   targetEpoch : target.epoch =
     if current then getCurrentEpoch state else getPreviousEpoch state
   targetRoot : getBlockRoot state target.epoch = .ok target.root
   indices : List ValidatorIndex
-  counted : targetIndices state target.epoch = .ok indices
+  counted : targetIndices config state target.epoch = .ok indices
   passes : JustificationPasses state indices
 
 /-- The justified checkpoint that the counted votes name as their source. -/
 private def PassingTest.source {fork : Fork} {state : BeaconState preset fork}
-    (test : PassingTest state) : Checkpoint :=
+    (test : PassingTest config state) : Checkpoint :=
   if test.current then state.currentJustifiedCheckpoint else state.previousJustifiedCheckpoint
 
 /-- The quorum call of an epoch call whose test passed at its cached state. -/
 private def QuorumCall.ofTest {g a : ForkedBeaconState preset} {run : Run config checks g a}
-    (call : EpochCall run) (test : PassingTest call.cached) : QuorumCall run where
+    (call : EpochCall run) (test : PassingTest config call.cached) : QuorumCall run where
   toEpochCall := call
   current := test.current
   target := test.target
@@ -382,14 +384,15 @@ private def QuorumCall.ofTest {g a : ForkedBeaconState preset} {run : Run config
 /-- The reads of one justification step: two index lists and three balances.
 
 The step weighs them and gives the state after justification. -/
-private structure StepReads {fork : Fork} (state after : BeaconState preset fork) where
+private structure StepReads (config : Config) {fork : Fork}
+  (state after : BeaconState preset fork) where
   previous : List ValidatorIndex
   current : List ValidatorIndex
   total : Gwei
   previousBalance : Gwei
   currentBalance : Gwei
-  previousOk : targetIndices state (getPreviousEpoch state) = .ok previous
-  currentOk : targetIndices state (getCurrentEpoch state) = .ok current
+  previousOk : targetIndices config state (getPreviousEpoch state) = .ok previous
+  currentOk : targetIndices config state (getCurrentEpoch state) = .ok current
   totalOk : getTotalActiveBalance state = .ok total
   previousBalanceOk : getTotalBalance state previous = .ok previousBalance
   currentBalanceOk : getTotalBalance state current = .ok currentBalance
@@ -398,9 +401,9 @@ private structure StepReads {fork : Fork} (state after : BeaconState preset fork
 
 /-- A justification step keeps its state in the first two epochs, and later it reads and weighs. -/
 private theorem step_reads {fork : Fork} {state after : BeaconState preset fork}
-    (ok : processJustificationAndFinalization state = .ok after) :
+    (ok : processJustificationAndFinalization config state = .ok after) :
     (getCurrentEpoch state ≤ GENESIS_EPOCH + 1 ∧ after = state) ∨
-      GENESIS_EPOCH + 1 < getCurrentEpoch state ∧ Nonempty (StepReads state after) := by
+      GENESIS_EPOCH + 1 < getCurrentEpoch state ∧ Nonempty (StepReads config state after) := by
   rcases processJustificationAndFinalization_reads ok with early | ⟨later, previous, current,
       total, pb, cb, previousOk, currentOk, totalOk, pbOk, cbOk, weighed⟩
   · exact .inl early
@@ -409,14 +412,14 @@ private theorem step_reads {fork : Fork} {state after : BeaconState preset fork}
 
 /-- The passing test of a step whose weighing passes for its previous or its current epoch. -/
 private def StepReads.test {fork : Fork} {state after : BeaconState preset fork}
-    (reads : StepReads state after) (now : Bool) (target : Checkpoint)
+    (reads : StepReads config state after) (now : Bool) (target : Checkpoint)
     (targetEpoch : target.epoch =
       if now then getCurrentEpoch state else getPreviousEpoch state)
     (targetRoot : getBlockRoot state target.epoch = .ok target.root)
     {threshold weighted : Gwei} (thresholdOk : Uint64.mulChecked reads.total 2 = .ok threshold)
     (weightedOk : Uint64.mulChecked
       (if now then reads.currentBalance else reads.previousBalance) 3 = .ok weighted)
-    (passes : threshold ≤ weighted) : PassingTest state where
+    (passes : threshold ≤ weighted) : PassingTest config state where
   current := now
   target := target
   targetEpoch := targetEpoch
@@ -441,9 +444,9 @@ private theorem previousEpoch_add_one {fork : Fork} {state : BeaconState preset 
   omega
 
 private theorem step_bits {fork : Fork} {state after : BeaconState preset fork}
-    (reads : StepReads state after) (later : GENESIS_EPOCH + 1 < getCurrentEpoch state)
+    (reads : StepReads config state after) (later : GENESIS_EPOCH + 1 < getCurrentEpoch state)
     (i : Fin 4) (set : after.justificationBits.bits[i] = true) :
-    (∃ test : PassingTest state,
+    (∃ test : PassingTest config state,
       test.target.epoch.toNat + i.val = (getCurrentEpoch state).toNat) ∨
       ∃ j : Fin 4, j.val + 1 = i.val ∧ state.justificationBits.bits[j] = true := by
   obtain ⟨threshold, pw, cw, thresholdOk, pwOk, cwOk, zero, one, two, three, _⟩ :=
@@ -459,14 +462,14 @@ private theorem step_bits {fork : Fork} {state after : BeaconState preset fork}
   · exact .inr ⟨2, rfl, three ▸ set⟩
 
 private theorem step_new_bits {fork : Fork} {state after : BeaconState preset fork}
-    (reads : StepReads state after) (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) :
+    (reads : StepReads config state after) (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) :
     (after.justificationBits.bits[0] = true →
-      ∃ test : PassingTest state,
+      ∃ test : PassingTest config state,
         test.source = state.currentJustifiedCheckpoint ∧
         test.target = after.currentJustifiedCheckpoint ∧
         test.target.epoch = getCurrentEpoch state) ∧
     (after.justificationBits.bits[1] = true →
-      (∃ test : PassingTest state,
+      (∃ test : PassingTest config state,
         test.source = state.previousJustifiedCheckpoint ∧
         test.target.epoch.toNat + 1 = (getCurrentEpoch state).toNat) ∨
       state.justificationBits.bits[0] = true) := by
@@ -483,9 +486,9 @@ private theorem step_new_bits {fork : Fork} {state after : BeaconState preset fo
     · exact .inr old
 
 private theorem step_current {fork : Fork} {state after : BeaconState preset fork}
-    (reads : StepReads state after) :
+    (reads : StepReads config state after) :
     after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∨
-      ∃ test : PassingTest state,
+      ∃ test : PassingTest config state,
         test.target = after.currentJustifiedCheckpoint ∧
         (test.source = state.previousJustifiedCheckpoint ∨
           test.source = state.currentJustifiedCheckpoint) := by
@@ -497,7 +500,7 @@ private theorem step_current {fork : Fork} {state after : BeaconState preset for
     cases now <;> simp [PassingTest.source, StepReads.test]
 
 private theorem call_reads {g a : ForkedBeaconState preset} {run : Run config checks g a}
-    (call : EpochCall run) : Nonempty (StepReads call.cached call.weighed) := by
+    (call : EpochCall run) : Nonempty (StepReads config call.cached call.weighed) := by
   rcases step_reads call.weighedOk with ⟨early, _⟩ | ⟨_, reads⟩
   · exact False.elim (UInt64.not_le.mpr call.later early)
   · exact reads
@@ -508,7 +511,7 @@ private def EpochCall.ofSlot {g before after : ForkedBeaconState preset}
     {cached weighed : BeaconState preset before.fork}
     (boundary : (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     (cachedOk : processSlot before.state = .ok cached)
-    (weighedOk : processJustificationAndFinalization cached = .ok weighed)
+    (weighedOk : processJustificationAndFinalization config cached = .ok weighed)
     (later : GENESIS_EPOCH + 1 < getCurrentEpoch cached) : EpochCall (pre.snoc (.slot ok)) where
   before := before
   after := after
@@ -541,7 +544,7 @@ private theorem slot_step {before after : ForkedBeaconState preset}
           ((getCurrentEpoch cached ≤ GENESIS_EPOCH + 1 ∧ weighed = cached) ∨
             -- Later, justification takes the cached state to `weighed`.
             (GENESIS_EPOCH + 1 < getCurrentEpoch cached ∧
-              processJustificationAndFinalization cached = .ok weighed)))) := by
+              processJustificationAndFinalization config cached = .ok weighed)))) := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
   obtain ⟨next, cached, epoched, sum, cachedOk, epochOk, rfl⟩ := advanceSlot_ok advancedOk
   have bits := processUpgrades_justificationBits upgraded
@@ -794,7 +797,7 @@ private theorem quorum_source_history {g a : ForkedBeaconState preset} (run : Ru
     exact .inr (Eq.mp (by rw [← same]) result)
 
 private theorem step_rule {fork : Fork} {state after : BeaconState preset fork}
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     after.finalizedCheckpoint = state.finalizedCheckpoint ∨
       FinalizationStepRule state after after.finalizedCheckpoint := by
   rcases processJustificationAndFinalization_ok computed with same |
@@ -972,13 +975,13 @@ Its checkpoints are fields of no state of a run, so the views below carry that o
 The step adds no vote: the keys it counts voted in blocks of the run. -/
 
 /-- The checkpoint fields of the last state of a run, or of one justification step on it. -/
-inductive TerminalView (a : ForkedBeaconState preset) : Type where
+inductive TerminalView (config : Config) (a : ForkedBeaconState preset) : Type where
   | realized
   | pulled (after : BeaconState preset a.fork)
-      (ok : processJustificationAndFinalization a.state = .ok after)
+      (ok : processJustificationAndFinalization config a.state = .ok after)
 
 /-- The state whose checkpoint fields the view reads. -/
-def TerminalView.state {a : ForkedBeaconState preset} (view : TerminalView a) :
+def TerminalView.state {a : ForkedBeaconState preset} (view : TerminalView config a) :
     BeaconState preset a.fork :=
   match view with
   | .realized => a.state
@@ -987,7 +990,7 @@ def TerminalView.state {a : ForkedBeaconState preset} (view : TerminalView a) :
 /-- The step counts votes at the last state, so it needs a stake floor there.
 
 As for epoch calls, the floor is needed only up to one epoch past `high`. -/
-def TerminalView.enough {a : ForkedBeaconState preset} (view : TerminalView a) (high : Nat) :
+def TerminalView.enough {a : ForkedBeaconState preset} (view : TerminalView config a) (high : Nat) :
     Prop :=
   match view with
   | .realized => True
@@ -997,9 +1000,10 @@ def TerminalView.enough {a : ForkedBeaconState preset} (view : TerminalView a) (
         2 * Models.stake (effectiveWeight a.state) (activeKeys a.state)
 
 /-- A test of justification that passed in the step of the view, at the last state. -/
-structure TerminalQuorum {a : ForkedBeaconState preset} (view : TerminalView a) where
+structure TerminalQuorum (config : Config) {a : ForkedBeaconState preset}
+  (view : TerminalView config a) where
   after : BeaconState preset a.fork
-  projected : processJustificationAndFinalization a.state = .ok after
+  projected : processJustificationAndFinalization config a.state = .ok after
   selected : view = .pulled after projected
   later : GENESIS_EPOCH + 1 < getCurrentEpoch a.state
   current : Bool
@@ -1008,42 +1012,43 @@ structure TerminalQuorum {a : ForkedBeaconState preset} (view : TerminalView a) 
     if current then getCurrentEpoch a.state else getPreviousEpoch a.state
   targetRoot : getBlockRoot a.state target.epoch = .ok target.root
   indices : List ValidatorIndex
-  counted : targetIndices a.state target.epoch = .ok indices
+  counted : targetIndices config a.state target.epoch = .ok indices
   passes : JustificationPasses a.state indices
 
 /-- The justified checkpoint that the counted votes name as their source. -/
-def TerminalQuorum.source {a : ForkedBeaconState preset} {view : TerminalView a}
-    (call : TerminalQuorum view) : Checkpoint :=
+def TerminalQuorum.source {a : ForkedBeaconState preset} {view : TerminalView config a}
+    (call : TerminalQuorum config view) : Checkpoint :=
   if call.current then a.state.currentJustifiedCheckpoint
     else a.state.previousJustifiedCheckpoint
 
 /-- The keys of the validators that the step counted. -/
-noncomputable def TerminalQuorum.voters {a : ForkedBeaconState preset} {view : TerminalView a}
-    (call : TerminalQuorum view) : Finset BLSPubkey :=
+noncomputable def TerminalQuorum.voters {a : ForkedBeaconState preset}
+    {view : TerminalView config a}
+    (call : TerminalQuorum config view) : Finset BLSPubkey :=
   keysAt a.state call.indices
 
 /-- A quorum call of the run, or a test that passed in the step of the view. -/
 abbrev ViewQuorum {g a : ForkedBeaconState preset} (run : Run config checks g a)
-    (view : TerminalView a) :=
-  QuorumCall run ⊕ TerminalQuorum view
+    (view : TerminalView config a) :=
+  QuorumCall run ⊕ TerminalQuorum config view
 
 /-- The source checkpoint of the quorum. -/
 def ViewQuorum.source {g a : ForkedBeaconState preset} {run : Run config checks g a}
-    {view : TerminalView a} (call : ViewQuorum run view) : Checkpoint :=
+    {view : TerminalView config a} (call : ViewQuorum run view) : Checkpoint :=
   match call with
   | .inl c => c.source
   | .inr c => c.source
 
 /-- The target checkpoint of the quorum. -/
 def ViewQuorum.target {g a : ForkedBeaconState preset} {run : Run config checks g a}
-    {view : TerminalView a} (call : ViewQuorum run view) : Checkpoint :=
+    {view : TerminalView config a} (call : ViewQuorum run view) : Checkpoint :=
   match call with
   | .inl c => c.target
   | .inr c => c.target
 
 /-- The keys that the quorum counted. -/
 noncomputable def ViewQuorum.voters {g a : ForkedBeaconState preset}
-    {run : Run config checks g a} {view : TerminalView a}
+    {run : Run config checks g a} {view : TerminalView config a}
     (call : ViewQuorum run view) : Finset BLSPubkey :=
   match call with
   | .inl c => c.voters
@@ -1051,14 +1056,14 @@ noncomputable def ViewQuorum.voters {g a : ForkedBeaconState preset}
 
 /-- The state at which the quorum ran its test. -/
 def ViewQuorum.state {g a : ForkedBeaconState preset} {run : Run config checks g a}
-    {view : TerminalView a} (call : ViewQuorum run view) : ForkedBeaconState preset :=
+    {view : TerminalView config a} (call : ViewQuorum run view) : ForkedBeaconState preset :=
   match call with
   | .inl c => ⟨c.before.fork, c.cached⟩
   | .inr _ => a
 
 /-- The step counts at most one epoch past the epoch of its target. -/
 theorem TerminalQuorum.currentEpoch_le {a : ForkedBeaconState preset}
-    {view : TerminalView a} (call : TerminalQuorum view) :
+    {view : TerminalView config a} (call : TerminalQuorum config view) :
     (getCurrentEpoch a.state).toNat ≤ call.target.epoch.toNat + 1 :=
   currentEpoch_le_target call.targetEpoch
 
@@ -1073,9 +1078,9 @@ theorem ViewQuorum.eq_inl_of_realized {g a : ForkedBeaconState preset}
 /-- The quorum of a step whose test passed at the last state. -/
 private def TerminalQuorum.ofTest {a : ForkedBeaconState preset}
     {after : BeaconState preset a.fork}
-    (ok : processJustificationAndFinalization a.state = .ok after)
-    (later : GENESIS_EPOCH + 1 < getCurrentEpoch a.state) (test : PassingTest a.state) :
-    TerminalQuorum (.pulled after ok) where
+    (ok : processJustificationAndFinalization config a.state = .ok after)
+    (later : GENESIS_EPOCH + 1 < getCurrentEpoch a.state) (test : PassingTest config a.state) :
+    TerminalQuorum config (.pulled after ok) where
   after := after
   projected := ok
   selected := rfl
@@ -1098,8 +1103,8 @@ private theorem call_epochs {g a : ForkedBeaconState preset} (run : Run config c
     call.current
 
 private theorem terminal_epochs {g a : ForkedBeaconState preset} (run : Run config checks g a)
-    (genesis : Genesis config checks g) {view : TerminalView a}
-    (call : TerminalQuorum view) : call.source.epoch < call.target.epoch := by
+    (genesis : Genesis config checks g) {view : TerminalView config a}
+    (call : TerminalQuorum config view) : call.source.epoch < call.target.epoch := by
   obtain ⟨holds, _, separated⟩ := run_justified_separated run genesis
   rw [call.targetEpoch]
   exact separated.source_lt holds.settled call.later call.current
@@ -1213,7 +1218,7 @@ The call is a quorum call of the run, or the test of the step of the view.
 The run starts at a genesis built from deposits. -/
 theorem view_field_crossing {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (genesis : Genesis config checks g)
-    (view : TerminalView a) (j : Checkpoint)
+    (view : TerminalView config a) (j : Checkpoint)
     (field : j = view.state.previousJustifiedCheckpoint ∨
       j = view.state.currentJustifiedCheckpoint ∨ j = view.state.finalizedCheckpoint)
     (epoch : Nat) (positive : 0 < epoch) (reached : epoch ≤ j.epoch.toNat) :
@@ -1280,13 +1285,13 @@ The quorum is a quorum call of the run, or the test of the step of the view.
 
 The run starts at a genesis built from deposits. -/
 theorem view_justified_fields {g a : ForkedBeaconState preset} (run : Run config checks g a)
-    (genesis : Genesis config checks g) (view : TerminalView a) (j : Checkpoint)
+    (genesis : Genesis config checks g) (view : TerminalView config a) (j : Checkpoint)
     (field : j = view.state.previousJustifiedCheckpoint ∨
       j = view.state.currentJustifiedCheckpoint) :
     j = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
       ∃ quorum : ViewQuorum run view, quorum.target = j := by
   -- A justified field of the last state has a history, whose last call targets it.
-  have old {view : TerminalView a} (field : j = a.state.previousJustifiedCheckpoint ∨
+  have old {view : TerminalView config a} (field : j = a.state.previousJustifiedCheckpoint ∨
       j = a.state.currentJustifiedCheckpoint) :
       j = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
         ∃ quorum : ViewQuorum run view, quorum.target = j := by
@@ -1317,7 +1322,7 @@ Each quorum is a call of the run, or the test of the step of the view.
 The run starts at a genesis built from deposits. -/
 theorem view_finalized_quorums {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (genesis : Genesis config checks g)
-    (view : TerminalView a) :
+    (view : TerminalView config a) :
     let f := view.state.finalizedCheckpoint
     f = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
       ∃ outgoing : ViewQuorum run view, outgoing.source = f ∧
@@ -1329,7 +1334,7 @@ theorem view_finalized_quorums {g a : ForkedBeaconState preset} (run : Run confi
             incoming.target.epoch.toNat = f.epoch.toNat + 1) := by
   dsimp only
   -- The source of an outgoing quorum is genesis, or the last call of its history targets it.
-  have finish {view : TerminalView a} {f : Checkpoint} (outgoing : ViewQuorum run view)
+  have finish {view : TerminalView config a} {f : Checkpoint} (outgoing : ViewQuorum run view)
       (source : outgoing.source = f)
       (gap : outgoing.target.epoch.toNat = f.epoch.toNat + 1 ∨
         outgoing.target.epoch.toNat = f.epoch.toNat + 2)
@@ -1352,7 +1357,8 @@ theorem view_finalized_quorums {g a : ForkedBeaconState preset} (run : Run confi
     obtain ⟨incoming, target⟩ := history_last history
     exact .inr ⟨outgoing, source, gap, ⟨.inl incoming, target.trans source⟩, middle⟩
   -- A finalized field of the last state comes from a finalization rule of an epoch call.
-  have old {view : TerminalView a} {f : Checkpoint} (same : f = a.state.finalizedCheckpoint) :
+  have old {view : TerminalView config a} {f : Checkpoint} (same : f =
+    a.state.finalizedCheckpoint) :
       f = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
         ∃ outgoing : ViewQuorum run view, outgoing.source = f ∧
           (outgoing.target.epoch.toNat = f.epoch.toNat + 1 ∨
@@ -1414,7 +1420,7 @@ theorem view_finalized_quorums {g a : ForkedBeaconState preset} (run : Run confi
 The run starts at a genesis built from deposits, and the preset meets the parameters. -/
 theorem view_quorum_attestations {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
-    {view : TerminalView a} (call : ViewQuorum run view) :
+    {view : TerminalView config a} (call : ViewQuorum run view) :
     ∀ key ∈ call.voters, ∃ data, run.Accepted key data ∧
       data.source = call.source ∧ data.target = call.target := by
   cases call with
@@ -1434,7 +1440,7 @@ The target of the quorum is at most `high`.
 The run starts at a genesis built from deposits. -/
 theorem view_quorum_count {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (genesis : Genesis config checks g)
-    {high : Nat} (enough : EnoughStake run high) {view : TerminalView a}
+    {high : Nat} (enough : EnoughStake run high) {view : TerminalView config a}
     (terminal : view.enough high) (call : ViewQuorum run view)
     (within : call.target.epoch.toNat ≤ high) :
     2 * Models.stake (effectiveWeight call.state.state) (activeKeys call.state.state) ≤
@@ -1450,7 +1456,7 @@ theorem view_quorum_count {g a : ForkedBeaconState preset} (run : Run config che
 
 /-- A quorum's target root is read at the end of a prefix of its run, after the epoch starts. -/
 private theorem view_target_prefix {g a : ForkedBeaconState preset}
-    (run : Run config checks g a) (parameters : Parameters preset) {view : TerminalView a}
+    (run : Run config checks g a) (parameters : Parameters preset) {view : TerminalView config a}
     (call : ViewQuorum run view) :
     ∃ (b : ForkedBeaconState preset) (pre : Run config checks g b) (tail : Run config checks b a),
       run = pre.append tail ∧ getBlockRoot b.state call.target.epoch = .ok call.target.root ∧
@@ -1473,7 +1479,7 @@ The runs start at one genesis built from deposits, and the preset meets the para
 theorem view_quorum_target_binding {g a b : ForkedBeaconState preset}
     (left : Run config checks g a) (right : Run config checks g b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
-    {va : TerminalView a} {vb : TerminalView b}
+    {va : TerminalView config a} {vb : TerminalView config b}
     (one : ViewQuorum left va) (two : ViewQuorum right vb) (same : one.target = two.target) :
     left.checkpointPath one.target.epoch = right.checkpointPath two.target.epoch ∨
       HashEvidence (left.hashObjects ++ right.hashObjects) := by

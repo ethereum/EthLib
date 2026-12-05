@@ -25,7 +25,7 @@ open Base Uint64 Cryptography.Bls Serialization.Ssz
 open Networking.Gossip Networking.Gossip.ValidationResult
 open scoped EthLib.Cryptography.Bls.Fr
 
-variable {preset : Preset} {fork : Fork}
+variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-- A signature of attestation data fixes a domain and a signing root for that data. -/
 private theorem attestation_signing_root {config : Config} {state : BeaconState preset fork}
@@ -68,7 +68,7 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
     {state : BeaconState preset fork} {data : AttestationData}
     {attestation : Attestation preset fork} {indices signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {domain : Domain} {root : Root}
-    (computed : getAttestingIndices state attestation = .ok indices)
+    (computed : getAttestingIndices config state attestation = .ok indices)
     (sameData : attestation.data = data) (permuted : indices.Perm signers)
     (nonempty : signers ≠ [])
     (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
@@ -79,7 +79,7 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
     (rooted : computeSigningRoot data domain = .ok root)
     (verifies : Signatures.fastAggregateVerify ((signers.map key).map Signatures.skToPk).toArray
       (Base.packBytes root) attestation.signature = true) :
-    ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
+    ∃ indexed, getIndexedAttestation config state attestation = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true := by
   obtain ⟨indexed, indexedOf, sameIndices, indexedData, indexedSignature⟩ :=
     getIndexedAttestation_of_getAttestingIndices computed
@@ -139,7 +139,7 @@ private theorem indexed_attestation_of_aggregate {config : Config}
     {attestation : Attestation preset fork} {indices signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {signatures : List BLSSignature}
     {domain : Domain} {root : Root}
-    (computed : getAttestingIndices state attestation = .ok indices)
+    (computed : getAttestingIndices config state attestation = .ok indices)
     (sameData : attestation.data = data) (permuted : indices.Perm signers)
     (nonempty : signers ≠ [])
     (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
@@ -153,7 +153,7 @@ private theorem indexed_attestation_of_aggregate {config : Config}
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
     (aggregated : Signatures.aggregate signatures.toArray =
       .ok attestation.signature) :
-    ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
+    ∃ indexed, getIndexedAttestation config state attestation = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true :=
   isValidIndexedAttestation_of_fastAggregateVerify computed sameData permuted nonempty bounded
     registered domained rooted (Signatures.fastAggregateVerify_aggregate_of_forall₂
@@ -175,8 +175,8 @@ theorem isValidIndexedAttestation_constructAggregate {config : Config}
     (registered : ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
-    (built : constructAggregate state before data attestations = .ok aggregate) :
-    ∃ indexed, getIndexedAttestation state aggregate = .ok indexed ∧
+    (built : constructAggregate config state before data attestations = .ok aggregate) :
+    ∃ indexed, getIndexedAttestation config state aggregate = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true := by
   obtain ⟨_, _, _, _, _, sameData, aggregateSignature⟩ := constructAggregate_spec built
   obtain ⟨indices, computed, members⟩ := mem_getAttestingIndices_constructAggregate built
@@ -254,9 +254,9 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
     (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
-    (built : constructAggregateOfSingleAttestations state data committeeIndex singles =
+    (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok aggregate) :
-    ∃ indexed, getIndexedAttestation state aggregate = .ok indexed ∧
+    ∃ indexed, getIndexedAttestation config state aggregate = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true := by
   obtain ⟨_, _, _, _, _, sameData, _, aggregateSignature⟩ :=
     constructAggregateOfSingleAttestations_spec built
@@ -320,16 +320,17 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
       getValidator state validatorIndex = .ok validator ∧
         validator.pubkey = Signatures.skToPk (key validatorIndex))
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
-    (built : constructAggregate state before data attestations = .ok signed.message.aggregate)
+    (built : constructAggregate config state before data attestations =
+      .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
     (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
       "aggregate slot is from a future slot"
       "aggregate epoch is not current or previous epoch" = .ok time)
-    (committeeOf : getBeaconCommittee state signed.message.aggregate.data.slot index =
+    (committeeOf : getBeaconCommittee config state signed.message.aggregate.data.slot index =
       .ok committee)
-    (participantsOf : getAttestingIndices state signed.message.aggregate = .ok participants)
+    (participantsOf : getAttestingIndices config state signed.message.aggregate = .ok participants)
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (selectedOf : isValidSignatureAtEpoch config .bls state DOMAIN_SELECTION_PROOF
       signed.message.aggregate.data.target.epoch signed.message.aggregate.data.slot
@@ -346,7 +347,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
           seen.aggregatorEpochs ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
-        index < getCommitteeCountPerSlot state signed.message.aggregate.data.target.epoch ∧
+        index < getCommitteeCountPerSlot config state signed.message.aggregate.data.target.epoch ∧
         time = accept ∧
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
@@ -385,7 +386,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
         validator.pubkey = Signatures.skToPk (key validatorIndex))
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
     (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
-    (built : constructAggregateOfSingleAttestations state data committeeIndex singles =
+    (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
     (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
@@ -393,9 +394,9 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
       "aggregate slot is from a future slot"
       "aggregate epoch is not current or previous epoch" = .ok time)
-    (committeeOf : getBeaconCommittee state signed.message.aggregate.data.slot index =
+    (committeeOf : getBeaconCommittee config state signed.message.aggregate.data.slot index =
       .ok committee)
-    (participantsOf : getAttestingIndices state signed.message.aggregate = .ok participants)
+    (participantsOf : getAttestingIndices config state signed.message.aggregate = .ok participants)
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (selectedOf : isValidSignatureAtEpoch config .bls state DOMAIN_SELECTION_PROOF
       signed.message.aggregate.data.target.epoch signed.message.aggregate.data.slot
@@ -412,7 +413,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
           seen.aggregatorEpochs ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
-        index < getCommitteeCountPerSlot state signed.message.aggregate.data.target.epoch ∧
+        index < getCommitteeCountPerSlot config state signed.message.aggregate.data.target.epoch ∧
         time = accept ∧
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧

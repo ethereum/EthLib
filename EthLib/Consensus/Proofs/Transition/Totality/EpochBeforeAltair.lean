@@ -22,7 +22,7 @@ namespace EthLib.Consensus
 
 open Base Uint64
 
-variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
+variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork} {config : Config}
 
 /-- A step that keeps the slot, the balances, the slashed balances and the historical lists.
 
@@ -145,8 +145,8 @@ private theorem getPendingAttestingIndices_eq_of_eq {other : BeaconState preset 
     (validators : other.validators.data = state.validators.data)
     (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
     (attestation : PendingAttestation preset) :
-    getPendingAttestingIndices other attestation =
-      getPendingAttestingIndices state attestation := by
+    getPendingAttestingIndices config other attestation =
+      getPendingAttestingIndices config state attestation := by
   unfold getPendingAttestingIndices getBeaconCommittee attesterShuffle getCommitteeCountPerSlot
     getActiveValidatorIndices getActiveValidatorIndicesChecked getSeed getRandaoMix
   simp only [validators, mixes]
@@ -198,7 +198,7 @@ theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChe
     -- The committee and the signers of each recent pending attestation must succeed.
     --
     -- Each recent pending attestation must be as inclusion in a block stored it.
-    (resolved : PendingResolved state) (wellFormed : PendingWellFormed state)
+    (resolved : PendingResolved config state) (wellFormed : PendingWellFormed state)
     -- An epoch must bound the first activation epoch and every finite exit epoch.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
     (exits : ∀ validator ∈ state.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
@@ -253,7 +253,7 @@ theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChe
     simp only [getCurrentEpoch, slot1]
   have previousEpoch1 : getPreviousEpoch justified = getPreviousEpoch state := by
     simp only [getPreviousEpoch, currentEpoch1]
-  have resolved1 : PendingResolved justified := by
+  have resolved1 : PendingResolved config justified := by
     intro early attestation member
     rw [previous1, current1] at member
     rw [getPendingAttestingIndices_eq_of_eq (other := justified) (state := state)

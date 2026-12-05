@@ -182,7 +182,7 @@ def runEpochStep {preset : Preset} {fork : Fork} (config : Config) (handler : St
     (state : BeaconState preset fork) : Result (BeaconState preset fork) :=
   match handler with
   | "justification_and_finalization" =>
-    toResult none (processJustificationAndFinalization state)
+    toResult none (processJustificationAndFinalization config state)
   | "inactivity_updates" =>
     if altair : .altair ≤ fork then toResult none (processInactivityUpdates config state altair)
     else rejectArgument none s!"no epoch step inactivity_updates at {fork.name}"
@@ -212,7 +212,8 @@ def runEpochStep {preset : Preset} {fork : Fork} (config : Config) (handler : St
     if altair : .altair ≤ fork then toResult none (processSyncCommitteeUpdates state altair)
     else rejectArgument none s!"no epoch step sync_committee_updates at {fork.name}"
   | "ptc_window" =>
-    if gloas : .glamsterdam ≤ fork then toResult none (liftAccessor (processPtcWindow state gloas))
+    if gloas : .glamsterdam ≤ fork then
+      toResult none (liftAccessor (processPtcWindow config state gloas))
     else rejectArgument none s!"no epoch step ptc_window at {fork.name}"
   | "builder_pending_payments" =>
     if gloas : .glamsterdam ≤ fork then

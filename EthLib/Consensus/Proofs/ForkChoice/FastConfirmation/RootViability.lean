@@ -137,7 +137,7 @@ def TargetIncluded (limit : ℕ) : Prop :=
             ∃ pending ∈ recentPending seedState before
                 (decide (computeEpochAtSlot preset seedBlock.slot = target.epoch)),
               pending.data.target = target ∧
-              ∃ indices, getPendingAttestingIndices seedState pending = .ok indices ∧
+              ∃ indices, getPendingAttestingIndices config seedState pending = .ok indices ∧
                 v ∈ indices)) ∨
         -- The seed reads the call's block at the target root.
         --
@@ -292,7 +292,7 @@ private theorem duty_of_active {anchor : Store preset fork} {time : ℕ}
     · exact BeaconState.registryWithinLimit_of_lt (Nat.lt_of_not_le gloas) headState
   obtain ⟨participants, read⟩ := Store.getCommitteesBetweenSlots_exists (first := first) fit
     headStateOk within slotOk past
-  have member := Store.mem_getCommitteesBetweenSlots_of_active positive read headStateOk
+  have member := Store.mem_getCommitteesBetweenSlots_of_active fit.valid positive read headStateOk
     (by omega) (by rw [← nextNat, ← boundaryNat]; omega) activeAt
   have epochBoundary := computeEpochAtSlot_computeStartSlotAtEpoch
     (UInt64.lt_iff_toNat_lt.mpr positive) boundaryOk

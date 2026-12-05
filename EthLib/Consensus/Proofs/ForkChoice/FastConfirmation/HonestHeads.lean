@@ -86,7 +86,8 @@ private theorem getVotingSource_le
   have holds : store.StatesHold := (reachable.ordered sound).2
   -- A held state's justification, pulled up or not, is no later than its epoch.
   have pulledLe : ∀ {r : Root} {state pulled : BeaconState preset fork},
-      store.blockStates[r]? = some state → processJustificationAndFinalization state = .ok pulled →
+      store.blockStates[r]? = some state → processJustificationAndFinalization config state =
+        .ok pulled →
       pulled.currentJustifiedCheckpoint.epoch ≤ epoch := fun stateFound pulledOk =>
     UInt64.le_trans (processJustificationAndFinalization_invariant (holds stateFound).ordered
       (holds stateFound).settled pulledOk).2.2.1
@@ -583,14 +584,14 @@ private theorem finalized_read_of_held {store : Store preset fork}
     (held : store.blockStates[root]? = some state)
     (own : getCurrentEpoch anchorState < store.finalizedCheckpoint.epoch →
       store.finalizedCheckpoint = state.finalizedCheckpoint ∨
-        ∃ pulled, processJustificationAndFinalization state = .ok pulled ∧
+        ∃ pulled, processJustificationAndFinalization config state = .ok pulled ∧
           store.finalizedCheckpoint = pulled.finalizedCheckpoint) :
     store.getCheckpointBlock root store.finalizedCheckpoint.epoch =
       .ok store.finalizedCheckpoint.root := by
   by_cases later : getCurrentEpoch anchorState < store.finalizedCheckpoint.epoch
   · have member : store.finalizedCheckpoint ∈ [state.currentJustifiedCheckpoint,
           state.previousJustifiedCheckpoint, state.finalizedCheckpoint] ∨
-        ∃ pulled, processJustificationAndFinalization state = .ok pulled ∧
+        ∃ pulled, processJustificationAndFinalization config state = .ok pulled ∧
           store.finalizedCheckpoint ∈ [pulled.currentJustifiedCheckpoint,
             pulled.previousJustifiedCheckpoint, pulled.finalizedCheckpoint] := by
       rcases own later with same | ⟨pulled, ok, same⟩

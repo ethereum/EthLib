@@ -75,8 +75,9 @@ def apiAggregateAttestationOf (args : String × String × ByteArray × List Byte
   let state ← decodeInput (BeaconState preset fork) state
   let attestations ← attestations.mapM (decodeInput (Attestation preset fork))
   let singles ← singles.mapM (decodeInput SingleAttestation)
-  let envelope ← toResult none (BeaconApi.aggregateAttestationResponse state (optimisticOf roots)
-    attestations singles dataRoot slot committeeIndex)
+  let envelope ← toResult none
+    (BeaconApi.aggregateAttestationResponse (← configOf name) state (optimisticOf roots)
+      attestations singles dataRoot slot committeeIndex)
   return PyValue.ofJson envelope.toJson
 
 /-- The JSON response of the aggregate endpoint, as a `dict`.

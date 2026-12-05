@@ -242,8 +242,9 @@ def isHeadWeak (headRoot : Root) : Except ForkChoiceError Bool := do
   -- It adds the effective balance of each equivocator in the committees of the head's slot.
   --
   -- The committees come from the state after the head, and the balances from the justified state.
-  for index in List.range (getCommitteeCountPerSlot headState epoch).toNat do
-    let committee ← (getBeaconCommittee headState headBlock.slot index.toUInt64).mapError .accessor
+  for index in List.range (getCommitteeCountPerSlot config headState epoch).toNat do
+    let committee ←
+      (getBeaconCommittee config headState headBlock.slot index.toUInt64).mapError .accessor
     for validator in committee do
       if store.equivocatingIndices.contains validator then
         let known ← (getValidator justifiedState validator).mapError .accessor

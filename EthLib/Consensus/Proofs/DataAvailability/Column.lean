@@ -519,6 +519,7 @@ section Inclusion
 variable {preset : Preset} {fork : Fork}
   [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
 
 /-- A built branch of the list of commitments of a body climbs from its root to that of the body.
 

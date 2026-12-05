@@ -109,7 +109,7 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
     {low high : Nat} (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
     (enoughA : EnoughStake (shared.append left) high)
     (enoughB : EnoughStake (shared.append right) high)
-    {va : TerminalView a} {vb : TerminalView b} (terminalA : va.enough high)
+    {va : TerminalView config a} {vb : TerminalView config b} (terminalA : va.enough high)
     (terminalB : vb.enough high)
     -- Each quorum is a quorum call of its run, or the test of the step of its view.
     (one : ViewQuorum (shared.append left) va) (two : ViewQuorum (shared.append right) vb)
@@ -128,7 +128,7 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
   classical
   let bad := reference.filter (Accountable shared left right)
   have facts {z : ForkedBeaconState preset} {tail : Run config checks x z}
-      {view : TerminalView z}
+      {view : TerminalView config z}
       (enough : EnoughStake (shared.append tail) high) (terminal : view.enough high)
       (included : ∀ k, tail.SlashingEvidence k → Accountable shared left right k)
       (call : ViewQuorum (shared.append tail) view) (lower : low ≤ call.target.epoch.toNat)
@@ -246,7 +246,7 @@ private theorem view_pair_bound {g x a b : ForkedBeaconState preset}
     {low high : Nat} (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
     (enoughA : EnoughStake (shared.append left) high)
     (enoughB : EnoughStake (shared.append right) high)
-    {va : TerminalView a} {vb : TerminalView b} (terminalA : va.enough high)
+    {va : TerminalView config a} {vb : TerminalView config b} (terminalA : va.enough high)
     (terminalB : vb.enough high)
     (one : ViewQuorum (shared.append left) va) (two : ViewQuorum (shared.append right) vb)
     (lowerOne : low ≤ one.target.epoch.toNat) (lowerTwo : low ≤ two.target.epoch.toNat)
@@ -536,7 +536,7 @@ private theorem view_drift {g x a : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x a)
     (parameters : Parameters preset) (low high : Nat)
     (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
-    {view : TerminalView a} (call : ViewQuorum (shared.append tail) view)
+    {view : TerminalView config a} (call : ViewQuorum (shared.append tail) view)
     (lower : low ≤ call.target.epoch.toNat) (upper : call.target.epoch.toNat ≤ high) :
     stateDrift x call.state ≤ derivedDrift high tail := by
   cases call with
@@ -559,7 +559,7 @@ theorem accountable_safety_justified_terminal {g x a b : ForkedBeaconState prese
     --
     -- That step counts at the last state, which lies within the horizon of the drift.
     (shared : Run config checks g x) (left : Run config checks x a)
-    (right : Run config checks x b) (va : TerminalView a) (vb : TerminalView b)
+    (right : Run config checks x b) (va : TerminalView config a) (vb : TerminalView config b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
     (j : Checkpoint)
     -- After epoch 1, active stake exceeds 1.5 increments through one epoch past `j.epoch`.
@@ -622,7 +622,7 @@ Three times the accountable stake plus twice the drift then covers the unslashed
 Otherwise SHA-256 collides in a header root of the runs, or a header or state has root zero. -/
 theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a)
-    (right : Run config checks x b) (va : TerminalView a) (vb : TerminalView b)
+    (right : Run config checks x b) (va : TerminalView config a) (vb : TerminalView config b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
     (j k : Checkpoint)
     (enoughA : EnoughStake (shared.append left) j.epoch.toNat)
@@ -638,7 +638,7 @@ theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState prese
   · exact .inl same
   -- A quorum cannot target genesis, because its current epoch is at least two.
   have positive {z : ForkedBeaconState preset} {run : Run config checks g z}
-      {view : TerminalView z} (quorum : ViewQuorum run view) :
+      {view : TerminalView config z} (quorum : ViewQuorum run view) :
       0 < quorum.target.epoch.toNat := by
     have one := toNat_genesisEpoch_add_one
     cases quorum with

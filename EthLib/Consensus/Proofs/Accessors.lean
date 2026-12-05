@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.List
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Accessors
 public import EthLib.Consensus.Credentials
+public import EthLib.Consensus.ForkSchedule
 public import EthLib.Consensus.Proofs.ShufflePermutation
 public import EthLib.Consensus.Proofs.Signing
 import Batteries.Data.UInt
@@ -26,7 +27,7 @@ namespace EthLib.Consensus
 
 open Base Uint64 Serialization.Ssz
 
-variable {preset : Preset} {fork : Base.Fork}
+variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 /-- Whether the validator at a position of the registry is active in an epoch.
 
@@ -731,60 +732,143 @@ theorem toNat_length_getActiveValidatorIndices {state : BeaconState preset fork}
   rw [Nat.toUInt64_eq, UInt64.toNat_ofNat',
     Nat.mod_eq_of_lt (length_getActiveValidatorIndices_lt within epoch)]
 
-/-- Each slot has at least one committee. -/
-theorem one_le_getCommitteeCountPerSlot (state : BeaconState preset fork) (epoch : Epoch) :
-    1 ≤ getCommitteeCountPerSlot state epoch := by
-  simp only [getCommitteeCountPerSlot, committeeCountOf, max, min]
-  repeat' split
-  all_goals simp_all [UInt64.le_iff_toNat_le]
+/-- The most committees in a slot at a fork is at most the larger count of the preset. -/
+theorem toNat_maxCommitteesPerSlot_le :
+    (maxCommitteesPerSlot preset fork).toNat ≤
+      max preset.MAX_COMMITTEES_PER_SLOT.toNat preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat := by
+  unfold maxCommitteesPerSlot
+  split <;> omega
 
-/-- A slot has at most the most committees of the preset, or one if that is zero. -/
-theorem getCommitteeCountPerSlot_le (state : BeaconState preset fork) (epoch : Epoch) :
-    getCommitteeCountPerSlot state epoch ≤ max 1 preset.MAX_COMMITTEES_PER_SLOT := by
-  simp only [getCommitteeCountPerSlot, committeeCountOf, max, min]
-  repeat' split
-  all_goals simp_all [UInt64.le_iff_toNat_le]
-  all_goals omega
+/-- From PQ: bounds on the committee counts of a configuration, which its checks imply.
+
+The most committees in a slot is at most the number of committee bits.
+
+Each count of the rotation is from one up to that most.
+
+Only PQ reads these counts, so a configuration for an earlier fork can meet them by its defaults. -/
+structure Config.CommitteeCountsValid (config : Config) (preset : Preset) : Prop where
+  /-- The most committees in a slot is at most the number of committee bits. -/
+  maxFits : config.X_MAX_COMMITTEE_COUNT_PER_SLOT ≤ preset.MAX_COMMITTEES_PER_SLOT_PQ
+  /-- Each count of the rotation is from one up to the most committees in a slot. -/
+  counts : ∀ count ∈ config.X_COMMITTEE_COUNTS,
+    1 ≤ count ∧ count ≤ config.X_MAX_COMMITTEE_COUNT_PER_SLOT
+
+/-- A configuration that passes the checks made on reading it has these bounds. -/
+theorem Config.committeeCountsValid_of_check {config : Config}
+    (checked : config.committeeCountsValid preset = true) : config.CommitteeCountsValid preset := by
+  rw [Config.committeeCountsValid] at checked
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at checked
+  obtain ⟨⟨fits, -⟩, each⟩ := checked
+  refine ⟨fits, fun count member => ?_⟩
+  have := each count member
+  exact ⟨this.1.1, this.1.2⟩
+
+/-- The mainnet configuration has valid committee counts for the mainnet preset. -/
+theorem Config.committeeCountsValid_mainnet : Config.mainnet.CommitteeCountsValid Preset.mainnet :=
+  ⟨by decide, by simp [Config.mainnet]⟩
+
+/-- The minimal configuration has valid committee counts for the minimal preset. -/
+theorem Config.committeeCountsValid_minimal : Config.minimal.CommitteeCountsValid Preset.minimal :=
+  ⟨by decide, by simp [Config.minimal, Config.mainnet]⟩
+
+/-- A count of the rotation, for a configuration whose counts are valid, is in range. -/
+theorem committeeCountOf_rotation {config : Config} (valid : config.CommitteeCountsValid preset)
+    {first : UInt64} {rest : List UInt64} (position : Nat)
+    (listed : config.X_COMMITTEE_COUNTS = first :: rest) :
+    1 ≤ (first :: rest)[position % (rest.length + 1)]'(Nat.mod_lt _ (Nat.succ_pos _)) ∧
+      (first :: rest)[position % (rest.length + 1)]'(Nat.mod_lt _ (Nat.succ_pos _)) ≤
+        config.X_MAX_COMMITTEE_COUNT_PER_SLOT := by
+  apply valid.counts
+  rw [listed]
+  exact List.getElem_mem _
+
+/-- From PQ, a nonempty list of counts gives an epoch the count of its stage, whatever the state.
+
+The stage of epoch `e` is `floor(e / 8) mod L`, for `L` counts. -/
+theorem getCommitteeCountPerSlot_of_rotation (pq : .pq ≤ fork) {first : UInt64}
+    {rest : List UInt64} (listed : config.X_COMMITTEE_COUNTS = first :: rest)
+    (state : BeaconState preset fork) (epoch : Epoch) :
+    getCommitteeCountPerSlot config state epoch =
+      (first :: rest)[(epoch / 8).toNat % (rest.length + 1)]'(Nat.mod_lt _ (Nat.succ_pos _)) := by
+  simp [getCommitteeCountPerSlot, committeeCountOf, pq, listed]
+
+/-- From PQ, with no list of counts, the most committees in a slot is that of the configuration. -/
+theorem getCommitteeCountPerSlot_of_static (pq : .pq ≤ fork)
+    (empty : config.X_COMMITTEE_COUNTS = []) (state : BeaconState preset fork) (epoch : Epoch) :
+    getCommitteeCountPerSlot config state epoch =
+      max 1 (min config.X_MAX_COMMITTEE_COUNT_PER_SLOT
+        ((getActiveValidatorIndices state epoch).length.toUInt64 / preset.SLOTS_PER_EPOCH /
+          preset.TARGET_COMMITTEE_SIZE)) := by
+  simp [getCommitteeCountPerSlot, committeeCountOf, pq, empty]
+
+/-- Each slot has at least one committee.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem one_le_getCommitteeCountPerSlot (valid : config.CommitteeCountsValid preset)
+    (state : BeaconState preset fork) (epoch : Epoch) :
+    1 ≤ getCommitteeCountPerSlot config state epoch := by
+  simp only [getCommitteeCountPerSlot, committeeCountOf]
+  split
+  · rcases listed : config.X_COMMITTEE_COUNTS with _ | ⟨first, rest⟩
+    · rw [UInt64.le_iff_toNat_le, UInt64.toNat_max]; exact Nat.le_max_left _ _
+    · exact (committeeCountOf_rotation valid (epoch / 8).toNat listed).1
+  · rw [UInt64.le_iff_toNat_le, UInt64.toNat_max]; exact Nat.le_max_left _ _
+
+/-- A slot has at most the most committees of its fork, or one if that is zero.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem getCommitteeCountPerSlot_le (valid : config.CommitteeCountsValid preset)
+    (state : BeaconState preset fork) (epoch : Epoch) :
+    getCommitteeCountPerSlot config state epoch ≤ max 1 (maxCommitteesPerSlot preset fork) := by
+  simp only [getCommitteeCountPerSlot, committeeCountOf, maxCommitteesPerSlot]
+  by_cases pq : .pq ≤ fork
+  · simp only [pq, ↓reduceIte]
+    have most := valid.maxFits
+    rcases listed : config.X_COMMITTEE_COUNTS with _ | ⟨first, rest⟩
+    · simp only [max, min, UInt64.le_iff_toNat_le] at most ⊢
+      repeat' split
+      all_goals simp_all
+      all_goals omega
+    · have := (committeeCountOf_rotation valid (epoch / 8).toNat listed).2
+      simp only [UInt64.le_iff_toNat_le, UInt64.toNat_max] at this most ⊢
+      omega
+  · simp only [pq, ↓reduceIte, max, min]
+    repeat' split
+    all_goals simp_all [UInt64.le_iff_toNat_le]
+    all_goals omega
 
 /-- The committees of an epoch fit in 64 bits, and so do the active validators times them.
 
-It needs the number of validators times a bound on the committees of an epoch to be below `2^64`.
+Let `n` be the number of validators and `c` the most committees of a slot at the fork.
 
-The bound is one more than the most committees of a slot, times the slots of an epoch. -/
-theorem committeeCount_fits {state : BeaconState preset fork} (epoch : Epoch)
-    (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
-      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
-    (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
+It needs `(n + 1) * (c + 1) * SLOTS_PER_EPOCH` below `2^64`.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem committeeCount_fits (valid : config.CommitteeCountsValid preset)
+    {state : BeaconState preset fork} (epoch : Epoch)
+    (committeeRoom : (state.validators.data.size + 1) *
+      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+    (getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
       (getActiveValidatorIndices state epoch).length *
-        ((getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 := by
-  have perSlotMax := UInt64.le_iff_toNat_le.mp (getCommitteeCountPerSlot_le state epoch)
+        ((getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) <
+          2 ^ 64 := by
+  have perSlotMax := UInt64.le_iff_toNat_le.mp (getCommitteeCountPerSlot_le valid state epoch)
   have lengthLe := length_getActiveValidatorIndices_le state epoch
   simp only [UInt64.toNat_max] at perSlotMax
   have one : (1 : UInt64).toNat = 1 := rfl
-  -- With no validator, a slot has one committee.
-  have empty : state.validators.data.size = 0 → getCommitteeCountPerSlot state epoch = 1 := by
-    intro zero
-    have hlen : (getActiveValidatorIndices state epoch).length = 0 := by omega
-    simp [getCommitteeCountPerSlot, committeeCountOf, hlen]
-    apply UInt64.toNat_inj.mp
-    simp [UInt64.toNat_max, UInt64.toNat_min]
-  have perSlotLe : (getCommitteeCountPerSlot state epoch).toNat ≤
-      preset.MAX_COMMITTEES_PER_SLOT.toNat + 1 := by omega
-  have slotsSmall := preset.SLOTS_PER_EPOCH.toNat_lt
+  have perSlotLe : (getCommitteeCountPerSlot config state epoch).toNat ≤
+      (maxCommitteesPerSlot preset fork).toNat + 1 := by omega
   refine ⟨?_, ?_⟩
-  · rcases Nat.eq_zero_or_pos state.validators.data.size with zero | pos
-    · rw [empty zero, one]
-      omega
-    · calc _ ≤ (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat :=
-            Nat.mul_le_mul_right _ perSlotLe
-        _ ≤ state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
-            preset.SLOTS_PER_EPOCH.toNat :=
-            Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ pos)
-        _ < 2 ^ 64 := committeeRoom
-  · calc _ ≤ state.validators.data.size * ((preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
+  · calc _ ≤ ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat :=
+          Nat.mul_le_mul_right _ perSlotLe
+      _ ≤ (state.validators.data.size + 1) * ((maxCommitteesPerSlot preset fork).toNat + 1) *
+          preset.SLOTS_PER_EPOCH.toNat :=
+          Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+      _ < 2 ^ 64 := committeeRoom
+  · calc _ ≤ (state.validators.data.size + 1) * (((maxCommitteesPerSlot preset fork).toNat + 1) *
           preset.SLOTS_PER_EPOCH.toNat) :=
-        Nat.mul_le_mul lengthLe (Nat.mul_le_mul_right _ perSlotLe)
-      _ = state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
+        Nat.mul_le_mul (by omega) (Nat.mul_le_mul_right _ perSlotLe)
+      _ = (state.validators.data.size + 1) * ((maxCommitteesPerSlot preset fork).toNat + 1) *
           preset.SLOTS_PER_EPOCH.toNat := (Nat.mul_assoc _ _ _).symm
       _ < 2 ^ 64 := committeeRoom
 
@@ -882,7 +966,8 @@ theorem attesterShuffle_ok_of_le {state : BeaconState preset fork} {epoch : Epoc
 /-- A registry within its preset limit has the same checked and pure committee count. -/
 theorem getCommitteeCountPerSlotChecked_of_within {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit) (epoch : Epoch) :
-    getCommitteeCountPerSlotChecked state epoch = .ok (getCommitteeCountPerSlot state epoch) := by
+    getCommitteeCountPerSlotChecked config state epoch =
+      .ok (getCommitteeCountPerSlot config state epoch) := by
   simp [getCommitteeCountPerSlotChecked, getCommitteeCountPerSlot,
     getActiveValidatorIndicesChecked_of_within within, liftArith,
     ofNatChecked_of_lt (length_getActiveValidatorIndices_lt within epoch), Except.mapError, bind,
@@ -890,8 +975,8 @@ theorem getCommitteeCountPerSlotChecked_of_within {state : BeaconState preset fo
 
 /-- A successful checked count agrees with the pure committee count. -/
 theorem getCommitteeCountPerSlotChecked_ok {state : BeaconState preset fork} {epoch : Epoch}
-    {count : UInt64} (computed : getCommitteeCountPerSlotChecked state epoch = .ok count) :
-    count = getCommitteeCountPerSlot state epoch := by
+    {count : UInt64} (computed : getCommitteeCountPerSlotChecked config state epoch = .ok count) :
+    count = getCommitteeCountPerSlot config state epoch := by
   simp only [getCommitteeCountPerSlotChecked, bind_ok_iff, liftArith, mapError_ok_iff, pure,
     Except.pure, Except.ok.injEq] at computed
   obtain ⟨active, checked, converted, convertedOk, rfl⟩ := computed
@@ -906,12 +991,13 @@ Its position counts the committees of the earlier slots of the epoch, then its i
 The count is the number of committees in the whole epoch. -/
 theorem getBeaconCommittee_ok {state : BeaconState preset fork} {slot : Slot}
     {index : CommitteeIndex} {committee : Array ValidatorIndex}
-    (computed : getBeaconCommittee state slot index = .ok committee) :
+    (computed : getBeaconCommittee config state slot index = .ok committee) :
     ∃ seed position count,
       getSeed state (computeEpochAtSlot preset slot) DOMAIN_BEACON_ATTESTER = .ok seed ∧
       position.toNat = (slot % preset.SLOTS_PER_EPOCH).toNat *
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat + index.toNat ∧
-      count.toNat = (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat +
+          index.toNat ∧
+      count.toNat = (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat ∧
       computeCommittee preset
         (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).toArray seed position
@@ -986,19 +1072,21 @@ theorem beaconCommitteeOf_ok_of_lt {slot : Slot} {index : CommitteeIndex} {perSl
     _ ≤ e * p := Nat.mul_le_mul_right _ remainder
     _ = p * e := Nat.mul_comm _ _
 
-/-- A beacon committee whose index is below the count of its slot is cut, when its bounds fit. -/
-theorem getBeaconCommittee_exists {state : BeaconState preset fork} {slot : Slot}
-    {index : CommitteeIndex}
+/-- A beacon committee whose index is below the count of its slot is cut, when its bounds fit.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem getBeaconCommittee_exists (valid : config.CommitteeCountsValid preset)
+    {state : BeaconState preset fork} {slot : Slot} {index : CommitteeIndex}
     (seedRoom : (computeEpochAtSlot preset slot).toNat +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (few : state.validators.data.size ≤ 2 ^ 40)
-    (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
-      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (committeeRoom : (state.validators.data.size + 1) *
+      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (below : index < getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)) :
-    ∃ committee, getBeaconCommittee state slot index = .ok committee := by
-  obtain ⟨countFits, activeFits⟩ := committeeCount_fits (state := state)
+    (below : index < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)) :
+    ∃ committee, getBeaconCommittee config state slot index = .ok committee := by
+  obtain ⟨countFits, activeFits⟩ := committeeCount_fits valid (state := state)
     (computeEpochAtSlot preset slot) committeeRoom
   obtain ⟨shuffled, shuffleOk⟩ := attesterShuffle_ok_of_le (state := state)
     (epoch := computeEpochAtSlot preset slot) seedRoom lookahead few
@@ -1009,7 +1097,7 @@ theorem getBeaconCommittee_exists {state : BeaconState preset fork} {slot : Slot
 /-- Each member of a committee is active in the epoch of its slot. -/
 theorem mem_getActiveValidatorIndices_of_getBeaconCommittee {state : BeaconState preset fork}
     {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex}
-    (computed : getBeaconCommittee state slot index = .ok committee)
+    (computed : getBeaconCommittee config state slot index = .ok committee)
     {member : ValidatorIndex} (mem : member ∈ committee) :
     member ∈ getActiveValidatorIndices state (computeEpochAtSlot preset slot) := by
   obtain ⟨_, _, _, _, _, _, committeeOk⟩ := getBeaconCommittee_ok computed
@@ -1026,16 +1114,17 @@ theorem eq_of_mem_getBeaconCommittee {state : BeaconState preset fork}
     -- The two slots are in one epoch.
     (sameEpoch : computeEpochAtSlot preset firstSlot = computeEpochAtSlot preset secondSlot)
     -- Each committee has an index below the committees of a slot.
-    (firstLt : firstIndex < getCommitteeCountPerSlot state (computeEpochAtSlot preset firstSlot))
+    (firstLt :
+      firstIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset firstSlot))
     (secondLt :
-      secondIndex < getCommitteeCountPerSlot state (computeEpochAtSlot preset secondSlot))
+      secondIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset secondSlot))
     -- The number of active validators times the committees of the epoch must fit in 64 bits.
     (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset firstSlot)).length *
-      ((getCommitteeCountPerSlot state (computeEpochAtSlot preset firstSlot)).toNat *
+      ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset firstSlot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {firstCommittee secondCommittee : Array ValidatorIndex}
-    (first : getBeaconCommittee state firstSlot firstIndex = .ok firstCommittee)
-    (second : getBeaconCommittee state secondSlot secondIndex = .ok secondCommittee)
+    (first : getBeaconCommittee config state firstSlot firstIndex = .ok firstCommittee)
+    (second : getBeaconCommittee config state secondSlot secondIndex = .ok secondCommittee)
     {member : ValidatorIndex} (firstMem : member ∈ firstCommittee)
     (secondMem : member ∈ secondCommittee) :
     firstSlot = secondSlot ∧ firstIndex = secondIndex := by
@@ -1050,7 +1139,7 @@ theorem eq_of_mem_getBeaconCommittee {state : BeaconState preset fork}
     UInt64.toNat_inj.mp (firstCountEq.trans secondCountEq.symm)
   subst sameCount
   -- The names of the epoch's numbers, on natural numbers.
-  generalize perSlotEq : (getCommitteeCountPerSlot state
+  generalize perSlotEq : (getCommitteeCountPerSlot config state
     (computeEpochAtSlot preset firstSlot)).toNat = perSlot at *
   generalize epochLength : preset.SLOTS_PER_EPOCH.toNat = length at *
   have firstIndexLt : firstIndex.toNat < perSlot := perSlotEq ▸ UInt64.lt_iff_toNat_lt.mp firstLt
@@ -1113,12 +1202,12 @@ Its index must be below the count of its slot, and the registry must stay within
 The bounds of its epoch must fit in 64 bits. -/
 theorem nodup_of_getBeaconCommittee {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit) {slot : Slot} {index : CommitteeIndex}
-    (below : index < getCommitteeCountPerSlot state (computeEpochAtSlot preset slot))
+    (below : index < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot))
     (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
-      ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+      ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {committee : Array ValidatorIndex}
-    (computed : getBeaconCommittee state slot index = .ok committee) :
+    (computed : getBeaconCommittee config state slot index = .ok committee) :
     committee.toList.Nodup := by
   obtain ⟨seed, position, count, -, positionEq, countEq, committeeOk⟩ :=
     getBeaconCommittee_ok computed
@@ -1129,7 +1218,7 @@ theorem nodup_of_getBeaconCommittee {state : BeaconState preset fork}
       count.toNat < 2 ^ 64 := by
     rw [countEq]
     simpa using fits
-  generalize perSlotEq : (getCommitteeCountPerSlot state
+  generalize perSlotEq : (getCommitteeCountPerSlot config state
     (computeEpochAtSlot preset slot)).toNat = perSlot at *
   generalize epochLength : preset.SLOTS_PER_EPOCH.toNat = length at *
   have indexLt : index.toNat < perSlot := perSlotEq ▸ UInt64.lt_iff_toNat_lt.mp below
@@ -1169,23 +1258,24 @@ The bounds of the epoch of the slot must fit in 64 bits. -/
 theorem getBeaconCommittees_nodup {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit) {slot : Slot}
     (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
-      ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+      ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {committees : List (Array ValidatorIndex)}
     (mapped : (List.range
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).mapM
-      (fun index => getBeaconCommittee state slot index.toUInt64) = .ok committees) :
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).mapM
+      (fun index => getBeaconCommittee config state slot index.toUInt64) = .ok committees) :
     (committees.flatMap Array.toList).Nodup := by
   obtain ⟨length, each⟩ := mapM_eq_ok_iff.mp mapped
-  have below : ∀ i, i < (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat →
-      i.toUInt64 < getCommitteeCountPerSlot state (computeEpochAtSlot preset slot) :=
+  have below : ∀ i,
+      i < (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat →
+      i.toUInt64 < getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) :=
     fun _ lt => Base.Uint64.toUInt64_lt_of_lt lt
   have read : ∀ i (lt : i < committees.length),
-      getBeaconCommittee state slot i.toUInt64 = .ok committees[i] ∧
-        i < (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat := by
+      getBeaconCommittee config state slot i.toUInt64 = .ok committees[i] ∧
+        i < (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat := by
     intro i lt
     have inRange : i < (List.range
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).length := by
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).length := by
       rw [← length]
       exact lt
     have := each i inRange
@@ -1212,8 +1302,11 @@ theorem getBeaconCommittees_nodup {state : BeaconState preset fork}
 
 /-- Every active validator is in a committee of its epoch.
 
-The committee has a slot of the epoch and an index below the committees of a slot. -/
-theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch : Epoch}
+The committee has a slot of the epoch and an index below the committees of a slot.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem exists_mem_getBeaconCommittee (valid : config.CommitteeCountsValid preset)
+    {state : BeaconState preset fork} {epoch : Epoch}
     -- The checked read of the active indices of the epoch must succeed.
     (indicesFit : getActiveValidatorIndicesChecked state epoch =
       .ok (getActiveValidatorIndices state epoch))
@@ -1227,22 +1320,23 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
     (small : (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40)
     -- Their number times the number of committees of the epoch must fit in 64 bits.
     (fits : (getActiveValidatorIndices state epoch).length *
-      ((getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+      ((getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {member : ValidatorIndex} (active : member ∈ getActiveValidatorIndices state epoch) :
     ∃ slot index committee, computeEpochAtSlot preset slot = epoch ∧
-      index < getCommitteeCountPerSlot state epoch ∧
-      getBeaconCommittee state slot index = .ok committee ∧ member ∈ committee := by
+      index < getCommitteeCountPerSlot config state epoch ∧
+      getBeaconCommittee config state slot index = .ok committee ∧ member ∈ committee := by
   have lengthPos : 0 < preset.SLOTS_PER_EPOCH.toNat :=
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
-  have perPos : 0 < (getCommitteeCountPerSlot state epoch).toNat :=
-    UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot state epoch)
-  have countFits : (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat <
-      2 ^ 64 :=
+  have perPos : 0 < (getCommitteeCountPerSlot config state epoch).toNat :=
+    UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot valid state epoch)
+  have countFits :
+      (getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat <
+        2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (List.length_pos_of_mem active)) fits
-  have countEq : (getCommitteeCountPerSlot state epoch * preset.SLOTS_PER_EPOCH).toNat =
-      (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat := by
+  have countEq : (getCommitteeCountPerSlot config state epoch * preset.SLOTS_PER_EPOCH).toNat =
+      (getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat := by
     rw [UInt64.toNat_mul, Nat.mod_eq_of_lt countFits]
-  have countPos : 0 < getCommitteeCountPerSlot state epoch * preset.SLOTS_PER_EPOCH :=
+  have countPos : 0 < getCommitteeCountPerSlot config state epoch * preset.SLOTS_PER_EPOCH :=
     UInt64.lt_iff_toNat_lt.mpr (by rw [countEq]; exact Nat.mul_pos perPos lengthPos)
   -- The validator is in committee `position` of the epoch.
   obtain ⟨position, positionLt, committee, computed, mem⟩ :=
@@ -1250,8 +1344,8 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
       (indices := (getActiveValidatorIndices state epoch).toArray)
       (by simpa using small) (by simpa [countEq] using fits) countPos (by simpa using active)
   rw [countEq] at positionLt
-  have perSmall := (getCommitteeCountPerSlot state epoch).toNat_lt
-  generalize perEq : (getCommitteeCountPerSlot state epoch).toNat = perSlot at *
+  have perSmall := (getCommitteeCountPerSlot config state epoch).toNat_lt
+  generalize perEq : (getCommitteeCountPerSlot config state epoch).toNat = perSlot at *
   generalize lengthEq : preset.SLOTS_PER_EPOCH.toNat = length at *
   -- That committee is committee `place mod perSlot` of the slot at `place` in the epoch.
   have placeLt : position / perSlot < length := Nat.div_lt_of_lt_mul positionLt
@@ -1286,21 +1380,21 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
     exact Nat.div_add_mod _ _
   have productSmall : position / perSlot * perSlot < 2 ^ 64 := by omega
   have productOk := mulChecked_of_lt (a := UInt64.ofNat (epoch.toNat * length + position / perSlot)
-    % preset.SLOTS_PER_EPOCH) (b := getCommitteeCountPerSlot state epoch)
+    % preset.SLOTS_PER_EPOCH) (b := getCommitteeCountPerSlot config state epoch)
     (by rw [placeNat, perEq]; exact productSmall)
   have productNat :
       (UInt64.ofNat (epoch.toNat * length + position / perSlot) % preset.SLOTS_PER_EPOCH *
-        getCommitteeCountPerSlot state epoch).toNat = position / perSlot * perSlot := by
+        getCommitteeCountPerSlot config state epoch).toNat = position / perSlot * perSlot := by
     rw [UInt64.toNat_mul, placeNat, perEq, Nat.mod_eq_of_lt productSmall]
   have sumOk := addChecked_of_lt
     (a := UInt64.ofNat (epoch.toNat * length + position / perSlot) % preset.SLOTS_PER_EPOCH *
-      getCommitteeCountPerSlot state epoch) (b := UInt64.ofNat (position % perSlot))
+      getCommitteeCountPerSlot config state epoch) (b := UInt64.ofNat (position % perSlot))
     (by rw [productNat, indexNat, split]; omega)
-  have countOk := mulChecked_of_lt (a := getCommitteeCountPerSlot state epoch)
+  have countOk := mulChecked_of_lt (a := getCommitteeCountPerSlot config state epoch)
     (b := preset.SLOTS_PER_EPOCH) (by rw [perEq, lengthEq]; exact countFits)
   have positionEq :
       UInt64.ofNat (epoch.toNat * length + position / perSlot) % preset.SLOTS_PER_EPOCH *
-          getCommitteeCountPerSlot state epoch + UInt64.ofNat (position % perSlot) =
+          getCommitteeCountPerSlot config state epoch + UInt64.ofNat (position % perSlot) =
         UInt64.ofNat position := by
     apply UInt64.toNat_inj.mp
     rw [Base.Uint64.toNat_add_of_lt (by rw [productNat, indexNat, split]; omega), productNat,
@@ -1326,25 +1420,24 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
 The two sides fail with the same error too. -/
 theorem getBeaconCommittee_eq (state : BeaconState preset fork) (slot : Slot)
     (index : CommitteeIndex) :
-    getBeaconCommittee state slot index = (do
+    getBeaconCommittee config state slot index = (do
       let (active, shuffled) ← attesterShuffle state (computeEpochAtSlot preset slot)
       beaconCommitteeOf preset slot index
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)) active shuffled) :=
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)) active shuffled) :=
   rfl
 
-/-- The members of the committees of a slot are those of each committee, one after the other.
-
-The committees of the slot share one shuffle, and each committee alone gives the same members. -/
-theorem slotCommitteeMembers_eq (state : BeaconState preset fork) (slot : Slot) :
-    slotCommitteeMembers state slot =
-      (List.range (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).foldlM
-        (fun members index => return members ++ (← getBeaconCommittee state slot index.toUInt64))
+/-- The members of a slot are those of each committee, when the slot has a committee. -/
+private theorem slotCommitteeMembers_eq_of_pos (state : BeaconState preset fork) (slot : Slot)
+    (perPos : 0 < (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat) :
+    slotCommitteeMembers config state slot =
+      (List.range
+          (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).foldlM
+        (fun members index =>
+          return members ++ (← getBeaconCommittee config state slot index.toUInt64))
         #[] := by
   unfold slotCommitteeMembers slotCommitteeMembersOf
-  have perPos : 0 < (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat :=
-    UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot _ _)
   obtain ⟨n, count⟩ : ∃ n,
-      (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat = n + 1 :=
+      (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat = n + 1 :=
     ⟨_, (Nat.succ_pred_eq_of_pos perPos).symm⟩
   cases shuffledOk : attesterShuffle state (computeEpochAtSlot preset slot) with
   | error e =>
@@ -1356,15 +1449,42 @@ theorem slotCommitteeMembers_eq (state : BeaconState preset fork) (slot : Slot) 
     funext members index
     simp [getBeaconCommittee, shuffledOk, bind, Except.bind, pure, Except.pure]
 
+/-- The members of the committees of a slot are those of each committee, one after the other.
+
+The committees of the slot share one shuffle, and each committee alone gives the same members.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem slotCommitteeMembers_eq (valid : config.CommitteeCountsValid preset)
+    (state : BeaconState preset fork) (slot : Slot) :
+    slotCommitteeMembers config state slot =
+      (List.range
+          (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).foldlM
+        (fun members index =>
+          return members ++ (← getBeaconCommittee config state slot index.toUInt64))
+        #[] :=
+  slotCommitteeMembers_eq_of_pos state slot
+    (UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot valid _ _))
+
 /-- A validator is among the members of a slot exactly when a beacon committee of it holds it. -/
 theorem mem_slotCommitteeMembers {state : BeaconState preset fork} {slot : Slot}
-    {members : Array ValidatorIndex} (found : slotCommitteeMembers state slot = .ok members)
+    {members : Array ValidatorIndex} (found : slotCommitteeMembers config state slot = .ok members)
     {validator : ValidatorIndex} :
     validator ∈ members ↔
-      ∃ i < (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat,
-        ∃ committee, getBeaconCommittee state slot i.toUInt64 = .ok committee ∧
+      ∃ i < (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat,
+        ∃ committee, getBeaconCommittee config state slot i.toUInt64 = .ok committee ∧
           validator ∈ committee := by
-  rw [slotCommitteeMembers_eq, foldlM_append_eq_flatten_mapM] at found
+  by_cases zero :
+      (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat = 0
+  · rw [zero]
+    simp only [slotCommitteeMembers, slotCommitteeMembersOf, zero, List.range_zero,
+      List.foldlM_nil, bind, Except.bind] at found
+    split at found
+    · cases found
+    · simp only [pure, Except.pure, Except.ok.injEq] at found
+      subst found
+      simp
+  rw [slotCommitteeMembers_eq_of_pos state slot (Nat.pos_of_ne_zero zero),
+    foldlM_append_eq_flatten_mapM] at found
   simp only [bind, Except.bind] at found
   split at found
   · cases found
@@ -1378,7 +1498,7 @@ theorem mem_slotCommitteeMembers {state : BeaconState preset fork} {slot : Slot}
     exact ⟨i, List.mem_range.mp inRange, committee, made, holds⟩
   · rintro ⟨i, inRange, committee, made, holds⟩
     have bound : i < (List.range
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).length := by
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).length := by
       simpa using inRange
     have atIndex := mapM_ok_getElem mapped i bound
     rw [List.getElem_range, made] at atIndex
@@ -1511,19 +1631,20 @@ theorem committeesAttestersOf_cons_of_attesterShuffle {state : BeaconState prese
     (shuffleOk : attesterShuffle state (computeEpochAtSlot preset slot) = .ok (active, shuffled))
     (bits : Array Bool) (index : CommitteeIndex) (rest : List CommitteeIndex) (offset : Nat) :
     committeesAttestersOf preset slot bits
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)) active shuffled
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)) active shuffled
         (index :: rest) offset = (do
-      let committee ← getBeaconCommittee state slot index
+      let committee ← getBeaconCommittee config state slot index
       let here ← committeeAttesters bits offset committee
       return here ++ (← committeesAttestersOf preset slot bits
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)) active shuffled rest
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)) active shuffled
+        rest
         (offset + committee.size))) := by
   simp only [committeesAttestersOf, getBeaconCommittee_eq, shuffleOk, bind, Except.bind]
 
 /-- A committee that has a value comes from a shuffle of the epoch of its slot that has one. -/
 theorem attesterShuffle_ok_of_getBeaconCommittee {state : BeaconState preset fork}
     {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex}
-    (computed : getBeaconCommittee state slot index = .ok committee) :
+    (computed : getBeaconCommittee config state slot index = .ok committee) :
     ∃ active shuffled,
       attesterShuffle state (computeEpochAtSlot preset slot) = .ok (active, shuffled) := by
   rw [getBeaconCommittee_eq] at computed
@@ -1539,10 +1660,10 @@ theorem getAttestingIndices_of_attesterShuffle {state : BeaconState preset fork}
     {shuffled : Array UInt64}
     (shuffleOk : attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) =
       .ok (active, shuffled)) :
-    getAttestingIndices state attestation =
+    getAttestingIndices config state attestation =
       attestingIndicesOf attestation
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset attestation.data.slot)) active
-        shuffled := by
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset attestation.data.slot))
+        active shuffled := by
   unfold getAttestingIndices
   split
   · rename_i unnamed
@@ -1556,8 +1677,8 @@ theorem getAttestingIndices_of_attesterShuffle {state : BeaconState preset fork}
 The committee is read from the state. -/
 theorem getAttestingIndices_of_lt_electra (before : fork < .pectra)
     (state : BeaconState preset fork) (attestation : Attestation preset fork) :
-    getAttestingIndices state attestation = (do
-      let committee ← getBeaconCommittee state attestation.data.slot attestation.data.index
+    getAttestingIndices config state attestation = (do
+      let committee ← getBeaconCommittee config state attestation.data.slot attestation.data.index
       return sortedSet (← committeeAttesters attestation.aggregationBits.bits 0 committee)) := by
   have notElectra : ¬.pectra ≤ fork := Nat.not_le_of_lt before
   unfold getAttestingIndices attestingIndicesOf
@@ -1574,13 +1695,13 @@ theorem getAttestingIndices_of_lt_electra (before : fork < .pectra)
 The shuffle is that of the epoch of its slot, with its count of committees per slot. -/
 theorem getAttestingIndices_ok {state : BeaconState preset fork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
-    (computed : getAttestingIndices state attestation = .ok attesters) :
+    (computed : getAttestingIndices config state attestation = .ok attesters) :
     attesters = [] ∨ ∃ active shuffled,
       attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) =
         .ok (active, shuffled) ∧
       attestingIndicesOf attestation
-        (getCommitteeCountPerSlot state (computeEpochAtSlot preset attestation.data.slot)) active
-        shuffled = .ok attesters := by
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset attestation.data.slot))
+        active shuffled = .ok attesters := by
   cases shuffleOk : attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) with
   | ok pair =>
     exact .inr ⟨pair.1, pair.2, rfl, by rw [← getAttestingIndices_of_attesterShuffle shuffleOk,
@@ -1603,13 +1724,13 @@ From Electra its index is one of the committee bits, as [EIP-7549] specifies.
 -/
 theorem exists_mem_getBeaconCommittee_of_getAttestingIndices {state : BeaconState preset fork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
-    (computed : getAttestingIndices state attestation = .ok attesters)
+    (computed : getAttestingIndices config state attestation = .ok attesters)
     {attester : ValidatorIndex} (mem : attester ∈ attesters) :
     ∃ index committee,
       (if electra : .pectra ≤ fork then
         index ∈ getCommitteeIndices (attestation.committeeBits electra)
       else index = attestation.data.index) ∧
-      getBeaconCommittee state attestation.data.slot index = .ok committee ∧
+      getBeaconCommittee config state attestation.data.slot index = .ok committee ∧
       attester ∈ committee := by
   rcases getAttestingIndices_ok computed with rfl | ⟨active, shuffled, shuffleOk, computed⟩
   · simp at mem
@@ -1624,10 +1745,10 @@ theorem exists_mem_getBeaconCommittee_of_getAttestingIndices {state : BeaconStat
     -- Each attester of the walk sits in a committee of the list that the walk reads.
     have walk : ∀ {committees : List CommitteeIndex} {offset : Nat} {listed : List ValidatorIndex},
         committeesAttestersOf preset attestation.data.slot attestation.aggregationBits.bits
-          (getCommitteeCountPerSlot state (computeEpochAtSlot preset attestation.data.slot))
+          (getCommitteeCountPerSlot config state (computeEpochAtSlot preset attestation.data.slot))
           active shuffled committees offset = .ok listed →
         attester ∈ listed → ∃ index ∈ committees, ∃ committee,
-          getBeaconCommittee state attestation.data.slot index = .ok committee ∧
+          getBeaconCommittee config state attestation.data.slot index = .ok committee ∧
           attester ∈ committee := by
       intro committees
       induction committees with
@@ -1666,7 +1787,7 @@ theorem exists_mem_getBeaconCommittee_of_getAttestingIndices {state : BeaconStat
     · cases computed
     rename_i listed listedOk
     cases computed
-    have readOk : getBeaconCommittee state attestation.data.slot attestation.data.index =
+    have readOk : getBeaconCommittee config state attestation.data.slot attestation.data.index =
         .ok committee := by
       simp only [getBeaconCommittee_eq, shuffleOk, bind, Except.bind, committeeOk]
     exact ⟨_, committee, by simp [electra], readOk,
@@ -1675,7 +1796,7 @@ theorem exists_mem_getBeaconCommittee_of_getAttestingIndices {state : BeaconStat
 /-- Each validator that an attestation shows as a signer is active in the epoch of its slot. -/
 theorem mem_getActiveValidatorIndices_of_getAttestingIndices {state : BeaconState preset fork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
-    (computed : getAttestingIndices state attestation = .ok attesters)
+    (computed : getAttestingIndices config state attestation = .ok attesters)
     {attester : ValidatorIndex} (mem : attester ∈ attesters) :
     attester ∈
       getActiveValidatorIndices state (computeEpochAtSlot preset attestation.data.slot) := by
@@ -1686,7 +1807,7 @@ theorem mem_getActiveValidatorIndices_of_getAttestingIndices {state : BeaconStat
 /-- The validators that an attestation shows as signers increase strictly. -/
 theorem getAttestingIndices_sorted {state : BeaconState preset fork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
-    (computed : getAttestingIndices state attestation = .ok attesters) :
+    (computed : getAttestingIndices config state attestation = .ok attesters) :
     attesters.Pairwise (· < ·) := by
   rcases getAttestingIndices_ok computed with rfl | ⟨_, _, _, computed⟩
   · exact List.Pairwise.nil
@@ -1771,7 +1892,7 @@ theorem length_committeesAttestersOf {slot : Slot} {bits : Array Bool} {perSlot 
 /-- The validators that an attestation shows as signers are at most its bits. -/
 theorem length_getAttestingIndices_le {state : BeaconState preset fork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
-    (computed : getAttestingIndices state attestation = .ok attesters) :
+    (computed : getAttestingIndices config state attestation = .ok attesters) :
     attesters.length ≤ attestation.aggregationBits.bits.size := by
   rcases getAttestingIndices_ok computed with rfl | ⟨_, _, _, computed⟩
   · exact Nat.zero_le _
@@ -1808,8 +1929,8 @@ From Gloas the list has no limit.
 So the indexed form fails exactly when the signers do, with the same error. -/
 theorem getIndexedAttestation_eq_error_iff {state : BeaconState preset fork}
     {attestation : Attestation preset fork} {error : AccessorError} :
-    getIndexedAttestation state attestation = .error error ↔
-      getAttestingIndices state attestation = .error error := by
+    getIndexedAttestation config state attestation = .error error ↔
+      getAttestingIndices config state attestation = .error error := by
   simp only [getIndexedAttestation, indexedAttestationOf, bind, Except.bind]
   split
   · rename_i failure
@@ -1825,8 +1946,8 @@ theorem getIndexedAttestation_eq_error_iff {state : BeaconState preset fork}
 /-- The signers of an indexed attestation that has a value are the signers of the attestation. -/
 theorem getAttestingIndices_of_getIndexedAttestation {state : BeaconState preset fork}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
-    (computed : getIndexedAttestation state attestation = .ok indexed) :
-    ∃ attesters, getAttestingIndices state attestation = .ok attesters ∧
+    (computed : getIndexedAttestation config state attestation = .ok indexed) :
+    ∃ attesters, getAttestingIndices config state attestation = .ok attesters ∧
       indexed.attestingIndices.data = attesters.toArray := by
   simp only [getIndexedAttestation, indexedAttestationOf, bind, Except.bind] at computed
   split at computed
@@ -1840,7 +1961,7 @@ theorem getAttestingIndices_of_getIndexedAttestation {state : BeaconState preset
 /-- The indices of an indexed attestation increase strictly, as its validity check asks. -/
 theorem getIndexedAttestation_sorted {state : BeaconState preset fork}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
-    (computed : getIndexedAttestation state attestation = .ok indexed) :
+    (computed : getIndexedAttestation config state attestation = .ok indexed) :
     indexed.attestingIndices.data.toList.Pairwise (· < ·) := by
   obtain ⟨attesters, attestersOk, data⟩ := getAttestingIndices_of_getIndexedAttestation computed
   rw [data]
@@ -1849,8 +1970,8 @@ theorem getIndexedAttestation_sorted {state : BeaconState preset fork}
 /-- When the signers of an attestation have a value, its indexed form lists them in order. -/
 theorem getIndexedAttestation_of_getAttestingIndices {state : BeaconState preset fork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
-    (computed : getAttestingIndices state attestation = .ok attesters) :
-    ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
+    (computed : getAttestingIndices config state attestation = .ok attesters) :
+    ∃ indexed, getIndexedAttestation config state attestation = .ok indexed ∧
       indexed.attestingIndices.data = attesters.toArray ∧ indexed.data = attestation.data ∧
       indexed.signature = attestation.signature := by
   simp only [getIndexedAttestation, indexedAttestationOf, bind, Except.bind, computed]

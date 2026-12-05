@@ -451,7 +451,7 @@ A bit is set exactly when it is the first committee bit set by some network aggr
 theorem committeeBits_computeOnChainAggregate {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
     (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation))
-    (index : Fin preset.MAX_COMMITTEES_PER_SLOT.toNat) :
+    (index : Fin (maxCommitteesPerSlot preset fork).toNat) :
     (attestation.committeeBits electra).bits[index] = true ↔
       ∃ aggregate ∈ networkAggregates,
         (getCommitteeIndices (aggregate.committeeBits electra)).head? =

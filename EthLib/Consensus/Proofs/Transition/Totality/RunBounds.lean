@@ -167,11 +167,11 @@ theorem RunBounded.of_processEpoch {config : Config} {checks : SignatureChecks}
     (summed : effectiveBalanceSum state < 2 ^ 64)
     -- The budget must cover one increment and the sum of the effective balances.
     (budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) ≤ budget)
-    (sized : ParticipationMatches state) (resolved : PendingResolved state)
+    (sized : ParticipationMatches state) (resolved : PendingResolved config state)
     -- The signers of the previous epoch must hold at most the total active balance.
     --
     -- No theorem derives that condition, which a run takes as an assumption.
-    (signers : SignersWithinActive state)
+    (signers : SignersWithinActive config state)
     -- The current epoch plus one plus the seed lookahead must be at most the exit ceiling.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
       start.ceilingAt preset budget elapsed)

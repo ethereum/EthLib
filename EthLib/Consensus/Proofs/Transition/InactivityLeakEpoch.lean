@@ -37,6 +37,7 @@ namespace EthLib.Consensus
 open Base
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
+  {config : Config}
 
 /-- A leak holds at every later slot whose finalized epoch is no later. -/
 theorem isInInactivityLeak_of_slot_le (leak : isInInactivityLeak state = .ok true)
@@ -71,7 +72,7 @@ Some read it on a later state, with the same slot and the same finalized checkpo
 theorem processEpoch_finalized_lt_or_isInInactivityLeak {config : Config}
     {checks : SignatureChecks} (leak : isInInactivityLeak state = .ok true)
     (computed : processEpoch config checks state = .ok after) :
-    ∃ justified, processJustificationAndFinalization state = .ok justified ∧
+    ∃ justified, processJustificationAndFinalization config state = .ok justified ∧
       (state.finalizedCheckpoint.epoch < after.finalizedCheckpoint.epoch ∨
         isInInactivityLeak justified = .ok true) := by
   obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame computed

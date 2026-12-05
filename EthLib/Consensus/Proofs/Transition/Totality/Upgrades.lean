@@ -232,7 +232,7 @@ theorem upgradeToGloas_ok {pre : BeaconState preset .fusaka}
     -- An epoch must have at least one slot.
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
     (drawable : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
-      PtcDrawable pre (getCurrentEpoch pre + offset.toUInt64))
+      PtcDrawable config pre (getCurrentEpoch pre + offset.toUInt64))
     -- The pending deposits must also hold less than `2^64` Gwei.
     (funded : pendingAmount (pre.pendingDeposits (by decide)).data.toList < 2 ^ 64) :
     ∃ post, upgradeToGloas config checks pre = .ok post := by
@@ -246,7 +246,7 @@ theorem upgradeToGloas_ok {pre : BeaconState preset .fusaka}
     (by rw [epoch]; exact seedRoom) lookahead (by rw [epoch]; exact slotRoom) perEpoch
     (fun offset le => by
       rw [epoch]
-      exact PtcDrawable.of_eq (state := pre) rfl rfl (by decide) (drawable offset le))
+      exact PtcDrawable.of_eq (state := pre) rfl rfl (by decide) (by decide) (drawable offset le))
   -- It then moves the pending deposits of builders to a new registry of builders.
   --
   -- The onboarding overflows no builder balance when the pending deposits hold under `2^64` Gwei.
@@ -288,10 +288,10 @@ private theorem translateAttestation_exists_ok {state : BeaconState preset .alta
     {attesters : List ValidatorIndex}
     (flagsOk : getAttestationParticipationFlagIndices state attestation.data
       attestation.inclusionDelay state.latestBlockHeader.slot = .ok flags)
-    (attestersOk : getPendingAttestingIndices state attestation = .ok attesters)
+    (attestersOk : getPendingAttestingIndices config state attestation = .ok attesters)
     (inside : ∀ index ∈ attesters,
       index.toNat < (state.previousEpochParticipation (by decide)).data.size) :
-    ∃ after, translateAttestation state (by decide) attestation = .ok after := by
+    ∃ after, translateAttestation config state (by decide) attestation = .ok after := by
   obtain ⟨out, folded⟩ := foldlM_addFlags_ok flags attesters _ inside
   rw [translateAttestation]
   simp only [liftAccessor, flagsOk, attestersOk, Except.mapError, bind, Except.bind]
@@ -318,7 +318,7 @@ theorem upgradeToAltair_exists_ok {pre : BeaconState preset .phase0}
     (translated : ∀ attestation ∈ (pre.previousEpochAttestations (by decide)).data.toList,
       (∃ flags, getAttestationParticipationFlagIndices pre attestation.data
           attestation.inclusionDelay pre.latestBlockHeader.slot = .ok flags) ∧
-        ∃ attesters, getPendingAttestingIndices pre attestation = .ok attesters) :
+        ∃ attesters, getPendingAttestingIndices config pre attestation = .ok attesters) :
     ∃ post, upgradeToAltair config pre = .ok post := by
   -- The upgrade to Altair turns the pending attestations into flags and draws the sync committee.
   let carried := carryFields config .altair pre (by decide) (by decide)
@@ -329,7 +329,8 @@ theorem upgradeToAltair_exists_ok {pre : BeaconState preset .phase0}
       ∀ participation : EpochParticipation preset .altair,
         participation.data.size = pre.validators.data.size →
         ∃ participation' : EpochParticipation preset .altair,
-          list.foldlM (fun state attestation => translateAttestation state (by decide) attestation)
+          list.foldlM (fun state attestation => translateAttestation config state
+            (by decide) attestation)
             { carried with previousEpochParticipation := fun _ => participation } =
             .ok { carried with previousEpochParticipation := fun _ => participation' } := by
     intro list
@@ -357,7 +358,7 @@ theorem upgradeToAltair_exists_ok {pre : BeaconState preset .phase0}
     epochRoom lookahead keys few (SyncDrawEnds.of_eq (state := pre) rfl rfl (by decide) ends)
     members
   have start : (pre.previousEpochAttestations (by decide)).data.toList.foldlM
-      (fun state attestation => translateAttestation state (by decide) attestation)
+      (fun state attestation => translateAttestation config state (by decide) attestation)
         (carryFields config .altair pre (by decide) (by decide)) =
       .ok { carried with previousEpochParticipation := fun _ => participation } := folded
   rw [Array.foldlM_toList] at start

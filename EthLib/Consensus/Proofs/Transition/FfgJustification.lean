@@ -283,7 +283,7 @@ Before Altair each pending attestation of the two epochs must be a vote of the s
 -/
 theorem processJustificationAndFinalization_weighed
     (flagsVoted : TargetFlagsVoted attested state)
-    (pendingVoted : PendingVoted attested state)
+    (pendingVoted : PendingVoted config attested state)
     -- The active stake of the current epoch must be more than one and a half increments.
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
@@ -291,7 +291,7 @@ theorem processJustificationAndFinalization_weighed
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
     -- The votes of the model must hold those of the data the state signs, with blocks for roots.
     (contains : ffgVotes block attested ⊆ votes)
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     -- In the first two epochs the step leaves the state as it is.
     (getCurrentEpoch state ≤ GENESIS_EPOCH + 1 ∧ after = state) ∨
       -- Otherwise it weighs the total active balance and two target balances.
@@ -325,7 +325,7 @@ theorem processJustificationAndFinalization_weighed
   refine .inr ⟨late, total, previousBalance, currentBalance, totalOk, weighed,
     linkWithChurn_of_weigh large block contains totalOk previousBalanceOk currentBalanceOk
       fun recent index member => ?_⟩
-  have counted : targetIndices state
+  have counted : targetIndices config state
       (if recent then getCurrentEpoch state else getPreviousEpoch state) =
         .ok (if recent then current else previous) := by
     cases recent
@@ -351,7 +351,7 @@ Before Altair each pending attestation of the two epochs must be a vote of the s
 When both epochs pass, this says nothing of the previous one. -/
 theorem processJustificationAndFinalization_linkWithChurn
     (flagsVoted : TargetFlagsVoted attested state)
-    (pendingVoted : PendingVoted attested state)
+    (pendingVoted : PendingVoted config attested state)
     -- The active stake of the current epoch must be more than one and a half increments.
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
@@ -365,7 +365,7 @@ theorem processJustificationAndFinalization_linkWithChurn
     --
     -- Reading such a vote as signed by its validator assumes BLS checks and unforgeable aggregates.
     (contains : ffgVotes block attested ⊆ votes)
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     -- Then the step keeps the current justified checkpoint.
     after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∨
       -- Or it replaces it by the checkpoint of the previous or current epoch, whose test passes.
@@ -422,9 +422,9 @@ def quorumVoters (state : BeaconState preset fork) : Finset ValidatorIndex :=
 So every such vote lies in the set of votes whose target epoch is at most the current epoch. -/
 theorem TargetFlagsVoted.earlier {votes : Set (ValidatorIndex × AttestationData)}
     {state : BeaconState preset fork}
-    (flags : TargetFlagsVoted votes state) (pending : PendingVoted votes state) :
+    (flags : TargetFlagsVoted votes state) (pending : PendingVoted config votes state) :
     TargetFlagsVoted {vote | vote.2.target.epoch ≤ getCurrentEpoch state} state ∧
-      PendingVoted {vote | vote.2.target.epoch ≤ getCurrentEpoch state} state := by
+      PendingVoted config {vote | vote.2.target.epoch ≤ getCurrentEpoch state} state := by
   -- The current and the previous epoch are both at most the current one.
   have recent : ∀ current : Bool,
       (if current then getCurrentEpoch state else getPreviousEpoch state) ≤
@@ -449,10 +449,11 @@ It is active in that epoch, the current or the previous one, and not slashed.
 Justification must run, so the current epoch must be past the first two. -/
 private theorem counted_quorumVoter {attested : Set (ValidatorIndex × AttestationData)}
     {state : BeaconState preset fork}
-    (flagsVoted : TargetFlagsVoted attested state) (pendingVoted : PendingVoted attested state)
+    (flagsVoted : TargetFlagsVoted attested state)
+      (pendingVoted : PendingVoted config attested state)
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch state) (current : Bool)
     {indices : List ValidatorIndex}
-    (counted : targetIndices state
+    (counted : targetIndices config state
       (if current then getCurrentEpoch state else getPreviousEpoch state) = .ok indices)
     {index : ValidatorIndex} (member : index ∈ indices) :
     index ∈ quorumVoters state ∧
@@ -501,7 +502,8 @@ The paper is [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3). -/
 theorem processJustificationAndFinalization_exists_voter
     {attested : Set (ValidatorIndex × AttestationData)} {state after : BeaconState preset fork}
     (p : ValidatorIndex → Prop) [DecidablePred p]
-    (flagsVoted : TargetFlagsVoted attested state) (pendingVoted : PendingVoted attested state)
+    (flagsVoted : TargetFlagsVoted attested state)
+      (pendingVoted : PendingVoted config attested state)
     -- The active stake of the current epoch must be more than one and a half increments.
     --
     -- Then the test compares stakes, without the floor of one increment on each balance.
@@ -512,7 +514,7 @@ theorem processJustificationAndFinalization_exists_voter
     (few : ∀ total, getTotalActiveBalance state = .ok total →
       3 * stake (fun index => balanceAt state index.toNat) {v ∈ quorumVoters state | ¬p v} <
         2 * total.toNat)
-    (computed : processJustificationAndFinalization state = .ok after)
+    (computed : processJustificationAndFinalization config state = .ok after)
     (changed : after.currentJustifiedCheckpoint ≠ state.currentJustifiedCheckpoint) :
     ∃ current : Bool, ∃ vote ∈ attested, p vote.1 ∧
       LinkVote state current vote.1.toNat vote ∧
@@ -531,7 +533,7 @@ theorem processJustificationAndFinalization_exists_voter
   rcases weighJustificationAndFinalization_currentJustified weighed with ⟨same, -⟩ | ⟨recent,
     threshold, weight, thresholdOk, weightOk, passed, epoch, rootOk⟩
   · exact absurd same changed
-  have counted : targetIndices state
+  have counted : targetIndices config state
       (if recent then getCurrentEpoch state else getPreviousEpoch state) =
         .ok (if recent then current else previous) := by
     cases recent

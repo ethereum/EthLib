@@ -315,7 +315,7 @@ def computeOnChainAggregate (electra : .pectra ≤ fork)
       signature
       -- Committee bit `i` is set when `i` is among them.
       committeeBits := fun _ =>
-        ⟨Vector.ofFn fun index : Fin preset.MAX_COMMITTEES_PER_SLOT.toNat =>
+        ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
           committees.contains index.val.toUInt64⟩ }
   else throw (.tooManyBits bits.size (maxAttesters preset fork))
 

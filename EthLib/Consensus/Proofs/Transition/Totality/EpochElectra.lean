@@ -93,8 +93,11 @@ private theorem withdrawalMaxEffectiveBalance_le_drawCap (electra : .pectra ≤ 
 
 /-- From Electra, the epoch transition succeeds under bounds on the state.
 
-The vectors of slashed balances and of mixes are not empty. -/
+The vectors of slashed balances and of mixes are not empty.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem processEpoch_total_of_electra {config : Config} {checks : SignatureChecks}
+    (valid : config.CommitteeCountsValid preset)
     {budget scoreBound ceiling : Nat}
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
@@ -200,9 +203,11 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (syncRoom : preset.SYNC_COMMITTEE_SIZE.toNat * registryLoad state < 2 ^ 64)
     -- From Gloas, so does that number times the size of a payload committee.
     --
-    -- From Gloas, so does it times the committees per slot plus one, times the slots of an epoch.
+    -- From Gloas, so does `(n + 1) * (c + 1) * SLOTS_PER_EPOCH`, for that number `n`.
+    --
+    -- Here `c` is the most committees of a slot.
     (ptcRoom : .glamsterdam ≤ fork → preset.PTC_SIZE.toNat * registryLoad state < 2 ^ 64 ∧
-      registryLoad state * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
+      (registryLoad state + 1) * ((maxCommitteesPerSlot preset fork).toNat + 1) *
         preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- When the next epoch starts a sync committee period, take the state reached before that draw.
     --
@@ -237,7 +242,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
           validator.effectiveBalance.toNat ≤ drawCap preset fork) →
         moved.validators.data.size ≤ 2 ^ 40 →
         preset.PTC_SIZE.toNat * moved.validators.data.size < 2 ^ 64 →
-        PtcDrawsEnd moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)) :
+        PtcDrawsEnd config moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)) :
     ∃ after, processEpoch config checks state = .ok after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
@@ -659,8 +664,9 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
           have fewMoved : moved.validators.data.size ≤ 2 ^ 40 := by omega
           refine ⟨ptcEnd gloas moved (run_ok_iff.mpr movedTrace) ?_ fewMoved
             (Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ size) ptcFits), fewMoved,
-            Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ size))
-              committeeFits⟩
+            Nat.lt_of_le_of_lt
+              (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.succ_le_succ size)))
+              committeeFits, valid⟩
           rw [validatorsMoved, validatorsSynced]
           exact capped10)
       exact ⟨windowed, action_cases.mpr (by simp only [Edge, gloas, ↓reduceDIte]; exact ok)⟩

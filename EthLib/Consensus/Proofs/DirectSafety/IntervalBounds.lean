@@ -1228,7 +1228,7 @@ private theorem intervalLoss_sites_rewards {fork : Fork}
 
 private theorem intervalLoss_sites_justification {fork : Fork}
     {s t : BeaconState preset fork}
-    (ok : processJustificationAndFinalization s = .ok t) :
+    (ok : processJustificationAndFinalization config s = .ok t) :
     intervalLoss_SiteStep ⟨fork, s⟩ ⟨fork, t⟩ := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
   · exact .refl _

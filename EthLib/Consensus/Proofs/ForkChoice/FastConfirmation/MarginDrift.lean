@@ -111,7 +111,8 @@ variable {store : Store preset fork}
 private theorem weight_of_covered {head : Root} {state : BeaconState preset fork}
     {first finish : Slot} {weight : Gwei}
     (covered : isFullValidatorSetCovered preset first finish = .ok true)
-    (weightOk : store.computeCommitteeWeightBetweenSlots head state first finish = .ok weight) :
+    (weightOk : store.computeCommitteeWeightBetweenSlots config head state first finish =
+      .ok weight) :
     weight.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
       (∑ i ∈ Finset.range state.validators.data.size, activeBalanceAt state i) := by
   rw [EthLib.Consensus.Store.computeCommitteeWeightBetweenSlots_of_covered covered,
@@ -146,8 +147,9 @@ private theorem weight_of_covered {head : Root} {state : BeaconState preset fork
 private theorem weight_of_partial {head : Root} {state : BeaconState preset fork}
     {first finish : Slot} {weight : Gwei} (empty : ¬ finish < first)
     (whole : ¬ isFullValidatorSetCovered preset first finish = .ok true)
-    (weightOk : store.computeCommitteeWeightBetweenSlots head state first finish = .ok weight) :
-    ∃ participants, store.getCommitteesBetweenSlots head first finish = .ok participants ∧
+    (weightOk : store.computeCommitteeWeightBetweenSlots config head state first finish =
+      .ok weight) :
+    ∃ participants, store.getCommitteesBetweenSlots config head first finish = .ok participants ∧
       weight.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (∑ i ∈ participants.toList.toFinset.image (·.toNat), activeBalanceAt state i) := by
   have notGt : ¬first > finish := empty
@@ -199,8 +201,8 @@ private theorem weight_of_partial {head : Root} {state : BeaconState preset fork
 Both weights read the same committees, from the head's chain. -/
 theorem computeCommitteeWeightBetweenSlots_le_add_activeRise {head : Root}
     {before after : BeaconState preset fork} {first finish : Slot} {weight beforeWeight : Gwei}
-    (afterOk : store.computeCommitteeWeightBetweenSlots head after first finish = .ok weight)
-    (beforeOk : store.computeCommitteeWeightBetweenSlots head before first finish =
+    (afterOk : store.computeCommitteeWeightBetweenSlots config head after first finish = .ok weight)
+    (beforeOk : store.computeCommitteeWeightBetweenSlots config head before first finish =
       .ok beforeWeight) :
     weight.toNat ≤ beforeWeight.toNat + activeRise before after := by
   by_cases empty : finish < first

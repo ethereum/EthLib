@@ -339,14 +339,14 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
     (deadline : ∀ vote ∈ votes, fork < .dencun →
       state.slot.toNat ≤ vote.1.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
     (indexed : ∀ vote ∈ votes, vote.1.index = if .pectra ≤ fork then 0 else vote.2)
-    (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot state vote.1.target.epoch)
+    (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot config state vote.1.target.epoch)
     (source : ∀ vote ∈ votes, vote.1.source =
       if vote.1.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
     (registered : ∀ index ∈ honest, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : ∀ vote ∈ votes, ∀ committee,
-      getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
+      getBeaconCommittee config state vote.1.slot vote.2 = .ok committee →
         (((honestSigners honest committee).map key).map (·.val)).sum ≠ 0)
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size)
@@ -356,7 +356,7 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
         votes attestations) :
     ∃ after, attestations.foldlM (processAttestation config .bls · parentSlot ·) state = .ok after ∧
       ∀ vote ∈ votes, getBlockRoot state vote.1.target.epoch = .ok vote.1.target.root →
-        ∀ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
+        ∀ committee, getBeaconCommittee config state vote.1.slot vote.2 = .ok committee →
           ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after altair
             (vote.1.target.epoch == getCurrentEpoch state)) index.toNat := by
   -- The registry has a validator, so the ceiling of a base reward fits.
@@ -372,7 +372,7 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
     increment scaled positive
     (fun (vote : AttestationData × CommitteeIndex) index =>
       getBlockRoot state vote.1.target.epoch = .ok vote.1.target.root ∧
-      ∃ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee ∧
+      ∃ committee, getBeaconCommittee config state vote.1.slot vote.2 = .ok committee ∧
         index ∈ committee ∧ index ∈ honest)
     (fun vote => vote.1.target.epoch == getCurrentEpoch state)
     (((List.forall₂_and_left _ _).mpr
@@ -385,7 +385,7 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
         head⟩ funds first shaped holds participation room => by
       -- The committee of the vote has a value, since its honest attestation reads it.
       obtain ⟨committee, committeeOk⟩ :
-          ∃ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee := by
+          ∃ committee, getBeaconCommittee config state vote.1.slot vote.2 = .ok committee := by
         have read := head
         unfold honestAttestation at read
         split at read
@@ -460,7 +460,7 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
     (indexed : ∀ data ∈ datas, data.index = 0)
     (shuffleRoom : ∀ data ∈ datas, (getActiveValidatorIndices state data.target.epoch).length *
-      ((getCommitteeCountPerSlot state data.target.epoch).toNat *
+      ((getCommitteeCountPerSlot config state data.target.epoch).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     (source : ∀ data ∈ datas, data.source =
       if data.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
@@ -468,8 +468,9 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     (registered : ∀ index ∈ honest, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : ∀ data ∈ datas, ∀ committees, (List.range
-        (getCommitteeCountPerSlot state data.target.epoch).toNat).mapM
-      (fun position => getBeaconCommittee state data.slot position.toUInt64) = .ok committees →
+        (getCommitteeCountPerSlot config state data.target.epoch).toNat).mapM
+      (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
+        .ok committees →
         (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0)
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size)
@@ -480,8 +481,8 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     ∃ after, attestations.foldlM (processAttestation config .bls · parentSlot ·) state = .ok after ∧
       ∀ data ∈ datas, getBlockRoot state data.target.epoch = .ok data.target.root →
         ∀ committeeIndex committee,
-          committeeIndex < getCommitteeCountPerSlot state data.target.epoch →
-          getBeaconCommittee state data.slot committeeIndex = .ok committee →
+          committeeIndex < getCommitteeCountPerSlot config state data.target.epoch →
+          getBeaconCommittee config state data.slot committeeIndex = .ok committee →
             ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after
               (Nat.le_trans (by decide) electra) (data.target.epoch == getCurrentEpoch state))
                 index.toNat := by
@@ -496,8 +497,8 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     (fun (data : AttestationData) index =>
       getBlockRoot state data.target.epoch = .ok data.target.root ∧
       ∃ committeeIndex committee,
-        committeeIndex < getCommitteeCountPerSlot state data.target.epoch ∧
-        getBeaconCommittee state data.slot committeeIndex = .ok committee ∧
+        committeeIndex < getCommitteeCountPerSlot config state data.target.epoch ∧
+        getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
         index ∈ committee ∧ index ∈ honest)
     (fun data => data.target.epoch == getCurrentEpoch state)
     (((List.forall₂_and_left _ _).mpr

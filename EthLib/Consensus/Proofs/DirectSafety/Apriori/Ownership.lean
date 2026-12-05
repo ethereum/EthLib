@@ -726,7 +726,7 @@ private theorem reserveCut_cache {fork : Fork} {s t : BeaconState preset fork}
   simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
     getCurrentEpoch, pendingQueue] using reserve
 private theorem reserveCut_justification {fork : Fork} {s t : BeaconState preset fork}
-    (ok : processJustificationAndFinalization s = .ok t)
+    (ok : processJustificationAndFinalization config s = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
     ReserveCut x high ⟨fork, t⟩ epoch suffix owned := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
@@ -810,7 +810,7 @@ theorem reservedFrame_advanceSlot_inside {fork : Fork} {s t : BeaconState preset
   rw [sameEpoch]
   exact reservedFrame_advanceSlot_nonlast ok nonlast reserve assignment erasure
 theorem reservedFrame_justification {fork : Fork} {s t : BeaconState preset fork}
-    (ok : processJustificationAndFinalization s = .ok t)
+    (ok : processJustificationAndFinalization config s = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)
     (assignment : AssignmentCut rounding queue owned)
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :

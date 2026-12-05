@@ -36,17 +36,20 @@ A vote here is a pair of a validator index and attestation data, as in the model
 Each holds the data of the attestation.
 
 Its validator is one that the bits of the attestation show in the committees of the state. -/
-def attestationVotes (state : BeaconState preset fork) (attestation : Attestation preset fork) :
+def attestationVotes (config : Config) (state : BeaconState preset fork)
+    (attestation : Attestation preset fork) :
     Set (ValidatorIndex × AttestationData) :=
   {vote | vote.2 = attestation.data ∧
-    ∃ indices, getAttestingIndices state attestation = .ok indices ∧ vote.1 ∈ indices}
+    ∃ indices, getAttestingIndices config state attestation = .ok indices ∧ vote.1 ∈ indices}
 
 /-- The votes that the attestations of a block cast, in the committees of a state.
 
 The meaningful state is the one before the block. -/
-def blockVotes (state : BeaconState preset fork) (block : BeaconBlock preset fork) :
+def blockVotes (config : Config) (state : BeaconState preset fork)
+    (block : BeaconBlock preset fork) :
     Set (ValidatorIndex × AttestationData) :=
-  {vote | ∃ attestation ∈ block.body.attestations.data, vote ∈ attestationVotes state attestation}
+  {vote | ∃ attestation ∈ block.body.attestations.data,
+    vote ∈ attestationVotes config state attestation}
 
 /-- A vote for the link of the current epoch, or else of the previous one, at a position.
 
@@ -163,7 +166,7 @@ private theorem voteFrame_processAttestationAltair {attestation : Attestation pr
     {altair : .altair ≤ fork} {parentSlot : Slot}
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
-    VoteFrame (attestationVotes state attestation) state after := by
+    VoteFrame (attestationVotes config state attestation) state after := by
   -- A block accepts an attestation only when the signature checks accept its aggregate signature.
   have frame := frame_processAttestationAltair computed
   have flagsOf := processAttestationAltair_targetFlag computed
@@ -192,7 +195,7 @@ private theorem voteFrame_processAttestationAltair {attestation : Attestation pr
 /-- An attestation sets target flags only from the votes that it casts in the state before it. -/
 theorem voteFrame_processAttestation {attestation : Attestation preset fork} {parentSlot : Slot}
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
-    VoteFrame (attestationVotes state attestation) state after := by
+    VoteFrame (attestationVotes config state attestation) state after := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
     exact voteFrame_processAttestationAltair computed
@@ -222,7 +225,7 @@ theorem attestationVotes_eq_of_eq {other : BeaconState preset fork}
     (validators : other.validators.data = state.validators.data)
     (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
     (attestation : Attestation preset fork) :
-    attestationVotes other attestation = attestationVotes state attestation := by
+    attestationVotes config other attestation = attestationVotes config state attestation := by
   unfold attestationVotes
   rw [getAttestingIndices_eq_of_eq validators mixes]
 
@@ -240,13 +243,13 @@ theorem foldlM_processAttestation_votes {parentSlot : Slot}
     (step : ∀ {votes : Set (ValidatorIndex × AttestationData)} {mid next}
       {attestation : Attestation preset fork}, holds votes mid →
         processAttestation config checks mid parentSlot attestation = .ok next →
-          holds (votes ∪ attestationVotes mid attestation) next) :
+          holds (votes ∪ attestationVotes config mid attestation) next) :
     ∀ {attestations : List (Attestation preset fork)}
       {votes : Set (ValidatorIndex × AttestationData)} {first last : BeaconState preset fork},
       holds votes first →
       attestations.foldlM (processAttestation config checks · parentSlot ·) first = .ok last →
         holds (votes ∪ {vote | ∃ attestation ∈ attestations,
-          vote ∈ attestationVotes first attestation}) last
+          vote ∈ attestationVotes config first attestation}) last
   | [], _, _, _, start, computed => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -270,9 +273,9 @@ That holds when each of them has the same attesters there as in the state before
 theorem blockVotes_eq_of_attesters {first : BeaconState preset fork}
     {block : BeaconBlock preset fork}
     (same : ∀ attestation ∈ block.body.attestations.data,
-      getAttestingIndices first attestation = getAttestingIndices state attestation) :
+      getAttestingIndices config first attestation = getAttestingIndices config state attestation) :
     {vote | ∃ attestation ∈ block.body.attestations.data.toList,
-      vote ∈ attestationVotes first attestation} = blockVotes state block := by
+      vote ∈ attestationVotes config first attestation} = blockVotes config state block := by
   ext vote
   constructor
   · rintro ⟨attestation, member, cast⟩
@@ -296,7 +299,7 @@ theorem voteFrame_processBlock
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
-    VoteFrame (blockVotes state block) state after := by
+    VoteFrame (blockVotes config state block) state after := by
   -- The block reads the same committees when it processes each attestation.
   obtain ⟨first, last, head, same, attested, tail⟩ :=
     processBlock_attestationSplit apart computed

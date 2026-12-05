@@ -204,7 +204,7 @@ def carryFields (config : Config) (post : Fork) {fork : Fork} (pre : BeaconState
 /-- From Altair: the state with the flags that one pending attestation of Phase 0 earned.
 
 The attestation earns the flags of its source, target and head, at its inclusion delay. -/
-def translateAttestation {fork : Fork} (state : BeaconState preset fork)
+def translateAttestation (config : Config) {fork : Fork} (state : BeaconState preset fork)
     (altair : .altair ≤ fork) (attestation : PendingAttestation preset) :
     Except TransitionError (BeaconState preset fork) := do
   -- The flags that its data earn at its inclusion delay.
@@ -213,7 +213,7 @@ def translateAttestation {fork : Fork} (state : BeaconState preset fork)
   let flags ← liftAccessor (getAttestationParticipationFlagIndices state attestation.data
     attestation.inclusionDelay state.latestBlockHeader.slot)
   -- Each member of its committee whose bit is set gets those flags for the previous epoch.
-  let attesters ← liftAccessor (getPendingAttestingIndices state attestation)
+  let attesters ← liftAccessor (getPendingAttestingIndices config state attestation)
   let participation ← attesters.foldlM (init := state.previousEpochParticipation altair)
     fun participation index => do
       if inside : index.toNat < participation.data.size then
@@ -230,7 +230,7 @@ def upgradeToAltair (config : Config) (pre : BeaconState preset .phase0) :
   let post := carryFields config .altair pre (by decide) (by decide)
   -- The pending attestations of the previous epoch become flags, in order.
   let post ← (pre.previousEpochAttestations (by decide)).data.foldlM
-    (fun state attestation => translateAttestation state (by decide) attestation) post
+    (fun state attestation => translateAttestation config state (by decide) attestation) post
   -- Both sync committees are then the next sync committee of that state.
   let committee := Rooted.of (← liftAccessor (getNextSyncCommittee post))
   return { post with
@@ -504,7 +504,7 @@ def upgradeToGloas (config : Config) (checks : SignatureChecks) (pre : BeaconSta
   let requestsRoot ← liftSsz (SszType.hashTreeRoot (ExecutionRequests.empty preset .glamsterdam))
   let post := upgradeFields config pre requestsRoot
   -- The window of payload committees is computed on the new state.
-  let window ← liftAccessor (initializePtcWindow post)
+  let window ← liftAccessor (initializePtcWindow config post)
   -- Then the pending deposits of builders become builders, as EIP-7732 specifies.
   onboardBuildersFromPendingDeposits config checks { post with ptcWindow := fun _ => window }
 

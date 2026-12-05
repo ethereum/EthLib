@@ -82,7 +82,7 @@ The runs start at one genesis built from deposits, and the preset meets the para
 theorem view_same_epoch {g a b : ForkedBeaconState preset}
     (left : Run config checks g a) (right : Run config checks g b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
-    {va : TerminalView a} {vb : TerminalView b}
+    {va : TerminalView config a} {vb : TerminalView config b}
     (one : ViewQuorum left va) (two : ViewQuorum right vb)
     (epoch : one.target.epoch = two.target.epoch) (different : one.target ≠ two.target) :
     ∀ key ∈ one.voters ∩ two.voters, Slashable left right key := by
@@ -102,7 +102,7 @@ theorem view_same_epoch {g a b : ForkedBeaconState preset}
 private theorem view_surround {g a b : ForkedBeaconState preset}
     (left : Run config checks g a) (right : Run config checks g b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
-    {va : TerminalView a} {vb : TerminalView b}
+    {va : TerminalView config a} {vb : TerminalView config b}
     (outer : ViewQuorum left va) (inner : ViewQuorum right vb)
     (source : outer.source.epoch < inner.source.epoch)
     (target : inner.target.epoch < outer.target.epoch) :
@@ -148,7 +148,7 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
     (left : Run config checks g a) (right : Run config checks g b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
     -- A view is the last state of a run, or one justification step on it.
-    (va : TerminalView a) (vb : TerminalView b) (j : Checkpoint)
+    (va : TerminalView config a) (vb : TerminalView config b) (j : Checkpoint)
     -- The field of the right view is justified or finalized.
     (field : j = vb.state.previousJustifiedCheckpoint ∨ j = vb.state.currentJustifiedCheckpoint ∨
       j = vb.state.finalizedCheckpoint)

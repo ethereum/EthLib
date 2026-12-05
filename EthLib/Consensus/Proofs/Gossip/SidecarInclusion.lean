@@ -35,6 +35,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {currentTimeMs subnetId : UInt64}
   [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
 
 /-- A valid blob sidecar carries the root of the commitment at its index in a matching body.
 

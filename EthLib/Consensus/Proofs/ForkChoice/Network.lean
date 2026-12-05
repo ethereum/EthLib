@@ -526,6 +526,7 @@ theorem exists_getForkchoiceStore (config : Config) {state : BeaconState .mainne
     ∃ stateRoot store, SszType.hashTreeRoot state = .ok stateRoot ∧
       getForkchoiceStore config state { block with stateRoot } = .ok store := by
   have : NeZero Preset.mainnet.MAX_COMMITTEES_PER_SLOT.toNat := ⟨by decide⟩
+  have : NeZero Preset.mainnet.MAX_COMMITTEES_PER_SLOT_PQ.toNat := ⟨by decide⟩
   obtain ⟨stateRoot, rooted⟩ := SszType.hashTreeRoot_total state
   obtain ⟨blockRoot, blockRooted⟩ :=
     SszType.hashTreeRoot_total ({ block with stateRoot } : BeaconBlock .mainnet fork)

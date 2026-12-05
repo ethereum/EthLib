@@ -25,18 +25,18 @@ namespace EthLib.Consensus
 
 open Base Uint64
 
-variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
+variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork} {config : Config}
 
 /-- Before Altair, the committee and the signers of each recent pending attestation succeed.
 
 The recent ones are those of the previous and the current epoch.
 
 Inclusion in a block checked both, against the committee of the attestation. -/
-def PendingResolved (state : BeaconState preset fork) : Prop :=
+def PendingResolved (config : Config) (state : BeaconState preset fork) : Prop :=
   ∀ before : fork < .altair, ∀ attestation,
     attestation ∈ (state.previousEpochAttestations before).data ∨
       attestation ∈ (state.currentEpochAttestations before).data →
-    ∃ signers, getPendingAttestingIndices state attestation = .ok signers
+    ∃ signers, getPendingAttestingIndices config state attestation = .ok signers
 
 /-- A step followed by a continuation succeeds when the step does and every continuation does. -/
 private theorem bind_exists_ok {ε α β : Type} {x : Except ε α} {g : α → Except ε β}
@@ -203,11 +203,11 @@ The unslashed signers are then validators of the registry. -/
 theorem getUnslashedAttestingIndices_exists_ok
     {attestations : Array (PendingAttestation preset)}
     (resolved : ∀ attestation ∈ attestations,
-      ∃ signers, getPendingAttestingIndices state attestation = .ok signers) :
-    ∃ attesters, getUnslashedAttestingIndices state attestations = .ok attesters ∧
+      ∃ signers, getPendingAttestingIndices config state attestation = .ok signers) :
+    ∃ attesters, getUnslashedAttestingIndices config state attestations = .ok attesters ∧
       ∀ index ∈ attesters, index.toNat < state.validators.data.size := by
   obtain ⟨lists, listsOk⟩ := mapM_exists_ok (xs := attestations.toList)
-    (f := getPendingAttestingIndices state) fun attestation member =>
+    (f := getPendingAttestingIndices config state) fun attestation member =>
       resolved attestation (Array.mem_toList_iff.mp member)
   have inside : ∀ index ∈ lists.flatten, index.toNat < state.validators.data.size := by
     intro index member
@@ -237,8 +237,8 @@ The balance is then at most one increment or that sum, whichever is larger. -/
 private theorem getAttestingBalance_exists_ok (summed : effectiveBalanceSum state < 2 ^ 64)
     {attestations : Array (PendingAttestation preset)}
     (resolved : ∀ attestation ∈ attestations,
-      ∃ signers, getPendingAttestingIndices state attestation = .ok signers) :
-    ∃ total, getAttestingBalance state attestations = .ok total ∧
+      ∃ signers, getPendingAttestingIndices config state attestation = .ok signers) :
+    ∃ total, getAttestingBalance config state attestations = .ok total ∧
       total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) := by
   obtain ⟨attesters, attestersOk, inside⟩ := getUnslashedAttestingIndices_exists_ok resolved
   obtain ⟨total, totalOk, bounded⟩ := getTotalBalance_exists_ok inside summed
@@ -316,8 +316,8 @@ theorem processJustificationAndFinalization_total
     (settled : JustifiedSettled state)
     -- Three times the sum of one increment and all effective balances must be below 2^64.
     (summed : 3 * (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state) < 2 ^ 64)
-    (sized : ParticipationMatches state) (resolved : PendingResolved state) :
-    ∃ after, processJustificationAndFinalization state = .ok after := by
+    (sized : ParticipationMatches state) (resolved : PendingResolved config state) :
+    ∃ after, processJustificationAndFinalization config state = .ok after := by
   by_cases early : getCurrentEpoch state ≤ GENESIS_EPOCH + 1
   · by_cases altair : .altair ≤ fork
     · exact ⟨state, processJustificationAndFinalization_early_altair altair early⟩

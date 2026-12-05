@@ -106,7 +106,7 @@ private theorem toNat_sub_two {epoch : Epoch} (late : GENESIS_EPOCH + 1 < epoch)
 The hypotheses on the votes and the stake are those of the bound of a link up to churn. -/
 theorem processJustificationAndFinalization_slackBits
     (flagsVoted : TargetFlagsVoted attested state)
-    (pendingVoted : PendingVoted attested state)
+    (pendingVoted : PendingVoted config attested state)
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
@@ -142,7 +142,7 @@ theorem processJustificationAndFinalization_slackBits
     (bits : SlackBits V U W genesis votes block (getCurrentEpoch state).toNat state)
     -- The finalized checkpoint must be slack-finalized.
     (finalized : SlackFinalized V U W genesis votes (state.finalizedCheckpoint.toFfg block))
-    (computed : processJustificationAndFinalization state = .ok after) :
+    (computed : processJustificationAndFinalization config state = .ok after) :
     -- Then the bits carry their facts for the next epoch after the step.
     SlackBits V U W genesis votes block ((getCurrentEpoch state).toNat + 1) after ∧
       -- The finalized checkpoint after the step is slack-finalized.
@@ -295,7 +295,7 @@ theorem advanceSlot_slackBits
     -- So the buffer must cover three epochs, while the step itself needs two.
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (flagsVoted : TargetFlagsVoted attested state)
-    (pendingVoted : PendingVoted attested state)
+    (pendingVoted : PendingVoted config attested state)
     -- The bound on the active stake and the sets are asked only when the slot ends an epoch.
     (large : (state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <

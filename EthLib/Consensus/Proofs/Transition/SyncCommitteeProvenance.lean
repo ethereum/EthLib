@@ -504,7 +504,7 @@ private theorem processHistoricalSummariesUpdate {capella : .shapella ≤ fork}
   all_goals exact ⟨rfl, rfl, rfl⟩
 
 private theorem processJustificationAndFinalization
-    (ok : Consensus.processJustificationAndFinalization state = .ok after) :
+    (ok : Consensus.processJustificationAndFinalization config state = .ok after) :
     SameSyncCommittees state after := by
   rcases processJustificationAndFinalization_ok ok with rfl | ⟨_, _, _, weighed⟩
   · exact .refl _

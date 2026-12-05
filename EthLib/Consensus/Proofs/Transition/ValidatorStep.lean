@@ -765,7 +765,7 @@ private theorem rewardsPhase0_ineligible_balance {f : Fork}
     included, penalized, entries⟩ := getAttestationDeltas_getD before deltas
   have component {attestations : Array (PendingAttestation preset)}
       {deltas : Array Gwei × Array Gwei}
-      (computed : getAttestationComponentDeltas s attestations = .ok deltas) :
+      (computed : getAttestationComponentDeltas config s attestations = .ok deltas) :
       deltas.2.getD i 0 = 0 := by
     obtain ⟨_, _, _, _, _, _, entries⟩ :=
       getAttestationComponentDeltas_getD (s.validators.bound early) computed

@@ -109,7 +109,7 @@ def processEpochAltair (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (altair : .altair ≤ fork) :
     Except TransitionError (BeaconState preset fork) := do
   -- Justification and finalization come first.
-  let state ← processJustificationAndFinalization state
+  let state ← processJustificationAndFinalization config state
   -- Then the inactivity scores, then the rewards and penalties of the participation flags.
   let state ← processInactivityUpdates config state altair
   let state ← processRewardsAndPenalties config state
@@ -138,7 +138,7 @@ def processEpochAltair (config : Config) (checks : SignatureChecks)
   let state ← (if fulu : .fusaka ≤ fork then liftAccessor (processProposerLookahead state fulu)
     else pure state)
   -- From Gloas, the window of payload committees moves on, as EIP-7732 specifies; it comes last.
-  if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow state gloas)
+  if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow config state gloas)
   else pure state
 
 /-- The state after the epoch transition.
@@ -152,7 +152,7 @@ def processEpoch (config : Config) (checks : SignatureChecks) (state : BeaconSta
     have phase0 : fork < .altair := Nat.lt_of_not_le altair
     have before : fork < .hegota := Nat.lt_trans phase0 (by decide)
     -- In Phase 0, justification and finalization, then the rewards and penalties.
-    let state ← processJustificationAndFinalization state
+    let state ← processJustificationAndFinalization config state
     let state ← processRewardsAndPenalties config state
     -- Then the registry updates, the slashings and the reset of the deposit votes.
     let state ← processRegistryUpdates config state

@@ -403,7 +403,8 @@ theorem ChainConditions.atSpend {start : RunStart} {step : BlockStep}
     load := ⟨le_trans load run.load.1, le_trans load run.load.2.1, le_trans load run.load.2.2⟩
     loadRoom := ⟨lt_of_le_of_lt (Nat.mul_le_mul_left _ load) loadRoom.1,
       lt_of_le_of_lt (Nat.mul_le_mul_left _ load) loadRoom.2.1,
-      lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ load)) loadRoom.2.2⟩ }
+      lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.succ_le_succ load)))
+        loadRoom.2.2⟩ }
 
 /-- The conditions of a chain hold for its start raised by blocks and the rewards of epochs.
 
@@ -498,11 +499,11 @@ structure ChainHolds (config : Config) (start : RunStart) (step : BlockStep)
   /-- Each pending attestation has its slot in its epoch, a nonzero delay, and a known proposer. -/
   wellFormed : PendingWellFormed state
   /-- The committee and the signers of each pending attestation succeed. -/
-  resolved : PendingResolved state
+  resolved : PendingResolved config state
   /-- In the first two epochs after genesis, the two justified checkpoints are equal. -/
   early : JustifiedEarly state
   /-- Each pending attestation has the target and the source that its block checked. -/
-  voted : PendingVoted Set.univ state
+  voted : PendingVoted config Set.univ state
   -- At most one block lands in each slot, so the slots since the start bound the number of blocks.
   /-- The blocks so far are at most one for each slot since the start of the first epoch. -/
   counted : blocks ≤ state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat
@@ -588,15 +589,15 @@ theorem ChainCharge.le_top {start : RunStart} {step : BlockStep}
 /-- The caching of a slot keeps the pending attestations resolved. -/
 private theorem PendingResolved.of_processSlot {fork : Fork}
     {state cached : BeaconState preset fork}
-    (resolved : PendingResolved state) (computed : processSlot state = .ok cached) :
-    PendingResolved cached := by
+    (resolved : PendingResolved config state) (computed : processSlot state = .ok cached) :
+    PendingResolved config cached := by
   obtain ⟨_, cachedEq⟩ := processSlot_ok computed
   intro before attestation member
   rw [cachedEq] at member
   obtain ⟨signers, ok⟩ := resolved before attestation member
   refine ⟨signers, ?_⟩
   unfold getPendingAttestingIndices at ok ⊢
-  rw [CommitteesKept.of_eq (state := state) (other := cached) (by rw [cachedEq])
+  rw [CommitteesKept.of_eq (state := state) (other := cached) Iff.rfl (by rw [cachedEq])
     (by rw [cachedEq]) (computeEpochAtSlot preset attestation.data.slot) attestation.data.slot
     attestation.data.index rfl]
   exact ok
@@ -757,7 +758,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
     (holds : ChainHolds config start step budget startEpoch blocks state)
     (within : (state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
     (signers : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      ∀ cached, processSlot state = .ok cached → SignersWithinActive cached)
+      ∀ cached, processSlot state = .ok cached → SignersWithinActive config cached)
     (computed : advanceSlot config checks state = .ok advanced) :
     ChainHolds config start step budget startEpoch blocks advanced ∧
       (advanced.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 →
@@ -776,7 +777,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
   have flagged := holds.flagged.of_advanceSlot computed
   have resolved := holds.resolved.of_advanceSlot run.apart holds.wellFormed computed
   have early := holds.early.of_advanceSlot computed
-  have voted : PendingVoted Set.univ advanced := by
+  have voted : PendingVoted config Set.univ advanced := by
     by_cases before : fork < .altair
     · exact holds.voted.of_advanceSlot before run.apart holds.early computed
     · exact PendingVoted.of_altair (Nat.le_of_not_lt before) advanced
@@ -1018,7 +1019,7 @@ theorem ChainHolds.of_advanceSlotAcross {start : RunStart} {step : BlockStep}
     (holds : ChainHolds config start step budget startEpoch blocks forked.state)
     (within : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
     (signers : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive cached)
+      ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive config cached)
     (computed : advanceSlotAcross config checks forked = .ok next) :
     ChainHolds config start step budget startEpoch blocks next.state := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
@@ -1048,14 +1049,14 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
     --
     -- Blocks carry attestations, so this is a hypothesis at every epoch, not only early on.
     (signers : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive cached)
+      ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive config cached)
     -- At the end of an epoch, the draws of the epoch transition end.
     (draws : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot forked.state = .ok cached → EpochDrawsEnd config checks cached)
     -- The draws of the upgrades due at the next slot end.
     (upgradeDraws : ∀ advanced, advanceSlot config checks forked.state = .ok advanced →
       ∀ upgrading, UpgradesPass config checks ⟨forked.fork, advanced⟩ upgrading →
-        upgradeDue config upgrading = true → UpgradeDrawsEnd upgrading)
+        upgradeDue config upgrading = true → UpgradeDrawsEnd config upgrading)
     -- Before Altair, the epoch is within the limit before Altair.
     (limit : forked.fork < .altair →
       (getCurrentEpoch forked.state).toNat ≤ preset.epochLimitBeforeAltair) :
@@ -1112,8 +1113,8 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
         RunBounded config
           (start.afterChain step blocks ((getCurrentEpoch advanced).toNat - startEpoch)) budget
           ((getCurrentEpoch advanced).toNat - startEpoch) upgrading.state ∧
-        Shaped upgrading.state ∧ PendingResolved upgrading.state ∧
-        PendingVoted Set.univ upgrading.state)
+        Shaped upgrading.state ∧ PendingResolved config upgrading.state ∧
+        PendingVoted config Set.univ upgrading.state)
     ⟨.refl _, rfl, advancedBounded, advancedHolds.shaped, advancedHolds.resolved,
       advancedHolds.voted⟩
     (fun reached ⟨passes, slotEq, bounded, shaped, resolved, voted⟩ due => by

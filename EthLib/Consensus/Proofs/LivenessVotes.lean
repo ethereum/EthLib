@@ -96,7 +96,7 @@ private theorem Run.Honest.honestVote {x y : ForkedBeaconState preset}
     {vote : ValidatorIndex × AttestationData} (member : vote ∈ run.votes) :
     ∃ (fork : Fork) (before : BeaconState preset fork) (after : ForkedBeaconState preset)
       (step : Step config checks ⟨fork, before⟩ after), run.Contains step ∧
-        HonestVote honest before vote := by
+        HonestVote config honest before vote := by
   obtain ⟨before, after, step, contained, voted⟩ := member
   have honestStep := honestRun step contained
   cases step with
@@ -151,22 +151,25 @@ Each honest validator is active in the epoch and not slashed.
 
 The active validators times the committees fit in 64 bits.
 
-The committees of the last slot are read at the state. -/
-theorem targetIndices_of_votesGathered {fork : Fork} {state : BeaconState preset fork}
-    (altair : .altair ≤ fork)
+The committees of the last slot are read at the state.
+
+The committee counts of the configuration must be valid, though only PQ reads them. -/
+theorem targetIndices_of_votesGathered (valid : config.CommitteeCountsValid preset) {fork : Fork}
+    {state : BeaconState preset fork} (altair : .altair ≤ fork)
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     (shuffleRoom : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
-      ((getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat *
+      ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
-    {honest : Finset ValidatorIndex} (gathered : VotesGathered honest state)
+    {honest : Finset ValidatorIndex} (gathered : VotesGathered config honest state)
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices state (getCurrentEpoch state))
     (unslashed : ∀ i ∈ honest,
       (state.validators.data[i.toNat]?).map (·.slashed) = some false)
     {committees : List (Array ValidatorIndex)}
     (committeesOk : (List.range
-        (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
-      (fun position => getBeaconCommittee state state.slot position.toUInt64) = .ok committees) :
-    ∀ indices, targetIndices state (getCurrentEpoch state) = .ok indices →
+        (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
+      (fun position => getBeaconCommittee config state state.slot position.toUInt64) =
+        .ok committees) :
+    ∀ indices, targetIndices config state (getCurrentEpoch state) = .ok indices →
       honest \ (committees.flatMap Array.toList).toFinset ⊆ indices.toFinset := by
   -- The last slot ends an epoch, so an epoch has a slot.
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
@@ -195,8 +198,8 @@ theorem targetIndices_of_votesGathered {fork : Fork} {state : BeaconState preset
     exact checked
   -- The first committee of the last slot has a value, so the seed and the shuffle have one.
   obtain ⟨length, each⟩ := mapM_eq_ok_iff.mp committeesOk
-  have countPos : 0 < (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat :=
-    UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot state _)
+  have countPos : 0 < (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat :=
+    UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot valid state _)
   have firstOk := each 0 (by simpa using countPos)
   simp only [List.getElem_range] at firstOk
   obtain ⟨seed, _, _, seedOk, _, _, firstCommittee⟩ := getBeaconCommittee_ok firstOk
@@ -218,7 +221,7 @@ theorem targetIndices_of_votesGathered {fork : Fork} {state : BeaconState preset
   --
   -- So the honest validator sits in a committee of some slot of the epoch.
   obtain ⟨slot, position, committee, slotEpoch, positionLt, committeeOk, inCommittee⟩ :=
-    exists_mem_getBeaconCommittee indicesFit seedOk
+    exists_mem_getBeaconCommittee valid indicesFit seedOk
       (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) slotsFit small
       shuffleRoom epochActive
   refine List.mem_toFinset.mpr (mem_currentTarget altair participating epochActive
@@ -253,15 +256,16 @@ The active validators times the committees of the epoch fit in 64 bits. -/
 private theorem eq_of_mem_committees {fork : Fork} {state : BeaconState preset fork}
     {firstSlot secondSlot : Slot} {firstIndex secondIndex : CommitteeIndex}
     (sameEpoch : computeEpochAtSlot preset firstSlot = computeEpochAtSlot preset secondSlot)
-    (firstLt : firstIndex < getCommitteeCountPerSlot state (computeEpochAtSlot preset firstSlot))
+    (firstLt : firstIndex < getCommitteeCountPerSlot config state
+      (computeEpochAtSlot preset firstSlot))
     (secondLt :
-      secondIndex < getCommitteeCountPerSlot state (computeEpochAtSlot preset secondSlot))
+      secondIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset secondSlot))
     (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset firstSlot)).length *
-      ((getCommitteeCountPerSlot state (computeEpochAtSlot preset firstSlot)).toNat *
+      ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset firstSlot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {firstCommittee secondCommittee : Array ValidatorIndex}
-    (first : getBeaconCommittee state firstSlot firstIndex = .ok firstCommittee)
-    (second : getBeaconCommittee state secondSlot secondIndex = .ok secondCommittee)
+    (first : getBeaconCommittee config state firstSlot firstIndex = .ok firstCommittee)
+    (second : getBeaconCommittee config state secondSlot secondIndex = .ok secondCommittee)
     {member : ValidatorIndex} (firstMem : member ∈ firstCommittee)
     (secondMem : member ∈ secondCommittee) :
     firstSlot = secondSlot ∧ firstIndex = secondIndex := by
@@ -289,7 +293,7 @@ private theorem eq_of_mem_committees {fork : Fork} {state : BeaconState preset f
     UInt64.toNat_inj.mp (firstCountEq.trans secondCountEq.symm)
   subst sameCount
   -- The names of the epoch's numbers, on natural numbers.
-  generalize perSlotEq : (getCommitteeCountPerSlot state
+  generalize perSlotEq : (getCommitteeCountPerSlot config state
     (computeEpochAtSlot preset firstSlot)).toNat = perSlot at *
   generalize epochLength : preset.SLOTS_PER_EPOCH.toNat = length at *
   have firstIndexLt : firstIndex.toNat < perSlot := perSlotEq ▸ UInt64.lt_iff_toNat_lt.mp firstLt
@@ -347,18 +351,18 @@ private theorem eq_of_mem_committees {fork : Fork} {state : BeaconState preset f
 The fork, the current justified checkpoint, the committees of the epoch and their count stay.
 
 The slot does not go back, and the root of each slot before the first state reads the same. -/
-private def InsideKept (a b : ForkedBeaconState preset) : Prop :=
+private def InsideKept (config : Config) (a b : ForkedBeaconState preset) : Prop :=
   b.fork = a.fork ∧ b.state.currentJustifiedCheckpoint = a.state.currentJustifiedCheckpoint ∧
-    a.state.slot ≤ b.state.slot ∧ CommitteesKept (getCurrentEpoch a.state) a.state b.state ∧
-    getCommitteeCountPerSlot b.state (getCurrentEpoch a.state) =
-      getCommitteeCountPerSlot a.state (getCurrentEpoch a.state) ∧
+    a.state.slot ≤ b.state.slot ∧ CommitteesKept config (getCurrentEpoch a.state) a.state b.state ∧
+    getCommitteeCountPerSlot config b.state (getCurrentEpoch a.state) =
+      getCommitteeCountPerSlot config a.state (getCurrentEpoch a.state) ∧
     ∀ slot root, slot < a.state.slot → getBlockRootAtSlot b.state slot = .ok root →
       getBlockRootAtSlot a.state slot = .ok root
 
 /-- Two walks inside one epoch make one. -/
 private theorem InsideKept.trans {a m b : ForkedBeaconState preset}
-    (same : getCurrentEpoch m.state = getCurrentEpoch a.state) (one : InsideKept a m)
-    (two : InsideKept m b) : InsideKept a b := by
+    (same : getCurrentEpoch m.state = getCurrentEpoch a.state) (one : InsideKept config a m)
+    (two : InsideKept config m b) : InsideKept config a b := by
   obtain ⟨fork₁, justified₁, slot₁, kept₁, count₁, roots₁⟩ := one
   obtain ⟨fork₂, justified₂, slot₂, kept₂, count₂, roots₂⟩ := two
   rw [same] at kept₂ count₂
@@ -372,7 +376,7 @@ A slot step there runs no epoch step and no upgrade. -/
 private theorem ChainStep.insideKept
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {m b : ForkedBeaconState preset} (step : ChainStep config checks m b)
-    (same : getCurrentEpoch b.state = getCurrentEpoch m.state) : InsideKept m b := by
+    (same : getCurrentEpoch b.state = getCurrentEpoch m.state) : InsideKept config m b := by
   cases step with
   | slot computed =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
@@ -418,7 +422,7 @@ private theorem ChainStep.insideKept
 private theorem insideKept_of_chainSteps
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {a b : ForkedBeaconState preset} (steps : Relation.ReflTransGen (ChainStep config checks) a b)
-    (same : getCurrentEpoch b.state = getCurrentEpoch a.state) : InsideKept a b := by
+    (same : getCurrentEpoch b.state = getCurrentEpoch a.state) : InsideKept config a b := by
   induction steps with
   | refl =>
     exact ⟨rfl, rfl, UInt64.le_refl _, CommitteesKept.refl _ _, rfl, fun _ _ _ read => read⟩
@@ -438,11 +442,11 @@ private theorem vote_eq_of_chainSteps {honest : Finset ValidatorIndex}
     {fork₁ fork₂ : Fork} {s₁ : BeaconState preset fork₁} {s₂ : BeaconState preset fork₂}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork₁, s₁⟩ ⟨fork₂, s₂⟩)
     (room : (getActiveValidatorIndices s₁ (getCurrentEpoch s₁)).length *
-      ((getCommitteeCountPerSlot s₁ (getCurrentEpoch s₁)).toNat *
+      ((getCommitteeCountPerSlot config s₁ (getCurrentEpoch s₁)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {validator : ValidatorIndex} {data₁ data₂ : AttestationData}
-    (vote₁ : HonestVote honest s₁ (validator, data₁))
-    (vote₂ : HonestVote honest s₂ (validator, data₂))
+    (vote₁ : HonestVote config honest s₁ (validator, data₁))
+    (vote₂ : HonestVote config honest s₂ (validator, data₂))
     (same : data₁.target.epoch = data₂.target.epoch) : data₁ = data₂ := by
   have epochs : getCurrentEpoch s₂ = getCurrentEpoch s₁ :=
     vote₂.target.symm.trans (same.symm.trans vote₁.target)
@@ -496,7 +500,7 @@ theorem Run.Honest.vote_eq {x y : ForkedBeaconState preset} {honest : Finset Val
     (shuffleRoom : ∀ (before after : ForkedBeaconState preset)
       (step : Step config checks before after), run.Contains step →
       (getActiveValidatorIndices before.state (getCurrentEpoch before.state)).length *
-        ((getCommitteeCountPerSlot before.state (getCurrentEpoch before.state)).toNat *
+        ((getCommitteeCountPerSlot config before.state (getCurrentEpoch before.state)).toNat *
           preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {validator : ValidatorIndex} {data1 data2 : AttestationData}
     (member1 : (validator, data1) ∈ run.votes) (member2 : (validator, data2) ∈ run.votes)

@@ -275,20 +275,20 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
     (deadline : fork < .dencun →
       state.slot.toNat ≤ attestation.data.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
     -- The committee check is a hypothesis here: the bits fit the committees.
-    (committees : checkAttestationCommittees state attestation = .ok ())
+    (committees : checkAttestationCommittees config state attestation = .ok ())
     -- The source is the justified checkpoint of the target epoch.
     (source : attestation.data.source =
       if attestation.data.target.epoch = getCurrentEpoch state then
         state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
     -- The signature check is a hypothesis here: the indexed form passes it.
-    (valid : ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
+    (valid : ∃ indexed, getIndexedAttestation config state attestation = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true)
     -- The proposer of the slot is a validator of the registry.
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size) :
     ∃ after, processAttestation config checks state parentSlot attestation = .ok after ∧
-      ∀ attesters, getAttestingIndices state attestation = .ok attesters →
+      ∀ attesters, getAttestingIndices config state attestation = .ok attesters →
         -- The target root is the root that the state holds for the first slot of the target epoch.
         getBlockRoot state attestation.data.target.epoch = .ok attestation.data.target.root →
         ∀ attester ∈ attesters, TargetFlagAt (recentParticipation after altair

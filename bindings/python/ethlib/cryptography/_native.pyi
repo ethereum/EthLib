@@ -1435,7 +1435,7 @@ def consensus_gossip_decode_at_topic(name: str, config: dict[str, Any] | None, g
     ...
 
 def consensus_compute_subnet_for_attestation(name: str, committees_per_slot: int, slot: int, committee_index: int, /) -> int:
-    """The subnet of an attestation, from the committees per slot, its slot and its committee index."""
+    """The subnet of an attestation at a fork, from the committees per slot, its slot and its index."""
     ...
 
 def consensus_compute_subnet_for_blob_sidecar(name: str, fork: str, blob_index: int, /) -> int:

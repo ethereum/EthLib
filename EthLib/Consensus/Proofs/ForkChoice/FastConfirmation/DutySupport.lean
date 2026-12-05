@@ -289,7 +289,7 @@ theorem Execution.latest_rank_of_voteAt {Δ : ℕ} (sync : e.Synchronous Δ)
       ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
       withTarget.checkpointState attestation.data.target = .ok targetState →
-      checkAttestationCommittees targetState attestation = .ok ())
+      checkAttestationCommittees config targetState attestation = .ok ())
     {slotTime followingTime : UInt64}
     (nextSlotOk : addChecked slot 1 = .ok followingSlot)
     (slotTimeOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok slotTime)
@@ -1307,8 +1307,8 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ : ℕ} (sync
       ∃ (stateA stateB : BeaconState preset fork)
         (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
         (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-        (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-        (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+        (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+        (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
         (∃ rootA : Root, ((e.world i).state w).blockStates[rootA]? = some stateA) ∧
         (∃ rootB : Root, ((e.world k).state w).blockStates[rootB]? = some stateB) ∧
         va.state.finalizedCheckpoint = ((e.world i).state w).finalizedCheckpoint ∧
@@ -1428,8 +1428,8 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sy
       ∃ (stateA stateB : BeaconState preset fork)
         (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
         (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
-        (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
-        (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+        (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
+        (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
         (∃ rootA : Root, ((e.world i).state w).blockStates[rootA]? = some stateA) ∧
         (∃ rootB : Root, ((e.world k).state w).blockStates[rootB]? = some stateB) ∧
         va.state.finalizedCheckpoint = ((e.world i).state w).finalizedCheckpoint ∧

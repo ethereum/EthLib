@@ -30,7 +30,7 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-- From Altair, the votes of the pending attestations hold for any set, since none are kept. -/
 theorem PendingVoted.of_altair {votes : Set (ValidatorIndex × AttestationData)}
-    (altair : .altair ≤ fork) (state : BeaconState preset fork) : PendingVoted votes state :=
+    (altair : .altair ≤ fork) (state : BeaconState preset fork) : PendingVoted config votes state :=
   fun before => absurd before (Nat.not_lt_of_le altair)
 
 /-- The upgrades due at a slot keep the pending attestations well formed. -/
@@ -43,10 +43,10 @@ theorem PendingWellFormed.of_processUpgrades {forked upgraded : ForkedBeaconStat
 
 /-- The upgrades due at a slot keep the pending attestations resolved. -/
 theorem PendingResolved.of_processUpgrades {forked upgraded : ForkedBeaconState preset}
-    (holds : PendingResolved forked.state)
+    (holds : PendingResolved config forked.state)
     (computed : processUpgrades config checks forked = .ok upgraded) :
-    PendingResolved upgraded.state :=
-  processUpgrades_induction (property := fun state => PendingResolved state.state)
+    PendingResolved config upgraded.state :=
+  processUpgrades_induction (property := fun state => PendingResolved config state.state)
     (fun _ stepOk => PendingResolved.of_altair (upgradeNext_altair stepOk).1 _) holds computed
 
 /-! ## A pending frame and one attestation -/
@@ -66,10 +66,10 @@ private theorem recentEpoch_bounds (state : BeaconState preset fork) (current : 
 private theorem PendingFrame.committeesKept
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (frame : PendingFrame state after) (current : Bool) :
-    CommitteesKept (if current then getCurrentEpoch state else getPreviousEpoch state)
+    CommitteesKept config (if current then getCurrentEpoch state else getPreviousEpoch state)
       state after := by
   obtain ⟨low, high⟩ := recentEpoch_bounds state current
-  exact CommitteesKept.of_activeKept apart (frame.active.mono low) frame.mixes low high
+  exact CommitteesKept.of_activeKept Iff.rfl apart (frame.active.mono low) frame.mixes low high
 
 /-- A pending frame keeps the recent pending attestations well formed. -/
 private theorem PendingWellFormed.of_pendingFrame (frame : PendingFrame state after)
@@ -120,14 +120,14 @@ private theorem PendingEpochs.of_pendingFrame (frame : PendingFrame state after)
 private theorem PendingResolved.of_pendingFrame
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (frame : PendingFrame state after) (epochs : PendingEpochs state)
-    (resolved : PendingResolved state) : PendingResolved after := by
+    (resolved : PendingResolved config state) : PendingResolved config after := by
   intro before attestation member
   rw [frame.previousPending before, frame.currentPending before] at member
   obtain ⟨previous, current⟩ := epochs before
   have kept : ∀ inCurrent : Bool, computeEpochAtSlot preset attestation.data.slot =
       (if inCurrent then getCurrentEpoch state else getPreviousEpoch state) →
-      getPendingAttestingIndices after attestation =
-        getPendingAttestingIndices state attestation := by
+      getPendingAttestingIndices config after attestation =
+        getPendingAttestingIndices config state attestation := by
     intro inCurrent atSlot
     unfold getPendingAttestingIndices
     rw [frame.committeesKept apart inCurrent _ _ atSlot]
@@ -226,25 +226,25 @@ private theorem PendingWellFormed.of_processAttestation
 
 /-- Before Altair, an attestation keeps the pending attestations resolved, the new one too. -/
 private theorem PendingResolved.of_processAttestation {parentSlot : Slot}
-    {attestation : Attestation preset fork} (resolved : PendingResolved state)
+    {attestation : Attestation preset fork} (resolved : PendingResolved config state)
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
-    PendingResolved after := by
+    PendingResolved config after := by
   intro before other member
   have registry := processAttestation_registry computed
   -- The registry and the mixes stay, so every committee does.
-  have same : ∀ attestation, getPendingAttestingIndices after attestation =
-      getPendingAttestingIndices state attestation := by
+  have same : ∀ attestation, getPendingAttestingIndices config after attestation =
+      getPendingAttestingIndices config state attestation := by
     intro attestation
     unfold getPendingAttestingIndices
-    rw [CommitteesKept.of_eq (congrArg (·.data) registry.1) (congrArg (·.elements) registry.2)
-      _ _ _ rfl]
+    rw [CommitteesKept.of_eq Iff.rfl (congrArg (·.data) registry.1)
+      (congrArg (·.elements) registry.2) _ _ _ rfl]
   rw [same]
   obtain ⟨-, -, -, -, -, ⟨committee, committeeOk, sized⟩, -⟩ :=
     processAttestation_checks before computed
   obtain ⟨pending, bits, dataEq, -, -, inPrevious, inCurrent⟩ :=
     processAttestation_lists before computed
   -- The new one reads the committee that the attestation names, with one bit per member.
-  have fresh : ∃ signers, getPendingAttestingIndices state pending = .ok signers := by
+  have fresh : ∃ signers, getPendingAttestingIndices config state pending = .ok signers := by
     unfold getPendingAttestingIndices
     rw [dataEq, committeeOk, bits]
     simp only [bind, Except.bind, committeeAttesters, sized, Nat.zero_add, Nat.lt_irrefl,
@@ -307,13 +307,14 @@ There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
 theorem PendingResolved.of_processBlock
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork} (wellFormed : PendingWellFormed state)
-    (resolved : PendingResolved state)
+    (resolved : PendingResolved config state)
     (computed : processBlock config checks engine state block = .ok after) :
-    PendingResolved after := by
+    PendingResolved config after := by
   by_cases before : fork < .altair
   · obtain ⟨first, last, head, attested, tail⟩ := processBlock_pendingSplit before computed
     have epochs := PendingEpochs.of_wellFormed wellFormed
-    have middle := foldlM_ok_invariant (fun state => PendingEpochs state ∧ PendingResolved state)
+    have middle := foldlM_ok_invariant (fun state => PendingEpochs state ∧
+      PendingResolved config state)
       (fun _ _ _ holds ok => ⟨holds.1.of_processAttestation ok, holds.2.of_processAttestation ok⟩)
       ⟨epochs.of_pendingFrame head, resolved.of_pendingFrame apart head epochs⟩ attested
     exact middle.2.of_pendingFrame apart tail middle.1
@@ -322,15 +323,15 @@ theorem PendingResolved.of_processBlock
 /-! ## A block after the slots and upgrades before it -/
 
 /-- The three facts on the pending attestations, and the equal early justified checkpoints. -/
-private def PendingFacts (state : BeaconState preset fork) : Prop :=
-  PendingWellFormed state ∧ PendingResolved state ∧ PendingVoted Set.univ state ∧
+private def PendingFacts (config : Config) (state : BeaconState preset fork) : Prop :=
+  PendingWellFormed state ∧ PendingResolved config state ∧ PendingVoted config Set.univ state ∧
     JustifiedEarly state
 
 /-- One slot keeps the four facts. -/
 private theorem PendingFacts.of_advanceSlot
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (facts : PendingFacts state) (computed : advanceSlot config checks state = .ok after) :
-    PendingFacts after := by
+    (facts : PendingFacts config state) (computed : advanceSlot config checks state = .ok after) :
+    PendingFacts config after := by
   obtain ⟨wellFormed, resolved, voted, early⟩ := facts
   refine ⟨wellFormed.of_advanceSlot computed, resolved.of_advanceSlot apart wellFormed computed,
     ?_, early.of_advanceSlot computed⟩
@@ -340,9 +341,9 @@ private theorem PendingFacts.of_advanceSlot
 
 /-- The upgrades due at a slot keep the four facts. -/
 private theorem PendingFacts.of_processUpgrades {forked upgraded : ForkedBeaconState preset}
-    (facts : PendingFacts forked.state)
+    (facts : PendingFacts config forked.state)
     (computed : processUpgrades config checks forked = .ok upgraded) :
-    PendingFacts upgraded.state :=
+    PendingFacts config upgraded.state :=
   ⟨facts.1.of_processUpgrades computed, facts.2.1.of_processUpgrades computed,
     facts.2.2.1.of_processUpgrades computed, facts.2.2.2.of_processUpgrades computed⟩
 
@@ -350,8 +351,9 @@ private theorem PendingFacts.of_processUpgrades {forked upgraded : ForkedBeaconS
 private theorem PendingFacts.of_advanceSlotsAcross
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     ∀ {count : Nat} {forked reached : ForkedBeaconState preset},
-      PendingFacts forked.state → advanceSlotsAcross config checks count forked = .ok reached →
-        PendingFacts reached.state
+      PendingFacts config forked.state → advanceSlotsAcross config checks count forked =
+        .ok reached →
+        PendingFacts config reached.state
   | 0, forked, reached, facts, computed => by
     simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
     exact computed ▸ facts
@@ -373,17 +375,17 @@ theorem stateTransitionAcross_pending {forked : ForkedBeaconState preset}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (wellFormed : PendingWellFormed forked.state) (resolved : PendingResolved forked.state)
-    (voted : PendingVoted Set.univ forked.state) (early : JustifiedEarly forked.state)
+    (wellFormed : PendingWellFormed forked.state) (resolved : PendingResolved config forked.state)
+    (voted : PendingVoted config Set.univ forked.state) (early : JustifiedEarly forked.state)
     (computed :
       stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
-    PendingWellFormed after ∧ PendingResolved after ∧ PendingVoted Set.univ after ∧
+    PendingWellFormed after ∧ PendingResolved config after ∧ PendingVoted config Set.univ after ∧
       JustifiedEarly after := by
   -- The state advances to the slot of the block, with the upgrades on the way.
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
   simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, _, advancedOk⟩ := slotsOk
-  obtain ⟨wellFormed', resolved', voted', early'⟩ : PendingFacts advanced :=
+  obtain ⟨wellFormed', resolved', voted', early'⟩ : PendingFacts config advanced :=
     PendingFacts.of_advanceSlotsAcross apart ⟨wellFormed, resolved, voted, early⟩ advancedOk
   have blockOk := (applySignedBlock_ok applied).2.1
   -- Before Altair, the pending attestations stay well formed and resolved.

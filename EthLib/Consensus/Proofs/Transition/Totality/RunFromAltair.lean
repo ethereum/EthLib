@@ -215,7 +215,7 @@ private theorem UpgradesPass.early {forked reached : ForkedBeaconState preset}
     (altair : .altair ≤ forked.fork) (before : forked.fork < .pectra)
     (early : forked.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat <
       config.ELECTRA_FORK_EPOCH.toNat) :
-    UpgradeDraws reached := by
+    UpgradeDraws config reached := by
   induction passes with
   | refl forked =>
     obtain ⟨fork, state⟩ := forked

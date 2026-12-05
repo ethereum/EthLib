@@ -42,7 +42,7 @@ def Quiet (state : BeaconState preset fork) : Prop :=
     ∀ altair : .altair ≤ fork, ∀ flags ∈ (state.previousEpochParticipation altair).data, flags = 0
 
 /-- When no validator has signed, the signers hold at most the total active balance. -/
-theorem Quiet.signers (quiet : Quiet state) : SignersWithinActive state :=
+theorem Quiet.signers (quiet : Quiet state) : SignersWithinActive config state :=
   .of_quiet (fun before => ⟨quiet.2.1 before, quiet.1.1 before⟩)
     fun altair => ⟨quiet.2.2 altair, quiet.1.2 altair⟩
 

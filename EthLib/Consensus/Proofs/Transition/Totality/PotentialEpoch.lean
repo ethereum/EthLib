@@ -60,9 +60,9 @@ theorem processEpoch_supplyPotential_le {config : Config} {checks : SignatureChe
     -- The participation lists must match the registry.
     --
     -- The pending attestations must resolve.
-    (sized : ParticipationMatches state) (resolved : PendingResolved state)
+    (sized : ParticipationMatches state) (resolved : PendingResolved config state)
     -- The signers of the previous epoch hold at most the total active balance.
-    (signers : SignersWithinActive state)
+    (signers : SignersWithinActive config state)
     (computed : processEpoch config checks state = .ok after) :
     supplyPotential after ((getCurrentEpoch state).toNat + 1) + slashedBalanceSum state ≤
       supplyPotential state (getCurrentEpoch state).toNat + slashedBalanceSum after +
@@ -104,9 +104,9 @@ theorem processEpoch_supplyPotential_le_issuance {config : Config} {checks : Sig
     -- The participation lists must match the registry.
     --
     -- The pending attestations must resolve.
-    (sized : ParticipationMatches state) (resolved : PendingResolved state)
+    (sized : ParticipationMatches state) (resolved : PendingResolved config state)
     -- The signers of the previous epoch hold at most the total active balance.
-    (signers : SignersWithinActive state)
+    (signers : SignersWithinActive config state)
     (computed : processEpoch config checks state = .ok after) :
     supplyPotential after ((getCurrentEpoch state).toNat + 1) ≤
       supplyPotential state (getCurrentEpoch state).toNat +
