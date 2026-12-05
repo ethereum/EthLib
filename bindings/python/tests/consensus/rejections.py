@@ -76,6 +76,8 @@ ACCESSOR: dict[str, Kind] = {
     "invalidPubkeys": AssertionError,
     "wrongSource": AssertionError,
     "sameSlotIndexNotZero": AssertionError,
+    "aggregationSlotOutOfRange": AssertionError,
+    "aggregationIndexOutOfRange": IndexError,
 }
 
 TRANSITION: dict[str, Kind] = {

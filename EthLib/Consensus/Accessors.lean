@@ -91,6 +91,12 @@ inductive AccessorError where
       (justifiedRoot : Root)
   /-- From Gloas: an attestation for the block of its own slot has a nonzero index. -/
   | sameSlotIndexNotZero (index : CommitteeIndex)
+  /-- From PQ: the window of aggregation committees holds no committees for the slot. -/
+  | aggregationSlotOutOfRange (slot stateSlot : Slot)
+  /-- From PQ: the slot has no aggregation committee at the index.
+
+  It holds the index and the number of aggregation committees of the slot. -/
+  | aggregationIndexOutOfRange (index : CommitteeIndex) (count : Nat)
   deriving DecidableEq, Repr
 
 /-- Whether a validator is active in an epoch: from its activation epoch, before its exit epoch. -/

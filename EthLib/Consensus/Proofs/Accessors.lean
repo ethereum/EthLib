@@ -1111,7 +1111,7 @@ theorem eq_of_mem_getBeaconCommittee {state : BeaconState preset fork}
 Its index must be below the count of its slot, and the registry must stay within its limit.
 
 The bounds of its epoch must fit in 64 bits. -/
-private theorem getBeaconCommittee_nodup {state : BeaconState preset fork}
+theorem nodup_of_getBeaconCommittee {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit) {slot : Slot} {index : CommitteeIndex}
     (below : index < getCommitteeCountPerSlot state (computeEpochAtSlot preset slot))
     (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
@@ -1195,7 +1195,7 @@ theorem getBeaconCommittees_nodup {state : BeaconState preset fork}
   refine ⟨fun c mem => ?_, ?_⟩
   · obtain ⟨i, lt, rfl⟩ := List.getElem_of_mem mem
     obtain ⟨ok, iLt⟩ := read i lt
-    exact getBeaconCommittee_nodup within (below i iLt) fits ok
+    exact nodup_of_getBeaconCommittee within (below i iLt) fits ok
   · -- Two committees of one slot that share a member have the same index.
     rw [List.pairwise_iff_getElem]
     intro i j iLt jLt lt v vIn v' vIn' equal

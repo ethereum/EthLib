@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Accessors
+public import EthLib.Consensus.AggregationCommittee
 public import EthLib.Consensus.BeaconApi.Blocks
 public import EthLib.Consensus.BeaconApi.ChainEvents
 public import EthLib.Consensus.BeaconApi.Committees
@@ -41,6 +42,7 @@ public import EthLib.Consensus.PayloadTimeliness
 public import EthLib.Consensus.Config
 public import EthLib.Consensus.ConsensusVersion
 public import EthLib.Consensus.Constants
+public import EthLib.Consensus.Containers.AggregationCommittee
 public import EthLib.Consensus.Containers.Attestation
 public import EthLib.Consensus.Containers.Bid
 public import EthLib.Consensus.Containers.Block

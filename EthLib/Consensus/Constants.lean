@@ -19,6 +19,8 @@ The constants of Gloas come from EIP-7732 and EIP-8282, both in Last Call on 202
 They can change until the EIPs are final.
 
 The constant of Heze comes from EIP-7805, a Draft on 2026-11-03.
+
+The constant of PQ, the post-quantum fork, comes from EIP-8530, a Draft on 2026-12-05.
 -/
 
 @[expose] public section
@@ -44,6 +46,9 @@ def BASIS_POINTS : UInt64 := 10000
 
 /-- The number of aggregators that each committee aims to select. -/
 def TARGET_AGGREGATORS_PER_COMMITTEE : UInt64 := 16
+
+/-- From PQ: the most members of the aggregation committee of a beacon committee. -/
+def AGGREGATORS_PER_COMMITTEE : UInt64 := 4
 
 /-- The most requests that a node sends at once under one request and response protocol. -/
 def MAX_CONCURRENT_REQUESTS : UInt64 := 2
