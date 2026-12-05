@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Totality/Departures.lean` counts the validators that leave the active set, and bounds the weight of the flags by that count (part of [#2601](https://github.com/ethereum/EthLib/issues/2601)).
+  - `departingAt state epoch` counts the positions active at the epoch before and not at the epoch, and `departedSince state first` sums it over the epochs from a first one to the one before the current epoch.
+  - A position leaves at most once: `sum_departingAt_le_size` and `departedSince_add_departingAt_le_size` bound these counts by the registry size.
+  - A step that keeps activity up to a bound keeps the count at each epoch up to it, keeps `departedSince` within an epoch, and on a step into the next epoch adds those who leave at the epoch it ends (`departingAt_of_activeKept`, `departedSince_of_activeKept`, `departedSince_of_next`).
+  - `activeBalanceAt_previous_le` bounds the active balance of the previous epoch by the current one plus the largest cap for each validator that leaves.
+  - `flagRewardWeight_le_departing` bounds the weight of the flags by `attestationWeightBound`, which grows as the root of the budget, plus `Preset.departureWeight` for each validator that leaves at the current epoch.
+    It needs flags only at active validators and effective balances within their caps, but no bound on the exit churn.
+
 - In Lean, `ConfirmedCalls.segmentMembers_cover` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) covers a one-confirmed segment of a call's head chain whose base is of the epoch before the call's or a later one, not only the walk that the call accepts (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   Each member of the segment passes the call's one-confirmation test, and the segment's base covers honest heads from the call on.
   Then every up-to-date honest head descends from each member up to the horizon, or two honest stores collide, or accountable-safety evidence holds.
