@@ -233,7 +233,7 @@ theorem rewardReads_congr {other : BeaconState preset fork}
   · simp only [getPreviousEpoch, getCurrentEpoch, slot]
 
 /-- A step that keeps the queue of pending deposits keeps their sum. -/
-private theorem pendingDepositSum_eq_of_pendingDeposits
+theorem pendingDepositSum_eq_of_pendingDeposits
     (same : after.pendingDeposits = state.pendingDeposits) :
     pendingDepositSum after = pendingDepositSum state := by
   unfold pendingDepositSum
@@ -337,6 +337,114 @@ private theorem supply_le_of_tail {config : Config} {checks : SignatureChecks}
   rw [balances, pendingDepositSum_eq_of_pendingDeposits queue.2]
   exact raised
 
+/-- A measure that reads only the registry, the balances and the queue of pending deposits. -/
+def ReadsSupply (measure : BeaconState preset fork → Nat) : Prop :=
+  ∀ {a b : BeaconState preset fork}, b.validators = a.validators → b.balances = a.balances →
+    b.pendingDeposits = a.pendingDeposits → measure b = measure a
+
+/-- The supply reads only the balances and the queue of pending deposits. -/
+theorem readsSupply_supply :
+    ReadsSupply (preset := preset) (fork := fork) fun s => balanceSum s + pendingDepositSum s :=
+  fun _ balances pending => by
+    simp only [balanceSum_eq_of_balances balances, pendingDepositSum_eq_of_pendingDeposits pending]
+
+/-- The deltas at one position raise the supply by at most the reward there. -/
+theorem deltasRaise_supply :
+    DeltasRaise (preset := preset) (fork := fork) fun s => balanceSum s + pendingDepositSum s :=
+  fun {_ _ _ state _} computed => by
+    have raised := deltasRaise_balanceSum computed
+    obtain ⟨_, inside, _, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
+    -- A new balance keeps the queue.
+    have same (balance : Gwei) :
+        pendingDepositSum (state.putBalance _ inside balance) = pendingDepositSum state := rfl
+    simp only [same]
+    omega
+
+/-- From Altair, the first three steps of the epoch raise a measure by at most the issuance bound.
+
+The measure reads only the registry, the balances and the queue.
+
+The deltas raise it by at most their rewards.
+
+They are justification and finalization, the update of the inactivity scores, and the rewards.
+
+The bound reads the active balance of the state before the epoch. -/
+theorem measure_le_of_head {config : Config} {checks : SignatureChecks}
+    {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
+    (reads : ReadsSupply measure)
+    -- The registry must be within its limit.
+    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    -- The increment must be positive.
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The base reward must fit.
+    (perIncrement :
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    {total : Gwei} (active : getTotalActiveBalance state = .ok total)
+    {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    (weighed : ∀ flagIndex, ∃ indices,
+      getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+          (getPreviousEpoch state) = .ok indices ∧
+        getTotalBalance state indices = .ok (participatingBalance flagIndex))
+    -- No flag of the previous epoch may have been set by more balance than is active.
+    (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
+    (trace : EpochTrace (action config checks) [.justification, .inactivity, .rewards]
+      state after) :
+    measure after ≤ measure state + preset.epochIssuance total.toNat := by
+  obtain _ | ⟨justifiedOk, trace⟩ := trace
+  obtain _ | ⟨scoredOk, trace⟩ := trace
+  obtain _ | ⟨rewardedOk, trace⟩ := trace
+  cases trace
+  rename_i justified scored
+  have justifiedEq : processJustificationAndFinalization state = .ok justified :=
+    action_cases.mp justifiedOk
+  have scoredEq := action_cases.mp scoredOk
+  simp only [Edge, altair, ↓reduceDIte] at scoredEq
+  have rewardedEq : processRewardsAndPenalties config scored = .ok after :=
+    action_cases.mp rewardedOk
+  -- Justification changes only the checkpoints and their bits, and the scores only the scores.
+  obtain ⟨-, -, -, -, -, validators1, -, -, previous1, current1⟩ :=
+    processJustificationAndFinalization_keeps justifiedEq
+  have slot1 := processJustificationAndFinalization_slot justifiedEq
+  have kept1 : justified.balances = state.balances ∧
+      justified.pendingDeposits = state.pendingDeposits := by
+    obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedEq
+    · exact ⟨rfl, rfl⟩
+    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+      exact ⟨by rw [← rest], by rw [← rest]⟩
+  have scoredFrame := processInactivityUpdates_frame scoredEq
+  have field {α : Type} (read : BeaconState preset fork → α)
+      (same : ∀ scores, read { justified with inactivityScores := scores } = read justified) :
+      read scored = read justified := by
+    rw [scoredFrame]
+    exact same _
+  -- So the rewards read the registry, the slot and the flags of the state before the epoch.
+  obtain ⟨activeSame, totalSame, indicesSame, previousSame⟩ := rewardReads_congr
+    ((field _ fun _ => rfl).trans validators1) ((field _ fun _ => rfl).trans slot1)
+    ((field _ fun _ => rfl).trans previous1) ((field _ fun _ => rfl).trans current1)
+  obtain ⟨perIncrement, per, perValue⟩ := getBaseRewardPerIncrement_eq increment perIncrement
+    (le_getTotalBalance (getTotalActiveBalance_ok active))
+  have rise := processRewardsAndPenalties_measure_le_of_participating_le raise altair
+    (by
+      unfold BeaconState.RegistryWithinLimit
+      rw [(field _ fun _ => rfl).trans validators1]
+      exact within)
+    rewardedEq (activeSame.trans active) per
+    (fun flagIndex => by
+      obtain ⟨indices, listed, weighs⟩ := weighed flagIndex
+      exact ⟨indices, by rw [indicesSame, previousSame]; exact listed,
+        by rw [totalSame]; exact weighs⟩)
+    kept increment
+  have bounded := rise_le_epochIssuance (preset := preset)
+    (increment := preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    (Nat.lt_of_lt_of_le increment (UInt64.le_iff_toNat_le.mp
+      (le_getTotalBalance (getTotalActiveBalance_ok active))))
+  rw [← perValue] at bounded
+  -- The scores and justification keep the registry, the balances and the queue.
+  have same : measure scored = measure state :=
+    reads ((field _ fun _ => rfl).trans validators1) ((field _ fun _ => rfl).trans kept1.1)
+      ((field _ fun _ => rfl).trans kept1.2)
+  omega
+
 /-- From Altair, the first three steps of the epoch raise the supply by at most the issuance bound.
 
 They are justification and finalization, the update of the inactivity scores, and the rewards.
@@ -361,64 +469,9 @@ theorem supply_le_of_head {config : Config} {checks : SignatureChecks}
     (trace : EpochTrace (action config checks) [.justification, .inactivity, .rewards]
       state after) :
     balanceSum after + pendingDepositSum after ≤
-      balanceSum state + pendingDepositSum state + preset.epochIssuance total.toNat := by
-  obtain _ | ⟨justifiedOk, trace⟩ := trace
-  obtain _ | ⟨scoredOk, trace⟩ := trace
-  obtain _ | ⟨rewardedOk, trace⟩ := trace
-  cases trace
-  rename_i justified scored
-  have justifiedEq : processJustificationAndFinalization state = .ok justified :=
-    action_cases.mp justifiedOk
-  have scoredEq := action_cases.mp scoredOk
-  simp only [Edge, altair, ↓reduceDIte] at scoredEq
-  have rewardedEq : processRewardsAndPenalties config scored = .ok after :=
-    action_cases.mp rewardedOk
-  have pendingRewarded := (loadKeptLaws.processRewardsAndPenalties rewardedEq).2
-  -- Justification changes only the checkpoints and their bits, and the scores only the scores.
-  obtain ⟨-, -, -, -, -, validators1, -, -, previous1, current1⟩ :=
-    processJustificationAndFinalization_keeps justifiedEq
-  have slot1 := processJustificationAndFinalization_slot justifiedEq
-  have kept1 : justified.balances = state.balances ∧
-      justified.pendingDeposits = state.pendingDeposits := by
-    obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedEq
-    · exact ⟨rfl, rfl⟩
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
-      exact ⟨by rw [← rest], by rw [← rest]⟩
-  have scoredFrame := processInactivityUpdates_frame scoredEq
-  have field {α : Type} (read : BeaconState preset fork → α)
-      (same : ∀ scores, read { justified with inactivityScores := scores } = read justified) :
-      read scored = read justified := by
-    rw [scoredFrame]
-    exact same _
-  -- So the rewards read the registry, the slot and the flags of the state before the epoch.
-  obtain ⟨activeSame, totalSame, indicesSame, previousSame⟩ := rewardReads_congr
-    ((field _ fun _ => rfl).trans validators1) ((field _ fun _ => rfl).trans slot1)
-    ((field _ fun _ => rfl).trans previous1) ((field _ fun _ => rfl).trans current1)
-  obtain ⟨perIncrement, per, perValue⟩ := getBaseRewardPerIncrement_eq increment perIncrement
-    (le_getTotalBalance (getTotalActiveBalance_ok active))
-  have rise := processRewardsAndPenalties_balanceSum_le_of_participating_le altair
-    (by
-      unfold BeaconState.RegistryWithinLimit
-      rw [(field _ fun _ => rfl).trans validators1]
-      exact within)
-    rewardedEq (activeSame.trans active) per
-    (fun flagIndex => by
-      obtain ⟨indices, listed, weighs⟩ := weighed flagIndex
-      exact ⟨indices, by rw [indicesSame, previousSame]; exact listed,
-        by rw [totalSame]; exact weighs⟩)
-    kept increment
-  have bounded := rise_le_epochIssuance (preset := preset)
-    (increment := preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-    (Nat.lt_of_lt_of_le increment (UInt64.le_iff_toNat_le.mp
-      (le_getTotalBalance (getTotalActiveBalance_ok active))))
-  rw [← perValue] at bounded
-  -- The scores and justification keep the balances and the queue of pending deposits.
-  have balances : balanceSum scored = balanceSum state :=
-    balanceSum_eq_of_balances ((field _ fun _ => rfl).trans kept1.1)
-  have pending : pendingDepositSum after = pendingDepositSum state :=
-    pendingDepositSum_eq_of_pendingDeposits
-      (pendingRewarded.trans ((field _ fun _ => rfl).trans kept1.2))
-  omega
+      balanceSum state + pendingDepositSum state + preset.epochIssuance total.toNat :=
+  measure_le_of_head deltasRaise_supply readsSupply_supply altair within increment perIncrement
+    active weighed kept trace
 
 /-- A new validator raises the sum of the effective balances by at most the amount it starts with.
 

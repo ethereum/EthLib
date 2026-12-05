@@ -19,7 +19,7 @@ That condition holds when no pending attestation is left and no participation fl
 
 namespace EthLib.Consensus
 
-open Base
+open Base EpochStage
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
 
@@ -63,6 +63,68 @@ theorem SignersWithinActive.of_quiet
       listed weighed active
   · exact participatingBalance_le_of_unset altair (unset altair).1 (unset altair).2 listed
       weighed active
+
+/-- The first three steps of the epoch raise a measure by at most the issuance of a budget.
+
+The measure reads only the registry, the balances and the queue.
+
+The deltas raise it by at most their rewards.
+
+The bound is that of the rewards before Altair, which is the larger one.
+
+It assumes the signers of the previous epoch hold at most the total active balance. -/
+theorem measure_le_of_head_of_signers {config : Config} {checks : SignatureChecks}
+    {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
+    (reads : ReadsSupply measure)
+    -- The registry must be within its limit.
+    {budget : Nat} (within : state.RegistryWithinLimit)
+    -- The increment must be positive.
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- One increment times the base reward factor fits in 64 bits.
+    (perIncrement :
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The sum of the effective balances fits in 64 bits.
+    (summed : effectiveBalanceSum state < 2 ^ 64)
+    -- The budget must be at least one increment and at least the sum of the effective balances.
+    (budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) ≤ budget)
+    -- The participation lists must match the registry.
+    --
+    -- The pending attestations must resolve.
+    (sized : ParticipationMatches state) (resolved : PendingResolved state)
+    -- That assumption holds when no one has signed.
+    (signers : SignersWithinActive state)
+    (trace : EpochTrace (action config checks) [.justification, .inactivity, .rewards]
+      state after) :
+    measure after ≤ measure state + preset.epochIssuanceBeforeAltair budget := by
+  obtain ⟨total, active, _, totalLe⟩ := getTotalActiveBalance_exists_ok within summed
+  have totalBudget : total.toNat ≤ budget := by
+    rcases totalLe with rfl | le <;> omega
+  obtain ⟨beforeSigned, altairSigned⟩ := signers total active
+  by_cases altair : Fork.altair ≤ fork
+  · -- From Altair, each flag has its participating validators and their balance.
+    choose indices listed inside using fun flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length =>
+      getUnslashedParticipatingIndices_exists_ok within altair flagIndex.val.toUInt64
+        (Or.inl rfl) sized
+    choose participatingBalance weighed _ using fun flagIndex =>
+      getTotalBalance_exists_ok (inside flagIndex) summed
+    have raised := measure_le_of_head raise reads altair within increment perIncrement active
+      (fun flagIndex => ⟨indices flagIndex, listed flagIndex, weighed flagIndex⟩)
+      (fun flagIndex => altairSigned altair flagIndex _ _ (listed flagIndex) (weighed flagIndex))
+      trace
+    have issued := (preset.epochIssuance_le_epochIssuanceBeforeAltair total.toNat).trans
+      (preset.epochIssuanceBeforeAltair_mono totalBudget)
+    omega
+  · -- Before Altair, the pending attestations that match the source have their signers.
+    have before : fork < .altair := Nat.lt_of_not_le altair
+    have matching := getMatchingSourceAttestations_eq_ok (state := state) before
+      (Or.inl rfl)
+    obtain ⟨attesters, listed, inside⟩ := getUnslashedAttestingIndices_exists_ok
+      fun attestation member => resolved before attestation (mem_recent_of_mem_source member)
+    obtain ⟨attestingBalance, weighed, _⟩ := getTotalBalance_exists_ok inside summed
+    have raised := measure_le_of_head_of_lt_altair raise reads before within increment active
+      matching listed weighed (beforeSigned before _ _ _ matching listed weighed) trace
+    have issued := preset.epochIssuanceBeforeAltair_mono totalBudget
+    omega
 
 /-- One epoch raises the balances and the pending deposits by at most the issuance of a budget.
 

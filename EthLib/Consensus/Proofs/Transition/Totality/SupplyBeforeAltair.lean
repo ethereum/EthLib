@@ -470,6 +470,44 @@ private theorem sum_attestationRewards_le {config : Config} (before : fork < .al
 
 That is an assumption: it fails when validators that signed exit at the epoch boundary.
 
+Then the step raises such a measure by at most the issuance bound. -/
+theorem processRewardsAndPenalties_measure_le_of_lt_altair {config : Config}
+    {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
+    -- The step needs a registry within its limit.
+    (before : fork < .altair) (within : state.RegistryWithinLimit)
+    -- It needs an increment above zero.
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    (computed : processRewardsAndPenalties config state = .ok after)
+    {total : Gwei} (active : getTotalActiveBalance state = .ok total)
+    {attestations : Array (PendingAttestation preset)} {attesters : List ValidatorIndex}
+    {attestingBalance : Gwei}
+    (matching :
+      getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations)
+    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (weighed : getTotalBalance state attesters = .ok attestingBalance)
+    -- The signers are the unslashed ones of the previous epoch.
+    --
+    -- The active balance is the current one.
+    (kept : attestingBalance ≤ total) :
+    measure after ≤ measure state + preset.epochIssuanceBeforeAltair total.toNat := by
+  by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
+  · rw [processRewardsAndPenalties_genesis config genesis] at computed
+    cases computed
+    exact Nat.le_add_right _ _
+  have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
+  simp only [processRewardsAndPenalties, genesis, notAltair, ↓reduceIte, ↓reduceDIte,
+    bind_ok_iff] at computed
+  obtain ⟨⟨rewards, penalties⟩, found, applied⟩ := computed
+  have raised := raise.foldlM_applyDeltas_le (indices := List.range _) applied
+  simp only at raised
+  have bounded := sum_attestationRewards_le before within increment found active matching
+    listed weighed kept
+  omega
+
+/-- Before Altair, take a step where the source signers hold no more balance than is active.
+
+That is an assumption: it fails when validators that signed exit at the epoch boundary.
+
 Then the step raises the sum of the balances by at most the issuance bound. -/
 theorem processRewardsAndPenalties_balanceSum_le_of_lt_altair {config : Config}
     -- The step needs a registry within its limit.
@@ -488,20 +526,9 @@ theorem processRewardsAndPenalties_balanceSum_le_of_lt_altair {config : Config}
     --
     -- The active balance is the current one.
     (kept : attestingBalance ≤ total) :
-    balanceSum after ≤ balanceSum state + preset.epochIssuanceBeforeAltair total.toNat := by
-  by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
-  · rw [processRewardsAndPenalties_genesis config genesis] at computed
-    cases computed
-    exact Nat.le_add_right _ _
-  have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
-  simp only [processRewardsAndPenalties, genesis, notAltair, ↓reduceIte, ↓reduceDIte,
-    bind_ok_iff] at computed
-  obtain ⟨⟨rewards, penalties⟩, found, applied⟩ := computed
-  have raised := balanceSum_foldlM_applyDeltas_le (indices := List.range _) applied
-  simp only at raised
-  have bounded := sum_attestationRewards_le before within increment found active matching
-    listed weighed kept
-  omega
+    balanceSum after ≤ balanceSum state + preset.epochIssuanceBeforeAltair total.toNat :=
+  processRewardsAndPenalties_measure_le_of_lt_altair deltasRaise_balanceSum before within increment
+    computed active matching listed weighed kept
 
 /-- Before Altair, the steps after the rewards never raise the sum of the balances.
 
@@ -560,6 +587,67 @@ private theorem getUnslashedAttestingIndices_congr {other : BeaconState preset f
     funext fun attestation => by simp only [getPendingAttestingIndices, committees]
   simp only [getUnslashedAttestingIndices, unslashedAmong, pending, getValidator, validators]
 
+/-- Before Altair, the first three steps of the epoch raise a measure by at most the bound.
+
+The measure reads only the registry, the balances and the queue.
+
+The deltas raise it by at most their rewards.
+
+The bound reads the active balance of the state before the epoch.
+
+Assume the unslashed signers of the source in the previous epoch hold at most the active balance. -/
+theorem measure_le_of_head_of_lt_altair {config : Config} {checks : SignatureChecks}
+    {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
+    (reads : ReadsSupply measure)
+    -- The registry must be within its limit.
+    (before : fork < .altair) (within : state.RegistryWithinLimit)
+    -- The increment must be above zero.
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    {total : Gwei} (active : getTotalActiveBalance state = .ok total)
+    {attestations : Array (PendingAttestation preset)} {attesters : List ValidatorIndex}
+    {attestingBalance : Gwei}
+    (matching :
+      getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations)
+    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    (weighed : getTotalBalance state attesters = .ok attestingBalance)
+    -- That assumption fails when validators that signed exit at the epoch boundary.
+    (kept : attestingBalance ≤ total)
+    (trace : EpochTrace (action config checks) [.justification, .inactivity, .rewards]
+      state after) :
+    measure after ≤ measure state + preset.epochIssuanceBeforeAltair total.toNat := by
+  have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
+  obtain _ | ⟨justifiedOk, trace⟩ := trace
+  obtain _ | ⟨scoredOk, trace⟩ := trace
+  obtain _ | ⟨rewardedOk, trace⟩ := trace
+  cases trace
+  rename_i justified scored
+  have justifiedEq : processJustificationAndFinalization state = .ok justified :=
+    action_cases.mp justifiedOk
+  have scoredEq := action_cases.mp scoredOk
+  simp only [Edge, notAltair, ↓reduceDIte] at scoredEq
+  subst scoredEq
+  have rewardedEq : processRewardsAndPenalties config justified = .ok after :=
+    action_cases.mp rewardedOk
+  -- Justification changes only the checkpoints and their bits, which the rewards do not read.
+  obtain ⟨validators, slot, balances, mixes, previousVotes, currentVotes, previousFlags,
+    currentFlags⟩ := processJustificationAndFinalization_rewardFields justifiedEq
+  have pending : justified.pendingDeposits = state.pendingDeposits := by
+    rw [processJustificationAndFinalization_eq justifiedEq]
+  obtain ⟨activeSame, totalSame, -, previousSame⟩ :=
+    rewardReads_congr validators slot previousFlags currentFlags
+  have matchingSame : getMatchingSourceAttestations justified before
+      (getPreviousEpoch justified) = .ok attestations := by
+    rw [previousSame, ← matching]
+    unfold getMatchingSourceAttestations getCurrentEpoch
+    rw [slot, previousVotes, currentVotes, previousSame]
+  have raised := processRewardsAndPenalties_measure_le_of_lt_altair raise before
+    (by unfold BeaconState.RegistryWithinLimit; rw [validators]; exact within) increment
+    rewardedEq (activeSame.trans active) matchingSame
+    ((getUnslashedAttestingIndices_congr validators mixes attestations).trans listed)
+    ((totalSame attesters).trans weighed) kept
+  rw [reads validators balances pending] at raised
+  exact raised
+
 /-- Before Altair, the epoch transition raises the sum of the balances by at most the bound.
 
 The bound reads the active balance of the state before the epoch.
@@ -581,41 +669,15 @@ theorem processEpoch_supply_le_of_lt_altair {config : Config} {checks : Signatur
     (kept : attestingBalance ≤ total)
     (computed : processEpoch config checks state = .ok after) :
     balanceSum after ≤ balanceSum state + preset.epochIssuanceBeforeAltair total.toNat := by
-  have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   obtain ⟨scored, rewarded, head, rewardedOk, tail⟩ := processEpoch_cut .rewards computed
   -- The other steps keep or lower the balances.
   --
   -- There are no pending deposits before Electra, so the sum of the balances is the supply.
   have lowered := balanceSum_le_of_tail before tail
-  -- Justification and the update of the scores are the stages before the rewards.
-  change EpochTrace _ [.justification, .inactivity] _ _ at head
-  obtain _ | ⟨justifiedOk, head⟩ := head
-  obtain _ | ⟨scoredOk, head⟩ := head
-  cases head
-  rename_i justified
-  have justifiedEq : processJustificationAndFinalization state = .ok justified :=
-    action_cases.mp justifiedOk
-  have scoredEq := action_cases.mp scoredOk
-  simp only [Edge, notAltair, ↓reduceDIte] at scoredEq
-  subst scoredEq
-  have rewardedEq : processRewardsAndPenalties config justified = .ok rewarded :=
-    action_cases.mp rewardedOk
-  -- Justification changes only the checkpoints and their bits, which the rewards do not read.
-  obtain ⟨validators, slot, balances, mixes, previousVotes, currentVotes, previousFlags,
-    currentFlags⟩ := processJustificationAndFinalization_rewardFields justifiedEq
-  obtain ⟨activeSame, totalSame, -, previousSame⟩ :=
-    rewardReads_congr validators slot previousFlags currentFlags
-  have matchingSame : getMatchingSourceAttestations justified before
-      (getPreviousEpoch justified) = .ok attestations := by
-    rw [previousSame, ← matching]
-    unfold getMatchingSourceAttestations getCurrentEpoch
-    rw [slot, previousVotes, currentVotes, previousSame]
-  have raised := processRewardsAndPenalties_balanceSum_le_of_lt_altair before
-    (by unfold BeaconState.RegistryWithinLimit; rw [validators]; exact within) increment
-    rewardedEq (activeSame.trans active) matchingSame
-    ((getUnslashedAttestingIndices_congr validators mixes attestations).trans listed)
-    ((totalSame attesters).trans weighed) kept
-  rw [balanceSum_eq_of_balances balances] at raised
+  -- Justification, the update of the scores and the rewards raise it by at most the bound.
+  have raised := measure_le_of_head_of_lt_altair deltasRaise_balanceSum
+    (fun _ balances _ => balanceSum_eq_of_balances balances) before within increment active
+    matching listed weighed kept (head.snoc rewardedOk)
   omega
 
 /-- Before Altair, without pending attestations, the signers hold no more balance than is active.

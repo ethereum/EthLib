@@ -1088,10 +1088,17 @@ theorem getFlagIndexDeltas_rewards_le {altair : .altair ≤ fork}
   rw [Nat.pow_two, ← Nat.mul_assoc]
   exact Nat.mul_le_mul_left _ (Nat.div_le_div_right whole)
 
+/-- A measure of states that the deltas at one position raise by at most the reward there.
+
+The sum of the balances is one. -/
+def DeltasRaise (measure : BeaconState preset fork → Nat) : Prop :=
+  ∀ {rewards penalties : Array Gwei} {index : Nat} {state after : BeaconState preset fork},
+    applyDeltas rewards penalties state index = .ok after →
+      measure after ≤ measure state + (rewards.getD index 0).toNat
+
 /-- Applying the deltas of one validator raises the sum of the balances by at most its reward. -/
-private theorem balanceSum_applyDeltas_le {rewards penalties : Array Gwei} {index : Nat}
-    (computed : applyDeltas rewards penalties state index = .ok after) :
-    balanceSum after ≤ balanceSum state + (rewards.getD index 0).toNat := by
+theorem deltasRaise_balanceSum : DeltasRaise (preset := preset) (fork := fork) balanceSum := by
+  intro rewards penalties index state after computed
   obtain ⟨_, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
   unfold balanceSum BeaconState.putBalance
   simp only [Array.toList_set, List.map_set]
@@ -1106,11 +1113,12 @@ private theorem balanceSum_applyDeltas_le {rewards penalties : Array Gwei} {inde
     rw [toNat_saturatingSub, toNat_add_of_lt fits]
   omega
 
-/-- The deltas at some positions raise the sum of the balances by at most their rewards. -/
-theorem balanceSum_foldlM_applyDeltas_le {rewards penalties : Array Gwei} :
+/-- The deltas at some positions raise such a measure by at most their rewards. -/
+theorem DeltasRaise.foldlM_applyDeltas_le {measure : BeaconState preset fork → Nat}
+    (raise : DeltasRaise measure) {rewards penalties : Array Gwei} :
     ∀ {indices : List Nat} {state after : BeaconState preset fork},
       indices.foldlM (applyDeltas rewards penalties) state = .ok after →
-        balanceSum after ≤ balanceSum state +
+        measure after ≤ measure state +
           (indices.map fun index => (rewards.getD index 0).toNat).sum
   | [], state, after, computed => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
@@ -1119,16 +1127,25 @@ theorem balanceSum_foldlM_applyDeltas_le {rewards penalties : Array Gwei} :
   | index :: rest, state, after, computed => by
     simp only [List.foldlM_cons, bind_ok_iff] at computed
     obtain ⟨next, step, folded⟩ := computed
-    have first := balanceSum_applyDeltas_le step
-    have others := balanceSum_foldlM_applyDeltas_le folded
+    have first := raise step
+    have others := raise.foldlM_applyDeltas_le folded
     simp only [List.map_cons, List.sum_cons]
     omega
 
-/-- Deltas applied in turn raise the sum of the balances by at most all their rewards. -/
-private theorem balanceSum_foldlM_applyAllDeltas_le :
+/-- The deltas at some positions raise the sum of the balances by at most their rewards. -/
+theorem balanceSum_foldlM_applyDeltas_le {rewards penalties : Array Gwei} {indices : List Nat}
+    {state after : BeaconState preset fork}
+    (computed : indices.foldlM (applyDeltas rewards penalties) state = .ok after) :
+    balanceSum after ≤ balanceSum state +
+      (indices.map fun index => (rewards.getD index 0).toNat).sum :=
+  deltasRaise_balanceSum.foldlM_applyDeltas_le computed
+
+/-- Deltas applied in turn raise such a measure by at most all their rewards. -/
+private theorem DeltasRaise.foldlM_applyAllDeltas_le {measure : BeaconState preset fork → Nat}
+    (raise : DeltasRaise measure) :
     ∀ {deltas : List (Array Gwei × Array Gwei)} {state after : BeaconState preset fork},
       deltas.foldlM applyAllDeltas state = .ok after →
-        balanceSum after ≤ balanceSum state + (deltas.map fun delta =>
+        measure after ≤ measure state + (deltas.map fun delta =>
           ((List.range state.validators.data.size).map fun index =>
             (delta.1.getD index 0).toNat).sum).sum
   | [], state, after, computed => by
@@ -1138,14 +1155,72 @@ private theorem balanceSum_foldlM_applyAllDeltas_le :
   | delta :: rest, state, after, computed => by
     simp only [List.foldlM_cons, bind_ok_iff] at computed
     obtain ⟨next, step, folded⟩ := computed
-    have first : balanceSum next ≤ balanceSum state +
+    have first : measure next ≤ measure state +
         ((List.range state.validators.data.size).map fun index =>
           (delta.1.getD index 0).toNat).sum :=
-      balanceSum_foldlM_applyDeltas_le step
-    have others := balanceSum_foldlM_applyAllDeltas_le folded
+      raise.foldlM_applyDeltas_le step
+    have others := raise.foldlM_applyAllDeltas_le folded
     rw [(sameSizes_applyAllDeltas step).1] at others
     simp only [List.map_cons, List.sum_cons]
     omega
+
+/-- From Altair, the step raises such a measure by at most the sum of three bounds.
+
+Each bound is the weight of its flag in the base reward per increment.
+
+That needs a registry within its limit. -/
+theorem processRewardsAndPenalties_measure_le {config : Config}
+    {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
+    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    (computed : processRewardsAndPenalties config state = .ok after)
+    {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
+    (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
+    {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    (weighed : ∀ flagIndex, ∃ indices,
+      getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+          (getPreviousEpoch state) = .ok indices ∧
+        getTotalBalance state indices = .ok (participatingBalance flagIndex)) :
+    -- Both sides are multiplied by 64 per active increment, so with none the bound says nothing.
+    measure after *
+        (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) ≤
+      measure state *
+          (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) +
+        ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
+          -- Each bound counts once for each increment that set the flag in the previous epoch.
+          --
+          -- It is scaled by those increments over the active ones, a ratio that can exceed one.
+          PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
+            ((participatingBalance flagIndex).toNat /
+              preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum := by
+  by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
+  · rw [processRewardsAndPenalties_genesis config genesis] at computed
+    cases computed
+    exact Nat.le_add_right _ _
+  simp only [processRewardsAndPenalties, genesis, altair, ↓reduceIte, ↓reduceDIte,
+    bind_ok_iff] at computed
+  obtain ⟨flagDeltas, flagged, ⟨inactivityRewards, inactivityPenalties⟩, penalized, applied⟩ :=
+    computed
+  have raised := raise.foldlM_applyAllDeltas_le applied
+  -- The inactivity deltas hold no reward.
+  simp only [List.map_append, List.map_cons, List.map_nil, List.sum_append, List.sum_cons,
+    List.sum_nil, getInactivityPenaltyDeltas_rewards penalized, UInt64.toNat_zero, List.map_const',
+    List.sum_replicate_nat, Nat.mul_zero, Nat.add_zero] at raised
+  have flags : (flagDeltas.map fun deltas =>
+      ((List.range state.validators.data.size).map fun index =>
+        (deltas.1.getD index 0).toNat).sum *
+        (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat)).sum ≤
+      ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
+        PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
+          ((participatingBalance flagIndex).toNat /
+            preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum := by
+    refine sum_map_le_sum_map_of_mapM_ok ?_ flagged
+    rintro flagIndex ⟨rewards, penalties⟩ step
+    obtain ⟨indices, listed, weighs⟩ := weighed flagIndex
+    exact getFlagIndexDeltas_rewards_le within step listed weighs active per
+  have scaled := Nat.mul_le_mul_right
+    (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) raised
+  rw [Nat.add_mul, ← sum_map_mul_right _ _ flagDeltas] at scaled
+  exact Nat.le_trans scaled (Nat.add_le_add_left flags _)
 
 /-- From Altair, the step raises the sum of the balances by at most the sum of three bounds.
 
@@ -1173,36 +1248,9 @@ theorem processRewardsAndPenalties_balanceSum_le {config : Config}
           -- It is scaled by those increments over the active ones, a ratio that can exceed one.
           PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
             ((participatingBalance flagIndex).toNat /
-              preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum := by
-  by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
-  · rw [processRewardsAndPenalties_genesis config genesis] at computed
-    cases computed
-    exact Nat.le_add_right _ _
-  simp only [processRewardsAndPenalties, genesis, altair, ↓reduceIte, ↓reduceDIte,
-    bind_ok_iff] at computed
-  obtain ⟨flagDeltas, flagged, ⟨inactivityRewards, inactivityPenalties⟩, penalized, applied⟩ :=
-    computed
-  have raised := balanceSum_foldlM_applyAllDeltas_le applied
-  -- The inactivity deltas hold no reward.
-  simp only [List.map_append, List.map_cons, List.map_nil, List.sum_append, List.sum_cons,
-    List.sum_nil, getInactivityPenaltyDeltas_rewards penalized, UInt64.toNat_zero, List.map_const',
-    List.sum_replicate_nat, Nat.mul_zero, Nat.add_zero] at raised
-  have flags : (flagDeltas.map fun deltas =>
-      ((List.range state.validators.data.size).map fun index =>
-        (deltas.1.getD index 0).toNat).sum *
-        (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat)).sum ≤
-      ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
-        PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
-          ((participatingBalance flagIndex).toNat /
-            preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum := by
-    refine sum_map_le_sum_map_of_mapM_ok ?_ flagged
-    rintro flagIndex ⟨rewards, penalties⟩ step
-    obtain ⟨indices, listed, weighs⟩ := weighed flagIndex
-    exact getFlagIndexDeltas_rewards_le within step listed weighs active per
-  have scaled := Nat.mul_le_mul_right
-    (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) raised
-  rw [Nat.add_mul, ← sum_map_mul_right _ _ flagDeltas] at scaled
-  exact Nat.le_trans scaled (Nat.add_le_add_left flags _)
+              preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum :=
+  processRewardsAndPenalties_measure_le deltasRaise_balanceSum altair within computed active per
+    weighed
 
 /-- The weights of the three flags add up to 54. -/
 private theorem sum_flag_weights :
@@ -1214,12 +1262,13 @@ private theorem sum_flag_weights :
 
 The flags are those of the previous epoch, and the active balance is that of the current one.
 
-Then the step raises the sum of the balances by at most 54/64 of the base reward per increment.
+Then the step raises such a measure by at most 54/64 of the base reward per increment.
 
 It counts once for each active increment.
 
 That needs a registry within its limit, and an increment above zero. -/
-theorem processRewardsAndPenalties_balanceSum_le_of_participating_le {config : Config}
+theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Config}
+    {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
     (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
     (computed : processRewardsAndPenalties config state = .ok after)
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
@@ -1231,9 +1280,10 @@ theorem processRewardsAndPenalties_balanceSum_le_of_participating_le {config : C
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
-    balanceSum after ≤ balanceSum state +
+    measure after ≤ measure state +
       total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat * 54 / 64 := by
-  have bound := processRewardsAndPenalties_balanceSum_le altair within computed active per weighed
+  have bound :=
+    processRewardsAndPenalties_measure_le raise altair within computed active per weighed
   have denominator : WEIGHT_DENOMINATOR.toNat = 64 := by decide
   rw [denominator] at bound
   have positive : 0 < total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
@@ -1258,16 +1308,42 @@ theorem processRewardsAndPenalties_balanceSum_le_of_participating_le {config : C
   rw [sum_flag_weights] at flags
   -- From here on the active increments are one number, and the rest rearranges products.
   generalize total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat = increments at *
-  have combined : balanceSum after * 64 * increments ≤
-      (balanceSum state * 64 + increments * perIncrement.toNat * 54) * increments := by
-    calc balanceSum after * 64 * increments = balanceSum after * (increments * 64) := by ac_rfl
-      _ ≤ balanceSum state * (increments * 64) +
+  have combined : measure after * 64 * increments ≤
+      (measure state * 64 + increments * perIncrement.toNat * 54) * increments := by
+    calc measure after * 64 * increments = measure after * (increments * 64) := by ac_rfl
+      _ ≤ measure state * (increments * 64) +
           54 * (perIncrement.toNat * (increments * increments)) :=
         Nat.le_trans bound (Nat.add_le_add_left flags _)
-      _ = (balanceSum state * 64 + increments * perIncrement.toNat * 54) * increments := by
+      _ = (measure state * 64 + increments * perIncrement.toNat * 54) * increments := by
         rw [Nat.add_mul]
         ac_rfl
   have cancelled := Nat.le_of_mul_le_mul_right combined positive
   omega
+
+/-- From Altair, take a step where no flag was set by more balance than is active.
+
+The flags are those of the previous epoch, and the active balance is that of the current one.
+
+Then the step raises the sum of the balances by at most 54/64 of the base reward per increment.
+
+It counts once for each active increment.
+
+That needs a registry within its limit, and an increment above zero. -/
+theorem processRewardsAndPenalties_balanceSum_le_of_participating_le {config : Config}
+    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    (computed : processRewardsAndPenalties config state = .ok after)
+    {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
+    (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
+    {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    (weighed : ∀ flagIndex, ∃ indices,
+      getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+          (getPreviousEpoch state) = .ok indices ∧
+        getTotalBalance state indices = .ok (participatingBalance flagIndex))
+    (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
+    balanceSum after ≤ balanceSum state +
+      total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat * 54 / 64 :=
+  processRewardsAndPenalties_measure_le_of_participating_le deltasRaise_balanceSum altair within
+    computed active per weighed kept increment
 
 end EthLib.Consensus
