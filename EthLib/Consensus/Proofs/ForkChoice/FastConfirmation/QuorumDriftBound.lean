@@ -272,7 +272,6 @@ theorem quorumDrift_le_quorumReserve
            else inc + 2 * preset.downwardBand + syncP v.toNat +
              min (pc v + deposit v) (below v)) :=
     effectiveFall_le genesis history edge tailP tailS caps bands withdrawDelay hysteresis within
-      electra
       middleEpoch callEpoch next single counted (fun v => pc v + deposit v)
       (fun v => (lossSide v).trans (by rw [Nat.add_assoc]; exact Nat.le_refl _))
   -- Each voter loses at most its computed fall, and a band and its share if it was credited.
