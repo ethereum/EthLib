@@ -628,6 +628,12 @@ theorem two_le_count_of_firstRepeated {α : Type} [Ord α] [Std.TransOrd α] [St
       have : l.count x ≤ (y :: l).count x := List.count_le_count_cons
       omega
 
+/-- In a list without repeats, each element is first found at its own place. -/
+theorem idxOf?_getElem_of_nodup {α : Type} [BEq α] [LawfulBEq α] {l : List α} (distinct : l.Nodup)
+    {i : Nat} (inside : i < l.length) : l.idxOf? l[i] = some i :=
+  List.idxOf?_eq_some_iff.mpr ⟨inside, rfl, fun _ before same =>
+    absurd (distinct.getElem_inj.mp same) (by omega)⟩
+
 /-- The first place of an element in two joined lists, from the places in each. -/
 private theorem idxOf?_append {α : Type} [BEq α] [LawfulBEq α] (a : α) (l₁ l₂ : List α) :
     (l₁ ++ l₂).idxOf? a =

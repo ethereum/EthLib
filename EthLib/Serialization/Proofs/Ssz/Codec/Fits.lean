@@ -72,6 +72,33 @@ inductive Fits : Desc → Value → Prop
       (inner : Fits option data) :
       Fits (.compatibleUnion selectors options) (.union selector data)
 
+/-- With no selectors and no options, every selector is unknown. -/
+theorem lookupOption_nil (selector : Nat) :
+    lookupOption [] [] selector = .error (.unknownSelector selector) := by
+  simp [lookupOption]
+
+/-- A lookup stops at the first selector when it matches, and moves to the rest otherwise. -/
+theorem lookupOption_cons (chosen selector : Nat) (selectors : List Nat) (option : Desc)
+    (options : List Desc) :
+    lookupOption (chosen :: selectors) (option :: options) selector =
+      if chosen == selector then .ok option else lookupOption selectors options selector := by
+  -- The first position of the selector in the rest is one less than in the whole list.
+  by_cases matched : chosen == selector
+  · simp [lookupOption, List.idxOf?_cons, matched]
+  · simp only [lookupOption, List.idxOf?_cons, matched, Bool.false_eq_true, ↓reduceIte]
+    cases selectors.idxOf? selector <;> simp
+
+/-- Selectors that run out before the options name no union. -/
+theorem lookupOption_nil_cons (selector : Nat) (option : Desc) (options : List Desc) :
+    lookupOption [] (option :: options) selector = .error .badDeclaration := by
+  simp [lookupOption]
+
+/-- Options that run out before the selectors name no union. -/
+theorem lookupOption_cons_nil (chosen selector : Nat) (selectors : List Nat) :
+    lookupOption (chosen :: selectors) [] selector = .error .badDeclaration := by
+  unfold lookupOption
+  split <;> simp
+
 /-- A selector in the reserved range passes the selector check. -/
 theorem checkSelector_of_range {selector : Nat}
     (ranged : minSelector ≤ selector ∧ selector ≤ maxSelector) :

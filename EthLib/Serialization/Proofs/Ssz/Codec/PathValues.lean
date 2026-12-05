@@ -156,25 +156,6 @@ theorem PathSelects.progressiveField {active : List Bool} {names : List String}
     chosen (resolveStep_progressiveContainer active names fields name ordinal position child named
       selectedType placed) suffix
 
-/-- A successful union lookup selects the same first matching declaration as its type path. -/
-theorem lookupOption_position (selectors : List Nat) (options : List Desc) (selector : Nat)
-    (child : Desc) (chosen : lookupOption selectors options selector = .ok child) :
-    ∃ slot, selectors.idxOf? selector = some slot ∧ options[slot]? = some child := by
-  -- Both traversals stop at the first matching selector and advance the option ordinal together.
-  induction selectors generalizing options with
-  | nil => cases options <;> simp [lookupOption] at chosen
-  | cons first selectors ih =>
-    cases options with
-    | nil => simp [lookupOption] at chosen
-    | cons option options =>
-      -- Both lookups stop at the first matching tag and advance their option ordinal together.
-      by_cases matched : first == selector
-      · obtain rfl : option = child := by simpa [lookupOption, matched] using chosen
-        exact ⟨0, by simp [List.idxOf?_cons, matched], rfl⟩
-      · simp only [lookupOption, matched, Bool.false_eq_true, ↓reduceIte] at chosen
-        obtain ⟨slot, named, found⟩ := ih options chosen
-        exact ⟨slot + 1, by simp [List.idxOf?_cons, matched, named], by simpa using found⟩
-
 /-- A compatible union path follows its active selector into exactly the value it carries. -/
 theorem PathSelects.unionOption {selectors : List Nat} {options : List Desc}
     {selector : Nat} {child : Desc} {inner : Value} {rest : List PathStep} {node : Bytes}

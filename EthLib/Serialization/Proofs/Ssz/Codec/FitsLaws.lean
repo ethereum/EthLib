@@ -37,10 +37,10 @@ theorem Value.optionFits_eq_true (selectors : List Nat) (options : List Desc)
 
   -- The first matching selector determines the payload type.
   induction selectors generalizing options with
-  | nil => cases options <;> simp [Value.optionFits, lookupOption]
+  | nil => cases options <;> simp [Value.optionFits, lookupOption_nil, lookupOption_nil_cons]
   | cons chosen selectors ih =>
     cases options <;> by_cases matched : chosen = selector <;>
-      simp [Value.optionFits, lookupOption, matched, ih]
+      simp [Value.optionFits, lookupOption_cons, lookupOption_cons_nil, matched, ih]
 
 /-- Every declaratively admitted value passes the executable checker. -/
 theorem Fits.checked {shape : Desc} {value : Value} (fitted : Fits shape value) :

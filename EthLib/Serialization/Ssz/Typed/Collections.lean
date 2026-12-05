@@ -15,7 +15,11 @@ The rules are stated in EthLib's own terms, one step per comment.
 
 Progressive lists and bitlists follow [EIP-7916][eip7916].
 
+Their optional limit follows the reference, for [lists][collections] and [bitlists][bitfields].
+
 [eip7916]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7916.md#progressivelisttype-and-progressivebitlist
+[collections]: https://github.com/ethereum/ssz-specs/blob/8bdebc44a091bd19a6e33df6cddea14aeb623aa9/src/ssz/collections.py#L678
+[bitfields]: https://github.com/ethereum/ssz-specs/blob/8bdebc44a091bd19a6e33df6cddea14aeb623aa9/src/ssz/bitfields.py#L612
 -/
 
 @[expose] public section
@@ -54,6 +58,24 @@ structure ProgressiveList (α : Type) where
 structure ProgressiveBitlist where
   /-- The bits, in order. -/
   bits : Array Bool
+  deriving DecidableEq
+
+/-- `ProgressiveList[α]` with a limit: at most `limit` elements, in a tree that grows with them. -/
+structure LimitedProgressiveList (α : Type) (limit : Nat) where
+  /-- The elements, in order. -/
+  data : Array α
+  /-- The count stays within the limit. -/
+  bound : data.size ≤ limit
+  deriving DecidableEq
+
+/--
+A progressive bitlist with a limit: at most `limit` data bits, in a tree that grows with them.
+-/
+structure LimitedProgressiveBitlist (limit : Nat) where
+  /-- The bits, in order. -/
+  bits : Array Bool
+  /-- The count stays within the limit. -/
+  bound : bits.size ≤ limit
   deriving DecidableEq
 
 namespace SszType
@@ -196,5 +218,33 @@ instance : SszType ProgressiveBitlist where
     -- Any number of bits, so no count is refused.
     | .bits data => .ok ⟨data⟩
     | _ => .error .typeMismatch
+
+instance {α : Type} [SszType α] {limit : Nat} : SszType (LimitedProgressiveList α limit) where
+  -- The reference lets a ProgressiveList[type] declare a limit, and this type declares one.
+  --
+  -- The limit bounds the count, and the tree still grows with the elements.
+  desc := .progressiveList (desc α) (some limit)
+  toValue l := toValue (ProgressiveList.mk l.data)
+  ofValue value := do
+    -- The elements read as those of a progressive list without a limit.
+    let list ← ofValue (α := ProgressiveList α) value
+    -- At most `limit` elements.
+    if within : list.data.size ≤ limit then return ⟨list.data, within⟩
+    else throw (.overLimit limit list.data.size)
+  -- Within the limit, the bytes are those of the same elements in a list without one.
+  encode l := encode (ProgressiveList.mk l.data)
+
+instance {limit : Nat} : SszType (LimitedProgressiveBitlist limit) where
+  -- The reference lets a ProgressiveBitlist declare a limit, and this type declares one.
+  --
+  -- The limit bounds the count of bits, and the tree still grows with them.
+  desc := .progressiveBitList (some limit)
+  toValue b := toValue (ProgressiveBitlist.mk b.bits)
+  ofValue value := do
+    -- The bits read as those of a progressive bitlist without a limit.
+    let bitlist ← ofValue (α := ProgressiveBitlist) value
+    -- At most `limit` bits.
+    if within : bitlist.bits.size ≤ limit then return ⟨bitlist.bits, within⟩
+    else throw (.overLimit limit bitlist.bits.size)
 
 end EthLib.Serialization.Ssz
