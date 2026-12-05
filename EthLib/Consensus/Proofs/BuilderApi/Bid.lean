@@ -71,15 +71,20 @@ theorem getBid_header (payload : ExecutionPayload preset fork) (value : U256) (p
     (executionRequests : Since .pectra fork (ExecutionRequests preset fork)) :
     BuilderBid.header <$> getBid payload value pubkey blobKzgCommitments executionRequests =
       payload.header := by
-  obtain ⟨header, made⟩ := ExecutionPayload.header_total payload
-  simp [getBid, made, bind, Except.bind, pure, Except.pure, Functor.map, Except.map]
+  cases made : payload.header <;>
+    simp [getBid, made, bind, Except.bind, pure, Except.pure, Functor.map, Except.map]
 
-/-- Every payload has a bid. -/
-theorem getBid_total (payload : ExecutionPayload preset fork) (value : U256) (pubkey : BLSPubkey)
-    (blobKzgCommitments : Since .dencun fork (BlobKZGCommitments preset fork))
+/-- Every payload has a bid, when from Gloas its transactions and withdrawals are sized. -/
+theorem getBid_total (payload : ExecutionPayload preset fork)
+    (transactionsSized : .glamsterdam ≤ fork → SszType.Sized payload.transactions)
+    (withdrawalsSized :
+      .glamsterdam ≤ fork → ∀ capella, SszType.Sized (payload.withdrawals capella))
+    (value : U256)
+    (pubkey : BLSPubkey) (blobKzgCommitments : Since .dencun fork (BlobKZGCommitments preset fork))
     (executionRequests : Since .pectra fork (ExecutionRequests preset fork)) :
     ∃ bid, getBid payload value pubkey blobKzgCommitments executionRequests = .ok bid := by
-  obtain ⟨header, made⟩ := ExecutionPayload.header_total payload
+  obtain ⟨header, made⟩ :=
+    ExecutionPayload.header_total payload transactionsSized withdrawalsSized
   exact ⟨_, by simp [getBid, made, bind, Except.bind, pure, Except.pure]; rfl⟩
 
 /-- A proposer accepts a bid exactly when the three rules hold. -/
@@ -112,7 +117,9 @@ theorem processBid_getBid {config : Config} {checks : SignatureChecks}
     (pays : payload.feeRecipient = feeRecipient)
     (signs : verifyBuilderBidSignature config checks ⟨bid, signature⟩ = .ok true) :
     processBid config checks state range ⟨bid, signature⟩ feeRecipient = .ok () := by
-  obtain ⟨header, built⟩ := ExecutionPayload.header_total payload
+  cases built : payload.header with
+  | error fault => simp [getBid, built, bind, Except.bind] at made
+  | ok header =>
   have bidOf : bid = ⟨header, blobKzgCommitments, executionRequests, value, pubkey⟩ := by
     simp [getBid, built, bind, Except.bind, pure, Except.pure] at made
     exact made.symm

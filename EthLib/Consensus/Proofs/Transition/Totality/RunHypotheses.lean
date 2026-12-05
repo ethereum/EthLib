@@ -7,14 +7,15 @@ public import EthLib.Consensus.Transition.Genesis
 /-!
 # Proofs: the hypotheses that a run of slots takes on the states it reaches
 
-A run of slots succeeds under bounds that each epoch keeps, and under three more hypotheses.
+A run of slots succeeds under bounds that each epoch keeps, and under four more hypotheses.
 
 They are not consequences of the bounds, so a run takes them as assumptions.
 
-There are three of them:
+There are four of them:
 
 - The signers of the first two epochs hold at most the total active balance.
 - Each draw of committees and proposers ends.
+- Each state from Gloas that the run reaches is sized, so that it has a root.
 - A run that starts before Altair ends at an epoch within a limit.
 
 The run applies no block, so from the third epoch no one has signed and the first bound holds.
@@ -33,7 +34,7 @@ Before Altair, the inactivity penalty grows with the epochs since the last final
 
 It fits when the epoch is at most a limit, about `9 * 10^6` epochs on mainnet.
 
-A run that stays before Altair on a quiet state meets all three, since nothing is drawn there.
+A run that stays before Altair on a quiet state meets all four, since nothing is drawn there.
 -/
 
 @[expose] public section
@@ -283,6 +284,16 @@ def DrawsEnd (config : Config) (checks : SignatureChecks) (forked : ForkedBeacon
       ∀ upgrading, UpgradesPass config checks ⟨reached.fork, advanced⟩ upgrading →
         upgradeDue config upgrading = true → UpgradeDrawsEnd upgrading
 
+/-- Each state from Gloas that a run of slots reaches before its end is sized, so it has a root.
+
+Before Gloas the preset bounds every count of a state.
+
+From Gloas the lists that EIP-7688 makes progressive have no limit, so this stays a hypothesis. -/
+def StatesSized (config : Config) (checks : SignatureChecks) (forked : ForkedBeaconState preset)
+    (count : Nat) : Prop :=
+  ∀ steps < count, ∀ reached, advanceSlotsAcross config checks steps forked = .ok reached →
+    .glamsterdam ≤ reached.fork → Serialization.Ssz.SszType.Sized reached.state
+
 /-- The draws of an epoch end when each meets a validator at the cap of its fork.
 
 The products of each draw fit in 64 bits. -/
@@ -390,7 +401,7 @@ def EpochLimitBeforeAltair (forked : ForkedBeaconState preset) (count : Nat) : P
     (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat ≤
       preset.epochLimitBeforeAltair
 
-/-! ## The three hold together -/
+/-! ## The four hold together -/
 
 /-- Before the Altair fork epoch, no upgrade is due from Phase 0. -/
 private theorem upgradeDue_phase0 {state : BeaconState preset .phase0}
@@ -438,7 +449,7 @@ private theorem advanceSlotsAcross_quiet : ∀ (steps : Nat) {state : BeaconStat
       (by rwa [slot, Nat.add_right_comm, Nat.add_assoc]) rest
     exact ⟨ended, same, by omega, endedQuiet⟩
 
-/-- A run that stays before Altair, from a state where no one has signed, meets all three.
+/-- A run that stays before Altair, from a state where no one has signed, meets all four.
 
 It meets the draws in their form at the cap, which gives the end of each draw.
 
@@ -455,13 +466,15 @@ theorem runHypotheses_of_quiet {state : BeaconState preset .phase0} {count : Nat
       --
       -- No upgrade is due before the Altair fork epoch.
       DrawsAtCap config checks ⟨.phase0, state⟩ count ∧
+      -- The run stays at Phase 0, so it reaches no state of Gloas.
+      StatesSized config checks ⟨.phase0, state⟩ count ∧
       -- The run ends at an epoch within the limit before Altair.
       EpochLimitBeforeAltair (preset := preset) ⟨.phase0, state⟩ count := by
   -- Every slot the run reaches before its end stays before the fork epoch.
   have early : ∀ {slot}, slot ≤ state.slot.toNat + count →
       slot / preset.SLOTS_PER_EPOCH.toNat < config.ALTAIR_FORK_EPOCH.toNat :=
     fun within => Nat.lt_of_le_of_lt (Nat.div_le_div_right within) before
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro steps short reached computed _ _ cached cachedOk
     obtain ⟨ended, rfl, -, endedQuiet⟩ :=
       advanceSlotsAcross_quiet steps quiet (early (by omega)) computed
@@ -482,6 +495,10 @@ theorem runHypotheses_of_quiet {state : BeaconState preset .phase0} {count : Nat
     cases passes with
     | refl => exact (Bool.false_ne_true (notDue.symm.trans due)).elim
     | step stepDue => exact (Bool.false_ne_true (notDue.symm.trans stepDue)).elim
+  · intro steps short reached computed gloas
+    obtain ⟨ended, rfl, -, -⟩ :=
+      advanceSlotsAcross_quiet steps quiet (early (by omega)) computed
+    exact absurd gloas (by decide : ¬Fork.glamsterdam ≤ .phase0)
   · exact fun _ => limit
 
 /-- The empty state at genesis, before any deposit, is quiet. -/
@@ -494,7 +511,7 @@ theorem emptyGenesisState_quiet (before : fork < .altair) (genesisTime : UInt64)
   exact ⟨⟨fun _ => rfl, fun altair => absurd altair never⟩, fun _ => rfl,
     fun altair => absurd altair never⟩
 
-/-- On mainnet, a run from a quiet state before Altair meets all three, up to the Altair fork.
+/-- On mainnet, a run from a quiet state before Altair meets all four, up to the Altair fork.
 
 It meets the draws in their form at the cap. -/
 theorem runHypotheses_mainnet {state : BeaconState Preset.mainnet .phase0} {count : Nat}
@@ -502,6 +519,7 @@ theorem runHypotheses_mainnet {state : BeaconState Preset.mainnet .phase0} {coun
     (before : (state.slot.toNat + count) / 32 < 74240) :
     SignersEarly Config.mainnet checks ⟨.phase0, state⟩ count ∧
       DrawsAtCap Config.mainnet checks ⟨.phase0, state⟩ count ∧
+      StatesSized Config.mainnet checks ⟨.phase0, state⟩ count ∧
       EpochLimitBeforeAltair (preset := Preset.mainnet) ⟨.phase0, state⟩ count := by
   have epochLength : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := rfl
   have altair : Config.mainnet.ALTAIR_FORK_EPOCH.toNat = 74240 := rfl

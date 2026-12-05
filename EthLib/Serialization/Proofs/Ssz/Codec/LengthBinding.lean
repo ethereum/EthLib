@@ -17,57 +17,59 @@ theorem uintBytes_injective {width left right : Nat}
   have read := congrArg (fun bytes => readUint bytes 0 width) same
   simpa only [readUint_uintBytes width left leftFits, readUint_uintBytes width right rightFits] using read
 
-/-- A 256-bit length word distinguishes every count that fits the SSZ mixing field. -/
-theorem lengthWord_injective {left right : Nat}
-    (leftFits : left < 2 ^ 256) (rightFits : right < 2 ^ 256)
-    (same : lengthWord left = lengthWord right) : left = right := by
+/-- One length word comes from one count: a word exists only for a count below 2^256. -/
+theorem lengthWord_injective {left right : Nat} {word : Bytes}
+    (leftMade : lengthWord left = .ok word) (rightMade : lengthWord right = .ok word) :
+    left = right := by
   -- A length word is a 32-byte unsigned encoding, so every count below 2^256 is recovered exactly.
-  exact uintBytes_injective leftFits rightFits same
+  obtain ⟨leftFits, leftWord⟩ := lengthWord_eq_ok.mp leftMade
+  obtain ⟨rightFits, rightWord⟩ := lengthWord_eq_ok.mp rightMade
+  exact uintBytes_injective leftFits rightFits (leftWord.symm.trans rightWord)
 
-/-- Equal layout words preserve every active position within the declared common width. -/
-theorem activeFieldsWord_injective {left right : List Bool}
-    (sameLength : left.length = right.length) (bounded : left.length ≤ bitsPerChunk)
-    (same : activeFieldsWord left = activeFieldsWord right) : left = right := by
+/-- One layout word comes from one layout among those of a common length. -/
+theorem activeFieldsWord_injective {left right : List Bool} {word : Bytes}
+    (sameLength : left.length = right.length)
+    (leftMade : activeFieldsWord left = .ok word) (rightMade : activeFieldsWord right = .ok word) :
+    left = right := by
+  have bounded := (activeFieldsWord_eq_ok.mp leftMade).1
   -- Equal words give equal bits, including clear positions between occupied fields.
   apply List.ext_getElem sameLength
   intro position insideLeft insideRight
-  -- Select the containing byte, shift the requested bit to the low position, and mask away the other bits.
-  have bit := congrArg
-    (fun bytes : Bytes =>
-      (bytes[position / 8]?.getD 0 >>> UInt8.ofNat (position % 8)) &&& 1 == 1) same
   -- The packed bit at that position is exactly the corresponding active-field flag.
-  rw [activeFieldsWord_bit left position (by omega), activeFieldsWord_bit right position (by omega)] at bit
+  have bit := (activeFieldsWord_bit leftMade position (by omega)).symm.trans
+    (activeFieldsWord_bit rightMade position (by omega))
   simpa [insideLeft, insideRight] using bit
 
-/-- Equal layout words carry the same flag at every position of the word, set or clear. -/
-theorem activeFieldsWord_flags {left right : List Bool}
-    (same : activeFieldsWord left = activeFieldsWord right) {position : Nat}
-    (inside : position < bitsPerChunk) :
+/-- Two layouts of one layout word carry the same flag at every position of the word. -/
+theorem activeFieldsWord_flags {left right : List Bool} {word : Bytes}
+    (leftMade : activeFieldsWord left = .ok word) (rightMade : activeFieldsWord right = .ok word)
+    {position : Nat} (inside : position < bitsPerChunk) :
     left[position]?.getD false = right[position]?.getD false := by
   -- A position past the end of a layout reads as clear, like a gap inside it.
-  have bit := congrArg
-    (fun bytes : Bytes =>
-      (bytes[position / 8]?.getD 0 >>> UInt8.ofNat (position % 8)) &&& 1 == 1) same
-  simpa only [activeFieldsWord_bit _ position inside] using bit
+  exact (activeFieldsWord_bit leftMade position inside).symm.trans
+    (activeFieldsWord_bit rightMade position inside)
 
 /--
-Equal layout words come from the same legal layout, whatever the two lengths.
+One layout word comes from one legal layout, whatever the two lengths.
 A legal layout ends on a set position, which marks where it stops.
 Without that rule, a layout and its copy with clear positions appended would share a word.
 -/
-theorem activeFieldsWord_injective_of_legal {left right : List Bool}
+theorem activeFieldsWord_injective_of_legal {left right : List Bool} {word : Bytes}
     (leftEnds : left.getLast? = some true) (rightEnds : right.getLast? = some true)
-    (leftBounded : left.length ≤ bitsPerChunk) (rightBounded : right.length ≤ bitsPerChunk)
-    (same : activeFieldsWord left = activeFieldsWord right) : left = right := by
+    (leftMade : activeFieldsWord left = .ok word) (rightMade : activeFieldsWord right = .ok word) :
+    left = right := by
+  have leftBounded := (activeFieldsWord_eq_ok.mp leftMade).1
+  have rightBounded := (activeFieldsWord_eq_ok.mp rightMade).1
   rw [List.getLast?_eq_getElem?] at leftEnds rightEnds
   have ⟨leftInside, _⟩ := List.getElem?_eq_some_iff.mp leftEnds
   have ⟨rightInside, _⟩ := List.getElem?_eq_some_iff.mp rightEnds
   -- Each last position is set in its own layout, so it must be set in the other too.
-  have atLeft := activeFieldsWord_flags same (position := left.length - 1) (by omega)
-  have atRight := activeFieldsWord_flags same (position := right.length - 1) (by omega)
+  have atLeft := activeFieldsWord_flags leftMade rightMade (position := left.length - 1) (by omega)
+  have atRight :=
+    activeFieldsWord_flags leftMade rightMade (position := right.length - 1) (by omega)
   rw [leftEnds] at atLeft
   rw [rightEnds] at atRight
-  apply activeFieldsWord_injective _ leftBounded same
+  refine activeFieldsWord_injective ?_ leftMade rightMade
   -- The shorter layout reads clear at the longer one's last position, which is set.
   rcases Nat.lt_trichotomy left.length right.length with shorter | equal | longer
   · rw [List.getElem?_eq_none (by omega)] at atRight; simp at atRight

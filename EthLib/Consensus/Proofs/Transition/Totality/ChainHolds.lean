@@ -1042,6 +1042,8 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
     -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
     (holds : ChainHolds config start step budget startEpoch blocks forked.state)
+    -- From Gloas, the state is sized, so that the slot can take its root.
+    (sized : .glamsterdam ≤ forked.fork → Serialization.Ssz.SszType.Sized forked.state)
     -- The epoch of the next slot is at most the first epoch of the chain plus the epochs.
     (within : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
     -- At the end of an epoch, the signers hold at most the active balance.
@@ -1079,8 +1081,12 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
       rw [← Nat.succ_mul]
       exact Nat.mul_le_mul_right _ (by omega)
     omega
+  -- Before Gloas the preset bounds every count of the state.
+  have stateSized : Serialization.Ssz.SszType.Sized forked.state :=
+    if before : forked.fork < .glamsterdam then BeaconState.sized_of_lt before _
+    else sized (Nat.le_of_not_lt before)
   obtain ⟨advanced, advancedOk⟩ := advanceSlot_exists_ok (config := config) (checks := checks)
-    slotFits fun boundary cached cachedOk => by
+    slotFits stateSized fun boundary cached cachedOk => by
       have cachedHolds := holds.of_processSlot cachedOk
       have cachedEpoch : (getCurrentEpoch cached).toNat = (getCurrentEpoch forked.state).toNat := by
         rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, processSlot_slot cachedOk]

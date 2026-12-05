@@ -105,6 +105,14 @@ private theorem commitments_desc (beforeGloas : fork < .glamsterdam) :
       .list (SszType.desc KZGCommitment) preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat := by
   simp [SszType.desc, not_switch_of_lt beforeGloas]
 
+/-- Before Gloas, the commitments of a block are sized, since the preset bounds their count. -/
+theorem BlobKZGCommitments.sized_of_lt (beforeGloas : fork < .glamsterdam)
+    (commitments : BlobKZGCommitments preset fork) : SszType.Sized commitments := by
+  apply SszType.sized_of_countsBounded
+  rw [commitments_desc beforeGloas]
+  simp only [Desc.countsBounded, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨Nat.lt_of_lt_of_le (UInt64.toNat_lt _) (by decide), rfl⟩
+
 /-- Field 11 of a container of 12 or 13 fields is leaf 11 of a tree of 16 leaves. -/
 private theorem resolveStep_field_eleven {fields : List Desc} {names : List String} {field : Desc}
     (named : names.idxOf? "blob_kzg_commitments" = some 11)
@@ -256,22 +264,29 @@ private theorem inclusion_branch (deneb : .dencun ≤ fork ∧ fork < .glamsterd
       ((body.blobKzgCommitments deneb).bound deneb.2)
   obtain ⟨position, fields, desc, count, field⟩ := body_desc (preset := preset) deneb
   obtain ⟨values, valued, commitments⟩ := body_values deneb body
-  obtain ⟨leaf, rooted⟩ := SszType.hashTreeRoot_total commitment
+  obtain ⟨leaf, rooted⟩ := SszType.hashTreeRoot_total (SszType.AlwaysSized.sized commitment)
   -- The commitment is the node that the path names in the tree of the body.
   have element : PathSelects (SszType.desc (BlobKZGCommitments preset fork))
       (SszType.toValue (body.blobKzgCommitments deneb)) [.position index] ⟨leaf.toArray⟩ := by
     have fits := LawfulSszType.fits (body.blobKzgCommitments deneb)
     rw [commitments_desc deneb.2] at fits ⊢
-    exact PathSelects.listElement fits rfl (by simp [SszType.toValue, chosen])
+    -- The preset bounds the count of commitments below 2^256.
+    have count : ((body.blobKzgCommitments deneb).data.toList.map SszType.toValue).length
+        < 2 ^ 256 := by
+      simpa using Nat.lt_of_le_of_lt ((body.blobKzgCommitments deneb).bound deneb.2)
+        (Nat.lt_of_lt_of_le (UInt64.toNat_lt _) (by decide))
+    exact PathSelects.listElement fits count rfl (by simp [SszType.toValue, chosen])
       (PathSelects.root (SszType.hashTreeRoot_ok_iff.mp rooted))
   have selects : PathSelects (SszType.desc (BeaconBlockBody preset fork))
       (SszType.toValue body) [.field "blob_kzg_commitments", .position index]
       ⟨leaf.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := BeaconBlockBody preset fork)
     have fits := LawfulSszType.fits body
-    rw [desc] at sound fits ⊢
-    rw [valued] at fits ⊢
-    exact PathSelects.containerField sound fits position field commitments element
+    -- Before Gloas the preset bounds every count of the body.
+    have sized : CommitmentSized _ _ := BeaconBlockBody.sized_of_lt deneb.2 body
+    rw [desc] at sound fits sized ⊢
+    rw [valued] at fits sized ⊢
+    exact PathSelects.containerField sound fits sized position field commitments element
   obtain ⟨gindex, located, read⟩ := selects.reads
   have named : blobKzgCommitmentGindex preset fork index = .ok gindex := by
     unfold blobKzgCommitmentGindex SszType.getGeneralizedIndex
@@ -283,7 +298,7 @@ private theorem inclusion_branch (deneb : .dencun ≤ fork ∧ fork < .glamsterd
     have := Nat.two_pow_pos (depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat)
     omega
   obtain ⟨root, nodes, bodyRoot, proved, valid⟩ :=
-    SszType.buildProof_isValidMerkleBranch body deep read
+    SszType.buildProof_isValidMerkleBranch body (BeaconBlockBody.sized_of_lt deneb.2 body) deep read
   exact ⟨gindex, leaf, root, nodes, named, rooted, bodyRoot, proved, valid⟩
 
 /-- Nodes of 32 bytes convert back to the vectors they came from. -/
@@ -398,7 +413,8 @@ theorem getBlobSidecars_ok (named : preset = .mainnet ∨ preset = .minimal)
     (enoughProofs : blobs.length ≤ proofs.length) :
     ∃ sidecars, getBlobSidecars deneb signed blobs proofs = .ok sidecars ∧
       sidecars.length = blobs.length := by
-  obtain ⟨root, rooted⟩ := SszType.hashTreeRoot_total signed.message.body
+  obtain ⟨root, rooted⟩ :=
+    SszType.hashTreeRoot_total (BeaconBlockBody.sized_of_lt deneb.2 signed.message.body)
   have headed : signed.signedHeader = .ok ⟨⟨signed.message.slot, signed.message.proposerIndex,
       signed.message.parentRoot, signed.message.stateRoot, root⟩, signed.signature⟩ := by
     simp [SignedBeaconBlock.signedHeader, rooted, bind, Except.bind, pure, Except.pure]
@@ -436,15 +452,19 @@ theorem blobKzgCommitments_branch (deneb : .dencun ≤ fork ∧ fork < .glamster
       isValidMerkleBranch leaf nodes (Nat.log2 27) (27 % 2 ^ Nat.log2 27) root = true := by
   obtain ⟨position, fields, desc, count, field⟩ := body_desc (preset := preset) deneb
   obtain ⟨values, valued, commitments⟩ := body_values deneb body
-  obtain ⟨leaf, rooted⟩ := SszType.hashTreeRoot_total (body.blobKzgCommitments deneb)
+  -- Before Gloas the preset bounds every count of the body.
+  have bodySized := BeaconBlockBody.sized_of_lt deneb.2 body
+  obtain ⟨leaf, rooted⟩ := SszType.hashTreeRoot_total
+    (BlobKZGCommitments.sized_of_lt deneb.2 (body.blobKzgCommitments deneb))
   -- The list of commitments is the node that its field names in the tree of the body.
   have selects : PathSelects (SszType.desc (BeaconBlockBody preset fork))
       (SszType.toValue body) [.field "blob_kzg_commitments"] ⟨leaf.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := BeaconBlockBody preset fork)
     have fits := LawfulSszType.fits body
-    rw [desc] at sound fits ⊢
-    rw [valued] at fits ⊢
-    exact PathSelects.containerField sound fits position field commitments
+    have sized : CommitmentSized _ _ := bodySized
+    rw [desc] at sound fits sized ⊢
+    rw [valued] at fits sized ⊢
+    exact PathSelects.containerField sound fits sized position field commitments
       (PathSelects.root (SszType.hashTreeRoot_ok_iff.mp rooted))
   obtain ⟨gindex, located, read⟩ := selects.reads
   have same : gindex = 27 := by
@@ -454,7 +474,7 @@ theorem blobKzgCommitments_branch (deneb : .dencun ≤ fork ∧ fork < .glamster
     exact (Except.ok.inj located).symm
   subst same
   obtain ⟨root, nodes, bodyRoot, built, valid⟩ :=
-    SszType.buildProof_isValidMerkleBranch body (by decide) read
+    SszType.buildProof_isValidMerkleBranch body bodySized (by decide) read
   exact ⟨leaf, root, nodes, rooted, bodyRoot, built, valid⟩
 
 /-- A sidecar whose inclusion check passes carries the root of the commitment at its index.
@@ -488,7 +508,8 @@ theorem verifyBlobSidecarInclusionProof_body (deneb : .dencun ≤ fork ∧ fork 
     blobKzgCommitmentInclusionProof_valid deneb chosen built
   rw [rooted] at bodyRoot
   cases bodyRoot
-  obtain ⟨leaf, leafRooted⟩ := SszType.hashTreeRoot_total sidecar.kzgCommitment
+  obtain ⟨leaf, leafRooted⟩ :=
+    SszType.hashTreeRoot_total (SszType.AlwaysSized.sized sidecar.kzgCommitment)
   have inside : sidecar.index.toNat < preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat :=
     Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp (by simpa using chosen)).1
       ((body.blobKzgCommitments deneb).bound deneb.2)

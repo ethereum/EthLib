@@ -87,7 +87,8 @@ private theorem getAttestationSignature_eq (config : Config) (state : BeaconStat
         (Signatures.sign key (packBytes root)).mapError .bls := by
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
-  obtain ⟨root, rooted⟩ := computeSigningRoot_total data domain
+  obtain ⟨root, rooted⟩ :=
+    computeSigningRoot_total data (Serialization.Ssz.SszType.AlwaysSized.sized _) domain
   refine ⟨domain, root, domained, rooted, fun key => ?_⟩
   -- The domain and the root have values, so the signature is that of their message.
   --

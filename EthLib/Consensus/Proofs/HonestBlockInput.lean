@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.Transition.Committees
 public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 public import EthLib.Consensus.Transition.StateTransition
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
+import EthLib.Consensus.Proofs.Containers.Block
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
 import EthLib.Consensus.Proofs.Transition.Block
@@ -140,15 +141,15 @@ private theorem keptOf_processBlockExecution {checks : SignatureChecks}
 
 /-! ## Each step passes -/
 
-/-- The header of an honest block passes, when the proposer is not slashed. -/
+/-- The header of an honest block passes, when the proposer is not slashed and the body is sized. -/
 private theorem processBlockHeader_honest [LawfulSszType (BeaconBlockBody preset fork)]
     {state : BeaconState preset fork} {key : Signatures.SecretKey}
     {block : BeaconBlock preset fork} (honest : HonestBlock config state key block)
     {validator : Validator} (found : getValidator state block.proposerIndex = .ok validator)
     (notSlashed : validator.slashed = false)
-    (fresh : state.latestBlockHeader.slot < state.slot) :
+    (fresh : state.latestBlockHeader.slot < state.slot) (sized : SszType.Sized block.body) :
     ∃ headed, processBlockHeader state block = .ok headed := by
-  obtain ⟨bodyRoot, rooted⟩ := hashTreeRoot_total block.body
+  obtain ⟨bodyRoot, rooted⟩ := hashTreeRoot_total sized
   simp only [processBlockHeader, ensure, honest.slot, fresh, honest.proposer, honest.parent,
     rooted, found, notSlashed, liftAccessor, liftSsz, Except.mapError, bind, Except.bind, pure,
     Except.pure, ↓reduceIte]
@@ -312,7 +313,9 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     rw [zero] at apart
     simp at apart
   -- The header passes, and keeps the fields that the later steps read.
+  -- Before Gloas the preset bounds every count of the body, so it has a root.
   obtain ⟨headed, headerOk⟩ := processBlockHeader_honest honest found notSlashed fresh
+    (BeaconBlockBody.sized_of_lt beforeGloas block.body)
   have headedKept : keptOf headed = keptOf state := by
     obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headerOk
     rfl

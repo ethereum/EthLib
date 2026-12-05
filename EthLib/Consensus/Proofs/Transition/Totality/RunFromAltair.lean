@@ -7,7 +7,7 @@ import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 /-!
 # Proofs: a run from Altair before Electra meets its hypotheses
 
-A run of slots from Altair that ends before Electra meets the three hypotheses that a run takes.
+A run of slots from Altair that ends before Electra meets the four hypotheses that a run takes.
 
 It needs a validator at the cap whose balance stays above the cap.
 -/
@@ -412,7 +412,7 @@ private theorem Tracked.of_advanceSlotsAcross {origin index : Nat} {validator : 
       quotients funded electra steps nextHolds (by omega) rest
     exact ⟨reachedHolds, by omega⟩
 
-/-- A run from Altair that ends before Electra meets its three hypotheses.
+/-- A run from Altair that ends before Electra meets its four hypotheses.
 
 It meets the draws in their form at the cap. -/
 theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count : Nat}
@@ -444,7 +444,7 @@ theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count
       ((forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat -
         (getCurrentEpoch forked.state).toNat) ≤ balance.toNat) :
     SignersEarly config checks forked count ∧ DrawsAtCap config checks forked count ∧
-      EpochLimitBeforeAltair forked count := by
+      StatesSized config checks forked count ∧ EpochLimitBeforeAltair forked count := by
   -- The tracked facts hold at the start, with no epoch passed.
   have start : Tracked config (getCurrentEpoch forked.state).toNat index validator balance
       scoreStart forked :=
@@ -459,7 +459,7 @@ theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count
     fun steps short _ computed => Tracked.of_advanceSlotsAcross aligned ejection quotients
       funded beforeElectra steps start (by omega) computed
   -- The bound for runs before Altair holds, since the run starts at Altair.
-  refine ⟨?_, ?_, fun early => absurd (Nat.lt_of_le_of_lt altair early) (by decide)⟩
+  refine ⟨?_, ?_, ?_, fun early => absurd (Nat.lt_of_le_of_lt altair early) (by decide)⟩
   · intro steps short reached computed _ _ cached cachedOk
     obtain ⟨holds, -⟩ := run steps short reached computed
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
@@ -522,5 +522,9 @@ theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count
       · rw [holds.atCap.capped]
         simp only [drawCap, show ¬Fork.pectra ≤ reached.fork from Nat.not_le_of_lt holds.before,
           ↓reduceIte]
+  -- The run stays before Electra, so it reaches no state of Gloas.
+  · intro steps short reached computed gloas
+    obtain ⟨holds, -⟩ := run steps short reached computed
+    exact absurd (Nat.lt_of_le_of_lt gloas holds.before) (by decide)
 
 end EthLib.Consensus

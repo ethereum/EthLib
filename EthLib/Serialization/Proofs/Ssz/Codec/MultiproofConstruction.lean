@@ -171,16 +171,17 @@ theorem buildMultiproof_verifies (shape : Desc) (value : Value) (root : Bytes)
   refine ⟨proof, built, ?_⟩
   simp [verifyMerkleMultiproof, calculateMultiMerkleRoot, leafWidths, proofWidths, rebuilt, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
-/-- An admissible value has a root and an accepted multiproof for every valid readable request. -/
+/-- An admissible, sized value has a root and an accepted multiproof for each valid request. -/
 theorem buildMultiproof_fits_verifies (shape : Desc) (value : Value)
     (sound : shape.wellFormed = .ok ()) (fitted : Fits shape value)
+    (sized : CommitmentSized shape value)
     (indices helpers : List Nat) (indexed : getHelperIndices indices = .ok helpers)
     (leaves : List Bytes) (leafReads : indices.mapM (nodeRoot shape value) = .ok leaves) :
     ∃ root proof, hashTreeRoot shape value = .ok root ∧
       buildMultiproof shape value indices = .ok proof ∧
       verifyMerkleMultiproof leaves proof indices root = .ok true := by
   -- Admissibility supplies a complete root before the finite helper frontier is reconstructed.
-  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total shape value sound fitted
+  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total shape value sound fitted sized
   obtain ⟨proof, built, verified⟩ :=
     buildMultiproof_verifies shape value root rooted indices helpers indexed leaves leafReads
   exact ⟨root, proof, rooted, built, verified⟩

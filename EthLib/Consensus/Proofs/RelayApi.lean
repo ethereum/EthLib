@@ -557,11 +557,12 @@ theorem verifyBidValue_of_excluded_eq_zero {payload : ExecutionPayload preset fo
 
 end RelayApi
 
-/-- The served bid always computes. -/
+/-- The served bid always computes, since before Gloas the preset bounds the counts. -/
 theorem SubmitBlockRequest.bid_total (request : SubmitBlockRequest preset fork)
     (range : HasBuilderApi fork) (pubkey : BLSPubkey) :
     ∃ bid, request.bid range pubkey = .ok bid :=
-  getBid_total _ _ _ _ _
+  getBid_total _ (fun gloas => absurd gloas (not_switch_of_lt range.2))
+    (fun gloas => absurd gloas (not_switch_of_lt range.2)) _ _ _ _
 
 /-- The served bid holds the header of the payload of the submission. -/
 theorem SubmitBlockRequest.bid_header (request : SubmitBlockRequest preset fork)
@@ -575,6 +576,8 @@ theorem SubmitBlockRequest.bid_value_pubkey (request : SubmitBlockRequest preset
     (fun bid => (bid.value, bid.pubkey)) <$> request.bid range pubkey =
       .ok (request.message.value, pubkey) := by
   obtain ⟨header, made⟩ := ExecutionPayload.header_total request.executionPayload
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
   simp [SubmitBlockRequest.bid, getBid, made, bind, Except.bind, pure, Except.pure, Functor.map,
     Except.map]
 
@@ -584,6 +587,8 @@ theorem SubmitBlockRequest.bid_commitments (request : SubmitBlockRequest preset 
     (fun bid => bid.blobKzgCommitments deneb) <$> request.bid range pubkey =
       .ok (.ofSszList (request.blobsBundle ⟨deneb, range.2⟩).commitments) := by
   obtain ⟨header, made⟩ := ExecutionPayload.header_total request.executionPayload
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
   simp [SubmitBlockRequest.bid, getBid, made, bind, Except.bind, pure, Except.pure, Functor.map,
     Except.map]
 
@@ -593,6 +598,8 @@ theorem SubmitBlockRequest.bid_requests (request : SubmitBlockRequest preset for
     (fun bid => bid.executionRequests electra) <$> request.bid range pubkey =
       .ok (request.executionRequests ⟨electra, range.2⟩) := by
   obtain ⟨header, made⟩ := ExecutionPayload.header_total request.executionPayload
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
   simp [SubmitBlockRequest.bid, getBid, made, bind, Except.bind, pure, Except.pure, Functor.map,
     Except.map]
 

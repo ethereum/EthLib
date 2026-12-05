@@ -647,7 +647,8 @@ theorem honestSlotAggregate_exists_ok (electra : .pectra ≤ fork)
   have made := List.forall₂_map_left_iff.mp (List.mapM_eq_ok_iff_forall₂.mp aggregatesOk)
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
-  obtain ⟨root, rooted⟩ := computeSigningRoot_total data domain
+  obtain ⟨root, rooted⟩ :=
+    computeSigningRoot_total data (Serialization.Ssz.SszType.AlwaysSized.sized _) domain
   obtain ⟨named, -, bitsEq, joined⟩ := honestAttestations_spec electra domained rooted
     (fun pair member => (good pair member).2.1) made
   -- Some committee has an honest member, so some committee is selected.
@@ -754,7 +755,8 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
     (List.mapM_eq_ok_iff_forall₂.mp (mapError_ok_iff.mp aggregatesOk))
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
-  obtain ⟨root, rooted⟩ := computeSigningRoot_total data domain
+  obtain ⟨root, rooted⟩ :=
+    computeSigningRoot_total data (Serialization.Ssz.SszType.AlwaysSized.sized _) domain
   obtain ⟨named, datas, bitsEq, joined⟩ := honestAttestations_spec electra domained rooted
     (fun pair member => (good pair member).2.1) made
   obtain ⟨bitsOf, signatureOf, ⟨first, firstMember, dataOf⟩, committeeBitsOf⟩ :=
@@ -891,7 +893,8 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
   -- The aggregate signature verifies under the keys of all signers.
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
-  obtain ⟨root, rooted⟩ := computeSigningRoot_total data domain
+  obtain ⟨root, rooted⟩ :=
+    computeSigningRoot_total data (Serialization.Ssz.SszType.AlwaysSized.sized _) domain
   obtain ⟨joints, joined, signatureOf⟩ := signed domain root domained rooted
   have flatKeys : (selected.map fun pair => (honestSigners honest pair.2).map key).flatten =
       (committees.flatMap (honestSigners honest)).map key := by

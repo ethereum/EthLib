@@ -197,8 +197,8 @@ theorem hashTreeRoot_byteList_alias (data : Bytes) (limit : Nat) :
     hashTreeRoot (.byteList limit) (.bytes data) =
       hashTreeRoot (.list (.uint 1) limit) (.seq (byteValues data)) := by
   -- Both paths pack the same bytes and mix in the same element count.
-  by_cases over : limit < data.size <;>
-    simp [hashTreeRoot_eq_nesting, Desc.nesting, hashTreeRootAt_succ, merkleLayout, over,
+  by_cases over : limit < data.size <;> cases hw : lengthWord data.size <;>
+    simp [hashTreeRoot_eq_nesting, Desc.nesting, hashTreeRootAt_succ, merkleLayout, over, hw,
       sequenceLayout, Desc.isBasic, Desc.itemLength, byteValues, serializeEach_bytes,
       packElements_bytes, layoutChunksAt_eq, MerkleLayout.packing, Leaves.count, Bind.bind,
       Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]

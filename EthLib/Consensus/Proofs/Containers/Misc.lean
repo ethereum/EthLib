@@ -58,6 +58,30 @@ instance : LawfulSszType BeaconBlockHeader :=
 instance : LawfulSszType SignedBeaconBlockHeader :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
+/-- A container with no list mixes in no count, so every value of it is sized. -/
+instance : SszType.AlwaysSized Checkpoint := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized Validator := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized AttestationData := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized Eth1Data := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized DepositMessage := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized DepositData := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized BeaconBlockHeader := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized SignedBeaconBlockHeader := .of_countsBounded (by decide)
+
 instance : LawfulSszType Eth1Block := .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
 instance : LawfulSszType ProposerSlashing := .container (by decide) (fun _ => rfl) (fun _ => rfl)

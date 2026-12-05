@@ -58,12 +58,14 @@ theorem merkleLayout_width (shape : Desc) (value : Value) (layout : MerkleLayout
   all_goals try solve | cases success
   -- Fixed scalar encodings are padded into complete nodes before any tree reads occur.
   all_goals try solve | exact fixedLeaf_width _ _ _ success
-  all_goals try solve
-    | split at success <;>
-        simp [Bind.bind, Except.bind, Pure.pure, Except.pure, throw, throwThe,
-          MonadExceptOf.throw] at success
-      subst layout
-      exact packing_width _ _ _ (by intro word same; simp at same; subst word; simp)
+  -- A length word is a complete node whenever it exists.
+  case byteList.bytes limit data | bitList.bits limit data =>
+    split at success
+    · cases success
+    cases hw : lengthWord data.size <;>
+      simp only [hw, bind, Except.bind, pure, Except.pure, Except.ok.injEq, reduceCtorEq] at success
+    subst layout
+    exact packing_width _ _ _ (by intro word same; cases same; exact lengthWord_size hw)
   -- A fixed count determines byte packing, whose final partial node is zero-padded.
   case bitVector.bits length data | byteVector.bytes length data =>
     split at success <;>
@@ -73,22 +75,27 @@ theorem merkleLayout_width (shape : Desc) (value : Value) (layout : MerkleLayout
     exact packing_width _ _ none (by simp)
   case progressiveBitList.bits limit data =>
     cases checked : boundCheck limit data.size <;>
-      simp only [checked, Bind.bind, Except.bind, pure, Except.pure, Except.ok.injEq,
-        reduceCtorEq] at success
+      simp only [checked, bind, Except.bind, reduceCtorEq] at success
+    cases hw : lengthWord data.size <;>
+      simp only [hw, pure, Except.pure, Except.ok.injEq, reduceCtorEq] at success
     subst layout
-    exact packing_width _ _ (some (lengthWord data.size)) (by intro word same; have eq := Option.some.inj same; rw [← eq]; simp)
+    exact packing_width _ _ _ (by intro word same; cases same; exact lengthWord_size hw)
   case vector.seq element length elements =>
     split at success <;> try simp [Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at success
     exact sequenceLayout_width element elements (some length) none layout (by simp) success
   case list.seq element limit elements =>
-    split at success <;> try simp [Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at success
-    exact sequenceLayout_width element elements (some limit) (some (lengthWord elements.length)) layout
-      (by intro word same; have eq := Option.some.inj same; rw [← eq]; simp) success
+    split at success
+    · cases success
+    cases hw : lengthWord elements.length <;>
+      simp only [hw, bind, Except.bind, reduceCtorEq] at success
+    exact sequenceLayout_width element elements _ _ layout
+      (by intro word same; cases same; exact lengthWord_size hw) success
   case progressiveList.seq element limit elements =>
     cases checked : boundCheck limit elements.length <;>
-      simp only [checked, Bind.bind, Except.bind, reduceCtorEq] at success
-    exact sequenceLayout_width element elements none (some (lengthWord elements.length)) layout
-      (by intro word same; have eq := Option.some.inj same; rw [← eq]; simp) success
+      simp only [checked, bind, Except.bind, reduceCtorEq] at success
+    cases hw : lengthWord elements.length <;> simp only [hw, reduceCtorEq] at success
+    exact sequenceLayout_width element elements _ _ layout
+      (by intro word same; cases same; exact lengthWord_size hw) success
   case container.seq names fields elements =>
     split at success <;>
       simp [Bind.bind, Except.bind, Pure.pure, Except.pure, throw, throwThe,
@@ -100,9 +107,11 @@ theorem merkleLayout_width (shape : Desc) (value : Value) (layout : MerkleLayout
     cases hs : layoutSlots active fields elements with
     | error e => simp [hs, Bind.bind, Except.bind] at success
     | ok slots =>
-      simp only [bind, Except.bind, hs, pure, Except.pure, Except.ok.injEq] at success
+      cases hw : activeFieldsWord active <;>
+        simp only [hs, hw, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
+          reduceCtorEq] at success
       subst layout
-      exact nesting_width _ _ (some (activeFieldsWord active)) (by intro word same; have eq := Option.some.inj same; rw [← eq]; simp)
+      exact nesting_width _ _ _ (by intro word same; cases same; exact activeFieldsWord_size hw)
   -- A permitted selector is extended from its one-byte encoding to a complete 32-byte word.
   case compatibleUnion.union selectors options selector data =>
     cases chosen : lookupOption selectors options selector <;> cases hw : selectorWord selector <;>
@@ -112,9 +121,8 @@ theorem merkleLayout_width (shape : Desc) (value : Value) (layout : MerkleLayout
     cases Option.some.inj same
     unfold selectorWord at hw
     cases checked : checkSelector selector <;>
-      simp [checked, Bind.bind, Except.bind, Pure.pure, Except.pure] at hw
-    subst hw
-    exact lengthWord_size selector
+      simp only [checked, bind, Except.bind, reduceCtorEq] at hw
+    exact lengthWord_size hw
 
 private theorem layoutChunksAt_width (budget : Nat) (layout : MerkleLayout)
     (layoutWidth : LayoutWidth layout)

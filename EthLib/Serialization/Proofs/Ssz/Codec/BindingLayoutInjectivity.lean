@@ -67,14 +67,17 @@ theorem sequenceLayout_injective {element : Desc} {left right : List Value}
 
 /-- Equal length words recover their counts throughout the admitted commitment domain. -/
 theorem sequenceLayout_count {element : Desc} {left right : List Value} {positions : Option Nat}
-    {layout : MerkleLayout} (leftBound : left.length < 2 ^ 256)
-    (rightBound : right.length < 2 ^ 256)
-    (first : sequenceLayout element left positions (lengthWord left.length) = .ok layout)
-    (second : sequenceLayout element right positions (lengthWord right.length) = .ok layout) :
+    {layout : MerkleLayout} {leftWord rightWord : Bytes}
+    (leftMade : lengthWord left.length = .ok leftWord)
+    (rightMade : lengthWord right.length = .ok rightWord)
+    (first : sequenceLayout element left positions (some leftWord) = .ok layout)
+    (second : sequenceLayout element right positions (some rightWord) = .ok layout) :
     left.length = right.length := by
-  -- The 256-bit bounds make length-word equality imply equality of the complete natural-number counts.
-  apply lengthWord_injective leftBound rightBound
-  exact Option.some.inj ((sequenceLayout_mixin first).symm.trans (sequenceLayout_mixin second))
+  -- A length word exists only below 2^256, where it recovers the complete natural-number count.
+  apply lengthWord_injective leftMade
+  rw [rightMade]
+  exact congrArg Except.ok
+    (Option.some.inj ((sequenceLayout_mixin first).symm.trans (sequenceLayout_mixin second))).symm
 
 private theorem zip_values_injective {fields : List Desc} {left right : List Value}
     (leftCount : fields.length = left.length) (rightCount : fields.length = right.length)
@@ -106,10 +109,11 @@ private theorem layoutDetermines_byteList (capacity : Nat) : LayoutDeterminesVal
         cases rightSized with
         | byteList otherBound =>
           simp only [merkleLayout, Nat.not_lt.mpr limit, Nat.not_lt.mpr otherLimit, ite_false,
-            pure, Except.pure, Except.ok.injEq] at first second
+            lengthWord_of_lt bound, lengthWord_of_lt otherBound, bind, Except.bind, pure,
+            Except.pure, Except.ok.injEq] at first second
           have same := first.trans second.symm
           -- Equal mixing words recover equal payload counts before the packed nodes are unpacked.
-          have counts := lengthWord_injective bound otherBound
+          have counts := uintBytes_injective (width := bytesPerChunk) bound otherBound
             (Option.some.inj (congrArg MerkleLayout.mixin same))
           exact congrArg Value.bytes (packBytes_injective counts
             (Leaves.packed.inj (congrArg MerkleLayout.leaves same)))
@@ -154,10 +158,11 @@ private theorem layoutDetermines_bitList (capacity : Nat) : LayoutDeterminesValu
         cases rightSized with
         | bitList otherBound =>
           simp only [merkleLayout, Nat.not_lt.mpr limit, Nat.not_lt.mpr otherLimit, ite_false,
-            pure, Except.pure, Except.ok.injEq] at first second
+            lengthWord_of_lt bound, lengthWord_of_lt otherBound, bind, Except.bind, pure,
+            Except.pure, Except.ok.injEq] at first second
           have same := first.trans second.symm
           -- Equal mixing words recover equal payload counts before the packed nodes are unpacked.
-          have counts := lengthWord_injective bound otherBound
+          have counts := uintBytes_injective (width := bytesPerChunk) bound otherBound
             (Option.some.inj (congrArg MerkleLayout.mixin same))
           exact congrArg Value.bits (packedBits_injective counts
             (Leaves.packed.inj (congrArg MerkleLayout.leaves same)))
@@ -176,11 +181,12 @@ private theorem layoutDetermines_progressiveBitList (limit : Option Nat) :
         cases rightSized with
         | progressiveBitList otherBound =>
           simp only [merkleLayout, boundCheck_of_withinBound _ _ within,
-            boundCheck_of_withinBound _ _ otherWithin, Bind.bind, Except.bind, pure, Except.pure,
+            boundCheck_of_withinBound _ _ otherWithin, lengthWord_of_lt bound,
+            lengthWord_of_lt otherBound, Bind.bind, Except.bind, pure, Except.pure,
             Except.ok.injEq] at first second
           have same := first.trans second.symm
           -- Equal mixing words recover equal payload counts before the packed nodes are unpacked.
-          have counts := lengthWord_injective bound otherBound
+          have counts := uintBytes_injective (width := bytesPerChunk) bound otherBound
             (Option.some.inj (congrArg MerkleLayout.mixin same))
           exact congrArg Value.bits (packedBits_injective counts
             (Leaves.packed.inj (congrArg MerkleLayout.leaves same)))
@@ -212,11 +218,13 @@ private theorem layoutDetermines_list (element : Desc) (capacity : Nat) : Layout
       | list bound _ =>
         cases rightSized with
         | list otherBound _ =>
-          simp only [merkleLayout, Nat.not_lt.mpr limit, Nat.not_lt.mpr otherLimit, ite_false] at first second
+          simp only [merkleLayout, Nat.not_lt.mpr limit, Nat.not_lt.mpr otherLimit, ite_false,
+            lengthWord_of_lt bound, lengthWord_of_lt otherBound, bind, Except.bind] at first second
           -- The well-formed enclosing type guarantees a well-formed element type for recovering each element.
           have childSound := wellFormed_list sound
           exact congrArg Value.seq (sequenceLayout_injective childSound
-            (sequenceLayout_count bound otherBound first second) each otherEach first second)
+            (sequenceLayout_count (lengthWord_of_lt bound) (lengthWord_of_lt otherBound) first
+              second) each otherEach first second)
 
 /-- Progressive lists recover their count before comparing their element streams. -/
 private theorem layoutDetermines_progressiveList (element : Desc) (limit : Option Nat) :
@@ -232,11 +240,13 @@ private theorem layoutDetermines_progressiveList (element : Desc) (limit : Optio
         cases rightSized with
         | progressiveList otherBound _ =>
           simp only [merkleLayout, boundCheck_of_withinBound _ _ within,
-            boundCheck_of_withinBound _ _ otherWithin, Bind.bind, Except.bind] at first second
+            boundCheck_of_withinBound _ _ otherWithin, lengthWord_of_lt bound,
+            lengthWord_of_lt otherBound, Bind.bind, Except.bind] at first second
           -- The well-formed enclosing type guarantees a well-formed element type for recovering each element.
           have childSound := wellFormed_progressiveList sound
           exact congrArg Value.seq (sequenceLayout_injective childSound
-            (sequenceLayout_count bound otherBound first second) each otherEach first second)
+            (sequenceLayout_count (lengthWord_of_lt bound) (lengthWord_of_lt otherBound) first
+              second) each otherEach first second)
 
 /-- Container positions preserve the original field-value pairing. -/
 private theorem layoutDetermines_container (names : List String) (fields : List Desc) : LayoutDeterminesValue (.container names fields) := by
@@ -263,7 +273,8 @@ private theorem layoutDetermines_progressiveContainer (active : List Bool) (name
     cases rightFits with
     | @progressiveContainer _ _ _ other otherCount otherEach =>
       cases a : layoutSlots active fields values <;> cases b : layoutSlots active fields other <;>
-        simp only [merkleLayout, a, b, Bind.bind, Except.bind, pure, Except.pure,
+        cases word : activeFieldsWord active <;>
+        simp only [merkleLayout, a, b, word, Bind.bind, Except.bind, pure, Except.pure,
           Except.ok.injEq, reduceCtorEq] at first second
       -- Equal nested leaves retain identical placed fields, including identical gaps.
       have same := Leaves.nested.inj (congrArg MerkleLayout.leaves (first.trans second.symm))
@@ -288,12 +299,13 @@ private theorem layoutDetermines_compatibleUnion (selectors : List Nat) (options
       -- Selectors occupy one byte, so both are also fully represented by their 256-bit mixing words.
       have top : maxSelector = 127 := rfl
       simp only [merkleLayout, named, otherNamed, selectorWord, checkSelector_of_range bound,
-        checkSelector_of_range otherBound, Bind.bind, Except.bind, pure, Except.pure,
-        Except.ok.injEq] at first second
+        checkSelector_of_range otherBound, lengthWord_of_lt (by omega : selector < 2 ^ 256),
+        lengthWord_of_lt (by omega : otherSelector < 2 ^ 256), Bind.bind, Except.bind, pure,
+        Except.pure, Except.ok.injEq] at first second
       have same := first.trans second.symm
       -- The equal mixing words recover the exact selector, without assuming a selected option in advance.
-      have selectorsEqual := lengthWord_injective (by omega : selector < 2 ^ 256)
-        (by omega : otherSelector < 2 ^ 256)
+      have selectorsEqual := uintBytes_injective (width := bytesPerChunk)
+        (by omega : selector < 2 ^ 256) (by omega : otherSelector < 2 ^ 256)
         (Option.some.inj (congrArg MerkleLayout.mixin same))
       -- The single occupied position retains the option value itself in the unhashed layout.
       have entries := Leaves.nested.inj (congrArg MerkleLayout.leaves same)

@@ -161,7 +161,7 @@ def depositTreePushLeavesExport (args : PyValue) : Result PyValue :=
 @[export eth_consensus_deposit_tree_get_root]
 def depositTreeGetRootExport (args : PyValue) : Result PyValue :=
   letI : FromPyItems DepositTreeValue := EthLib.Exports.instFromPyItemsOfFromPy
-  pyExport (fun value => do return (← depositTreeOfValue value).getRoot) args
+  pyExport (fun value => do toResult none (← depositTreeOfValue value).getRoot) args
 
 /-- The tree finalized at deposit data, given as its root, count and block hash, and a height. -/
 @[export eth_consensus_deposit_tree_finalize]

@@ -100,8 +100,10 @@ theorem blockToLightClientHeader_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat
     cases rest
     replace proved := LightClientError.liftRoot_ok.mp proved
     obtain ⟨root', proof', rooted', proved', valid⟩ :=
-      computeMerkleProof_isValidNormalizedMerkleBranch block.message.body (by decide)
-        (BeaconBlockBody.nodeRoot_parentBlockHash gloas block.message.body)
+      computeMerkleProof_isValidNormalizedMerkleBranch block.message.body
+        (SszType.sized_of_hashTreeRoot bodyRooted) (by decide)
+        (BeaconBlockBody.nodeRoot_parentBlockHash gloas block.message.body
+          (SszType.sized_of_hashTreeRoot bodyRooted))
     rw [bodyRooted, Except.ok.injEq] at rooted'
     rw [proved, Except.ok.injEq] at proved'
     subst rooted' proved'
@@ -133,9 +135,11 @@ theorem blockToLightClientHeader_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat
           · rfl
       simp only [same]
       obtain ⟨payloadRoot, payloadRooted⟩ := SszType.hashTreeRoot_total
-        (block.message.body.executionPayload ⟨Nat.le_trans (by decide) capella, before⟩)
+        (ExecutionPayload.sized_of_lt before
+          (block.message.body.executionPayload ⟨Nat.le_trans (by decide) capella, before⟩))
       obtain ⟨root', proof', rooted', built, climbs⟩ :=
-        SszType.buildProof_isValidMerkleBranch block.message.body (by decide)
+        SszType.buildProof_isValidMerkleBranch block.message.body
+          (SszType.sized_of_hashTreeRoot bodyRooted) (by decide)
           (BeaconBlockBody.nodeRoot_executionPayload capella before block.message.body
             payloadRooted)
       rw [bodyRooted, Except.ok.injEq] at rooted'
@@ -197,18 +201,25 @@ theorem blockToLightClientHeader_beacon {config : Config} {block : SignedBeaconB
 
 /-- A block of a fork from Altair has a light client header, under any schedule.
 
-It needs the sizes of the preset in the block to be nonzero. -/
+It needs the sizes of the preset in the block to be nonzero.
+
+From Gloas the body must be sized, so that it has a root. -/
 theorem blockToLightClientHeader_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
-    {config : Config} (altair : .altair ≤ fork) (block : SignedBeaconBlock preset fork) :
+    {config : Config} (altair : .altair ≤ fork) (block : SignedBeaconBlock preset fork)
+    (sized : .glamsterdam ≤ fork → SszType.Sized block.message.body) :
     ∃ header, blockToLightClientHeader config block = .ok header := by
-  obtain ⟨bodyRoot, bodyRooted⟩ := SszType.hashTreeRoot_total block.message.body
+  -- Before Gloas the preset bounds every count of the body.
+  have bodySized : SszType.Sized block.message.body :=
+    if before : fork < .glamsterdam then BeaconBlockBody.sized_of_lt before block.message.body
+    else sized (Nat.le_of_not_lt before)
+  obtain ⟨bodyRoot, bodyRooted⟩ := SszType.hashTreeRoot_total bodySized
   unfold blockToLightClientHeader
   by_cases gloas : Fork.glamsterdam ≤ fork
   · obtain ⟨-, proof, -, proved, -⟩ :=
-      computeMerkleProof_isValidNormalizedMerkleBranch block.message.body (by decide)
-        (BeaconBlockBody.nodeRoot_parentBlockHash gloas block.message.body)
+      computeMerkleProof_isValidNormalizedMerkleBranch block.message.body bodySized (by decide)
+        (BeaconBlockBody.nodeRoot_parentBlockHash gloas block.message.body bodySized)
     have long : proof.length = Nat.log2 (executionBranchGindex fork) := by
       rw [computeMerkleProof_length block.message.body (by decide) proved]
       simp [executionBranchGindex, gloas]
@@ -219,10 +230,13 @@ theorem blockToLightClientHeader_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
     · have before : fork < .glamsterdam := Nat.lt_of_not_le gloas
       obtain ⟨payloadHeader, made⟩ := ExecutionPayload.header_total
         (block.message.body.executionPayload ⟨Nat.le_trans (by decide) capella, before⟩)
+        (fun gloas => absurd gloas (not_switch_of_lt before))
+        (fun gloas => absurd gloas (not_switch_of_lt before))
       obtain ⟨payloadRoot, payloadRooted⟩ := SszType.hashTreeRoot_total
-        (block.message.body.executionPayload ⟨Nat.le_trans (by decide) capella, before⟩)
+        (ExecutionPayload.sized_of_lt before
+          (block.message.body.executionPayload ⟨Nat.le_trans (by decide) capella, before⟩))
       obtain ⟨-, proof, -, proved, -⟩ :=
-        computeMerkleProof_isValidNormalizedMerkleBranch block.message.body (by decide)
+        computeMerkleProof_isValidNormalizedMerkleBranch block.message.body bodySized (by decide)
           (BeaconBlockBody.nodeRoot_executionPayload capella before block.message.body
             payloadRooted)
       have long : proof.length = Nat.log2 (executionBranchGindex fork) := by
@@ -256,15 +270,28 @@ theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.to
     (layout : currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
       state.slot = .ok (currentSyncCommitteeGindex fork)) :
     ∃ bootstrap, createLightClientBootstrap config state block = .ok bootstrap := by
-  obtain ⟨blockRoot, blockRooted⟩ := SszType.hashTreeRoot_total block.message
+  -- A header holds no list, so it has a root, and so does the block with the same root.
+  obtain ⟨blockRoot, headerRooted⟩ := SszType.hashTreeRoot_total (SszType.AlwaysSized.sized header)
+  have blockRooted : SszType.hashTreeRoot block.message = .ok blockRoot :=
+    ofBlock.symm.trans headerRooted
   obtain ⟨lightHeader, madeHeader⟩ :=
     blockToLightClientHeader_exists (config := config) altair block
-  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total (state.currentSyncCommittee altair)
+      (fun _ => BeaconBlock.sized_body (SszType.sized_of_hashTreeRoot blockRooted))
+  -- A committee is a fixed number of keys, so it has a root.
+  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total
+    (SszType.sized_of_countsBounded rfl (state.currentSyncCommittee altair))
+  -- The header of the state holds the root of the state, so the state is sized.
+  have stateSized : SszType.Sized state := by
+    unfold BeaconState.blockHeader at headed
+    cases stated : SszType.hashTreeRoot state with
+    | error =>
+      simp [stated, LightClientError.liftRoot, Except.mapError, bind, Except.bind] at headed
+    | ok => exact SszType.sized_of_hashTreeRoot stated
   have named := currentSyncCommitteeGindexAtSlot_named layout
-  obtain ⟨-, proof, -, proved, -⟩ := computeMerkleProof_isValidNormalizedMerkleBranch state named
-    (BeaconState.nodeRoot_currentSyncCommittee altair state nodeRooted)
+  obtain ⟨-, proof, -, proved, -⟩ :=
+    computeMerkleProof_isValidNormalizedMerkleBranch state stateSized named
+      (BeaconState.nodeRoot_currentSyncCommittee altair state (fun _ => stateSized) nodeRooted)
   have long := computeMerkleProof_length state named proved
-  have headerRooted : SszType.hashTreeRoot header = .ok blockRoot := ofBlock.trans blockRooted
   unfold createLightClientBootstrap
   simp [LightClientError.specifiedFork, altair, Base.ensure, eq_true fromAltair,
     eq_true atBlock, headed, headerRooted, blockRooted, layout, madeHeader, proved, branchVector,
@@ -351,11 +378,14 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
       subst indexed
       exact currentSyncCommitteeGindex_eq_of_log2 long.symm
   subst sameIndex
-  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total (state.currentSyncCommittee altair)
+  -- A committee is a fixed number of keys, so it has a root.
+  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total
+    (SszType.sized_of_countsBounded rfl (state.currentSyncCommittee altair))
   obtain ⟨stateRoot, proof', stateRooted, proved', climbs⟩ :=
-    computeMerkleProof_isValidNormalizedMerkleBranch state
+    computeMerkleProof_isValidNormalizedMerkleBranch state (SszType.sized_of_hashTreeRoot stated)
       (currentSyncCommitteeGindexAtSlot_named layout)
-      (BeaconState.nodeRoot_currentSyncCommittee altair state nodeRooted)
+      (BeaconState.nodeRoot_currentSyncCommittee altair state
+        (fun _ => SszType.sized_of_hashTreeRoot stated) nodeRooted)
   rw [stated, Except.ok.injEq] at stateRooted
   rw [proved, Except.ok.injEq] at proved'
   subst stateRooted proved'

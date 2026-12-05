@@ -237,8 +237,8 @@ theorem upgradeToGloas_ok {pre : BeaconState preset .fusaka}
     (funded : pendingAmount (pre.pendingDeposits (by decide)).data.toList < 2 ^ 64) :
     ∃ post, upgradeToGloas config checks pre = .ok post := by
   -- The root of the empty requests never fails.
-  obtain ⟨root, rooted⟩ :=
-    Serialization.Ssz.SszType.hashTreeRoot_total (ExecutionRequests.empty preset .glamsterdam)
+  obtain ⟨root, rooted⟩ := Serialization.Ssz.SszType.hashTreeRoot_total
+    (ExecutionRequests.sized_empty (preset := preset) (fork := .glamsterdam))
   -- The upgrade keeps the registry, the mixes and the slot, so the draws read the same values.
   have epoch : getCurrentEpoch (upgradeFields config pre root) = getCurrentEpoch pre := rfl
   -- The upgrade to Gloas computes the first window of payload timeliness committees.

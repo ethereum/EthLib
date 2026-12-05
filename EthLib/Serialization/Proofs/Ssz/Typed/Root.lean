@@ -22,6 +22,10 @@ open SszType
 
 namespace SszType
 
+/-- Every count of a typed value fits the 256-bit word mixed into its root. -/
+def Sized {α : Type} [SszType α] (a : α) : Prop :=
+  CommitmentSized (desc α) (toValue a)
+
 variable {α : Type} [SszType α] [LawfulSszType α]
 
 /-- The typed root is the untyped root of the value. -/
@@ -34,11 +38,30 @@ theorem hashTreeRoot_ok_iff {a : α} {root : Vector UInt8 32} :
     simp only [bind, Except.bind, Except.ok.injEq]
     exact toChunk_ok_iff
 
-/-- Every value has a root. -/
-theorem hashTreeRoot_total (a : α) : ∃ root, hashTreeRoot a = .ok root := by
-  obtain ⟨root, rooted, width⟩ :=
-    Ssz.hashTreeRoot_total (desc α) (toValue a) LawfulSszType.wellFormed (LawfulSszType.fits a)
+/-- Every value whose counts fit their length words has a root. -/
+theorem hashTreeRoot_total {a : α} (sized : Sized a) : ∃ root, hashTreeRoot a = .ok root := by
+  obtain ⟨root, rooted, width⟩ := Ssz.hashTreeRoot_total (desc α) (toValue a)
+    LawfulSszType.wellFormed (LawfulSszType.fits a) sized
   exact ⟨⟨root.data, width⟩, hashTreeRoot_ok_iff.mpr rooted⟩
+
+/-- Every value of a type whose limits are below 2^256, with none missing, is sized. -/
+theorem sized_of_countsBounded (bounded : (desc α).countsBounded = true) (a : α) : Sized a :=
+  commitmentSized_of_countsBounded bounded (LawfulSszType.fits a)
+
+/-- A value with a root is sized, since its root writes every count in it. -/
+theorem sized_of_hashTreeRoot {a : α} {root : Vector UInt8 32}
+    (rooted : hashTreeRoot a = .ok root) : Sized a :=
+  commitmentSized_of_hashTreeRoot (LawfulSszType.fits a) (hashTreeRoot_ok_iff.mp rooted)
+
+/-- A type all of whose values are sized. -/
+class AlwaysSized (α : Type) [SszType α] : Prop where
+  /-- Every value is sized. -/
+  sized : ∀ a : α, Sized a
+
+/-- A type whose limits are all below 2^256, with none missing, has only sized values. -/
+theorem AlwaysSized.of_countsBounded (bounded : (desc α).countsBounded = true) :
+    AlwaysSized α :=
+  ⟨sized_of_countsBounded bounded⟩
 
 /-- A 32-byte value is its own root. -/
 theorem hashTreeRoot_bytes32 (root : Vector UInt8 32) : hashTreeRoot root = .ok root :=
@@ -73,5 +96,26 @@ theorem hashTreeRoot_binding {a b : α} {root : Vector UInt8 32}
   · exact .inr collision
 
 end SszType
+
+/-- A boolean mixes in no count. -/
+instance : SszType.AlwaysSized Bool := .of_countsBounded rfl
+
+/-- An integer mixes in no count. -/
+instance : SszType.AlwaysSized UInt8 := .of_countsBounded rfl
+
+@[inherit_doc instAlwaysSizedUInt8] instance : SszType.AlwaysSized UInt16 := .of_countsBounded rfl
+
+@[inherit_doc instAlwaysSizedUInt8] instance : SszType.AlwaysSized UInt32 := .of_countsBounded rfl
+
+@[inherit_doc instAlwaysSizedUInt8] instance : SszType.AlwaysSized UInt64 := .of_countsBounded rfl
+
+@[inherit_doc instAlwaysSizedUInt8]
+instance : SszType.AlwaysSized (BitVec 128) := .of_countsBounded rfl
+
+@[inherit_doc instAlwaysSizedUInt8]
+instance : SszType.AlwaysSized Base.U256 := .of_countsBounded rfl
+
+/-- A fixed number of bytes mixes in no count. -/
+instance {n : Nat} [NeZero n] : SszType.AlwaysSized (Vector UInt8 n) := .of_countsBounded rfl
 
 end EthLib.Serialization.Ssz

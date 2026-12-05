@@ -175,7 +175,7 @@ Whole-value binding is `hashTreeRoot_binding` (`Proofs/Ssz/Codec/Binding.lean`).
 Two values of one type with one root are equal, or `findMessageCollision` returns a collision between the hash inputs of the two root computations.
 It has three hypotheses on each value.
 The type is well formed, the value fits the type, and the value is `CommitmentSized`: every variable-size count in it is below `2^256`.
-A larger count would be truncated in the 256-bit word mixed into the root, and the proof needs the exact count.
+A larger count has no length word, so the root is refused; `CommitmentSized` is exactly the domain where the root exists.
 `hashTreeRootM_binding` states the same, with the same hypotheses, for any hash with 32-byte digests.
 It computes the roots of the all-zero subtrees with that hash too.
 
@@ -321,7 +321,7 @@ With SHA-256, `columnWins_sha256_iff_of_sidecars` shows that such a win is two s
 `collision_of_extractColumnHeaders` shows that every win leaves two different cached inputs with one answer.
 By `hashTreeRootM_bytes48List` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`), the root of a list is the perfect tree over the roots of its commitments, with the count mixed in.
 The replay of that tree caches every message it hashes, by `cached_of_subtreeAtM` (`Serialization/Proofs/Ssz/RandomOracle.lean`).
-So `collision_of_hashTreeRootM_bytes48List` finds two such inputs for two different lists with one root, through `CommitmentTree.binding` and `lengthWord_injective`.
+So `collision_of_hashTreeRootM_bytes48List` finds two such inputs for two different lists with one root, through `CommitmentTree.binding` and `uintBytes_injective`.
 Two different roots that climb to one body root give the inputs that `collision_of_extractBranches` finds.
 `prEvent_experimentWith_le` then gives `prEvent_columnWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_columnWins_le_two_pow` states it with `N = 2^256`.
 `hashTreeRootM_bytes48List_queryBound` shows that the root of a list makes at most `limit + 2^d` queries, where `2^d` is the width of its tree.
