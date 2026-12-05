@@ -466,4 +466,213 @@ theorem runDriftReserve_of_within {source : BeaconState preset fork} {fall rise 
   have scoreLe := score_sub_le scoreOk sourceScoreOk (stakeLe.trans (Nat.add_le_add_left riseLe _))
   omega
 
+/-! ## Activity is fixed within the seed lookahead
+
+A run's activations and exits land after the source's epoch plus `MAX_SEED_LOOKAHEAD`.
+
+With a lookahead of at least four, the source fixes who is active in each state the reserve reads.
+
+What remains is the change of the effective balances of the validators active at both ends. -/
+
+/-- Stake of the source whose activation is scheduled within `epochs` epochs after it. -/
+def activationReserveWithin (source : BeaconState preset fork) (epochs : ℕ) : ℕ :=
+  ∑ i ∈ Finset.range source.validators.data.size with
+      (source.validators.data[i]?).any fun v =>
+        decide ((getCurrentEpoch source).toNat < v.activationEpoch.toNat) &&
+          decide (v.activationEpoch.toNat ≤ (getCurrentEpoch source).toNat + epochs),
+    balanceAt source i
+
+/-- An assumption on the runs from a source: honest validators active later lose at most `fall`.
+
+It asks of the same states as the drift reserve, for any set of honest validators.
+
+Each counts the fall of its effective balance from its unslashed active balance at the source.
+
+A validator inactive in the later state counts nothing here.
+
+Nor does one not unslashed and active at the source: its activation is charged elsewhere. -/
+def RunBalanceFallWithin (source : BeaconState preset fork) (fall : ℕ) : Prop :=
+  ∀ state : BeaconState preset fork,
+    Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
+    (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
+    (∀ v ∈ J, (slashedFlagAt state v.toNat).getD false = false) →
+    ∀ p : Finset ValidatorIndex, (∀ v ∈ p, v ∈ J) →
+    stake (fun v => if isActiveAt state (getCurrentEpoch state) v.toNat then
+      unslashedActiveBalanceAt source v - balanceAt state v.toNat else 0) p ≤ fall
+
+/-- An assumption on the runs from a source: active positions rise by at most `rise`.
+
+It asks of the same states as the drift reserve.
+
+Each position active in the later state counts the rise of its effective balance over the source.
+-/
+def RunBalanceRiseWithin (source : BeaconState preset fork) (rise : ℕ) : Prop :=
+  ∀ state : BeaconState preset fork,
+    Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
+    (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
+    (∀ v ∈ J, (slashedFlagAt state v.toNat).getD false = false) →
+    ∑ i ∈ Finset.range state.validators.data.size,
+      (activeBalanceAt state i - balanceAt source i) ≤ rise
+
+/-- A run from the source keeps its activity in each epoch up to four after it. -/
+private theorem activeKept_four {source state : BeaconState preset fork}
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    (run : Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩))
+    (gap : (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4) :
+    getCurrentEpoch source ≤ getCurrentEpoch state ∧
+      ∀ position, isActiveAt state (getCurrentEpoch state) position =
+        isActiveAt source (getCurrentEpoch state) position := by
+  have steps := run.some.chainSteps
+  refine ⟨currentEpoch_le_of_chainSteps steps, fun position => ?_⟩
+  refine activeKept_of_chainSteps steps _ ?_ position
+  show getCurrentEpoch state ≤ activityFixedEpoch source
+  rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
+  have := (getCurrentEpoch state).toNat_lt
+  omega
+
+/-- A seed lookahead of at least four bounds the honest fall by exits plus the effective fall.
+
+The source's registry must stay within the preset's limit. -/
+theorem runFallWithin_of_balanceFall {source : BeaconState preset fork} {fall : ℕ}
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) (within : source.RegistryWithinLimit)
+    (falls : RunBalanceFallWithin (config := config) (checks := checks) (J := J) source fall) :
+    RunFallWithin (config := config) (checks := checks) (J := J) source
+      (exitReserveWithin source 4 + fall) := by
+  intro state run gap clean p honest
+  obtain ⟨later, kept⟩ := activeKept_four lookahead run gap
+  set exiting := {v ∈ activeVoters source | (source.validators.data[v.toNat]?).any fun validator =>
+    validator.exitEpoch.toNat ≤ (getCurrentEpoch source).toNat + 4}
+  set exit := fun v : ValidatorIndex => if v ∈ exiting then balanceAt source v.toNat else 0
+    with exitEq
+  set stay := fun v : ValidatorIndex => if isActiveAt state (getCurrentEpoch state) v.toNat then
+    unslashedActiveBalanceAt source v - balanceAt state v.toNat else 0 with stayEq
+  have stays : stake stay p ≤ fall := falls state run gap clean p honest
+  -- Each honest validator falls by its scheduled exit or by its effective fall.
+  have pointwise : ∀ v ∈ p,
+      unslashedActiveBalanceAt source v - unslashedActiveBalanceAt state v ≤ exit v + stay v := by
+    intro v member
+    by_cases counted : v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset
+    swap
+    · simp [unslashedActiveBalanceAt, counted]
+    obtain ⟨a, found, active, -⟩ :=
+      (mem_unslashedActiveBalances_iff within).mp (List.mem_toFinset.mp counted)
+    cases now : isActiveAt state (getCurrentEpoch state) v.toNat
+    · -- Inactive later: the source already scheduled its exit within four epochs.
+      have gone := (kept v.toNat).symm.trans now
+      have inside : v ∈ exiting := by
+        rw [Finset.mem_filter]
+        refine ⟨List.mem_toFinset.mpr (mem_getActiveValidatorIndices_of_isActiveAt
+          (isActiveAt_eq_true_iff.mpr ⟨a, found, active⟩)), ?_⟩
+        simp only [isActiveAt, found, Option.map_some, Option.getD_some] at gone
+        simp only [found, Option.any_some, decide_eq_true_eq]
+        simp only [isActiveValidator, Bool.and_eq_true, Bool.and_eq_false_iff, decide_eq_true_eq,
+          decide_eq_false_iff_not, UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt] at active gone
+        rw [UInt64.le_iff_toNat_le] at later
+        omega
+      simp only [exitEq, inside, ↓reduceIte, unslashedActiveBalanceAt, counted]
+      omega
+    · -- Active and unslashed later: it counts its effective balance there.
+      obtain ⟨w, foundW, activeW⟩ := isActiveAt_eq_true_iff.mp now
+      have cleanW : w.slashed = false := by
+        simpa [slashedFlagAt, foundW] using clean v (honest v member)
+      have still : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset :=
+        List.mem_toFinset.mpr (mem_unslashedActiveBalances_of_found foundW activeW cleanW)
+      simp only [stayEq, now, ↓reduceIte, unslashedActiveBalanceAt, still]
+      omega
+  have split : stake (fun v => unslashedActiveBalanceAt source v - unslashedActiveBalanceAt state v)
+      p ≤ stake exit p + stake stay p := by
+    unfold stake
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum pointwise
+  -- The scheduled exits count each exiting validator once.
+  have exits : stake exit p ≤ exitReserveWithin source 4 := by
+    unfold exitReserveWithin stake
+    refine le_of_le_of_eq (Finset.sum_le_sum_of_ne_zero fun v _ ne => ?_)
+      (Finset.sum_congr rfl fun v member => ?_)
+    · by_contra out
+      exact ne (by rw [exitEq]; exact ite_eq_right out)
+    · rw [exitEq]
+      exact ite_eq_left member
+  omega
+
+/-- A seed lookahead of at least four bounds the active rise by joins plus the effective rise. -/
+theorem runRiseWithin_of_balanceRise {source : BeaconState preset fork} {rise : ℕ}
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    (rises : RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source rise) :
+    RunRiseWithin (config := config) (checks := checks) (J := J) source
+      (activationReserveWithin source 4 + rise) := by
+  intro state run gap clean
+  obtain ⟨later, kept⟩ := activeKept_four lookahead run gap
+  set joining := fun i => if (source.validators.data[i]?).any (fun v =>
+      decide ((getCurrentEpoch source).toNat < v.activationEpoch.toNat) &&
+        decide (v.activationEpoch.toNat ≤ (getCurrentEpoch source).toNat + 4)) then
+      balanceAt source i else 0 with joiningEq
+  -- Each active position rises by its effective rise, plus its balance if it joins in between.
+  have pointwise : ∀ i ∈ Finset.range state.validators.data.size,
+      activeBalanceAt state i - activeBalanceAt source i ≤
+        joining i + (activeBalanceAt state i - balanceAt source i) := by
+    intro i _
+    cases now : isActiveAt state (getCurrentEpoch state) i
+    · simp [activeBalanceAt, now]
+    have was := (kept i).symm.trans now
+    obtain ⟨a, found, activeLater⟩ := isActiveAt_eq_true_iff.mp was
+    cases before : isActiveAt source (getCurrentEpoch source) i
+    · -- Inactive at the source's epoch and active later: its activation is in between.
+      obtain ⟨a', found', inactive⟩ : ∃ a', source.validators.data[i]? = some a' ∧
+          isActiveValidator a' (getCurrentEpoch source) = false := by
+        simpa [isActiveAt, found] using before
+      rw [found] at found'
+      cases found'
+      have joins : joining i = balanceAt source i := by
+        simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
+          UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt] at activeLater
+        simp only [isActiveValidator, Bool.and_eq_false_iff, decide_eq_false_iff_not,
+          UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt] at inactive
+        rw [UInt64.le_iff_toNat_le] at later
+        have : (getCurrentEpoch source).toNat < a.activationEpoch.toNat ∧
+            a.activationEpoch.toNat ≤ (getCurrentEpoch source).toNat + 4 := by omega
+        simp [joiningEq, found, this.1, this.2]
+      simp only [activeBalanceAt, before]
+      omega
+    · simp only [activeBalanceAt, before, ↓reduceIte]
+      omega
+  have split : activeRise source state ≤
+      ∑ i ∈ Finset.range state.validators.data.size, joining i +
+        ∑ i ∈ Finset.range state.validators.data.size,
+          (activeBalanceAt state i - balanceAt source i) := by
+    unfold activeRise
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum pointwise
+  -- The joining positions are positions of the source's registry.
+  have joins : ∑ i ∈ Finset.range state.validators.data.size, joining i ≤
+      activationReserveWithin source 4 := by
+    unfold activationReserveWithin
+    rw [Finset.sum_filter]
+    refine Finset.sum_le_sum_of_ne_zero fun i _ ne => ?_
+    simp only [Finset.mem_range]
+    by_contra out
+    exact ne (by simp [joiningEq, Array.getElem?_eq_none (Nat.le_of_not_lt out)])
+  have rose := rises state run gap clean
+  omega
+
+/-- With a seed lookahead of at least four, bounds on the effective balances give the reserve.
+
+The scheduled exits and activations are read from the source.
+
+Each state that the runs reach within four epochs keeps its registry within the preset's limit. -/
+theorem runDriftReserve_of_balances {source : BeaconState preset fork} {fall rise : ℕ}
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    (within : ∀ state : BeaconState preset fork,
+      Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
+      (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
+      state.RegistryWithinLimit)
+    (falls : RunBalanceFallWithin (config := config) (checks := checks) (J := J) source fall)
+    (rises : RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source rise) :
+    RunDriftReserve (config := config) (checks := checks) (J := J) source
+      (3 * (exitReserveWithin source 4 + fall) + (activationReserveWithin source 4 + rise) +
+        scoreRiseBound preset config (activationReserveWithin source 4 + rise)) :=
+  runDriftReserve_of_within within
+    (runFallWithin_of_balanceFall lookahead (within source ⟨.nil⟩ (Nat.le_add_right _ _)) falls)
+    (runRiseWithin_of_balanceRise lookahead rises)
+
 end EthLib.Consensus.Models.Network

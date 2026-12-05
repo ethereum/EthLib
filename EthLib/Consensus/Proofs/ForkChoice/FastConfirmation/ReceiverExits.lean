@@ -25,17 +25,21 @@ open Base Uint64 Models
 
 variable {preset : Preset} {fork : Fork}
 
-/-- Active stake of the source state already scheduled to exit within three epochs.
+/-- Active stake of the source state already scheduled to exit within `epochs` epochs.
 
-It counts the active validators whose exit epoch is at most three epochs after the current one.
+It counts the active validators whose exit epoch is at most `epochs` after the current one.
 
 Every exit placed at the source or later lands at least `MAX_SEED_LOOKAHEAD + 1` epochs after it.
 
-So when `MAX_SEED_LOOKAHEAD` is at least 3, no other validator leaves by those three epochs. -/
-def exitReserveNear (source : BeaconState preset fork) : ℕ :=
+So when `MAX_SEED_LOOKAHEAD` is at least that number, no other validator leaves by then. -/
+def exitReserveWithin (source : BeaconState preset fork) (epochs : ℕ) : ℕ :=
   stake (fun v => balanceAt source v.toNat)
     {v ∈ activeVoters source | (source.validators.data[v.toNat]?).any fun validator =>
-      validator.exitEpoch.toNat ≤ (getCurrentEpoch source).toNat + 3}
+      validator.exitEpoch.toNat ≤ (getCurrentEpoch source).toNat + epochs}
+
+/-- Active stake of the source state already scheduled to exit within three epochs. -/
+abbrev exitReserveNear (source : BeaconState preset fork) : ℕ :=
+  exitReserveWithin source 3
 
 /-- Stake active at the source and inactive at a near epoch of a later state fits the reserve. -/
 private theorem exitStake_le_exitReserveNear {post : Fork}
