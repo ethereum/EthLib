@@ -31,8 +31,9 @@ theorem processBlock_slot {block : BeaconBlock preset fork}
 theorem stateTransition_slot {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     state.slot < signed.message.slot ∧ after.slot = signed.message.slot := by
-  obtain ⟨advanced, slotsOk, advancedSlot, -, blockOk, -⟩ := stateTransition_ok computed
-  refine ⟨?_, (processBlock_slot blockOk).trans advancedSlot⟩
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  refine ⟨?_, (processBlock_slot run.processedOk).trans run.advanced_slot⟩
+  have slotsOk := run.advancedOk
   unfold processSlots at slotsOk
   simp only [bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, later, _⟩ := slotsOk

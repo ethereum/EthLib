@@ -534,11 +534,11 @@ theorem Reachable.statesKeepBids (reachable : Reachable config anchorState ancho
     rw [blocks, getElem?_insert_root]
     by_cases same : blockRoot = r
     · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
-      obtain ⟨_, -, -, -, blockOk, -⟩ := stateTransition_ok transition
+      obtain ⟨run, rfl⟩ := stateTransition_steps transition
       -- A block leaves its own bid as the latest bid of the state after it.
       exact ⟨_, rfl, fun gloas =>
         .inl (found ▸
-          congrArg (·.blockHash) (latestExecutionPayloadBid_processBlock gloas blockOk))⟩
+          congrArg (·.blockHash) (latestExecutionPayloadBid_processBlock gloas run.processedOk))⟩
     · simp only [same, ↓reduceIte] at found ⊢
       exact holds found
 
