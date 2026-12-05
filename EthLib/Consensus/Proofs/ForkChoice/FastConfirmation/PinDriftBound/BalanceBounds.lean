@@ -957,13 +957,15 @@ private theorem leakAt_add_le (config : Config) (pulled anc fin : BeaconState pr
 
 /-- Extra leak when debits and a penalty raise the bound on the earlier effective balance.
 
-The debits cost the leak of their increments at the key's reward, and the penalty one increment.
+The debits cost the leak of their increments at the key's reward.
+
+The penalty costs the leak of the `s` increments that it drops, each with one unit of rounding.
 
 A debited key pays one more for the rounding, which the reward of an increment covers. -/
 theorem inducedR_le (config : Config) (pulled anc fin : BeaconState preset fork)
     (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (perPos : 1 ≤ (pinTerms config pulled anc fin).perIncrement)
-    {x y : ForkedBeaconState preset} (tail : Run config checks x y) (i a s : ℕ) (slack : s ≤ 1)
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y) (i a s : ℕ)
     (envelope : ∀ z ∈ tail.balancePath, effectiveAt z i ≤
       (pinTerms config pulled anc fin).ebUp i +
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat * (a + s)) :
@@ -1022,10 +1024,37 @@ theorem inducedR_le (config : Config) (pulled anc fin : BeaconState preset fork)
       (pinTerms config pulled anc fin).depthFin * config.INACTIVITY_SCORE_BIAS.toNat) /
     (config.INACTIVITY_SCORE_BIAS.toNat *
       (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat))
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp slack with rfl | rfl <;>
-    rcases rate with rate | rfl <;>
-    simp only [Nat.add_zero, Nat.zero_add, Nat.mul_zero, Nat.zero_mul, Nat.mul_one, Nat.one_mul,
-      Nat.zero_div] at mono first second three n1 ⊢ <;>
+  rcases Nat.eq_zero_or_pos s with rfl | sPos
+  · rcases rate with rate | rfl <;>
+      simp only [Nat.add_zero, Nat.zero_add, Nat.mul_zero, Nat.zero_mul,
+        Nat.zero_div] at mono first second three n1 ⊢ <;>
+      omega
+  -- The floor of `s` increments' leak is at most `s` floors of one increment's and `s - 1`.
+  have split : ∀ y Q : ℕ, s * y / Q ≤ s * (y / Q) + (s - 1) := by
+    intro y Q
+    rcases Nat.eq_zero_or_pos Q with rfl | qPos
+    · simp
+    have parts := Nat.div_add_mod y Q
+    have small := Nat.mod_lt y qPos
+    have bound : s * (y % Q) < s * Q := Nat.mul_lt_mul_of_pos_left small sPos
+    have eq : s * y = Q * (s * (y / Q)) + s * (y % Q) := by
+      conv_lhs => rw [← parts]
+      ring
+    rw [eq, Nat.mul_add_div qPos]
+    have : s * (y % Q) / Q < s := (Nat.div_lt_iff_lt_mul qPos).2 bound
+    omega
+  have each := split (preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+    ((pinTerms config pulled anc fin).scoreMaxFin +
+      (pinTerms config pulled anc fin).depthFin * config.INACTIVITY_SCORE_BIAS.toNat))
+    (config.INACTIVITY_SCORE_BIAS.toNat *
+      (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
+  rw [← Nat.mul_assoc, Nat.mul_comm s preset.EFFECTIVE_BALANCE_INCREMENT.toNat] at each
+  have two : 2 * ((pinTerms config pulled anc fin).perIncrement * s) =
+      s * (2 * (pinTerms config pulled anc fin).perIncrement) := by ring
+  rw [Nat.mul_add s, Nat.mul_add s, Nat.mul_one]
+  rcases rate with rate | rfl <;>
+    (try simp only [Nat.add_zero, Nat.zero_add, Nat.mul_zero, Nat.zero_mul,
+      Nat.zero_div] at mono first second three n1 two ⊢) <;>
     omega
 
 /-- A key's cap does not fall along a run. -/
@@ -2959,8 +2988,8 @@ private theorem floorC_margin_slash (h : Setting config checks g split fin pulle
   have partialLe := run_partials_le_due h (fromFin.append tailC) nearC i replayed
   have quotient := (minSlashingPenaltyQuotient_of_electra (preset := preset) h.electra).trans
     (minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)).symm
-  have two := h.facts.quotient
-  have slashFact := h.facts.slash
+  have two := h.facts.quotient .fusaka
+  have slashFact := h.facts.slash .fusaka
   have quarter := h.facts.quarterBand
   rw [← quotient] at two slashFact
   refine ⟨effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat -

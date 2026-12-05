@@ -2028,6 +2028,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the pin reserve of the fast confirmation rule charges each slashing on the call's branch by the increments that the fork's penalty can drop (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  From Bellatrix to Deneb the penalty is a thirty-second of the effective balance, so with the downward band a slashing can drop two increments, not one.
+  `PinTerms.slashPenaltyAt` and `PinTerms.slashUnitsAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) give the largest penalty of a fork and those increments; `PinTerms` gains the fields `slashPenalty` and `slashUnits`, and `slashedR` counts each slashed key once per increment.
+  On mainnet and minimal the reserve is unchanged from Electra, where one slashing drops one increment.
+  The drift bound still assumes Electra; a later change of the same issue extends it to Altair.
+  `PinPresetFacts` (`PinDriftBound/Band.lean`) states `slash`, `quotient` and `margin` for every fork, replaces `slashBand` by `slashGain`, `slashRound` and `whistleSlash`, and derives `PinDrift.Internal.PinPresetFacts.slashBand` from the definitions.
+  In `PinDrift.Internal`, `slashR`, `slashW`, `whistleEnv`, `whistleSlack` and `newlySlashedWhistleReward` charge the fork's units, `slashedR_eq`, `slashR_le` and `slashW_add_downwardBand_le` state them, and `inducedR_le` drops its premise `slack`; `slashW_gain_lt`, `slashUnits_eq` and `slashPenalty_eq` are new.
+  Migration: a caller that builds `PinPresetFacts` proves the new fields by `cases fork <;> decide`, as `PinPresetFacts.mainnet` does, and passes `.fusaka` to the fields that now take a fork.
+
 - In Lean, what a run keeps of the registry holds at every fork, not only from Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `withdrawableKept_processRegistryUpdates` (`Consensus/Proofs/Transition/PendingConsolidations.lean`), `EpochStage.Edge.registryKept` and `Run.registryKept` (`Consensus/Proofs/Transition/RegistryKept.lean`) drop their premise `(electra : .pectra ≤ _)`.
   `PinDrift.Internal.slot_noSync` and `PinDrift.Internal.slot_syncDebit_zero` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) drop it too.

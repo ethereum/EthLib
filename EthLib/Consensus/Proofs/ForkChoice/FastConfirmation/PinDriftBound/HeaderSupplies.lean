@@ -564,7 +564,9 @@ theorem newlySlashed_active_split (h : Setting config checks g split fin pulled 
 
 /-- The whistleblower reward of newly slashed keys R slashes, at R's effective balance plus rise.
 
-Each key reads the quotient of its balance and rise, and the quotient of an increment rounded up.
+Each key reads the quotient of its balance and rise.
+
+It also reads the quotient of the increments that its slashing drops, rounded up.
 
 The reserve for R's slashed keys covers this reward. -/
 def newlySlashedWhistleReward (config : Config)
@@ -574,7 +576,7 @@ def newlySlashedWhistleReward (config : Config)
     (max (balanceAt pulled v.toNat + (pinTerms config pulled anc fin).rise v.toNat)
         (balanceAt fin v.toNat) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
-      (preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+      ((pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat)
 
@@ -702,13 +704,36 @@ theorem effective_le_foldl_max {x y : ForkedBeaconState preset}
   rw [List.foldl_max_eq_max (List.ne_nil_of_mem mapped)]
   exact Nat.le_trans (List.le_max_of_mem mapped) (Nat.le_max_right _ _)
 
-/-- A key's slashing slack and the downward band fit an increment. -/
+/-- A key's slashing slack and the downward band fit the increments that a slashing drops. -/
 theorem slashW_add_downwardBand_le
     (h : Setting config checks g split fin pulled anc counted V) (i : ℕ) :
     Internal.slashW (pinTerms config pulled anc fin) i + preset.downwardBand ≤
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
-  unfold Internal.slashW; split <;> first | exact h.facts.slashBand | simpa using
-    (Internal.PinPresetFacts.below h.facts).le
+      (pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+  rw [Internal.slashUnits_eq]
+  unfold Internal.slashW
+  split
+  · rw [Internal.slashPenalty_eq]
+    exact Internal.PinPresetFacts.slashBand h.facts fork
+  · have below := (Internal.PinPresetFacts.below h.facts).le
+    have unit : 1 ≤ PinTerms.slashUnitsAt preset fork := le_max_left _ _
+    have := Nat.mul_le_mul_right preset.EFFECTIVE_BALANCE_INCREMENT.toNat unit
+    omega
+
+/-- Eleven tenths of a key's slashing slack stay below the increments that a slashing drops. -/
+theorem slashW_gain_lt
+    (h : Setting config checks g split fin pulled anc counted V) (i : ℕ) :
+    11 * Internal.slashW (pinTerms config pulled anc fin) i <
+      10 * ((pinTerms config pulled anc fin).slashUnits *
+        preset.EFFECTIVE_BALANCE_INCREMENT.toNat) := by
+  rw [Internal.slashUnits_eq]
+  unfold Internal.slashW
+  split
+  · rw [Internal.slashPenalty_eq]
+    exact h.facts.slashGain fork
+  · have unit : 1 ≤ PinTerms.slashUnitsAt preset fork := le_max_left _ _
+    have := Nat.mul_le_mul_right preset.EFFECTIVE_BALANCE_INCREMENT.toNat unit
+    have := h.facts.incrementSize
+    omega
 
 /-- A replay of a run that ends by R's epoch, read at R's epoch.
 
@@ -765,9 +790,9 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
     (replayedF : fromFin.balanceEvents high = .ok eventsF)
     (replayed : tail.balanceEvents high = .ok events)
     (v : ValidatorIndex)
-    -- The slash and the band fit one increment.
-    (hW : Internal.slashW (pinTerms config pulled anc fin) v.toNat <
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The slash and the band fit the increments that a slashing drops.
+    (hW : Internal.slashW (pinTerms config pulled anc fin) v.toNat + preset.downwardBand ≤
+      (pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     {c : BeaconState preset fork} (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
     (fromC : Run config checks ⟨fork, c⟩ ⟨fork, split⟩) (cutC : toC.append fromC = fromFin)
     (insideC : v.toNat < c.validators.data.size)
@@ -797,13 +822,17 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
       (pinTerms config pulled anc fin).ebUp v.toNat)
     (notWithdrawn : (pinTerms config pulled anc fin).withdrawnRB v.toNat = false) :
     balanceAt split v.toNat ≤ balanceAt pulled v.toNat +
-      (pinTerms config pulled anc fin).rise v.toNat + preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
-      -- With a sync debit the rounding of `H` adds a second increment.
+      (pinTerms config pulled anc fin).rise v.toNat +
+        (pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+      -- With a sync debit the rounding of `H` adds one more increment.
       --
-      -- Without a sync debit, the effective balance stays within the reserve's ceiling.
+      -- So does a slashing that drops more than one increment.
+      --
+      -- Otherwise the effective balance stays within the reserve's ceiling.
       --
       -- It then adds no leak.
-      (if 0 < Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat then
+      (if 0 < Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat ∨
+          1 < (pinTerms config pulled anc fin).slashUnits then
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) +
       (Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat +
         Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat) := by
@@ -907,12 +936,19 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
   have incPos : 1 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
     have := h.facts.incrementSize
     omega
-  have bandSlash : W + preset.downwardBand ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
-    rw [hWdef]
-    exact Internal.slashW_add_downwardBand_le h v.toNat
+  obtain ⟨k, hk⟩ : ∃ k, k = (pinTerms config pulled anc fin).slashUnits := ⟨_, rfl⟩
+  have bandSlash : W + preset.downwardBand ≤ k * preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+    rw [hWdef, hk]
+    exact hW
+  have kPos : 1 ≤ k := by
+    rw [hk, Internal.slashUnits_eq]
+    exact le_max_left _ _
+  have incK : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
+      k * preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
+    Nat.le_mul_of_pos_left _ kPos
   obtain ⟨s, hs⟩ : ∃ s, s = Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat := ⟨_,
     rfl⟩
-  rw [← hind, ← hs]
+  rw [← hind, ← hs, ← hk]
   by_cases kept : (pinTerms config pulled anc fin).keptArm v.toNat = true
   · rw [Internal.rise_kept config pulled anc fin v.toNat hH kept]
     have alignedLe : ∀ x, balanceAt split v.toNat ≤ x →
@@ -924,19 +960,23 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
       (H - H % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     have roundH := rounded_mono preset.EFFECTIVE_BALANCE_INCREMENT.toNat
       (Nat.le_add_right H preset.downwardBand)
-    by_cases sync : 0 < s
+    by_cases sync : 0 < s ∨ 1 < k
     · have bound : balanceAt split v.toNat ≤
-          H + (s + ind + preset.EFFECTIVE_BALANCE_INCREMENT.toNat) := by
+          H + (s + ind + k * preset.EFFECTIVE_BALANCE_INCREMENT.toNat) := by
         omega
       have first := alignedLe _ bound
       have second := Internal.round_add_le (inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (x :=
         H)
-        (S := s + ind + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+        (S := s + ind + k * preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
         (U := preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) (by omega)
         (Or.inr (Or.inl (by omega)))
       rw [ite_eq_left sync]
       omega
     · have s0 : s = 0 := by omega
+      -- A slashing of one increment leaves its penalty and the band within that increment.
+      have k1 : k = 1 := by omega
+      rw [k1, Nat.one_mul] at bandSlash
+      have := h.facts.bandLow
       have sums : (eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
         v.toNat)).sum =
           0 := by
@@ -992,7 +1032,7 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
       have rounded := rounded_mono preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (show balanceAt split v.toNat - preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ H by omega)
       rw [zeroMod, Nat.sub_zero] at rounded
-      rw [ite_eq_right (by omega : ¬ 0 < s)]
+      rw [ite_eq_right sync, k1, Nat.one_mul]
       omega
   · have headroom := Internal.rise_of_notKept h v.toNat kept
     have capped : balanceAt split v.toNat ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat :=
@@ -1016,11 +1056,16 @@ private theorem cut_balance_le (h : Setting config checks g split fin pulled anc
     (replayed : tail.balanceEvents high = .ok events)
     (v : ValidatorIndex) (member : v ∈ Internal.cutKeys config pulled anc fin split) :
     balanceAt split v.toNat ≤ max (balanceAt fin v.toNat)
-      -- The bound by R's balance reads its rise, one increment and the debits and induced leak.
+      -- The bound by R's balance reads its rise, the slashing's increments and the debits.
+      --
+      -- It also reads the induced leak.
       (balanceAt pulled v.toNat + (pinTerms config pulled anc fin).rise v.toNat +
-        preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
-        -- A second increment pays the rounding of the balance when it has a sync debit.
-        (if 0 < Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat then
+        (pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+        -- One more increment pays the rounding of the balance when it has a sync debit.
+        --
+        -- It does too when the slashing drops more than one increment.
+        (if 0 < Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat ∨
+            1 < (pinTerms config pulled anc fin).slashUnits then
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) +
         (Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat +
           Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat)) := by
@@ -1045,12 +1090,7 @@ private theorem cut_balance_le (h : Setting config checks g split fin pulled anc
   have notWithdrawn : (pinTerms config pulled anc fin).withdrawnRB v.toNat = false := by
     simp only [pinTerms, foundP, Option.any_some, decide_eq_false_iff_not]
     omega
-  have hWdb := Internal.slashW_add_downwardBand_le h v.toNat
-  have hW : Internal.slashW (pinTerms config pulled anc fin) v.toNat <
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
-    have := h.facts.bandLow
-    have := h.facts.incrementSize
-    omega
+  have hW := Internal.slashW_add_downwardBand_le h v.toNat
   -- A queued partial paid before the finalized state leaves the balance at the finalized one.
   --
   -- Otherwise the rise bound's leak allowance covers penalties and sync debits on R's tail.
@@ -1357,7 +1397,7 @@ private theorem budget_branchR_of (h : Setting config checks g split fin pulled 
       (max (balanceAt pulled v.toNat + (pinTerms config pulled anc fin).rise v.toNat)
           (balanceAt fin v.toNat) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
-        (preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+        ((pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
             (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat) ≤
       (∑ v ∈ (newlySlashed pulled counted split).filter
@@ -1372,7 +1412,7 @@ private theorem budget_branchR_of (h : Setting config checks g split fin pulled 
         max (balanceAt pulled v.toNat + (pinTerms config pulled anc fin).rise v.toNat)
           (balanceAt fin v.toNat) /
             (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
-          (preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+          ((pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
               (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1) /
             (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤
         max (balanceAt pulled v.toNat + (pinTerms config pulled anc fin).rise v.toNat)
@@ -1381,7 +1421,8 @@ private theorem budget_branchR_of (h : Setting config checks g split fin pulled 
         Internal.slashR (pinTerms config pulled anc fin) v.toNat := fun v hv => by
       have flag := (Finset.mem_filter.mp hv).2
       rw [show Internal.slashR (pinTerms config pulled anc fin) v.toNat =
-        preset.EFFECTIVE_BALANCE_INCREMENT.toNat by simp [Internal.slashR, flag]]
+        (pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat by
+          simp [Internal.slashR, flag]]
       exact Nat.add_le_add_left (ceil_div_le _ _) _
     refine (Finset.sum_le_sum each).trans ?_
     rw [Finset.sum_add_distrib]
@@ -1556,11 +1597,15 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
     refine ⟨cut, ?_⟩
     -- The balance at the split is within `cut_balance_le`'s bound, and the quotient splits.
     have bound := cut_balance_le h fromFin tail high endEpoch replayedF replayed v cut
-    have unit : Internal.slashR (pinTerms config pulled anc fin) v.toNat = inc := by simp
-      [Internal.slashR, rb, inc]
+    have unit : Internal.slashR (pinTerms config pulled anc fin) v.toNat =
+        (pinTerms config pulled anc fin).slashUnits * inc := by simp [Internal.slashR, rb, inc]
     rw [unit]
-    rcases Nat.eq_zero_or_pos q with zero | positive
-    · simp [zero]
+    have kPos : 1 ≤ (pinTerms config pulled anc fin).slashUnits := by
+      rw [Internal.slashUnits_eq]
+      exact le_max_left _ _
+    have quotient := h.facts.whistleblower fork
+    rw [← hq] at quotient
+    have positive : 0 < q := by omega
     have lift (a c : ℕ) : (a + c) / q ≤ a + c / q := by
       have h2 := Nat.lt_mul_div_succ c positive
       rw [Nat.mul_succ] at h2
@@ -1577,21 +1622,29 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
       at bound ⊢
     generalize Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat = d at bound ⊢
     generalize balanceAt fin v.toNat = f at bound ⊢
+    generalize (pinTerms config pulled anc fin).slashUnits = k at bound kPos ⊢
+    have incK : inc ≤ k * inc := Nat.le_mul_of_pos_left _ kPos
+    generalize k * inc = K at bound incK ⊢
     by_cases debited : 0 < d
-    · simp only [debited, ↓reduceIte] at bound ⊢
-      have within : x ≤ max p f + ((inc + r) + inc) := by omega
+    · simp only [debited, true_or, ↓reduceIte] at bound ⊢
+      have within : x ≤ max p f + ((K + r) + inc) := by omega
       have one := (Nat.div_le_div_right (c := q) within).trans
         (floor_add_ceil_le _ _ q positive)
-      have two := lift (inc + r) (inc + q - 1)
-      rw [show inc + r + inc + q - 1 = inc + r + (inc + q - 1) by omega] at one
+      have two := lift (K + r) (inc + q - 1)
+      rw [show K + r + inc + q - 1 = K + r + (inc + q - 1) by omega] at one
       omega
-    · simp only [debited, ↓reduceIte] at bound ⊢
-      have within : x ≤ max p f + (inc + r) := by omega
+    · simp only [debited, false_or, ↓reduceIte] at bound ⊢
+      -- The extra increment of a slashing of several increments fits the quotient's surplus.
+      have within : x ≤ max p f + (K + r + inc) := by split at bound <;> omega
       have one := (Nat.div_le_div_right (c := q) within).trans
         (floor_add_ceil_le _ _ q positive)
-      have two := lift (inc + r) (q - 1)
-      have zero : (q - 1) / q = 0 := Nat.div_eq_of_lt (by omega)
-      rw [show inc + r + q - 1 = inc + r + (q - 1) by omega] at one
+      have two := lift r (K + inc + q - 1)
+      have three : (K + inc + q - 1) / q ≤ K :=
+        Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul positive).2 (by
+          have := Nat.mul_le_mul_left K quotient
+          rw [Nat.succ_mul]
+          omega))
+      rw [show K + r + inc + q - 1 = r + (K + inc + q - 1) by omega] at one
       omega
   -- The keys that `pre` slashes fit the cut keys' reserves, increments, seats and debits.
   have cutSum := (Finset.sum_le_sum fun v member => (each v member).2).trans

@@ -619,7 +619,7 @@ private theorem segment_potential_slash (h : Setting config checks g split fin p
   have two : 2 ≤ quotient := by
     rw [same, minSlashingPenaltyQuotient_of_electra h.electra]
     simpa only [minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)]
-      using h.facts.quotient
+      using h.facts.quotient .fusaka
   rw [← same]
   exact FloorTrace.run_potential_floor_slash (toFin.append pre) seg h.genesis h.caps
     (Internal.Setting.delay h) early

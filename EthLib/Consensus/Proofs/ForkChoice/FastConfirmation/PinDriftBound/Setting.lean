@@ -38,12 +38,27 @@ theorem exitedR_eq (config : Config)
         (pinTerms config state ancestor finalizedState).exitedRB i = true,
         (balanceAt state i + (pinTerms config state ancestor finalizedState).rise i) := rfl
 
-/-- The branch slashing count includes keys slashed on this branch after the finalized epoch. -/
+/-- The branch slashing count is the slashing units of each key slashed on this branch.
+
+Those are the keys slashed on this branch after the finalized epoch. -/
 theorem slashedR_eq (config : Config)
     (state ancestor finalizedState : BeaconState preset fork) :
     (pinTerms config state ancestor finalizedState).slashedR =
-      ((pinTerms config state ancestor finalizedState).positions.filter fun i =>
-        (pinTerms config state ancestor finalizedState).slashedRB i = true).card := rfl
+      (pinTerms config state ancestor finalizedState).slashUnits *
+        ((pinTerms config state ancestor finalizedState).positions.filter fun i =>
+          (pinTerms config state ancestor finalizedState).slashedRB i = true).card := rfl
+
+/-- The pin's slashing units are those of its fork. -/
+theorem slashUnits_eq (config : Config)
+    (state ancestor finalizedState : BeaconState preset fork) :
+    (pinTerms config state ancestor finalizedState).slashUnits =
+      PinTerms.slashUnitsAt preset fork := rfl
+
+/-- The pin's slashing penalty is the largest initial slashing penalty of its fork. -/
+theorem slashPenalty_eq (config : Config)
+    (state ancestor finalizedState : BeaconState preset fork) :
+    (pinTerms config state ancestor finalizedState).slashPenalty =
+      PinTerms.slashPenaltyAt preset fork := rfl
 
 /-- The queue budget separates deposits from exits and consolidations. -/
 theorem queues_split (config : Config)
@@ -330,13 +345,13 @@ def syncF (events : List (BalanceEvent preset)) (v : ℕ) : ℕ :=
   ((events.filter (·.source = .sync)).map (Internal.keyCredit v)).sum +
     ((events.filter (·.source = .sync)).map (Internal.keyDebit v)).sum
 
-/-- One increment for a key slashed on R's branch after the finalized epoch.
+/-- The drop of a key that R's branch slashes after the finalized epoch, in gwei.
 
-The effective-balance drop from R's initial slashing penalty is at most one increment.
+R's initial slashing penalty and the downward band round up to the fork's slashing units.
 
-R's slashing budget allots at least one increment to each such key. -/
+R's slashing budget allots those increments to each such key. -/
 def slashR (t : PinTerms preset) (i : ℕ) : ℕ :=
-  if t.slashedRB i = true then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0
+  if t.slashedRB i = true then t.slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0
 
 /-- The gross credits to the key in the block steps of a run, from rewards, slashings and sync.
 
@@ -514,10 +529,7 @@ def bandX (X : BeaconState preset fork) (high v : ℕ) : ℕ :=
 
 /-- The initial slashing penalty of a key slashed on R's branch after the split, at the cap. -/
 def slashW (t : PinTerms preset) (i : ℕ) : ℕ :=
-  if t.slashedRB i = true then
-    preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat /
-      (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
-  else 0
+  if t.slashedRB i = true then t.slashPenalty else 0
 
 /-- The extra leak caused by sync debits on R's run from the finalized block.
 

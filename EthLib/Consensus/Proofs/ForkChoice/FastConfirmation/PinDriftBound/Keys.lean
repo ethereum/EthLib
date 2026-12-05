@@ -4485,7 +4485,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
       aligned := aligned, twoSlots := twoSlots, electra := electra, guard := guard,
       delay := delay, vector := facts.vector, big := big, factor :=
         (PinDrift.Internal.PinPresetFacts.reward facts),
-      quotientTwo := facts.quotient, margin := facts.margin, room := room,
+      quotientTwo := facts.quotient .fusaka, margin := facts.margin .fusaka, room := room,
       bands := bands }
   -- the last epoch starts with a slot step
   obtain ⟨zz, n, pre0, ok, rest0, splitPost, hzz, hn⟩ :=

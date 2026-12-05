@@ -2940,10 +2940,9 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
       Internal.slashW (pinTerms config pulled anc fin) v.toNat := by
     have hW : Internal.slashW (pinTerms config pulled anc fin) v.toNat =
         preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat /
-          (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
-      simp [Internal.slashW, rb]
-    rw [hW, minSlashingPenaltyQuotient_of_electra h.electra,
-      ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)]
+          (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
+      simp [Internal.slashW, rb, Internal.slashPenalty_eq, PinTerms.slashPenaltyAt, electra]
+    rw [hW]
     exact Nat.div_le_div_right (Internal.capAt_le_capMax h.caps electra v.toNat)
   -- the floor of a slashed key from a state to R
   have slashedTail : ∀ {a : BeaconState preset fork}
@@ -3379,14 +3378,18 @@ theorem slashedRB_card_le (config : Config)
     (W.filter fun v => (pinTerms config state ancestor finalizedState).slashedRB v.toNat =
       true).card ≤ (pinTerms config state ancestor finalizedState).slashedR := by
   classical
+  -- A slashed key counts at least once, for it drops at least one increment.
+  have unit : 1 ≤ (pinTerms config state ancestor finalizedState).slashUnits := by
+    rw [Internal.slashUnits_eq]
+    exact le_max_left _ _
   rw [Internal.slashedR_eq]
-  refine Finset.card_le_card_of_injOn UInt64.toNat (fun v member => ?_)
-    (fun a _ b _ same => UInt64.toNat_inj.mp same)
+  refine le_trans (Finset.card_le_card_of_injOn UInt64.toNat (fun v member => ?_)
+    (fun a _ b _ same => UInt64.toNat_inj.mp same)) (Nat.le_mul_of_pos_left _ unit)
   obtain ⟨_, flag⟩ := Finset.mem_filter.mp member
   exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (slashedRB_lt config state ancestor
     finalizedState flag), flag⟩
 
-/-- The keys slashed on this branch after the finalized epoch cost one increment each, once. -/
+/-- The keys slashed on this branch after the finalized epoch cost their slashing units, once. -/
 theorem slashR_le (config : Config)
     (state ancestor finalizedState : BeaconState preset fork)
     (W : Finset ValidatorIndex) :
@@ -3396,11 +3399,25 @@ theorem slashR_le (config : Config)
   classical
   have sum : ∑ v ∈ W, Internal.slashR (pinTerms config state ancestor finalizedState) v.toNat =
       ∑ v ∈ W.filter (fun v => (pinTerms config state ancestor finalizedState).slashedRB v.toNat
-        = true), preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+        = true), (pinTerms config state ancestor finalizedState).slashUnits *
+          preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
     rw [Finset.sum_filter]
     rfl
-  rw [sum, Finset.sum_const, smul_eq_mul, Nat.mul_comm]
-  exact Nat.mul_le_mul_left _ (Internal.slashedRB_card_le config state ancestor finalizedState W)
+  -- The keys of the set inject into the positions, where the branch count reads them.
+  have card : (W.filter fun v => (pinTerms config state ancestor finalizedState).slashedRB v.toNat
+      = true).card ≤ ((pinTerms config state ancestor finalizedState).positions.filter fun i =>
+        (pinTerms config state ancestor finalizedState).slashedRB i = true).card := by
+    refine Finset.card_le_card_of_injOn UInt64.toNat (fun v member => ?_)
+      (fun a _ b _ same => UInt64.toNat_inj.mp same)
+    obtain ⟨_, flag⟩ := Finset.mem_filter.mp member
+    exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (slashedRB_lt config state ancestor
+      finalizedState flag), flag⟩
+  rw [sum, Finset.sum_const, smul_eq_mul, Internal.slashedR_eq]
+  calc _ = preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+        ((pinTerms config state ancestor finalizedState).slashUnits *
+          (W.filter fun v => (pinTerms config state ancestor finalizedState).slashedRB v.toNat
+            = true).card) := by ring
+    _ ≤ _ := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ card)
 
 /-- A key that exited by the epoch of a run's start is inactive at the end of the run.
 

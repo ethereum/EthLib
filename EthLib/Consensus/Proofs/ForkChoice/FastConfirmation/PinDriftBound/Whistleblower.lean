@@ -53,15 +53,16 @@ def slashedOnC (split counted : BeaconState preset fork) : Finset ℕ :=
 /-- The bound on the effective balance of a key of R's registry that R's call reads. -/
 def whistleEnv (t : PinTerms preset) (pulled anc fin : BeaconState preset fork) (i : ℕ) :
     ℕ :=
-  -- If R's branch slashes the key, the bound is its effective balance, its rise and one increment.
+  -- If R's branch slashes the key, the bound is its balance, rise and dropped increments.
   --
   -- It is also at least the key's effective balance at the finalized state.
   --
   -- A prefix state of the finalized epoch can reach that balance.
   --
-  -- R's branch budget supplies that bound and an increment to cover the slashing penalty.
+  -- R's branch budget supplies that bound and those increments to cover the slashing penalty.
   if t.slashedRB i = true then
-    max (balanceAt pulled i + t.rise i + preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (balanceAt fin i)
+    max (balanceAt pulled i + t.rise i + t.slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+      (balanceAt fin i)
   -- For slashable exits and charged late or pending keys, start with the balance at R.
   --
   -- Add the key's rise to it.
@@ -146,16 +147,16 @@ def whistleSlackBase (t : PinTerms preset) {x y : ForkedBeaconState preset}
       (if 0 < Internal.syncCr eventsF i then preset.upwardBand else 0)
   else 0
 
-/-- The reward allowance adds a second gain unit to the credit slack when R slashes the key.
+/-- The reward allowance adds gain units to the credit slack when R slashes the key.
 
-The second unit pays the joint floor that R's slashing penalty can tip. -/
+They are one unit for each increment that R's slashing penalty can tip in the joint floor. -/
 def whistleSlack (t : PinTerms preset) {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) {x' y' : ForkedBeaconState preset}
     (rrun : Run config checks x' y') (highC high : ℕ)
     (eventsC eventsF events : List (BalanceEvent preset)) (fin : BeaconState preset fork)
     (i : ℕ) : ℕ :=
   Internal.whistleSlackBase t tail rrun highC high eventsC eventsF events fin i +
-    (if 0 < Internal.slashW t i then t.unitGain else 0)
+    (if 0 < Internal.slashW t i then t.slashUnits * t.unitGain else 0)
 
 /-- What a created key's charge adds to the effective balance of the key at an earlier exit.
 
@@ -1291,11 +1292,11 @@ theorem replays_at_pulled
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A key of the split's registry, unslashed there, induces a leak on R's run only with a debit.
 
+That debit is a sync debit or a slashing penalty on R's branch.
+
 Its ceiling on R's run adds the debits and penalty in whole increments to the reserve's ceiling.
 
-The penalty is below an increment.
-
-So a key without a sync debit stays within the reserve's ceiling and adds no leak. -/
+So a key without either stays within the reserve's ceiling and adds no leak. -/
 private theorem induced_debited (h : Setting config checks g split fin pulled anc counted V)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
@@ -1305,11 +1306,13 @@ private theorem induced_debited (h : Setting config checks g split fin pulled an
     {i : ℕ} (inside : i < split.validators.data.size)
     (unslashed : (split.validators.data[i]?.map (·.slashed)).getD false = false)
     (positive : 0 < Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) i) :
-    0 < Internal.syncD eventsF i + Internal.syncD events i := by
+    0 < Internal.syncD eventsF i + Internal.syncD events i ∨
+      0 < Internal.slashW (pinTerms config pulled anc fin) i := by
   obtain ⟨replayedF', replayed'⟩ :=
     Internal.replays_at_pulled tail high endEpoch replayed fromFin replayedF
   by_contra none
   have zero : Internal.syncD eventsF i + Internal.syncD events i = 0 := by omega
+  have noSlash : Internal.slashW (pinTerms config pulled anc fin) i = 0 := by omega
   by_cases late : ∀ w, pulled.validators.data[i]? = some w →
       (getCurrentEpoch pulled).toNat + 1 < w.withdrawableEpoch.toNat
   swap
@@ -1335,8 +1338,6 @@ private theorem induced_debited (h : Setting config checks g split fin pulled an
     (fun u foundU => Internal.unslashed_of_run fromFin foundU cleanSplit)
     (fun splitSize => Internal.slashed_withdrawable_of_clean h tail v cleanSplit splitSize
       h.finalized) late
-  have hWdb := Internal.slashW_add_downwardBand_le h v.toNat
-  have bandLow := h.facts.bandLow
   have incBig := h.facts.incrementSize
   have hW : Internal.slashW (pinTerms config pulled anc fin) v.toNat <
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by omega
@@ -1345,7 +1346,7 @@ private theorem induced_debited (h : Setting config checks g split fin pulled an
     omega
   have bound := Internal.inducedR_le config pulled anc fin h.bands.1 perPos (fromFin.append tail)
     v.toNat
-    0 0 (Nat.zero_le _) fun z inPath => by
+    0 0 fun z inPath => by
       have within := envelope z inPath
       rw [zero, Nat.zero_add, Nat.div_eq_of_lt hW] at within
       simpa using within
@@ -1447,7 +1448,7 @@ private theorem credit_band_bounds (h : Setting config checks g split fin pulled
 /-- The rounding bound of one newly slashed key, with each term a plain natural. -/
 private theorem newlySlashed_key_round_arith
     (Q pC dC wC sC cC dF dR bC bXC bR uK ind sW eS eC eX eU eT dT pP wP sP wP' bP SB : ℕ)
-    (hQ : 30 ≤ Q) (hSW : sW ≤ uK)
+    (hQ : 30 ≤ Q) {k : ℕ} (hk : 30 * k ≤ Q) (hSW : sW ≤ k * uK)
     (hSB : SB = bC + bXC + (uK + ind + bR + eU) + eX + bP)
     (hE : (eT = (11 * (eS + eC) + 9) / 10 + eX + eU) ∨ (eS = 0 ∧ eC = 0 ∧ eX = 0 ∧ eU = 0 ∧ eT = 0))
     (hD : (dT = pP + wP + sP ∧ wP' = wP) ∨ dT = 0)
@@ -1465,6 +1466,14 @@ private theorem newlySlashed_key_round_arith
   have pSP : 3 * sP ≤ Q * sP := Nat.mul_le_mul_right sP (by omega)
   have pWP : 3 * wP' ≤ Q * wP' := Nat.mul_le_mul_right wP' (by omega)
   have pSB : 30 * SB ≤ Q * SB := Nat.mul_le_mul_right SB hQ
+  -- The slashing's gain units fit one unit at the quotient.
+  have pSW : 30 * sW ≤ Q * SB := by
+    have units : 30 * sW ≤ 30 * k * uK := by
+      rw [Nat.mul_assoc]
+      exact Nat.mul_le_mul_left 30 hSW
+    have scaled : 30 * k * uK ≤ Q * uK := Nat.mul_le_mul_right uK hk
+    have within : Q * uK ≤ Q * SB := Nat.mul_le_mul_left Q (by omega)
+    omega
   have hQSB : Q * bC + Q * bXC + Q * (uK + ind + bR + eU) + Q * eX + Q * bP = Q * SB := by
     rw [hSB]; ring
   rcases hbig with zero | four
@@ -1587,11 +1596,13 @@ private theorem newlySlashed_key_round (h : Setting config checks g split fin pu
     · exact .inr big
   have hbR : (Internal.syncD eventsF i + Internal.syncD events i = 0 ∧ Internal.bandR (eventsF ++
     events) i = 0 ∧
-        Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) i = 0) ∨
+        (Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) i = 0 ∨
+          0 < Internal.slashW (pinTerms config pulled anc fin) i)) ∨
       Internal.bandR (eventsF ++ events) i =
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat + preset.downwardBand - 1 := by
     have induced : Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) i = 0 ∨
-        0 < Internal.syncD eventsF i + Internal.syncD events i := by
+        0 < Internal.syncD eventsF i + Internal.syncD events i ∨
+        0 < Internal.slashW (pinTerms config pulled anc fin) i := by
       rcases Nat.eq_zero_or_pos
           (Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) i) with zero |
             pos
@@ -1615,6 +1626,18 @@ private theorem newlySlashed_key_round (h : Setting config checks g split fin pu
       Internal.unitK (pinTerms config pulled anc fin) tailC highC eventsC events eventsF i := by
     unfold Internal.unitK Internal.flowCredit
     split_ifs <;> omega
+  -- The slashing's units are one gain unit for each increment that it drops.
+  have hSWk : (if 0 < Internal.slashW (pinTerms config pulled anc fin) i then
+        (pinTerms config pulled anc fin).slashUnits * (pinTerms config pulled anc fin).unitGain
+        else 0) ≤
+      (pinTerms config pulled anc fin).slashUnits *
+        Internal.unitK (pinTerms config pulled anc fin) tailC highC eventsC events eventsF i := by
+    split_ifs at hSW ⊢ with pos
+    · exact Nat.mul_le_mul_left _ hSW
+    · exact Nat.zero_le _
+  have hk : 30 * (pinTerms config pulled anc fin).slashUnits ≤ Q := by
+    rw [Internal.slashUnits_eq, hQ]
+    exact h.facts.whistleSlash fork
   have huSF : (Internal.syncCr eventsF i = 0 ∧
         (if 0 < Internal.syncCr eventsF i then preset.upwardBand else 0) = 0) ∨
       (if 0 < Internal.syncCr eventsF i then preset.upwardBand else 0) = preset.upwardBand := by
@@ -1715,7 +1738,8 @@ private theorem newlySlashed_key_round (h : Setting config checks g split fin pu
           fin high i +
           (if 0 < Internal.syncCr eventsF i then preset.upwardBand else 0) else 0) +
       (if 0 < Internal.slashW (pinTerms config pulled anc fin) i then
-        (pinTerms config pulled anc fin).unitGain else 0) +
+        (pinTerms config pulled anc fin).slashUnits *
+          (pinTerms config pulled anc fin).unitGain else 0) +
       (if ¬ (pinTerms config pulled anc fin).slashedRB i = true ∧
           ¬ PinTerms.exitedSlashable anc pulled i = true ∧
           ¬ isActiveAt counted (getCurrentEpoch counted) i = true then
@@ -1753,13 +1777,21 @@ private theorem newlySlashed_key_round (h : Setting config checks g split fin pu
       have hp0 : Internal.propN tailC highC i = 0 := by omega
       have hw0 : Internal.whistC tailC highC i = 0 := by omega
       have hd0 : Internal.depPre eventsC i = 0 := by omega
-      rw [hp0, hd0, hw0, hsync0, hbX0.2, hbC0.2, hbX0.1, hbR0.2.1, huK0.1, hbR0.2.2, huK0.2, hE0,
-        hD0]
+      -- A key with no slashing penalty and no sync debit induces no leak.
+      have ind0 : Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) i = 0 :=
+        hbR0.2.2.resolve_right fun pos => by
+          rw [ite_eq_left pos] at huK0
+          omega
+      have slash0 : ¬ 0 < Internal.slashW (pinTerms config pulled anc fin) i := fun pos => by
+        rw [ite_eq_left pos] at huK0
+        omega
+      rw [hp0, hd0, hw0, hsync0, hbX0.2, hbC0.2, hbX0.1, hbR0.2.1, huK0.1, ind0,
+        ite_eq_right slash0, hE0, hD0]
       have hds0 : Internal.syncD eventsF i + Internal.syncD events i = 0 := hbR0.1
       omega
   -- The helper's variables are read off the goal and the hypotheses above.
   exact newlySlashed_key_round_arith Q _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-    SB quotient hSW hSB
+    SB quotient hk hSWk hSB
     (by
       rcases hE with ⟨h1, h2, h3, h4, h5⟩ | h0
       · exact .inl (by rw [h1, h2, h3, h4, h5])
@@ -3470,7 +3502,8 @@ theorem budget_whistle_of (h : Setting config checks g split fin pulled anc coun
           ((max (balanceAt pulled v.toNat + (pinTerms config pulled anc fin).rise v.toNat)
             (balanceAt fin v.toNat)) / (parameters
               preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
-            (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + (parameters preset
+            ((pinTerms config pulled anc fin).slashUnits *
+                preset.EFFECTIVE_BALANCE_INCREMENT.toNat + (parameters preset
                 fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1) / (parameters preset
                 fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat) : ℕ) : ℤ) +
         (((createdSlashed counted split).filter fun v => isActiveAt counted (getCurrentEpoch
@@ -3513,7 +3546,8 @@ theorem budget_whistle_of (h : Setting config checks g split fin pulled anc coun
         ((max (balanceAt pulled v.toNat + (pinTerms config pulled anc fin).rise v.toNat)
             (balanceAt fin v.toNat)) / (parameters
             preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
-          (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + (parameters preset
+          ((pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+            (parameters preset
               fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1) / (parameters preset
               fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat) := by
     rw [sum_newlySlashed_filter_positions h (fun i => (pinTerms config pulled anc fin).slashedRB i =
@@ -3521,7 +3555,8 @@ theorem budget_whistle_of (h : Setting config checks g split fin pulled anc coun
       (fun i => (max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
           (balanceAt fin i)) / (parameters preset
           fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
-        (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + (parameters preset
+        ((pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+          (parameters preset
             fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1) / (parameters preset
             fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat)]
     refine Nat.mul_le_mul_left 3 (Finset.sum_le_sum fun i member => ?_)
@@ -3529,12 +3564,16 @@ theorem budget_whistle_of (h : Setting config checks g split fin pulled anc coun
         member).2
     simp only [slashedR, Internal.whistleEnv, ite_true]
     exact (Nat.div_le_div_right (by omega : max (balanceAt pulled i +
-      (pinTerms config pulled anc fin).rise i + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+      (pinTerms config pulled anc fin).rise i +
+        (pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
       (balanceAt fin i) ≤ max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
-      (balanceAt fin i) + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)).trans
+      (balanceAt fin i) +
+        (pinTerms config pulled anc fin).slashUnits *
+          preset.EFFECTIVE_BALANCE_INCREMENT.toNat)).trans
       (floor_add_ceil_le (max (balanceAt pulled i + (pinTerms config pulled anc fin).rise i)
-        (balanceAt fin i)) preset.EFFECTIVE_BALANCE_INCREMENT.toNat (parameters preset
-          fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat (by omega))
+        (balanceAt fin i))
+        ((pinTerms config pulled anc fin).slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+        (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat (by omega))
   -- the keys that C leaves active, read at their rise, their rows and their seat debits
   have activeKeys : ∑ v ∈ newlySlashed pulled counted split with (¬ (pinTerms config pulled anc
     fin).slashedRB
@@ -3775,17 +3814,15 @@ theorem flow_lin (t : PinTerms preset) {x y : ForkedBeaconState preset}
   have c := sum C cC
   linarith only [a, b, c]
 
-/-- On R's branch the budget counts one balance increment per slashing for initial penalties. -/
+/-- On R's branch the budget counts the increments of each slashing for initial penalties. -/
 theorem flow_slash (h : Setting config checks g split fin pulled anc counted V)
     (W : Finset ValidatorIndex) :
     ∑ v ∈ W, Internal.slashW (pinTerms config pulled anc fin) v.toNat ≤
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat * (pinTerms config pulled anc fin).slashedR := by
   refine le_trans (Finset.sum_le_sum fun v _ => ?_) (Internal.slashR_le config pulled anc fin W)
-  unfold Internal.slashW Internal.slashR
-  split_ifs
-  · have := h.facts.slashBand
-    exact le_trans (Nat.le_add_right _ _) this
-  · exact le_rfl
+  have band := Internal.slashW_add_downwardBand_le h v.toNat
+  unfold Internal.slashW Internal.slashR at *
+  split_ifs at * <;> omega
 
 /-- The sync budget bounds the flows of any set of keys.
 
@@ -3951,37 +3988,57 @@ private theorem whistleRead_le (t : PinTerms preset) (pulled anc counted : Beaco
   · exact min_le_left _ _
   · exact le_rfl
 
-/-- The reward stake bound for a key of R's registry is at most twice its largest balance bound.
+/-- The reward stake bound for a key of R's registry is within its largest balance bound.
 
-The effective-balance ceiling covers the extra increment for a key slashed on R's branch.
+It takes that bound once more for each increment that a slashing drops.
+
+The effective-balance ceiling covers each such increment for a key slashed on R's branch.
 
 The other cases use its balance plus rise, its early-exit balance or its balance ceiling. -/
 private theorem whistleEnv_le (t : PinTerms preset) (pulled anc fin : BeaconState preset fork)
     (i : ℕ) (inc : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ t.ebUp i)
-    (finLe : balanceAt fin i ≤ t.ebUp i) :
+    (finLe : balanceAt fin i ≤ t.ebUp i) (kPos : 1 ≤ t.slashUnits) :
     Internal.whistleEnv t pulled anc fin i ≤
-      2 * max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i) := by
+      (t.slashUnits + 1) * max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i) := by
+  obtain ⟨Mx, hMx⟩ : ∃ Mx, Mx = max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i) :=
+    ⟨_, rfl⟩
+  rw [← hMx]
+  have ebUpLe : t.ebUp i ≤ Mx := by rw [hMx]; omega
+  have riseLe : balanceAt pulled i + t.rise i ≤ Mx := by rw [hMx]; omega
+  have bFLe : t.bF i ≤ Mx := by rw [hMx]; omega
+  have units : t.slashUnits * preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ t.slashUnits * Mx :=
+    Nat.mul_le_mul_left _ (inc.trans ebUpLe)
+  have once : Mx ≤ t.slashUnits * Mx := Nat.le_mul_of_pos_left Mx kPos
+  rw [Nat.add_mul, Nat.one_mul]
   unfold Internal.whistleEnv
   split_ifs <;> omega
 
-/-- The credit reserve allows twice the largest stake bound for each key of R's registry. -/
+/-- The credit reserve allows the largest stake bound of each key of R's registry.
+
+It takes that bound once more for each increment that a slashing drops. -/
 private theorem whistleEnv_sum_le (h : Setting config checks g split fin pulled anc counted V)
     (T : Finset ℕ) (inside : ∀ i ∈ T, i < pulled.validators.data.size) :
     ∑ i ∈ T, Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i ≤
-      2 * ∑ i ∈ (pinTerms config pulled anc fin).positions,
-        max (max ((pinTerms config pulled anc fin).ebUp i)
-          (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
-          ((pinTerms config pulled anc fin).bF i) := by
+      ((pinTerms config pulled anc fin).slashUnits + 1) *
+        ∑ i ∈ (pinTerms config pulled anc fin).positions,
+          max (max ((pinTerms config pulled anc fin).ebUp i)
+            (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
+            ((pinTerms config pulled anc fin).bF i) := by
+  have kPos : 1 ≤ (pinTerms config pulled anc fin).slashUnits := by
+    rw [Internal.slashUnits_eq]
+    exact le_max_left _ _
   calc ∑ i ∈ T, Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i
-      ≤ ∑ i ∈ T, 2 * max (max ((pinTerms config pulled anc fin).ebUp i)
-          (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
-          ((pinTerms config pulled anc fin).bF i) :=
+      ≤ ∑ i ∈ T, ((pinTerms config pulled anc fin).slashUnits + 1) *
+          max (max ((pinTerms config pulled anc fin).ebUp i)
+            (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
+            ((pinTerms config pulled anc fin).bF i) :=
         Finset.sum_le_sum fun i member =>
           whistleEnv_le _ _ _ _ i (inc_le_ebUp h (inside i member))
-            (Internal.effective_fin_le_ebUp h i)
-    _ = 2 * ∑ i ∈ T, max (max ((pinTerms config pulled anc fin).ebUp i)
-          (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
-          ((pinTerms config pulled anc fin).bF i) := (Finset.mul_sum _ _ _).symm
+            (Internal.effective_fin_le_ebUp h i) kPos
+    _ = ((pinTerms config pulled anc fin).slashUnits + 1) *
+          ∑ i ∈ T, max (max ((pinTerms config pulled anc fin).ebUp i)
+            (balanceAt pulled i + (pinTerms config pulled anc fin).rise i))
+            ((pinTerms config pulled anc fin).bF i) := (Finset.mul_sum _ _ _).symm
     _ ≤ _ := Nat.mul_le_mul_left _ (Finset.sum_le_sum_of_subset fun i member =>
         Finset.mem_range.mpr (inside i member))
 
@@ -4149,7 +4206,8 @@ theorem slack_le (h : Setting config checks g split fin pulled anc counted V)
       eventsF i +
       Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) i +
       (if 0 < Internal.slashW (pinTerms config pulled anc fin) i then
-        (pinTerms config pulled anc fin).unitGain else 0)) ≤ SU) :
+        (pinTerms config pulled anc fin).slashUnits *
+          (pinTerms config pulled anc fin).unitGain else 0)) ≤ SU) :
     ∑ i ∈ T, Internal.whistleSlack (pinTerms config pulled anc fin) tailC (fromFin.append tail)
       highC high
         eventsC eventsF events fin i ≤
@@ -4198,7 +4256,8 @@ theorem slack_le (h : Setting config checks g split fin pulled anc counted V)
       (Internal.unitK (pinTerms config pulled anc fin) tailC highC eventsC events eventsF i +
         Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) i +
         (if 0 < Internal.slashW (pinTerms config pulled anc fin) i then
-          (pinTerms config pulled anc fin).unitGain else 0)) := by
+          (pinTerms config pulled anc fin).slashUnits *
+            (pinTerms config pulled anc fin).unitGain else 0)) := by
     intro i member
     have dep := quiet i member
     unfold Internal.whistleSlack Internal.whistleSlackBase
@@ -4411,7 +4470,7 @@ theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted 
             Internal.whistC tailC highC i)
     (keys : Finset ValidatorIndex) :
     ∑ v ∈ keys, Internal.whistC tailC highC v.toNat ≤
-      2 * (Sx + (11 * Y + 9) / 10 + Ck) /
+      ((pinTerms config pulled anc fin).slashUnits + 1) * (Sx + (11 * Y + 9) / 10 + Ck) /
         ((parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 2) := by
   -- The other keys' whistleblower credits are within the base too.
   --
@@ -4522,8 +4581,14 @@ theorem flow_whist_of (h : Setting config checks g split fin pulled anc counted 
     have image := bound ((T1.filter (fun i => ¬ 0 < Internal.depPre eventsC i)).image UInt64.ofNat)
     rwa [Internal.sum_image_ofNat _ small] at image
   -- `N` is at most the numerator that `otherCredits` pays, with the credits counted twice
-  have numerator : N ≤ 2 * (Sx + (11 * Y + 9) / 10 +
+  have kPos : 1 ≤ t.slashUnits := by
+    rw [ht, Internal.slashUnits_eq]
+    exact le_max_left _ _
+  have twice : 2 * ((11 * Y + 9) / 10 + Ck) ≤ (t.slashUnits + 1) * ((11 * Y + 9) / 10 + Ck) :=
+    Nat.mul_le_mul_right _ (by omega)
+  have numerator : N ≤ (t.slashUnits + 1) * (Sx + (11 * Y + 9) / 10 +
       Ck) + 2 * (N / W) := by
+    rw [Nat.add_assoc Sx, Nat.mul_add]
     omega
   refine (bound keys).trans ?_
   refine (Nat.le_div_iff_mul_le (by omega)).2 ?_
