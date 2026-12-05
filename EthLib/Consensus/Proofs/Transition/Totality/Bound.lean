@@ -293,6 +293,25 @@ def pendingDepositSum (state : BeaconState preset fork) : Nat :=
   if electra : .pectra ≤ fork then pendingAmount (state.pendingDeposits electra).data.toList
   else 0
 
+/-- From Electra, the sum of the pending deposits reads the queue. -/
+theorem pendingDepositSum_of_electra {fork : Base.Fork} {state : BeaconState preset fork}
+    (electra : .pectra ≤ fork) :
+    pendingDepositSum state = pendingAmount (state.pendingDeposits electra).data.toList := by
+  simp [pendingDepositSum, electra]
+
+/-- Before Electra there is no pending deposit. -/
+theorem pendingDepositSum_of_lt {fork : Base.Fork} {state : BeaconState preset fork}
+    (early : fork < .pectra) : pendingDepositSum state = 0 := by
+  have notElectra : ¬ Base.Fork.pectra ≤ fork := Nat.not_le_of_lt early
+  simp only [pendingDepositSum, notElectra, ↓reduceDIte]
+
+/-- Two lists of slashed balances that are the same have the same sum. -/
+theorem slashedBalanceSum_eq_of_slashings {fork post : Base.Fork} {state : BeaconState preset fork}
+    {other : BeaconState preset post} (same : other.slashings = state.slashings) :
+    slashedBalanceSum other = slashedBalanceSum state := by
+  unfold slashedBalanceSum
+  rw [same]
+
 /-- The number of validators plus, from Electra, the number of pending deposits.
 
 Each pending deposit can add at most one validator, when it is applied and leaves the queue.

@@ -90,12 +90,6 @@ private theorem upgradeToElectra_effectiveBalanceSum_le {pre : BeaconState prese
       (by rw [queueCompoundingExcess_validators step])).le.trans before)
     first compounded
 
-/-- From Electra, the sum of the pending deposits reads the queue. -/
-private theorem pendingDepositSum_of_electra {fork : Fork} {state : BeaconState preset fork}
-    (electra : .pectra ≤ fork) :
-    pendingDepositSum state = pendingAmount (state.pendingDeposits electra).data.toList := by
-  simp [pendingDepositSum, electra]
-
 /-- Replacing a balance changes the sum of the balances by the difference. -/
 private theorem balanceSum_putBalance {fork : Fork} {state : BeaconState preset fork}
     {index : Nat} (inside : index < state.balances.data.size) (balance : Gwei) :
@@ -366,19 +360,6 @@ private theorem balanceSum_eq_of_data {fork post : Fork} {state : BeaconState pr
   unfold balanceSum
   rw [same]
 
-/-- Before Electra there is no pending deposit. -/
-private theorem pendingDepositSum_of_lt {fork : Fork} {state : BeaconState preset fork}
-    (early : fork < .pectra) : pendingDepositSum state = 0 := by
-  have notElectra : ¬ Fork.pectra ≤ fork := Nat.not_le_of_lt early
-  simp only [pendingDepositSum, notElectra, ↓reduceDIte]
-
-/-- Two lists of slashed balances that are the same have the same sum. -/
-private theorem slashedBalanceSum_eq {fork post : Fork} {state : BeaconState preset fork}
-    {other : BeaconState preset post} (same : other.slashings = state.slashings) :
-    slashedBalanceSum other = slashedBalanceSum state := by
-  unfold slashedBalanceSum
-  rw [same]
-
 variable {start : RunStart} {budget elapsed : Nat}
 
 /-- A state with no more effective balance than another keeps the bound on them. -/
@@ -414,7 +395,7 @@ private theorem RunBounded.of_early {fork post : Fork} {state : BeaconState pres
     fun electra => absurd electra notElectra, fun electra => absurd electra notElectra,
     by rw [roots]; exact holds.roots, summaries,
     fun electra => absurd electra notElectra, fun electra => absurd electra notElectra,
-    (slashedBalanceSum_eq slashings).trans_le holds.slashed⟩
+    (slashedBalanceSum_eq_of_slashings slashings).trans_le holds.slashed⟩
   · rw [balanceSum_eq_of_data balances, pendingDepositSum_of_lt early]
     have := holds.supply
     rw [pendingDepositSum_of_lt (Nat.lt_of_le_of_lt forward early)] at this
@@ -458,7 +439,7 @@ private theorem RunBounded.of_carried {fork post : Fork} {state : BeaconState pr
     fun later => by rw [summaries later capella]; exact holds.summaries capella,
     fun later => by rw [depositChurn later electra]; exact holds.depositChurn electra,
     fun later => by rw [exitChurn later electra]; exact holds.exitChurn electra,
-    (slashedBalanceSum_eq slashings).trans_le holds.slashed⟩
+    (slashedBalanceSum_eq_of_slashings slashings).trans_le holds.slashed⟩
   rw [scores later altair] at member
   exact holds.scores altair score member
 
@@ -522,7 +503,7 @@ private theorem RunBounded.of_upgradeToElectra {pre : BeaconState preset .dencun
     by rw [roots]; exact holds.roots,
     fun _ => by rw [summaries]; exact holds.summaries (by decide),
     fun _ => by rw [depositChurn]; exact Nat.zero_le _, fun _ => ?_,
-    (slashedBalanceSum_eq slashings).trans_le holds.slashed⟩
+    (slashedBalanceSum_eq_of_slashings slashings).trans_le holds.slashed⟩
   · rw [scores] at member
     exact holds.scores (by decide) score member
   · obtain ⟨old, oldMember, same⟩ := exits validator member
