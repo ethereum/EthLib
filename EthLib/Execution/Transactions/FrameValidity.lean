@@ -52,7 +52,7 @@ It fails only when the transaction has no RLP encoding. -/
 def frameSignatureHash (tx : FrameTransaction) : Except RlpError Hash32 := do
   -- EIP-8141, Signature Hash: `keccak256(0x06 || RLP(tx))`, with each entry elided.
   let elided := { tx with signatures := tx.signatures.map elideSignature }
-  return Cryptography.Hash.Keccak.keccak256 (typedBytes 0x06 (← elided.encode))
+  return Cryptography.Hash.Keccak.keccak256 (typedBytes FRAME_TX_TYPE (← elided.encode))
 
 /-! ## The signature checks -/
 

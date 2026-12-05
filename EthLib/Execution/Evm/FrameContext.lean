@@ -107,7 +107,7 @@ def txParam (env : FrameTxEnv) (st : FrameTxState) (param : U256) : Option U256 
   -- EIP-8141, `TXPARAM`, then the four indices of EIP-8250.
   match param.toNat with
   -- The type of a frame transaction.
-  | 0x00 => some (BitVec.ofNat 256 0x06)
+  | 0x00 => some (BitVec.ofNat 256 FRAME_TX_TYPE.toNat)
   | 0x01 => some (BitVec.ofNat 256 tx.nonceSeq.toNat)
   | 0x02 => some tx.sender.toU256
   | 0x03 => some (BitVec.ofNat 256 tx.fees.maxPriorityFeePerGas)

@@ -30,6 +30,9 @@ open EthLib.Base
 
 /-! ## Constants -/
 
+/-- The type of a frame transaction: `FRAME_TX_TYPE` of EIP-8141. -/
+def FRAME_TX_TYPE : UInt8 := 0x06
+
 /-- The most frames of one frame transaction: `MAX_FRAMES` of EIP-8141. -/
 def MAX_FRAMES : Nat := 64
 
