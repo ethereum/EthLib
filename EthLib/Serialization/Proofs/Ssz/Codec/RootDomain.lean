@@ -1,11 +1,12 @@
 module
 
+public import EthLib.Serialization.Proofs.Ssz.Codec.BindingDomain
 public import EthLib.Serialization.Proofs.Ssz.Codec.Loops
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootLaws
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Widths
 public import EthLib.Serialization.Proofs.Ssz.Type.Equality
 
-/-! Admissible values have a Merkle root, independently of serialization's offset limit. -/
+/-! Admissible values whose counts fit their length words have a Merkle root. -/
 
 @[expose] public section
 
@@ -13,12 +14,13 @@ namespace EthLib.Serialization.Ssz
 
 /-- Packed leaves have complete node widths.
 Nested leaves admit rooting, and bounded trees hold every supplied position.
+Every count inside a nested leaf fits its length word.
 -/
 def LayoutFits (layout : MerkleLayout) : Prop :=
   (match layout.leaves with
     | .packed chunks => ∀ chunk ∈ chunks, chunk.size = bytesPerChunk
     | .nested slots => ∀ shape value, some (shape, value) ∈ slots →
-        Fits shape value ∧ shape.wellFormed = .ok ()) ∧
+        Fits shape value ∧ shape.wellFormed = .ok () ∧ CommitmentSized shape value) ∧
   ∀ capacity, layout.limit = some capacity → layout.leaves.count ≤ capacity
 
 private theorem packed_fits (data : Bytes) (limit : Option Nat) (mixin : Option Bytes)
@@ -63,7 +65,8 @@ theorem serializeEach_basic_size {shape : Desc} (basic : shape.isBasic = true) :
 
 private theorem sequence_fits {element : Desc} {values : List Value}
     (sound : element.wellFormed = .ok ()) (each : ∀ value ∈ values, Fits element value)
-    (positions : Option Nat) (mixin : Option Bytes)
+    (sizedEach : ∀ value ∈ values, CommitmentSized element value) (positions : Option Nat)
+    (mixin : Option Bytes)
     (bounded : ∀ capacity, positions = some capacity → values.length ≤ capacity) :
     ∃ layout, sequenceLayout element values positions mixin = .ok layout ∧ LayoutFits layout := by
   -- Composite elements contribute individual roots.
@@ -74,7 +77,7 @@ private theorem sequence_fits {element : Desc} {values : List Value}
       by simp [sequenceLayout, basic, pure, Except.pure], ?_, ?_⟩
     · intro shape value member
       obtain ⟨inside, rfl⟩ := by simpa using member
-      exact ⟨each value inside, sound⟩
+      exact ⟨each value inside, sound, sizedEach value inside⟩
     · simpa [MerkleLayout.nesting, Leaves.count] using bounded
   | true =>
     -- A basic sequence occupies its element count times its declared byte width.
@@ -145,9 +148,10 @@ private theorem bits_fits (data : Array Bool) (limit : Option Nat) (mixin : Opti
     bytesPerChunk] at *
   omega
 
-/-- A well-formed type and an admissible value supply a valid layout before any hashes are computed. -/
+/-- A well-formed type and an admissible value whose counts fit supply a valid layout. -/
 theorem layout_exists {shape : Desc} {value : Value}
-    (fitted : Fits shape value) (sound : shape.wellFormed = .ok ()) :
+    (fitted : Fits shape value) (sound : shape.wellFormed = .ok ())
+    (sized : CommitmentSized shape value) :
     ∃ layout, merkleLayout shape value = .ok layout ∧ LayoutFits layout := by
   -- Each admissibility constructor supplies exactly the count or bound its layout needs.
   cases fitted with
@@ -160,8 +164,12 @@ theorem layout_exists {shape : Desc} {value : Value}
     rintro _ ⟨⟩
     simp [chunksForBytes]
   | @byteList limit data within =>
-    refine ⟨.packing (packBytes data) (some (chunksForBytes limit)) (lengthWord data.size),
-      by simp [merkleLayout, Nat.not_lt.mpr within, pure, Except.pure], ?_⟩
+    cases sized with
+    | byteList count =>
+    refine ⟨.packing (packBytes data) (some (chunksForBytes limit))
+        (some (uintBytes bytesPerChunk data.size)),
+      by simp [merkleLayout, Nat.not_lt.mpr within, lengthWord_of_lt count, bind, Except.bind,
+        pure, Except.pure], ?_⟩
     apply packed_fits
     rintro _ ⟨⟩
     unfold chunksForBytes
@@ -173,41 +181,65 @@ theorem layout_exists {shape : Desc} {value : Value}
     rintro _ ⟨⟩
     simp [exact]
   | @bitList limit data within =>
-    refine ⟨.packing (packedBits data) (some (chunksForBits limit)) (lengthWord data.size),
-      by simp [merkleLayout, Nat.not_lt.mpr within, pure, Except.pure], ?_⟩
+    cases sized with
+    | bitList count =>
+    refine ⟨.packing (packedBits data) (some (chunksForBits limit))
+        (some (uintBytes bytesPerChunk data.size)),
+      by simp [merkleLayout, Nat.not_lt.mpr within, lengthWord_of_lt count, bind, Except.bind,
+        pure, Except.pure], ?_⟩
     apply bits_fits
     rintro _ ⟨⟩
     unfold chunksForBits
     exact Nat.div_le_div_right (Nat.sub_le_sub_right (Nat.add_le_add_right within _) _)
   | @progressiveBitList limit data within =>
-    refine ⟨_, by simp [merkleLayout, boundCheck_of_withinBound limit _ within, Bind.bind,
-      Except.bind]; rfl, ?_⟩
+    cases sized with
+    | progressiveBitList count =>
+    refine ⟨_, by simp [merkleLayout, boundCheck_of_withinBound limit _ within,
+      lengthWord_of_lt count, Bind.bind, Except.bind]; rfl, ?_⟩
     apply bits_fits
     simp
   | @vector element length elements count each =>
+    cases sized with
+    | vector sizedEach =>
     simpa [merkleLayout, count] using
-      sequence_fits (wellFormed_vector sound) each (some length) none (by simp [count])
+      sequence_fits (wellFormed_vector sound) each sizedEach (some length) none (by simp [count])
   | @list element limit elements within each =>
-    simpa [merkleLayout, Nat.not_lt.mpr within] using
-      sequence_fits (wellFormed_list sound) each (some limit) (lengthWord elements.length)
+    cases sized with
+    | list count sizedEach =>
+    simpa [merkleLayout, Nat.not_lt.mpr within, lengthWord_of_lt count, bind, Except.bind] using
+      sequence_fits (wellFormed_list sound) each sizedEach (some limit)
+        (some (uintBytes bytesPerChunk elements.length))
         (by intro capacity named; cases named; exact within)
   | @progressiveList element limit elements within each =>
-    simpa [merkleLayout, boundCheck_of_withinBound limit _ within, Bind.bind, Except.bind] using
-      sequence_fits (wellFormed_progressiveList sound) each none (lengthWord elements.length) (by simp)
+    cases sized with
+    | progressiveList count sizedEach =>
+    simpa [merkleLayout, boundCheck_of_withinBound limit _ within, lengthWord_of_lt count,
+      Bind.bind, Except.bind] using
+      sequence_fits (wellFormed_progressiveList sound) each sizedEach none
+        (some (uintBytes bytesPerChunk elements.length)) (by simp)
   | @container names fields values paired each =>
+    cases sized with
+    | container sizedEach =>
     refine ⟨.nesting ((fields.zip values).map some) (some fields.length),
       by simp [merkleLayout, paired, pure, Except.pure], ?_, ?_⟩
     · intro child inner member
       replace member : (child, inner) ∈ fields.zip values := by simpa using member
       exact ⟨each (child, inner) member, allWellFormed_mem _ (wellFormed_container sound)
-        child (List.of_mem_zip member).1⟩
+        child (List.of_mem_zip member).1, sizedEach (child, inner) member⟩
     · simp [MerkleLayout.nesting, Leaves.count, paired]
   | @progressiveContainer active names fields values paired each =>
+    cases sized with
+    | progressiveContainer sizedEach =>
     -- Gaps remain explicit leaves, but only occupied positions need recursive roots.
     obtain ⟨slots, placed⟩ := placeSlots_exists active (fields.zip values)
       (by simp [progressive_count sound, paired])
-    refine ⟨.nesting slots none (activeFieldsWord active), ?_, ?_, by intro capacity named; cases named⟩
-    · simp [merkleLayout, layoutSlots, paired, progressive_count sound, placed,
+    -- A legal layout has at most 256 positions, so its word exists.
+    have word := activeFieldsWord_of_length_le
+      (by simpa [bitsPerChunk, bytesPerChunk, maxActiveFields] using
+        (wellFormed_progressiveContainer_layout sound).2)
+    refine ⟨.nesting slots none (some (packBits active.toArray bytesPerChunk)), ?_, ?_,
+      by intro capacity named; cases named⟩
+    · simp [merkleLayout, layoutSlots, paired, progressive_count sound, placed, word,
         Bind.bind, Except.bind, pure, Except.pure]
     · intro child inner member
       -- Removing the inserted gaps recovers membership in the original field-value pairing.
@@ -215,14 +247,20 @@ theorem layout_exists {shape : Desc} {value : Value}
         rw [← placeSlots_fields placed]
         exact List.mem_filterMap.mpr ⟨some (child, inner), member, rfl⟩
       exact ⟨each _ pairedMember, allWellFormed_mem _ (wellFormed_progressiveContainer sound)
-        child (List.of_mem_zip pairedMember).1⟩
+        child (List.of_mem_zip pairedMember).1, sizedEach _ pairedMember⟩
   | @compatibleUnion selectors options selector option data bounded named inner =>
-    refine ⟨.nesting [some (option, data)] (some 1) (lengthWord selector),
+    have top : maxSelector = 127 := rfl
+    refine ⟨.nesting [some (option, data)] (some 1) (some (uintBytes bytesPerChunk selector)),
       by simp [merkleLayout, named, selectorWord, checkSelector_of_range bounded,
-      Bind.bind, Except.bind, pure, Except.pure], ?_, ?_⟩
+      lengthWord_of_lt (by omega : selector < 2 ^ 256), Bind.bind, Except.bind, pure,
+      Except.pure], ?_, ?_⟩
     · intro child value member
       obtain ⟨rfl, rfl⟩ := by simpa using member
-      exact ⟨inner, allWellFormed_mem _ (wellFormed_union sound) _ (lookupOption_mem _ _ _ _ named)⟩
+      cases sized with
+      | compatibleUnion otherNamed sizedInner =>
+      cases named.symm.trans otherNamed
+      exact ⟨inner, allWellFormed_mem _ (wellFormed_union sound) _ (lookupOption_mem _ _ _ _ named),
+        sizedInner⟩
     · simp [MerkleLayout.nesting, Leaves.count]
 
 private theorem root_slots (budget : Nat) : ∀ slots : List (Option (Desc × Value)),
@@ -279,17 +317,17 @@ private theorem materialize_layout (budget : Nat) (layout : MerkleLayout)
     · simpa using widths
     · exact layoutChunksAt_size _ _ _ wrote ▸ fitted.2
 
-/-- A sufficient type-depth budget roots every admissible value into one complete node. -/
+/-- A sufficient type-depth budget roots every admissible value whose counts fit into one node. -/
 theorem hashTreeRootAt_total (budget : Nat) (shape : Desc) (value : Value)
     (enough : shape.nesting ≤ budget) (sound : shape.wellFormed = .ok ())
-    (fitted : Fits shape value) :
+    (fitted : Fits shape value) (sized : CommitmentSized shape value) :
     ∃ root, hashTreeRootAt budget shape value = .ok root ∧ root.size = bytesPerChunk := by
   -- Every nested type is shallower, so one less recursion step still suffices.
   induction budget generalizing shape value with
   | zero => have positive := shape.nesting_pos; omega
   | succ budget ih =>
     -- The admissibility proof provides both complete packed leaves and valid nested values.
-    obtain ⟨layout, laid, valid⟩ := layout_exists fitted sound
+    obtain ⟨layout, laid, valid⟩ := layout_exists fitted sound sized
     obtain ⟨chunks, materialized, widths, bounded⟩ := materialize_layout budget layout valid
       (by
         intro slots nested child inner member
@@ -297,8 +335,8 @@ theorem hashTreeRootAt_total (budget : Nat) (shape : Desc) (value : Value)
         have smaller := merkleLayout_child_nesting shape value layout laid slots nested child inner member
         have admissible := valid.1
         rw [nested] at admissible
-        obtain ⟨childFits, childSound⟩ := admissible child inner member
-        exact ih child inner (by omega) childSound childFits)
+        obtain ⟨childFits, childSound, childSized⟩ := admissible child inner member
+        exact ih child inner (by omega) childSound childFits childSized)
     -- The declared capacity holds all materialized leaves, so no tree truncates data.
     have contents : ∃ root, (match layout.limit with
         | none => Except.ok (ε := Err) (merkleizeProgressiveUnchecked chunks.toList)
@@ -327,10 +365,217 @@ theorem hashTreeRootAt_total (budget : Nat) (shape : Desc) (value : Value)
         cases layout.mixin <;> rfl
     · cases layout.mixin <;> simp [sized]
 
-/-- Every admissible value of a well-formed type has a 32-byte SSZ root. -/
+/-- An admissible basic value mixes in no count. -/
+private theorem commitmentSized_of_basic {shape : Desc} {value : Value}
+    (basic : shape.isBasic = true) (fitted : Fits shape value) : CommitmentSized shape value := by
+  cases fitted <;> simp [Desc.isBasic] at basic
+  · exact .bool _
+  · exact .uint _ _
+
+/-- Every child that a successful materialization reads has a root. -/
+private theorem layoutChunksAt_children {budget : Nat} {layout : MerkleLayout}
+    {chunks : Array Bytes} (made : layoutChunksAt budget layout = .ok chunks)
+    {slots : List (Option (Desc × Value))} (nested : layout.leaves = .nested slots)
+    {child : Desc} {inner : Value} (member : some (child, inner) ∈ slots) :
+    ∃ root, hashTreeRootAt budget child inner = .ok root := by
+  rw [layoutChunksAt_eq, nested] at made
+  simp only [Option.getD_none, Leaves.count, List.drop_zero, Nat.sub_zero, List.take_length,
+    bind, Except.bind] at made
+  split at made
+  · cases made
+  rename_i roots mapped
+  exact Base.mapM_ok_of_mem mapped _ member
+
+mutual
+
+/-- Whether a declared limit below 2^256 bounds every count that a value of the type mixes in. -/
+def Desc.countsBounded : Desc → Bool
+  | .byteList limit | .bitList limit => decide (limit < 2 ^ 256)
+  | .progressiveBitList limit => limit.any (· < 2 ^ 256)
+  | .vector element _ => element.countsBounded
+  | .list element limit => decide (limit < 2 ^ 256) && element.countsBounded
+  | .progressiveList element limit => limit.any (· < 2 ^ 256) && element.countsBounded
+  | .container _ fields | .progressiveContainer _ _ fields => Desc.allCountsBounded fields
+  | .compatibleUnion _ options => Desc.allCountsBounded options
+  -- A boolean, an integer and a fixed byte or bit count mix in no count.
+  | _ => true
+
+/-- Whether every type in a list has its counts bounded. -/
+def Desc.allCountsBounded : List Desc → Bool
+  | [] => true
+  | shape :: rest => shape.countsBounded && Desc.allCountsBounded rest
+
+end
+
+/-- Every type of a list whose counts are bounded has its counts bounded. -/
+theorem Desc.countsBounded_of_mem : ∀ {shapes : List Desc} {shape : Desc},
+    Desc.allCountsBounded shapes = true → shape ∈ shapes → shape.countsBounded = true
+  | [], _, _, member => by cases member
+  | head :: rest, shape, bounded, member => by
+    simp only [Desc.allCountsBounded, Bool.and_eq_true] at bounded
+    rcases List.mem_cons.mp member with rfl | inside
+    · exact bounded.1
+    · exact Desc.countsBounded_of_mem bounded.2 inside
+
+/-- A value that a type with bounded counts admits has every count below 2^256. -/
+theorem commitmentSized_of_countsBounded {shape : Desc} {value : Value}
+    (bounded : shape.countsBounded = true) (fitted : Fits shape value) :
+    CommitmentSized shape value := by
+  induction fitted with
+  | bool b => exact .bool b
+  | uint _ => exact .uint _ _
+  | byteVector _ => exact .byteVector _ _
+  | bitVector _ => exact .bitVector _ _
+  | byteList within =>
+    simp only [Desc.countsBounded, decide_eq_true_eq] at bounded
+    exact .byteList (by omega)
+  | bitList within =>
+    simp only [Desc.countsBounded, decide_eq_true_eq] at bounded
+    exact .bitList (by omega)
+  | @progressiveBitList limit data within =>
+    cases limit with
+    | none => simp [Desc.countsBounded] at bounded
+    | some limit =>
+      simp only [Desc.countsBounded, Option.any_some, decide_eq_true_eq] at bounded
+      simp only [withinBound, decide_eq_true_eq] at within
+      exact .progressiveBitList (by omega)
+  | vector _ _ ih =>
+    exact .vector fun value member => ih value member bounded
+  | list within _ ih =>
+    simp only [Desc.countsBounded, Bool.and_eq_true, decide_eq_true_eq] at bounded
+    exact .list (by omega) fun value member => ih value member bounded.2
+  | @progressiveList element limit elements within _ ih =>
+    cases limit with
+    | none => simp [Desc.countsBounded] at bounded
+    | some limit =>
+      simp only [Desc.countsBounded, Option.any_some, Bool.and_eq_true,
+        decide_eq_true_eq] at bounded
+      simp only [withinBound, decide_eq_true_eq] at within
+      exact .progressiveList (by omega) fun value member => ih value member bounded.2
+  | container _ _ ih =>
+    simp only [Desc.countsBounded] at bounded
+    exact .container fun pair member =>
+      ih pair member (Desc.countsBounded_of_mem bounded (List.of_mem_zip member).1)
+  | progressiveContainer _ _ ih =>
+    simp only [Desc.countsBounded] at bounded
+    exact .progressiveContainer fun pair member =>
+      ih pair member (Desc.countsBounded_of_mem bounded (List.of_mem_zip member).1)
+  | compatibleUnion _ named _ ih =>
+    simp only [Desc.countsBounded] at bounded
+    exact .compatibleUnion named
+      (ih (Desc.countsBounded_of_mem bounded (lookupOption_mem _ _ _ _ named)))
+
+/-- An admissible value with a root has every count below 2^256, since its root writes each one. -/
+theorem commitmentSized_of_hashTreeRootAt : ∀ {budget : Nat} {shape : Desc} {value : Value}
+    {root : Bytes}, Fits shape value → hashTreeRootAt budget shape value = .ok root →
+    CommitmentSized shape value
+  | 0, _, _, _, _, rooted => by simp [hashTreeRootAt_zero] at rooted
+  | budget + 1, shape, value, root, fitted, rooted => by
+    rw [hashTreeRootAt_succ] at rooted
+    obtain ⟨layout, laid, rest⟩ := Base.bind_ok_iff.mp rooted
+    obtain ⟨chunks, made, -⟩ := Base.bind_ok_iff.mp rest
+    -- Each child that the layout reads has a root one level down, so the claim descends.
+    have descend : ∀ {slots : List (Option (Desc × Value))}, layout.leaves = .nested slots →
+        ∀ {child inner}, some (child, inner) ∈ slots → Fits child inner →
+        CommitmentSized child inner := fun nested _ _ member childFits => by
+      obtain ⟨_, childRooted⟩ := layoutChunksAt_children made nested member
+      exact commitmentSized_of_hashTreeRootAt childFits childRooted
+    cases fitted with
+    | bool => exact .bool _
+    | uint => exact .uint _ _
+    | byteVector => exact .byteVector _ _
+    | bitVector => exact .bitVector _ _
+    | @byteList limit data within =>
+      cases word : lengthWord data.size with
+      | error => simp [merkleLayout, Nat.not_lt.mpr within, word, bind, Except.bind] at laid
+      | ok => exact .byteList (lengthWord_eq_ok.mp word).1
+    | @bitList limit data within =>
+      cases word : lengthWord data.size with
+      | error => simp [merkleLayout, Nat.not_lt.mpr within, word, bind, Except.bind] at laid
+      | ok => exact .bitList (lengthWord_eq_ok.mp word).1
+    | @progressiveBitList limit data within =>
+      cases word : lengthWord data.size with
+      | error =>
+        simp [merkleLayout, boundCheck_of_withinBound limit _ within, word, bind,
+          Except.bind] at laid
+      | ok => exact .progressiveBitList (lengthWord_eq_ok.mp word).1
+    | @vector element length elements count each =>
+      refine .vector fun value member => ?_
+      by_cases basic : element.isBasic
+      · exact commitmentSized_of_basic basic (each value member)
+      · simp [merkleLayout, count, sequenceLayout, basic, pure, Except.pure] at laid
+        subst laid
+        exact descend rfl (List.mem_map.mpr ⟨value, member, rfl⟩) (each value member)
+    | @list element limit elements within each =>
+      cases word : lengthWord elements.length with
+      | error => simp [merkleLayout, Nat.not_lt.mpr within, word, bind, Except.bind] at laid
+      | ok =>
+        refine .list (lengthWord_eq_ok.mp word).1 fun value member => ?_
+        by_cases basic : element.isBasic
+        · exact commitmentSized_of_basic basic (each value member)
+        · simp [merkleLayout, Nat.not_lt.mpr within, word, sequenceLayout, basic, bind,
+            Except.bind, pure, Except.pure] at laid
+          subst laid
+          exact descend rfl (List.mem_map.mpr ⟨value, member, rfl⟩) (each value member)
+    | @progressiveList element limit elements within each =>
+      cases word : lengthWord elements.length with
+      | error =>
+        simp [merkleLayout, boundCheck_of_withinBound limit _ within, word, bind,
+          Except.bind] at laid
+      | ok =>
+        refine .progressiveList (lengthWord_eq_ok.mp word).1 fun value member => ?_
+        by_cases basic : element.isBasic
+        · exact commitmentSized_of_basic basic (each value member)
+        · simp [merkleLayout, boundCheck_of_withinBound limit _ within, word, sequenceLayout,
+            basic, bind, Except.bind, pure, Except.pure] at laid
+          subst laid
+          exact descend rfl (List.mem_map.mpr ⟨value, member, rfl⟩) (each value member)
+    | @container names fields values paired each =>
+      simp [merkleLayout, paired, pure, Except.pure] at laid
+      subst laid
+      exact .container fun pair member =>
+        descend rfl (List.mem_map.mpr ⟨pair, member, rfl⟩) (each pair member)
+    | @progressiveContainer active names fields values paired each =>
+      cases placed : layoutSlots active fields values with
+      | error => simp [merkleLayout, placed, bind, Except.bind] at laid
+      | ok slots =>
+        cases word : activeFieldsWord active with
+        | error => simp [merkleLayout, placed, word, bind, Except.bind] at laid
+        | ok =>
+          simp [merkleLayout, placed, word, bind, Except.bind, pure, Except.pure] at laid
+          subst laid
+          refine .progressiveContainer fun pair member => ?_
+          simp only [layoutSlots] at placed
+          split at placed
+          · cases placed
+          split at placed
+          · cases placed
+          have inside : some pair ∈ slots := by
+            have := (placeSlots_fields placed).symm ▸ member
+            obtain ⟨slot, slotMember, same⟩ := List.mem_filterMap.mp this
+            cases slot with
+            | none => cases same
+            | some found => cases same; exact slotMember
+          exact descend rfl inside (each pair member)
+    | @compatibleUnion selectors options selector option data bounded named inner =>
+      cases word : selectorWord selector with
+      | error => simp [merkleLayout, named, word, bind, Except.bind] at laid
+      | ok =>
+        simp [merkleLayout, named, word, bind, Except.bind, pure, Except.pure] at laid
+        subst laid
+        exact .compatibleUnion named (descend rfl (List.mem_singleton.mpr rfl) inner)
+
+/-- An admissible value with a root has every count below 2^256. -/
+theorem commitmentSized_of_hashTreeRoot {shape : Desc} {value : Value} {root : Bytes}
+    (fitted : Fits shape value) (rooted : hashTreeRoot shape value = .ok root) :
+    CommitmentSized shape value :=
+  commitmentSized_of_hashTreeRootAt fitted (budget := shape.nesting) rooted
+
+/-- Every admissible value of a well-formed type whose counts fit has a 32-byte SSZ root. -/
 theorem hashTreeRoot_total (shape : Desc) (value : Value)
-    (sound : shape.wellFormed = .ok ()) (fitted : Fits shape value) :
+    (sound : shape.wellFormed = .ok ()) (fitted : Fits shape value)
+    (sized : CommitmentSized shape value) :
     ∃ root, hashTreeRoot shape value = .ok root ∧ root.size = bytesPerChunk :=
-  hashTreeRootAt_total shape.nesting shape value (Nat.le_refl _) sound fitted
+  hashTreeRootAt_total shape.nesting shape value (Nat.le_refl _) sound fitted sized
 
 end EthLib.Serialization.Ssz

@@ -32,7 +32,7 @@ theorem isValidDepositSignature_exists_ok (config : Config) (checks : SignatureC
   obtain ⟨domain, domainOk⟩ := computeDomain_total config DOMAIN_DEPOSIT
     config.GENESIS_FORK_VERSION (Vector.replicate 32 0)
   obtain ⟨root, rootOk⟩ := computeSigningRoot_total
-    (DepositMessage.mk pubkey credentials amount) domain
+    (DepositMessage.mk pubkey credentials amount) (SszType.AlwaysSized.sized _) domain
   simp [isValidDepositSignature, isValidDepositMessageSignature, domainOk, rootOk, liftSsz, bind,
     Except.bind, pure, Except.pure, Except.mapError]
 

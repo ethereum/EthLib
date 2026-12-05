@@ -277,7 +277,7 @@ theorem processSlotsAcross_exists_ok_altairWitnessState {checks : SignatureCheck
   -- The run makes 1131 sync committee draws, and each one finds the validator.
   --
   -- The balance of `10^5` ETH is more than the leak takes before the Electra fork epoch.
-  obtain ⟨signers, draws, limit⟩ := runHypotheses_of_quiet_altair (config := Config.mainnet)
+  obtain ⟨signers, draws, sized, limit⟩ := runHypotheses_of_quiet_altair (config := Config.mainnet)
     (checks := checks) (forked := ⟨.altair, altairWitnessState⟩)
     (count := slot.toNat - 74240 * 32) (by decide) (by decide)
     maxEffectiveBalancesAligned_mainnet (by decide) (by decide) witness_quiet keys
@@ -290,7 +290,7 @@ theorem processSlotsAcross_exists_ok_altairWitnessState {checks : SignatureCheck
     (by rw [witness_epoch]; decide) (by rw [witness_epoch]; exact runHolds_altairWitnessState)
     (UInt64.lt_iff_toNat_lt.mpr (by rw [slot0]; exact later))
     (by rw [witness_epoch]; change slot.toNat / 32 ≤ 74240 + 2250000; omega)
-    signers (draws.drawsEnd fun fork => (drawFits_presets fork).1) limit
+    signers (draws.drawsEnd fun fork => (drawFits_presets fork).1) sized limit
   rw [witness_epoch] at holds
   exact ⟨after, computed, holds⟩
 

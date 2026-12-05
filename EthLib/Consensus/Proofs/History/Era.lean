@@ -722,7 +722,8 @@ theorem eraRoot_eq_ok_iff {preset : Preset} {fork : Fork} {state : BeaconState p
         by_cases hs :
             n - state.historicalRoots.data.size < (state.historicalSummaries capella).data.size
         · obtain ⟨r, hroot⟩ := Ssz.SszType.hashTreeRoot_total
-            (state.historicalSummaries capella).data[n - state.historicalRoots.data.size]
+            (Ssz.SszType.sized_of_countsBounded (by decide)
+              (state.historicalSummaries capella).data[n - state.historicalRoots.data.size])
           simp [hs, hroot, hr, Except.mapError]
           omega
         · simp [hs, hr, throw, throwThe, MonadExceptOf.throw]
@@ -756,7 +757,8 @@ theorem eraRoot_eq_error_iff {preset : Preset} {fork : Fork} {state : BeaconStat
         by_cases hs :
             n - state.historicalRoots.data.size < (state.historicalSummaries capella).data.size
         · obtain ⟨r, hroot⟩ := Ssz.SszType.hashTreeRoot_total
-            (state.historicalSummaries capella).data[n - state.historicalRoots.data.size]
+            (Ssz.SszType.sized_of_countsBounded (by decide)
+              (state.historicalSummaries capella).data[n - state.historicalRoots.data.size])
           simp [hs, hroot, Except.mapError]
           omega
         · simp only [hs, dite_false, throw, throwThe, MonadExceptOf.throw, Except.error.injEq]

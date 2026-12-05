@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.HonestAttestationList
 public import EthLib.Consensus.Proofs.HonestBlockInput
 import EthLib.Consensus.Proofs.Containers.Block
+import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.HonestBlockDeposits
 import EthLib.Consensus.Proofs.Transition.BlockLedger
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
@@ -243,7 +244,7 @@ private theorem processSyncAggregate_none [NeZero preset.SYNC_COMMITTEE_SIZE.toN
     BlockLedger.syncProposerReward_of_participant rewardOk
   obtain ⟨domain, domained⟩ := getDomain_total config state DOMAIN_SYNC_COMMITTEE
     (some (computeEpochAtSlot preset (Uint64.saturatingSub state.slot 1)))
-  obtain ⟨signingRoot, signed⟩ := computeSigningRoot_total root domain
+  obtain ⟨signingRoot, signed⟩ := computeSigningRoot_total root (AlwaysSized.sized _) domain
   -- Each key of the committee names a validator of the registry.
   obtain ⟨members, membersOk, inside⟩ := mapM_exists_ok_forall
     (f := validatorIndexOfPubkey state)
@@ -974,14 +975,17 @@ The block then passes the step of a run, which checks the signature and the stat
 
 The proposer must hold the public key of the secret key that signs.
 
-The encoding of a beacon state must be lawful, so that the state after the block has a root. -/
+The encoding of a beacon state must be lawful, so that the state after the block has a root.
+
+From Gloas that state must also be sized. -/
 theorem applySignedBlock_of_processBlock [LawfulSszType (BeaconState preset fork)]
     {state after : BeaconState preset fork} {key : Signatures.SecretKey}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
     (slot : block.slot = state.slot)
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key)
-    (processed : processBlock config .bls engine state block = .ok after) :
+    (processed : processBlock config .bls engine state block = .ok after)
+    (sized : .glamsterdam ≤ fork → Sized after) :
     ∃ root signature, hashTreeRoot after = .ok root ∧
       getBlockSignature config state { block with stateRoot := root } key = .ok signature ∧
       applySignedBlock config .bls engine state ⟨{ block with stateRoot := root }, signature⟩
@@ -991,13 +995,18 @@ theorem applySignedBlock_of_processBlock [LawfulSszType (BeaconState preset fork
   obtain ⟨input, last, ⟨_, headed, _, _, _, headerOk, _⟩, _⟩ :=
     processBlock_operationsInput processed
   obtain ⟨bodyRoot, bodied, -⟩ := processBlockHeader_eq headerOk
-  obtain ⟨root, rooted⟩ := hashTreeRoot_total after
+  -- Before Gloas the preset bounds every count of the state.
+  have afterSized : Sized after :=
+    if before : fork < .glamsterdam then BeaconState.sized_of_lt before after
+    else sized (Nat.le_of_not_lt before)
+  obtain ⟨root, rooted⟩ := hashTreeRoot_total afterSized
   -- The block has the root of its header, so its signing root has a value.
-  obtain ⟨headerRoot, headerRooted⟩ := hashTreeRoot_total
-    (BeaconBlockHeader.mk block.slot block.proposerIndex block.parentRoot root bodyRoot)
+  obtain ⟨headerRoot, headerRooted⟩ := hashTreeRoot_total (AlwaysSized.sized
+    (BeaconBlockHeader.mk block.slot block.proposerIndex block.parentRoot root bodyRoot))
   obtain ⟨domain, domained⟩ := getDomain_total config state DOMAIN_BEACON_PROPOSER
     (some (computeEpochAtSlot preset block.slot))
-  obtain ⟨signingRoot, signingRooted⟩ := hashTreeRoot_total (SigningData.mk headerRoot domain)
+  obtain ⟨signingRoot, signingRooted⟩ :=
+    hashTreeRoot_total (sized_of_countsBounded (by decide) (SigningData.mk headerRoot domain))
   have signingOk : computeSigningRoot { block with stateRoot := root } domain =
       .ok signingRoot := by
     unfold computeSigningRoot

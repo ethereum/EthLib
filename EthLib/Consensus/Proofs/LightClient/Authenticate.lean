@@ -45,7 +45,8 @@ theorem isValidNormalizedMerkleBranch_value {α : Type} [SszType α] [LawfulSszT
       a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
       Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
   obtain ⟨valueRoot, honest, valueRooted, built, honestValid⟩ :=
-    computeMerkleProof_isValidNormalizedMerkleBranch value named read
+    computeMerkleProof_isValidNormalizedMerkleBranch value (SszType.sized_of_hashTreeRoot rooted)
+      named read
   obtain rfl : valueRoot = root := Except.ok.inj (valueRooted.symm.trans rooted)
   rcases isValidNormalizedMerkleBranch_binding named valid honestValid with same | collision
   · exact .inl same
@@ -362,7 +363,8 @@ theorem validateLightClientUpdate_finalizedCheckpoint {config : Config}
   subst indexed
   exact ⟨leaf, state.finalizedCheckpoint.root, named,
     SszType.hashTreeRoot_bytes32 state.finalizedCheckpoint.root,
-    bound _ (BeaconState.nodeRoot_finalizedCheckpoint_root altair state)⟩
+    bound _ (BeaconState.nodeRoot_finalizedCheckpoint_root altair state
+      (fun _ => SszType.sized_of_hashTreeRoot rooted))⟩
 
 /-- The committee of an accepted update is the next sync committee of the attested beacon state.
 
@@ -398,9 +400,12 @@ theorem validateLightClientUpdate_nextSyncCommittee_state {config : Config}
     validateLightClientUpdate_nextSyncCommittee accepted committee state rooted
   rw [layout, Except.ok.injEq] at indexed
   subst indexed
-  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total (state.nextSyncCommittee altair)
+  -- A committee is a fixed number of keys, so it has a root.
+  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total
+    (SszType.sized_of_countsBounded rfl (state.nextSyncCommittee altair))
   exact ⟨leaf, node, committeeRooted, nodeRooted,
-    bound node (BeaconState.nodeRoot_nextSyncCommittee altair state nodeRooted)⟩
+    bound node (BeaconState.nodeRoot_nextSyncCommittee altair state
+      (fun _ => SszType.sized_of_hashTreeRoot rooted) nodeRooted)⟩
 
 /-- The committee of a new store is the current sync committee of the trusted beacon state.
 
@@ -437,10 +442,13 @@ theorem initializeLightClientStore_currentSyncCommittee {config : Config}
   rw [kept]
   rw [layout, Except.ok.injEq] at indexed
   subst indexed
-  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total (state.currentSyncCommittee altair)
+  -- A committee is a fixed number of keys, so it has a root.
+  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total
+    (SszType.sized_of_countsBounded rfl (state.currentSyncCommittee altair))
   exact ⟨leaf, node, leafRooted, nodeRooted,
     isValidNormalizedMerkleBranch_value (currentSyncCommitteeGindexAtSlot_named layout) valid state
-      rooted (BeaconState.nodeRoot_currentSyncCommittee altair state nodeRooted)⟩
+      rooted (BeaconState.nodeRoot_currentSyncCommittee altair state
+        (fun _ => SszType.sized_of_hashTreeRoot rooted) nodeRooted)⟩
 
 /-- Keys whose bit is set number as many as the set bits, when there is a key for each bit. -/
 theorem length_filterMap_zip_bits {β : Type} :

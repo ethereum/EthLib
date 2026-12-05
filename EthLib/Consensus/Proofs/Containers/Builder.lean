@@ -61,4 +61,12 @@ theorem desc_depositRequest {names : List String} {fields : List Desc}
   subst namesEq fieldsEq
   rfl
 
+/-- A pending payment holds no list, so every value of it is sized. -/
+instance : SszType.AlwaysSized BuilderPendingPayment := .of_countsBounded (by decide)
+
+/-- A committee is a fixed number of indices, so every value of it is sized. -/
+instance {preset : Preset} [NeZero preset.PTC_SIZE.toNat] :
+    SszType.AlwaysSized (PayloadTimelinessCommittee preset) :=
+  .of_countsBounded rfl
+
 end EthLib.Consensus

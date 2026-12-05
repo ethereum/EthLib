@@ -177,26 +177,27 @@ end RootedVector
 
 variable {α : Type} [SszType α] [LawfulSszType α]
 
-/-- A lawful element has a root, which is its leaf. -/
-theorem root_eq_leafRoot (a : α) : root a = .ok (leafRoot a) := by
+/-- A lawful element whose counts fit has a root, which is its leaf. -/
+theorem root_eq_leafRoot {a : α} (sized : Sized a) : root a = .ok (leafRoot a) := by
   obtain ⟨node, rooted, -⟩ := Ssz.hashTreeRoot_total (desc α) (toValue a)
-    LawfulSszType.wellFormed (LawfulSszType.fits a)
+    LawfulSszType.wellFormed (LawfulSszType.fits a) sized
   rw [← LawfulSszType.root_eq] at rooted
   simp [leafRoot, rooted]
 
-/-- Rooting the elements one by one gives their leaves. -/
-theorem mapM_hashTreeRoot_toValue (items : List α) :
+/-- Rooting the elements one by one gives their leaves, when every value is sized. -/
+theorem mapM_hashTreeRoot_toValue [AlwaysSized α] (items : List α) :
     items.mapM (fun a => Ssz.hashTreeRoot (desc α) (toValue a)) = .ok (items.map leafRoot) := by
   have same : (fun a : α => Ssz.hashTreeRoot (desc α) (toValue a)) = fun a => .ok (leafRoot a) := by
     funext a
-    rw [← LawfulSszType.root_eq, root_eq_leafRoot]
+    rw [← LawfulSszType.root_eq, root_eq_leafRoot (AlwaysSized.sized a)]
   rw [same]
   induction items with
   | nil => rfl
   | cons a items ih => simp [List.mapM_cons, ih, bind, Except.bind, pure, Except.pure]
 
 /-- A vector of composite elements has the bounded root of the roots of its elements. -/
-theorem hashTreeRoot_vector_leafRoots {length : Nat} (composite : (desc α).isBasic = false)
+theorem hashTreeRoot_vector_leafRoots [AlwaysSized α] {length : Nat}
+    (composite : (desc α).isBasic = false)
     (elements : Vector α length) :
     Ssz.hashTreeRoot (.vector (desc α) length) (.seq (elements.toList.map toValue))
       = .ok (subtreeAt (leafRoots elements.toArray) (depthFor length) 0) := by
@@ -354,7 +355,7 @@ namespace RootedVector
 variable {length : Nat}
 
 /-- The root of a rooted vector is the root of its elements as a vector. -/
-theorem root_eq (v : RootedVector α length) :
+theorem root_eq [AlwaysSized α] (v : RootedVector α length) :
     root v = Ssz.hashTreeRoot (desc (RootedVector α length)) (toValue v) := by
   simp only [root, desc, toValue]
   rw [v.built, topOfLevels_eq, sequenceLeaves, leafCapacity]
@@ -365,8 +366,9 @@ theorem root_eq (v : RootedVector α length) :
 
 end RootedVector
 
-/-- A rooted vector is lawful when its elements are and its length is positive. -/
-instance {length : Nat} [NeZero length] : LawfulSszType (RootedVector α length) where
+/-- A rooted vector is lawful when its elements are, all sized, and its length is positive. -/
+instance [AlwaysSized α] {length : Nat} [NeZero length] :
+    LawfulSszType (RootedVector α length) where
   wellFormed := LawfulSszType.wellFormed (α := Vector α length)
   fits v := LawfulSszType.fits (α := Vector α length) v.elements
   ofValue_toValue v := by

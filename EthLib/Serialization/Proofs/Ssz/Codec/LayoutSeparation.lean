@@ -72,10 +72,11 @@ theorem hashTreeRootM_progressiveContainer_mixin (hash : ByteArray → ByteArray
     {fields : List Desc} {value : Value} {root : Bytes}
     (rooted : (hashTreeRootM (Hasher.ofHash (m := Id) hash)
       (.progressiveContainer active names fields) value).run = .ok root) :
-    ∃ contents : Bytes, contents.size = bytesPerChunk ∧
+    ∃ contents word : Bytes, activeFieldsWord active = .ok word ∧
+      contents.size = bytesPerChunk ∧
       mixinMessage (.progressiveContainer active names fields) value hash
-        = some (contents ++ activeFieldsWord active) ∧
-      root = hash (contents ++ activeFieldsWord active) := by
+        = some (contents ++ word) ∧
+      root = hash (contents ++ word) := by
   -- The root spends one level of its budget, and both read the leaves with the rest.
   have budget : (Desc.progressiveContainer active names fields).nesting
       = Desc.deepestNesting fields + 1 := by
@@ -89,11 +90,15 @@ theorem hashTreeRootM_progressiveContainer_mixin (hash : ByteArray → ByteArray
   cases placed : layoutSlots active fields elements with
   | error => simp [placed] at rooted
   | ok slots =>
-    simp only [placed, pure, Except.pure, MerkleLayout.nesting] at rooted ⊢
+    -- The layout word exists, since the root does.
+    cases made : activeFieldsWord active with
+    | error => simp [placed, made] at rooted
+    | ok word =>
+    simp only [placed, made, pure, Except.pure, MerkleLayout.nesting] at rooted ⊢
     split at rooted
     · contradiction
     · simp only [Option.map]
-      refine ⟨_, ?_, rfl, (Except.ok.inj rooted).symm⟩
+      refine ⟨_, word, rfl, ?_, rfl, (Except.ok.inj rooted).symm⟩
       -- A progressive root is a zero node or a digest, so it is one node wide.
       rw [merkleizeProgressiveUncheckedM_unfold]
       split
@@ -104,15 +109,16 @@ theorem hashTreeRootM_progressiveContainer_mixin (hash : ByteArray → ByteArray
 theorem hashTreeRoot_progressiveContainer_mixin {active : List Bool} {names : List String}
     {fields : List Desc} {value : Value} {root : Bytes}
     (rooted : hashTreeRoot (.progressiveContainer active names fields) value = .ok root) :
-    ∃ contents : Bytes, contents.size = bytesPerChunk ∧
+    ∃ contents word : Bytes, activeFieldsWord active = .ok word ∧
+      contents.size = bytesPerChunk ∧
       mixinMessage (.progressiveContainer active names fields) value
-        = some (contents ++ activeFieldsWord active) ∧
-      root = combine contents (activeFieldsWord active) := by
+        = some (contents ++ word) ∧
+      root = combine contents word := by
   -- The specification's hasher is the one built from SHA-256 alone.
   rw [hashTreeRoot, ← ofHash_sha256] at rooted
-  obtain ⟨contents, width, message, rfl⟩ := hashTreeRootM_progressiveContainer_mixin _
+  obtain ⟨contents, word, made, width, message, rfl⟩ := hashTreeRootM_progressiveContainer_mixin _
     Cryptography.Hash.Sha256.hash_size rooted
-  exact ⟨contents, width, message, (combine_eq _ _).symm⟩
+  exact ⟨contents, word, made, width, message, (combine_eq _ _).symm⟩
 
 /-- The collision between the last hash inputs of two roots, if they collide there.
 
@@ -169,29 +175,27 @@ theorem hashTreeRootM_progressiveContainer_layouts_separate (hash : ByteArray �
         -- The final hash takes the contents node and the layout word, 64 bytes in all.
         a.size = 2 * bytesPerChunk ∧ b.size = 2 * bytesPerChunk ∧ a ≠ b ∧
         hash a = hash b := by
-  obtain ⟨leftContents, leftWidth, leftMessage, rfl⟩ :=
+  obtain ⟨leftContents, leftWord, leftMade, leftWidth, leftMessage, rfl⟩ :=
     hashTreeRootM_progressiveContainer_mixin hash width first
-  obtain ⟨rightContents, rightWidth, rightMessage, joined⟩ :=
+  obtain ⟨rightContents, rightWord, rightMade, rightWidth, rightMessage, joined⟩ :=
     hashTreeRootM_progressiveContainer_mixin hash width second
   -- Equal inputs would give equal layout words, and legal layouts with equal words are equal.
   --
   -- So different layouts give different inputs with one digest, and the search returns them.
-  by_cases same :
-      leftContents ++ activeFieldsWord leftActive = rightContents ++ activeFieldsWord rightActive
+  by_cases same : leftContents ++ leftWord = rightContents ++ rightWord
   · -- Equal 32-byte left halves leave equal right halves, which are the layout words.
-    have ⟨leftEnds, leftBounded⟩ := wellFormed_progressiveContainer_layout leftLegal
-    have ⟨rightEnds, rightBounded⟩ := wellFormed_progressiveContainer_layout rightLegal
-    -- At most 256 positions is exactly one bit per position of the word.
-    exact .inl (activeFieldsWord_injective_of_legal leftEnds rightEnds
-      (by simpa [bitsPerChunk, bytesPerChunk] using leftBounded)
-      (by simpa [bitsPerChunk, bytesPerChunk] using rightBounded)
-      (ByteArray.ext (Array.append_inj (by simpa only [ByteArray.ext_iff, ByteArray.data_append]
-        using same) (leftWidth.trans rightWidth.symm)).2))
+    have leftEnds := (wellFormed_progressiveContainer_layout leftLegal).1
+    have rightEnds := (wellFormed_progressiveContainer_layout rightLegal).1
+    have words : leftWord = rightWord :=
+      ByteArray.ext (Array.append_inj (by simpa only [ByteArray.ext_iff, ByteArray.data_append]
+        using same) (leftWidth.trans rightWidth.symm)).2
+    exact .inl (activeFieldsWord_injective_of_legal leftEnds rightEnds leftMade
+      (words ▸ rightMade))
   · -- Different inputs reached the same root, so the search stops at them.
-    have hashed : hash (leftContents ++ activeFieldsWord leftActive)
-        = hash (rightContents ++ activeFieldsWord rightActive) :=
+    have hashed : hash (leftContents ++ leftWord) = hash (rightContents ++ rightWord) :=
       joined
-    refine .inr ⟨_, _, ?_, by simp [leftWidth, Nat.two_mul], by simp [rightWidth, Nat.two_mul],
+    refine .inr ⟨_, _, ?_, by simp [leftWidth, activeFieldsWord_size leftMade, Nat.two_mul],
+      by simp [rightWidth, activeFieldsWord_size rightMade, Nat.two_mul],
       same, hashed⟩
     simp [findMixinCollision, leftMessage, rightMessage, same, hashed]
 

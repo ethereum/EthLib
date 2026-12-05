@@ -47,15 +47,16 @@ theorem buildProof_verifies (shape : Desc) (value : Value) (root : Bytes)
   obtain ⟨position, _, ok⟩ := Base.mapM_ok_mem read node member
   exact widths position node ok
 
-/-- An admissible value has a root and a verified branch for every readable non-root node. -/
+/-- An admissible, sized value has a root and a verified branch for each readable non-root node. -/
 theorem buildProof_fits_verifies (shape : Desc) (value : Value)
     (sound : shape.wellFormed = .ok ()) (fitted : Fits shape value)
+    (sized : CommitmentSized shape value)
     (index : Nat) (leaf : Bytes) (readLeaf : nodeRoot shape value index = .ok leaf)
     (indices : List Nat) (indexed : getBranchIndices index = .ok indices) :
     ∃ root branch, hashTreeRoot shape value = .ok root ∧
       buildProof shape value index = .ok branch ∧ verifyMerkleProof leaf branch index root = .ok true := by
   -- Admissibility supplies the root, and walker closure supplies the complete authenticated branch.
-  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total shape value sound fitted
+  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total shape value sound fitted sized
   obtain ⟨branch, built, verified⟩ :=
     buildProof_verifies shape value root rooted index leaf readLeaf indices indexed
   exact ⟨root, branch, rooted, built, verified⟩

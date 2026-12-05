@@ -61,27 +61,76 @@ theorem merkleizeBoundedUnchecked_size {chunks : Array Bytes} {limit : Option Na
   rw [merkleizeProgressiveUnchecked_unfold]
   split <;> simp
 
+/-- A count that fits a uint256 has its length word: the count in 32 little-endian bytes. -/
+theorem lengthWord_of_lt {count : Nat} (fits : count < 2 ^ 256) :
+    lengthWord count = .ok (uintBytes bytesPerChunk count) := by
+  -- The range check passes, and the word is written.
+  simp [lengthWord, bitsPerChunk, bytesPerChunk, Nat.not_le.mpr fits]
+  rfl
+
+/-- A length word exists exactly for a count below 2^256, and it is that count in 32 bytes. -/
+theorem lengthWord_eq_ok {count : Nat} {word : Bytes} :
+    lengthWord count = .ok word ↔ count < 2 ^ 256 ∧ word = uintBytes bytesPerChunk count := by
+  by_cases fits : count < 2 ^ 256
+  · rw [lengthWord_of_lt fits]
+    simp [fits, eq_comm]
+  · -- A count from 2^256 on is refused.
+    have refused : lengthWord count = .error (.lengthWordRange count) := by
+      simp [lengthWord, bitsPerChunk, bytesPerChunk, Nat.le_of_not_lt fits]
+      rfl
+    simp [refused, fits]
+
 /-- A count is written into one full node, including its high zero bytes. -/
-@[simp] theorem lengthWord_size (count : Nat) : (lengthWord count).size = bytesPerChunk := by
+theorem lengthWord_size {count : Nat} {word : Bytes} (made : lengthWord count = .ok word) :
+    word.size = bytesPerChunk := by
   -- Writing the count always allocates thirty-two bytes, including any leading zero digits.
+  rw [(lengthWord_eq_ok.mp made).2]
   exact uintBytes_size _ _
 
+/-- A layout of at most 256 positions has its word: the positions packed as bits in one node. -/
+theorem activeFieldsWord_of_length_le {active : List Bool} (fits : active.length ≤ bitsPerChunk) :
+    activeFieldsWord active = .ok (packBits active.toArray bytesPerChunk) := by
+  -- The width check passes, and the bits are packed.
+  simp only [bitsPerChunk, bytesPerChunk] at fits
+  simp only [activeFieldsWord, bitsPerChunk, bytesPerChunk]
+  rw [ite_eq_right (by omega)]
+  rfl
+
+/-- A layout word exists exactly for at most 256 positions, and it is their bits packed. -/
+theorem activeFieldsWord_eq_ok {active : List Bool} {word : Bytes} :
+    activeFieldsWord active = .ok word
+      ↔ active.length ≤ bitsPerChunk ∧ word = packBits active.toArray bytesPerChunk := by
+  by_cases fits : active.length ≤ bitsPerChunk
+  · rw [activeFieldsWord_of_length_le fits]
+    simp [fits, eq_comm]
+  · -- A layout of more positions than a node has bits is refused.
+    have refused : activeFieldsWord active = .error (.activeFieldsWordWidth active.length) := by
+      simp only [bitsPerChunk, bytesPerChunk] at fits
+      simp only [activeFieldsWord, bitsPerChunk, bytesPerChunk]
+      rw [ite_eq_left (by omega)]
+      rfl
+    simp [refused, fits]
+
 /-- Active fields occupy one full node, with unused positions clear. -/
-@[simp] theorem activeFieldsWord_size (active : List Bool) :
-    (activeFieldsWord active).size = bytesPerChunk := by
+theorem activeFieldsWord_size {active : List Bool} {word : Bytes}
+    (made : activeFieldsWord active = .ok word) : word.size = bytesPerChunk := by
   -- The requested byte count fixes the packed layout word at thirty-two bytes.
-  simp [activeFieldsWord, packBits]
+  rw [(activeFieldsWord_eq_ok.mp made).2]
+  simp [packBits]
 
 /-- Each bit of the layout word records its corresponding active field, with absent positions clear. -/
-theorem activeFieldsWord_bit (active : List Bool) (position : Nat)
+theorem activeFieldsWord_bit {active : List Bool} {word : Bytes}
+    (made : activeFieldsWord active = .ok word) (position : Nat)
     (inside : position < bitsPerChunk) :
-    (((activeFieldsWord active)[position / 8]?.getD 0 >>> UInt8.ofNat (position % 8)) &&& 1 == 1) =
+    ((word[position / 8]?.getD 0 >>> UInt8.ofNat (position % 8)) &&& 1 == 1) =
       active[position]?.getD false := by
+  rw [(activeFieldsWord_eq_ok.mp made).2]
   -- Whole bytes choose the node offset, and the remainder chooses the bit inside that byte.
-  have byteInside : position / 8 < bytesPerChunk := by simp only [bitsPerChunk, bytesPerChunk] at inside ⊢; omega
-  have lookup : (activeFieldsWord active)[position / 8]?.getD 0
+  have byteInside : position / 8 < bytesPerChunk := by
+    simp only [bitsPerChunk, bytesPerChunk] at inside ⊢; omega
+  have lookup : (packBits active.toArray bytesPerChunk)[position / 8]?.getD 0
       = packByte active.toArray (position / 8) := by
-    simp [activeFieldsWord, packBits, byteInside]
+    simp [packBits, byteInside]
   rw [lookup]
   have same : position / 8 * 8 + position % 8 = position := by omega
   simpa only [same, List.getElem?_toArray] using

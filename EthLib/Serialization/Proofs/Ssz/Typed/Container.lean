@@ -247,26 +247,28 @@ instance {α β : Type} [SszType α] [LawfulSszType α] [SszFields β] [LawfulSs
             · cases others : ofValues (β := β) values <;> simp [others, conv]
     | [], _, count, _ => simp [descs] at count
 
-/-- Fields of well-formed types, each admitting its value, all have roots. -/
+/-- Fields of well-formed types, each admitting its value with counts that fit, all have roots. -/
 theorem fieldRoots_total : ∀ {fields : List (Desc × Value)},
-    (∀ field ∈ fields, field.1.wellFormed = .ok () ∧ Fits field.1 field.2) →
+    (∀ field ∈ fields,
+      field.1.wellFormed = .ok () ∧ Fits field.1 field.2 ∧ CommitmentSized field.1 field.2) →
     ∃ roots, fields.mapM (fun field => Ssz.hashTreeRoot field.1 field.2) = .ok roots
   | [], _ => ⟨[], rfl⟩
   | field :: fields, sound => by
     obtain ⟨root, rooted, -⟩ := Ssz.hashTreeRoot_total field.1 field.2
-      (sound field (by simp)).1 (sound field (by simp)).2
+      (sound field (by simp)).1 (sound field (by simp)).2.1 (sound field (by simp)).2.2
     obtain ⟨roots, rest⟩ := fieldRoots_total fun other member =>
       sound other (List.mem_cons_of_mem _ member)
     exact ⟨root :: roots, by simp [List.mapM_cons, rooted, rest, bind, Except.bind, pure,
       Except.pure]⟩
 
-/-- The fields of lawful types all have roots. -/
-theorem LawfulSszFields.roots_total {β : Type} [SszFields β] [LawfulSszFields β] (b : β) :
+/-- The fields of lawful types all have roots, when their counts fit. -/
+theorem LawfulSszFields.roots_total {β : Type} [SszFields β] [LawfulSszFields β] (b : β)
+    (sized : ∀ field ∈ (descs β).zip (toValues b), CommitmentSized field.1 field.2) :
     ∃ roots, ((descs β).zip (toValues b)).mapM
       (fun field => Ssz.hashTreeRoot field.1 field.2) = .ok roots :=
   fieldRoots_total fun field member =>
     ⟨allWellFormed_mem _ LawfulSszFields.allWellFormed _ (List.of_mem_zip member).1,
-      (LawfulSszFields.fits b).2 field member⟩
+      (LawfulSszFields.fits b).2 field member, sized field member⟩
 
 /-- The bytes of a struct are the untyped bytes of its fields' values. -/
 private theorem encodeStruct_eq {β : Type} [SszFields β] [LawfulSszFields β] (b : β) :
@@ -351,10 +353,17 @@ theorem LawfulSszType.container {σ β : Type} [SszFields β] [LawfulSszFields �
         subst made
         simp [toValue, right, LawfulSszFields.toValues_of_ofValues read]
     root_eq := fun s => by
-      -- Every field has a root, and the container of those roots has the container's root.
-      obtain ⟨roots, rooted⟩ := LawfulSszFields.roots_total (fields s)
-      simp only [root, LawfulSszFields.roots_eq, rooted, bind, Except.bind, summaryRoot]
-      exact hashTreeRoot_container_roots (LawfulSszFields.fits (fields s)).1 rooted
+      -- The container of the field roots has the container's root.
+      --
+      -- A field that fails to root makes both fail alike.
+      cases rooted : ((descs β).zip (toValues (fields s))).mapM
+          (fun field => Ssz.hashTreeRoot field.1 field.2) with
+      | ok roots =>
+        simp only [root, LawfulSszFields.roots_eq, rooted, bind, Except.bind, summaryRoot]
+        exact hashTreeRoot_container_roots (LawfulSszFields.fits (fields s)).1 rooted
+      | error fault =>
+        simp only [root, LawfulSszFields.roots_eq, rooted, bind, Except.bind]
+        exact (hashTreeRoot_container_refused (LawfulSszFields.fits (fields s)).1 rooted).symm
     ofValue_ne_error := fun {value fault} fits => by
       change Fits (.container names (descs β)) value at fits
       cases fits with
@@ -401,10 +410,19 @@ theorem LawfulSszType.progressiveContainer {σ β : Type} [SszFields β] [Lawful
     ofValue_toValue := ordinary.ofValue_toValue
     toValue_of_ofValue := ordinary.toValue_of_ofValue
     root_eq := fun s => by
-      -- Every field has a root, and the container of those roots has the container's root.
-      obtain ⟨roots, rooted⟩ := LawfulSszFields.roots_total (fields s)
-      simp only [root, LawfulSszFields.roots_eq, rooted, bind, Except.bind, summaryRoot]
-      exact hashTreeRoot_progressiveContainer_roots (LawfulSszFields.fits (fields s)).1 rooted
+      -- The progressive container of the field roots has the container's root.
+      --
+      -- A field that fails to root makes both fail alike.
+      cases rooted : ((descs β).zip (toValues (fields s))).mapM
+          (fun field => Ssz.hashTreeRoot field.1 field.2) with
+      | ok roots =>
+        simp only [root, LawfulSszFields.roots_eq, rooted, bind, Except.bind, summaryRoot]
+        exact hashTreeRoot_progressiveContainer_roots (LawfulSszFields.fits (fields s)).1 rooted
+      | error fault =>
+        simp only [root, LawfulSszFields.roots_eq, rooted, bind, Except.bind]
+        exact (hashTreeRoot_progressiveContainer_refused (LawfulSszFields.fits (fields s)).1
+          (by rw [← set, List.count]; congr)
+          (by simpa [bitsPerChunk, bytesPerChunk, maxActiveFields] using narrow) rooted).symm
     ofValue_ne_error := fun {value fault} fits => by
       change Fits (.progressiveContainer active names (descs β)) value at fits
       cases fits with

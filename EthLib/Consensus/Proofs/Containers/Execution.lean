@@ -188,6 +188,18 @@ instance [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] :
      names_nodup⟩
     (fun _ => rfl) (fun _ => rfl)
 
+/-- A header is sized, since the preset bounds the one list it holds, its extra data. -/
+theorem sized [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    (header : ExecutionPayloadHeader preset fork) : Sized header := by
+  apply sized_of_countsBounded
+  have extra : (desc (SszList UInt8 preset.MAX_EXTRA_DATA_BYTES.toNat)).countsBounded = true := by
+    show Desc.countsBounded (.byteList _) = true
+    simpa [Desc.countsBounded] using Nat.lt_of_lt_of_le (UInt64.toNat_lt _) (by decide)
+  unfold SszType.desc instSszType
+  by_cases capella : Fork.shapella ≤ fork <;> by_cases deneb : Fork.dencun ≤ fork <;>
+    simp [SszType.container, SszFields.descs, Desc.countsBounded, Desc.allCountsBounded, capella,
+      deneb, extra] <;> decide
+
 end ExecutionPayloadHeader
 
 /-- Before Gloas, the transactions have the SSZ type of Fulu: lists of bytes, with limits. -/
@@ -205,12 +217,58 @@ theorem desc_withdrawals_of_lt {preset : Preset} {fork : Fork} (before : fork < 
       desc (SszList Withdrawal preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat) :=
   desc_forkList before
 
-/-- At every fork, every payload has a header. -/
+/-- Before Gloas, the transactions are sized, since the preset bounds their counts. -/
+theorem Transactions.sized_of_lt {preset : Preset} {fork : Fork} (before : fork < .glamsterdam)
+    (transactions : Transactions preset fork) : Sized transactions := by
+  apply sized_of_countsBounded
+  rw [desc_transactions_of_lt before]
+  simp only [desc, Desc.countsBounded, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨Nat.lt_of_lt_of_le (UInt64.toNat_lt _) (by decide),
+    Nat.lt_of_lt_of_le (UInt64.toNat_lt _) (by decide)⟩
+
+/-- Before Gloas, the withdrawals are sized, since the preset bounds their count. -/
+theorem Withdrawals.sized_of_lt {preset : Preset} {fork : Fork} (before : fork < .glamsterdam)
+    (withdrawals : Withdrawals preset fork) : Sized withdrawals := by
+  apply sized_of_countsBounded
+  rw [desc_withdrawals_of_lt before]
+  simp only [desc, Desc.countsBounded, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨Nat.lt_of_lt_of_le (UInt64.toNat_lt _) (by decide), by decide⟩
+
+/-- Before Gloas, the preset bounds every count in a payload. -/
+theorem ExecutionPayload.countsBounded_of_lt {preset : Preset} {fork : Fork}
+    (before : fork < .glamsterdam) :
+    (desc (ExecutionPayload preset fork)).countsBounded = true := by
+  have bound : ∀ x : UInt64, x.toNat < 2 ^ 256 :=
+    fun x => Nat.lt_of_lt_of_le (UInt64.toNat_lt x) (by decide)
+  rw [ExecutionPayload.desc_eq, ExecutionPayload.fieldsDesc_of_lt before]
+  have gloas : ¬Fork.glamsterdam ≤ fork := not_switch_of_lt before
+  by_cases capella : Fork.shapella ≤ fork <;> by_cases deneb : Fork.dencun ≤ fork <;>
+    simp [Desc.countsBounded, Desc.allCountsBounded, ExecutionPayload.fieldDescs, desc, gloas,
+      capella, deneb, bound] <;>
+    decide
+
+/-- Before Gloas, a payload is sized, since the preset bounds every count in it. -/
+theorem ExecutionPayload.sized_of_lt {preset : Preset} {fork : Fork}
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] (before : fork < .glamsterdam)
+    (payload : ExecutionPayload preset fork) : Sized payload :=
+  sized_of_countsBounded (ExecutionPayload.countsBounded_of_lt before) payload
+
+/-- A payload has a header, when from Gloas its transactions and withdrawals are sized. -/
 theorem ExecutionPayload.header_total {preset : Preset} {fork : Fork}
-    (payload : ExecutionPayload preset fork) : ∃ header, payload.header = .ok header := by
-  obtain ⟨txRoot, tx⟩ := SszType.hashTreeRoot_total payload.transactions
+    (payload : ExecutionPayload preset fork)
+    (transactionsSized : .glamsterdam ≤ fork → Sized payload.transactions)
+    (withdrawalsSized : .glamsterdam ≤ fork → ∀ capella, Sized (payload.withdrawals capella)) :
+    ∃ header, payload.header = .ok header := by
+  -- Before Gloas the preset bounds both lists.
+  have transactions : Sized payload.transactions :=
+    if before : fork < .glamsterdam then Transactions.sized_of_lt before _
+    else transactionsSized (Nat.le_of_not_lt before)
+  have withdrawals : ∀ capella, Sized (payload.withdrawals capella) := fun capella =>
+    if before : fork < .glamsterdam then Withdrawals.sized_of_lt before _
+    else withdrawalsSized (Nat.le_of_not_lt before) capella
+  obtain ⟨txRoot, tx⟩ := SszType.hashTreeRoot_total transactions
   by_cases capella : Fork.shapella ≤ fork
-  · obtain ⟨wRoot, w⟩ := SszType.hashTreeRoot_total (payload.withdrawals capella)
+  · obtain ⟨wRoot, w⟩ := SszType.hashTreeRoot_total (withdrawals capella)
     simp [ExecutionPayload.header, tx, w, capella, bind, Except.bind, pure, Except.pure]
   · simp [ExecutionPayload.header, tx, capella, bind, Except.bind, pure, Except.pure]
 

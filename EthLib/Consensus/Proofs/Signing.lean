@@ -25,7 +25,8 @@ open Base Serialization.Ssz SszType
 /-- Every fork version on every chain has a root of its fork data. -/
 theorem computeForkDataRoot_total (currentVersion : Version) (genesisValidatorsRoot : Root) :
     ∃ root, computeForkDataRoot currentVersion genesisValidatorsRoot = .ok root :=
-  hashTreeRoot_total _
+  -- Fork data holds no list, so it mixes in no count.
+  hashTreeRoot_total (sized_of_countsBounded (by decide) _)
 
 /-- The domain is the domain type, then the first 28 bytes of the root of the fork data. -/
 theorem computeDomain_eq {config : Config} {domainType : DomainType} {forkVersion : Version}
@@ -66,11 +67,14 @@ theorem computeDomain_ne {config : Config} {first second : DomainType}
   ext i lt
   rw [← computeDomain_prefix firstComputed i lt, ← computeDomain_prefix secondComputed i lt, same]
 
-/-- Every object of a lawful SSZ type has a signing root under every domain. -/
+/-- Every sized object of a lawful SSZ type has a signing root under every domain. -/
 theorem computeSigningRoot_total {α : Type} [SszType α] [LawfulSszType α] (object : α)
-    (domain : Domain) : ∃ root, computeSigningRoot object domain = .ok root := by
-  obtain ⟨objectRoot, rooted⟩ := hashTreeRoot_total object
-  obtain ⟨root, signed⟩ := hashTreeRoot_total (SigningData.mk objectRoot domain)
+    (sized : Sized object) (domain : Domain) :
+    ∃ root, computeSigningRoot object domain = .ok root := by
+  obtain ⟨objectRoot, rooted⟩ := hashTreeRoot_total sized
+  -- The signing data holds no list, so it mixes in no count.
+  obtain ⟨root, signed⟩ :=
+    hashTreeRoot_total (sized_of_countsBounded (by decide) (SigningData.mk objectRoot domain))
   exact ⟨root, by simp [computeSigningRoot, rooted, signed, bind, Except.bind]⟩
 
 /-- The type of the signing data with an object of the given type in place of its root. -/
@@ -93,8 +97,17 @@ theorem computeSigningRoot_eq_hashTreeRoot {α : Type} [SszType α] [LawfulSszTy
     computeSigningRoot object domain = (do
       toChunk (← Serialization.Ssz.hashTreeRoot (signingShape (desc α))
         (signingValue (toValue object) domain))) := by
-  obtain ⟨root, rooted, width⟩ := Serialization.Ssz.hashTreeRoot_total (desc α)
-    (toValue object) LawfulSszType.wellFormed (LawfulSszType.fits object)
+  cases rooted : Serialization.Ssz.hashTreeRoot (desc α) (toValue object) with
+  | error fault =>
+    -- An object with no root makes the signing data fail at its first field, the same way.
+    have refused := hashTreeRoot_container_refused (names := ["object_root", "domain"])
+      (fields := [desc α, .byteVector bytesPerChunk])
+      (values := [toValue object, .bytes ⟨domain.toArray⟩]) (fault := fault) rfl
+      (by simp [rooted, List.mapM_cons, bind, Except.bind])
+    simp only [computeSigningRoot, SszType.hashTreeRoot_eq, rooted, bind, Except.bind]
+    exact (congrArg (· >>= toChunk) refused).symm
+  | ok root =>
+  have width := hashTreeRoot_size _ _ _ rooted
   -- A container reads only the root of each field, so the object gives the same root as its root.
   have summary := hashTreeRoot_summary (names := ["object_root", "domain"])
     (fields := [desc α, .byteVector bytesPerChunk])

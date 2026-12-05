@@ -47,7 +47,8 @@ A branch built for a readable node of a value is valid against the root of the v
 
 A node at generalized index `g` sits at depth `log2 g`, at index `g % 2^(log2 g)` of its level.
 -/
-theorem buildProof_isValidMerkleBranch (a : α) {gindex : Nat} (named : 2 ≤ gindex)
+theorem buildProof_isValidMerkleBranch (a : α) (sized : Sized a) {gindex : Nat}
+    (named : 2 ≤ gindex)
     {leaf : Vector UInt8 32} (read : nodeRoot (desc α) (toValue a) gindex = .ok ⟨leaf.toArray⟩) :
     ∃ root branch, hashTreeRoot a = .ok root ∧
       buildProof (desc α) (toValue a) gindex = .ok (branch.map fun node => ⟨node.toArray⟩) ∧
@@ -55,11 +56,11 @@ theorem buildProof_isValidMerkleBranch (a : α) {gindex : Nat} (named : 2 ≤ gi
         true := by
   obtain ⟨indices, indexed⟩ := getBranchIndices_ok named
   obtain ⟨root, nodes, rooted, built, verified⟩ := buildProof_fits_verifies (desc α) (toValue a)
-    LawfulSszType.wellFormed (LawfulSszType.fits a) gindex _ read indices indexed
+    LawfulSszType.wellFormed (LawfulSszType.fits a) sized gindex _ read indices indexed
   obtain ⟨_, widths, rebuilt⟩ := (verifyMerkleProof_eq_true_iff ..).mp verified
   -- The branch nodes and the root are 32 bytes wide, so they are vectors.
   obtain ⟨branch, rfl⟩ := exists_map_toArray widths
-  obtain ⟨vectorRoot, typedRoot⟩ := hashTreeRoot_total a
+  obtain ⟨vectorRoot, typedRoot⟩ := hashTreeRoot_total sized
   have same : root = ⟨vectorRoot.toArray⟩ :=
     Except.ok.inj (rooted.symm.trans (hashTreeRoot_ok_iff.mp typedRoot))
   subst same

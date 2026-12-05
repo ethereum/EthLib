@@ -349,15 +349,21 @@ private theorem mapM_hashTreeRootAtM_bytes48 {m : Type → Type} [Monad m] [Lawf
 
 Each vector is rooted with one hash, and a list over its limit fails.
 
+A count with no length word fails before any hash.
+
 It holds for a hasher in any lawful monad. -/
 theorem hashTreeRootM_bytes48List {m : Type → Type} [Monad m] [LawfulMonad m]
     (hasher : Hasher m) (limit : Nat) (vectors : List (Vector UInt8 48)) :
     (hashTreeRootM hasher (.list (SszType.desc (Vector UInt8 48)) limit)
         (.seq (vectors.map SszType.toValue))).run =
-      if limit < vectors.length then pure (.error (.overLimit limit vectors.length)) else do
-        let roots ← vectors.mapM fun bytes => hasher.hash ⟨bytes.toArray ++ Array.replicate 16 0⟩
-        let root ← subtreeAtM hasher roots.toArray (depthFor limit) 0
-        return .ok (← mixInM hasher root (lengthWord vectors.length)) := by
+      if limit < vectors.length then pure (.error (.overLimit limit vectors.length)) else
+        match lengthWord vectors.length with
+        | .error fault => pure (.error fault)
+        | .ok word => do
+          let roots ← vectors.mapM fun bytes =>
+            hasher.hash ⟨bytes.toArray ++ Array.replicate 16 0⟩
+          let root ← subtreeAtM hasher roots.toArray (depthFor limit) 0
+          return .ok (← mixInM hasher root word) := by
   show (hashTreeRootAtM hasher 2 (.list (.byteVector 48) limit)
     (.seq (vectors.map SszType.toValue))).run = _
   have lift : ∀ {α : Type} (x : Except Err α),
@@ -367,12 +373,27 @@ theorem hashTreeRootM_bytes48List {m : Type → Type} [Monad m] [LawfulMonad m]
     rw [lift]
     simp only [ExceptT.run_bind, ExceptT.run_mk, pure_bind]
     rfl
-  · have layout : sequenceLayout (.byteVector 48) (vectors.map SszType.toValue) (some limit)
-        (some (lengthWord vectors.length)) =
+  · simp only [over, ↓reduceIte]
+    cases made : lengthWord vectors.length with
+    | error fault =>
+      have refused : merkleLayout (.list (.byteVector 48) limit)
+          (.seq (vectors.map SszType.toValue)) = .error fault := by
+        simp [merkleLayout, over, made, bind, Except.bind]
+      simp only [hashTreeRootAtM, refused]
+      rw [lift]
+      simp only [ExceptT.run_bind, ExceptT.run_mk, pure_bind]
+    | ok word =>
+    have layout : sequenceLayout (.byteVector 48) (vectors.map SszType.toValue) (some limit)
+        (some word) =
       .ok (.nesting ((vectors.map SszType.toValue).map fun value => some (.byteVector 48, value))
-        (some limit) (some (lengthWord vectors.length))) := rfl
+        (some limit) (some word)) := rfl
+    have laid : merkleLayout (.list (.byteVector 48) limit) (.seq (vectors.map SszType.toValue))
+        = .ok (.nesting ((vectors.map SszType.toValue).map fun value =>
+          some (.byteVector 48, value)) (some limit) (some word)) := by
+      simp only [merkleLayout, List.length_map, gt_iff_lt, over, ↓reduceIte, made]
+      exact layout
     rw [hashTreeRootAtM_succ]
-    simp only [merkleLayout, List.length_map, gt_iff_lt, over, ↓reduceIte, layout]
+    simp only [laid]
     rw [lift]
     simp only [ExceptT.run_bind, ExceptT.run_mk, pure_bind]
     simp only [layoutChunksAtM, layoutChunksWithM, MerkleLayout.nesting, Option.getD_none,
@@ -450,6 +471,10 @@ theorem hashTreeRootM_bytes48List_queryBound (limit : Nat) (vectors : List (Vect
   · simp only [over, ↓reduceIte]
     exact isQueryBoundP_pure _ _ _
   · simp only [over, ↓reduceIte]
+    -- A count with no length word fails before any call.
+    cases lengthWord vectors.length with
+    | error => exact isQueryBoundP_pure _ _ _
+    | ok word =>
     have tree := Nat.one_le_two_pow (n := depthFor limit)
     refine (isQueryBoundP_bind (mapM_bytes48_queryBound vectors) fun _ _ =>
       isQueryBoundP_bind (subtreeAtM_queryBound _ _ _) fun _ _ =>
@@ -593,6 +618,9 @@ theorem collision_of_hashTreeRootM_bytes48List {cache : HashOracle.QueryCache} {
   · simp [firstOver] at hfirst
   by_cases secondOver : limit < second.length
   · simp [secondOver] at hsecond
+  -- Both counts are within a limit below 2^256, so both have their length words.
+  rw [lengthWord_of_lt (by omega)] at hfirst
+  rw [lengthWord_of_lt (by omega)] at hsecond
   simp only [firstOver, secondOver, ↓reduceIte, simulateQ_bind, simulateQ_pure] at hfirst hsecond
   obtain ⟨firstRoots, hfirstRoots, hfirst⟩ := Option.bind_eq_some_iff.mp hfirst
   obtain ⟨firstNode, hfirstNode, hfirst⟩ := Option.bind_eq_some_iff.mp hfirst
@@ -606,10 +634,11 @@ theorem collision_of_hashTreeRootM_bytes48List {cache : HashOracle.QueryCache} {
     (Except.ok.inj (Option.some.inj (hfirst.trans hsecond.symm))))).elim id fun sameMix => ?_
   -- One mixed message: one node of the trees, and one count, since counts fit the word.
   rw [ByteArray.data_append, ByteArray.data_append] at sameMix
-  obtain ⟨sameNode, sameWord⟩ := Array.append_inj' sameMix (by simp)
+  obtain ⟨sameNode, sameWord⟩ := Array.append_inj' sameMix (by simp [uintBytes_size])
   obtain rfl : firstNode = secondNode := ByteArray.ext sameNode
   have sameLength : first.length = second.length :=
-    lengthWord_injective (by omega) (by omega) (ByteArray.ext sameWord)
+    uintBytes_injective (width := bytesPerChunk) (by simp [bytesPerChunk]; omega)
+      (by simp [bytesPerChunk]; omega) (ByteArray.ext sameWord)
   exact (collision_or_eq_of_subtreeAtM_bytes48 sameLength
     (Nat.le_trans (by omega) (le_two_pow_depthFor limit)) hfirstRoots hfirstNode hsecondRoots
     hsecondNode).elim id fun same => absurd same differ

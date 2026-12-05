@@ -392,7 +392,7 @@ instance {switch fork : Fork} {α : Type} [SszType α] {limit : Nat} :
   toValue l := toValue l.toForkList
   -- A decoded list builds its trees on the first read of the root or the first write.
   ofValue value := ofForkList <$> ofValue value
-  root l :=
+  root l := do
     -- List[type, N]: `H(r || len)`, `r` the root of the leaves at the depth of the capacity.
     --
     -- The kept levels reach depth `d(n)` over `n` leaves, so the top is raised to the full depth.
@@ -401,10 +401,10 @@ instance {switch fork : Fork} {α : Type} [SszType α] {limit : Nat} :
     if fork < switch then
       let depth := depthFor (leafCount α l.data.size)
       let full := depthFor (leafCapacity α limit)
-      .ok (mixIn (topOfLevels full (raiseLevels depth l.levels.get (full - depth)))
-        (lengthWord l.data.size))
+      return mixIn (topOfLevels full (raiseLevels depth l.levels.get (full - depth)))
+        (← lengthWord l.data.size)
     -- EIP-7916, Merkleization: `H(r || len)`, `r` the progressive root of the leaves.
-    else .ok (mixIn (spineRoot 0 l.spine.get) (lengthWord l.data.size))
+    else return mixIn (spineRoot 0 l.spine.get) (← lengthWord l.data.size)
   encode l := encode l.toForkList
 
 end EthLib.Serialization.Ssz

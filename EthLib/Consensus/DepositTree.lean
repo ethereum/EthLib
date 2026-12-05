@@ -109,13 +109,18 @@ def zeroNode (height : Nat) : Root :=
   -- Every entry is 32 bytes wide, so this copies it whole.
   Vector.ofFn fun i => (zeroSubtree height)[i.val]?.getD 0
 
+/-- A count as the node that the deposit root mixes in; a count past a uint256 is refused. -/
+def countWord (count : Nat) : Except DepositTreeError Root :=
+  -- SSZ writes the length as a uint256, 32 little-endian bytes.
+  match lengthWord count with
+  | .ok word => .ok (Vector.ofFn fun i => word[i.val]?.getD 0)
+  -- Such a count is far past the leaves of the tree.
+  | .error _ => .error (.countBeyondCapacity count)
+
 /-- A root with a count mixed in, as SSZ mixes the length into a list root. -/
-def mixInCount (root : Root) (count : Nat) : Root :=
-  -- The width holds by unfolding: the mix-in is the bytes of a SHA-256 digest.
-  ⟨(mixIn ⟨root.toArray⟩ (lengthWord count)).data, by
-    rw [show mixIn ⟨root.toArray⟩ (lengthWord count)
-      = Cryptography.Hash.Sha256.hash (⟨root.toArray⟩ ++ lengthWord count) from rfl]
-    exact (Cryptography.Hash.Sha256.hash32 _).size_toArray⟩
+def mixInCount (root : Root) (count : Nat) : Except DepositTreeError Root := do
+  -- The mix-in is the parent of the root and the count word.
+  return hashPair root (← countWord count)
 
 end DepositMerkleTree
 
@@ -330,7 +335,7 @@ def calculateRootOf (finalized : List Root) (count : Nat) : Except DepositTreeEr
   let depth := DEPOSIT_CONTRACT_TREE_DEPTH.toNat
   if 2 ^ depth ≤ count then throw (.countBeyondCapacity count)
   let root ← climbFinalized finalized.reverse count (zeroNode 0) 0 depth
-  return mixInCount root count
+  mixInCount root count
 
 /-- The deposit root that the finalized roots and the count of a snapshot compute. -/
 def calculateRoot (snapshot : DepositTreeSnapshot) : Except DepositTreeError Root :=
@@ -369,14 +374,16 @@ structure DepositTree where
 
 namespace DepositTree
 
-open DepositMerkleTree (mixInCount fromSnapshotParts)
+open DepositMerkleTree (countWord mixInCount fromSnapshotParts)
 
 /-- The tree with no deposit. -/
 def new : DepositTree :=
   ⟨.zero DEPOSIT_CONTRACT_TREE_DEPTH.toNat, 0, none⟩
 
-/-- The deposit root: the root of the tree with the number of deposits mixed in. -/
-def getRoot (tree : DepositTree) : Root :=
+/-- The deposit root: the root of the tree with the number of deposits mixed in.
+
+A count past what the mixed-in word holds is refused, as beyond the capacity of the tree. -/
+def getRoot (tree : DepositTree) : Except DepositTreeError Root :=
   mixInCount tree.tree.root tree.mixInLength
 
 /--
@@ -453,7 +460,7 @@ def fromSnapshot (snapshot : DepositTreeSnapshot) : Except DepositTreeError Depo
 /--
 The leaf at an index and its proof against the deposit root.
 
-The proof is the branch from the leaf up, then the count as 32 little-endian bytes.
+The proof is the branch from the leaf up, then the count word that the deposit root mixes in.
 
 Only a deposit that the tree holds and has not finalized has a proof.
 
@@ -470,8 +477,10 @@ def getProof (tree : DepositTree) (index : Nat) :
   let finalized := tree.tree.getFinalized.2
   if index < finalized then throw (.proofOfFinalized index finalized)
   if tree.mixInLength ≤ index then throw (.proofBeyondCount index tree.mixInLength)
+  -- The count is below `2^32`, so its word exists.
+  let word ← countWord tree.mixInLength
   match tree.tree.generateProof index DEPOSIT_CONTRACT_TREE_DEPTH.toNat with
-  | some (leaf, branch) => return (leaf, branch.push (ByteOrder.toLE 32 tree.mixInLength))
+  | some (leaf, branch) => return (leaf, branch.push word)
   -- A tree that the operations build always holds a leaf at an index below its count.
   | none => throw (.proofBeyondCount index tree.mixInLength)
 

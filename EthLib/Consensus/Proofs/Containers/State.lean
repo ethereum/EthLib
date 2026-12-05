@@ -185,6 +185,29 @@ instance : NeZero
   ⟨by decide⟩
 instance : NeZero Preset.minimal.INCLUSION_LIST_COMMITTEE_SIZE.toNat := ⟨by decide⟩
 
+/-- Before Gloas, a state is sized, since the preset bounds every count in it. -/
+theorem BeaconState.sized_of_lt [LawfulSszType (BeaconState preset fork)]
+    (before : fork < .glamsterdam) (state : BeaconState preset fork) : SszType.Sized state := by
+  apply SszType.sized_of_countsBounded
+  have bound : ∀ x : UInt64, x.toNat < 2 ^ 256 :=
+    fun x => Nat.lt_of_lt_of_le (UInt64.toNat_lt x) (by decide)
+  have product : ∀ x y : UInt64, x.toNat * y.toNat < 2 ^ 256 := fun x y =>
+    Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_lt_of_lt (UInt64.toNat_lt x) (UInt64.toNat_lt y))
+      (by decide)
+  have gloas : ¬Fork.glamsterdam ≤ fork := not_switch_of_lt before
+  have heze : ¬Fork.hegota ≤ fork := fun later => gloas (Nat.le_trans (by decide) later)
+  have beforeHeze : fork < .hegota := Nat.lt_of_not_le heze
+  unfold SszType.desc BeaconState.instSszType SszType.forkContainer
+  by_cases altair : Fork.altair ≤ fork <;> by_cases bellatrix : Fork.bellatrix ≤ fork <;>
+    by_cases capella : Fork.shapella ≤ fork <;> by_cases electra : Fork.pectra ≤ fork <;>
+    by_cases fulu : Fork.fusaka ≤ fork <;>
+    simp [SszType.desc, SszType.container, SszFields.descs, Desc.countsBounded,
+      Desc.allCountsBounded, altair, bellatrix, capella, electra, fulu, gloas, before, beforeHeze,
+      bound, product, Desc.uint64, not_lt_of_switch, lt_of_not_switch]
+  -- The blob gas fields of the header of the latest payload are integers.
+  all_goals by_cases deneb : Fork.dencun ≤ fork <;>
+    simp [deneb, Desc.allCountsBounded, Desc.countsBounded, Desc.uint256]
+
 variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
   [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]

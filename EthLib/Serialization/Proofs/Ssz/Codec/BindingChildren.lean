@@ -12,17 +12,18 @@ namespace EthLib.Serialization.Ssz
 /-- Every occupied layout position retains a well-formed type and an admissible value. -/
 theorem merkleLayout_child_fits {shape : Desc} {value : Value} {layout : MerkleLayout}
     (sound : shape.wellFormed = .ok ()) (fitted : Fits shape value)
-    (laid : merkleLayout shape value = .ok layout)
+    (sized : CommitmentSized shape value) (laid : merkleLayout shape value = .ok layout)
     {slots : List (Option (Desc × Value))} (nested : layout.leaves = .nested slots)
     {child : Desc} {inner : Value} (member : some (child, inner) ∈ slots) :
     Fits child inner ∧ child.wellFormed = .ok () := by
   -- Admissibility supplies a layout whose occupied positions contain well-formed admissible children.
-  obtain ⟨expected, generated, valid⟩ := layout_exists fitted sound
+  obtain ⟨expected, generated, valid⟩ := layout_exists fitted sound sized
   -- The deterministic layout operation identifies that admissible layout with the selected one.
   rw [laid] at generated
   cases Except.ok.inj generated
   -- The selected occupied position inherits the layout's child guarantee.
-  exact (nested ▸ valid.1) child inner member
+  obtain ⟨childFits, childSound, -⟩ := (nested ▸ valid.1) child inner member
+  exact ⟨childFits, childSound⟩
 
 private theorem sequence_child_sized {element : Desc} {values : List Value}
     {positions : Option Nat} {mixin : Option Bytes} {layout : MerkleLayout}
@@ -59,11 +60,9 @@ theorem merkleLayout_child_sized {shape : Desc} {value : Value} {layout : Merkle
   all_goals try solve
     | cases wrote : serialize _ _ <;>
         simp [pure, Except.pure] at laid
-    | split at laid <;>
-        simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq, pure, Except.pure,
-          Except.ok.injEq] at laid
-      subst layout
-      cases nested
+    | (repeat' split at laid) <;>
+        simp only [reduceCtorEq, pure, Except.pure, Except.ok.injEq] at laid <;>
+        subst layout <;> cases nested
   -- A fixed-length sequence retains the count bounds carried by each element.
   case vector element length values each =>
     split at laid
@@ -71,14 +70,15 @@ theorem merkleLayout_child_sized {shape : Desc} {value : Value} {layout : Merkle
     · exact sequence_child_sized each laid nested member
   -- A bounded list retains its elements' nested count bounds after its own length check.
   case list element limit values count each =>
-    split at laid
-    · cases laid
-    · exact sequence_child_sized each laid nested member
+    (repeat' split at laid) <;>
+      first | exact sequence_child_sized each laid nested member | cases laid
   -- A progressive list changes the tree shape without changing its elements' count bounds.
   case progressiveList element limit values count each =>
     cases checked : boundCheck limit values.length <;>
       simp only [checked, reduceCtorEq] at laid
-    exact sequence_child_sized each laid nested member
+    split at laid
+    · cases laid
+    · exact sequence_child_sized each laid nested member
   -- Each ordinary container position is one declared field paired with its value.
   case container names fields values each =>
     split at laid
@@ -95,7 +95,8 @@ theorem merkleLayout_child_sized {shape : Desc} {value : Value} {layout : Merkle
     cases placed : layoutSlots active fields values with
     | error fault => simp [placed] at laid
     | ok actual =>
-      simp only [placed, pure, Except.pure, Except.ok.injEq] at laid
+      cases word : activeFieldsWord active <;>
+        simp only [placed, word, pure, Except.pure, Except.ok.injEq, reduceCtorEq] at laid
       subst layout
       simp only [MerkleLayout.nesting, Leaves.nested.injEq] at nested
       subst slots

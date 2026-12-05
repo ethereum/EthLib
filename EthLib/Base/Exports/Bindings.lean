@@ -1514,7 +1514,8 @@ def bindings : List Binding := [
     "(tree: DepositTree, leaves: list[bytes]) -> DepositTree",
     [`EthLib.Consensus.DepositTreeError], some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_get_root", `EthLib.Consensus.Exports.depositTreeGetRootExport,
-    "(tree: DepositTree) -> bytes", [], some "DepositTreeError"⟩,
+    "(tree: DepositTree) -> bytes", [`EthLib.Consensus.DepositTreeError],
+    some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_finalize", `EthLib.Consensus.Exports.depositTreeFinalizeExport,
     "(tree: DepositTree, eth1_data: Eth1Data, " ++
       "execution_block_height: int) -> DepositTree",
