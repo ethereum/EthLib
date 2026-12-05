@@ -148,7 +148,7 @@ theorem verifyKzgProof_eq_ok_iff {s : TrustedSetup} (hs : TrustedSetup.ofHex = .
           rw [Cryptography.Kzg.uncompressG1_of_validateKzgG1Point hC,
             Cryptography.Kzg.uncompressG1_of_validateKzgG1Point hP]
           -- Both run the pairing check with point 1 of the `G2` setup as `[tau]_2`.
-          simp only [pure, Except.pure, Cryptography.Kzg.verifyKzgProofImpl, Except.ok.injEq]
+          simp only [pure, Except.pure, Cryptography.Kzg.verifyKzgProofImpl_eq, Except.ok.injEq]
 
 /-- On the embedded setup, a call succeeds exactly when the cryptography layer's KZG check accepts.
 

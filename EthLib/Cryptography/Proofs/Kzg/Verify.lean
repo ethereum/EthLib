@@ -31,6 +31,19 @@ private theorem opening_iff (c y w t z : Fr) :
     (c + (-y * 1 + z * w)) * -1 + w * t = 0 ↔ c - y = w * (t - z) := by
   constructor <;> intro h <;> linear_combination -h
 
+/-- The check with `[s]_2` is the pairing check of its two pairs of points. -/
+theorem verifyKzgProofWith_eq (s2 : G2) (C : G1) (z y : Fr) (P : G1) :
+    verifyKzgProofWith s2 C z y P = Bls.pairingCheck
+      #[(G1.add C (G1.mulAdd G1.generator (-y) P z), Bls.G2.neg G2.generator), (P, s2)] := by
+  simp only [verifyKzgProofWith, verifyKzgProofLines, Bls.pairingCheck, negGeneratorLines,
+    List.map_toArray, List.map_cons, List.map_nil]
+
+/-- The check of a setup reads the lines of its point `[s]_2`. -/
+theorem verifyKzgProofImpl_eq (s : TrustedSetup) (C : G1) (z y : Fr) (P : G1) :
+    verifyKzgProofImpl s C z y P = verifyKzgProofWith (s.g2Monomial[1]'(by decide)) C z y P := by
+  unfold verifyKzgProofImpl verifyKzgProofWith
+  rw [s.sLines_eq]
+
 /-- The check with `[τ]_2` accepts exactly when `c - y = w (τ - z)`.
 
 Here the commitment represents `c • g1` and the proof `w • g1`. -/
@@ -40,6 +53,7 @@ theorem verifyKzgProofWith_iff {s2 : G2} {τ : Fr}
     verifyKzgProofWith s2 C z y P = true ↔ c - y = w * (τ - z) := by
   have hL := hC.add (G1.represents_generator.mulAdd hP (-y) z)
   have h := Bls.pairingLaws.two_pairs hL G2.represents_generator.neg hP hs2
+  rw [verifyKzgProofWith_eq]
   exact h.trans (opening_iff c y w τ z)
 
 /-- For a well-formed setup, the check accepts iff `c - y = w (τ - z)`. -/
@@ -51,6 +65,7 @@ theorem verifyKzgProofImpl_iff {s : TrustedSetup} {τ : Fr}
     have h := hs.monomial_g2 ⟨1, by decide⟩
     simp only [Fin.getElem_fin, pow_one] at h
     exact h
+  rw [verifyKzgProofImpl_eq]
   exact verifyKzgProofWith_iff hs2 hC hP z y
 
 /-- The compressed encoding of a representative passes KZG validation.

@@ -59,17 +59,17 @@ private theorem two_ne_zero' : (2 : Fp12) ≠ 0 := by
 /-- The doubling step multiplies `f` by the tangent at the untwist of `T`, times `c w^3`.
 
 Here `T = (X, Y, Z)` is a finite point with `Y ≠ 0`, and `c = 2 Y Z^3`. -/
-theorem millerDouble_snd {T : G2} (hz : T.z ≠ 0) (hy : T.y ≠ 0) (xp yp : Fp) (f : Fp12) :
+theorem doubleLine_eval {T : G2} (hz : T.z ≠ 0) (hy : T.y ≠ 0) (xp yp : Fp) (f : Fp12) :
     let X := (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).1
     let Y := (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).2
-    (millerDouble T xp yp f).2 =
+    (doubleLine T).2.eval xp yp f =
       f * (fp2ToFp12 (2 * T.y * T.z ^ 3) * w ^ 3 * lineAt X Y (3 * X ^ 2 / (2 * Y)) xp yp) := by
   intro X Y
   have hw := w_ne_zero
   have hz' := fp2ToFp12_ne_zero hz
   have hy' := fp2ToFp12_ne_zero hy
   have h2 := two_ne_zero'
-  simp only [X, Y, millerDouble, mulLine_eq, lineValue_eq, untwist, lineAt,
+  simp only [X, Y, doubleLine, MillerLine.eval, mulLine_eq, lineValue_eq, untwist, lineAt,
     Cryptography.Fp2.fieldOps_square, Cryptography.Fp2.square_eq Fp.embedding,
     Cryptography.Fp2.mulFp_eq Fp.embedding, map_mul, map_add, map_sub, map_neg, map_div₀, map_pow,
     map_ofNat]
@@ -82,13 +82,13 @@ theorem millerDouble_snd {T : G2} (hz : T.z ≠ 0) (hy : T.y ≠ 0) (xp yp : Fp)
 The line is multiplied by `c w^3`, with `c = (xq Z^2 - X) Z`.
 
 Here `T = (X, Y, Z)` is a finite point, `Q = (xq, yq)`, and the two have different `x`. -/
-theorem millerAdd_snd {T : G2} {xq yq : Fp2} (hz : T.z ≠ 0) (hx : xq * T.z ^ 2 - T.x ≠ 0)
+theorem addLine_eval {T : G2} {xq yq : Fp2} (hz : T.z ≠ 0) (hx : xq * T.z ^ 2 - T.x ≠ 0)
     (xp yp : Fp) (f : Fp12) :
     let X := (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).1
     let Y := (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).2
     let X' := (untwist xq yq).1
     let Y' := (untwist xq yq).2
-    (millerAdd T xq yq xp yp f).2 =
+    (addLine T xq yq).2.eval xp yp f =
       f * (fp2ToFp12 ((xq * T.z ^ 2 - T.x) * T.z) * w ^ 3 *
         lineAt X Y ((Y' - Y) / (X' - X)) xp yp) := by
   intro X Y X' Y'
@@ -103,7 +103,7 @@ theorem millerAdd_snd {T : G2} {xq yq : Fp2} (hz : T.z ≠ 0) (hx : xq * T.z ^ 2
     apply hx
     rw [sub_eq_zero] at h ⊢
     rw [h, div_mul_cancel₀ _ (pow_ne_zero _ hz)]
-  simp only [X, Y, X', Y', millerAdd, mulLine_eq, lineValue_eq, untwist, lineAt,
+  simp only [X, Y, X', Y', addLine, MillerLine.eval, mulLine_eq, lineValue_eq, untwist, lineAt,
     Cryptography.Fp2.fieldOps_square, Cryptography.Fp2.square_eq Fp.embedding,
     Cryptography.Fp2.mulFp_eq Fp.embedding, map_mul, map_sub, map_neg, map_div₀, map_pow] at hd ⊢
   rw [fpToFp12_eq xp, fpToFp12_eq yp]

@@ -204,10 +204,10 @@ private theorem two_ne_zero_fp2 : (2 : Fp2) ≠ 0 := by decide_eq_at_model []
 theorem finalExponentiation_millerDouble {T : G2} (hT : G2.Valid T) (hz : T.z ≠ 0)
     (hy : T.y ≠ 0) (h2 : T.double.z ≠ 0) (xp yp : Fp) {f f' : Fp12}
     (hf : finalExponentiation f = finalExponentiation f') :
-    finalExponentiation (millerDouble T xp yp f).2 =
+    finalExponentiation ((doubleLine T).2.eval xp yp f) =
       finalExponentiation (f' * Miller.lineRatio ambientCurve (g2Hom (G2.toPoint T))
         (g2Hom (G2.toPoint T)) (fpToFp12 (Fp.toZMod xp)) (fpToFp12 (Fp.toZMod yp))) := by
-  have hd := millerDouble_snd hz hy xp yp f
+  have hd := doubleLine_eval hz hy xp yp f
   have hc : 2 * T.y * T.z ^ 3 ≠ 0 :=
     mul_ne_zero (mul_ne_zero two_ne_zero_fp2 hy) (pow_ne_zero 3 hz)
   simp only at hd
@@ -223,11 +223,11 @@ theorem finalExponentiation_millerAdd {T : G2} {xq yq : Fp2} (hT : G2.Valid T)
     (hz : T.z ≠ 0) (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩) (hx : xq * T.z ^ 2 - T.x ≠ 0)
     (h2 : (G2.add T ⟨xq, yq, Fp2.one⟩).z ≠ 0) (xp yp : Fp) {f f' : Fp12}
     (hf : finalExponentiation f = finalExponentiation f') :
-    finalExponentiation (millerAdd T xq yq xp yp f).2 =
+    finalExponentiation ((addLine T xq yq).2.eval xp yp f) =
       finalExponentiation (f' * Miller.lineRatio ambientCurve (g2Hom (G2.toPoint T))
         (g2Hom (G2.toPoint ⟨xq, yq, Fp2.one⟩)) (fpToFp12 (Fp.toZMod xp))
         (fpToFp12 (Fp.toZMod yp))) := by
-  have hd := millerAdd_snd (yq := yq) hz hx xp yp f
+  have hd := addLine_eval (yq := yq) hz hx xp yp f
   have hc : (xq * T.z ^ 2 - T.x) * T.z ≠ 0 := mul_ne_zero hx hz
   simp only at hd
   rw [hd, Miller.lineRatio, ← map_add, ← G2.toPoint_add hT hQ, line_chord hT hz hQ hx,
@@ -248,23 +248,23 @@ private theorem z_ne_zero_of_toPoint {T : G2} (h : G2.toPoint T ≠ 0) : T.z ≠
 
 /-- One step of the loop of one pair: square, double, then add `Q` if the bit is set. -/
 theorem millerSteps_succ (s : ℕ) (xq yq : Fp2) (xp yp : Fp) (n : ℕ) (T : G2) (f : Fp12) :
-    millerSteps s (n + 1) [⟨(xq, yq), (xp, yp), T⟩] f =
+    millerSteps (n + 1) [(millerLinesFrom s (xq, yq) (n + 1) T, (xp, yp))] f =
       if (s >>> n) &&& 1 = 1 then
-        millerSteps s n [⟨(xq, yq), (xp, yp), (millerAdd (millerDouble T xp yp f.square).1 xq yq
-          xp yp (millerDouble T xp yp f.square).2).1⟩] (millerAdd (millerDouble T xp yp
-          f.square).1 xq yq xp yp (millerDouble T xp yp f.square).2).2
-      else millerSteps s n [⟨(xq, yq), (xp, yp), (millerDouble T xp yp f.square).1⟩]
-        (millerDouble T xp yp f.square).2 := by
-  rw [millerSteps, millerLines.eq_2]
+        millerSteps n [(millerLinesFrom s (xq, yq) n (addLine (doubleLine T).1 xq yq).1,
+          (xp, yp))] ((addLine (doubleLine T).1 xq yq).2.eval xp yp
+            ((doubleLine T).2.eval xp yp f.square))
+      else millerSteps n [(millerLinesFrom s (xq, yq) n (doubleLine T).1, (xp, yp))]
+        ((doubleLine T).2.eval xp yp f.square) := by
+  rw [millerSteps, millerLinesFrom]
   dsimp only
-  generalize millerDouble T xp yp f.square = d
-  obtain ⟨T2, f2⟩ := d
+  generalize doubleLine T = d
+  obtain ⟨T2, l2⟩ := d
   by_cases h : (s >>> n) &&& 1 = 1
-  · simp only [h, decide_true, ↓reduceIte]
-    generalize millerAdd T2 xq yq xp yp f2 = a
-    obtain ⟨T3, f3⟩ := a
+  · simp only [h, ↓reduceIte]
+    generalize addLine T2 xq yq = a
+    obtain ⟨T3, l3⟩ := a
     rfl
-  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]
+  · simp only [h, ↓reduceIte]
     rfl
 
 private theorem bit_iff (s n : ℕ) : (s >>> n) &&& 1 = 1 ↔ s.testBit n = true := by
@@ -306,7 +306,7 @@ theorem finalExponentiation_millerSteps {s : ℕ} (hs : s < Fr.modulus) {xq yq :
     ∀ (n : ℕ) (T : G2) (f f' : Fp12), G2.Valid T →
       G2.toPoint T = (s >>> n) • G2.toPoint ⟨xq, yq, Fp2.one⟩ → 0 < s >>> n →
       finalExponentiation f = finalExponentiation f' →
-      finalExponentiation (millerSteps s n [⟨(xq, yq), (xp, yp), T⟩] f) =
+      finalExponentiation (millerSteps n [(millerLinesFrom s (xq, yq) n T, (xp, yp))] f) =
         finalExponentiation (Miller.steps ambientCurve s (g2Hom (G2.toPoint ⟨xq, yq, Fp2.one⟩))
           (fpToFp12 (Fp.toZMod xp)) (fpToFp12 (Fp.toZMod yp)) n (g2Hom (G2.toPoint T)) f') := by
   intro n
@@ -342,7 +342,7 @@ theorem finalExponentiation_millerSteps {s : ℕ} (hs : s < Fr.modulus) {xq yq :
     have hD := finalExponentiation_millerDouble hT hz hy hz2 xp yp hsq
     have hg2 : g2Hom (G2.toPoint T.double) = g2Hom (G2.toPoint T) + g2Hom (G2.toPoint T) := by
       rw [G2.toPoint_double hT, map_add]
-    have hd1 : (millerDouble T xp yp f.square).1 = T.double := rfl
+    have hd1 : (doubleLine T).1 = T.double := rfl
     rw [millerSteps_succ, Miller.steps_succ, hd1]
     by_cases hb : s.testBit n = true
     · have hb' := (bit_iff s n).mpr hb
@@ -358,8 +358,7 @@ theorem finalExponentiation_millerSteps {s : ℕ} (hs : s < Fr.modulus) {xq yq :
       have hg3 : g2Hom (G2.toPoint (G2.add T.double Q1)) =
           g2Hom (G2.toPoint T) + g2Hom (G2.toPoint T) + g2Hom (G2.toPoint Q1) := by
         rw [G2.toPoint_add hT2 hQ, map_add, hg2]
-      have ha1 : (millerAdd T.double xq yq xp yp (millerDouble T xp yp f.square).2).1 =
-          G2.add T.double Q1 := rfl
+      have ha1 : (addLine T.double xq yq).1 = G2.add T.double Q1 := rfl
       rw [ha1, ← hg3, ← hg2]
       exact ih _ _ _ hT3 (by rw [hk3, hsplit]) (by omega) hA
     · have hb' : ¬(s >>> n) &&& 1 = 1 := fun h => hb ((bit_iff s n).mp h)

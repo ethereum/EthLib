@@ -32,6 +32,11 @@ structure TrustedSetup where
   g1Monomial : Vector Bls.G1 FIELD_ELEMENTS_PER_BLOB
   /-- The monomial-basis G2 points. -/
   g2Monomial : Vector Bls.G2 KZG_SETUP_G2_LENGTH
+  /-- The Miller lines of `[s]_2`, entry 1 of the monomial G2 points, computed once. -/
+  sLines : Option (List (List (Bls.MillerLine Bls.Fp))) :=
+    Bls.pairingLines (g2Monomial[1]'(by decide))
+  /-- The lines are those of `[s]_2`. -/
+  sLines_eq : sLines = Bls.pairingLines (g2Monomial[1]'(by decide)) := by rfl
 
 namespace TrustedSetup
 
