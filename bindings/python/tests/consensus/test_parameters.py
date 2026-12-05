@@ -76,9 +76,51 @@ NOT_IN_CONFIG = {
 
 # Configuration values of PQ, which the files of the pinned release do not hold yet.
 # The epoch is the far future epoch, so PQ is not scheduled.
+# The other values are those of the PQ configuration files, which minimal keeps but for one.
+_PQ_CONFIG_SHARED: dict[str, JsonValue] = {
+    "PQ_FORK_EPOCH": "18446744073709551615",
+    "UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY": "16384",
+    "AGGREGATION_CUTOFF_BPS": "4000",
+    "AGGREGATE_DUE_BPS_PQ": "6000",
+    "AGGREGATOR_DELAY_BPS": "500",
+    "X_COMMITTEE_COUNTS": [],
+    "ATTESTATION_SUBNET_COUNT_PQ": "16",
+}
 PQ_CONFIG: dict[str, dict[str, JsonValue]] = {
-    "mainnet": {"PQ_FORK_VERSION": "0xe0000000", "PQ_FORK_EPOCH": "18446744073709551615"},
-    "minimal": {"PQ_FORK_VERSION": "0xe0000001", "PQ_FORK_EPOCH": "18446744073709551615"},
+    "mainnet": _PQ_CONFIG_SHARED
+    | {"PQ_FORK_VERSION": "0xe0000000", "X_MAX_COMMITTEE_COUNT_PER_SLOT": "16"},
+    "minimal": _PQ_CONFIG_SHARED
+    | {"PQ_FORK_VERSION": "0xe0000001", "X_MAX_COMMITTEE_COUNT_PER_SLOT": "4"},
+}
+
+# Preset values of PQ, which the pinned release does not hold yet either.
+# The three message bounds are sized for leanXMSS signatures of 1556 bytes.
+_PQ_PRESET_SHARED: dict[str, JsonValue] = {
+    "MIN_ATTESTATION_INCLUSION_DELAY_PQ": "2",
+    "MAX_STARK_PROOF_SIZE": "1048576",
+    "MAX_ATTESTATIONS_PQ": "16",
+    "MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD": "64",
+    "MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD": "4",
+    "MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD": "16",
+    "MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_PQ": "198392",
+}
+PQ_PRESET: dict[str, dict[str, JsonValue]] = {
+    "mainnet": _PQ_PRESET_SHARED
+    | {
+        "MAX_COMMITTEES_PER_SLOT_PQ": "16",
+        "PREREGISTRATIONS_LIMIT": "524288",
+        "PREREGISTRATION_EXPIRY_EPOCHS": "8192",
+        "MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ": "1054383",
+        "MAX_ATTESTER_SLASHING_SIZE_PQ": "2621720",
+    },
+    "minimal": _PQ_PRESET_SHARED
+    | {
+        "MAX_COMMITTEES_PER_SLOT_PQ": "4",
+        "PREREGISTRATIONS_LIMIT": "64",
+        "PREREGISTRATION_EXPIRY_EPOCHS": "8",
+        "MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ": "1051310",
+        "MAX_ATTESTER_SLASHING_SIZE_PQ": "2228504",
+    },
 }
 
 
@@ -122,6 +164,7 @@ def test_preset(name: str) -> None:
     expected = {}
     for values in _preset_files(name).values():
         expected.update(values)
+    expected.update(PQ_PRESET[name])
     assert consensus.preset(name) == _canonical(expected)
 
 

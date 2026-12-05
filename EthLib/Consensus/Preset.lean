@@ -17,6 +17,8 @@ The values of Gloas come from EIP-7732 and EIP-8282, in Last Call on 2026-11-03,
 EIP-7688 was in Review then, and it asks for the three message size bounds without fixing them.
 
 The values of Heze come from EIP-7805, a Draft then, and the same request of EIP-7688.
+
+The values of PQ come from EIP-8530 and EIP-8205, Drafts on 2026-12-05.
 -/
 
 @[expose] public section
@@ -25,7 +27,7 @@ namespace EthLib.Consensus
 
 open Base
 
-/-- The values of a preset, from Phase 0 to Heze. -/
+/-- The values of a preset, from Phase 0 to PQ. -/
 structure Preset where
   /-- The most committees in one slot. -/
   MAX_COMMITTEES_PER_SLOT : UInt64
@@ -205,6 +207,36 @@ structure Preset where
   MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE : UInt64
   /-- From Heze: the most bytes of a signed inclusion list, before compression. -/
   MAX_SIGNED_INCLUSION_LIST_SIZE : UInt64
+  /-- From PQ: the most committees in one slot, the length of the committee bits. -/
+  MAX_COMMITTEES_PER_SLOT_PQ : UInt64
+  /-- From PQ: the fewest slots from the slot of an attestation to the block that includes it.
+
+  [EIP-8530][eip8530-delay] raises it from one slot to two.
+
+  [eip8530-delay]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-inclusion-delay -/
+  MIN_ATTESTATION_INCLUSION_DELAY_PQ : Slot
+  /-- From PQ: the most bytes of a STARK proof of attestations, a placeholder for now. -/
+  MAX_STARK_PROOF_SIZE : UInt64
+  /-- From PQ: the most attestations in one block. -/
+  MAX_ATTESTATIONS_PQ : UInt64
+  /-- From PQ: the most validator preregistration requests in one execution payload. -/
+  MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD : UInt64
+  /-- From PQ: the most builder preregistration requests in one execution payload. -/
+  MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD : UInt64
+  /-- From PQ: the most preregistrations of each kind that the state can hold. -/
+  PREREGISTRATIONS_LIMIT : UInt64
+  /-- From PQ: the epochs after which a preregistration expires. -/
+  PREREGISTRATION_EXPIRY_EPOCHS : Epoch
+  /-- From PQ: the most voluntary exit requests in one execution payload. -/
+  MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD : UInt64
+  /-- From PQ: the most bytes of a signed aggregate with its proof, before compression.
+
+  It is sized for leanXMSS signatures of 1556 bytes, the size of leanVM's scheme. -/
+  MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ : UInt64
+  /-- From PQ: the most bytes of an attester slashing, with a proof for each attestation. -/
+  MAX_ATTESTER_SLASHING_SIZE_PQ : UInt64
+  /-- From PQ: the most bytes of a signed execution payload bid, for a 1556-byte signature. -/
+  MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_PQ : UInt64
   deriving DecidableEq, Repr
 
 namespace Preset
@@ -306,6 +338,18 @@ def mainnet : Preset where
   INCLUSION_LIST_COMMITTEE_SIZE := 2 ^ 4
   MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE := 196934
   MAX_SIGNED_INCLUSION_LIST_SIZE := 41112
+  MAX_COMMITTEES_PER_SLOT_PQ := 2 ^ 4
+  MIN_ATTESTATION_INCLUSION_DELAY_PQ := 2 ^ 1
+  MAX_STARK_PROOF_SIZE := 2 ^ 20
+  MAX_ATTESTATIONS_PQ := 2 ^ 4
+  MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD := 2 ^ 6
+  MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD := 2 ^ 2
+  PREREGISTRATIONS_LIMIT := 2 ^ 19
+  PREREGISTRATION_EXPIRY_EPOCHS := 2 ^ 13
+  MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD := 2 ^ 4
+  MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ := 1054383
+  MAX_ATTESTER_SLASHING_SIZE_PQ := 2621720
+  MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_PQ := 198392
 
 /-- The minimal preset, which shrinks the mainnet preset for tests. -/
 def minimal : Preset :=
@@ -331,7 +375,12 @@ def minimal : Preset :=
     PTC_SIZE := 2 ^ 4
     MAX_BUILDERS_PER_WITHDRAWALS_SWEEP := 2 ^ 4
     MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE := 1462
-    MAX_ATTESTER_SLASHING_SIZE := 131536 }
+    MAX_ATTESTER_SLASHING_SIZE := 131536
+    MAX_COMMITTEES_PER_SLOT_PQ := 2 ^ 2
+    PREREGISTRATIONS_LIMIT := 2 ^ 6
+    PREREGISTRATION_EXPIRY_EPOCHS := 2 ^ 3
+    MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ := 1051310
+    MAX_ATTESTER_SLASHING_SIZE_PQ := 2228504 }
 
 end Preset
 

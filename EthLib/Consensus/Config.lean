@@ -18,6 +18,8 @@ They can change until the EIPs are final.
 
 The values of Heze come from EIP-7805, a Draft on 2026-11-03.
 
+The values of PQ come from EIP-8530, a Draft on 2026-12-05.
+
 The parameters of the attestation subnets come from the networking layer, which reads them too.
 -/
 
@@ -249,6 +251,27 @@ structure Config extends Networking.Gossip.SubnetParameters where
   GAS_LIMIT_SCHEDULE : List GasLimitScheduleEntry
   /-- The largest share of Byzantine validators, in percent, that fast confirmation assumes. -/
   CONFIRMATION_BYZANTINE_THRESHOLD : UInt64
+  /-- From PQ: the epochs from the fork to the withdrawal of a validator that did not register.
+
+  Such a validator exits at the fork, and keeps an earlier withdrawable epoch. -/
+  UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY : Epoch
+  /-- From PQ: the part of a slot, in basis points, at which the first aggregator stops collecting.
+  -/
+  AGGREGATION_CUTOFF_BPS : UInt64
+  /-- From PQ: the part of a slot, in basis points, at which the first aggregate is due. -/
+  AGGREGATE_DUE_BPS_PQ : UInt64
+  /-- From PQ: the part of a slot, in basis points, by which each next aggregator waits longer. -/
+  AGGREGATOR_DELAY_BPS : UInt64
+  /-- From PQ: the most committees in one slot, for devnet tests only.
+
+  It must not exceed the most committees in one slot of the preset. -/
+  X_MAX_COMMITTEE_COUNT_PER_SLOT : UInt64
+  /-- From PQ: the committee counts of a rotation, eight epochs each from genesis, for devnets only.
+
+  The empty list turns the rotation off. -/
+  X_COMMITTEE_COUNTS : List UInt64
+  /-- From PQ: the number of attestation subnets. -/
+  ATTESTATION_SUBNET_COUNT_PQ : UInt64
   deriving DecidableEq, Repr
 
 namespace Config
@@ -349,6 +372,13 @@ def mainnet : Config where
   BLOB_SCHEDULE := [⟨412672, 15⟩, ⟨419072, 21⟩]
   GAS_LIMIT_SCHEDULE := []
   CONFIRMATION_BYZANTINE_THRESHOLD := 25
+  UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY := 2 ^ 14
+  AGGREGATION_CUTOFF_BPS := 4000
+  AGGREGATE_DUE_BPS_PQ := 6000
+  AGGREGATOR_DELAY_BPS := 500
+  X_MAX_COMMITTEE_COUNT_PER_SLOT := 2 ^ 4
+  X_COMMITTEE_COUNTS := []
+  ATTESTATION_SUBNET_COUNT_PQ := 2 ^ 4
 
 /-- The minimal configuration, which the minimal preset uses for tests. -/
 def minimal : Config :=
@@ -392,7 +422,8 @@ def minimal : Config :=
     DEPOSIT_NETWORK_ID := 5
     DEPOSIT_CONTRACT_ADDRESS := #v[0x12, 0x34, 0x56, 0x78, 0x90, 0x12, 0x34, 0x56, 0x78, 0x90,
       0x12, 0x34, 0x56, 0x78, 0x90, 0x12, 0x34, 0x56, 0x78, 0x90]
-    BLOB_SCHEDULE := [] }
+    BLOB_SCHEDULE := []
+    X_MAX_COMMITTEE_COUNT_PER_SLOT := 2 ^ 2 }
 
 end Config
 
