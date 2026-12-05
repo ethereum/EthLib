@@ -2028,6 +2028,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the pin reserve of the fast confirmation rule charges the exit queue of its fork before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  Before Electra the exit churn is a count of validators, the larger of `MIN_PER_EPOCH_CHURN_LIMIT` and the active count over `CHURN_LIMIT_QUOTIENT`, and each exit leaves with at most `MAX_EFFECTIVE_BALANCE`.
+  There are no consolidations and no exit carry.
+  So before Electra `pinTerms` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) charges per epoch the larger of 1 and the churn of a computed count bound, times `MAX_EFFECTIVE_BALANCE`, and no consolidation churn or exit carry.
+  The count bound is the count path of the validators active or scheduled at the finalized block's state, over the epochs from that state to two past the call's epoch.
+  With a count bound of 1,000,000 that is 15 exits of 32 ETH, 480 ETH per epoch.
+  The reserve is unchanged from Electra on.
+  The drift bound still assumes Electra.
+  `PinDrift.Internal.charges_le_queueWindow_pre` (`PinDriftBound/ExitCharges.lean`) bounds the departures of a branch by that charge before Electra, without the drift bound's setting; the drift bound reads it once its setting starts at Altair.
+  `pre_electra_charges_le_window` (`Consensus/Proofs/Transition/DepartureQueue/PreElectra.lean`) is now public.
+
 - In Lean, the pin reserve of the fast confirmation rule charges each slashing on the call's branch by the increments that the fork's penalty can drop (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   From Bellatrix to Deneb the penalty is a thirty-second of the effective balance, so with the downward band a slashing can drop two increments, not one.
   `PinTerms.slashPenaltyAt` and `PinTerms.slashUnitsAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) give the largest penalty of a fork and those increments; `PinTerms` gains the fields `slashPenalty` and `slashUnits`, and `slashedR` counts each slashed key once per increment.

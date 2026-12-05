@@ -2530,9 +2530,9 @@ theorem late_eq (config : Config) (pulled anc fin : BeaconState preset fork) :
                 ((parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1)) /
                 (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat)) := rfl
 
-/-- Before Gloas, the queue budget covers the window's exit and consolidation churn and carries. -/
-private theorem queueWindow_unfold (early : fork < .glamsterdam) (config : Config)
-    (state ancestor finalizedState : BeaconState preset fork) :
+/-- From Electra, before Gloas, the queue budget is the window's churn and its two carries. -/
+private theorem queueWindow_unfold (early : fork < .glamsterdam) (electra : .pectra ≤ fork)
+    (config : Config) (state ancestor finalizedState : BeaconState preset fork) :
     (pinTerms config state ancestor finalizedState).queueWindow =
       (pinTerms config state ancestor finalizedState).depth *
         (Apriori.activationExitChurn preset config (PinTerms.wide state) +
@@ -2544,7 +2544,38 @@ private theorem queueWindow_unfold (early : fork < .glamsterdam) (config : Confi
           (Apriori.consolidationChurn preset config (PinTerms.wide state)) := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   unfold pinTerms
-  simp only [notGloas, ↓reduceIte]
+  simp only [notGloas, electra, ↓reduceIte]
+
+/-- Before Electra, the queue budget is the window's count churn of exits, each at the cap. -/
+private theorem queueWindow_unfold_pre (before : fork < .pectra) (config : Config)
+    (state ancestor finalizedState : BeaconState preset fork) :
+    (pinTerms config state ancestor finalizedState).queueWindow =
+      (pinTerms config state ancestor finalizedState).depth *
+        (max 1 (cohortCap config (Apriori.activeCountPath config
+          (activeCount finalizedState +
+            Apriori.scheduledActivationCount ⟨fork, finalizedState⟩)
+          ((getCurrentEpoch state).toNat + 2 - (getCurrentEpoch finalizedState).toNat))) *
+          preset.MAX_EFFECTIVE_BALANCE.toNat) := by
+  have notGloas : ¬ .glamsterdam ≤ fork := fun later => absurd (Nat.lt_of_lt_of_le before
+    (le_trans (by decide) later)) (Nat.lt_irrefl _)
+  have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
+  unfold pinTerms
+  simp only [notGloas, notElectra, ↓reduceIte, ↓reduceDIte, Nat.add_zero, max_self]
+
+/-- The keys of the active validators are at most their number. -/
+private theorem referenceCount_le_activeCount (x : ForkedBeaconState preset) :
+    Apriori.referenceCount x ≤ activeCount x.state := by
+  classical
+  unfold Apriori.referenceCount activeKeys keysAt activeCount
+  exact (List.toFinset_card_le _).trans (List.length_filterMap_le _ _)
+
+/-- The count path from a larger start stays larger. -/
+private theorem countPath_start_mono (config : Config) {a b : ℕ} (le : a ≤ b) (t : ℕ) :
+    Apriori.activeCountPath config a t ≤ Apriori.activeCountPath config b t := by
+  induction t with
+  | zero => exact le
+  | succ t ih =>
+    exact Nat.add_le_add ih (max_le_max_left _ (Nat.div_le_div_right ih))
 
 /-- A state with a total of at most `wide` has an exit churn limit of at most the pin's. -/
 private theorem exitRate_le {fork' : Fork} {s : BeaconState preset fork'}
@@ -2613,6 +2644,51 @@ private theorem sum_exitQ_le {x y : ForkedBeaconState preset} (tail : Run config
   rw [← swap]
   exact List.sum_le_sum fun c _ => by split <;> simp
 
+/-- Before Electra, the departure charges of a branch fit the window's count churn.
+
+They are the charges with an epoch up to the run's last epoch.
+
+The branch runs from a split at or after the finalized epoch, from the finalized block's state.
+
+Its last epoch is at most one past the call's epoch. -/
+theorem charges_le_queueWindow_pre {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} (before : fork < .pectra)
+    (genesis : Genesis config checks g) (caps : CapOrder preset)
+    (shared : Run config checks g ⟨fork, fin⟩)
+    (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    (finalized : anc.finalizedCheckpoint.epoch.toNat ≤ (getCurrentEpoch split).toNat)
+    (near : (getCurrentEpoch counted).toNat ≤ (getCurrentEpoch pulled).toNat + 1) :
+    ((tailC.departureCharges.filter fun c =>
+      c.epoch ≤ (getCurrentEpoch counted).toNat - 1 + 1).map (·.amount)).sum ≤
+        (pinTerms config pulled anc fin).queueWindow := by
+  have early : fork < .glamsterdam := Nat.lt_trans before (by decide)
+  -- Every state of the branch is within the depth from the finalized block's state.
+  have counts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tailC.Contains step → u.fork < .pectra → activeCount u.state ≤
+        Apriori.activeCountPath config (activeCount fin +
+          Apriori.scheduledActivationCount ⟨fork, fin⟩)
+          ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) := by
+    intro u w step member uBefore
+    obtain ⟨pre, -, -, -, uEpoch⟩ :=
+      DirectSafety.Apriori.Internal.Run.contains_step_facts member early
+    have path := Apriori.Internal.activeCount_le_countPath shared genesis
+      (fromFin.append pre) uBefore
+    have uEpoch' : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch counted).toNat := uEpoch
+    refine path.trans ((countPath_start_mono config (Nat.add_le_add_right
+      (referenceCount_le_activeCount _) _) _).trans
+        (Apriori.Internal.countPath_monotone _ _ ?_))
+    change (getCurrentEpoch u.state).toNat - (getCurrentEpoch fin).toNat ≤ _
+    omega
+  have window := pre_electra_charges_le_window (shared.append fromFin) tailC genesis caps
+    before ((getCurrentEpoch counted).toNat - 1 + 1) _ counts
+  have depthEq : (pinTerms config pulled anc fin).depth =
+      (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
+  rw [queueWindow_unfold_pre before, depthEq]
+  refine window.trans (Nat.mul_le_mul_right _ ?_)
+  change (getCurrentEpoch counted).toNat - 1 + 1 + 1 - (getCurrentEpoch split).toNat ≤ _
+  omega
+
 /-- The departure charges of C's branch fit the window's churn and carries.
 
 They are the charges with an epoch up to the run's last epoch.
@@ -2627,8 +2703,8 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨_, pulledOk⟩ := h.pulledTotal
-  have electra : .pectra ≤ fork := h.electra
   obtain ⟨finalized, called, later, near, -⟩ := Internal.setting_epochs h
+  have electra : .pectra ≤ fork := h.electra
   -- the exit and consolidation churn of every state on the runs from the finalized state
   have band : ∀ (u : ForkedBeaconState preset) (run : Run config checks ⟨fork, fin⟩ u),
       u.fork < .glamsterdam →
@@ -2679,7 +2755,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
   dsimp only at window
   have depthEq : (pinTerms config pulled anc fin).depth =
       (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
-  rw [queueWindow_unfold h.early]
+  rw [queueWindow_unfold h.early electra]
   simp only [electra, ↓reduceDIte]
   generalize (pinTerms config pulled anc fin).depth = depth at depthEq ⊢
   generalize Apriori.activationExitChurn preset config (PinTerms.wide pulled) = E at *
