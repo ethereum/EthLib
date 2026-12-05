@@ -121,10 +121,8 @@ theorem BeaconState.fieldPlace_hegota :
 /-- Every field of a state at Heze has the generalized index it has at Gloas, at every preset. -/
 theorem BeaconState.getGeneralizedIndex_hegota {name : String}
     (kept : name ∈ BeaconState.names .hegota) :
-    SszType.getGeneralizedIndex (BeaconState preset .hegota)
-        [.position ((BeaconState.names .hegota).idxOf name)] =
-      SszType.getGeneralizedIndex (BeaconState preset .glamsterdam)
-        [.position ((BeaconState.names .glamsterdam).idxOf name)] := by
+    SszType.getGeneralizedIndex (BeaconState preset .hegota) [.field name] =
+      SszType.getGeneralizedIndex (BeaconState preset .glamsterdam) [.field name] := by
   have placed : ∀ name ∈ BeaconState.names .hegota,
       (fieldPlace (BeaconState.activeFields .hegota) (BeaconState.names .hegota)
         name).isSome := by

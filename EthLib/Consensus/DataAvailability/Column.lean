@@ -125,7 +125,7 @@ instance {preset : Preset} : SszType (DataColumnsByRootIdentifier preset) :=
 def blobKzgCommitmentsGindex (preset : Preset) (fork : Fork) : Except Err Nat :=
   -- The path through the body: its field of blob commitments.
   SszType.getGeneralizedIndex (BeaconBlockBody preset fork)
-    [.position ((BeaconBlockBody.names fork).idxOf "blob_kzg_commitments")]
+    [.field "blob_kzg_commitments"]
 
 /-- From Gloas, a fork is not before Gloas. -/
 theorem not_lt_glamsterdam {fork : Fork} (gloas : ¬fork < .glamsterdam) : .glamsterdam ≤ fork :=

@@ -171,18 +171,18 @@ def test_generalized_index_stops_at_the_first_step_out_of_the_tree() -> None:
 
 
 def test_generalized_index_refuses_an_unknown_field() -> None:
-    with raises(SszError, "path rejected: EthLib.Serialization.Ssz.Err.noSuchField 0"):
+    with raises(SszError, 'path rejected: EthLib.Serialization.Ssz.Err.noSuchField "c"'):
         ssz.get_generalized_index(MIXED_PAIR, "c")
 
 
-# A container takes the names of its fields, never their positions.
+# A number given for a field is read as the name it spells, which no field here has.
 @pytest.mark.parametrize(
     ("ssz_type", "path"), [(NESTED, [1]), (NESTED, ["pair", 0]), (SQUARE, [0]), (UNION, [1, 0])]
 )
 def test_generalized_index_refuses_a_field_position(
     ssz_type: dict[str, object], path: list[str | int]
 ) -> None:
-    with raises(SszError, f"path rejected: EthLib.Serialization.Ssz.Err.noSuchField {path[-1]}"):
+    with raises(SszError, f'path rejected: EthLib.Serialization.Ssz.Err.noSuchField "{path[-1]}"'):
         ssz.get_generalized_index(ssz_type, *path)
 
 

@@ -144,7 +144,7 @@ It needs a fork before Deneb or from Gloas. -/
 theorem blobKzgCommitmentGindex_of_lt_dencun_or_glamsterdam_le {preset : Preset} {fork : Fork}
     (outside : fork < .dencun ∨ .glamsterdam ≤ fork) (index : Nat) :
     blobKzgCommitmentGindex preset fork index =
-      .error (.noSuchField (BeaconBlockBody.names fork).length) := by
+      .error (.noSuchField "blob_kzg_commitments") := by
   cases fork <;> first | exact absurd outside (by decide) | rfl
 
 /-- A replayed blob extraction never wins when the body has no list of commitments.

@@ -114,6 +114,24 @@ theorem placedOrdinals_mem {active : List Bool} {names : List String}
     simp
   exact List.mem_of_getElem? mapped
 
+/-- The ordinal a name is found at holds that name. -/
+theorem getElem?_of_idxOf? {names : List String} {name : String} {ordinal : Nat}
+    (found : names.idxOf? name = some ordinal) : names[ordinal]? = some name := by
+  obtain ⟨bounded, held, _⟩ := List.idxOf?_eq_some_iff.mp found
+  exact List.getElem?_eq_some_iff.mpr ⟨bounded, held⟩
+
+/-- A name in a list is found at its first ordinal. -/
+theorem idxOf?_of_mem {names : List String} {name : String} (member : name ∈ names) :
+    names.idxOf? name = some (names.idxOf name) := by
+  induction names with
+  | nil => simp at member
+  | cons head rest ih =>
+    by_cases first : head = name
+    · simp [List.idxOf?_cons, first]
+    · -- A name that is not the first is found where it is found in the rest, one further on.
+      have later : name ∈ rest := (List.mem_cons.mp member).resolve_left (Ne.symm first)
+      simp [List.idxOf?_cons, List.idxOf_cons, first, ih later]
+
 /-- Reading a field's layout position answers exactly when the walk over the layout does. -/
 theorem layoutPosition_ok {active : List Bool} {ordinal position : Nat} :
     layoutPosition active ordinal = .ok position ↔ activePosition active ordinal = some position := by
@@ -176,14 +194,14 @@ theorem progressiveChunkGindex_pos (chunk : Nat) :
 
 /-- A field of a progressive container is addressed at the spine node its position names. -/
 theorem progressiveContainer_field_index {active : List Bool} {names : List String}
-    {fields : List Desc} {ordinal position : Nat} {child : Desc}
-    (selected : fields[ordinal]? = some child)
+    {fields : List Desc} {name : String} {ordinal position : Nat} {child : Desc}
+    (named : names.idxOf? name = some ordinal) (selected : fields[ordinal]? = some child)
     (placed : layoutPosition active ordinal = .ok position) :
-    getGeneralizedIndex (.progressiveContainer active names fields) [.position ordinal]
+    getGeneralizedIndex (.progressiveContainer active names fields) [.field name]
       = .ok (progressiveChunkGindex position) := by
   -- One step reaches the field, and the empty path below it adds no turn of its own.
   rw [getGeneralizedIndex_cons (resolveStep_progressiveContainer active names fields
-    ordinal position child selected placed) []]
+    name ordinal position child named selected placed) []]
   simp only [getGeneralizedIndex, Bind.bind, Except.bind]
   exact gindexConcat_root_right (progressiveChunkGindex_pos position 0 2 (by omega))
 
@@ -217,12 +235,11 @@ theorem compatible_named_field_index
     -- Where no name is shared the two say nothing about each other.
     --
     -- That is the other half of the rule.
-    (leftNamed : leftNames[leftOrdinal]? = some name)
-    (rightNamed : rightNames[rightOrdinal]? = some name) :
-    getGeneralizedIndex (.progressiveContainer leftActive leftNames leftFields)
-        [.position leftOrdinal]
+    (leftNamed : leftNames.idxOf? name = some leftOrdinal)
+    (rightNamed : rightNames.idxOf? name = some rightOrdinal) :
+    getGeneralizedIndex (.progressiveContainer leftActive leftNames leftFields) [.field name]
       = getGeneralizedIndex (.progressiveContainer rightActive rightNames rightFields)
-        [.position rightOrdinal] := by
+        [.field name] := by
   -- The comparison always has a step to spend, both declarations nesting at least one level.
   have positive := Desc.nesting_pos (Desc.progressiveContainer leftActive leftNames leftFields)
   obtain ⟨spare, budget⟩ : ∃ spare,
@@ -234,9 +251,9 @@ theorem compatible_named_field_index
   -- A shared name is a shared position, and a shared position is a shared node.
   have same := layoutsAgree_named_field_position
     (compatibleAt_progressiveContainer compatible distinct)
-    leftPlaced rightPlaced leftNamed rightNamed
-  rw [progressiveContainer_field_index leftSelected leftPlaced,
-    progressiveContainer_field_index rightSelected rightPlaced, same]
+    leftPlaced rightPlaced (getElem?_of_idxOf? leftNamed) (getElem?_of_idxOf? rightNamed)
+  rw [progressiveContainer_field_index leftNamed leftSelected leftPlaced,
+    progressiveContainer_field_index rightNamed rightSelected rightPlaced, same]
 
 
 /-
@@ -260,9 +277,10 @@ private example : isCompatible beforeAppend afterAppend = true := by
     Desc.byteSequence, layoutsAgree, placedOrdinals, placedFields, layoutPairAgree]
 
 private example :
-    getGeneralizedIndex beforeAppend [.position 1] = getGeneralizedIndex afterAppend [.position 1] := by
-  rw [beforeAppend, afterAppend, progressiveContainer_field_index (child := .uint 4) rfl rfl,
-    progressiveContainer_field_index (child := .uint 4) rfl rfl]
+    getGeneralizedIndex beforeAppend [.field "b"]
+      = getGeneralizedIndex afterAppend [.field "b"] := by
+  rw [beforeAppend, afterAppend, progressiveContainer_field_index (child := .uint 4) rfl rfl rfl,
+    progressiveContainer_field_index (child := .uint 4) rfl rfl rfl]
 
 
 end EthLib.Serialization.Ssz

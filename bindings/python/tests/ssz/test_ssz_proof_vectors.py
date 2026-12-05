@@ -35,14 +35,14 @@ ERR = "EthLib.Serialization.Ssz.Err."
 
 # The message and the code of EthLib for each fault of the package.
 # The message is filled from the fields of the case.
-# A position given for a field is named with the fault; an unknown field name is not.
+# An unknown field is named with the fault, a number by the name it spells.
 FAULTS = {
     "NO_SUCH_POSITION": ("path rejected: " + ERR + "noSuchPosition {step}", 47),
     "NO_SUCH_OPTION": ("path rejected: " + ERR + "noSuchOption {step}", 46),
     "NO_PARTS": ("path rejected: " + ERR + "noParts", 40),
     "NO_PARTS_MIXIN": ("path rejected: " + ERR + "noPartsMixin", 41),
     "NO_MIXIN": ("path rejected: " + ERR + "noMixin", 42),
-    "NO_SUCH_FIELD": ("path rejected: " + ERR + "noSuchField 0", 45),
+    "NO_SUCH_FIELD": ("path rejected: " + ERR + 'noSuchField "{step}"', 45),
     "NOT_A_POSITION": ("path rejected: " + ERR + "notAPosition", 22),
     "NOT_A_GINDEX": ("proof rejected: " + ERR + "notAGindex {index}", 27),
     "ROOT_HAS_NO_BRANCH": ("proof rejected: " + ERR + "rootHasNoBranch", 28),
@@ -61,8 +61,6 @@ def _bytes(text: str) -> bytes:
 def _expected(case: dict[str, JsonValue]) -> tuple[str, int]:
     """The whole message and the code of EthLib for the fault of a case."""
     fault = as_str(case, "fault")
-    if fault == "NO_SUCH_FIELD" and isinstance(case.get("step"), int):
-        return f"path rejected: {ERR}noSuchField {case['step']}", 45
     template, code = FAULTS[fault]
     return template.format_map(case), code
 

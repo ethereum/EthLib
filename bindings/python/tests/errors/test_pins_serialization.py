@@ -117,7 +117,7 @@ from raising import raises
         pytest.param(
             SszError,
             45,
-            "path rejected: EthLib.Serialization.Ssz.Err.noSuchField 0",
+            'path rejected: EthLib.Serialization.Ssz.Err.noSuchField "b"',
             lambda: ssz.get_generalized_index({"container": [["a", "bool"]]}, "b"),
             id="ssz-path-field",
         ),

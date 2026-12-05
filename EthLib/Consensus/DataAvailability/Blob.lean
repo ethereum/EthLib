@@ -68,7 +68,7 @@ instance : SszType BlobIdentifier :=
 def blobKzgCommitmentGindex (preset : Preset) (fork : Fork) (index : Nat) : Except Err Nat :=
   -- The path through the body: its field of blob commitments, then the position in that list.
   SszType.getGeneralizedIndex (BeaconBlockBody preset fork)
-    [.position ((BeaconBlockBody.names fork).idxOf "blob_kzg_commitments"), .position index]
+    [.field "blob_kzg_commitments", .position index]
 
 /-- Whether the branch of a sidecar climbs from its commitment to the body root of its header. -/
 def verifyBlobSidecarInclusionProof (preset : Preset) (fork : Fork)

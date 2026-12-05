@@ -34,14 +34,25 @@ theorem getGeneralizedIndex_after_terminal {shape : Desc} {step next : PathStep}
   -- A length, selector, or active-fields word has no addressable child type.
   simp [getGeneralizedIndex, resolved, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
+/-- A field or an element step always reaches a child type. -/
+theorem Desc.resolveChild_ne_none (shape : Desc) (step : PathStep) (index : Nat) :
+    shape.resolveChild step ≠ .ok (index, none) := by
+  intro resolved
+  unfold Desc.resolveChild at resolved
+  -- Every branch that succeeds returns the type of the element it reached.
+  split at resolved <;> simp only [Bind.bind, Except.bind, Pure.pure, Except.pure] at resolved <;>
+    (repeat' split at resolved) <;> simp_all
+
 /-- A terminal path step always names the right-hand mixing word. -/
 theorem resolveStep_terminal_index {shape : Desc} {step : PathStep} {index : Nat}
     (resolved : shape.resolveStep step = .ok (index, none)) : index = 3 := by
   -- Only recognized mixing words return no child type, and each occupies the root’s right child.
-  cases shape <;> cases step <;>
-    simp only [Desc.resolveStep, Bind.bind, Except.bind, Pure.pure, Except.pure] at resolved
-  all_goals repeat first | split at resolved | cases resolved
-  all_goals first | rfl | exact (congrArg Prod.fst (Except.ok.inj resolved)).symm
+  cases step <;> cases shape <;>
+    simp only [Desc.resolveStep, Bind.bind, Except.bind] at resolved <;>
+    first
+      | exact absurd resolved (Desc.resolveChild_ne_none _ _ _)
+      | (repeat' split at resolved) <;>
+          simp_all [Pure.pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- Every successful type path names a real generalized index. -/
 theorem getGeneralizedIndex_positive (shape : Desc) (path : List PathStep) (index : Nat)

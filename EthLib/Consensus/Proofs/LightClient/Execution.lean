@@ -49,12 +49,13 @@ theorem BeaconBlockBody.nodeRoot_executionPayload (capella : .shapella ≤ fork)
   obtain ⟨values, valued, picked⟩ :=
     BeaconBlockBody.values_executionPayload capella beforeGloas body
   have selected : PathSelects (SszType.desc (BeaconBlockBody preset fork))
-      (SszType.toValue body) [.position 9] ⟨root.toArray⟩ := by
+      (SszType.toValue body) [.field "execution_payload"] ⟨root.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := BeaconBlockBody preset fork)
     have fits := LawfulSszType.fits body
     rw [desc] at sound fits ⊢
     rw [valued] at fits ⊢
-    exact PathSelects.containerField sound fits chosen picked
+    exact PathSelects.containerField sound fits
+      (BeaconBlockBody.idxOf?_executionPayload capella beforeGloas) chosen picked
       (.root (SszType.hashTreeRoot_ok_iff.mp rooted))
   exact selected.nodeRoot_eq (executionPayloadGindex_eq_of_lt capella beforeGloas)
 
@@ -71,26 +72,28 @@ theorem BeaconBlockBody.nodeRoot_executionBlockHash (capella : .shapella ≤ for
     BeaconBlockBody.desc_executionPayload (preset := preset) capella beforeGloas
   obtain ⟨values, valued, picked⟩ :=
     BeaconBlockBody.values_executionPayload capella beforeGloas body
-  obtain ⟨names, payloadFields, payloadDesc, -, hashChosen⟩ :=
+  obtain ⟨names, payloadFields, payloadDesc, hashNamed, -, hashChosen⟩ :=
     ExecutionPayload.desc_blockHash (preset := preset) capella beforeGloas
   set payload := body.executionPayload ⟨Nat.le_trans (by decide) capella, beforeGloas⟩
   obtain ⟨payloadValues, payloadValued, hashPicked⟩ :=
     ExecutionPayload.values_blockHash capella beforeGloas payload
   have inner : PathSelects (SszType.desc (ExecutionPayload preset fork)) (SszType.toValue payload)
-      [.position 12] ⟨payload.blockHash.toArray⟩ := by
+      [.field "block_hash"] ⟨payload.blockHash.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := ExecutionPayload preset fork)
     have fits := LawfulSszType.fits payload
     rw [payloadDesc] at sound fits ⊢
     rw [payloadValued] at fits ⊢
-    exact PathSelects.containerField sound fits hashChosen hashPicked
+    exact PathSelects.containerField sound fits hashNamed hashChosen hashPicked
       (.root (hashTreeRoot_chunk (by simp [bytesPerChunk])))
   have selected : PathSelects (SszType.desc (BeaconBlockBody preset fork))
-      (SszType.toValue body) [.position 9, .position 12] ⟨payload.blockHash.toArray⟩ := by
+      (SszType.toValue body) [.field "execution_payload", .field "block_hash"]
+      ⟨payload.blockHash.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := BeaconBlockBody preset fork)
     have fits := LawfulSszType.fits body
     rw [desc] at sound fits ⊢
     rw [valued] at fits ⊢
-    exact PathSelects.containerField sound fits chosen picked inner
+    exact PathSelects.containerField sound fits
+      (BeaconBlockBody.idxOf?_executionPayload capella beforeGloas) chosen picked inner
   exact selected.nodeRoot_eq (executionBlockHashGindex_eq_of_lt capella beforeGloas)
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
@@ -757,7 +760,8 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
       .ok ⟨(body.signedExecutionPayloadBid gloas).message.parentBlockHash.toArray⟩ := by
   set signed := body.signedExecutionPayloadBid gloas
   have bid : PathSelects (SszType.desc (ExecutionPayloadBid preset fork))
-      (SszType.toValue signed.message) [.position 0] ⟨signed.message.parentBlockHash.toArray⟩ := by
+      (SszType.toValue signed.message) [.field "parent_block_hash"]
+      ⟨signed.message.parentBlockHash.toArray⟩ := by
     cases fork
     all_goals try exact absurd gloas (by decide)
     all_goals
@@ -767,15 +771,16 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
         (inner := .bytes ⟨signed.message.parentBlockHash.toArray⟩)
       · rfl
       · rfl
+      · rfl
       · exact .root (hashTreeRoot_chunk (by simp [bytesPerChunk]))
   have bidSigned : PathSelects (SszType.desc (SignedExecutionPayloadBid preset fork))
-      (SszType.toValue signed) [.position 0, .position 0]
+      (SszType.toValue signed) [.field "message", .field "parent_block_hash"]
       ⟨signed.message.parentBlockHash.toArray⟩ :=
     PathSelects.containerField
       (LawfulSszType.wellFormed (α := SignedExecutionPayloadBid preset fork))
-      (LawfulSszType.fits signed) rfl rfl bid
+      (LawfulSszType.fits signed) rfl rfl rfl bid
   have selected : PathSelects (SszType.desc (BeaconBlockBody preset fork)) (SszType.toValue body)
-      [.position (if .hegota ≤ fork then 8 else 10), .position 0, .position 0]
+      [.field "signed_execution_payload_bid", .field "message", .field "parent_block_hash"]
       ⟨signed.message.parentBlockHash.toArray⟩ := by
     cases fork
     all_goals try exact absurd gloas (by decide)
@@ -784,6 +789,7 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
         (LawfulSszType.wellFormed (α := type_of% body)) (LawfulSszType.fits body)
         (child := SszType.desc (SignedExecutionPayloadBid preset _))
         (inner := SszType.toValue signed)
+      · rfl
       · rfl
       · rfl
       · exact bidSigned
