@@ -820,7 +820,16 @@ private theorem charges_le_window_of_cohorts {x y : ForkedBeaconState preset}
   simpa only [Nat.mul_assoc] using
     Nat.mul_le_mul_right maxAmount length
 
-private theorem pre_electra_charges_le_window {g x y : ForkedBeaconState preset}
+/-- Before Electra, the departure charges of a run fit the count churn of a window.
+
+The bound covers the charges whose exit epoch is at most `high`.
+
+`bound` bounds the active count where each step of the run starts.
+
+So at most the larger of one and the churn of `bound` keys leave per epoch from the run's start.
+
+Each leaves with at most the maximum effective balance. -/
+theorem pre_electra_charges_le_window {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (early : y.fork < .pectra) (high bound : Nat)

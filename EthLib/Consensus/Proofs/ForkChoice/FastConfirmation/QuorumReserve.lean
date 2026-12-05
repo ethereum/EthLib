@@ -354,7 +354,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   --
   -- A counting state on another branch can spend churn at a total up to that much.
   --
-  -- Before Gloas, the upper envelopes bound the exit and consolidation churn limits.
+  -- From Electra, before Gloas, the upper envelopes bound the exit and consolidation churn limits.
   --
   -- They round the stake-based churn before applying the minimum, not after.
   --
@@ -365,21 +365,38 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   -- The pin derives that band from the guard, and does not assume it.
   let wide := PinTerms.wide state
   let round (amount : ℕ) := amount - amount % inc
+  let depthFin := epoch.toNat + 2 - (getCurrentEpoch finalizedState).toNat
+  -- Before Electra, the exit churn is a count of keys.
+  --
+  -- Each leaves with at most the pre-Electra maximum effective balance.
+  --
+  -- The count starts at the keys active or scheduled at the finalized block's state.
+  --
+  -- Each epoch up to two past the call's adds at most the churn of the count so far.
+  let countBound := DirectSafety.Apriori.activeCountPath config
+    (DirectSafety.activeCount finalizedState +
+      DirectSafety.Apriori.scheduledActivationCount ⟨fork, finalizedState⟩) depthFin
   let exitChurn := if .glamsterdam ≤ fork then
       round (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
         (wide / config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat))
-    else DirectSafety.Apriori.activationExitChurn preset config wide
+    else if .pectra ≤ fork then DirectSafety.Apriori.activationExitChurn preset config wide
+    else max 1 (DirectSafety.cohortCap config countBound) * preset.MAX_EFFECTIVE_BALANCE.toNat
+  -- Before Electra, there are no consolidations.
   let consolidationChurn := if .glamsterdam ≤ fork then
       round (wide / config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat)
-    else DirectSafety.Apriori.consolidationChurn preset config wide
+    else if .pectra ≤ fork then DirectSafety.Apriori.consolidationChurn preset config wide
+    else 0
   -- Another branch's consolidation carry was set from one epoch's churn, possibly before finality.
   --
   -- So it is charged at the larger of the finalized block's carry and the churn here.
   let consolidationCarry := max (if electra : .pectra ≤ fork then
       (finalizedState.consolidationBalanceToConsume electra).toNat else 0) consolidationChurn
-  -- Before Gloas, the exit carry is at most one epoch's exit churn, which `depositChurn` caps.
-  let exitCarry := max capMax depositChurn
-  let depthFin := epoch.toNat + 2 - (getCurrentEpoch finalizedState).toNat
+  -- From Electra, the exit carry is charged at the larger of the cap and `depositChurn`.
+  --
+  -- Before Gloas, the carry is at most one epoch's exit churn, at most `depositChurn`.
+  --
+  -- Before Electra, there is no exit carry.
+  let exitCarry := if .pectra ≤ fork then max capMax depositChurn else 0
   -- A deposit postponed at the head of the queue lets the deposits behind it spend the carry.
   --
   -- So the deposits applied from the finalized block's state are at most its carry and the churn.
