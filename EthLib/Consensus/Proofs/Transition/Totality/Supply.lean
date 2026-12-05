@@ -420,10 +420,22 @@ theorem supply_le_of_head {config : Config} {checks : SignatureChecks}
       (pendingRewarded.trans ((field _ fun _ => rfl).trans kept1.2))
   omega
 
-/-- A deposit raises the sum of the effective balances by at most its amount.
+/-- A new validator raises the sum of the effective balances by at most the amount it starts with.
 
-A new validator takes the amount rounded down to an increment, capped by its largest one. -/
-private theorem effectiveBalanceSum_applyPendingDeposit_le {config : Config}
+It takes the amount rounded down to an increment, capped by its largest one. -/
+theorem effectiveBalanceSum_addValidatorToRegistry_le {pubkey : Cryptography.Bls.BLSPubkey}
+    {credentials : Bytes32} {amount : Gwei}
+    (added : addValidatorToRegistry state pubkey credentials amount = .ok after) :
+    effectiveBalanceSum after ≤ effectiveBalanceSum state + amount.toNat := by
+  unfold effectiveBalanceSum
+  rw [addValidatorToRegistry_validators_eq_push added, Array.toList_push, List.map_append,
+    List.sum_append_nat]
+  refine Nat.add_le_add_left ?_ _
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+  exact UInt64.le_iff_toNat_le.mp (getValidatorFromDeposit_effectiveBalance_le _ _ _)
+
+/-- A deposit raises the sum of the effective balances by at most its amount. -/
+theorem effectiveBalanceSum_applyPendingDeposit_le {config : Config}
     {checks : SignatureChecks} {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
     effectiveBalanceSum after ≤ effectiveBalanceSum state + deposit.amount.toNat := by
@@ -432,12 +444,7 @@ private theorem effectiveBalanceSum_applyPendingDeposit_le {config : Config}
   · unfold effectiveBalanceSum
     rw [increaseBalance_validators raised]
     exact Nat.le_add_right _ _
-  · unfold effectiveBalanceSum
-    rw [addValidatorToRegistry_validators_eq_push added, Array.toList_push, List.map_append,
-      List.sum_append_nat]
-    refine Nat.add_le_add_left ?_ _
-    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-    exact UInt64.le_iff_toNat_le.mp (getValidatorFromDeposit_effectiveBalance_le _ _ _)
+  · exact effectiveBalanceSum_addValidatorToRegistry_le added
 
 /-- From Electra, the pending deposits do not raise the effective balances plus the pending amounts.
 

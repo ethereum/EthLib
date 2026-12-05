@@ -9893,12 +9893,14 @@ What a block spends moves from the allowance into the start of the bounds (`RunS
 The conditions read the start raised by the whole allowance (`RunStart.chainTop`), so they hold at every block of the chain.
 They also cover one more block within the limits (`BlockStep.reserve`), so that a slashing in any such block succeeds (`slashValidator_total_of_block`).
 On mainnet the allowance is a million ETH of deposits, `2^16` named validators and a load rise of `2^24`.
-The mainnet corollary then covers 800 epochs, up from 64.
+The mainnet corollary then covers 1000 epochs, up from 64.
 The slashing limit of `2^10` validators a block stopped it at 67 epochs.
 The load of `2^14` a block stopped it at 123 epochs.
 Charged over the chain, neither binds.
-The attestation term binds instead: even with no deposits, slashings or load, the supply ratio stops the corollary at about 870 epochs.
-The hysteresis ratio also asks a supply step of 384 ETH a block for the 512 ETH of effective balance that 16 new validators bring.
+A block raises the effective balances by at most the Gwei of its deposits and deposit requests (`processBlock_effectiveBalanceSum_le_deposits`), and the supply bound counts those in full.
+So the hysteresis ratio needs no supply step for new validators, and the mainnet step charges a block 1 ETH, for its sync rewards.
+The attestation term binds instead: about 70,371 ETH an epoch against about 72.09 million ETH of room under the supply ratio.
+With the mainnet allowance the supply ratio stops the corollary at 1004 epochs, and with no allowance at 1022.
 A tight bound on the weight would read the flags, which `FlagsActive` sets only at active validators.
 It also needs the previous active balance to stay near the current one, which is not proved.
 The slashing allowance does not follow from the registry.
