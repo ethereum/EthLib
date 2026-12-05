@@ -3,15 +3,16 @@ module
 import EthLib.Base.Proofs.Bytes
 public import EthLib.Serialization.Proofs.Rlp.Bytes
 import EthLib.Serialization.Proofs.Rlp.Loops
+import EthLib.Serialization.Proofs.Rlp.RoundTrip
 
 /-!
 # `Serialization.Proofs.Rlp.Strict`
 
-The decoder rejects every non-canonical form, whatever bytes follow it.
+The decoder rejects every non-canonical form, whatever follows it, and an input that ends early.
 
 Each theorem is stated on the bytes the decoder reads, and a lemma lifts it to a whole input.
 
-The theorems cover the five quasi-encodings in §4.2.1 of Coglio, [the RLP paper][coglio].
+The theorems on non-canonical forms cover the quasi-encodings of §4.2.1 in [Coglio's paper][coglio].
 
 That paper is "Ethereum's Recursive Length Prefix in ACL2".
 
@@ -139,5 +140,65 @@ theorem decodeItem_longFormForShortLength_list (l : UInt8) (h0 : 0 < l) (h56 : l
     readBigEndian,
     UInt8.lt_iff_toNat_lt, bind, Except.bind, show l ≠ 0 from fun h => by simp [h] at h0,
     show l.toNat < 56 from h56, show ¬ stop - (pos + 1) < 1 by omega]
+
+/-- No byte left: the input ends before the first byte of an item. -/
+theorem decodeItem_inputTooShort_empty {input : ByteArray} {pos stop : Nat}
+    (hStop : stop ≤ input.size) (h : (input.extract pos stop).data.toList = []) :
+    decodeItem input pos stop = .error (.inputTooShort 1 0) := by
+  have hCount := congrArg List.length h
+  rw [length_extract_toList input pos stop hStop, List.length_nil] at hCount
+  rw [decodeItem_eq, dite_eq_right (show ¬ pos < stop by omega)]
+
+/-- `b7 + k` or `f7 + k`, for `1 <= k <= 8`, then fewer than `k` bytes: the input ends early.
+
+The decoder counts those bytes before it reads them.
+
+So this holds even when the first of them is zero. -/
+theorem decodeItem_inputTooShort_length (kind : PayloadKind) (k : Nat) (hk8 : k ≤ 8)
+    {input : ByteArray} {pos stop : Nat} {rest : List UInt8} (hShort : rest.length < k)
+    (hStop : stop ≤ input.size)
+    (h : (input.extract pos stop).data.toList = UInt8.ofNat (kind.offset + 55 + k) :: rest) :
+    decodeItem input pos stop = .error (.inputTooShort k rest.length) := by
+  obtain ⟨hPos, hFirst, hTail⟩ := extract_toList_eq_cons hStop h
+  have hLeft : stop - (pos + 1) = rest.length := by
+    rw [← length_extract_toList input (pos + 1) stop hStop, hTail]
+  rw [decodeItem_eq]
+  -- The first byte is from `b8` to `bf`, or from `f8` to `ff`, so `k` length bytes must follow.
+  cases kind
+  · have hMod : (128 + 55 + k) % 256 = 183 + k := Nat.mod_eq_of_lt (by omega)
+    simp [byteArray_getElem_eq_get!, hPos, hFirst, readPrefix, readPrefix.readLongLength,
+      PayloadKind.offset, UInt8.lt_iff_toNat_lt, UInt8.toNat_ofNat', hMod,
+      show ¬ 183 + k < 128 by omega, show ¬ 183 + k < 184 by omega,
+      show 183 + k < 192 by omega, hLeft, hShort, bind, Except.bind]
+  · have hMod : (192 + 55 + k) % 256 = 247 + k := Nat.mod_eq_of_lt (by omega)
+    simp [byteArray_getElem_eq_get!, hPos, hFirst, readPrefix, readPrefix.readLongLength,
+      PayloadKind.offset, UInt8.lt_iff_toNat_lt, UInt8.toNat_ofNat', hMod,
+      show ¬ 247 + k < 128 by omega, show ¬ 247 + k < 184 by omega,
+      show ¬ 247 + k < 192 by omega, show ¬ 247 + k < 248 by omega, hLeft, hShort, bind,
+      Except.bind]
+
+/-- The prefix that the encoder writes for a payload of the given length, then a shorter payload.
+
+The decoder accepts such a prefix, and the input ends before the bytes it announces. -/
+theorem decodeItem_inputTooShort_payload (kind : PayloadKind) (length : Nat) {pre : ByteArray}
+    (hPre : lengthPrefix kind length = .ok pre) {input : ByteArray} {pos stop : Nat}
+    {rest : List UInt8} (hShort : rest.length < length) (hStop : stop ≤ input.size)
+    (h : (input.extract pos stop).data.toList = pre.data.toList ++ rest) :
+    decodeItem input pos stop = .error (.inputTooShort length rest.length) := by
+  obtain ⟨first, lengthBytes, hBytes, hFirst, hRead⟩ :=
+    lengthPrefix_readPrefix kind length pre hPre
+  rw [hBytes, List.cons_append] at h
+  obtain ⟨hPos, hGet, hTail⟩ := extract_toList_eq_cons hStop h
+  obtain ⟨hMid, -, hRest⟩ := extract_toList_eq_append (by omega) hStop hTail
+  have hLeft : stop - (pos + 1 + lengthBytes.length) = rest.length := by
+    rw [← length_extract_toList input _ stop hStop, hRest]
+  have hHigh : ¬ first < 0x80 := by
+    simp only [UInt8.lt_iff_toNat_lt, UInt8.le_iff_toNat_le] at hFirst ⊢
+    omega
+  rw [decodeItem_eq]
+  -- The prefix reads back as its kind and length, and the payload would end past the input.
+  simp only [byteArray_getElem_eq_get!, hPos, dite_true, hGet, hHigh, ite_false,
+    hRead input (pos + 1) stop rest (by omega) hStop hTail, bind, Except.bind,
+    show ¬ pos + 1 + lengthBytes.length + length ≤ stop by omega, dite_false, hLeft]
 
 end EthLib.Serialization.Rlp
