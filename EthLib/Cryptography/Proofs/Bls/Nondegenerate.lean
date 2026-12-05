@@ -47,17 +47,6 @@ theorem pairing_generators_ne_zero : pairing (G1.generator : G1) G2.generator �
     ← Fp12.zero_eq_zero, Fp12.map_zero]
   decide +kernel
 
-/-- Every nonzero output of the final exponentiation is an `r`-th root of unity. -/
-theorem finalExponentiation_pow_modulus {f : Fp12} (h : finalExponentiation f ≠ 0) :
-    finalExponentiation f ^ Fr.modulus = 1 := by
-  have hf : f ≠ 0 := by
-    rintro rfl
-    exact h (by rw [finalExponentiation_eq_pow, zero_pow (by decide)])
-  rw [finalExponentiation_eq_pow, ← pow_mul,
-    show finalExpExponent * Fr.modulus = Fintype.card Fp12 - 1 by
-      rw [TwistFrobenius.card_fp12]; decide]
-  exact FiniteField.pow_card_sub_one_eq_one f hf
-
 /-- The pairing of the generators has order `r`. -/
 theorem orderOf_pairing_generators :
     orderOf (pairing (G1.generator : G1) G2.generator) = Fr.modulus := by

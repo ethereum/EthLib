@@ -613,19 +613,37 @@ private theorem cyclotomic_relation_conjugate {a : Fp12}
 
 /-- The easy part satisfies the cyclotomic relation, including when its input is zero. -/
 private theorem easy_part_cyclotomic_relation (f : Fp12) :
-    let t := f.conjugate * f.inverse
-    let m := t.frobenius.frobenius * t
-    m ^ (Fp.modulus ^ 4) * m = m ^ (Fp.modulus ^ 2) := by
+    finalExpEasy f ^ (Fp.modulus ^ 4) * finalExpEasy f = finalExpEasy f ^ (Fp.modulus ^ 2) := by
+  unfold finalExpEasy
   dsimp only
   simp only [inverse_eq_pow, conjugate_eq_pow, frobenius_eq_pow, ← pow_mul, ← pow_add]
   exact pow_eq_pow_of_mod (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 end Fp12
 
+/-- The tail of the final exponentiation, with plain powers in place of the compressed ones.
+
+It holds on the cyclotomic subgroup, and at zero. -/
+private theorem finalExpTail_eq {a : Fp12} (ha : a ^ (Fp.modulus ^ 4) * a = a ^ (Fp.modulus ^ 2)) :
+    finalExpTail a = ((a.frobenius * (a ^ blsX).conjugate) ^ blsX) ^ blsX *
+      (a.frobenius * (a ^ blsX).conjugate).frobenius.frobenius *
+      (a.frobenius * (a ^ blsX).conjugate).conjugate := by
+  unfold finalExpTail
+  extract_lets b
+  have hbEq : b = a.frobenius * (a ^ blsX).conjugate := by
+    dsimp only [b]
+    rw [Fp12.compressedPow_eq_pow ha]
+  have hb : b ^ (Fp.modulus ^ 4) * b = b ^ (Fp.modulus ^ 2) := by
+    rw [hbEq]
+    exact Fp12.cyclotomic_relation_mul (Fp12.cyclotomic_relation_frobenius ha)
+      (Fp12.cyclotomic_relation_conjugate (Fp12.cyclotomic_relation_pow ha _))
+  rw [Fp12.compressedPow_eq_pow hb, Fp12.compressedPow_eq_pow (Fp12.cyclotomic_relation_pow hb _),
+    hbEq]
+
 /-- The final exponentiation raises its argument to `(p^12 - 1) / r`. -/
 theorem finalExponentiation_eq_pow (f : Fp12) : finalExponentiation f = f ^ finalExpExponent := by
   unfold finalExponentiation
-  extract_lets t m a b c
+  extract_lets m a
   have hm : m ^ (Fp.modulus ^ 4) * m = m ^ (Fp.modulus ^ 2) :=
     Fp12.easy_part_cyclotomic_relation f
   have haEq : a = (m ^ ((blsX + 1) / 3)) ^ (blsX + 1) := by
@@ -635,21 +653,61 @@ theorem finalExponentiation_eq_pow (f : Fp12) : finalExponentiation f = f ^ fina
   have ha : a ^ (Fp.modulus ^ 4) * a = a ^ (Fp.modulus ^ 2) := by
     rw [haEq]
     exact Fp12.cyclotomic_relation_pow (Fp12.cyclotomic_relation_pow hm _) _
-  have hbEq : b = a.frobenius * (a ^ blsX).conjugate := by
-    dsimp only [b]
-    rw [Fp12.compressedPow_eq_pow ha]
-  have hb : b ^ (Fp.modulus ^ 4) * b = b ^ (Fp.modulus ^ 2) := by
-    rw [hbEq]
-    exact Fp12.cyclotomic_relation_mul (Fp12.cyclotomic_relation_frobenius ha)
-      (Fp12.cyclotomic_relation_conjugate (Fp12.cyclotomic_relation_pow ha _))
-  dsimp only [c]
-  rw [Fp12.compressedPow_eq_pow hb,
-    Fp12.compressedPow_eq_pow (Fp12.cyclotomic_relation_pow hb _), hbEq, haEq]
-  dsimp only [m, t]
+  rw [finalExpTail_eq ha, haEq]
+  dsimp only [m, finalExpEasy]
   simp only [Fp12.inverse_eq_pow, Fp12.conjugate_eq_pow, Fp12.frobenius_eq_pow,
     ← pow_mul, ← pow_add]
   -- Both exponents are numbers; the kernel compares them modulo `p^12 - 1`.
   exact Fp12.pow_eq_pow_of_mod (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+/-- The cube of the final exponentiation raises its argument to `3 (p^12 - 1) / r`. -/
+theorem finalExponentiationCube_eq_pow (f : Fp12) :
+    finalExponentiationCube f = f ^ (3 * finalExpExponent) := by
+  unfold finalExponentiationCube
+  extract_lets m a
+  have hm : m ^ (Fp.modulus ^ 4) * m = m ^ (Fp.modulus ^ 2) :=
+    Fp12.easy_part_cyclotomic_relation f
+  have haEq : a = (m ^ (blsX + 1)) ^ (blsX + 1) := by
+    dsimp only [a]
+    rw [Fp12.compressedPow_eq_pow hm,
+      Fp12.compressedPow_eq_pow (Fp12.cyclotomic_relation_pow hm _)]
+  have ha : a ^ (Fp.modulus ^ 4) * a = a ^ (Fp.modulus ^ 2) := by
+    rw [haEq]
+    exact Fp12.cyclotomic_relation_pow (Fp12.cyclotomic_relation_pow hm _) _
+  rw [finalExpTail_eq ha, haEq, Fp12.cyclotomicSquare_eq_mul_self hm]
+  dsimp only [m, finalExpEasy]
+  simp only [Fp12.inverse_eq_pow, Fp12.conjugate_eq_pow, Fp12.frobenius_eq_pow,
+    ← pow_mul, ← pow_add]
+  -- Both exponents are numbers; the kernel compares them modulo `p^12 - 1`.
+  exact Fp12.pow_eq_pow_of_mod (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+/-- Every nonzero output of the final exponentiation is an `r`-th root of unity. -/
+theorem finalExponentiation_pow_modulus {f : Fp12} (h : finalExponentiation f ≠ 0) :
+    finalExponentiation f ^ Fr.modulus = 1 := by
+  have hf : f ≠ 0 := by
+    rintro rfl
+    exact h (by rw [finalExponentiation_eq_pow, zero_pow (by decide)])
+  rw [finalExponentiation_eq_pow, ← pow_mul,
+    show finalExpExponent * Fr.modulus = Fintype.card Fp12 - 1 by
+      rw [TwistFrobenius.card_fp12]; decide]
+  exact FiniteField.pow_card_sub_one_eq_one f hf
+
+/-- The cube of the final exponentiation is 1 exactly when the final exponentiation is 1.
+
+The output is zero or an `r`-th root of unity, and `r` is prime to 3. -/
+theorem finalExponentiationCube_isOne (f : Fp12) :
+    (finalExponentiationCube f).isOne = (finalExponentiation f).isOne := by
+  rw [Bool.eq_iff_iff, Fp12.isOne_iff, Fp12.isOne_iff, finalExponentiationCube_eq_pow, pow_mul',
+    ← finalExponentiation_eq_pow]
+  refine ⟨fun h3 => ?_, fun h1 => by rw [h1, one_pow]⟩
+  have h0 : finalExponentiation f ≠ 0 := by
+    rintro h
+    rw [h, zero_pow (by decide)] at h3
+    exact zero_ne_one h3
+  have hr := finalExponentiation_pow_modulus h0
+  rw [← orderOf_eq_one_iff]
+  exact Nat.eq_one_of_dvd_coprimes (by decide +kernel) (orderOf_dvd_of_pow_eq_one h3)
+    (orderOf_dvd_of_pow_eq_one hr)
 
 /-- The final exponentiation is multiplicative. -/
 theorem finalExponentiation_mul (a b : Fp12) :

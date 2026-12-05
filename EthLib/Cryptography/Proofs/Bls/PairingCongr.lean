@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Bls.Pairing
+public import EthLib.Cryptography.Proofs.Bls.FinalExponentiation
 public import EthLib.Cryptography.Proofs.Bls.G1Group
 public import EthLib.Cryptography.Proofs.Bls.G2Group
 public import EthLib.Cryptography.Proofs.Bls.MillerLoop
@@ -122,8 +123,8 @@ theorem pairingCheck_eq_finalExp_prod (pairs : Array (G1 × G2)) :
       (finalExponentiation ((pairs.toList.filterMap pairFactor).foldl (· * ·) Fp12.one)).isOne := by
   unfold pairingCheck
   dsimp only
-  rw [millerLoopAll_eq_prod, conjugate_prod, List.map_map, filterMap_pairFactor, Fp12.one_eq_one,
-    ← List.prod_eq_foldl]
+  rw [finalExponentiationCube_isOne, millerLoopAll_eq_prod, conjugate_prod, List.map_map,
+    filterMap_pairFactor, Fp12.one_eq_one, ← List.prod_eq_foldl]
   rfl
 
 /-- Pairs whose points have the same group elements have the same factor. -/
