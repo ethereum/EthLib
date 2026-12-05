@@ -1284,23 +1284,61 @@ private theorem replayRewards_matches {fork : Fork} {pre post : BalanceReplay pr
           (fun _ _ _ h ok => replayDeltas_matches _ _ h ok)
           (replayDeltas_matches _ _ initial rewardOk) folded) last
 
+private theorem replayDeltas_indexable {fork : Fork} (source : BalanceSource)
+    (deltas : Array Gwei × Array Gwei) {pre post : BalanceReplay preset fork}
+    (initial : pre.1.RegistryIndexable) (ok : replayDeltas source deltas pre = .ok post) :
+    post.1.RegistryIndexable := by
+  apply foldlM_ok_invariant (fun pre => pre.1.RegistryIndexable) _ initial ok
+  intro pre i post initial ok
+  simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left', liftAccessor_ok] at ok
+  obtain ⟨index, _, rewarded, rewardedOk, after, afterOk, rfl⟩ := ok
+  obtain ⟨middle, rewardedOk, rfl⟩ := rewardedOk
+  unfold BeaconState.RegistryIndexable at initial ⊢
+  rw [(sameSizes_decreaseBalance afterOk).1, (sameSizes_increaseBalance rewardedOk).1]
+  exact initial
+
+private theorem replayRewards_indexable {fork : Fork} {pre post : BalanceReplay preset fork}
+    (initial : pre.1.RegistryIndexable)
+    (ok : replayRewards (config := config) pre = .ok post) : post.1.RegistryIndexable := by
+  simp only [replayRewards] at ok
+  split at ok
+  · cases ok
+    exact initial
+  · simp only [bind_ok_iff] at ok
+    obtain ⟨ordinary, _, inactivity, _, ok⟩ := ok
+    split at ok
+    · simp only [bind_ok_iff] at ok
+      obtain ⟨middle, folded, last⟩ := ok
+      exact replayDeltas_indexable _ _
+        (foldlM_ok_invariant (fun pre => pre.1.RegistryIndexable)
+          (fun _ _ _ h ok => replayDeltas_indexable _ _ h ok) initial folded) last
+    · simp only [bind_ok_iff] at ok
+      obtain ⟨rewards, _, rewarded, rewardOk, middle, folded, last⟩ := ok
+      exact replayDeltas_indexable _ _
+        (foldlM_ok_invariant (fun pre => pre.1.RegistryIndexable)
+          (fun _ _ _ h ok => replayDeltas_indexable _ _ h ok)
+          (replayDeltas_indexable _ _ initial rewardOk) folded) last
+
 /-- Every event of an epoch replay is bounded by its recorded limits.
 
-The replay trace carries the bounds and the equal sizes of the balances, one step at a time. -/
+The trace carries the bounds, the equal balance sizes and the 64-bit registry fit, step by step. -/
 private theorem epochBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
     {post : BalanceReplay preset fork} (initial : BalancesMatch s)
-    (early : fork < .glamsterdam)
+    (indexable : s.RegistryIndexable)
     (ok : epochBalanceReplay (config := config) (checks := checks) s = .ok post) :
     EventsBounded post.2 := by
-  let Holds (pre : BalanceReplay preset fork) : Prop := BalancesMatch pre.1 ∧ EventsBounded pre.2
-  -- Carrying passes keep the events, so only the equal sizes of the balances need a frame.
+  let Holds (pre : BalanceReplay preset fork) : Prop :=
+    BalancesMatch pre.1 ∧ EventsBounded pre.2 ∧ pre.1.RegistryIndexable
+  -- Carrying passes keep the events, so only the sizes need a frame.
   have carry {pre post : BalanceReplay preset fork}
       {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
       (frame : ∀ a b, action a = .ok b → BalancesMatch a → BalancesMatch b)
+      (fit : ∀ a b, action a = .ok b → a.RegistryIndexable → b.RegistryIndexable)
       (held : Holds pre) (step : carryBalance action pre = .ok post) : Holds post := by
     simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
     obtain ⟨after, afterOk, rfl⟩ := step
-    exact ⟨frame _ _ afterOk held.1, held.2⟩
+    exact ⟨frame _ _ afterOk held.1, held.2.1, fit _ _ afterOk held.2.2⟩
   have single (event : BalanceEvent preset) (credits : event.credits ≤ event.creditLimit)
       (debits : event.debits ≤ event.debitLimit) : EventsBounded [event] := by
     intro e member
@@ -1308,33 +1346,42 @@ private theorem epochBalanceReplay_bounded {fork : Fork} {s : BeaconState preset
     subst e
     exact ⟨credits, debits⟩
   refine ((epochBalanceReplay_trace ok).transport (fun a b => Holds a → Holds b)
-    (fun _ => id) (fun one two => two ∘ one) ?_ ⟨initial, by simp [EventsBounded]⟩).2
+    (fun _ => id) (fun one two => two ∘ one) ?_ ⟨initial, by simp [EventsBounded], indexable⟩).2.1
   intro k member pre after step held
   cases k <;> simp only [epochReplayAction] at step
   case justification =>
     exact carry (fun _ _ ok => balancesMatch_of_sameSizes
-      (sameSizes_processJustificationAndFinalization ok)) held step
+      (sameSizes_processJustificationAndFinalization ok))
+      (fun _ _ ok fit => by
+        unfold BeaconState.RegistryIndexable at fit ⊢
+        rw [(sameSizes_processJustificationAndFinalization ok).1]
+        exact fit) held step
   case inactivity =>
     split at step
-    · exact carry (fun _ _ ok => (frame_processInactivityUpdates ok).balancesMatch) held step
+    · exact carry (fun _ _ ok => (frame_processInactivityUpdates ok).balancesMatch)
+        (fun _ _ ok => (frame_processInactivityUpdates ok).registryIndexable) held step
     · cases step; exact held
-  case rewards => exact ⟨replayRewards_matches held.1 step, replayRewards_bounded held.2 step⟩
+  case rewards =>
+    exact ⟨replayRewards_matches held.1 step, replayRewards_bounded held.2.1 step,
+      replayRewards_indexable held.2.2 step⟩
   case registry =>
-    exact carry (fun _ _ ok => (frame_processRegistryUpdates ok).balancesMatch) held step
+    exact carry (fun _ _ ok => (frame_processRegistryUpdates ok).balancesMatch)
+      (fun _ _ ok => (frame_processRegistryUpdates ok).registryIndexable) held step
   case slashings =>
     simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
     obtain ⟨⟨credit, debit⟩, limitOk, slashed, slashedOk, rfl⟩ := step
     simp only [Prod.mk.injEq] at limitOk
     obtain ⟨limit, limitOk, rfl, rfl⟩ := limitOk
     obtain ⟨limit', limitOk', credits, debits⟩ :=
-      delayed_slashing_bounds pre.1 slashed
-        (BeaconState.RegistryWithinLimit.indexable (pre.1.validators.bound early)) slashedOk
+      delayed_slashing_bounds pre.1 slashed held.2.2 slashedOk
     obtain rfl := Except.ok.inj (limitOk.symm.trans limitOk')
     exact ⟨(frame_processSlashings slashedOk).balancesMatch held.1,
-      eventsBounded_append held.2 (single _ credits.le debits)⟩
+      eventsBounded_append held.2.1 (single _ credits.le debits),
+      (frame_processSlashings slashedOk).registryIndexable held.2.2⟩
   case eth1Reset =>
     split at step
-    · exact carry (fun _ _ ok => (frame_processEth1DataReset ok).balancesMatch) held step
+    · exact carry (fun _ _ ok => (frame_processEth1DataReset ok).balancesMatch)
+        (fun _ _ ok => (frame_processEth1DataReset ok).registryIndexable) held step
     · cases step; exact held
   case pendingDeposits =>
     split at step
@@ -1343,7 +1390,8 @@ private theorem epochBalanceReplay_bounded {fork : Fork} {s : BeaconState preset
       obtain ⟨deposited, depositedOk, rfl⟩ := step
       have bounds := pending_deposit_bound pre.1 deposited held.1 electra depositedOk
       exact ⟨(frame_processPendingDeposits depositedOk).balancesMatch held.1,
-        eventsBounded_append held.2 (single _ bounds.2 bounds.1.le)⟩
+        eventsBounded_append held.2.1 (single _ bounds.2 bounds.1.le),
+        (frame_processPendingDeposits depositedOk).registryIndexable held.2.2⟩
     · cases step; exact held
   case pendingConsolidations =>
     split at step
@@ -1352,7 +1400,8 @@ private theorem epochBalanceReplay_bounded {fork : Fork} {s : BeaconState preset
       obtain ⟨consolidated, consolidatedOk, rfl⟩ := step
       have bounds := consolidation_transfer_bound pre.1 consolidated electra consolidatedOk
       exact ⟨(frame_processPendingConsolidations consolidatedOk).balancesMatch held.1,
-        eventsBounded_append held.2 (single _ bounds.1 bounds.2)⟩
+        eventsBounded_append held.2.1 (single _ bounds.1 bounds.2),
+        (frame_processPendingConsolidations consolidatedOk).registryIndexable held.2.2⟩
     · cases step; exact held
   all_goals simp [EpochStage.prefixStages] at member
 
@@ -2327,15 +2376,25 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState
 
 private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (matched : BalancesMatch x.state)
-    (early : y.fork < .glamsterdam) :
+    (indexable : x.state.RegistryIndexable) (early : y.fork < .hegota) :
     ∃ events, step.balanceEvents = .ok events ∧ EventsBounded events := by
-  have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
+  have before : x.fork < .hegota := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
-  | block engine signed due ok =>
-    obtain ⟨events, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
-      (applySignedBlock_ok ok).2.1
-    refine ⟨events, ?_, blockBalanceReplay_bounded before engine signed.message matched replay⟩
-    simp [Step.balanceEvents, before, replay, pure, Except.pure, bind, Except.bind]
+  | @block fork _ _ engine signed due ok =>
+    replace before : fork < .hegota := before
+    by_cases pre : fork < .glamsterdam
+    · obtain ⟨events, replay⟩ :=
+        blockBalanceReplay_result _ _ pre engine signed.message (applySignedBlock_ok ok).2.1
+      refine ⟨events, ?_, blockBalanceReplay_bounded pre engine signed.message matched replay⟩
+      simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
+        Except.pure]
+    · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
+      obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas before engine
+        signed.message (applySignedBlock_ok ok).2.1
+      refine ⟨events, ?_,
+        gloasBlockBalanceReplay_bounded gloas before engine signed.message matched replay⟩
+      simp only [Step.balanceEvents, pre, gloas, before, and_self, ↓reduceDIte, replay, bind,
+        Except.bind, pure, Except.pure]
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, crossingBound⟩ := upgradeBalanceReplay_bounded upgrades
@@ -2343,24 +2402,31 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
     simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
     obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, _⟩ := advanceCopy
     have cachedMatch := (frame_processSlot cachedOk).balancesMatch matched
+    have cachedIndexable := (frame_processSlot cachedOk).registryIndexable indexable
     obtain ⟨last, epochOk⟩ | ⟨last, _⟩ := epochIfLast_cases epochOk
-    · obtain ⟨middle, updated, events, replay, _⟩ :=
-        epochBalanceReplay_result cached epoched before epochOk
-      refine ⟨events ++ crossings, ?_,
-        eventsBounded_append (epochBalanceReplay_bounded cachedMatch before replay) crossingBound⟩
-      simp [Step.balanceEvents, cachedOk, nextOk, last, replay, advanceOk, crossingOk,
-        pure, Except.pure, bind, Except.bind]
+    · -- The stages before the payments run at every fork.
+      obtain ⟨middle, paid, head, -, -⟩ := processEpoch_cut .payments epochOk
+      rw [stagesBefore_payments] at head
+      obtain ⟨events, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
+      have replayOk : epochBalanceReplay (config := config) (checks := checks) cached =
+          .ok (middle, events) := by
+        simp only [epochBalanceReplay, EpochTrace.run_ok_iff.mpr replay]
+      refine ⟨events ++ crossings, ?_, eventsBounded_append
+        (epochBalanceReplay_bounded cachedMatch cachedIndexable replayOk) crossingBound⟩
+      simp only [Step.balanceEvents, cachedOk, nextOk, last, ↓reduceIte, replayOk, advanceOk,
+        crossingOk, bind, Except.bind, pure, Except.pure]
     · refine ⟨crossings, ?_, crossingBound⟩
       simp [Step.balanceEvents, cachedOk, nextOk, last, advanceOk, crossingOk,
         pure, Except.pure, bind, Except.bind]
 
-/-- The replay of a run from genesis succeeds, and every event stays within its own limits.
+/-- Before Heze, the replay of a run from genesis succeeds, and every event stays within its limits.
 
 No caller supplies a credit or a debit cap. -/
-theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded {g x y : ForkedBeaconState preset}
+theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded_of_lt_hegota
+    {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (early : y.fork < .glamsterdam) (high : Nat) :
+    (early : y.fork < .hegota) (high : Nat) :
     ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events := by
   induction tail with
   | nil => exact ⟨[], rfl, by simp [EventsBounded]⟩
@@ -2369,11 +2435,23 @@ theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded {g x y : ForkedBeaconS
       ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
     by_cases selected : (getCurrentEpoch middle.state).toNat ≤ high + 1
     · obtain ⟨added, addedOk, addedBound⟩ := stepBalanceEvents_bounded step
-        (run_justified_separated (shared.append pre) genesis).1.balancesMatch early
+        (run_justified_separated (shared.append pre) genesis).1.balancesMatch
+        (run_justified_separated (shared.append pre) genesis).1.registryIndexable early
       refine ⟨prior ++ added, ?_, eventsBounded_append priorBound addedBound⟩
       simp [Run.balanceEvents, priorOk, selected, addedOk, pure, Except.pure, bind, Except.bind]
     · refine ⟨prior, ?_, priorBound⟩
       simp [Run.balanceEvents, priorOk, selected, pure, Except.pure, bind, Except.bind]
+
+/-- Before Gloas, a run from genesis has a replay, and every event stays within its own limits.
+
+No caller supplies a credit or a debit cap. -/
+theorem _root_.EthLib.Consensus.Run.balanceEvents_bounded {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (early : y.fork < .glamsterdam) (high : Nat) :
+    ∃ events, tail.balanceEvents high = .ok events ∧ EventsBounded events :=
+  shared.balanceEvents_bounded_of_lt_hegota tail genesis (Nat.lt_trans early (by decide)) high
+
 /-- Every step that ends before Heze has a replay of its balance events.
 
 A block uses the replay of its fork; a slot replays the epoch stages before the payments. -/
@@ -4659,7 +4737,8 @@ private theorem funding_epoch_early {fork : Fork} {s : BeaconState preset fork}
     case pendingDeposits | pendingConsolidations => cases step; exact held
     all_goals simp [EpochStage.prefixStages] at member
   exact funding_no_deposit_credit
-    (epochBalanceReplay_bounded matched (Nat.lt_trans early (by decide)) ok) noDeposits
+    (epochBalanceReplay_bounded matched (BeaconState.RegistryWithinLimit.indexable
+      (s.validators.bound (Nat.lt_trans early (by decide)))) ok) noDeposits
 
 /-- The stages before the payments, and the events of their replay.
 
