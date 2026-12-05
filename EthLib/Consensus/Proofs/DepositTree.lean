@@ -68,18 +68,9 @@ theorem zeroNode_eq (height : Nat) :
 theorem countWord_of_lt {count : Nat} (fits : count < 2 ^ 256) :
     ∃ word, countWord count = .ok word ∧ ⟨word.toArray⟩ = uintBytes bytesPerChunk count := by
   unfold countWord
-  rw [lengthWord_of_lt fits]
-  refine ⟨_, rfl, ?_⟩
-  -- The word copies the 32 bytes of the length word.
-  generalize uintBytes bytesPerChunk count = bytes, (uintBytes_size bytesPerChunk count) = size
-  apply ByteArray.ext
-  apply Array.ext
-  · simp only [Vector.size_toArray]
-    exact size.symm
-  · intro i inside inData
-    simp only [Vector.toArray_ofFn, Array.getElem_ofFn]
-    rw [getElem?_pos bytes i inData]
-    rfl
+  -- The length word is 32 bytes wide, so the word holds its bytes as they are.
+  simp only [lengthWord_of_lt fits, uintBytes_size, ↓reduceDIte]
+  exact ⟨_, rfl, rfl⟩
 
 /-- A count below 2^256 mixes in: the SSZ root with that length mixed in. -/
 theorem mixInCount_eq_ok (root : Root) {count : Nat} (fits : count < 2 ^ 256) :

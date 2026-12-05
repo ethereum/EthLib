@@ -113,7 +113,9 @@ def zeroNode (height : Nat) : Root :=
 def countWord (count : Nat) : Except DepositTreeError Root :=
   -- SSZ writes the length as a uint256, 32 little-endian bytes.
   match lengthWord count with
-  | .ok word => .ok (Vector.ofFn fun i => word[i.val]?.getD 0)
+  | .ok word =>
+    -- A length word is always 32 bytes wide, so the second branch is never taken.
+    if fits : word.size = 32 then .ok ⟨word.data, fits⟩ else .error (.countBeyondCapacity count)
   -- Such a count is far past the leaves of the tree.
   | .error _ => .error (.countBeyondCapacity count)
 
