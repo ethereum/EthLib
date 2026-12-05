@@ -2039,6 +2039,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the facts of a run and of a chain also carry that flags are set only at active validators ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
+  - `RunHolds` and `ChainHolds` (`Totality/Run.lean`, `Totality/ChainHolds.lean`) have a new field `flagged`: each validator with a participation flag set is active at the epoch of the flag (`FlagsActive`).
+  - `FlagsActive.of_processUpgrades` (`Totality/FlagsActive.lean`) is new: the upgrades due at a slot keep it, for well-formed pending attestations.
+
 - In Lean, the chain theorem derives its bound on the slashings from the supply potential, in place of an allowance of named validators ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
   - `ChainSpend` (`Totality/ChainHolds.lean`) loses the field `slashings`, and `blockSpend` (`Totality/ChainBlock.lean`) no longer counts the validators that the slashings of a block name.
   - `BlockStep.whistle` is now a bound on the whistleblower rewards of the whole chain, and `BlockStep.slashed` is new: a bound on the rise of the slashed balances over the whole chain and one more block.
