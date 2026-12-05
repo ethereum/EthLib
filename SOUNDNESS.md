@@ -4930,6 +4930,7 @@ No theorem derives the margin's drift bound, `WindowMarginDriftNear`, yet; it is
 It asks the bound only of the receivers that the proof reads, for every pair of honest sets.
 The receivers it keeps are near the parent; how far the source lags the parent is left to the rule's recency checks.
 Such a receiver is up to date, its head descends from the tested block's parent, and its epoch is at most two epochs after the parent's.
+Its justified epoch is at least the source checkpoint's, and its justified block reads the source checkpoint's block at the source checkpoint's epoch.
 The window runs from the slot after the parent to the slot before the receiver's current slot.
 A bound for every receiver could not hold for any excess read from the source alone.
 For a receiver far after the source, deposits activated after the source raise its window's weight by up to one activation churn per epoch, at most 256 ETH on mainnet from Deneb on.
@@ -4941,6 +4942,7 @@ Under synchrony, the block whose state or pull-up justifies it reaches the recei
 The theorem assumes block agreement among honest stores, block admission, and a delay that fits between the attestation deadline and the next slot.
 It also assumes that, in the caller's store, the source's root reads the receiver's finalized checkpoint when that checkpoint is older.
 So such a receiver's justified epoch is never before the source's epoch.
+`ConfirmedCalls.observed_epoch_le_justified_of_finality` in the same file derives that read from the finality read of honest justified and unrealized justified roots, which the step's `Good` premises carry.
 `Execution.justifiedRun_of_sourceOnParentChain` in `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumDrift.lean` joins the two states by a run.
 Take a near receiver with a justified epoch at least the source's.
 The source and the receiver's justified state are then at the starts of their epochs, at most four epochs apart, and a run leads from the first to the second.
@@ -4975,7 +4977,15 @@ Take a justified block that is a strict ancestor of the source's block, so earli
 Two thirds of the stake can justify it at a later epoch on a branch with no block after it up to that epoch's start, so without the source's block.
 The receiver's head can still descend from the parent, because the source's block descends from the justified block.
 With less than a third of the stake Byzantine, honest validators must then vote for heads off the parent's chain in that later epoch.
-No endpoint reads the theorem yet, so `WindowMarginDriftNear` remains an assumption.
+`NearJustifiedReadsSource` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean` gives a near receiver both facts that the drift bound asks for: the epoch order and the read.
+It does so for each receiver justified at most at a bound epoch, up to a collision of two honest stores.
+The coverage headlines take it as a premise next to the drift bound.
+When the root is in a receiver's filtered tree, `RootViableAt` bounds the receiver's justified epoch by the call's or the caller's epoch, and that is the bound.
+`Execution.honestHeadsCover_of_historical_anchor` has no such bound, so it asks the read of every near receiver, an assumption on the run.
+`ConfirmedCalls.walkMembers_cover` derives `NearJustifiedReadsSource` for each walked member, with the call's epoch as the bound.
+The order comes from `ConfirmedCalls.observed_epoch_le_justified_of_finality`, and the read from `ConfirmedCalls.justifiedRead_of_call`.
+So `MemberObligations` includes `EarlyJustifiedReadsSource` for the member's parent, against the call's current target.
+`WindowMarginDriftNear` remains an assumption on the run.
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.
 The run also assumes `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.

@@ -558,7 +558,8 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time checkpoint source
+      shift)
     {finish : Slot} {exitAllowance : ℕ}
     -- The window reserve and the receivers' exits read one reserve value.
     (reserve : SourceWindowReserveWith (J := J) (config := config) ((e.world n).state u) head
@@ -598,6 +599,8 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     {bound : Epoch}
     (viableAt : ∀ T, (e.world n).time ≤ T → T ≤ time →
       HonestHeadsCover (e := e) root (e.world n).time T → RootViableAt (e := e) root T bound)
+    -- Near receivers justified by that bound read the source checkpoint.
+    (reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n time checkpoint bound)
     (exits : ReceiverWindowExitsNearWith (e := e) (computeEpochAtSlot preset parent.slot) source
       first (e.world n).time time exitAllowance)
     (late : LateDutyMajority (e := e) (computeEpochAtSlot preset parent.slot)
@@ -609,6 +612,8 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
       HistoricalDirectSafetyEvidence (e := e) pre time := by
   classical
   have positive := fit.positive
+  by_cases clear : HonestCollision (e := e) time
+  · exact .inr (.inl clear)
   -- The same-store finalized family, or the evidence alternative, once for the horizon.
   rcases e.finalizedFamily_or_historical_evidence anchored start sound anchorSlot anchorBoundary
       slots bounded roots absent parameters genesis pre heldEarly enough terminal caller callerTime
@@ -658,8 +663,9 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
       obtain ⟨nodes, _, tree, _⟩ := Store.getHead_leaf receiverHeadOk
       have lowK : (e.world n).time ≤ (e.world k).time := atTime ▸ low
       have highK : (e.world k).time ≤ time := atTime ▸ high
-      have route := (viableAt T low high covers w receiver k nodes receiverHead atTime upToDate
-        receiverHeadOk tree).imp_right And.left
+      have routeBound := viableAt T low high covers w receiver k nodes receiverHead atTime
+        upToDate receiverHeadOk tree
+      have route := routeBound.imp_right And.left
       rcases known_or_collision_of_viable anchored start caller receiver callerHeld tree route with
         known | ⟨r, evidence, searched⟩
       swap
@@ -770,7 +776,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
           parentParticipantsOk registry aligned increment supportOk discountOk adversaryOk margin
           low
           (sourceReads.of_le (by omega))
-          (drift.of_le (by omega))
+          (drift.of_le (by omega)) (reads.of_le (by omega) clear)
           (receiverLast := receiverLast)
           (fun lo hi ps a b c => reserve lo hi ps a b (UInt64.le_trans c lastLe))
           (fun w hw j ep hj => bounded w hw j ep (by omega))
@@ -787,7 +793,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
           scoreOk participantsOk
           (exits w receiver k receiverHead current receiverLast receiverEpoch lowK highK upToDate
             receiverHeadOk currentOk receiverLastOk receiverEpochOk nearParent)
-          (fun a ha i hi => absent a ha i (by omega)) tree route
+          (fun a ha i hi => absent a ha i (by omega)) tree routeBound
           (fun gloas => fun a ha i hi => registries a ha i (by omega))
         exact step
       · -- Duty-epoch step at time `T`, with the late majority's complete epoch after the call.
@@ -876,7 +882,8 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time checkpoint source
+      shift)
     {finish : Slot}
     -- The reserve is read up to the slot before the current slot of an honest reference store.
     --
@@ -930,6 +937,11 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
     --
     -- A companion theorem derives its late half from an honest signer.
     (viable : RootViable (e := e) root (e.world n).time time)
+    -- An assumption on the run: every near receiver reads the source checkpoint.
+    --
+    -- The viability gives no epoch bound, so the bound is the largest epoch.
+    (reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n time checkpoint
+      (UInt64.ofNat (2 ^ 64 - 1)))
     -- The exits of each receiver within two epochs of the parent are assumed.
     (exits : ReceiverWindowExitsNear (e := e) (computeEpochAtSlot preset parent.slot) source first
       (e.world n).time time)
@@ -967,7 +979,7 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
     (fun _ low high _ w receiver k nodes _ atTime upToDate _ tree =>
       (viable w receiver k nodes (atTime ▸ low) (atTime ▸ high) upToDate tree).imp_right
         fun inTree => ⟨inTree, epoch_le_max _⟩)
-    exits late
+    reads exits late
 
 /-- A guarded historical margin keeps the block on every honest head chain until the horizon.
 
@@ -1024,7 +1036,8 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time checkpoint source
+      shift)
     {finish : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first finish)
@@ -1065,6 +1078,9 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
     (leaf : RootKeepsViableLeaf (e := e) root (e.world n).time time)
     -- Each later justified checkpoint has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) callerEpoch (e.world n).time time)
+    -- An assumption here: near receivers justified by the caller's epoch read the source.
+    (reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n time checkpoint
+      callerEpoch)
     (exits : ReceiverWindowExitsNear (e := e) (computeEpochAtSlot preset parent.slot) source first
       (e.world n).time time)
     (late : LateDutyMajority (e := e) (computeEpochAtSlot preset parent.slot)
@@ -1127,7 +1143,7 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
           (consistent w receiver k lowK highK upToDate (UInt64.not_lt.mp later))
           (leaf w receiver k nodes lowK highK upToDate tree)).imp_right
           fun inTree => ⟨inTree, UInt64.not_lt.mp later⟩)
-    exits late
+    reads exits late
 
 
 /-- A guarded historical margin keeps the block on every honest head chain until the horizon.
@@ -1186,7 +1202,8 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time checkpoint source
+      shift)
     {finish : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first finish)
@@ -1232,6 +1249,9 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
     (delay : preset.InclusionDelayPositive)
     -- The signer follows from Byzantine stake below two thirds in each state counting later votes.
     (byzantine : ByzantineCountedStake (e := e) callerEpoch (e.world n).time time)
+    -- An assumption here: near receivers justified by the caller's epoch read the source.
+    (reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n time checkpoint
+      callerEpoch)
     (exits : ReceiverWindowExitsNear (e := e) (computeEpochAtSlot preset parent.slot) source first
       (e.world n).time time)
     (late : LateDutyMajority (e := e) (computeEpochAtSlot preset parent.slot)
@@ -1261,7 +1281,7 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
     (Execution.justifiedHonestlySigned anchored start anchorSlot anchorHeader anchorZero slots
         parameters delay genesis pre roots absent heldEarly bounded enough terminal afterAnchor
         byzantine)
-    exits late
+    reads exits late
 
 /-- The root of a checked call is viable at each time from the call, or an alternative holds.
 
@@ -1497,7 +1517,8 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time checkpoint source
+      shift)
     {finish : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first finish)
@@ -1556,6 +1577,11 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
     (realizedHead : AcceptedRealizedHead ((e.world n).state u) config head (chain ++ [root]))
     (startCovers : HonestHeadsCover (e := e) startRoot (e.world n).time (time + 1))
+    -- An assumption here: near receivers justified by the call's epoch read the source checkpoint.
+    --
+    -- The confirmation step derives it for each walked member.
+    (reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n time checkpoint
+      (computeEpochAtSlot preset slot))
     (exits : ReceiverWindowExitsNear (e := e) (computeEpochAtSlot preset parent.slot) source first
       (e.world n).time time)
     (late : LateDutyMajority (e := e) (computeEpochAtSlot preset parent.slot)
@@ -1597,7 +1623,8 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
       callerTime sourceReads drift reserve reference referenceTime referenceUpToDate
       referenceSlotOk finishOk bounded roots unslashed ceiling scoreFits parameters genesis pre
       heldEarly enough terminal headDescends historicalBelow callerEpochOk historicalEpochOk near
-      epochStartOk epochStartTimeOk historyCovers absent parentCovers fit viable.1 exits late with
+      epochStartOk epochStartTimeOk historyCovers absent parentCovers fit viable.1 reads exits
+      late with
     cover | collision | historicalEvidence
   · exact .inl cover
   · exact .inr (.inl collision)
@@ -1656,7 +1683,8 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
       discount.toNat + 2 * support.toNat)
     (callerTime : (e.world n).time ≤ time)
     (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
-    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time source shift)
+    (drift : WindowMarginDriftNear (e := e) block.parentRoot parent n time checkpoint source
+      shift)
     {finish : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first finish)
@@ -1715,6 +1743,11 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
     (realizedHead : AcceptedRealizedHead ((e.world n).state u) config head (chain ++ [root]))
     (startCovers : HonestHeadsCover (e := e) startRoot (e.world n).time (time + 1))
+    -- An assumption here: near receivers justified by the call's epoch read the source checkpoint.
+    --
+    -- The confirmation step derives it for each walked member.
+    (reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n time checkpoint
+      (computeEpochAtSlot preset slot))
     (exits : ReceiverWindowExitsNear (e := e) (computeEpochAtSlot preset parent.slot) source first
       (e.world n).time time)
     (late : LateDutyMajority (e := e) (computeEpochAtSlot preset parent.slot)
@@ -1741,7 +1774,7 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
       historicalBelow callerEpochOk historicalEpochOk near epochStartOk epochStartTimeOk
       historyCovers absent parentCovers fit anchorEpochOk pinned anchorHeader anchorZero delay
       byzantine included quorumDrift anchorGenesis incrementPositive headOk headEq inputs walked
-      realized realizedHead startCovers exits late with
+      realized realizedHead startCovers reads exits late with
     cover | alternatives
   swap
   · exact .inr alternatives

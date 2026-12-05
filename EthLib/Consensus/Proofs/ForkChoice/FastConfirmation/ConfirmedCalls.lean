@@ -62,7 +62,8 @@ def CallAt (u : ValidatorIndex) (optimistic : ℕ → OptimisticStore preset for
 
 /-- The inputs of the coverage step for one walked member of one call. -/
 def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) (head : Root)
-    (source : BeaconState preset fork) (slot : Slot) (member : Root) (limit : ℕ) : Prop :=
+    (checkpoint : Checkpoint) (source : BeaconState preset fork) (slot : Slot) (member : Root)
+    (limit : ℕ) : Prop :=
   -- They read the member's block, its parent, the proposer score and the windows of the parent.
   ∀ (block parent : BeaconBlock preset fork) (first last beforeBlock : Slot)
     (boost maximum support discount adversary : Gwei)
@@ -89,7 +90,14 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
       -- The excess `shift` pays for the drift of each later window from the source's balances.
       --
       -- An assumption on the run: the drift bound of the excess.
-      WindowMarginDriftNear (e := e) block.parentRoot parent n limit source shift ∧
+      --
+      -- It asks only of the receivers whose justified block reads the source checkpoint.
+      WindowMarginDriftNear (e := e) block.parentRoot parent n limit checkpoint source shift ∧
+      -- An assumption on the run: the other early justified checkpoints read the source.
+      --
+      -- It buys the read of the source checkpoint that the drift bound asks for.
+      (∀ target, ((e.world n).state u).getCurrentTarget config head = .ok target →
+        EarlyJustifiedReadsSource (e := e) block.parentRoot parent n limit checkpoint target) ∧
       -- Each later window keeps the near exit reserve of the source.
       --
       -- The reserve of each later window is an assumption on the run too.
@@ -153,7 +161,8 @@ def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : Validat
     AcceptedRealizedHead ((e.world n).state u) config head.root (chain ++ [after.confirmedRoot]) ∧
     -- They include each member's inputs.
     ∀ member ∈ chain ++ [after.confirmedRoot],
-      MemberObligations (e := e) u n head.root source slot member limit
+      MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
+        slot member limit
 
 /-! ## The confirmation of an honest store -/
 
@@ -1683,7 +1692,7 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
     Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount blockOk parentOk
       firstOk discountOk
   -- The source window's reserve, at the reference store.
-  obtain ⟨shift, -, -, reserveAll, -, -⟩ := members _ rootMem block parent first last
+  obtain ⟨shift, -, -, -, reserveAll, -, -⟩ := members _ rootMem block parent first last
     beforeBlock boost maximum support discount adversary parentParticipants blockOk parentOk
     boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk supportOk discountOk
     adversaryOk
@@ -1787,6 +1796,44 @@ private def parentOrSelf (store : Store preset fork) (r : Root) : Root :=
   match store.block r with
   | .ok b => b.parentRoot
   | .error _ => r
+
+/-- The current target of a held head in a caller's store can be computed.
+
+The only held block with an unknown parent is the anchor, before the call's epoch. -/
+private theorem currentTarget_exists (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
+    {i n : ℕ} (event : events[i]? = some n) (bound : (e.world n).time ≤ limit) {head : Root}
+    {headBlock : BeaconBlock preset fork}
+    (headHeld : ((e.world n).state u).blocks[head]? = some headBlock) :
+    ∃ target, ((e.world n).state u).getCurrentTarget config head = .ok target := by
+  obtain ⟨slot, -, slotOk, slotEq, -, -⟩ := ctx.atSlots i n event
+  have reached := (ctx.forward n).reachable
+  have anchorLe : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq ctx.anchorSlot
+  have lower := reached.parentsBelow anchorLe (ctx.absent u ctx.caller n bound)
+  obtain ⟨_, -, anchorFound⟩ := reached.anchor_known
+  have startOk := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) slot
+  -- The anchor's slot is before the start of the call's epoch.
+  have anchorBefore :
+      anchorBlock.slot ≤ slot / preset.SLOTS_PER_EPOCH * preset.SLOTS_PER_EPOCH := by
+    have value := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
+    have before := UInt64.lt_iff_toNat_lt.mp ctx.anchorEpochBefore
+    simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div] at before value
+    have later : firstSlot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤
+        slot.toNat / preset.SLOTS_PER_EPOCH.toNat := Nat.div_le_div_right (by omega)
+    have succ := Nat.lt_mul_div_succ anchorState.slot.toNat ctx.positive
+    have grow := Nat.mul_le_mul_left preset.SLOTS_PER_EPOCH.toNat
+      (show anchorState.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1 ≤
+        slot.toNat / preset.SLOTS_PER_EPOCH.toNat by omega)
+    rw [UInt64.le_iff_toNat_le, value, ctx.anchorSlot, Nat.mul_comm]
+    omega
+  obtain ⟨ancestor, walk⟩ := Store.getAncestor_ok_of_orphans_le lower
+    (fun _ _ held orphan => UInt64.le_trans (reached.orphans_le anchorLe held orphan anchorFound)
+      anchorBefore) (node := ⟨head, .pending⟩) headHeld
+  have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
+      .ok (computeEpochAtSlot preset slot) := by
+    simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
+  refine ⟨_, Store.getCurrentTarget_eq_ok_iff.mpr ⟨_, ancestor.root, epochOk, ?_, rfl⟩⟩
+  simp [Store.getCheckpointBlock, startOk, walk, Except.mapError, bind, Except.bind, pure,
+    Except.pure]
 
 /-- In a walk from a head down to a start, each member's parent is the member before it.
 
@@ -1937,7 +1984,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
   obtain ⟨beforeBlock, participants, -, beforeOk, participantsOk, -, -⟩ :=
     Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount blockOk parentOk
       firstOk discountOk
-  obtain ⟨shift, margin, drift, reserveAll, late, newlyActive⟩ :=
+  obtain ⟨shift, margin, drift, earlyReads, reserveAll, late, newlyActive⟩ :=
     memberObligations m hm block parent first last beforeBlock boost maximum support discount
       adversary participants blockOk parentOk boostOk firstOk lastOk beforeOk maximumOk
       participantsOk supportOk discountOk adversaryOk
@@ -2003,6 +2050,34 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       exact .inl (Store.isAncestor_trans rootFound memberFound above below)
     · exact (Store.viable_of_ancestor tree below (.inr inTree)).imp_right fun memberIn =>
         ⟨memberIn, early⟩
+  -- Each near receiver justified by the call's epoch reads the source checkpoint.
+  have parentHeld := Store.block_ok_iff.mp parentOk
+  have memberHeld := Store.block_ok_iff.mp blockOk
+  have callerDescends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩
+      ⟨block.parentRoot, .pending⟩ = .ok true :=
+    Store.isAncestor_trans memberHeld parentHeld headDescends
+      (Store.isAncestor_pending_parent_of_slot_lt memberHeld parentHeld
+        ((reach n u ctx.caller).parentsBelow (UInt64.le_of_eq ctx.anchorSlot)
+          (ctx.absent u ctx.caller n nBound) m block parent memberHeld parentHeld))
+  obtain ⟨headBlock, headHeld, -⟩ := Store.slot_le_of_isAncestor memberHeld headDescends
+  obtain ⟨target, targetOk⟩ := currentTarget_exists ctx.toCallsCtx calls.1 nBound headHeld
+  have targetEpoch : target.epoch = computeEpochAtSlot preset slot :=
+    (Store.epoch_eq_of_getCurrentTarget epochOk targetOk).trans
+      (Store.getCurrentStoreEpoch_eq slotOk epochOk)
+  have reads : NearJustifiedReadsSource (e := e) block.parentRoot parent n T
+      after.currentEpochObservedJustifiedCheckpoint (computeEpochAtSlot preset slot) := by
+    intro w hw k receiverHead receiverEpoch low high receiverUpToDate receiverHeadOk
+      receiverParent receiverDescends receiverEpochOk receiverNear boundLe
+    have kBound : (e.world k).time ≤ limit := high.trans hT
+    -- The receiver is justified at least at the source's epoch.
+    have ordered := observed_epoch_le_justified_of_finality ctx.toCallsCtx ctx.sync ctx.admitted
+      ctx.fits good.blocks good.finality calls hw low kBound receiverUpToDate
+    refine .inl ⟨ordered, ?_⟩
+    exact (justifiedRead_of_call ctx.toCallsCtx good.agree ctx.bounded calls nBound
+      (onChainAll m hm block parent blockOk parentOk) parentHeld callerDescends targetOk
+      (earlyReads target targetOk) hw low kBound receiverUpToDate receiverHeadOk receiverParent
+      receiverDescends receiverEpochOk receiverNear ordered
+      (targetEpoch ▸ boundLe)).resolve_right collision
   -- The member's step at time T.
   rcases Execution.honestHeadsCover_of_viableAt
       (room := ctx.room) ctx.sync ctx.slots
@@ -2032,7 +2107,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       historicalBelow epochOk historicalEpochOk near epochStartOk epochStartTimeOk
       (fun t lo hi => historyCovers t lo (by omega))
       (fun a ha i le => ctx.absent a ha i (le.trans hT)) parentCovers
-      ctx.fit viableAt exits (fun w hw k ep st lo hi => late w hw k ep st lo (hi.trans hT))
+      ctx.fit viableAt reads exits (fun w hw k ep st lo hi => late w hw k ep st lo (hi.trans hT))
     with covered | collision | historicalEvidence
   · exact .inl covered
   · exact .inr (.inl (collisionAt collision))
