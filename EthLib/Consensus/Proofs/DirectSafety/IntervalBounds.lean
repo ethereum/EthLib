@@ -3489,6 +3489,33 @@ private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
     early i.toNat v found activated events covered
     (balance_le_add_balanceRise tail early high endEpoch replayed i.toNat)
 
+/-- Before Gloas, a key active at `x` and active and unslashed at `y` loses at most its charge. -/
+theorem effectiveFall_le_keyLoss {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (early : y.fork < .glamsterdam) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (i : ValidatorIndex) (v w : Validator)
+    (found : x.state.validators.data[i.toNat]? = some v)
+    (located : y.state.validators.data[i.toNat]? = some w)
+    (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    (activeY : isActiveValidator w (getCurrentEpoch y.state) = true)
+    (unslashed : w.slashed = false) :
+    effectiveAt x i.toNat - effectiveAt y i.toNat ≤ keyLoss x i.toNat events := by
+  -- Every event finds the key active at its start, in its current or previous epoch.
+  have supported := intervalLoss_supported_events shared tail genesis early high
+    endEpoch events replayed i.toNat v w found located active (.inl activeY)
+  -- A key unslashed at `y` gains nothing from slashing events, so the drop covers every balance.
+  have covered := intervalLoss_filtered_coverage tail early high endEpoch events replayed
+    i.toNat supported fun event member source =>
+      intervalLoss_event_nondebit shared tail genesis early high endEpoch events replayed
+        i v w found located unslashed event member source
+  exact intervalLoss_effective_loss shared tail genesis caps aligned
+    early i.toNat v found (Consensus.Internal.assigned_of_active active) events covered
+    (balance_le_add_balanceRise tail early high endEpoch replayed i.toNat)
+
 private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
