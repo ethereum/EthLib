@@ -123,7 +123,9 @@ def txParam (env : FrameTxEnv) (st : FrameTxState) (param : U256) : Option U256 
   | 0x0E => some (BitVec.ofNat 256 tx.nonceKeys.length)
   | 0x0F => some (U256.fromBeBytes (nonceKeysHash tx.nonceKeys))
   -- The first key, or 0 for no keys.
-  | 0x10 => some (tx.nonceKeys.headD 0)
+  | 0x10 => match tx.nonceKeys with
+    | key :: _ => some key
+    | [] => some 0
   | _ => none
 
 /-- The value of `FRAMEPARAM` for a parameter of the frame at `index`.

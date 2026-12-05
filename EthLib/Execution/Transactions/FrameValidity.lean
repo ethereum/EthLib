@@ -80,7 +80,9 @@ def validateSignature (s : FrameSignature) (sender : Address) (sigHash : Hash32)
   | .secp256k1 =>
     -- `v (1 byte) || r (32 bytes) || s (32 bytes)`.
     unless s.signature.size = 65 do throw (.signatureLength s.signature.size)
-    let v := s.signature[0]!.toNat
+    -- The size check above leaves a first byte, so the error here never happens.
+    let some first := s.signature.data[0]? | throw (.signatureLength s.signature.size)
+    let v := first.toNat
     let r := wordAt s.signature 1
     let sv := wordAt s.signature 33
     -- `v` is the recovery id, 0 or 1, as in the typed transactions of EIP-2718.
