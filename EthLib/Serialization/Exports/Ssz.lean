@@ -261,33 +261,20 @@ def hashTreeRootOf (args : PyValue × PyValue) : Result ByteArray := do
 @[export eth_ssz_hash_tree_root]
 def hashTreeRootExport (args : PyValue) : Result PyValue := pyExport hashTreeRootOf args
 
-/-- The step that one part of a path names, read against the type the path has reached.
+/-- The step that one part of a path names.
 
-A part is a position, a word for a mixed-in node, or the name of a field of a container.
-
-A container takes the names of its fields only; a position given for a field is refused. -/
-def pathStep (shape : Option Desc) (part : PyValue) : Result PathStep :=
-  match part, shape with
-  | .int position, some (.container _ _) | .int position, some (.progressiveContainer _ _ _) =>
-    toResult "path rejected" (.error (Err.noSuchField position) : Except Err PathStep)
-  | .int position, _ => return .position position
+A part is a position, a word for a mixed-in node, or the name of a field. -/
+def pathStep : PyValue → Result PathStep
+  | .int position => return .position position
   -- The word `__len__` names the length.
-  | .str "__len__", _ => return .length
+  | .str "__len__" => return .length
   -- The word `__active_fields__` names the field layout of a progressive container.
-  | .str "__active_fields__", _ => return .activeFields
+  | .str "__active_fields__" => return .activeFields
   -- The word `__selector__` names the selector of a union.
-  | .str "__selector__", _ => return .selector
-  | .str name, some (.container names _) | .str name, some (.progressiveContainer _ names _) =>
-    if names.contains name then return .position (names.idxOf name)
-    -- A field that the struct does not declare; a name has no position, so the fault carries 0.
-    else toResult "path rejected" (.error (Err.noSuchField 0) : Except Err PathStep)
-  -- A name on a basic value, which has no parts to address.
-  | .str _, some .bool | .str _, some (.uint _) =>
-    toResult "path rejected" (.error Err.noParts : Except Err PathStep)
-  -- A name on another shape: a position spelled as something other than an integer.
-  | .str _, some _ => toResult "path rejected" (.error Err.notAPosition : Except Err PathStep)
-  | .str name, none => rejectArgument "path" s!"no field {name}"
-  | _, _ => rejectArgument "path" "a part must be an int or a str"
+  | .str "__selector__" => return .selector
+  -- Any other word names a field, and the type the path reaches decides whether it has one.
+  | .str name => return .field name
+  | _ => rejectArgument "path" "a part must be an int or a str"
 
 /-- The steps that the parts of a path name, in path order, after the steps read (held last first).
 
@@ -301,7 +288,7 @@ def pathSteps (root : Desc) (read : List PathStep) (shape : Option Desc) :
     -- No step resolves past the point where the steps leave the tree, so reading stops there.
     if shape.isNone then
       let _ ← toResult "path rejected" (getGeneralizedIndex root (read.reverse ++ [.position 0]))
-    let step ← pathStep shape part
+    let step ← pathStep part
     let next := shape.bind fun shape => (shape.resolveStep step).toOption.bind (·.2)
     pathSteps root (step :: read) next rest
 
@@ -317,7 +304,7 @@ The type is in its tagged form.
 
 Each part of the path is a position, a field name, or a word for a mixed-in node.
 
-A field of a container is named, never given by its position. -/
+A number given for a field of a container is read as the name it spells. -/
 @[export eth_ssz_generalized_index]
 def generalizedIndexExport (args : PyValue) : Result PyValue := pyExport generalizedIndexOf args
 

@@ -44,11 +44,11 @@ The finalized root is the second field of the checkpoint at ordinal 20.
 The current and next committees occupy ordinals 22 and 23 of the state. -/
 theorem lightClientGindices_eq_of_lt (altair : .altair ≤ fork) (beforeGloas : fork < .glamsterdam) :
     getGeneralizedIndex (SszType.desc (BeaconState preset fork))
-        [.position 20, .position 1] = .ok (finalizedRootGindex fork) ∧
+        [.field "finalized_checkpoint", .field "root"] = .ok (finalizedRootGindex fork) ∧
       getGeneralizedIndex (SszType.desc (BeaconState preset fork))
-        [.position 22] = .ok (currentSyncCommitteeGindex fork) ∧
+        [.field "current_sync_committee"] = .ok (currentSyncCommitteeGindex fork) ∧
       getGeneralizedIndex (SszType.desc (BeaconState preset fork))
-        [.position 23] = .ok (nextSyncCommitteeGindex fork) := by
+        [.field "next_sync_committee"] = .ok (nextSyncCommitteeGindex fork) := by
   cases fork
   all_goals try first
     | exact absurd altair (by decide)
@@ -57,9 +57,10 @@ theorem lightClientGindices_eq_of_lt (altair : .altair ≤ fork) (beforeGloas : 
   all_goals
     unfold SszType.desc
     simp +decide [BeaconState.instSszType, SszType.forkContainer, SszType.container,
-      getGeneralizedIndex, Desc.resolveStep, Desc.chunkPosition, Desc.elementType,
-      Desc.chunkCount, SszType.desc, SszFields.descs, BeaconState.names,
-      Bind.bind, Except.bind, Pure.pure, Except.pure, nextPow2, finalizedRootGindex,
+      getGeneralizedIndex, Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition,
+      Desc.elementType, fieldType, fieldOrdinal, Desc.chunkCount, SszType.desc, SszFields.descs,
+      BeaconState.names, untilNames, sinceNames, duringNames, List.idxOf?_cons, Bind.bind,
+      Except.bind, Pure.pure, Except.pure, nextPow2, finalizedRootGindex,
       currentSyncCommitteeGindex, nextSyncCommitteeGindex]
     simp [gindexConcat, gindexDepth, depthFor, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
@@ -72,19 +73,19 @@ From Heze the three eth1 fields before them are gone, so the ordinals drop by th
 The places, and so the indices, stay those of Gloas. -/
 theorem lightClientGindices_eq_of_glamsterdam_le (gloas : .glamsterdam ≤ fork) :
     getGeneralizedIndex (SszType.desc (BeaconState preset fork))
-        [.position (if .hegota ≤ fork then 17 else 20), .position 1] =
-          .ok (finalizedRootGindex fork) ∧
+        [.field "finalized_checkpoint", .field "root"] = .ok (finalizedRootGindex fork) ∧
       getGeneralizedIndex (SszType.desc (BeaconState preset fork))
-        [.position (if .hegota ≤ fork then 19 else 22)] = .ok (currentSyncCommitteeGindex fork) ∧
+        [.field "current_sync_committee"] = .ok (currentSyncCommitteeGindex fork) ∧
       getGeneralizedIndex (SszType.desc (BeaconState preset fork))
-        [.position (if .hegota ≤ fork then 20 else 23)] = .ok (nextSyncCommitteeGindex fork) := by
+        [.field "next_sync_committee"] = .ok (nextSyncCommitteeGindex fork) := by
   cases fork
   all_goals try exact absurd gloas (by decide)
   all_goals
     unfold SszType.desc
     simp +decide [BeaconState.instSszType, SszType.forkContainer, SszType.progressiveContainer,
-      getGeneralizedIndex, Desc.resolveStep, Desc.chunkPosition, Desc.elementType,
-      Desc.chunkCount, SszType.desc, SszFields.descs, BeaconState.names,
+      getGeneralizedIndex, Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition,
+      Desc.elementType, fieldType, fieldOrdinal, Desc.chunkCount, SszType.desc, SszFields.descs,
+      BeaconState.names, untilNames, sinceNames, duringNames, List.idxOf?_cons,
       BeaconState.activeFields, layoutPosition, activePosition, progressiveChunkGindex,
       Bind.bind, Except.bind, Pure.pure, Except.pure, nextPow2, finalizedRootGindex,
       currentSyncCommitteeGindex, nextSyncCommitteeGindex]
@@ -96,11 +97,12 @@ This holds at every fork from Altair and at every preset.
 
 The root is the second field of the finalized checkpoint. -/
 theorem lightClientGindices_eq (altair : .altair ≤ fork) :
-    stateGindex preset fork "finalized_checkpoint" [.position 1] = .ok (finalizedRootGindex fork) ∧
+    stateGindex preset fork "finalized_checkpoint" [.field "root"]
+        = .ok (finalizedRootGindex fork) ∧
       stateGindex preset fork "current_sync_committee" [] =
         .ok (currentSyncCommitteeGindex fork) ∧
       stateGindex preset fork "next_sync_committee" [] = .ok (nextSyncCommitteeGindex fork) := by
-  -- At each fork the name of a field gives the ordinal that the two forms above read.
+  -- At each fork the names of the fields are those that the two forms above read.
   unfold stateGindex SszType.getGeneralizedIndex
   cases fork
   all_goals try exact absurd altair (by decide)
@@ -121,7 +123,7 @@ theorem BeaconState.nodeRoot_nextSyncCommittee
       (nextSyncCommitteeGindex fork) = .ok ⟨root.toArray⟩ := by
   -- The field sits at the ordinal of its name, in a container or a progressive container.
   have selected : PathSelects (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
-      [.position ((BeaconState.names fork).idxOf "next_sync_committee")] ⟨root.toArray⟩ := by
+      [.field "next_sync_committee"] ⟨root.toArray⟩ := by
     have inner := PathSelects.root
       ((SszType.hashTreeRoot_ok_iff (α := Rooted (SyncCommittee preset))).mp rooted)
     cases fork
@@ -130,10 +132,10 @@ theorem BeaconState.nodeRoot_nextSyncCommittee
     all_goals first
       | show PathSelects (.container _ _) _ _ _
         exact PathSelects.containerField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl inner
+          (LawfulSszType.fits state) rfl rfl rfl inner
       | show PathSelects (.progressiveContainer _ _ _) _ _ _
         exact PathSelects.progressiveField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl inner
+          (LawfulSszType.fits state) rfl rfl rfl inner
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).2.2
 
 /-- At every fork from Altair, the current committee node is the root of the current committee.
@@ -149,7 +151,7 @@ theorem BeaconState.nodeRoot_currentSyncCommittee
       (currentSyncCommitteeGindex fork) = .ok ⟨root.toArray⟩ := by
   -- The field sits at the ordinal of its name, in a container or a progressive container.
   have selected : PathSelects (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
-      [.position ((BeaconState.names fork).idxOf "current_sync_committee")] ⟨root.toArray⟩ := by
+      [.field "current_sync_committee"] ⟨root.toArray⟩ := by
     have inner := PathSelects.root
       ((SszType.hashTreeRoot_ok_iff (α := Rooted (SyncCommittee preset))).mp rooted)
     cases fork
@@ -158,10 +160,10 @@ theorem BeaconState.nodeRoot_currentSyncCommittee
     all_goals first
       | show PathSelects (.container _ _) _ _ _
         exact PathSelects.containerField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl inner
+          (LawfulSszType.fits state) rfl rfl rfl inner
       | show PathSelects (.progressiveContainer _ _ _) _ _ _
         exact PathSelects.progressiveField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl inner
+          (LawfulSszType.fits state) rfl rfl rfl inner
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).2.1
 
 /-- At every fork from Altair, the finality node is the finalized root of the state.
@@ -176,14 +178,14 @@ theorem BeaconState.nodeRoot_finalizedCheckpoint_root
       (finalizedRootGindex fork) = .ok ⟨state.finalizedCheckpoint.root.toArray⟩ := by
   -- Finality descends through the checkpoint field, then its root at ordinal 1.
   have checkpoint : PathSelects (SszType.desc Checkpoint)
-      (SszType.toValue state.finalizedCheckpoint) [.position 1]
+      (SszType.toValue state.finalizedCheckpoint) [.field "root"]
       ⟨state.finalizedCheckpoint.root.toArray⟩ :=
     PathSelects.containerField (LawfulSszType.wellFormed (α := Checkpoint))
       (LawfulSszType.fits state.finalizedCheckpoint) (ordinal := 1)
       (child := SszType.desc Root) (inner := SszType.toValue state.finalizedCheckpoint.root)
-      rfl rfl (.root (hashTreeRoot_chunk (by simp [bytesPerChunk])))
+      rfl rfl rfl (.root (hashTreeRoot_chunk (by simp [bytesPerChunk])))
   have selected : PathSelects (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
-      [.position ((BeaconState.names fork).idxOf "finalized_checkpoint"), .position 1]
+      [.field "finalized_checkpoint", .field "root"]
       ⟨state.finalizedCheckpoint.root.toArray⟩ := by
     cases fork
     all_goals try exact absurd altair (by decide)
@@ -191,27 +193,27 @@ theorem BeaconState.nodeRoot_finalizedCheckpoint_root
     all_goals first
       | show PathSelects (.container _ _) _ _ _
         exact PathSelects.containerField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl checkpoint
+          (LawfulSszType.fits state) rfl rfl rfl checkpoint
       | show PathSelects (.progressiveContainer _ _ _) _ _ _
         exact PathSelects.progressiveField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl checkpoint
+          (LawfulSszType.fits state) rfl rfl rfl checkpoint
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).1
 
 /-- From Capella to the forks before Gloas, the execution payload is field 9 of a body. -/
-theorem BeaconBlockBody.idxOf_executionPayload (capella : .shapella ≤ fork)
+theorem BeaconBlockBody.idxOf?_executionPayload (capella : .shapella ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
-    (BeaconBlockBody.names fork).idxOf "execution_payload" = 9 := by
+    (BeaconBlockBody.names fork).idxOf? "execution_payload" = some 9 := by
   cases fork <;>
     first | exact absurd capella (by decide) | exact absurd beforeGloas (by decide) | decide
 
 /-- The block hash is field 12 of an execution payload header. -/
-theorem ExecutionPayloadHeader.idxOf_blockHash :
-    (ExecutionPayloadHeader.names fork).idxOf "block_hash" = 12 := by
+theorem ExecutionPayloadHeader.idxOf?_blockHash :
+    (ExecutionPayloadHeader.names fork).idxOf? "block_hash" = some 12 := by
   cases fork <;> decide
 
 /-- The block hash is field 12 of an execution payload. -/
-theorem ExecutionPayload.idxOf_blockHash :
-    (ExecutionPayload.names fork).idxOf "block_hash" = 12 := by
+theorem ExecutionPayload.idxOf?_blockHash :
+    (ExecutionPayload.names fork).idxOf? "block_hash" = some 12 := by
   cases fork <;> decide
 
 /-- From Capella to the forks before Gloas, a body has 11 to 13 fields, so 16 leaves.
@@ -241,18 +243,19 @@ The payload has 15 fields at Capella, so 16 leaves, and 17 from Deneb, so 32 lea
 theorem ExecutionPayload.desc_blockHash (capella : .shapella ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
     ∃ names fields, SszType.desc (ExecutionPayload preset fork) = .container names fields ∧
+      names.idxOf? "block_hash" = some 12 ∧
       nextPow2 fields.length = (if .dencun ≤ fork then 32 else 16) ∧
       fields[12]? = some (SszType.desc Hash32) := by
-  have counted : ∃ names fields, SszType.desc (ExecutionPayload preset fork) =
-        .container names fields ∧
+  have counted : ∃ fields, SszType.desc (ExecutionPayload preset fork) =
+        .container (ExecutionPayload.names fork) fields ∧
       fields.length = (if .dencun ≤ fork then 17 else 15) ∧
       fields[12]? = some (SszType.desc Hash32) := by
     cases fork <;> first
       | exact absurd capella (by decide)
       | exact absurd beforeGloas (by decide)
-      | exact ⟨_, _, rfl, rfl, rfl⟩
-  obtain ⟨names, fields, desc, count, chosen⟩ := counted
-  refine ⟨names, fields, desc, ?_, chosen⟩
+      | exact ⟨_, rfl, rfl, rfl⟩
+  obtain ⟨fields, desc, count, chosen⟩ := counted
+  refine ⟨_, fields, desc, ExecutionPayload.idxOf?_blockHash, ?_, chosen⟩
   rw [count]
   split <;> simp [nextPow2, depthFor]
 
@@ -261,12 +264,13 @@ theorem ExecutionPayload.desc_blockHash (capella : .shapella ≤ fork)
 This holds at every preset. -/
 theorem executionPayloadGindex_eq_of_lt (capella : .shapella ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
-    getGeneralizedIndex (SszType.desc (BeaconBlockBody preset fork)) [.position 9] =
+    getGeneralizedIndex (SszType.desc (BeaconBlockBody preset fork)) [.field "execution_payload"] =
       .ok EXECUTION_PAYLOAD_GINDEX := by
   obtain ⟨fields, desc, filled, chosen⟩ :=
     BeaconBlockBody.desc_executionPayload (preset := preset) capella beforeGloas
   rw [desc]
-  exact getGeneralizedIndex_step (filled ▸ resolveStep_container _ _ _ _ chosen)
+  exact getGeneralizedIndex_step (filled ▸ resolveStep_container _ _ _ _ _
+      (BeaconBlockBody.idxOf?_executionPayload capella beforeGloas) chosen)
     (getGeneralizedIndex_nil _) (gindexConcat_root_right (by decide))
 
 /-- From Capella to the forks before Gloas, the block hash of the payload of a body is node 412.
@@ -276,23 +280,27 @@ From Deneb the payload has 32 leaves, so the node is 812.
 This holds at every preset. -/
 theorem executionBlockHashGindex_eq_of_lt (capella : .shapella ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
-    getGeneralizedIndex (SszType.desc (BeaconBlockBody preset fork)) [.position 9, .position 12] =
+    getGeneralizedIndex (SszType.desc (BeaconBlockBody preset fork))
+      [.field "execution_payload", .field "block_hash"] =
       .ok (if .dencun ≤ fork then EXECUTION_BLOCK_HASH_GINDEX_DENEB
         else EXECUTION_BLOCK_HASH_GINDEX) := by
   obtain ⟨fields, desc, filled, chosen⟩ :=
     BeaconBlockBody.desc_executionPayload (preset := preset) capella beforeGloas
-  obtain ⟨names, payloadFields, payloadDesc, payloadFilled, hashChosen⟩ :=
+  obtain ⟨names, payloadFields, payloadDesc, hashNamed, payloadFilled, hashChosen⟩ :=
     ExecutionPayload.desc_blockHash (preset := preset) capella beforeGloas
+  have named := BeaconBlockBody.idxOf?_executionPayload capella beforeGloas
   rw [desc]
   rw [payloadDesc] at chosen
   -- The payload has 16 leaves at Capella and 32 from Deneb, and the hash is leaf 12.
   by_cases deneb : Fork.dencun ≤ fork <;> simp only [deneb, ↓reduceIte] at payloadFilled ⊢
-  · exact getGeneralizedIndex_step (filled ▸ resolveStep_container _ _ _ _ chosen)
-      (getGeneralizedIndex_step (payloadFilled ▸ resolveStep_container _ _ _ _ hashChosen)
+  · exact getGeneralizedIndex_step (filled ▸ resolveStep_container _ _ _ _ _ named chosen)
+      (getGeneralizedIndex_step
+        (payloadFilled ▸ resolveStep_container _ _ _ _ _ hashNamed hashChosen)
         (getGeneralizedIndex_nil _) (gindexConcat_root_right (by decide)))
       (by rw [gindexConcat_eq (by decide) (by decide)]; exact congrArg Except.ok (by decide))
-  · exact getGeneralizedIndex_step (filled ▸ resolveStep_container _ _ _ _ chosen)
-      (getGeneralizedIndex_step (payloadFilled ▸ resolveStep_container _ _ _ _ hashChosen)
+  · exact getGeneralizedIndex_step (filled ▸ resolveStep_container _ _ _ _ _ named chosen)
+      (getGeneralizedIndex_step
+        (payloadFilled ▸ resolveStep_container _ _ _ _ _ hashNamed hashChosen)
         (getGeneralizedIndex_nil _) (gindexConcat_root_right (by decide)))
       (by rw [gindexConcat_eq (by decide) (by decide)]; exact congrArg Except.ok (by decide))
 
@@ -310,9 +318,9 @@ theorem BeaconBlockBody.values_executionPayload (capella : .shapella ≤ fork)
 /-- From Gloas, the signed bid of a body follows the fields of the body before it.
 
 It is field 10, and field 8 from Heze, where the deposits and the eth1 data are gone. -/
-theorem BeaconBlockBody.idxOf_signedBid (gloas : .glamsterdam ≤ fork) :
-    (BeaconBlockBody.names fork).idxOf "signed_execution_payload_bid" =
-      if .hegota ≤ fork then 8 else 10 := by
+theorem BeaconBlockBody.idxOf?_signedBid (gloas : .glamsterdam ≤ fork) :
+    (BeaconBlockBody.names fork).idxOf? "signed_execution_payload_bid" =
+      some (if .hegota ≤ fork then 8 else 10) := by
   cases fork <;> first | exact absurd gloas (by decide) | decide
 
 /-- From Gloas, the signed bid of a body is node 357 of its tree.
@@ -320,36 +328,37 @@ theorem BeaconBlockBody.idxOf_signedBid (gloas : .glamsterdam ≤ fork) :
 This holds at every preset. -/
 theorem BeaconBlockBody.resolveStep_signedBid (gloas : .glamsterdam ≤ fork) :
     (SszType.desc (BeaconBlockBody preset fork)).resolveStep
-      (.position (if .hegota ≤ fork then 8 else 10)) =
+      (.field "signed_execution_payload_bid") =
       .ok (357, some (SszType.desc (SignedExecutionPayloadBid preset fork))) := by
   have shaped : ∃ active names fields position,
       SszType.desc (BeaconBlockBody preset fork) = .progressiveContainer active names fields ∧
+      names.idxOf? "signed_execution_payload_bid" = some (if .hegota ≤ fork then 8 else 10) ∧
       fields[if .hegota ≤ fork then 8 else 10]? =
         some (SszType.desc (SignedExecutionPayloadBid preset fork)) ∧
       layoutPosition active (if .hegota ≤ fork then 8 else 10) = .ok position ∧
       progressiveChunkGindex position = 357 := by
     cases fork
     all_goals try exact absurd gloas (by decide)
-    all_goals exact ⟨_, _, _, _, rfl, rfl, rfl, by
+    all_goals exact ⟨_, _, _, _, rfl, by decide, rfl, rfl, by
       simp +decide [progressiveChunkGindex]⟩
-  obtain ⟨active, names, fields, position, desc, chosen, placed, gindex⟩ := shaped
+  obtain ⟨active, names, fields, position, desc, named, chosen, placed, gindex⟩ := shaped
   rw [desc, ← gindex]
-  exact resolveStep_progressiveContainer active names fields _ position _ chosen placed
+  exact resolveStep_progressiveContainer active names fields _ _ position _ named chosen placed
 
 /-- The parent block hash is the first field of a bid, node 4 of its tree. -/
 theorem ExecutionPayloadBid.resolveStep_parentBlockHash :
-    (SszType.desc (ExecutionPayloadBid preset fork)).resolveStep (.position 0) =
+    (SszType.desc (ExecutionPayloadBid preset fork)).resolveStep (.field "parent_block_hash") =
       .ok (4, some (SszType.desc Hash32)) := by
   have shaped : ∃ active names fields position,
       SszType.desc (ExecutionPayloadBid preset fork) = .progressiveContainer active names fields ∧
-      fields[0]? = some (SszType.desc Hash32) ∧
+      names.idxOf? "parent_block_hash" = some 0 ∧ fields[0]? = some (SszType.desc Hash32) ∧
       layoutPosition active 0 = .ok position ∧ progressiveChunkGindex position = 4 := by
     cases fork
-    all_goals exact ⟨_, _, _, _, rfl, rfl, rfl, by
+    all_goals exact ⟨_, _, _, _, rfl, by decide, rfl, rfl, by
       simp +decide [progressiveChunkGindex]⟩
-  obtain ⟨active, names, fields, position, desc, chosen, placed, gindex⟩ := shaped
+  obtain ⟨active, names, fields, position, desc, named, chosen, placed, gindex⟩ := shaped
   rw [desc, ← gindex]
-  exact resolveStep_progressiveContainer active names fields _ position _ chosen placed
+  exact resolveStep_progressiveContainer active names fields _ _ position _ named chosen placed
 
 /-- From Gloas, the parent block hash of the bid of a body is node 2856 of the body.
 
@@ -358,9 +367,10 @@ The path goes through the bid, its message, then its first field.
 This holds at every preset. -/
 theorem executionBlockHashGindexGloas_eq_of_le (gloas : .glamsterdam ≤ fork) :
     getGeneralizedIndex (SszType.desc (BeaconBlockBody preset fork))
-      [.position (if .hegota ≤ fork then 8 else 10), .position 0, .position 0] =
+      [.field "signed_execution_payload_bid", .field "message", .field "parent_block_hash"] =
       .ok EXECUTION_BLOCK_HASH_GINDEX_GLOAS := by
-  have signed : (SszType.desc (SignedExecutionPayloadBid preset fork)).resolveStep (.position 0) =
+  have signed : (SszType.desc (SignedExecutionPayloadBid preset fork)).resolveStep
+      (.field "message") =
       .ok (2, some (SszType.desc (ExecutionPayloadBid preset fork))) := by
     have desc : SszType.desc (SignedExecutionPayloadBid preset fork) =
         .container ["message", "signature"]
@@ -369,7 +379,7 @@ theorem executionBlockHashGindexGloas_eq_of_le (gloas : .glamsterdam ≤ fork) :
     rw [desc]
     simpa [nextPow2, depthFor] using resolveStep_container ["message", "signature"]
       [SszType.desc (ExecutionPayloadBid preset fork), SszType.desc Cryptography.Bls.BLSSignature]
-      0 _ rfl
+      "message" 0 _ rfl rfl
   exact getGeneralizedIndex_step (BeaconBlockBody.resolveStep_signedBid gloas)
     (getGeneralizedIndex_step signed
       (getGeneralizedIndex_step ExecutionPayloadBid.resolveStep_parentBlockHash
@@ -428,9 +438,8 @@ This holds from Capella to the forks before Gloas, at every preset. -/
 theorem executionPayloadGindex_eq {preset : Preset} {fork : Fork} (capella : .shapella ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
     (SszType.getGeneralizedIndex (BeaconBlockBody preset fork)
-        [.position ((BeaconBlockBody.names fork).idxOf "execution_payload")]).toOption =
+        [.field "execution_payload"]).toOption =
       some EXECUTION_PAYLOAD_GINDEX := by
-  rw [BeaconBlockBody.idxOf_executionPayload capella beforeGloas]
   simp [SszType.getGeneralizedIndex, executionPayloadGindex_eq_of_lt (preset := preset) capella
     beforeGloas, Except.toOption]
 
@@ -440,9 +449,8 @@ This holds from Capella to the forks before Gloas, at every preset. -/
 theorem payloadHeaderBlockHashGindex_eq {preset : Preset} {fork : Fork}
     (capella : .shapella ≤ fork) (beforeGloas : fork < .glamsterdam) :
     (SszType.getGeneralizedIndex (ExecutionPayloadHeader preset fork)
-        [.position ((ExecutionPayloadHeader.names fork).idxOf "block_hash")]).toOption =
+        [.field "block_hash"]).toOption =
       some (payloadHeaderBlockHashGindex fork) := by
-  rw [ExecutionPayloadHeader.idxOf_blockHash]
   cases fork
   all_goals try first
     | exact absurd capella (by decide)
@@ -451,8 +459,9 @@ theorem payloadHeaderBlockHashGindex_eq {preset : Preset} {fork : Fork}
   all_goals
     unfold SszType.getGeneralizedIndex SszType.desc
     simp +decide [ExecutionPayloadHeader.instSszType, SszType.container,
-      getGeneralizedIndex, Desc.resolveStep, Desc.chunkPosition, Desc.elementType,
-      Desc.chunkCount, SszType.desc, SszFields.descs, ExecutionPayloadHeader.names,
+      getGeneralizedIndex, Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition,
+      Desc.elementType, fieldType, fieldOrdinal, Desc.chunkCount, SszType.desc, SszFields.descs,
+      ExecutionPayloadHeader.names, sinceNames, List.idxOf?_cons,
       Bind.bind, Except.bind, Pure.pure, Except.pure, nextPow2, payloadHeaderBlockHashGindex]
     simp [gindexConcat, gindexDepth, depthFor, Bind.bind, Except.bind, Pure.pure, Except.pure,
       Except.toOption]
@@ -465,11 +474,9 @@ This holds at every preset. -/
 theorem executionBlockHashGindex_eq {preset : Preset} {fork : Fork}
     (capella : .shapella ≤ fork) (beforeGloas : fork < .glamsterdam) :
     (SszType.getGeneralizedIndex (BeaconBlockBody preset fork)
-        [.position ((BeaconBlockBody.names fork).idxOf "execution_payload"),
-          .position ((ExecutionPayload.names fork).idxOf "block_hash")]).toOption =
+        [.field "execution_payload", .field "block_hash"]).toOption =
       some (if .dencun ≤ fork then EXECUTION_BLOCK_HASH_GINDEX_DENEB
         else EXECUTION_BLOCK_HASH_GINDEX) := by
-  rw [BeaconBlockBody.idxOf_executionPayload capella beforeGloas, ExecutionPayload.idxOf_blockHash]
   simp [SszType.getGeneralizedIndex, executionBlockHashGindex_eq_of_lt (preset := preset) capella
     beforeGloas, Except.toOption]
 
@@ -536,13 +543,9 @@ This holds at every preset. -/
 theorem executionBlockHashGindexGloas_eq {preset : Preset} {fork : Fork}
     (gloas : .glamsterdam ≤ fork) :
     (SszType.getGeneralizedIndex (BeaconBlockBody preset fork)
-        [.position ((BeaconBlockBody.names fork).idxOf "signed_execution_payload_bid"),
-          .position 0,
-          .position ((ExecutionPayloadBid.names fork).idxOf "parent_block_hash")]).toOption =
+        [.field "signed_execution_payload_bid", .field "message",
+          .field "parent_block_hash"]).toOption =
       some EXECUTION_BLOCK_HASH_GINDEX_GLOAS := by
-  have first : (ExecutionPayloadBid.names fork).idxOf "parent_block_hash" = 0 := by
-    cases fork <;> decide
-  rw [BeaconBlockBody.idxOf_signedBid gloas, first]
   simp [SszType.getGeneralizedIndex,
     executionBlockHashGindexGloas_eq_of_le (preset := preset) gloas, Except.toOption]
 

@@ -78,7 +78,7 @@ variable {preset : Preset} {fork : Fork}
 
 /-- From Deneb to Fulu, the commitments are field 11 of a body of 12 or 13 fields. -/
 private theorem body_desc (deneb : .dencun ≤ fork ∧ fork < .glamsterdam) :
-    (BeaconBlockBody.names fork).idxOf "blob_kzg_commitments" = 11 ∧
+    (BeaconBlockBody.names fork).idxOf? "blob_kzg_commitments" = some 11 ∧
       ∃ fields, SszType.desc (BeaconBlockBody preset fork) =
           .container (BeaconBlockBody.names fork) fields ∧
         (fields.length = 12 ∨ fields.length = 13) ∧
@@ -107,23 +107,26 @@ private theorem commitments_desc (beforeGloas : fork < .glamsterdam) :
 
 /-- Field 11 of a container of 12 or 13 fields is leaf 11 of a tree of 16 leaves. -/
 private theorem resolveStep_field_eleven {fields : List Desc} {names : List String} {field : Desc}
+    (named : names.idxOf? "blob_kzg_commitments" = some 11)
     (count : fields.length = 12 ∨ fields.length = 13) (chosen : fields[11]? = some field) :
-    (Desc.container names fields).resolveStep (.position 11) = .ok (27, some field) := by
+    (Desc.container names fields).resolveStep (.field "blob_kzg_commitments")
+      = .ok (27, some field) := by
   have leaves : nextPow2 fields.length = 16 := by
     rcases count with count | count <;> rw [count] <;> simp [nextPow2, depthFor]
-  simp [Desc.resolveStep, Desc.chunkPosition, Desc.elementType, Desc.chunkCount, chosen, leaves,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
+  simp [Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition, Desc.elementType, fieldType,
+    fieldOrdinal, Desc.chunkCount, named, chosen, leaves, Bind.bind, Except.bind, Pure.pure,
+    Except.pure]
 
 /-- From Deneb to the forks before Gloas, the commitments of a body are node 27 of its tree.
 
 This holds for every preset. -/
 theorem blobKzgCommitmentsField_gindex (deneb : .dencun ≤ fork ∧ fork < .glamsterdam) :
     SszType.getGeneralizedIndex (BeaconBlockBody preset fork)
-      [.position ((BeaconBlockBody.names fork).idxOf "blob_kzg_commitments")] = .ok 27 := by
+      [.field "blob_kzg_commitments"] = .ok 27 := by
   obtain ⟨position, fields, desc, count, chosen⟩ := body_desc (preset := preset) deneb
   unfold SszType.getGeneralizedIndex
-  rw [desc, position]
-  exact getGeneralizedIndex_step (resolveStep_field_eleven count chosen)
+  rw [desc]
+  exact getGeneralizedIndex_step (resolveStep_field_eleven position count chosen)
     (getGeneralizedIndex_nil _) (gindexConcat_root_right (by decide))
 
 /-- Element `index` of a list of 32-byte composite elements is leaf `index` below the length. -/
@@ -157,8 +160,8 @@ theorem blobKzgCommitmentGindex_eq (deneb : .dencun ≤ fork ∧ fork < .glamste
   obtain ⟨named, fields, desc, count, chosen⟩ := body_desc (preset := preset) deneb
   rw [commitments_desc deneb.2] at chosen
   unfold blobKzgCommitmentGindex SszType.getGeneralizedIndex
-  rw [desc, named]
-  refine getGeneralizedIndex_step (resolveStep_field_eleven count chosen)
+  rw [desc]
+  refine getGeneralizedIndex_step (resolveStep_field_eleven named count chosen)
     (getGeneralizedIndex_listElement rfl inside) ?_
   have wide := Nat.two_pow_pos (depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat)
   rw [gindexConcat_eq (by decide) (by unfold nextPow2; omega)]
@@ -189,7 +192,7 @@ This holds from Deneb to the forks before Gloas, for both presets. -/
 theorem kzgCommitmentInclusionProofDepth_eq (named : preset = .mainnet ∨ preset = .minimal)
     (deneb : .dencun ≤ fork ∧ fork < .glamsterdam) :
     ∃ gindex, SszType.getGeneralizedIndex (BeaconBlockBody preset fork)
-        [.position ((BeaconBlockBody.names fork).idxOf "blob_kzg_commitments")] = .ok gindex ∧
+        [.field "blob_kzg_commitments"] = .ok gindex ∧
       preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat =
         Nat.log2 gindex + 1 + depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat := by
   refine ⟨27, blobKzgCommitmentsField_gindex deneb, ?_⟩
@@ -262,16 +265,16 @@ private theorem inclusion_branch (deneb : .dencun ≤ fork ∧ fork < .glamsterd
     exact PathSelects.listElement fits rfl (by simp [SszType.toValue, chosen])
       (PathSelects.root (SszType.hashTreeRoot_ok_iff.mp rooted))
   have selects : PathSelects (SszType.desc (BeaconBlockBody preset fork))
-      (SszType.toValue body) [.position 11, .position index] ⟨leaf.toArray⟩ := by
+      (SszType.toValue body) [.field "blob_kzg_commitments", .position index]
+      ⟨leaf.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := BeaconBlockBody preset fork)
     have fits := LawfulSszType.fits body
     rw [desc] at sound fits ⊢
     rw [valued] at fits ⊢
-    exact PathSelects.containerField sound fits field commitments element
+    exact PathSelects.containerField sound fits position field commitments element
   obtain ⟨gindex, located, read⟩ := selects.reads
   have named : blobKzgCommitmentGindex preset fork index = .ok gindex := by
     unfold blobKzgCommitmentGindex SszType.getGeneralizedIndex
-    rw [position]
     exact located
   have deep : 2 ≤ gindex := by
     rw [blobKzgCommitmentGindex_eq deneb inside] at named
@@ -436,18 +439,17 @@ theorem blobKzgCommitments_branch (deneb : .dencun ≤ fork ∧ fork < .glamster
   obtain ⟨leaf, rooted⟩ := SszType.hashTreeRoot_total (body.blobKzgCommitments deneb)
   -- The list of commitments is the node that its field names in the tree of the body.
   have selects : PathSelects (SszType.desc (BeaconBlockBody preset fork))
-      (SszType.toValue body) [.position 11] ⟨leaf.toArray⟩ := by
+      (SszType.toValue body) [.field "blob_kzg_commitments"] ⟨leaf.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := BeaconBlockBody preset fork)
     have fits := LawfulSszType.fits body
     rw [desc] at sound fits ⊢
     rw [valued] at fits ⊢
-    exact PathSelects.containerField sound fits field commitments
+    exact PathSelects.containerField sound fits position field commitments
       (PathSelects.root (SszType.hashTreeRoot_ok_iff.mp rooted))
   obtain ⟨gindex, located, read⟩ := selects.reads
   have same : gindex = 27 := by
     have named := blobKzgCommitmentsField_gindex (preset := preset) deneb
     unfold SszType.getGeneralizedIndex at named
-    rw [position] at named
     rw [named] at located
     exact (Except.ok.inj located).symm
   subst same

@@ -30,12 +30,18 @@ def nextPow2 (count : Nat) : Nat := 2 ^ depthFor count
 /--
 One step of a path.
 
-A position is a field of a struct, an element of a sequence, or a union selector.
+A field step names a field of a struct by its name.
+
+A position is an element of a sequence or a union selector.
+
+On a struct, a position names the field whose name its number spells, as SSZ paths read it.
 
 The other three name the words a root is hashed against, and each ends the path.
 -/
 inductive PathStep where
-  /-- A field, an element, or a selector, counted from zero. -/
+  /-- A field of a struct or of a progressive container, by its name. -/
+  | field (name : String)
+  /-- An element or a selector, counted from zero. -/
   | position (index : Nat)
   /-- The element count a variable-size shape mixes in. -/
   | length
@@ -84,19 +90,32 @@ def Desc.chunkCount : Desc → Except Err Nat
   -- A progressive shape grows without bound, so it has no leaf count to report.
   | _ => .error .noChunkCount
 
+/--
+The ordinal of the field a step names among a struct's field names.
+
+A step names a field by its name, and a position spells the name of its number, as SSZ paths do.
+-/
+def fieldOrdinal (names : List String) (step : PathStep) : Except Err Nat := do
+  let name ← match step with
+    | .field name => pure name
+    | .position index => pure (toString index)
+    | _ => throw .notSteppable
+  match names.idxOf? name with
+  | some ordinal => return ordinal
+  | none => throw (.noSuchField name)
+
+/-- The type of the field a step names, among a struct's names and field types. -/
+def fieldType (names : List String) (fields : List Desc) (step : PathStep) : Except Err Desc := do
+  match fields[← fieldOrdinal names step]? with
+  | some field => return field
+  -- A declaration with more names than fields; a legal one pairs them one to one.
+  | none => throw .badDeclaration
+
 /-- The type reached by one step of a path. -/
 def Desc.elementType : Desc → PathStep → Except Err Desc
   -- A container: the type of the field the step names.
-  --
-  -- A step names a field by its ordinal here, where SSZ paths name it by its name.
-  | .container _ fields, .position index =>
-    match fields[index]? with
-    | some field => .ok field
-    | none => .error (.noSuchField index)
-  | .progressiveContainer _ _ fields, .position index =>
-    match fields[index]? with
-    | some field => .ok field
-    | none => .error (.noSuchField index)
+  | .container names fields, step => fieldType names fields step
+  | .progressiveContainer _ names fields, step => fieldType names fields step
   -- A bitfield holds booleans, and a byte array holds bytes, uint8.
   | .bitVector _, _ => .ok .bool
   | .bitList _, _ => .ok .bool
@@ -133,12 +152,13 @@ def activePosition : List Bool → Nat → Option Nat
   | true :: _, 0 => some 0
   | true :: rest, ordinal + 1 => (activePosition rest ordinal).map (· + 1)
 
-/-- Layout position of a field, or an error identifying the missing field ordinal. -/
+/-- Layout position of a field, or an error for a field the layout does not place. -/
 def layoutPosition (active : List Bool) (ordinal : Nat) : Except Err Nat :=
   -- EIP-7495 numbers fields consecutively while their active positions may contain gaps.
   match activePosition active ordinal with
   | some position => .ok position
-  | none => .error (.noSuchField ordinal)
+  -- A layout with fewer set positions than fields; a legal one places every field.
+  | none => .error .badDeclaration
 
 /-- Where one element sits inside the tree, and inside the node that holds it. -/
 structure ChunkPosition where
@@ -155,10 +175,12 @@ def Desc.chunkPosition (shape : Desc) (step : PathStep) : Except Err ChunkPositi
   let width := (← shape.elementType step).itemLength
   match shape, step with
   -- A progressive container merkleizes a field at its layout position, not at its ordinal.
-  | .progressiveContainer active _ _, .position ordinal =>
-    return ⟨← layoutPosition active ordinal, 0, width⟩
+  | .progressiveContainer active names _, step =>
+    return ⟨← layoutPosition active (← fieldOrdinal names step), 0, width⟩
   -- A container: field `i` takes chunk `i`, from its first byte.
-  | .container _ _, .position ordinal => return ⟨ordinal, 0, width⟩
+  | .container names _, step => return ⟨← fieldOrdinal names step, 0, width⟩
+  -- A sequence counts its elements, so a name is no position there.
+  | _, .field _ => throw .notAPosition
   | _, .position position =>
     -- Declared capacities bound type-level positions even when the current value is shorter.
     match ← shape.positionCount with
@@ -192,6 +214,29 @@ def Desc.mixesIn : Desc → PathStep → Bool
   | .compatibleUnion _ _, .selector => true
   | _, _ => false
 
+/-- The relative node index and type of the field or element one step selects. -/
+def Desc.resolveChild (shape : Desc) (step : PathStep) : Except Err (Nat × Option Desc) := do
+  match shape with
+  | .progressiveContainer _ _ _ | .progressiveList _ _ | .progressiveBitList _ =>
+    -- EIP-7916: the spine holds subtrees of 1, 4, 16, ... chunks, below the contents child.
+    --
+    -- Progressive chunks retain their positions as the right-hand spine grows.
+    let placed ← shape.chunkPosition step
+    return (progressiveChunkGindex placed.chunk, some (← shape.elementType step))
+  | _ =>
+    let placed ← shape.chunkPosition step
+    -- In a tree of `C` chunks, chunk `c` is node `P + c`.
+    --
+    -- Here `P` is the least power of two at least `max(C, 1)`.
+    --
+    -- A complete binary tree numbers its bottom level from the next power-of-two capacity.
+    let leaf := nextPow2 (← shape.chunkCount) + placed.chunk
+    -- A list's root is `hash(contents, length)`, so its contents sit below node 2.
+    let index ← match shape with
+      | .list _ _ | .byteList _ | .bitList _ => gindexConcat 2 leaf
+      | _ => pure leaf
+    return (index, some (← shape.elementType step))
+
 /-- One path step's relative node index and child type, or no child for a terminal mixing word.
 
 A union declares one type per selector, so a selector without an option is a malformed declaration.
@@ -210,6 +255,11 @@ def Desc.resolveStep (shape : Desc) (step : PathStep) : Except Err (Nat × Optio
     if !shape.mixesIn step then throw .noMixin
     -- A root `hash(contents, word)` holds its mixed-in word at the right child, node 3.
     return (3, none)
+  | .field _ =>
+    match shape with
+    -- EIP-8016: a union selects an option by a number, its selector.
+    | .compatibleUnion _ _ => throw .notAPosition
+    | _ => resolveChild shape step
   | .position ordinal =>
     match shape with
     | .compatibleUnion selectors options =>
@@ -223,25 +273,7 @@ def Desc.resolveStep (shape : Desc) (step : PathStep) : Except Err (Nat × Optio
           --
           -- Every selected option occupies the contents child, opposite the selector word.
           return (2, some child)
-    | .progressiveContainer _ _ _ | .progressiveList _ _ | .progressiveBitList _ =>
-      -- EIP-7916: the spine holds subtrees of 1, 4, 16, ... chunks, below the contents child.
-      --
-      -- Progressive chunks retain their positions as the right-hand spine grows.
-      let placed ← shape.chunkPosition step
-      return (progressiveChunkGindex placed.chunk, some (← shape.elementType step))
-    | _ =>
-      let placed ← shape.chunkPosition step
-      -- In a tree of `C` chunks, chunk `c` is node `P + c`.
-      --
-      -- Here `P` is the least power of two at least `max(C, 1)`.
-      --
-      -- A complete binary tree numbers its bottom level from the next power-of-two capacity.
-      let leaf := nextPow2 (← shape.chunkCount) + placed.chunk
-      -- A list's root is `hash(contents, length)`, so its contents sit below node 2.
-      let index ← match shape with
-        | .list _ _ | .byteList _ | .bitList _ => gindexConcat 2 leaf
-        | _ => pure leaf
-      return (index, some (← shape.elementType step))
+    | _ => shape.resolveChild step
 
 /-- Resolve a type path by splicing each relative subtree path into the preceding step. -/
 def getGeneralizedIndex (shape : Desc) : List PathStep → Except Err Nat

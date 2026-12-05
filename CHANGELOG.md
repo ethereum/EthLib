@@ -2020,6 +2020,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- SSZ paths step into a container or a progressive container by field name, as the SSZ specification's paths do.
+  `PathStep.field` (`Serialization/Ssz/Type/Paths.lean`) names a field, and a position on a struct names the field whose name its number spells.
+  A name inside a sequence or a union is refused with `NOT_A_POSITION`, and an unknown field is reported with its name: `Err.noSuchField` carries a `String` in place of an ordinal.
+  Every gindex statement of the consensus specification now names its fields, among them the light client gindices, the blob commitment gindices, the execution payload and block hash gindices, and the Gloas bid path; their values do not change.
+  The light client lemmas `idxOf_executionPayload`, `idxOf_blockHash` and `idxOf_signedBid` become `idxOf?_executionPayload`, `idxOf?_blockHash` and `idxOf?_signedBid`.
+  `compatible_named_field_index` is removed: `getGeneralizedIndex_stable` (`Serialization/Proofs/Ssz/Type/CompatiblePaths.lean`) states for every path that two compatible types (EIP-8016) select the same generalized index.
+  In Python, a path takes a field name for a struct, and the fault message of an unknown field names it, as `noSuchField "c"`.
+
 - In Lean, a block passes the one-confirmation check of the fast confirmation rule only when it is valid under optimistic sync.
   `Store.isOneConfirmed` (`Consensus/ForkChoice/FastConfirmation.lean`) takes an `OptimisticStore` and returns false when the pending node of the block is optimistic.
   `OptimisticStore.isPendingOptimistic` (`Consensus/ForkChoice/OptimisticSync.lean`) gives that status: from Bellatrix to Fulu the block itself, from Gloas the payload that its bid builds on.

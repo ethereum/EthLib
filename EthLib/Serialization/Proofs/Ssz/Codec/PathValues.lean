@@ -34,10 +34,11 @@ theorem Desc.itemLength_composite {element : Desc} (composite : element.isBasic 
 theorem PathSelects.containerField {names : List String} {fields : List Desc} {values : List Value}
     (sound : (Desc.container names fields).wellFormed = .ok ())
     (fitted : Fits (.container names fields) (.seq values))
-    {ordinal : Nat} {child : Desc} {inner : Value} {rest : List PathStep} {node : Bytes}
+    {name : String} {ordinal : Nat} {child : Desc} {inner : Value} {rest : List PathStep}
+    {node : Bytes} (named : names.idxOf? name = some ordinal)
     (selectedType : fields[ordinal]? = some child) (selectedValue : values[ordinal]? = some inner)
     (suffix : PathSelects child inner rest node) :
-    PathSelects (.container names fields) (.seq values) (.position ordinal :: rest) node := by
+    PathSelects (.container names fields) (.seq values) (.field name :: rest) node := by
   -- Pairing fields and values preserves the ordinal used by both the type and Merkle layout.
   obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted
   cases fitted with
@@ -51,7 +52,7 @@ theorem PathSelects.containerField {names : List String} {fields : List Desc} {v
       (List.getElem?_eq_some_iff.mp selectedType).1 rfl _ _ suffix
     · simpa only [List.getElem?_map, Option.map_eq_some_iff] using
         ⟨(child, inner), List.getElem?_zip_eq_some.mpr ⟨selectedType, selectedValue⟩, rfl⟩
-    · exact resolveStep_container names fields ordinal child selectedType
+    · exact resolveStep_container names fields name ordinal child named selectedType
 
 /-- A vector of composite values preserves the selected element's entire remaining path. -/
 theorem PathSelects.vectorElement {element : Desc} {count : Nat} {values : List Value}
@@ -128,11 +129,12 @@ theorem PathSelects.progressiveField {active : List Bool} {names : List String}
     {fields : List Desc} {values : List Value}
     (sound : (Desc.progressiveContainer active names fields).wellFormed = .ok ())
     (fitted : Fits (.progressiveContainer active names fields) (.seq values))
-    {ordinal : Nat} {child : Desc} {inner : Value} {rest : List PathStep} {node : Bytes}
+    {name : String} {ordinal : Nat} {child : Desc} {inner : Value} {rest : List PathStep}
+    {node : Bytes} (named : names.idxOf? name = some ordinal)
     (selectedType : fields[ordinal]? = some child) (selectedValue : values[ordinal]? = some inner)
     (suffix : PathSelects child inner rest node) :
     PathSelects (.progressiveContainer active names fields) (.seq values)
-      (.position ordinal :: rest) node := by
+      (.field name :: rest) node := by
   -- EIP-7495 places the field at its set-bit position before the child path is followed.
   obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted
   obtain ⟨layout, chunks, contents, laid, _, _, _⟩ :=
@@ -145,7 +147,8 @@ theorem PathSelects.progressiveField {active : List Bool} {names : List String}
   exact PathSelects.nestedProgressive
     (layout := MerkleLayout.nesting entries none (activeFieldsWord active))
     (by simp [merkleLayout, slots, Bind.bind, Except.bind, Pure.pure, Except.pure]) rfl rfl rfl
-    chosen (resolveStep_progressiveContainer active names fields ordinal position child selectedType placed) suffix
+    chosen (resolveStep_progressiveContainer active names fields name ordinal position child named
+      selectedType placed) suffix
 
 /-- A successful union lookup selects the same first matching declaration as its type path. -/
 theorem lookupOption_position (selectors : List Nat) (options : List Desc) (selector : Nat)

@@ -123,10 +123,9 @@ theorem getGeneralizedIndex_eq_of_fieldPlace {leftActive rightActive : List Bool
     (rightSized : rightFields.length = rightNames.length)
     (leftPlaced : fieldPlace leftActive leftNames name = some place)
     (rightPlaced : fieldPlace rightActive rightNames name = some place) :
-    getGeneralizedIndex (.progressiveContainer leftActive leftNames leftFields)
-        [.position (leftNames.idxOf name)] =
+    getGeneralizedIndex (.progressiveContainer leftActive leftNames leftFields) [.field name] =
       getGeneralizedIndex (.progressiveContainer rightActive rightNames rightFields)
-        [.position (rightNames.idxOf name)] := by
+        [.field name] := by
   unfold fieldPlace at leftPlaced rightPlaced
   split at leftPlaced <;> split at rightPlaced <;> try contradiction
   rename_i leftIn rightIn
@@ -134,18 +133,16 @@ theorem getGeneralizedIndex_eq_of_fieldPlace {leftActive rightActive : List Bool
     leftSized ▸ List.idxOf_lt_length_of_mem leftIn
   have rightBound : rightNames.idxOf name < rightFields.length :=
     rightSized ▸ List.idxOf_lt_length_of_mem rightIn
-  rw [progressiveContainer_field_index (position := place) (List.getElem?_eq_getElem leftBound)
-      (by simp [layoutPosition, leftPlaced]),
-    progressiveContainer_field_index (position := place) (List.getElem?_eq_getElem rightBound)
-      (by simp [layoutPosition, rightPlaced])]
+  rw [progressiveContainer_field_index (position := place) (idxOf?_of_mem leftIn)
+      (List.getElem?_eq_getElem leftBound) (by simp [layoutPosition, leftPlaced]),
+    progressiveContainer_field_index (position := place) (idxOf?_of_mem rightIn)
+      (List.getElem?_eq_getElem rightBound) (by simp [layoutPosition, rightPlaced])]
 
 /-- Every field of a body at Heze has the generalized index it has at Gloas, at every preset. -/
 theorem BeaconBlockBody.getGeneralizedIndex_hegota {name : String}
     (kept : name ∈ BeaconBlockBody.names .hegota) :
-    SszType.getGeneralizedIndex (BeaconBlockBody preset .hegota)
-        [.position ((BeaconBlockBody.names .hegota).idxOf name)] =
-      SszType.getGeneralizedIndex (BeaconBlockBody preset .glamsterdam)
-        [.position ((BeaconBlockBody.names .glamsterdam).idxOf name)] := by
+    SszType.getGeneralizedIndex (BeaconBlockBody preset .hegota) [.field name] =
+      SszType.getGeneralizedIndex (BeaconBlockBody preset .glamsterdam) [.field name] := by
   have placed : ∀ name ∈ BeaconBlockBody.names .hegota,
       (fieldPlace (BeaconBlockBody.activeFields .hegota) (BeaconBlockBody.names .hegota)
         name).isSome := by

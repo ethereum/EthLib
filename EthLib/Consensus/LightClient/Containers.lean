@@ -47,7 +47,7 @@ open Base Cryptography.Bls Serialization.Ssz
 def stateGindex (preset : Preset) (fork : Fork) (field : String) (below : List PathStep) :
     Except Err Nat :=
   SszType.getGeneralizedIndex (BeaconState preset fork)
-    (.position ((BeaconState.names fork).idxOf field) :: below)
+    (.field field :: below)
 
 /-- The generalized index of the finalized checkpoint root, in a state from Altair.
 
