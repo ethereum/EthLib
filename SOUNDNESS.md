@@ -10316,7 +10316,9 @@ Keystore decryption does this itself with a model of the cost, against limits th
 <!-- generated: pins -->
 The specification requires no package.
 The package requires Mathlib, at `v4.36.0`, commit `fc4f59e`.
+The package requires PolyFun, at `7f64d8b`.
 The package requires VCVio, at `de1c84d`.
+The package requires statement, at `a40855f`.
 Only the proofs import them.
 The Lean toolchain is `leanprover/lean4:v4.36.0`.
 <!-- end generated -->
@@ -10325,6 +10327,7 @@ VCVio defines the oracle computations and probabilities in which the security ga
 The proofs below import it, directly or through another file.
 A directory is listed when at least one file under it imports VCVio, or when the file of the same name beside it does.
 So a listed directory can hold files that do not import VCVio.
+A file can also reach VCVio through another package, such as leanVM's statement package, and is then not listed.
 The files named `Proofs.lean` are roots that gather the proofs of a domain, so they are not listed.
 
 <!-- generated: vcvio-users -->
@@ -10369,6 +10372,11 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 
 No specification file imports it.
 <!-- end generated -->
+
+leanVM's statement package defines the signature schemes leanXMSS and leanSPHINCS, and EthLib defines neither.
+The names in `EthLib/Cryptography/Proofs/HashSignatures.lean` stand for its definitions at the pinned commit.
+So a use of them trusts leanVM's definitions, and EthLib proves nothing about the two schemes yet.
+Their verification runs over leanVM's own Keccak-f[1600], and no theorem yet proves it equal to EthLib's.
 
 ### D3. The KZG trusted setup
 

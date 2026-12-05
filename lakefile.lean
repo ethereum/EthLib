@@ -37,6 +37,26 @@ require "leanprover-community" / "mathlib" @ git "v4.36.0"
 require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @
   "de1c84d6a948a3f7f6b379d94dd4358904188b34"
 
+-- VCVio's own PolyFun, at the commit that this VCVio pins.
+--
+-- The leanVM statement package below pins older VCVio and PolyFun commits.
+--
+-- The root's pins win, so leanVM's sources build against these newer ones.
+--
+-- Without this line, Lake would resolve PolyFun to leanVM's older pin.
+require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
+  "7f64d8b21a0e52d5f84b1a9477e9e65e44edf429"
+
+-- leanXMSS and leanSPHINCS, two post-quantum signature schemes, from leanVM's statement package.
+--
+-- Only a module of the properties may import it, since it imports Mathlib and VCVio.
+--
+-- The package turns warnings into errors, also as a dependency.
+--
+-- So a VCVio bump must also build its modules that EthLib imports.
+require statement from git "https://github.com/leanEthereum/leanVM" @
+  "a40855fdad6122155d200b776e59119016c0d8a8" / "formal/Statement"
+
 @[default_target]
 lean_lib «EthLib» where
   -- Lean v4.36.0, Source Files and Modules, section 5.4.

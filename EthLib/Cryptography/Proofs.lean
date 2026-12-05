@@ -75,6 +75,8 @@ public import EthLib.Cryptography.Proofs.MillerReciprocity
 public import EthLib.Cryptography.Proofs.MillerUnique
 public import EthLib.Cryptography.Proofs.MillerAte
 public import EthLib.Cryptography.Proofs.ScaledCurve
+-- leanVM's signature schemes, named here since their definitions import Mathlib and VCVio.
+public import EthLib.Cryptography.Proofs.HashSignatures
 
 /-!
 # `EthLib.Cryptography.Proofs`

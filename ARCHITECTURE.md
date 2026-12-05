@@ -33,6 +33,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - KZG: commitments and proofs to blobs of EIP-4844, and to cells of EIP-7594.
 - Merkle trees: the binary trees of SSZ, with their proofs.
 - Ethash: the proof of work of the execution layer before Paris.
+- leanXMSS and leanSPHINCS: post-quantum hash-based signatures, which leanVM's statement package defines and EthLib only names.
 
 ### Serialization
 
@@ -577,11 +578,12 @@ Its test cases are in one more library of `scripts/`, `RuleHistoryTest`, which `
 `proof-coverage` grades each consensus rule at each beacon fork by the theorems whose statements reach it.
 Its test cases are in the library `ProofCoverageTest`, which `scripts/test_proof_coverage.sh` builds.
 
-The package requires Mathlib and VCVio, a library of probabilistic computations.
-Only the properties and the models may import them, or Batteries.
+The package requires Mathlib, VCVio, a library of probabilistic computations, and PolyFun, a library that VCVio requires.
+It also requires leanVM's statement package, for its definitions of the post-quantum signature schemes leanXMSS and leanSPHINCS.
+Only the properties and the models may import these packages, or Batteries.
 A specification or an export imports nothing beyond the Lean toolchain.
 So the code that clients and the bindings run depends on no other library.
-Lake still downloads Mathlib and VCVio for a project that requires EthLib, because a requirement holds for the whole package.
+Lake still downloads these packages for a project that requires EthLib, because a requirement holds for the whole package.
 Mathlib also runs a hook on `lake update`: it builds Mathlib's `cache` tool and downloads Mathlib's build files, which the specification and the exports never use.
 A project that imports only the specification or the exports can set `MATHLIB_NO_CACHE_ON_UPDATE=1` to skip it.
 
