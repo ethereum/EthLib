@@ -561,13 +561,16 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
-      startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
+      startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header
+          (v.chainAt i (by omega)).parentFork)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧
       -- The run of the block reached its transaction after those before it.
-      applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header) body
+      applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header
+          (v.chainAt i (by omega)).parentFork) body
         (v.canonical[i + 1].block.transactions.take k) = .ok before ∧
       -- On the state that the transaction starts from, the sender can buy its gas.
-      buyGas (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
+      buyGas (blockEnvironment v.config hashes v.canonical[i + 1].block.header
+          (v.chainAt i (by omega)).parentFork)
         (.ofBlock before.block) info.sender tx = .ok bought ∧
       -- Buying lowers the balance by exactly the gas limit times the object's effective gas price.
       --
@@ -596,12 +599,13 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
   rw [hsender]
   refine ⟨hashes, state, body, before, bought, hrec, hdao, hstart, hbefore, hbought, ?_⟩
   have hbase := BlockRecord.baseFee_eq_baseFeeOf v.canonical[i + 1] v.config hashes
+    (v.chainAt i (by omega)).parentFork
   have hfee : tx.gas.toNat * info.effectiveGasPrice +
       (info.blob.map fun (used, price) => used * price).getD 0 =
       tx.gas.toNat * effectiveGasPrice (baseFeeOf (blockEnvironment v.config hashes
-        v.canonical[i + 1].block.header)) tx +
+        v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork)) tx +
       Fees.BlobBaseFee.calculateTotalBlobGas tx * blobGasPriceOf (blockEnvironment v.config hashes
-        v.canonical[i + 1].block.header) := by
+        v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork) := by
     rw [hprice, hbase, hblob]
     rcases tx with t | t | t | t | t <;>
       simp [Fees.BlobBaseFee.calculateTotalBlobGas, Fees.BlobBaseFee.GAS_PER_BLOB,

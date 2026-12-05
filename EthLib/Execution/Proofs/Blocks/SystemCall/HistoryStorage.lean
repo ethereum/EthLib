@@ -495,6 +495,8 @@ It holds at every fork from Pectra, with either gas meter.
 [eip2935]: https://eips.ethereum.org/EIPS/eip-2935#block-processing -/
 theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body mid : BodyState}
     {out : SystemCallOutput} {parentHash : EthLib.Base.Hash32} (hfork : .pectra ≤ fork)
+    -- The block lists no account for the nonces of EIP-8253.
+    (hbump : env.zeroNonceAccounts.isEmpty = true)
     (hbeacon : systemCall env body.block BEACON_ROOTS_ADDRESS
       ⟨(env.parentBeaconBlockRoot (Nat.le_trans (by decide) hfork)).toArray⟩ = .ok out)
     (hjoin : body.join out.state = .ok mid)
@@ -502,8 +504,8 @@ theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body mid : Body
     startSystemCalls env parentHash body =
       .ok { mid with builder := mid.builder.record HISTORY_STORAGE_ADDRESS id } := by
   have hdencun : .dencun ≤ fork := Nat.le_trans (by decide) hfork
-  simp only [startSystemCalls_unfold, BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, hdencun,
-    ↓reduceDIte, hbeacon, bind, Except.bind, hjoin,
+  simp only [startSystemCalls_unfold, bumpBody_of_isEmpty hbump, BEACON_ROOTS_CONTRACT,
+    HISTORY_STORAGE_CONTRACT, hdencun, ↓reduceDIte, hbeacon, bind, Except.bind, hjoin,
     Except.mapError, hfork, ↓reduceIte,
     systemCall_of_empty (Nat.le_trans (by decide) hfork) hcode addedAt_HISTORY_STORAGE_ADDRESS,
     BodyState.join_recordAccountRead]

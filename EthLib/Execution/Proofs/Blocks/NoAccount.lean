@@ -62,7 +62,9 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     startSystemCalls_ne_error (fun _ => True)
       (fun block target data _ => systemCall_ne_noAccount env block target data a)
       (fun b _ _ out _ _ => b.join_ne_error (getCode_ne_noAccount out.state · a))
-      (fun _ _ _ _ _ _ _ _ => trivial) trivial
+      (fun _ _ _ _ _ _ _ _ => trivial)
+      (fun tx _ _ => BodyState.join_ne_error _ (getCode_ne_noAccount tx · a))
+      (fun _ _ _ _ _ => trivial) trivial
   inclusion _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   process _ _ _ _ _ := StateErrorOf.not_aborted Transactions.processTransaction_ne_noAccount
   join body tx _ := StateErrorOf.not_state fun a => body.join_ne_error (getCode_ne_noAccount tx · a)

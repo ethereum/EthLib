@@ -178,6 +178,17 @@ structure ChainConfig where
   [eip-7840]: https://eips.ethereum.org/EIPS/eip-7840#specification
   [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration -/
   blobSchedules : List (Option Fork × Activation × BlobSchedule) := []
+  /-- The accounts whose nonce the first block of Hegotá sets to 1, by [EIP-8253][eip-8253].
+
+  The list holds exactly the accounts with nonce 0, no code and some storage before that block.
+
+  A chain with no such account has an empty list.
+
+  [EIP-8081][eip-8081] considers EIP-8253 for Hegotá, where EthLib places it.
+
+  [eip-8253]: https://github.com/ethereum/EIPs/blob/0cc66cb8a489925c5a56ff2df112cbcd1293c148/EIPS/eip-8253.md#account-list
+  [eip-8081]: https://github.com/ethereum/EIPs/blob/0cc66cb8a489925c5a56ff2df112cbcd1293c148/EIPS/eip-8081.md#considered-for-inclusion -/
+  zeroNonceStorageAccounts : List Address := []
   deriving DecidableEq, Repr
 
 namespace ChainConfig
@@ -248,6 +259,7 @@ Sources:
 - [EIP-3675][eip-3675] and [EIP-7643][eip-7643]: the block of Paris.
 - [EIP-6953][eip-6953-pos]: the time of Shapella.
 - The meta EIP of each later fork: EIP-7569, EIP-7600, EIP-7607, EIP-8134 and EIP-8135.
+- [EIP-8253][eip-8253-list]: the accounts whose nonce the first block of Hegotá sets to 1.
 
 [eip-155]: https://eips.ethereum.org/EIPS/eip-155#list-of-chain-ids
 [eip-6110]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6110.md#configuration
@@ -255,6 +267,7 @@ Sources:
 [eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#transition-block-validity
 [eip-7643]: https://eips.ethereum.org/EIPS/eip-7643#pre-pos-root
 [eip-6953-pos]: https://eips.ethereum.org/EIPS/eip-6953#post-merge-upgrades
+[eip-8253-list]: https://github.com/ethereum/EIPs/blob/0cc66cb8a489925c5a56ff2df112cbcd1293c148/assets/eip-8253/targeted-accounts.json
 -/
 def mainnet : ChainConfig where
   -- EIP-155 lists chain ID 1 for mainnet.
@@ -290,6 +303,36 @@ def mainnet : ChainConfig where
     (.fusaka, .time 1764798551),
     (.bpo1, .time 1765290071),
     (.bpo2, .time 1767747671)]
+  -- The 28 accounts of the mainnet list of EIP-8253, in the order of its file.
+  zeroNonceStorageAccounts := [
+    toAddressMasked (BitVec.ofNat 256 0xf468bcbc4a0bfdb06336e773382c5202e674db71),
+    toAddressMasked (BitVec.ofNat 256 0xd8253352f6044cfe55bcc0748c3fa37b7df81f98),
+    toAddressMasked (BitVec.ofNat 256 0x5983c6ac846dcf85fbbc4303f43eb91c379f79ae),
+    toAddressMasked (BitVec.ofNat 256 0xde425ad4b8d2d9e0e12f65cbcd6d55f447b44083),
+    toAddressMasked (BitVec.ofNat 256 0x50b1497068bae652df3562eb8ea7677ff84477fa),
+    toAddressMasked (BitVec.ofNat 256 0x8398ff6c618e9515468c1c4b198d53666cbe8462),
+    toAddressMasked (BitVec.ofNat 256 0x6f156dbf8ed30e53f7c9df73144e69f65cbb7e94),
+    toAddressMasked (BitVec.ofNat 256 0x2c081ed1949d7dd9447f9d96e509befe576d4461),
+    toAddressMasked (BitVec.ofNat 256 0xdb7c577b93baeb56dab50af4d6f86f99a06b96a2),
+    toAddressMasked (BitVec.ofNat 256 0x14725085d004f1b10ee07234a4ab28c5ad2a7b9e),
+    toAddressMasked (BitVec.ofNat 256 0xae3703584494ade958ad27ec2d289b7a67c19e90),
+    toAddressMasked (BitVec.ofNat 256 0x7d6ae067de8d44ae1a08750e7d626d61a623c44a),
+    toAddressMasked (BitVec.ofNat 256 0x4d149eb99bdeefc1f858f8fd22289c6beae99f2c),
+    toAddressMasked (BitVec.ofNat 256 0x361d7a60b43587c7f6bba4f9fd9642747f65210a),
+    toAddressMasked (BitVec.ofNat 256 0xb619f45637c39ca49a41ac64c11637a0a194455e),
+    toAddressMasked (BitVec.ofNat 256 0x5071cb62aa170b7f66b26cae8004d90e6078bb1e),
+    toAddressMasked (BitVec.ofNat 256 0xadd92e0650457c5db0c4c08cbf7ca580175d33d2),
+    toAddressMasked (BitVec.ofNat 256 0x3311c08066580cb906a7287b6786e504c2ebd09f),
+    toAddressMasked (BitVec.ofNat 256 0x02820e4bee488c40f7455fdca53125565148708f),
+    toAddressMasked (BitVec.ofNat 256 0xe62dc49c92fa799033644d2a9afd7e3babe5a80a),
+    toAddressMasked (BitVec.ofNat 256 0x5cc182fabfb81a056b6080d4200bc5150673d06f),
+    toAddressMasked (BitVec.ofNat 256 0xf4a835ec1364809003de3925685f24cd360bdffe),
+    toAddressMasked (BitVec.ofNat 256 0xfc4465f84b29a1f8794dc753f41bef1f4b025ed2),
+    toAddressMasked (BitVec.ofNat 256 0x40490c9c468622d5c89646d6f3097f8eaf80c411),
+    toAddressMasked (BitVec.ofNat 256 0xa21b22389bfc1cd6bc7ba19a4fc96adc3d0fe074),
+    toAddressMasked (BitVec.ofNat 256 0x59ec0410867828e3b8c23dd8a29d9796ef523b17),
+    toAddressMasked (BitVec.ofNat 256 0x19272418753b90d9a3e3efc8430b1612c55fcb3a),
+    toAddressMasked (BitVec.ofNat 256 0xfee7707fa4b8c0a923a0e40399db3e7ce26069c6)]
 
 /-- The configuration of the Hoodi test network, from Frontier to Glamsterdam.
 

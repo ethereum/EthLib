@@ -105,21 +105,26 @@ def blobScheduleOfJson (j : Json) : Result (Option Fork × Activation × BlobSch
         "0 < update fraction and a blob gas of max below 2^64")
   return (fork, ← activationOf kind n, schedule)
 
-/-- The deposit contract address of a configuration: `0x` and forty hex digits. -/
-def depositContractOfJson (j : Json) : Result Address := do
-  let text ← match j with
-    | .str text => pure text
-    | .null => rejectArgument none "config: no depositContractAddress"
-    | _ => rejectArgument none "config: depositContractAddress is not text"
+/-- An address of a configuration: `0x` and forty hex digits.
+
+`what` names the address in the messages of its errors. -/
+def addressOfJson (what : String) (j : Json) : Result Address := do
+  let .str text := j | rejectArgument none s!"config: {what} is not text"
   let '0' :: 'x' :: digits := text.toList
-    | rejectArgument none "config: depositContractAddress does not start with 0x"
+    | rejectArgument none s!"config: {what} does not start with 0x"
   unless digits.length = 40 do
-    rejectArgument none "config: depositContractAddress is not forty hex digits"
+    rejectArgument none s!"config: {what} is not forty hex digits"
   let some bytes := hexBytes? digits
-    | rejectArgument none "config: depositContractAddress is not hex"
+    | rejectArgument none s!"config: {what} is not hex"
   -- Python `bytes` become `0x` and forty hex digits, which read back as these 20 bytes.
   toResult none (Base.exactBytes 20 bytes fun _ =>
-    UnreadArgument.mk "config: depositContractAddress is not 20 bytes")
+    UnreadArgument.mk s!"config: {what} is not 20 bytes")
+
+/-- The deposit contract address of a configuration: `0x` and forty hex digits. -/
+def depositContractOfJson (j : Json) : Result Address :=
+  match j with
+  | .null => rejectArgument none "config: no depositContractAddress"
+  | j => addressOfJson "depositContractAddress" j
 
 /-- A chain configuration given as JSON, with no blob schedule of its own when none is given.
 
@@ -127,7 +132,9 @@ The deposit contract address must be given, since no address is right for every 
 
 No fork by block number may come after a fork by timestamp in the timeline, as EIP-6122 requires.
 
-The chain ID is a 64-bit number, so a larger one is rejected rather than reduced. -/
+The chain ID is a 64-bit number, so a larger one is rejected rather than reduced.
+
+The accounts of EIP-8253 are none when the key is absent. -/
 def configOfJson (j : Json) : Result ChainConfig := do
   -- The keys of the JSON are the chain ID, the deposit contract, the activations and the schedules.
   let some chainId := (j.getObjValAs? Nat "chainId").toOption
@@ -145,8 +152,14 @@ def configOfJson (j : Json) : Result ChainConfig := do
     | .arr entries => entries.toList.mapM blobScheduleOfJson
     | .null => pure []
     | _ => rejectArgument none "config: blobSchedules is not an array"
+  -- The accounts of EIP-8253, none when the key is absent.
+  let zeroNonceStorageAccounts ← match j.getObjValD "zeroNonceStorageAccounts" with
+    | .arr entries =>
+      entries.toList.mapM (addressOfJson "an address of zeroNonceStorageAccounts")
+    | .null => pure []
+    | _ => rejectArgument none "config: zeroNonceStorageAccounts is not an array"
   return { chainId, depositContractAddress := depositContractAddress,
-            activations := activations, blobSchedules := schedules }
+            activations := activations, blobSchedules := schedules, zeroNonceStorageAccounts }
 
 /-- The configuration of a chain that EthLib holds, by its name. -/
 def namedConfigOf : String → Result ChainConfig
@@ -174,7 +187,10 @@ def configJsonOf (config : ChainConfig) : Json :=
     ("blobSchedules", .arr (config.blobSchedules.map fun (fork, a, s) =>
       Json.arr ((fork.map fun f => Json.str f.name).toList ++ activationJson a ++
         [Lean.toJson s.target.toNat, Lean.toJson s.max.toNat,
-          Lean.toJson s.baseFeeUpdateFraction]).toArray).toArray)]
+          Lean.toJson s.baseFeeUpdateFraction]).toArray).toArray),
+    -- Each account of EIP-8253 is `0x` and forty lowercase hex digits.
+    ("zeroNonceStorageAccounts",
+      .arr (config.zeroNonceStorageAccounts.map fun a => Json.str (hexString a.toList)).toArray)]
 
 /-- The configuration of a chain that EthLib holds, as a `dict`. -/
 def chainConfigValue (name : String) : Result PyValue := do

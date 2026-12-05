@@ -80,6 +80,12 @@ structure BlockEnvironment (fork : Fork) where
 
   By default the excess blob gas gives it. -/
   blobGasPrice : Option Nat := none
+  /-- The accounts whose nonce the block sets to 1 before its system calls.
+
+  At the first block of Hegotá they are the accounts that the chain lists for EIP-8253.
+
+  At any other block there are none. -/
+  zeroNonceAccounts : List Address := []
 
 /-- The base fee per blob gas of the block, from Dencun.
 

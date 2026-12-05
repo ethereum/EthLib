@@ -324,7 +324,7 @@ theorem ChainRun.windows {chain : BlockChain}
     (hok : HistoryOk chain) : Windows chain blocks := by
   induction run with
   | nil => trivial
-  | cons checkSeal transition tail ih =>
+  | cons checkSeal transition _ tail ih =>
     exact ⟨checkSeal, _, transition, stateTransition_window hok transition,
       ih (stateTransition_historyOk hok transition)⟩
 
@@ -363,20 +363,23 @@ private theorem recentHashes_drop_recent (l : List RecentBlock) :
     recentHashes (l.drop (l.length - 255)) = recentHashes l := by
   unfold recentHashes; rw [drop_drop_recent]
 
+/-- The last of the last 255 recent blocks is the last recent block: the parent. -/
+private theorem getLast?_drop_recent (l : List RecentBlock) :
+    (l.drop (l.length - 255)).getLast? = l.getLast? := by
+  rw [List.getLast?_drop]
+  split
+  · cases l with
+    | nil => rfl
+    | cons a t => rename_i h; simp only [List.length_cons] at h; omega
+  · rfl
+
 /-- From Paris, the checks of a block read the same from the last 255 recent blocks. -/
 private theorem checkBlock_drop_recent (config : ChainConfig) (checkSeal : Bool)
     (l : List RecentBlock) {fork : Fork} (block : Block fork Transaction)
     (paris : .paris ≤ fork) :
     checkBlock config checkSeal (l.drop (l.length - 255)) block =
       checkBlock config checkSeal l block := by
-  -- The last of the last 255 recent blocks is the last recent block: the parent.
-  have hlast : (l.drop (l.length - 255)).getLast? = l.getLast? := by
-    rw [List.getLast?_drop]
-    split
-    · cases l with
-      | nil => rfl
-      | cons a t => rename_i h; simp only [List.length_cons] at h; omega
-    · rfl
+  have hlast := getLast?_drop_recent l
   -- The ommer checks, which read the other recent blocks, run only before Paris.
   have hlt : ¬ fork < .paris := Std.not_lt.mpr paris
   unfold checkBlock
@@ -384,13 +387,14 @@ private theorem checkBlock_drop_recent (config : ChainConfig) (checkSeal : Bool)
 
 /-- The body of a block reads only the last 255 recent blocks of its chain.
 
-It reads them for the hashes that BLOCKHASH gives. -/
+It reads them for the hashes that BLOCKHASH gives, and for the fork of the parent. -/
 theorem runBody_drop_recent (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
     (overrides : BodyOverrides) (blobGasPrice : Option Nat) :
     runBody { chain with recent := chain.recent.drop (chain.recent.length - 255) } block overrides
       blobGasPrice = runBody chain block overrides blobGasPrice := by
-  -- The body reads the recent blocks only through their hashes.
-  simp only [runBody_unfold, recentHashes_drop_recent]
+  -- The body reads the recent blocks only through their hashes and the last of them.
+  simp only [runBody_unfold, recentHashes_drop_recent, BlockChain.parentFork,
+    getLast?_drop_recent]
 
 /-- From Paris, the transition of a block reads only the last 255 recent blocks of its chain.
 

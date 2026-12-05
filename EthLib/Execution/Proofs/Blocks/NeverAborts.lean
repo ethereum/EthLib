@@ -44,7 +44,8 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     -- The supply plus the ether that the block creates leaves room for every credit.
     (room : SupplyRoom fork (chain.state.supply + createdWei block))
     -- The numbers of the header that an instruction pushes as words are below `2^256`.
-    (hwords : ∀ hashes, (blockEnvironment chain.config hashes block.header).WordsFit)
+    (hwords : ∀ hashes, (blockEnvironment chain.config hashes block.header
+        chain.parentFork).WordsFit)
     (h : stateTransition chain block checkSeal = .error e) :
     -- The transition neither aborts nor fails with an error of the state.
     (∀ error, e ≠ .aborted error) ∧ (∀ error, e ≠ .state error) ∧

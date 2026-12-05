@@ -296,19 +296,22 @@ theorem blockValue_of_buildPayload
       recentHashes chain.recent = .ok hashes ∧
       daoTransfer chain.config fork built.block.header.number ⟨chain.state, ∅, ∅, ∅, ∅⟩ =
         .ok state ∧
-      startSystemCalls (blockEnvironment chain.config hashes built.block.header)
+      startSystemCalls (blockEnvironment chain.config hashes built.block.header chain.parentFork)
         built.block.header.parentHash (.init state) = .ok body ∧
       outs.length = transactions.length ∧
       built.blockValue = (List.zipWith (fun tx (out : TransactionOutput) =>
-        priorityFeeOf (baseFeeOf (blockEnvironment chain.config hashes built.block.header))
+        priorityFeeOf (baseFeeOf (blockEnvironment chain.config hashes built.block.header
+            chain.parentFork))
           out.gasUsed tx) transactions outs).sum ∧
       ∀ i (hi : i < transactions.length), ∃ before included out, outs[i]? = some out ∧
-        applyTransactions (blockEnvironment chain.config hashes built.block.header) body
+        applyTransactions (blockEnvironment chain.config hashes built.block.header
+            chain.parentFork) body
           (transactions.take i) = .ok before ∧
         checkInclusion chain.config.chainId
-          (blockEnvironment chain.config hashes built.block.header) before.gas
+          (blockEnvironment chain.config hashes built.block.header chain.parentFork) before.gas
           (.ofBlock before.block) transactions[i] = .ok included ∧
-        processTransaction (blockEnvironment chain.config hashes built.block.header)
+        processTransaction (blockEnvironment chain.config hashes built.block.header
+            chain.parentFork)
           before.block included transactions[i] = .ok out := by
   obtain ⟨-, parent, parentHash, result, -, -, -, hR, -, -, hBlock, -, -, hValue, -⟩ :=
     buildPayload_spec h
@@ -317,7 +320,7 @@ theorem blockValue_of_buildPayload
   rw [hBlock]
   obtain ⟨-, outs, hOuts, hSum, hRuns⟩ :=
     applyTransactions_priorityFees (baseFeeOf (blockEnvironment chain.config hashes
-      (buildHeader chain.config parent parentHash attributes choices))) hTxs
+      (buildHeader chain.config parent parentHash attributes choices) chain.parentFork)) hTxs
   refine ⟨hashes, state, body, outs, hHashes, hDao, hStart, hOuts, ?_, fun i hi => ?_⟩
   · rw [hValue, hReceipts]
     exact hSum

@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Blocks.SystemCall
 public import EthLib.Execution.Blocks.Transition
 public import EthLib.Execution.Proofs.Blocks.Unfold
+public import EthLib.Execution.Proofs.State.Tracker
 
 /-!
 # Proofs: the system calls of a block
@@ -207,12 +208,90 @@ theorem BodyState.join_recordAccountRead (body : BodyState) (target : Address) :
     Std.ExtTreeSet.toList_eq_nil_iff.mpr, hlist,
     bind, Except.bind, pure, Except.pure]
 
+/-! ## The nonces of EIP-8253 -/
+
+/-- A property of states that each write of a nonce of 1 keeps holds after the writes of a list. -/
+theorem bumpNonces_induction {P : State.TransactionState → Prop} {block : State.BlockState}
+    {accounts : List Address} {tx : State.TransactionState}
+    (start : P (.ofBlock block))
+    (step : ∀ tx tx' address, P tx →
+      tx.modifyState fork address (fun account => .ok { account with nonce := 1 }) = .ok tx' →
+      P tx')
+    (h : bumpNonces fork block accounts = .ok tx) : P tx := by
+  unfold bumpNonces at h
+  generalize State.TransactionState.ofBlock block = tx0 at start h
+  induction accounts generalizing tx0 with
+  | nil => cases h; exact start
+  | cons address rest ih =>
+    rw [List.foldlM_cons] at h
+    obtain ⟨tx1, h1, h⟩ := bind_ok_iff.mp h
+    exact ih tx1 (step _ _ _ start h1) h
+
+/-- After the writes of a list, a listed account has nonce 1, and every other field stays.
+
+Every account outside the list stays. -/
+theorem getAccount_bumpNonces {block : State.BlockState} {accounts : List Address}
+    {tx : State.TransactionState} (h : bumpNonces fork block accounts = .ok tx)
+    (address : Address) :
+    tx.getAccount address =
+      if address ∈ accounts then
+        { (State.TransactionState.ofBlock block).getAccount address with nonce := 1 }
+      else (State.TransactionState.ofBlock block).getAccount address := by
+  unfold bumpNonces at h
+  generalize State.TransactionState.ofBlock block = tx0 at h
+  induction accounts generalizing tx0 with
+  | nil =>
+    cases h
+    simp
+  | cons first rest ih =>
+    rw [List.foldlM_cons] at h
+    obtain ⟨tx1, h1, h⟩ := bind_ok_iff.mp h
+    obtain ⟨account, hf, hself, hother⟩ := State.TransactionState.modifyState_eq_ok h1
+    cases hf
+    rw [ih tx1 h]
+    by_cases ha : address = first
+    · subst ha
+      simp [hself]
+    · simp only [hother address ha, List.mem_cons, ha, false_or]
+
+/-- The writes of the nonces of a list never fail. -/
+theorem bumpNonces_ne_error {block : State.BlockState} {accounts : List Address}
+    {e : State.StateError} : bumpNonces fork block accounts ≠ .error e := by
+  unfold bumpNonces
+  generalize State.TransactionState.ofBlock block = tx0
+  induction accounts generalizing tx0 with
+  | nil => simp [pure, Except.pure]
+  | cons first rest ih =>
+    rw [List.foldlM_cons]
+    intro h
+    rcases Base.bind_eq_error h with h | ⟨tx1, -, h⟩
+    · exact absurd (State.TransactionState.modifyState_eq_error.mp h) (by simp)
+    · exact ih tx1 h
+
+/-- At a block that lists no account, the bump keeps the body. -/
+theorem bumpBody_of_isEmpty {body : BodyState} (h : env.zeroNonceAccounts.isEmpty = true) :
+    bumpBody env body = .ok body := by
+  simp [bumpBody, h, pure, Except.pure]
+
+/-- The bump keeps the body, or joins to it the writes of the nonces of the listed accounts. -/
+theorem bumpBody_eq_ok {body body' : BodyState} (h : bumpBody env body = .ok body') :
+    body' = body ∨ ∃ tx, bumpNonces fork body.block env.zeroNonceAccounts = .ok tx ∧
+      body.join tx = .ok body' := by
+  unfold bumpBody at h
+  split at h
+  · cases h
+    exact .inl rfl
+  · obtain ⟨tx, htx, h⟩ := bind_ok_iff.mp h
+    exact .inr ⟨tx, htx, h⟩
+
 /-! ## The calls at the start of a block -/
 
-/-- The system calls at the start of a block pass through one body between the two calls. -/
-theorem startSystemCalls_eq_ok {parentHash : Hash32} {body body' : BodyState}
-    (h : startSystemCalls env parentHash body = .ok body') :
-    ∃ mid : BodyState,
+/-- The system calls at the start of a block pass through the bump, then one body between them.
+
+The bump is the change of EIP-8253, which keeps the body at every block but the fork block. -/
+theorem startSystemCalls_eq_ok {parentHash : Hash32} {body0 body' : BodyState}
+    (h : startSystemCalls env parentHash body0 = .ok body') :
+    ∃ body mid : BodyState, bumpBody env body0 = .ok body ∧
       -- From Dencun, the beacon roots contract runs on the body.
       --
       -- Its call joins the body to give the body between.
@@ -248,17 +327,19 @@ theorem startSystemCalls_eq_ok {parentHash : Hash32} {body body' : BodyState}
     · rename_i hPectra
       exact ⟨fun h => absurd h hPectra, fun _ => (Except.ok.inj h).symm⟩
   rw [startSystemCalls_unfold] at h
+  obtain ⟨body, hBump, h⟩ := bind_ok_iff.mp h
+  have hBump := mapError_ok_iff.mp hBump
   dsimp only at h
   split at h
   · rename_i hDencun
     obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
     obtain ⟨mid, hMid, h⟩ := bind_ok_iff.mp h
-    exact ⟨mid, fun _ => ⟨out, hOut, mapError_ok_iff.mp hMid⟩, fun h => absurd hDencun h,
-      second mid h⟩
+    exact ⟨body, mid, hBump, fun _ => ⟨out, hOut, mapError_ok_iff.mp hMid⟩,
+      fun h => absurd hDencun h, second mid h⟩
   · rename_i hDencun
     obtain ⟨mid, hMid, h⟩ := bind_ok_iff.mp h
     cases hMid
-    exact ⟨body, fun h => absurd h hDencun, fun _ => rfl, second _ h⟩
+    exact ⟨body, body, hBump, fun h => absurd h hDencun, fun _ => rfl, second _ h⟩
 
 /-! ## The requests -/
 

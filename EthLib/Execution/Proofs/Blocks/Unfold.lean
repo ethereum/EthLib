@@ -56,10 +56,11 @@ theorem checkedSystemCall_unfold {fork : Fork} (env : BlockEnvironment fork)
   simp only [liftExcept_except]
   rfl
 
-/-- The system calls at the start of a block, with no observer, unfold to the two calls. -/
+/-- The system calls at the start of a block, with no observer, unfold to the bump and two calls. -/
 theorem startSystemCalls_unfold {fork : Fork} (env : BlockEnvironment fork) (parentHash : Hash32)
     (body : BodyState) :
     startSystemCalls env parentHash body = (do
+      let body ← (bumpBody env body).mapError .state
       let body ← if h : BEACON_ROOTS_CONTRACT.since ≤ fork then do
           let out ← systemCall env body.block BEACON_ROOTS_CONTRACT.address
             ⟨(env.parentBeaconBlockRoot h).toArray⟩
@@ -179,7 +180,7 @@ theorem runBody_unfold {fork : Fork} (chain : BlockChain) (block : Block fork Tr
     (overrides : BodyOverrides) (blobGasPrice : Option Nat) :
     runBody chain block overrides blobGasPrice = (do
       let hashes ← recentHashes chain.recent
-      let env := blockEnvironment chain.config hashes block.header blobGasPrice
+      let env := blockEnvironment chain.config hashes block.header chain.parentFork blobGasPrice
       let output ← applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ overrides
       let roots ← outputRoots block.transactions block.withdrawals output output.block.applyChanges
       return ⟨output, roots⟩) := by

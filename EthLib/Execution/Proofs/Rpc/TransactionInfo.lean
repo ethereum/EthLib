@@ -88,8 +88,10 @@ private theorem findSome_mem {l : List BlockRecord} {hash : Hash32} {r : BlockRe
 
 /-- The base fee of a block record is the base fee of the environment its header builds. -/
 theorem _root_.EthLib.Execution.Rpc.BlockRecord.baseFee_eq_baseFeeOf (r : BlockRecord)
-    (config : ChainConfig) (hashes : List Hash32) (blobGasPrice : Option Nat := none) :
-    r.baseFee = baseFeeOf (blockEnvironment config hashes r.block.header blobGasPrice) := by
+    (config : ChainConfig) (hashes : List Hash32) (parentFork : Option Fork)
+    (blobGasPrice : Option Nat := none) :
+    r.baseFee =
+      baseFeeOf (blockEnvironment config hashes r.block.header parentFork blobGasPrice) := by
   simp [baseFeeOf, BlockRecord.baseFee, blockEnvironment]
 
 /-- A search by hash finds a transaction with that hash, at its index in a canonical block. -/
@@ -193,11 +195,14 @@ theorem Valid.applyTransaction_at {v : ChainView} {checkSeal : Bool}
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
-      startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
+      startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header
+          (v.chainAt i (by omega)).parentFork)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧
-      applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header) body
+      applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header
+          (v.chainAt i (by omega)).parentFork) body
         (v.canonical[i + 1].block.transactions.take index) = .ok before ∧
-      Blocks.applyTransaction (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
+      Blocks.applyTransaction (blockEnvironment v.config hashes v.canonical[i + 1].block.header
+          (v.chainAt i (by omega)).parentFork)
         index before tx = .ok next := by
   obtain ⟨-, result, hrun, -⟩ := hv.follows i hi
   obtain ⟨hashes, hrec, happly, -⟩ := Blocks.runBody_eq_ok.mp hrun
@@ -226,12 +231,15 @@ theorem Valid.transactionInfo_inclusion {v : ChainView} {checkSeal : Bool}
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
-      startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
+      startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header
+          (v.chainAt i (by omega)).parentFork)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧
-      applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header) body
+      applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header
+          (v.chainAt i (by omega)).parentFork) body
         (v.canonical[i + 1].block.transactions.take index) = .ok before ∧
       checkInclusion v.config.chainId
-        (blockEnvironment v.config hashes v.canonical[i + 1].block.header) before.gas
+        (blockEnvironment v.config hashes v.canonical[i + 1].block.header
+            (v.chainAt i (by omega)).parentFork) before.gas
         (.ofBlock before.block) tx = .ok inc ∧
       info.sender = inc.sender ∧ info.gasPrice = inc.gasPrice := by
   obtain ⟨hashes, state, body, before, next, hrec, hdao, hstart, hbefore, hnext⟩ :=
@@ -241,6 +249,7 @@ theorem Valid.transactionInfo_inclusion {v : ChainView} {checkSeal : Bool}
   obtain ⟨sender, hash, hs, -, rfl⟩ := BlockRecord.transactionInfo_eq_ok.mp h
   refine ⟨hashes, state, body, before, inc, hrec, hdao, hstart, hbefore, hinc, ?_, ?_⟩
   · exact Except.ok.inj (hs.symm.trans hsender)
-  · simp only [hprice, BlockRecord.baseFee_eq_baseFeeOf _ v.config hashes]
+  · simp only [hprice, BlockRecord.baseFee_eq_baseFeeOf _ v.config hashes
+      (v.chainAt i (by omega)).parentFork]
 
 end EthLib.Execution.Rpc.ChainView

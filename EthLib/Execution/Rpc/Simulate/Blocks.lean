@@ -345,7 +345,7 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   let blobGasPrice := simulatedBlobGasPrice o validation
   let precompiles := simulatedPrecompiles request.stateOverrides
   let hashes ← (recentHashes chain.recent).mapError simulateBlockError
-  let env := blockEnvironment chain.config hashes header blobGasPrice
+  let env := blockEnvironment chain.config hashes header chain.parentFork blobGasPrice
   let start ← (daoTransfer chain.config fork number ⟨chain.state, ∅, ∅, ∅, ∅⟩).mapError
     simulateBlockError
   let body ← (startSystemCalls env parentHash (.init start)).mapError fun _ =>

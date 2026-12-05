@@ -554,6 +554,48 @@ ACCOUNT_ANSWER = {
             lambda: chain.active_fork({**CONFIG, "depositContractAddress": "0x" + "zz" * 20}, 0, 0),
             id="chain-deposit-hex",
         ),
+        # The accounts of EIP-8253 are a list, not a number.
+        pytest.param(
+            ChainError,
+            0,
+            "config: zeroNonceStorageAccounts is not an array",
+            lambda: chain.active_fork({**CONFIG, "zeroNonceStorageAccounts": 5}, 0, 0),
+            id="chain-zero-nonce-type",
+        ),
+        # An account of EIP-8253 is an address, not a number.
+        pytest.param(
+            ChainError,
+            0,
+            "config: an address of zeroNonceStorageAccounts is not text",
+            lambda: chain.active_fork({**CONFIG, "zeroNonceStorageAccounts": [5]}, 0, 0),
+            id="chain-zero-nonce-text",
+        ),
+        # The address 00 has no 0x in front.
+        pytest.param(
+            ChainError,
+            0,
+            "config: an address of zeroNonceStorageAccounts does not start with 0x",
+            lambda: chain.active_fork({**CONFIG, "zeroNonceStorageAccounts": ["00"]}, 0, 0),
+            id="chain-zero-nonce-prefix",
+        ),
+        # The address 0x00 has 2 hex digits, not 40.
+        pytest.param(
+            ChainError,
+            0,
+            "config: an address of zeroNonceStorageAccounts is not forty hex digits",
+            lambda: chain.active_fork({**CONFIG, "zeroNonceStorageAccounts": ["0x00"]}, 0, 0),
+            id="chain-zero-nonce-digits",
+        ),
+        # The digit z is not hex.
+        pytest.param(
+            ChainError,
+            0,
+            "config: an address of zeroNonceStorageAccounts is not hex",
+            lambda: chain.active_fork(
+                {**CONFIG, "zeroNonceStorageAccounts": ["0x" + "zz" * 20]}, 0, 0
+            ),
+            id="chain-zero-nonce-hex",
+        ),
         # A chain ID of 2^64 does not fit in 64 bits.
         pytest.param(
             ChainError,

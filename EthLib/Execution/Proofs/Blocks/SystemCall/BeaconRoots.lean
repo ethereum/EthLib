@@ -428,6 +428,8 @@ It holds at every fork from Dencun, with either gas meter.
 [eip4788]: https://eips.ethereum.org/EIPS/eip-4788#block-processing -/
 theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body : BodyState}
     {parentHash : EthLib.Base.Hash32} (hfork : .dencun ≤ fork)
+    -- The block lists no account for the nonces of EIP-8253.
+    (hbump : env.zeroNonceAccounts.isEmpty = true)
     (hcode : codeAt body.block BEACON_ROOTS_ADDRESS = .ok .empty) :
     startSystemCalls env parentHash body = (do
       let mid := { body with builder := body.builder.record BEACON_ROOTS_ADDRESS id }
@@ -435,8 +437,8 @@ theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body : BodyStat
         let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
         (mid.join out.state).mapError EvmError.state
       else pure mid) := by
-  simp only [startSystemCalls_unfold, BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, hfork,
-    ↓reduceDIte,
+  simp only [startSystemCalls_unfold, bumpBody_of_isEmpty hbump, BEACON_ROOTS_CONTRACT,
+    HISTORY_STORAGE_CONTRACT, hfork, ↓reduceDIte,
     systemCall_of_empty (Nat.le_trans (by decide) hfork) hcode addedAt_BEACON_ROOTS_ADDRESS,
     bind, Except.bind, BodyState.join_recordAccountRead, Except.mapError, pure, Except.pure]
   rfl

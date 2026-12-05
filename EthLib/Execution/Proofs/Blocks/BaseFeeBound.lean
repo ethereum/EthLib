@@ -44,7 +44,8 @@ private theorem paid_of_stateTransition {chain : BlockChain} {fork : Fork}
   obtain ⟨hashes, -, hle⟩ := stateTransition_supply_le_of_lt_glamsterdam hFork h
   -- The burn of the header counts the gas used at the base fee of the block.
   have burn : block.header.gasUsed * block.header.baseFeePerGas hLondon ≤
-      headerBurnedWei (blockEnvironment chain.config hashes block.header) block.header := by
+      headerBurnedWei (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block.header := by
     simp only [headerBurnedWei, Transactions.baseFeeOf, hLondon, ↓reduceDIte, blockEnvironment]
     exact Nat.le_add_right _ _
   -- A block that passes its checks uses at most its gas limit.

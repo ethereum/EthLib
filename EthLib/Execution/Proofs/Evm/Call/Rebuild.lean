@@ -408,6 +408,44 @@ theorem RebuildState.incrementNonce {block : BlockState} {tx tx' : TransactionSt
       simp only [TransactionState.getAccount, hother other hne]
     exact ⟨ho ▸ hn, by rw [ho]⟩
 
+/-- Setting the nonce of an account to 1 keeps the rebuild property.
+
+The nonces of EIP-8253 make this write, at the first block of Hegotá. -/
+theorem RebuildState.setNonceOne {block : BlockState} {tx tx' : TransactionState}
+    {address : Address} (valid : RebuildState block tx)
+    (h : tx.modifyState fork address (fun account => .ok { account with nonce := 1 }) = .ok tx') :
+    RebuildState block tx' := by
+  obtain ⟨account, hf, htx'⟩ := modifyState_eq_of_hasNonceOrCode h fun acc hacc => by
+    cases hacc
+    exact .inl (Nat.le_refl 1)
+  cases hf
+  obtain ⟨_, hacc, hself, hother⟩ := TransactionState.modifyState_eq_ok h
+  cases hacc
+  have hnc_self : HasNonceOrCode tx' address := by
+    left
+    rw [hself]
+    exact Nat.le_refl 1
+  have hp : tx'.parent = block := by subst htx'; exact valid.parent
+  have hclears : tx'.storageClears = tx.storageClears := by subst htx'; rfl
+  have hwrites : tx'.storageWrites = tx.storageWrites := by subst htx'; rfl
+  have hcreated : tx'.createdAccounts = tx.createdAccounts := by subst htx'; rfl
+  refine ⟨⟨hp, fun hash code hread => valid.code hash code
+      ((TransactionState.getCode_modifyState h) ▸ hread),
+    fun other hnot => ?_,
+    fun other hmem => valid.clears other (hclears ▸ hmem),
+    valid.delegations.of_unchanged fun other hn _ => ?_⟩,
+    fun other hmem => valid.created other (hcreated ▸ hmem)⟩
+  · have hne : other ≠ address := fun heq => hnot (heq ▸ hnc_self)
+    have ho : tx'.getAccount other = tx.getAccount other := hother other hne
+    obtain ⟨hb0, hslot⟩ := valid.plain other fun hc => hnot ((HasNonceOrCode.congr ho).mpr hc)
+    exact ⟨hb0, fun key => hwrites ▸ hslot key⟩
+  · have hne : other ≠ address := by
+      rintro rfl
+      rw [hself] at hn
+      exact Nat.one_ne_zero hn
+    have ho : tx'.getAccount other = tx.getAccount other := hother other hne
+    exact ⟨ho ▸ hn, by rw [ho]⟩
+
 /-- Adding ether to `target` keeps the rebuild property. -/
 theorem RebuildState.createEther {block : BlockState} {tx tx' : TransactionState}
     {target : Address} {amount : U256} (valid : RebuildState block tx)

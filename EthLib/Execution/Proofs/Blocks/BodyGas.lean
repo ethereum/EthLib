@@ -288,7 +288,8 @@ theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Tr
     -- Each of its transactions has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
-        applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        applyBody chain.config (blockEnvironment chain.config hashes block.header
+            chain.parentFork) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
@@ -312,7 +313,8 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
     -- Each of its transactions has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
-        applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        applyBody chain.config (blockEnvironment chain.config hashes block.header
+            chain.parentFork) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
@@ -341,7 +343,8 @@ theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transact
     -- Each of its transactions has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
-        applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        applyBody chain.config (blockEnvironment chain.config hashes block.header
+            chain.parentFork) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by

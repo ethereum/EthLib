@@ -71,7 +71,9 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     startSystemCalls_ne_error (fun _ => True)
       (fun block target data _ => systemCall_ne_insufficientBalance env block target data a)
       (fun b _ _ out _ _ => b.join_ne_error (getCode_ne_insufficientBalance out.state · a))
-      (fun _ _ _ _ _ _ _ _ => trivial) trivial
+      (fun _ _ _ _ _ _ _ _ => trivial)
+      (fun tx _ _ => BodyState.join_ne_error _ (getCode_ne_insufficientBalance tx · a))
+      (fun _ _ _ _ _ => trivial) trivial
   inclusion _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   -- Each transaction runs only once it passes its checks on the state it runs on.
   process _ _ _ _ included :=

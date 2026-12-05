@@ -365,14 +365,50 @@ def SystemContract.requestContract? (contract : SystemContract) : Option (UInt8 
 
 /-! ## The calls of a block -/
 
+/-- The writes of a block state that set the nonce of each of `accounts` to 1, at `fork`.
+
+They keep the balance, the code and the storage of each account.
+
+An address with no account gets one, with nonce 1.
+
+[EIP-8253][eip-8253] makes these writes.
+
+[eip-8253]: https://github.com/ethereum/EIPs/blob/0cc66cb8a489925c5a56ff2df112cbcd1293c148/EIPS/eip-8253.md#state-transition
+-/
+def bumpNonces (fork : Fork) (block : BlockState) (accounts : List Address) :
+    Except State.StateError TransactionState :=
+  -- Step 1: the nonce becomes 1, with no look at the account first.
+  --
+  -- Step 2: the balance, the code hash and the storage root stay.
+  accounts.foldlM (init := .ofBlock block) fun tx address =>
+    tx.modifyState fork address fun account => .ok { account with nonce := 1 }
+
+/-- The body after the writes of EIP-8253 that the environment `env` asks for.
+
+The nonce of each account that the environment lists becomes 1, as one change of its own.
+
+When the environment lists no account, the body stays. -/
+def bumpBody {fork : Fork} (env : BlockEnvironment fork) (body : BodyState) :
+    Except State.StateError BodyState :=
+  if env.zeroNonceAccounts.isEmpty then pure body
+  else bumpNonces fork body.block env.zeroNonceAccounts >>= body.join
+
 /-- The system calls at the start of a block at `fork`, before its transactions.
 
 It runs in the monad `M`, with the runs of the observer.
+
+First, at the first block of Hegotá, the block sets the nonce of each listed account to 1.
 
 These calls are unchecked: the block goes on when the contract has no code or the call fails. -/
 def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     (obs : BodyObserver M N fork) (env : BlockEnvironment fork) (parentHash : Hash32)
     (body : BodyState) : M BodyState := do
+  -- EIP-8253: at the first block of Hegotá, the nonces of the listed accounts become 1.
+  --
+  -- They change at the start of the block, before the system calls, at position 0.
+  --
+  -- At any other block the list is empty, and nothing changes.
+  let body ← liftExcept ((bumpBody env body).mapError EvmError.state)
   -- Each call joins the body at the current position.
   --
   -- EIP-4788, from Dencun: a call to `BEACON_ROOTS_ADDRESS` as `SYSTEM_ADDRESS`.

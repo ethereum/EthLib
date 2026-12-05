@@ -173,6 +173,10 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
       (fun _ _ _ _ _ hroom hout hjoin => hroom.mono (by
         rw [BodyState.supply_join hjoin]
         exact supply_systemCall_le hout))
+      (fun tx _ _ => BodyState.join_ne_error _ (Transactions.getCode_ne_balanceOverflow tx · a))
+      (fun _ _ hroom htx hjoin => hroom.mono (by
+        rw [BodyState.supply_join hjoin, bumpNonces_supply htx]
+        exact Nat.le_refl _))
       (room.mono (by omega))
   -- The system calls that start the block keep or lower the supply.
   start_inv _ _ low h := by

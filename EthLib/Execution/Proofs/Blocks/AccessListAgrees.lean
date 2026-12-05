@@ -122,7 +122,7 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
     (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body,
       recentHashes chain.recent = .ok hashes ∧
-      env = blockEnvironment chain.config hashes block.header ∧
+      env = blockEnvironment chain.config hashes block.header chain.parentFork ∧
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The list is the one whose hash the header commits to.
       BlockAccessList.hash output.body.builder.build =
@@ -164,22 +164,26 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
 
 They are the two system calls at the start, the withdrawals and each call to a request contract.
 
+The system calls at the start run after the nonces of EIP-8253.
+
 From Hegotá the transition is not yet specified, so this holds from Glamsterdam up to Hegotá. -/
 theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
     (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body txOutput withdrawn,
       recentHashes chain.recent = .ok hashes ∧
-      env = blockEnvironment chain.config hashes block.header ∧
+      env = blockEnvironment chain.config hashes block.header chain.parentFork ∧
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The list is the one whose hash the header commits to.
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
-      (∃ out mid out',
-        systemCall env ⟨chain.state, ∅, ∅, ∅, ∅⟩ BEACON_ROOTS_ADDRESS
+      -- The system calls run after the nonces of EIP-8253.
+      (∃ bumped out mid out',
+        bumpBody env (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok bumped ∧
+        systemCall env bumped.block BEACON_ROOTS_ADDRESS
           ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
           .ok out ∧
-        (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).join out.state = .ok mid ∧
+        bumped.join out.state = .ok mid ∧
         systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
           .ok out' ∧
         -- Take a block state that agrees with that of each system call on what the list names.
@@ -188,11 +192,11 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
         --
         -- It leaves a state that agrees on what the list names.
         (∀ other,
-          BlockState.AgreesOnList output.body.builder.build ⟨chain.state, ∅, ∅, ∅, ∅⟩ other →
+          BlockState.AgreesOnList output.body.builder.build bumped.block other →
           ∃ o, systemCall env other BEACON_ROOTS_ADDRESS
               ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
               .ok o ∧ o = { out with state := o.state } ∧
-            TransactionState.AgreesOnList output.body.builder.build ⟨chain.state, ∅, ∅, ∅, ∅⟩
+            TransactionState.AgreesOnList output.body.builder.build bumped.block
               out.state o.state) ∧
         ∀ other, BlockState.AgreesOnList output.body.builder.build mid.block other →
           ∃ o, systemCall env other HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
@@ -221,13 +225,13 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
             TransactionState.AgreesOnList output.body.builder.build mid.1.block
               out.state o.state := by
   obtain ⟨hashes, env, output, body, txOutput, withdrawn, hHashes, hEnv, hOutput, hBal,
-    ⟨out, mid, out', hOut, hMid, hOut', hCovers, hCovers'⟩, hStart, hTx, -,
+    ⟨bumped, out, mid, out', hBump, -, hOut, hMid, hOut', hCovers, hCovers'⟩, hStart, hTx, -,
     ⟨tx, hWithdrawn, hJoin, hCoversTx⟩, hRequests⟩ := stateTransition_accessList_covers hFork h
   have covers (b : BlockState) : CoversBlock b output.body.builder.build.NamesAccount
       (output.body.builder.build.NamesCode b) :=
     ⟨fun address h => ⟨address, h, rfl⟩⟩
   refine ⟨hashes, env, output, body, txOutput, withdrawn, hHashes, hEnv, hOutput, hBal,
-    ⟨out, mid, out', hOut, hMid, hOut',
+    ⟨bumped, out, mid, out', hBump, hOut, hMid, hOut',
       fun _ hagree => systemCall_agrees (covers _) hagree hOut hCovers.readsIn,
       fun _ hagree => systemCall_agrees (covers _) hagree hOut' hCovers'.readsIn⟩,
     hStart, hTx,

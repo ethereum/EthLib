@@ -206,7 +206,9 @@ def nextBlobBaseFee (r : BlockRecord) (config : ChainConfig) : Nat :=
 
 /-- The blob gas used of a block and the most blob gas of a block, both 0 before Dencun. -/
 def blobGasRatio (r : BlockRecord) (config : ChainConfig) : Nat × Nat :=
-  (parentBlobGasUsed r.block.header, maxBlobGasPerBlock (blockEnvironment config [] r.block.header))
+  -- No parent fork is needed: only the start of a block reads the accounts of EIP-8253.
+  (parentBlobGasUsed r.block.header,
+    maxBlobGasPerBlock (blockEnvironment config [] r.block.header none))
 
 end BlockRecord
 

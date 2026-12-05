@@ -150,14 +150,17 @@ Each of them runs from the block state where the body runs it. -/
 def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction) (start : BlockState) : Prop :=
   ∀ state, daoTransfer config fork block.header.number start = .ok state →
+    -- The calls run after the nonces of EIP-8253.
+    ∀ bumped, bumpBody env (.init state) = .ok bumped →
     -- From Dencun, the call to the beacon roots contract.
-    (∀ hDencun : .dencun ≤ fork, SystemCallApart code env state BEACON_ROOTS_ADDRESS
+    (∀ hDencun : .dencun ≤ fork, SystemCallApart code env bumped.block BEACON_ROOTS_ADDRESS
       ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩) ∧
     -- From Pectra, the call to the history storage contract, from the body after the first call.
     (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
-        systemCall env state BEACON_ROOTS_ADDRESS ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ =
-          .ok out ∧ (BodyState.init state).join out.state = .ok mid) →
-      (¬.dencun ≤ fork → mid = .init state) → .pectra ≤ fork →
+        systemCall env bumped.block BEACON_ROOTS_ADDRESS
+          ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
+          bumped.join out.state = .ok mid) →
+      (¬.dencun ≤ fork → mid = bumped) → .pectra ≤ fork →
       SystemCallApart code env mid.block HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
@@ -185,7 +188,8 @@ variable (code) in
 Each of them runs where the block, on top of `chain`, runs it. -/
 def BlockApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   ∀ hashes, recentHashes chain.recent = .ok hashes →
-    BodyApart code chain.config (blockEnvironment chain.config hashes block.header) block
+    BodyApart code chain.config (blockEnvironment chain.config hashes block.header
+        chain.parentFork) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
 
 /-! ## A block -/
@@ -215,7 +219,9 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     fun hb hout hapart => goodAt_systemCall hyp frames framesState hout hapart hb
   obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
     hRewards, -⟩ := applyBody_eq_ok h
-  obtain ⟨hBeacon, hHistory, hRest⟩ := apart state hState
+  obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
+    startSystemCalls_eq_ok hBody
+  obtain ⟨hBeacon, hHistory, hRest⟩ := apart state hState bumped hBump
   obtain ⟨hTxApart, hRequestApart⟩ := hRest body hBody
   -- The DAO transfer.
   have h₀ : P state := by
@@ -226,13 +232,20 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       exact good
   -- The system calls at the start.
   have h₁ : P body.block := by
-    obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok hBody
+    -- The nonces of EIP-8253 keep every code hash and every storage.
+    have hbumped : P bumped.block := by
+      rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hJoin⟩
+      · exact h₀
+      · exact goodAt_join (h₀.of_keepsAt (bumpNonces_induction
+          (P := KeepsAt address code (.ofBlock state)) (KeepsAt.refl _)
+          (fun _ _ _ hp hm => hp.trans (keepsAt_modifyState hyp (fun _ _ hf => by cases hf; rfl)
+            hm)) htx)) hJoin
     have hmid : P mid.block := by
       by_cases hDencun : .dencun ≤ fork
       · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
-        exact goodAt_join (call h₀ hOut (hBeacon hDencun)) hJoin
+        exact goodAt_join (call hbumped hOut (hBeacon hDencun)) hJoin
       · rw [hNoFirst hDencun]
-        exact h₀
+        exact hbumped
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
       exact goodAt_join (call hmid hOut (hHistory mid hFirst hNoFirst hPectra)) hJoin

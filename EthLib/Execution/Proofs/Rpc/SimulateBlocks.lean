@@ -134,8 +134,10 @@ theorem simulateBlock_environment_baseFee {chain chain' : BlockChain} {base : Re
     (h : simulateBlock chain base fork number time request false budget =
       .ok (chain', budget', b))
     (hNone : request.blockOverrides.baseFeePerGas = none) (hLondon : .london ≤ b.record.fork)
-    (config : ChainConfig) (hashes : List Hash32) (blobGasPrice : Option Nat) :
-    (blockEnvironment config hashes b.record.block.header blobGasPrice).baseFeePerGas hLondon =
+    (config : ChainConfig) (hashes : List Hash32) (parentFork : Option Fork)
+    (blobGasPrice : Option Nat) :
+    (blockEnvironment config hashes b.record.block.header parentFork blobGasPrice).baseFeePerGas
+      hLondon =
       0 :=
   simulateBlock_baseFee h hNone hLondon
 
@@ -1172,11 +1174,14 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
   cases hRun
   dsimp only at hOutput hRoots
   have hNot : ¬.hegota ≤ fork := Nat.not_le_of_lt hHegota
-  have hTxs : ∀ body out, applyTransactions (blockEnvironment chain.config hashes header) body
+  have hTxs : ∀ body out, applyTransactions (blockEnvironment chain.config hashes header
+      chain.parentFork) body
       (txs.map Transaction.unsigned)
       { senders := ((filled.map (·.2))[·]?), lifted := { totalGasCap := true } } = .ok out →
-      applyTransactions (blockEnvironment chain.config hashes header) body txs = .ok out ∨
-        ∃ i e, applyTransactions (blockEnvironment chain.config hashes header) body txs =
+      applyTransactions (blockEnvironment chain.config hashes header
+          chain.parentFork) body txs = .ok out ∨
+        ∃ i e, applyTransactions (blockEnvironment chain.config hashes header
+            chain.parentFork) body txs =
             .error (.invalidTransaction i e) ∧
           ((∃ s, (filled.map (·.2))[i]? = some s ∧ e = .senderNotEoa s)
             ∨ ∃ codeHash, e = .missingCode codeHash) := by

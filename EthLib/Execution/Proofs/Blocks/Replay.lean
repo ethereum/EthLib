@@ -226,11 +226,38 @@ private theorem readRequests_keepsNonces {env : BlockEnvironment fork} {body : B
     cases h
     exact KeepsNonces.refl _ _
 
-/-- The system calls at the start of a block keep every account above a nonce. -/
-theorem startSystemCalls_keepsNonces {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body body' : BodyState} (h : startSystemCalls env parentHash body = .ok body') :
+/-- Each account that the environment lists for EIP-8253 has nonce 0 in a block state.
+
+The EIP asks this of the list, before the first block of Hegotá. -/
+def ListedFresh (env : BlockEnvironment fork) (block : BlockState) : Prop :=
+  ∀ address ∈ env.zeroNonceAccounts, ((TransactionState.ofBlock block).getAccount address).nonce = 0
+
+/-- The bump of EIP-8253 keeps every account above a nonce, when the listed accounts are fresh.
+
+A listed account goes from nonce 0, above no nonce, to nonce 1. -/
+theorem bumpBody_keepsNonces {env : BlockEnvironment fork} {body body' : BodyState}
+    (fresh : ListedFresh env body.block) (h : bumpBody env body = .ok body') :
     KeepsNonces fork body.block body'.block := by
-  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
+  rcases bumpBody_eq_ok h with rfl | ⟨tx, htx, hjoin⟩
+  · exact KeepsNonces.refl _ _
+  · intro address n above
+    rw [BodyState.getAccount_join hjoin, getAccount_bumpNonces htx]
+    split
+    · rename_i listed
+      have := above.1
+      rw [fresh address listed] at this
+      omega
+    · exact above
+
+/-- The system calls at the start of a block keep every account above a nonce.
+
+The accounts that the block lists for EIP-8253 must have nonce 0 before it. -/
+theorem startSystemCalls_keepsNonces {env : BlockEnvironment fork} {parentHash : Hash32}
+    {body0 body' : BodyState} (fresh : ListedFresh env body0.block)
+    (h : startSystemCalls env parentHash body0 = .ok body') :
+    KeepsNonces fork body0.block body'.block := by
+  obtain ⟨body, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
+  refine (bumpBody_keepsNonces fresh hBump).trans ?_
   have first : KeepsNonces fork body.block mid.block := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
@@ -281,6 +308,19 @@ theorem daoTransfer_keepsNonces {config : ChainConfig} {number : Nat}
   · cases h
     exact KeepsNonces.refl _ _
 
+/-- The DAO transfer keeps every nonce. -/
+theorem daoTransfer_nonce {config : ChainConfig} {number : Nat} {start state : BlockState}
+    (h : daoTransfer config fork number start = .ok state) (address : Address) :
+    ((TransactionState.ofBlock state).getAccount address).nonce =
+      ((TransactionState.ofBlock start).getAccount address).nonce := by
+  unfold daoTransfer at h
+  split at h
+  · obtain ⟨tx, htx, rfl⟩ := onBlock_eq_ok h
+    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
+    exact (applyDaoFork_nonce_codeHash htx address).1
+  · cases h
+    rfl
+
 /-- The rewards of a block keep every account above a nonce. -/
 theorem onBlock_payRewards_keepsNonces {block block' : BlockState} {coinbase : Address}
     {number : Nat} {ommers : List (Address × Nat)}
@@ -294,14 +334,16 @@ theorem onBlock_payRewards_keepsNonces {block block' : BlockState} {coinbase : A
 private theorem applyBody_split {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (h : applyBody config env block start = .ok output) :
-    ∃ body txs, KeepsNonces fork start body.block ∧
+    ∃ body txs, (ListedFresh env start → KeepsNonces fork start body.block) ∧
       applyTransactions env body block.transactions = .ok txs ∧
       KeepsNonces fork txs.block output.block := by
   obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
     -⟩ := applyBody_eq_ok h
-  -- The DAO transfer changes only balances.
-  refine ⟨body, txs, (daoTransfer_keepsNonces hdao).trans (startSystemCalls_keepsNonces hsys),
-    htxs, ?_⟩
+  -- The DAO transfer changes only balances, so the listed accounts stay fresh.
+  refine ⟨body, txs, fun fresh => (daoTransfer_keepsNonces hdao).trans
+    (startSystemCalls_keepsNonces (fun address listed => by
+      rw [← fresh address listed]
+      exact daoTransfer_nonce hdao address) hsys), htxs, ?_⟩
   -- The withdrawals change only balances.
   have withdrawals : KeepsNonces fork txs.block withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
@@ -319,20 +361,22 @@ private theorem applyBody_split {config : ChainConfig} {env : BlockEnvironment f
 /-- The body of a block keeps every account above a nonce. -/
 theorem applyBody_keepsNonces {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    (fresh : ListedFresh env start)
     (h : applyBody config env block start = .ok output) :
     KeepsNonces fork start output.block := by
   obtain ⟨_, _, before, htxs, after⟩ := applyBody_split h
-  exact before.trans ((applyTransactions_keepsNonces htxs).trans after)
+  exact (before fresh).trans ((applyTransactions_keepsNonces htxs).trans after)
 
 /-- Each transaction of a body from an account above `n` at the start has a nonce above `n`. -/
 theorem applyBody_nonce_gt {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
-    {sender : Address} {n : Nat} (h : applyBody config env block start = .ok output)
+    {sender : Address} {n : Nat} (fresh : ListedFresh env start)
+    (h : applyBody config env block start = .ok output)
     (above : NonceAbove fork n ((TransactionState.ofBlock start).getAccount sender))
     {tx : Transaction} (mem : tx ∈ block.transactions) (hs : recoverSender fork tx = .ok sender) :
     n < tx.nonce.toNat := by
   obtain ⟨_, _, before, htxs, -⟩ := applyBody_split h
-  exact applyTransactions_nonce_gt htxs (before sender n above) mem hs
+  exact applyTransactions_nonce_gt htxs (before fresh sender n above) mem hs
 
 /-- After the body of a block, the sender of each transaction is above the nonce of that one. -/
 theorem applyBody_sender_nonceAbove {config : ChainConfig} {env : BlockEnvironment fork}
@@ -362,7 +406,7 @@ theorem applyBody_exists_recoverSender {config : ChainConfig} {env : BlockEnviro
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (h : applyBody config env block start = .ok output) {tx : Transaction}
     (mem : tx ∈ block.transactions) : ∃ sender, recoverSender fork tx = .ok sender := by
-  obtain ⟨_, _, -, htxs, -⟩ := applyBody_split h
+  obtain ⟨_, _, _, _, _, -, -, htxs, -⟩ := applyBody_eq_ok h
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
   obtain ⟨_, _, -, hNext, -⟩ := (applyTransactions_keepsNonces_steps htxs).2 i hi
   obtain ⟨included, -, hcheck, -⟩ := applyTransaction_eq_ok hNext
@@ -376,18 +420,23 @@ def BlockChain.account (chain : BlockChain) (address : Address) : Account :=
 
 /-- A block that passes its transition runs its body on the state of its chain.
 
+Its environment lists the accounts of EIP-8253 for the block and its parent.
+
 The state after it reads each account as the body leaves it. -/
 theorem stateTransition_body {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ env output, applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+      env.zeroNonceAccounts = zeroNonceAccountsAt chain.config fork chain.parentFork ∧
       ∀ address, (TransactionState.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩).getAccount address =
         (TransactionState.ofBlock output.block).getAccount address := by
   obtain ⟨-, -, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
-  exact ⟨_, output, hbody, State.BlockState.getAccount_applyChanges output.block⟩
+  exact ⟨_, output, hbody, rfl, State.BlockState.getAccount_applyChanges output.block⟩
 
 /-- A run of blocks from a chain.
 
-Each block passes its transition on the chain after the blocks before it. -/
+Each block passes its transition on the chain after the blocks before it.
+
+Each block that lists accounts for EIP-8253 finds them with nonce 0. -/
 inductive ChainRun : BlockChain → List ((fork : Fork) × Block fork Transaction) → Prop
   /-- No block. -/
   | nil (chain : BlockChain) : ChainRun chain []
@@ -395,6 +444,13 @@ inductive ChainRun : BlockChain → List ((fork : Fork) × Block fork Transactio
   | cons {chain : BlockChain} {fork : Fork} {block : Block fork Transaction}
       {post : State} {rest : List ((fork : Fork) × Block fork Transaction)} (checkSeal : Bool)
       (transition : stateTransition chain block checkSeal = .ok post)
+      -- Each account that the block lists for EIP-8253 has nonce 0 before it, as the EIP asks.
+      --
+      -- Only the first block of Hegotá lists accounts.
+      --
+      -- It is an assumption for when Hegotá runs: until then the transition fails there.
+      (fresh : ∀ address ∈ zeroNonceAccountsAt chain.config fork chain.parentFork,
+        (chain.account address).nonce = 0)
       -- The next chain is the chain after the block.
       --
       -- It holds the state after the block, and the block as its last recent block.
@@ -435,22 +491,23 @@ private theorem ChainRun.nonce_gt {chain : BlockChain}
     (hs : recoverSender f tx = .ok sender) : n < tx.nonce.toNat := by
   induction run generalizing parent i with
   | nil => simp [transactionAt] at at₁
-  | cons checkSeal transition tail ih =>
+  | cons checkSeal transition fresh tail ih =>
     -- The fork of a block is never below the fork of its parent.
     obtain ⟨p, hp, hle⟩ := stateTransition_parent transition
     obtain rfl : p = parent := Option.some.inj (hp.symm.trans hlast)
     -- So the blocks before a block that comes before Cancun also come before Cancun.
     have above' := above.mono hle
-    obtain ⟨env, output, hbody, hread⟩ := stateTransition_body transition
+    obtain ⟨env, output, hbody, henv, hread⟩ := stateTransition_body transition
+    have fresh' : ListedFresh env _ := fun address listed => fresh address (henv ▸ listed)
     cases i with
     | zero =>
       obtain ⟨rfl, hj, rfl⟩ := transactionAt_zero at₁
-      exact applyBody_nonce_gt hbody above' (List.getElem_mem hj) hs
+      exact applyBody_nonce_gt fresh' hbody above' (List.getElem_mem hj) hs
     | succ i =>
       refine ih BlockChain.addBlock_getLast? ?_ at₁
       unfold BlockChain.account
       rw [BlockChain.addBlock_state, hread]
-      exact applyBody_keepsNonces hbody sender n above'
+      exact applyBody_keepsNonces fresh' hbody sender n above'
 
 /-- Each transaction of a run of blocks has a sender that its signature names. -/
 private theorem ChainRun.exists_recoverSender {chain : BlockChain}
@@ -459,11 +516,11 @@ private theorem ChainRun.exists_recoverSender {chain : BlockChain}
     ∃ sender, recoverSender f tx = .ok sender := by
   induction run generalizing i with
   | nil => simp [transactionAt] at at₁
-  | cons checkSeal transition tail ih =>
+  | cons checkSeal transition fresh tail ih =>
     cases i with
     | zero =>
       obtain ⟨rfl, hj, rfl⟩ := transactionAt_zero at₁
-      obtain ⟨env, output, hbody, -⟩ := stateTransition_body transition
+      obtain ⟨env, output, hbody, -, -⟩ := stateTransition_body transition
       exact applyBody_exists_recoverSender hbody (List.getElem_mem hj)
     | succ i => exact ih at₁
 
@@ -479,8 +536,8 @@ theorem ChainRun.nonce_lt {chain : BlockChain}
     (before : i < i' ∨ (i = i' ∧ j < j')) : tx.nonce.toNat < tx'.nonce.toNat := by
   induction run generalizing i i' with
   | nil => simp [transactionAt] at at₁
-  | cons checkSeal transition tail ih =>
-    obtain ⟨env, output, hbody, hread⟩ := stateTransition_body transition
+  | cons checkSeal transition fresh tail ih =>
+    obtain ⟨env, output, hbody, henv, hread⟩ := stateTransition_body transition
     cases i with
     | zero =>
       obtain ⟨rfl, hj, rfl⟩ := transactionAt_zero at₁

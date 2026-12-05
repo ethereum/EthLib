@@ -400,9 +400,16 @@ private theorem Carried.daoTransfer {pre : State} {config : ChainConfig} {number
 
 /-- The system calls at the start of a block carry the codes. -/
 private theorem Carried.startSystemCalls {pre : State} {env : BlockEnvironment fork}
-    {parentHash : Hash32} {body body' : BodyState} (carried : Carried pre fork body.block)
-    (h : startSystemCalls env parentHash body = .ok body') : Carried pre fork body'.block := by
-  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
+    {parentHash : Hash32} {body0 body' : BodyState} (carried0 : Carried pre fork body0.block)
+    (h : startSystemCalls env parentHash body0 = .ok body') : Carried pre fork body'.block := by
+  obtain ⟨body, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
+  -- The nonces of EIP-8253 change no code hash.
+  have carried : Carried pre fork body.block := by
+    rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hjoin⟩
+    · exact carried0
+    · exact carried0.join (bumpNonces_induction (P := Keeps fork (.ofBlock body0.block))
+        (Keeps.refl _) (fun _ _ _ hp hm => hp.trans (keeps_modifyState
+          (fun _ _ hf => by cases hf; rfl) hm)) htx) hjoin
   have first : Carried pre fork mid.block := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
@@ -474,7 +481,7 @@ private theorem Carried.applyBody {pre : State} {config : ChainConfig}
   obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
     -⟩ := applyBody_eq_ok h
   have afterTxs : Carried pre fork txs.block :=
-    ((carried.daoTransfer hdao).startSystemCalls (body := .init _) hsys).applyTransactions htxs
+    ((carried.daoTransfer hdao).startSystemCalls (body0 := .init _) hsys).applyTransactions htxs
   have afterWithdrawn : Carried pre fork withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨_, htx, hj⟩ := hWithdrawn hShapella

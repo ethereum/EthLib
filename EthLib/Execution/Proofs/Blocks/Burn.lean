@@ -215,10 +215,28 @@ theorem SystemCallBurns.total_eq_zero_of_glamsterdam {env : BlockEnvironment for
   simp only [hfork, ↓reduceIte] at h
   exact h.total_eq_zero_of_glamsterdam hfork
 
-/-- The beacon root call from Dencun and the parent hash call from Pectra, with their burns. -/
+/-- The nonces of EIP-8253 change no balance, so they keep the supply. -/
+theorem bumpNonces_supply {block : BlockState} {accounts : List Address} {tx : TransactionState}
+    (h : bumpNonces fork block accounts = .ok tx) :
+    tx.supply = (TransactionState.ofBlock block).supply :=
+  bumpNonces_induction (P := fun tx => tx.supply = _) rfl
+    (fun _ _ _ hp hm => (TransactionState.supply_modifyState_of_balance_eq
+      (fun _ hf => by cases hf; rfl) hm).trans hp) h
+
+/-- The bump of EIP-8253 changes no balance, so it keeps the supply. -/
+theorem bumpBody_supply {env : BlockEnvironment fork} {body body' : BodyState}
+    (h : bumpBody env body = .ok body') :
+    (TransactionState.ofBlock body'.block).supply =
+      (TransactionState.ofBlock body.block).supply := by
+  rcases bumpBody_eq_ok h with rfl | ⟨tx, htx, hjoin⟩
+  · rfl
+  · rw [BodyState.supply_join hjoin]
+    exact bumpNonces_supply htx
+
+/-- The bump of EIP-8253, then the two calls at the start of a block, with their burns. -/
 def StartSystemCallsBurns (env : BlockEnvironment fork) (parentHash : Hash32)
-    (body after : BodyState) (log : BurnLog) : Prop :=
-  ∃ mid first second,
+    (body0 after : BodyState) (log : BurnLog) : Prop :=
+  ∃ body mid first second, bumpBody env body0 = .ok body ∧
     (if h : .dencun ≤ fork then ∃ out,
       systemCall env body.block BEACON_ROOTS_ADDRESS
         ⟨(env.parentBeaconBlockRoot h).toArray⟩ = .ok out ∧
@@ -235,9 +253,9 @@ def StartSystemCallsBurns (env : BlockEnvironment fork) (parentHash : Hash32)
 
 /-- The system calls at the start of a block have certificates of their surviving burns. -/
 theorem startSystemCalls_startSystemCallsBurns {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body after : BodyState} (h : startSystemCalls env parentHash body = .ok after) :
-    ∃ log, StartSystemCallsBurns env parentHash body after log := by
-  obtain ⟨mid, first, noFirst, second, noSecond⟩ := startSystemCalls_eq_ok h
+    {body0 after : BodyState} (h : startSystemCalls env parentHash body0 = .ok after) :
+    ∃ log, StartSystemCallsBurns env parentHash body0 after log := by
+  obtain ⟨body, mid, hBump, first, noFirst, second, noSecond⟩ := startSystemCalls_eq_ok h
   have firstRun : ∃ log,
       (if h : .dencun ≤ fork then ∃ out,
         systemCall env body.block BEACON_ROOTS_ADDRESS
@@ -257,19 +275,20 @@ theorem startSystemCalls_startSystemCallsBurns {env : BlockEnvironment fork} {pa
   by_cases hp : .pectra ≤ fork
   · obtain ⟨out, call, join⟩ := second hp
     obtain ⟨log2, burns⟩ := systemCall_systemCallBurns call
-    refine ⟨.append log1 log2, mid, log1, log2, cert1, ?_, rfl⟩
+    refine ⟨.append log1 log2, body, mid, log1, log2, hBump, cert1, ?_, rfl⟩
     simpa only [hp, ↓reduceIte] using ⟨out, call, join, burns⟩
-  · refine ⟨.append log1 .empty, mid, log1, .empty, cert1, ?_, rfl⟩
+  · refine ⟨.append log1 .empty, body, mid, log1, .empty, hBump, cert1, ?_, rfl⟩
     simp only [hp, ↓reduceIte]
     exact ⟨noSecond hp, trivial⟩
 
 /-- The certified system calls lose exactly their surviving burns. -/
 theorem StartSystemCallsBurns.supply_eq {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body after : BodyState} {log : BurnLog}
-    (h : StartSystemCallsBurns env parentHash body after log) :
+    {body0 after : BodyState} {log : BurnLog}
+    (h : StartSystemCallsBurns env parentHash body0 after log) :
     (TransactionState.ofBlock after.block).supply + log.total =
-      (TransactionState.ofBlock body.block).supply := by
-  obtain ⟨mid, first, second, hfirst, hsecond, rfl⟩ := h
+      (TransactionState.ofBlock body0.block).supply := by
+  obtain ⟨body, mid, first, second, hBump, hfirst, hsecond, rfl⟩ := h
+  rw [← bumpBody_supply hBump]
   have firstSupply : (TransactionState.ofBlock mid.block).supply + first.total =
       (TransactionState.ofBlock body.block).supply := by
     split at hfirst
@@ -291,7 +310,7 @@ theorem StartSystemCallsBurns.supply_eq {env : BlockEnvironment fork} {parentHas
 theorem StartSystemCallsBurns.total_eq_zero_of_glamsterdam {env : BlockEnvironment fork}
     {parentHash : Hash32} {body after : BodyState} {log : BurnLog} (hfork : .glamsterdam ≤ fork)
     (h : StartSystemCallsBurns env parentHash body after log) : log.total = 0 := by
-  obtain ⟨mid, first, second, hfirst, hsecond, rfl⟩ := h
+  obtain ⟨_, mid, first, second, -, hfirst, hsecond, rfl⟩ := h
   have firstZero : first.total = 0 := by
     split at hfirst
     · obtain ⟨_, -, -, burns⟩ := hfirst
@@ -602,15 +621,17 @@ theorem stateTransition_supply_eq {chain : BlockChain} {block : Block fork Trans
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output losses,
       recentHashes chain.recent = .ok hashes ∧
-      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The losses are the surviving burns of every system call and every transaction.
       --
       -- They also count the balances that each transaction deletes.
-      BodyBurns chain.config (blockEnvironment chain.config hashes block.header) block
+      BodyBurns chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ output losses ∧
       -- The created wei counts withdrawals from Shapella, and block and ommer rewards before Paris.
-      post.supply + burnedWei (blockEnvironment chain.config hashes block.header)
+      post.supply + burnedWei (blockEnvironment chain.config hashes block.header chain.parentFork)
           output.toBodyOutput + losses.total = chain.state.supply + createdWei block := by
   obtain ⟨-, -, hcheck, hashes, output, _, hhashes, houtput, -, -, hpost⟩ :=
     stateTransition_eq_ok h

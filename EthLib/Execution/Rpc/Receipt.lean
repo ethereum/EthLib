@@ -140,7 +140,9 @@ namespace BlockRecord
 /-- The price per blob gas of a block, on a chain, or 0 before Dencun. -/
 def blobGasPrice (r : BlockRecord) (config : ChainConfig) : Nat :=
   -- EIP-4844: the blob base fee, the fake exponential of the excess blob gas of the block.
-  blobGasPriceOf (blockEnvironment config [] r.block.header)
+  --
+  -- No parent fork is needed: only the start of a block reads the accounts of EIP-8253.
+  blobGasPriceOf (blockEnvironment config [] r.block.header none)
 
 /-- The log objects of the transaction at `index` of a block, with the hash `hash`.
 

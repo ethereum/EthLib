@@ -84,12 +84,30 @@ private theorem readRequests_noncesFit {env : BlockEnvironment fork} {body : Bod
     cases h
     exact hfit
 
+/-- The nonces of EIP-8253 keep every nonce within the bound. -/
+theorem bumpNonces_noncesFit {block : BlockState} {accounts : List Address}
+    {tx : TransactionState} (hfit : block.NoncesFit)
+    (h : bumpNonces fork block accounts = .ok tx) : tx.NoncesFit := by
+  intro address
+  rw [getAccount_bumpNonces h]
+  split
+  · simp [Evm.MAX_NONCE]
+  · exact hfit address
+
+/-- The bump of EIP-8253 keeps every nonce within the bound. -/
+theorem bumpBody_noncesFit {env : BlockEnvironment fork} {body body' : BodyState}
+    (hfit : body.block.NoncesFit) (h : bumpBody env body = .ok body') : body'.block.NoncesFit := by
+  rcases bumpBody_eq_ok h with rfl | ⟨tx, htx, hjoin⟩
+  · exact hfit
+  · exact BodyState.noncesFit_join hjoin (bumpNonces_noncesFit hfit htx)
+
 /-- The system calls at the start of a block keep every nonce within the bound. -/
 theorem startSystemCalls_noncesFit {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body body' : BodyState} (hfit : body.block.NoncesFit)
-    (h : startSystemCalls env parentHash body = .ok body') :
+    {body0 body' : BodyState} (hfit0 : body0.block.NoncesFit)
+    (h : startSystemCalls env parentHash body0 = .ok body') :
     body'.block.NoncesFit := by
-  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
+  obtain ⟨body, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
+  have hfit : body.block.NoncesFit := bumpBody_noncesFit hfit0 hBump
   have first : mid.block.NoncesFit := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
@@ -172,7 +190,7 @@ theorem stateTransition_noncesFit {chain : BlockChain} {block : Block fork Trans
     {checkSeal : Bool} {post : State} (hfit : chain.state.NoncesFit)
     (h : stateTransition chain block checkSeal = .ok post) :
     post.NoncesFit := by
-  obtain ⟨env, output, hbody, hread⟩ := stateTransition_body h
+  obtain ⟨env, output, hbody, -, hread⟩ := stateTransition_body h
   have fit := applyBody_noncesFit ((State.BlockState.noncesFit_ofState_iff _).mpr hfit) hbody
   refine (State.BlockState.noncesFit_ofState_iff post).mp fun address => ?_
   rw [hread]
@@ -201,16 +219,18 @@ theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork T
     {checkSeal : Bool} {post : State} {P : BlockState → Prop} {W : Address → Prop}
     (hFork : .glamsterdam ≤ fork)
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
-      KeepsFollowable (blockEnvironment chain.config hashes block.header) P W)
+      KeepsFollowable (blockEnvironment chain.config hashes block.header chain.parentFork) P W)
     (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩) (hlength : block.transactions.length < 2 ^ 32 - 1)
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
-      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, W address)
     (hfit : chain.state.NoncesFit) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
-      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
@@ -333,13 +353,18 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
       simp [BodyState.init, AccessListBuilder.init] at hn⟩
   -- The system calls at the start.
   have fitSys : BodyFits body := by
-    obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok hsys
+    obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok hsys
+    -- The nonces of EIP-8253 are 1, within the bound.
+    have fitBumped : BodyFits bumped := by
+      rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hjoin⟩
+      · exact fitInit
+      · exact fitInit.join (bumpNonces_noncesFit fitInit.1 htx) hjoin
     have first : BodyFits mid := by
       by_cases hd : .dencun ≤ fork
       · obtain ⟨out, hout, hjoin⟩ := hFirst hd
-        exact fitInit.systemCall hout hjoin
+        exact fitBumped.systemCall hout hjoin
       · rw [hNoFirst hd]
-        exact fitInit
+        exact fitBumped
     by_cases hp : .pectra ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hSecond hp
       exact first.systemCall hout hjoin

@@ -170,12 +170,25 @@ private theorem readRequests_hasCodes {env : BlockEnvironment fork} {body : Body
     cases h
     exact available
 
+/-- The nonces of EIP-8253 keep the code of each account available. -/
+private theorem bumpNonces_hasCodes {block : BlockState} {accounts : List Address}
+    {tx : TransactionState} (available : HasCodes (.ofBlock block))
+    (h : bumpNonces fork block accounts = .ok tx) : HasCodes tx :=
+  bumpNonces_induction available
+    (fun _ _ _ hp hm =>
+      Transactions.hasCodes_modifyState hm hp fun _ hf => by cases hf; exact .inl rfl) h
+
 /-- The system calls at the start of a block keep the code of each account available. -/
 private theorem startSystemCalls_hasCodes {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body body' : BodyState} (available : HasCodes (.ofBlock body.block))
-    (h : startSystemCalls env parentHash body = .ok body') :
+    {body0 body' : BodyState} (available0 : HasCodes (.ofBlock body0.block))
+    (h : startSystemCalls env parentHash body0 = .ok body') :
     HasCodes (.ofBlock body'.block) := by
-  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
+  obtain ⟨body, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
+  -- The nonces of EIP-8253 change no code hash.
+  have available : HasCodes (.ofBlock body.block) := by
+    rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hjoin⟩
+    · exact available0
+    · exact BodyState.hasCodes_join hjoin (bumpNonces_hasCodes available0 htx)
   have first : HasCodes (.ofBlock mid.block) := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
@@ -316,6 +329,11 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
         rw [hb] at h
         cases h)
       (fun _ _ _ _ _ codes called joined => join_systemCall_hasCodes codes called joined)
+      (fun tx codes htx h => by
+        obtain ⟨_, hb⟩ := BodyState.join_ok_of_hasCodes _ (bumpNonces_hasCodes codes htx)
+        rw [hb] at h
+        cases h)
+      (fun _ _ codes htx joined => BodyState.hasCodes_join joined (bumpNonces_hasCodes codes htx))
       available
   start_inv _ _ available h := startSystemCalls_hasCodes available h
   inclusion _ _ _ available _ he := fun ⟨_, h⟩ => by

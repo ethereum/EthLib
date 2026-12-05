@@ -391,6 +391,10 @@ def chain_of(fixture: dict[str, JsonValue]) -> tuple[dict[str, object], list[tup
         "depositContractAddress": DEPOSIT_CONTRACT_ADDRESS,
         "activations": [list(a) for a in activations],
         "blobSchedules": [list(s) for s in sorted(schedules, key=lambda s: s[1])],
+        # The accounts whose nonce the first block of Bogota sets to one, by EIP-8253.
+        "zeroNonceStorageAccounts": [
+            as_str(address) for address in as_json_list(chain.get("zeroNonceStorageAccounts", []))
+        ],
     }
     return config, activations
 

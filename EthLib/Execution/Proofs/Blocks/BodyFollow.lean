@@ -52,13 +52,19 @@ theorem _root_.EthLib.Execution.State.Rebuildable.wipeAllowed {pre : State}
 
 The builder follows each call whose wipes are allowed on `pre`.
 
-That covers the system calls, each transaction that enters the block, and the withdrawals.
+That covers the nonces of EIP-8253, the system calls, each transaction and the withdrawals.
 
 Dencun is needed for the transactions, which then delete only accounts that they created. -/
 theorem keepsFollowable_rebuildReady {fork : Fork} (hfork : .dencun ≤ fork) (pre : State)
     (env : BlockEnvironment fork) : KeepsFollowable env (RebuildReady pre) (WipeAllowed pre) := by
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · -- The nonces of EIP-8253 only set nonces to 1.
+    intro block tx ready h
+    have valid := bumpNonces_induction (P := RebuildState block)
+      (RebuildState.ofBlock ready.code ready.delegations)
+      (fun _ _ _ hp hm => hp.setNonceOne hm) h
+    exact ⟨valid.parent, valid.rebuildReady ready, valid.followable ready.plain⟩
   · intro block target data out ready h
     have valid := systemCall_rebuildState hsd ready.code ready.delegations h
     exact ⟨valid.parent, valid.rebuildReady ready, valid.followable ready.plain⟩
@@ -93,13 +99,15 @@ theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain
     --
     -- So no creation lands on an account with nonce 0, no code and storage.
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
-      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
-      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
@@ -138,7 +146,8 @@ theorem stateTransition_rebuild_of_rebuildableBlock {fork : Fork} {chain : Block
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
-      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
@@ -174,13 +183,15 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed {fork : Fork} {chain : Bloc
     (hdelegations : DelegationsHaveNonce (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
     (hlength : block.transactions.length < 2 ^ 32 - 1)
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
-      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
     (hfit : chain.state.NoncesFit) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
-      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
@@ -206,7 +217,8 @@ theorem stateTransition_rebuild_nonce_of_rebuildableBlock {fork : Fork} {chain :
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
-      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+          chain.parentFork) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
