@@ -94,13 +94,14 @@ theorem canonical_option : ∀ selectors options selector data value,
       · simp only [deserializeOption, same, ite_true] at read
         obtain ⟨_, ranged, read⟩ := checksPassed read
         obtain ⟨held, body, ⟨⟩⟩ := checksPassed read
-        exact ⟨option, held, rfl, ranged, by simp [lookupOption, same],
+        exact ⟨option, held, rfl, ranged, by simp [lookupOption_cons, same],
           canonical option List.mem_cons_self data held body⟩
       -- A nonmatching entry leaves the payload unchanged while searching the remaining options.
       · obtain ⟨heldOption, held, eq, ranged, named, encoded⟩ := ih options selector data value
           (fun item member => canonical item (List.mem_cons_of_mem _ member))
           (by simpa [deserializeOption, same] using read)
-        exact ⟨heldOption, held, eq, ranged, by simpa [lookupOption, same] using named, encoded⟩
+        exact ⟨heldOption, held, eq, ranged, by simpa [lookupOption_cons, same] using named,
+          encoded⟩
 
 /-- A nonempty byte sequence is its first byte followed by its remaining bytes. -/
 theorem firstByte_append_tail (data : Bytes) (nonempty : 0 < data.size) :

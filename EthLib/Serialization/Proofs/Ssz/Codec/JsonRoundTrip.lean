@@ -130,9 +130,9 @@ theorem valueOfOption_found (spelling : Spelling) (payload : Json) (option : Des
       valueOfOption selectors options spelling start selector payload
         = .ok (.union selector value)
   | [], _, _, _, _, found, _, _ => by simp at found
-  | _ :: _, [], _, _, _, _, named, _ => by simp [lookupOption] at named
+  | _ :: _, [], _, _, _, _, named, _ => by simp [lookupOption_cons_nil] at named
   | chosen :: selectors, first :: options, start, selector, slot, found, named, inner => by
-    rw [lookupOption] at named
+    rw [lookupOption_cons] at named
     by_cases here : chosen == selector
     · rw [ite_eq_left here] at named
       simp only [Except.ok.injEq] at named

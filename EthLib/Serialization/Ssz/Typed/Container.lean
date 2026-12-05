@@ -22,6 +22,8 @@ namespace EthLib.Serialization.Ssz
 class SszFields (β : Type) where
   -- The fields, in declaration order, form a tuple such as `α × (β × γ)`.
   --
+  -- A product in last place is read as further fields.
+  --
   -- The tuple gives the field types and values, and the structure converts to and from it.
   /-- The field types, in order. -/
   descs : List Desc
@@ -134,7 +136,7 @@ def decodeStruct {β : Type} [SszFields β] (data : ByteArray) : Except Err β :
 /--
 The container with the given field names, over a structure and the tuple of its fields.
 
-The two conversions must undo each other, which the proofs of the instance check.
+The two conversions must undo each other, which the proofs of the instance assume.
 -/
 @[instance_reducible]
 def SszType.container {σ β : Type} [SszFields β] (names : List String) (fields : σ → β)
@@ -155,7 +157,7 @@ def SszType.container {σ β : Type} [SszFields β] (names : List String) (field
 /--
 The progressive container with the given layout and field names.
 
-The two conversions must undo each other, which the proofs of the instance check.
+The two conversions must undo each other, which the proofs of the instance assume.
 -/
 @[instance_reducible]
 def SszType.progressiveContainer {σ β : Type} [SszFields β] (active : List Bool)

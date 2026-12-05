@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Serialization.Proofs.Ssz.Codec.Admits
 public import EthLib.Serialization.Proofs.Ssz.Codec.NodeWidths
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootDomain
 public import EthLib.Serialization.Proofs.Ssz.Type.Equality
@@ -428,22 +429,6 @@ theorem hashTreeRoot_progressiveContainer_roots {active : List Bool} {names : Li
     all_goals simp [merkleLayout, layoutSlots, counted, paired, paired ▸ fitted, Bind.bind,
       Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- A selector picks the option at the position of its first declaration. -/
-private theorem lookupOption_at {selector : Nat} :
-    ∀ {selectors : List Nat} {options : List Desc} {slot : Nat} {option : Desc},
-      selectors.length = options.length → selectors.idxOf? selector = some slot →
-      options[slot]? = some option → lookupOption selectors options selector = .ok option
-  | [], _, _, _, _, indexed, _ => by simp at indexed
-  | _ :: _, [], _, _, paired, _, _ => by simp at paired
-  | first :: selectors, _ :: options, slot, _, paired, indexed, declared => by
-    by_cases matched : first = selector
-    · subst matched
-      simp only [List.idxOf?_cons, beq_self_eq_true, ite_true, Option.some.injEq] at indexed
-      subst indexed
-      simp_all [lookupOption]
-    · cases slot <;> simp_all [lookupOption, List.idxOf?_cons]
-      exact lookupOption_at paired indexed declared
-
 /--
 Replacing the payload of a union by one with the same root leaves its root unchanged.
 
@@ -453,16 +438,15 @@ So the summary declares the new type in that option's place.
 -/
 theorem hashTreeRoot_union_congr {selectors : List Nat} {options : List Desc}
     {selector slot : Nat} {nested replacement : Desc} {held replaced : Value} {root : Bytes}
-    (paired : selectors.length = options.length)
     (indexed : selectors.idxOf? selector = some slot) (declared : options[slot]? = some nested)
     (rooted : hashTreeRoot nested held = .ok root)
     (same : hashTreeRoot replacement replaced = .ok root) :
     hashTreeRoot (.compatibleUnion selectors (options.set slot replacement))
         (.union selector replaced)
       = hashTreeRoot (.compatibleUnion selectors options) (.union selector held) := by
-  have chosen := lookupOption_at paired indexed declared
-  have swapped := lookupOption_at (options := options.set slot replacement) (option := replacement) (by simpa using paired) indexed
-    (by simp [(List.getElem?_eq_some_iff.mp declared).1])
+  have chosen := lookupOption_of_position indexed declared
+  have swapped := lookupOption_of_position (options := options.set slot replacement) indexed
+    (child := replacement) (by simp [(List.getElem?_eq_some_iff.mp declared).1])
   cases word : selectorWord selector with
   | ok mixed =>
     exact hashTreeRoot_slots (leftSlots := [some (replacement, replaced)])

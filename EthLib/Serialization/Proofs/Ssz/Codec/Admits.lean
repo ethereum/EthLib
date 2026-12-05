@@ -22,21 +22,44 @@ theorem checksPassed {alpha beta} {step : Except Err alpha}
   -- A refusal at the first check is carried out of the chain, so the chain refuses too.
   cases step <;> simp_all [Bind.bind, Except.bind]
 
+/-- A successful union lookup stops at the first position of its selector, at the option there. -/
+theorem lookupOption_position (selectors : List Nat) (options : List Desc) (selector : Nat)
+    (child : Desc) (chosen : lookupOption selectors options selector = .ok child) :
+    ∃ slot, selectors.idxOf? selector = some slot ∧ options[slot]? = some child := by
+  -- Only a selector found at a position with an option there gives an option.
+  unfold lookupOption at chosen
+  split at chosen
+  · rename_i slot indexed
+    split at chosen
+    · cases chosen
+      exact ⟨slot, indexed, by assumption⟩
+    · cases chosen
+  · split at chosen <;> cases chosen
+
+/-- The option at the first position of a selector is the option the selector names. -/
+theorem lookupOption_of_position {selectors : List Nat} {options : List Desc} {selector : Nat}
+    {slot : Nat} {child : Desc} (named : selectors.idxOf? selector = some slot)
+    (found : options[slot]? = some child) :
+    lookupOption selectors options selector = .ok child := by
+  simp [lookupOption, named, found]
+
 /-- The option a selector names is one of the options the union declared. -/
 theorem lookupOption_mem :
     ∀ (selectors : List Nat) (options : List Desc) (selector : Nat) (option : Desc),
       lookupOption selectors options selector = .ok option → option ∈ options := by
-  -- Either this step answered, or the walk moved along and the rest answered.
+  -- The option sits at the position of the selector.
   intro selectors options selector option found
-  fun_induction lookupOption selectors options selector <;> grind
+  obtain ⟨_, _, held⟩ := lookupOption_position _ _ _ _ found
+  exact List.mem_of_getElem? held
 
 /-- A selector that names an option is one of the selectors the union declared. -/
 theorem lookupOption_selector :
     ∀ (selectors : List Nat) (options : List Desc) (selector : Nat) (option : Desc),
       lookupOption selectors options selector = .ok option → selector ∈ selectors := by
-  -- Either this step answered, in which case its own selector is the one asked for.
+  -- The selector is found at a position, so it is one of the selectors.
   intro selectors options selector option found
-  fun_induction lookupOption selectors options selector <;> grind
+  obtain ⟨_, indexed, _⟩ := lookupOption_position _ _ _ _ found
+  exact List.isSome_idxOf?.mp (by simp [indexed])
 
 /-- Every type in a list that names real types names a real type itself. -/
 theorem allWellFormed_mem : ∀ (fields : List Desc), Desc.allWellFormed fields = .ok () →

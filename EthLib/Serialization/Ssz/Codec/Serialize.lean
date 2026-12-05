@@ -112,12 +112,21 @@ def assemble (inline : List Bool) (parts : List Bytes) : Except Err Bytes := do
   return bodiesOfFrom slots (headOfFrom leading slots (ByteArray.emptyWithCapacity total))
 
 /-- The option a selector names, or a refusal when it names none. -/
-def lookupOption : List Nat → List Desc → Nat → Except Err Desc
-  | [], [], selector => .error (.unknownSelector selector)
-  | chosen :: selectors, option :: options, selector =>
-    if chosen == selector then .ok option else lookupOption selectors options selector
-  -- Selectors and options that do not pair up name no union.
-  | _, _, _ => .error .badDeclaration
+def lookupOption (selectors : List Nat) (options : List Desc) (selector : Nat) :
+    Except Err Desc :=
+  -- The option at the first position of the selector, which a legal union declares once.
+  match selectors.idxOf? selector with
+  | some slot =>
+    match options[slot]? with
+    | some option => .ok option
+    -- A selector with no option at its position pairs with none, so it names no union.
+    | none => .error .badDeclaration
+  | none =>
+    -- A selector that the union does not declare names no option.
+    --
+    -- Selectors and options that do not pair up name no union.
+    if selectors.length == options.length then .error (.unknownSelector selector)
+    else .error .badDeclaration
 
 /-- A union selector held to the range a declaration may use. -/
 def checkSelector (selector : Nat) : Except Err Unit :=

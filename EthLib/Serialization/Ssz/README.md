@@ -181,13 +181,16 @@ A rooted vector does this: it keeps every level of the tree over the roots of it
 Writing one element then rehashes one node per level, on the path above that element.
 
 The basic types, byte vectors, byte lists, bitfields, vectors, lists, progressive lists and progressive bitlists have typed values.
+A progressive list or bitlist has them with a limit too, which bounds its count but not its tree.
 A container gets them from the types of its fields.
 A progressive container does too, and also places its fields on a layout of active positions and gaps.
+A compatible union gets them from the types of its options, each under a selector of its own.
 A typed value is *lawful* when its declaration is well formed, every value fits it, and the two conversions undo each other.
 Its root method must also give the root of its untyped value.
 Collections and containers are lawful when their parts are, and fixed counts are positive.
 A progressive container also needs a layout that ends on a set bit and sets one bit per field.
 The layout has at most 256 bits.
+A compatible union needs a legal declaration, by the same rules as an untyped one.
 
 By [typed round trips](../Proofs/Ssz/Typed/Class.lean), a lawful value deserializes from its bytes.
 Conversely, bytes that deserialize are the bytes of the value they give.
