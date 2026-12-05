@@ -51,7 +51,9 @@ theorem activeFieldsWord_flags {left right : List Bool} {word : Bytes}
 
 /--
 One layout word comes from one legal layout, whatever the two lengths.
+
 A legal layout ends on a set position, which marks where it stops.
+
 Without that rule, a layout and its copy with clear positions appended would share a word.
 -/
 theorem activeFieldsWord_injective_of_legal {left right : List Bool} {word : Bytes}

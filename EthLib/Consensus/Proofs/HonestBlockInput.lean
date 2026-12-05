@@ -313,6 +313,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     rw [zero] at apart
     simp at apart
   -- The header passes, and keeps the fields that the later steps read.
+  --
   -- Before Gloas the preset bounds every count of the body, so it has a root.
   obtain ⟨headed, headerOk⟩ := processBlockHeader_honest honest found notSlashed fresh
     (BeaconBlockBody.sized_of_lt beforeGloas block.body)
