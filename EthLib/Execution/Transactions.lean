@@ -3,6 +3,9 @@ module
 public import EthLib.Execution.Transactions.Authorization
 public import EthLib.Execution.Transactions.BlobGas
 public import EthLib.Execution.Transactions.Envelope
+public import EthLib.Execution.Transactions.FrameFees
+public import EthLib.Execution.Transactions.FrameGas
+public import EthLib.Execution.Transactions.FrameValidity
 public import EthLib.Execution.Transactions.Inclusion
 public import EthLib.Execution.Transactions.Network
 public import EthLib.Execution.Transactions.Process
