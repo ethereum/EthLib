@@ -39,6 +39,7 @@ def newPayloadRoutesOf (args : PyValue × String × String × ByteArray) :
   let config ← configOfJson config.toJson
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let ⟨_⟩ ← holds (.bellatrix ≤ fork) s!"no payload request at {fork.name}"
+  let ⟨_⟩ ← holds (fork < .hegota) s!"no version of engine_newPayload at {fork.name}"
   let request ← decodeInput (Consensus.NewPayloadRequest preset fork) request
   let chain : Execution.Blocks.BlockChain :=
     { config, state := { accounts := ∅, storage := ∅, code := ∅ }, recent := [] }
@@ -50,11 +51,7 @@ def newPayloadRoutesOf (args : PyValue × String × String × ByteArray) :
   let accepted := match checks.verifyAndNotifyNewPayload request with
     | .ok true => true
     | _ => false
-  -- From Heze the request carries an empty inclusion list.
-  --
-  -- The inclusion list leaves both routes unchanged, so it is empty here.
-  let inclusionList : Since .hegota fork (List ByteArray) := fun _ => []
-  match newPayloadRequestJson request inclusionList with
+  match newPayloadRequestJson request with
   | none => return (.none, .none, .none, accepted)
   | some params =>
     match newPayloadWithoutState config (newPayloadVersion fork) params with

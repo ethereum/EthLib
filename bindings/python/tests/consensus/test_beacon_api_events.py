@@ -167,7 +167,7 @@ def block_events(fork: str, signed: bytes, imported: bool) -> list[tuple[str, di
     if not imported:
         return [gossip]
     data = {"slot": block["slot"], "block": root, "execution_optimistic": False}
-    if fork in {"gloas", "heze"}:
+    if fork == "gloas":
         bid = block["body"]["signed_execution_payload_bid"]["message"]
         data |= {"builder_index": bid["builder_index"], "block_hash": bid["block_hash"]}
     return [gossip, ("block", data)]

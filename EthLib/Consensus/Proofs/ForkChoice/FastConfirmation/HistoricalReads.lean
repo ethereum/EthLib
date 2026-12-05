@@ -282,9 +282,8 @@ public theorem Execution.carrier_delivered {Δ : ℕ} {anchor : Store preset for
   -- The receiver holds its finalized block, as the anchor state's root is not zero.
   have finalizedKnown := reachedW.finalized_known sound (UInt64.le_of_eq anchorSlot) positive
     window (e.anchor_stateRoot_nonzero anchored start nonzero receiver bounded)
-  rcases e.blocks_of_partiallySynchronous_of_anchorSlot sync (fun _ => UInt64.le_of_eq anchorSlot)
-      admitted anchored sender receiver (start u sender) (start w receiver)
-      (by simpa using late) bounded upToDate finalizedKnown known final with
+  rcases e.blocks_of_partiallySynchronous sync admitted anchored sender receiver (start u sender)
+      (start w receiver) (by simpa using late) bounded upToDate finalizedKnown known final with
     ⟨held, -⟩ | ⟨a, ha, b, hb, i, j, hi, hj, _, ⟨r, left, right⟩, found⟩
   · -- The receiver's state for the block is the sender's.
     obtain ⟨post, postFound, -, -⟩ := reachedW.blockStatesFromParents held

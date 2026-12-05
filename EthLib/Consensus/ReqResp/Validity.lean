@@ -14,8 +14,6 @@ Each check reads only the request and the items of the response.
 
 So the rules that need the chain of the responder stay out, such as sending the first block it has.
 
-The check of inclusion lists also reads the committee of their slot, which the caller computes.
-
 ## Blocks by range
 
 The request names the slots from its start slot, for its count of slots.
@@ -144,28 +142,13 @@ By root, the response has at most as many envelopes as requested roots.
 
 The block root of each envelope is one of the requested roots.
 
-## Inclusion lists by indices
-
-From Heze, a request names the inclusion lists of a slot, by seats of its committee.
-
-The committee is the inclusion list committee of the slot, on the chain of the dependent root.
-
-A list names the root that fixes its committee, so a list for the request names its dependent root.
-
-A validator may hold several seats, so a seat count bounds the lists, and a list may repeat.
-
-- The response has at most as many lists as requested seats, and at most the request limit.
-- Each list has the requested slot and dependent root.
-- The validator of each list holds a requested seat of the committee.
-
 [EIP-4844] adds the blob protocols, and [EIP-7594] the column protocols.
 
-[EIP-7732] adds the payload envelopes, and [EIP-7805] the inclusion lists.
+[EIP-7732] adds the payload envelopes.
 
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
 [EIP-7594]: https://eips.ethereum.org/EIPS/eip-7594#networking
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#p2p-changes
-[EIP-7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#p2p-changes
 -/
 
 @[expose] public section
@@ -532,34 +515,5 @@ def isValidExecutionPayloadEnvelopesByRootResponse {config : Config}
   -- At most as many envelopes as requested roots, and the block root of each is a requested root.
   envelopes.length ≤ request.data.size &&
     envelopes.all (fun envelope => request.data.contains envelope.beaconBlockRoot)
-
-/-- The number of seats that a request asks for, which bounds the number of its lists. -/
-def InclusionListsByIndicesRequest.listCount {preset : Preset}
-    (request : InclusionListsByIndicesRequest preset) : Nat :=
-  -- The number of set bits.
-  request.indices.bits.count true
-
-/-- Whether a validator holds a seat of a committee that a request asks for. -/
-def InclusionListsByIndicesRequest.asksFor {preset : Preset}
-    (request : InclusionListsByIndicesRequest preset) (committee : InclusionListCommittee preset)
-    (validator : ValidatorIndex) : Bool :=
-  -- Some seat `i` of the committee has bit `i` set and holds the validator.
-  (request.indices.bits.zip committee).any fun (asked, member) => asked && member == validator
-
-/-- Whether the lists of a response are valid for a request for inclusion lists by indices.
-
-The committee is the inclusion list committee of the slot, on the chain of the dependent root. -/
-def isValidInclusionListsByIndicesResponse {preset : Preset} (config : Config)
-    (request : InclusionListsByIndicesRequest preset) (committee : InclusionListCommittee preset)
-    (lists : List InclusionList) : Bool :=
-  -- At most as many lists as requested seats, and at most `MAX_REQUEST_INCLUSION_LIST`.
-  lists.length ≤ request.listCount &&
-    lists.length ≤ config.MAX_REQUEST_INCLUSION_LIST.toNat &&
-    -- Each list has the requested slot and dependent root.
-    --
-    -- Its validator holds a requested seat.
-    lists.all fun list =>
-      list.slot == request.slot && list.dependentRoot == request.dependentRoot &&
-        request.asksFor committee list.validatorIndex
 
 end EthLib.Consensus

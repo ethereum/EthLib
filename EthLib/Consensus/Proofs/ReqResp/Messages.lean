@@ -208,10 +208,6 @@ instance : LawfulSszType BeaconBlocksByHeadRequest :=
 instance : LawfulSszType ExecutionPayloadEnvelopesByRangeRequest :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
-instance {preset : Preset} [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] :
-    LawfulSszType (InclusionListsByIndicesRequest preset) :=
-  .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
-
 /--
 The fewest epochs over which a node serves blocks, when the checked arithmetic succeeds.
 

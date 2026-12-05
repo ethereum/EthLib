@@ -237,17 +237,6 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     40: ("notInPtc", AssertionError),
     41: ("ptcVoteNotCurrent", AssertionError),
     42: ("invalidPayloadAttestation", AssertionError),
-    43: ("unknownInclusionListSatisfaction", AssertionError),
-    44: ("futureInclusionList", AssertionError),
-    45: ("inclusionListTooOld", AssertionError),
-    46: ("invalidInclusionListSize", AssertionError),
-    47: ("emptyInclusionListTransaction", AssertionError),
-    48: ("dependentBlockTooLate", AssertionError),
-    49: ("notPossibleDependentBlock", AssertionError),
-    50: ("notInInclusionListCommittee", AssertionError),
-    51: ("invalidInclusionListSignature", AssertionError),
-    # The source has no check that a payload is optimistic.
-    52: ("payloadNotOptimistic", None),
     # The source never fails there: it returns 0 when the discount reaches its bound.
     # That bound is in phase0/fast-confirmation.md line 599.
     53: ("supportDiscountAboveMaximum", None),

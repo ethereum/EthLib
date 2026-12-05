@@ -114,7 +114,7 @@ private theorem readSigningRoot_mkObj {pairs : List (String × Json)}
 /-- The block of a request of the second block kind reads back as written. -/
 theorem BlockV2Body.ofJson_toJson {preset : Preset} [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
+    [NeZero preset.PTC_SIZE.toNat]
     {body : BlockV2Body preset} {document : Json} (wrote : body.toJson = .ok document) :
     BlockV2Body.ofJson preset document = .ok body := by
   cases body with
@@ -270,7 +270,7 @@ private theorem ofJson_of_plain {request : SigningRequest preset} {key : String}
 /-- The writer never fails on the block of a request of the second block kind. -/
 theorem BlockV2Body.toJson_total [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
+    [NeZero preset.PTC_SIZE.toNat]
     (body : BlockV2Body preset) : ∃ document, body.toJson = .ok document := by
   cases body <;>
   · rename_i value
@@ -282,7 +282,7 @@ theorem BlockV2Body.toJson_total [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
 So the round trip below covers every request, of every kind and every version. -/
 theorem SigningRequest.toJson_total [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
+    [NeZero preset.PTC_SIZE.toNat]
     [NeZero (syncSubcommitteeSize preset)]
     (request : SigningRequest preset) : ∃ document, request.toJson = .ok document := by
   -- The shared part writes its fork info, which never fails.
@@ -347,7 +347,7 @@ The preset must give each bounded list and vector of the bodies a positive size.
 The round trip of their containers needs it. -/
 theorem SigningRequest.ofJson_toJson [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
+    [NeZero preset.PTC_SIZE.toNat]
     [NeZero (syncSubcommitteeSize preset)]
     {request : SigningRequest preset} {document : Json} (wrote : request.toJson = .ok document) :
     SigningRequest.ofJson preset document = .ok request := by

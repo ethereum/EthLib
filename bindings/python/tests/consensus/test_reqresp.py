@@ -68,7 +68,6 @@ GLOAS = FULU + [
     _id("execution_payload_envelopes_by_range", 1),
     _id("execution_payload_envelopes_by_root", 1),
 ]
-HEZE = GLOAS + [_id("inclusion_lists_by_indices", 1)]
 
 
 @pytest.mark.parametrize(
@@ -82,7 +81,7 @@ HEZE = GLOAS + [_id("inclusion_lists_by_indices", 1)]
         ("fusaka", FULU),
         ("bpo2", FULU),
         ("glamsterdam", GLOAS),
-        ("hegota", HEZE),
+        ("hegota", GLOAS),
     ],
 )
 def test_protocol_ids(fork: str, expected: list[str]) -> None:
@@ -90,7 +89,7 @@ def test_protocol_ids(fork: str, expected: list[str]) -> None:
 
 
 def test_parse_protocol_ids() -> None:
-    for text in HEZE:
+    for text in GLOAS:
         name, version = consensus.reqresp_parse_protocol_id(text)
         assert _id(name, version) == text
     assert consensus.reqresp_parse_protocol_id(_id("status", 1)) == ("status", 1)
@@ -237,8 +236,8 @@ def test_two_field_requests(fork: str, name: str, data: bytes) -> None:
         ("BeaconBlocksByHeadRequest", "pectra"),
         ("ExecutionPayloadEnvelopesByRangeRequest", "fusaka"),
         ("ExecutionPayloadEnvelopesByRootRequest", "fusaka"),
-        ("InclusionListsByIndicesRequest", "glamsterdam"),
-        ("SignedInclusionLists", "glamsterdam"),
+        ("InclusionListsByIndicesRequest", "hegota"),
+        ("SignedInclusionLists", "hegota"),
     ],
 )
 def test_request_before_its_fork(name: str, fork: str) -> None:
@@ -302,33 +301,6 @@ def test_envelope_root_request_limit() -> None:
     assert again == data
     with raises(SszError, "input rejected: EthLib.Serialization.Ssz.Err.overLimit 128 129"):
         consensus.reqresp_message("mainnet", "glamsterdam", name, data + bytes(32))
-
-
-def test_inclusion_lists_by_indices_request() -> None:
-    # A slot, a dependent root, and one bit for each of the 16 seats of the committee.
-    slot, dependent, bits = _range(96), bytes([5]) * 32, bytes([0b101, 0x80])
-    data = slot + dependent + bits
-    root, again = consensus.reqresp_message(
-        "mainnet", "hegota", "InclusionListsByIndicesRequest", data
-    )
-    assert again == data
-    assert root == _merkleize([_chunk(slot), dependent, _chunk(bits)])
-    # The request has a fixed size of 42 bytes.
-    with raises(SszError, "input rejected: EthLib.Serialization.Ssz.Err.scope 42 43"):
-        consensus.reqresp_message(
-            "mainnet", "hegota", "InclusionListsByIndicesRequest", data + bytes(1)
-        )
-
-
-def test_signed_inclusion_lists_empty() -> None:
-    # An empty response list: the root mixes in a length of zero.
-    root, again = consensus.reqresp_message("mainnet", "hegota", "SignedInclusionLists", b"")
-    assert again == b""
-    zero = bytes(32)
-    tree = zero
-    for _ in range(4):
-        tree = hashlib.sha256(tree + tree).digest()
-    assert root == hashlib.sha256(tree + zero).digest()
 
 
 def test_error_message_limit() -> None:

@@ -37,8 +37,6 @@ From Fulu the node takes the data on trust, so it integrates an object with blob
 
 It knows no proof-of-work block, so it never integrates the block of the merge.
 
-From Heze it finds that every payload satisfies the inclusion lists.
-
 A block request is the signed block alone, without the blobs that the API body may carry.
 
 Each request gives its status code, and the position and the message of each item that failed.
@@ -200,7 +198,6 @@ def emptySources {preset : Preset} {fork : Fork} (setup : Cryptography.Kzg.Trust
   blobsAndProofs _ := some (#[], #[])
   columns _ := some #[]
   setup
-  inclusionListSatisfied _ _ := true
 
 /-- Answer the requests to pool and publish endpoints in turn.
 

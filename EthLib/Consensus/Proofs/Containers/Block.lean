@@ -197,7 +197,6 @@ theorem BeaconBlock.hashTreeRoot_header {block : BeaconBlock preset fork} {bodyR
 
 variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
-  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
 
 instance : LawfulSszType (BeaconBlockBody preset fork) :=
   .forkContainer

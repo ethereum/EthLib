@@ -103,13 +103,13 @@ def test_request_unknown_fork() -> None:
     assert info.value.code == 0
 
 
-def test_inclusion_list_request_from_heze() -> None:
-    # The request protocol of inclusion lists is new in Heze.
+def test_no_inclusion_list_request() -> None:
+    # No fork has the request protocol of inclusion lists, which EIP-7805 would add.
     with raises(
-        ConsensusError, f"{_id('inclusion_lists_by_indices', 1)} is not a protocol of glamsterdam"
+        ConsensusError, f"{_id('inclusion_lists_by_indices', 1)} names no protocol"
     ) as info:
-        consensus.reqresp_request_bounds("glamsterdam", _id("inclusion_lists_by_indices", 1))
-    assert info.value.code == 301
+        consensus.reqresp_request_bounds("hegota", _id("inclusion_lists_by_indices", 1))
+    assert info.value.code == 0
 
 
 def test_request_unknown_preset() -> None:
@@ -185,17 +185,6 @@ def test_data_column_sidecar_response_at_fulu(protocol: str) -> None:
     assert consensus.reqresp_response_bounds("fusaka", protocol_id) == (smallest, bound)
 
 
-@pytest.mark.parametrize("name", ["mainnet", "minimal"])
-def test_inclusion_list_response_at_heze(name: str) -> None:
-    # An offset and the signature, then a slot, a validator index, a root and an offset.
-    smallest = 4 + 96 + 52
-    # The transactions hold at most 8192 bytes.
-    # The size limit counts 8192 transactions of one byte, each after a 4-byte offset.
-    bound = smallest + 8192 * (4 + 1)
-    protocol = _id("inclusion_lists_by_indices", 1)
-    assert consensus.reqresp_response_bounds("hegota", protocol, name) == (smallest, bound)
-
-
 def test_voluntary_exit_topic() -> None:
     # An epoch and a validator index, then the signature.
     assert consensus.gossip_topic_bound("phase0", "voluntary_exit") == 8 + 8 + 96
@@ -212,10 +201,11 @@ def test_topic_not_at_fork() -> None:
     assert info.value.code == 303
 
 
-def test_inclusion_list_topic_from_heze() -> None:
-    with raises(ConsensusError, "inclusion_list is not a topic of glamsterdam") as info:
-        consensus.gossip_topic_bound("glamsterdam", "inclusion_list")
-    assert info.value.code == 303
+def test_no_inclusion_list_topic() -> None:
+    # No fork has the topic of inclusion lists, which EIP-7805 would add.
+    with raises(ConsensusError, "inclusion_list names no topic") as info:
+        consensus.gossip_topic_bound("hegota", "inclusion_list")
+    assert info.value.code == 0
 
 
 def test_voluntary_exit_topic_at_heze() -> None:
@@ -226,8 +216,6 @@ def test_voluntary_exit_topic_at_heze() -> None:
 # These messages hold lists without a limit, so the specification sets a size limit on each.
 #
 # Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
-#
-# Inclusion lists have one from Heze.
 #
 # A committee has at most 2048 members, and a slot has 64 committees on mainnet and 4 on minimal.
 COMMITTEES = [("mainnet", 64), ("minimal", 4)]
@@ -255,12 +243,12 @@ def test_attester_slashing_topic_from_gloas(fork: str, name: str, committees: in
 
 
 @pytest.mark.parametrize("name", ["mainnet", "minimal"])
-@pytest.mark.parametrize("fork, inclusion_bits", [("glamsterdam", 0), ("hegota", 16)])
-def test_execution_payload_bid_topic_from_gloas(fork: str, inclusion_bits: int, name: str) -> None:
+@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+def test_execution_payload_bid_topic_from_gloas(fork: str, name: str) -> None:
     # Four 32-byte values, an address, five integers, an offset and the root of the requests.
-    # Heze adds 16 inclusion bits, and the commitments of 48 bytes each come last.
+    # The commitments of 48 bytes each come last.
     # The size limit counts 4096 commitments on both presets.
-    bid = 4 * 32 + 20 + 5 * 8 + 4 + 32 + inclusion_bits // 8 + 4096 * 48
+    bid = 4 * 32 + 20 + 5 * 8 + 4 + 32 + 4096 * 48
     # An offset and the signature come before the bid.
     bound = 4 + 96 + bid
     assert consensus.gossip_topic_bound(fork, "execution_payload_bid", name) == bound
@@ -272,17 +260,6 @@ def test_data_column_sidecar_topic_from_gloas(fork: str, name: str, blobs: int) 
     # A sidecar takes 56 bytes, then a cell and a proof for each blob, as in a response.
     bound = 56 + blobs * (2048 + 48)
     assert consensus.gossip_topic_bound(fork, "data_column_sidecar_0", name) == bound
-
-
-@pytest.mark.parametrize("name", ["mainnet", "minimal"])
-def test_inclusion_list_topic_at_heze(name: str) -> None:
-    # A slot, a validator index, a root and an offset take 52 bytes.
-    # The transactions hold at most 8192 bytes.
-    # The size limit counts 8192 transactions of one byte, each after a 4-byte offset.
-    inclusion_list = 52 + 8192 * (4 + 1)
-    # An offset and the signature come before the list.
-    bound = 4 + 96 + inclusion_list
-    assert consensus.gossip_topic_bound("hegota", "inclusion_list", name) == bound
 
 
 def test_unknown_topic() -> None:

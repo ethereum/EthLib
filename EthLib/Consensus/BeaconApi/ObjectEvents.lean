@@ -187,7 +187,7 @@ def payloadEvent (gloas : .glamsterdam ≤ fork) (envelope : ExecutionPayloadEnv
 
 /-- The event of the topic of a gossip message, if its topic has one.
 
-The topics of aggregates, sync committee messages, blob sidecars and inclusion lists have none.
+The topics of aggregates, sync committee messages and blob sidecars have none.
 
 It fails when the root of a block cannot be computed. -/
 def objectEventOf : GossipMessage preset fork → Except Err (Option (ObjectEvent preset fork))
@@ -218,9 +218,8 @@ def objectEventOf : GossipMessage preset fork → Except Err (Option (ObjectEven
   | .payloadAttestationMessage gloas message =>
     return some (.payloadAttestationMessage gloas message)
   | .proposerPreferences gloas signed => return some (.proposerPreferences gloas signed)
-  -- The source lists no event for these four topics.
-  | .aggregateAndProof _ | .syncCommitteeMessage _ _ _ | .blobSidecar _ _ _
-  | .inclusionList _ _ => return none
+  -- The source lists no event for these three topics.
+  | .aggregateAndProof _ | .syncCommitteeMessage _ _ _ | .blobSidecar _ _ _ => return none
 
 /-- The events of a gossip message with its outcome: the event of its topic when it is accepted. -/
 def eventsOfGossip (outcome : ValidationResult) (message : GossipMessage preset fork) :

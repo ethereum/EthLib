@@ -16,8 +16,9 @@ from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork"
 
-# The forks whose upgrade EthLib holds, each from the fork before it.
-UPGRADES = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
+# The forks whose upgrade cases EthLib runs, each from the fork before it.
+# EthLib holds the upgrade to Heze too, but the Heze cases of the release hold EIP-7805.
+UPGRADES = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
 
 # The release archives that hold the cases.
 ARCHIVES = {
@@ -122,8 +123,9 @@ def test_undecodable_state():
 
 
 def test_heze_upgrades_with_an_unset_start_index():
-    case = FILES / "minimal/heze/fork/fork/pyspec_tests/fork_base_state"
-    pre = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
+    # The Gloas state after the upgrade case of Gloas, since the release has no Heze case to read.
+    case = FILES / "minimal/gloas/fork/fork/pyspec_tests/fork_base_state"
+    pre = snappy.decompress((case / "post.ssz_snappy").read_bytes())
     preset = consensus.preset("minimal")
     # The fixed fields and offsets of the Gloas state that come before eth1_deposit_index.
     roots = preset["SLOTS_PER_HISTORICAL_ROOT"]

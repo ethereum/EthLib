@@ -1228,10 +1228,9 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
   have late : max (e.world n).time 0 + Δ ≤ (e.world k).time := by
     rw [Nat.max_zero, atCall]
     omega
-  obtain ⟨headHeld, -⟩ := (e.blocks_of_partiallySynchronous_of_anchorSlot sync
-    (fun _ => UInt64.le_of_eq anchorSlot) admitted anchorStore caller receiver
-    (anchored u caller) (anchored w receiver) late receiverBound ready finalizedKnown headKnown
-    finalRead).resolve_right (e.not_honestCollision_of_agree agree)
+  obtain ⟨headHeld, -⟩ := (e.blocks_of_partiallySynchronous sync admitted anchorStore caller
+    receiver (anchored u caller) (anchored w receiver) late receiverBound ready finalizedKnown
+    headKnown finalRead).resolve_right (e.not_honestCollision_of_agree agree)
   have headAboveW := Store.isAncestor_of_same_blocks reachedW oneBlock callerFound
     (reachedU.anchorSlot_le (UInt64.le_of_eq anchorSlot) callerFound) ⟨_, headHeld⟩ headAbove
   obtain ⟨receiverHeadState, receiverHeadStored, -⟩ := reachedW.blockStatesFromParents headHeld

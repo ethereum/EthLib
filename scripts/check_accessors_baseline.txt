@@ -60,7 +60,6 @@ Array.setIfInBounds EthLib.Cryptography.Hash.Keccak.padding 2
 Array.modify EthLib.Cryptography.Kzg.verifyCellKzgProofBatchImpl 1
 Array.getD EthLib.Cryptography.Montgomery.wordBE 4
 List.getD EthLib.Cryptography.ScalarProduct.bit 1
-Option.getD EthLib.Engine.newPayloadV6Params 1
 Option.getD EthLib.Engine.selectedCells 1
 List.headD EthLib.Execution.Blocks.validateOmmers 1
 List.set EthLib.Execution.Evm.exchangeItems 2

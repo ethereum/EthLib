@@ -29,21 +29,17 @@ variable {preset : Preset} {config : Config} {fork : Base.Fork} {topic : GossipT
 /-- Before Gloas, no topic has a size limit. -/
 theorem sizeLimit_of_lt_gloas (early : ¬ .glamsterdam ≤ fork) :
     topic.sizeLimit preset config fork = none := by
-  have notHeze : ¬ .hegota ≤ fork := fun heze => early (Nat.le_trans (by decide) heze)
-  cases topic <;> simp [GossipTopic.sizeLimit.eq_def, early, notHeze]
+  cases topic <;> simp [GossipTopic.sizeLimit.eq_def, early]
 
-/-- Only the topics of five kinds of message have a size limit.
+/-- Only the topics of four kinds of message have a size limit, from Gloas.
 
-Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
-
-Inclusion lists have one from Heze. -/
+They are aggregates, attester slashings, data column sidecars and bids. -/
 theorem sizeLimit_ne_none_iff :
     topic.sizeLimit preset config fork ≠ none ↔
       .glamsterdam ≤ fork ∧ (topic = .beaconAggregateAndProof ∨ topic = .attesterSlashing ∨
-        (∃ subnet, topic = .dataColumnSidecar subnet) ∨ topic = .executionPayloadBid) ∨
-        .hegota ≤ fork ∧ topic = .inclusionList := by
-  cases topic <;> by_cases gloas : .glamsterdam ≤ fork <;> by_cases heze : .hegota ≤ fork <;>
-    simp [GossipTopic.sizeLimit.eq_def, gloas, heze]
+        (∃ subnet, topic = .dataColumnSidecar subnet) ∨ topic = .executionPayloadBid) := by
+  cases topic <;> by_cases gloas : .glamsterdam ≤ fork <;>
+    simp [GossipTopic.sizeLimit.eq_def, gloas]
 
 /-- From Gloas, the size limit of a data column sidecar topic is the largest size of a sidecar. -/
 theorem sizeLimit_dataColumnSidecar {subnet : Networking.Gossip.SubnetID}
@@ -227,10 +223,5 @@ theorem decodePayload_message {α : Type} [SszType α] [LawfulSszType α] {a : �
   apply (Networking.Proofs.Gossip.Payload.decodePayload_compress_eq_ok_iff hcap).mpr
   rw [UInt64.min_def]
   split <;> omega
-
-/-- From Heze, the topic of inclusion lists carries a signed inclusion list. -/
-theorem topicDesc_inclusionList (heze : .hegota ≤ fork) :
-    topicDesc preset config fork .inclusionList = some (SszType.desc SignedInclusionList) := by
-  simp [topicDesc, Topics.gossipTopics_heze heze, GossipTopic.messageDesc]
 
 end EthLib.Consensus.Proofs.Gossip.Bounds

@@ -33,15 +33,15 @@ theorem UINT64_MAX_SQRT_eq : UINT64_MAX_SQRT = integerSquareroot UINT64_MAX := b
   rw [h, Nat.sqrt_add_eq 4294967295 (by omega)]
   rfl
 
-/-- The sixteen domain types of the forks, from Phase 0 to Heze. -/
+/-- The fifteen domain types of the forks, from Phase 0 to Gloas; Heze adds none. -/
 def protocolDomainTypes : List DomainType :=
   [DOMAIN_BEACON_PROPOSER, DOMAIN_BEACON_ATTESTER, DOMAIN_RANDAO, DOMAIN_DEPOSIT,
     DOMAIN_VOLUNTARY_EXIT, DOMAIN_SELECTION_PROOF, DOMAIN_AGGREGATE_AND_PROOF,
     DOMAIN_SYNC_COMMITTEE, DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF, DOMAIN_CONTRIBUTION_AND_PROOF,
     DOMAIN_BLS_TO_EXECUTION_CHANGE, DOMAIN_BEACON_BUILDER, DOMAIN_PTC_ATTESTER,
-    DOMAIN_PROPOSER_PREFERENCES, DOMAIN_BUILDER_DEPOSIT, DOMAIN_INCLUSION_LIST_COMMITTEE]
+    DOMAIN_PROPOSER_PREFERENCES, DOMAIN_BUILDER_DEPOSIT]
 
-/-- The sixteen domain types, from Phase 0 to Heze, are pairwise distinct. -/
+/-- The fifteen domain types, from Phase 0 to Gloas, are pairwise distinct. -/
 theorem domainTypes_nodup : protocolDomainTypes.Nodup := by
   decide
 

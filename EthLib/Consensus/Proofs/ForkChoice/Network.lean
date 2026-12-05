@@ -38,8 +38,6 @@ inductive Message (preset : Preset) (fork : Fork)
   | payloadAttestation (gloas : .glamsterdam ≤ fork) (message : PayloadAttestationMessage)
   /-- From Gloas, a signed envelope. -/
   | envelope (gloas : .glamsterdam ≤ fork) (signed : SignedExecutionPayloadEnvelope preset fork)
-  /-- From Heze, a signed inclusion list. -/
-  | inclusionList (heze : .hegota ≤ fork) (signed : SignedInclusionList)
 
 /-- The moves of the store of an honest validator, at a time and with a view.
 
@@ -107,12 +105,6 @@ inductive Handles (config : Config) (checks : SignatureChecks) (sources : BlockS
       -- Envelopes are judged with the given sources outside the beacon chain.
       store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
       Handles config checks sources time view store after
-  /-- From Heze, the store after an inclusion list of the view. -/
-  | inclusionList {after : Store preset fork} {heze : .hegota ≤ fork}
-      {signed : SignedInclusionList} :
-    .inclusionList heze signed ∈ view →
-      store.onInclusionList config checks heze signed = .ok after →
-      Handles config checks sources time view store after
 
 /-- The protocol where honest validators run the fork choice.
 
@@ -147,7 +139,6 @@ theorem Handles.reachable {checks : SignatureChecks} {sources : BlockSources pre
   | attesterSlashing _ slashed => exact reachable.attesterSlashing slashed
   | payloadAttestation _ voted => exact reachable.payloadAttestation voted
   | envelope _ accepted => exact reachable.envelope accepted
-  | inclusionList _ accepted => exact reachable.inclusionList accepted
 
 /-- A move of the store keeps the state of each checkpoint, at every fork.
 
@@ -173,11 +164,7 @@ theorem Handles.checkpointStates_of_found {checks : SignatureChecks}
     rw [same]
     exact found
   | envelope _ step =>
-    obtain ⟨_, _, same⟩ := Store.onExecutionPayloadEnvelope_changes step
-    rw [same]
-    exact found
-  | inclusionList _ step =>
-    obtain ⟨_, _, same⟩ := Store.onInclusionList_ok ‹_› step
+    obtain ⟨_, same⟩ := Store.onExecutionPayloadEnvelope_changes step
     rw [same]
     exact found
 
@@ -204,7 +191,6 @@ theorem Execution.blocks_of_le {ν κ : Type*} [DecidableEq ν] {checks : Signat
       | payloadAttestation _ step =>
         exact (Store.onPayloadAttestationMessage_onlyPtcVotes step).frame.2.1 ▸ ih
       | envelope _ step => exact (Store.onExecutionPayloadEnvelope_frame step).2.1 ▸ ih
-      | inclusionList _ step => exact (Store.onInclusionList_frame step).2.1 ▸ ih
 
 /-- A held block's epoch is the same at a later event. -/
 theorem Execution.getBlockEpoch_of_le {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
@@ -257,7 +243,6 @@ theorem Handles.checkpointsAdvance {checks : SignatureChecks}
   | payloadAttestation _ voted =>
     exact (Store.onPayloadAttestationMessage_onlyPtcVotes voted).frame.1
   | envelope _ accepted => exact (Store.onExecutionPayloadEnvelope_frame accepted).1
-  | inclusionList _ accepted => exact (Store.onInclusionList_frame accepted).1
 
 /-- Realized checkpoint epochs never decrease along an execution. -/
 theorem Execution.checkpointsAdvance_of_le {ν κ : Type*} [DecidableEq ν]
@@ -298,10 +283,7 @@ private theorem Handles.unrealizedJustified_epoch_le {checks : SignatureChecks}
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
     exact UInt64.le_refl _
   | envelope _ accepted =>
-    obtain ⟨_, _, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
-    exact UInt64.le_refl _
-  | inclusionList _ accepted =>
-    obtain ⟨_, _, rfl⟩ := Store.onInclusionList_ok _ accepted
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
     exact UInt64.le_refl _
 
 /-- Unrealized justified epochs never decrease along an execution. -/
@@ -371,7 +353,6 @@ theorem Execution.clock_bounds {ν κ : Type*} [DecidableEq ν] {checks : Signat
     | attesterSlashing _ h => exact same (Store.onAttesterSlashing_sameClock h)
     | payloadAttestation _ h => exact same (Store.onPayloadAttestationMessage_sameClock h)
     | envelope _ h => exact same (Store.onExecutionPayloadEnvelope_sameClock h)
-    | inclusionList _ h => exact same (Store.onInclusionList_sameClock h)
   induction i with
   | zero => exact ⟨rfl, UInt64.le_refl _, Nat.le_max_left _ _⟩
   | succ i ih =>
@@ -423,8 +404,6 @@ theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
       exact False.elim (frames (Store.onPayloadAttestationMessage_onlyPtcVotes h).frame.2.1 rfl rfl)
     | envelope _ h =>
       exact False.elim (frames (Store.onExecutionPayloadEnvelope_frame h).2.1 rfl rfl)
-    | inclusionList _ h =>
-      exact False.elim (frames (Store.onInclusionList_frame h).2.1 rfl rfl)
     | @block sb mem blockOk =>
       have bf := found
       rcases Store.onBlock_same_or_insert blockOk with same | ⟨q, hash, fresh, maps, rest⟩
@@ -491,7 +470,6 @@ theorem Handles.forwardReachable {checks : SignatureChecks} {sources : BlockSour
   | attesterSlashing _ slashed => exact forward.attesterSlashing slashed
   | payloadAttestation _ voted => exact forward.payloadAttestation voted
   | envelope _ accepted => exact forward.envelope accepted
-  | inclusionList _ accepted => exact forward.inclusionList accepted
 
 /-- Along an execution, the store of each honest validator stays reachable with a forward clock.
 
@@ -525,7 +503,6 @@ theorem Handles.forwardReachableWith {checks : SignatureChecks}
   | attesterSlashing _ slashed => exact reached.attesterSlashing slashed
   | payloadAttestation _ voted => exact reached.payloadAttestation voted
   | envelope _ accepted => exact reached.envelope accepted
-  | inclusionList _ accepted => exact reached.inclusionList accepted
 
 /-- Along an execution, each honest store stays built with the setting of the checks of the model.
 

@@ -536,13 +536,10 @@ theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
         r.stored.built.requests) =
       .ok (.ok ⟨r.stored.fork, accepts, r.stored.built.block⟩) := by
   obtain ⟨-, hActive, hServes, hReq, -, hPay, -, -⟩ := of_getPayload_eq_ok h
-  obtain ⟨-, -, -, -, three, four, five, six, -⟩ :=
+  obtain ⟨-, -, -, -, -, three, four, five⟩ :=
     (acceptsFork_eq_true_iff version' r.stored.fork).mp accepts
-  obtain ⟨-, -, -, hHegota, -, threeGet, -⟩ :=
+  obtain ⟨-, -, -, -, -, threeGet, -⟩ :=
     (acceptsGetPayloadFork_eq_true_iff version r.stored.fork).mp hServes
-  -- A fork that a version of the request serves comes before Hegotá, so version 6 is not taken.
-  have below : version' < 6 :=
-    Nat.lt_of_not_le fun hv => absurd (six.mp hv) (Std.not_le.mpr hHegota)
   -- The parameters read back, with the payload at the fork of the build.
   obtain ⟨any, hDecode, hAt⟩ := newPayloadParams_json r.payload
     (if hf : .glamsterdam ≤ r.stored.fork then
@@ -550,7 +547,7 @@ theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
     else none)
     (r.stored.bundle.commitments.map kzgCommitmentToVersionedHash)
     ((sinceValue r.stored.built.block.header.parentBeaconBlockRoot).getD 0)
-    r.stored.built.requests accepts below (payloadOfBlock_extraData hPay)
+    r.stored.built.requests accepts (payloadOfBlock_extraData hPay)
     (by
       by_cases hf : Fork.glamsterdam ≤ r.stored.fork
       · simpa [hf] using five.mpr hf

@@ -462,21 +462,21 @@ BLOCK_1 = bytes.fromhex("9e730e250edfb8e490bf2aa43d8b5d0b82203a624cfb72ac0fedc4c
 BLOCK_2 = bytes.fromhex("3e8ac25638193767a244f325d88d77cb796749ca03275e1fb4da4f91126c72fe")
 
 
-def _pinned_file(name: str, case: Path = GLOAS_CASE) -> bytes:
-    """The SSZ bytes of a file of a pinned case, without the Snappy framing."""
-    return snappy.decompress((case / f"{name}.ssz_snappy").read_bytes())
+def _pinned_file(name: str) -> bytes:
+    """The SSZ bytes of a file of the pinned case, without the Snappy framing."""
+    return snappy.decompress((GLOAS_CASE / f"{name}.ssz_snappy").read_bytes())
 
 
-def _pinned_steps(case: Path = GLOAS_CASE) -> list[consensus.ForkChoiceStep]:
-    """The ticks, blocks and payloads of a pinned case, as fork choice steps."""
+def _pinned_steps() -> list[consensus.ForkChoiceStep]:
+    """The ticks, blocks and payloads of the pinned case, as fork choice steps."""
     steps: list[consensus.ForkChoiceStep] = []
-    for step in YAML(typ="safe").load((case / "steps.yaml").read_text()):
+    for step in YAML(typ="safe").load((GLOAS_CASE / "steps.yaml").read_text()):
         if "tick" in step:
             steps.append(("tick", step["tick"]))
         elif "block" in step:
-            steps.append(("block", _pinned_file(step["block"], case)))
+            steps.append(("block", _pinned_file(step["block"])))
         elif "execution_payload" in step:
-            steps.append(("execution_payload", _pinned_file(step["execution_payload"], case)))
+            steps.append(("execution_payload", _pinned_file(step["execution_payload"])))
         elif "checks" not in step:
             raise ValueError(f"no runner for the step {step}")
     return steps
@@ -680,89 +680,3 @@ def test_roots_must_be_bytes():
     with raises(TypeError, "cannot pass a value of type bytearray to Lean"):
         # A wrong type on purpose: the test asserts the runtime rejection.
         consensus.on_valid_payload("mainnet", FORK, BLOCKS, [bytearray(RA)], RA)  # ty: ignore[invalid-argument-type]
-
-
-# The same case at Heze, pinned in tests/sources.toml: only block 1 has its payload imported.
-HEZE_CASE = (
-    Path(__file__).resolve().parents[4]
-    / "tests/consensus/fork_choice/minimal/heze/fork_choice/on_block/pyspec_tests"
-    / "on_block_parent_full_accepts_verified_payload"
-)
-HEZE_FORK = "hegota"
-HEZE_ANCHOR = bytes.fromhex("ac6e0b8e5ad2f81b5e2b04a86e2eefe36775d89cf2e6d9b5dc905ccb30598de0")
-HEZE_BLOCK_1 = bytes.fromhex("40a936b9cf3cc2bcfa2d69a6676cc6cd6fb9c8ab7860e4b49615e3c2160e274c")
-HEZE_BLOCK_2 = bytes.fromhex("f4a0273327017058e413c22d3604a22f3fcead262f9151f9bd58293d80f3e489")
-VALID, INVALIDATED, NOT_VALIDATED = 0, 1, 2
-
-
-def _satisfaction(
-    status: int, satisfied: bool, validated_root: bytes | None = None, fork: str = HEZE_FORK
-) -> list[bool | None]:
-    """The answers for the anchor, the two blocks and an unknown root after the Heze case."""
-    return consensus.inclusion_list_satisfaction(
-        "minimal",
-        fork,
-        _pinned_file("anchor_state", HEZE_CASE),
-        _pinned_file("anchor_block", HEZE_CASE),
-        _pinned_steps(HEZE_CASE),
-        status,
-        satisfied,
-        [HEZE_ANCHOR, HEZE_BLOCK_1, HEZE_BLOCK_2, ZERO],
-        validated_root=validated_root,
-        verify=False,
-    )
-
-
-@pytest.mark.parametrize(
-    ("status", "satisfied", "expected"),
-    [
-        # A payload not yet validated satisfies its lists, whatever the execution layer says.
-        (NOT_VALIDATED, False, True),
-        (NOT_VALIDATED, True, True),
-        # A valid payload has the answer of the execution layer.
-        (VALID, True, True),
-        (VALID, False, False),
-    ],
-    ids=["not validated", "not validated, satisfied", "valid", "valid, unsatisfied"],
-)
-def test_inclusion_list_satisfaction_by_status(status: int, satisfied: bool, expected: bool):
-    # The anchor has the answer of a new store; only the block whose payload is kept has another.
-    assert _satisfaction(status, satisfied) == [True, expected, None, None]
-
-
-def test_inclusion_list_satisfaction_of_invalidated_payload():
-    # The execution layer rejects the payload, so the store keeps no envelope and no answer.
-    assert _satisfaction(INVALIDATED, True) == [True, None, None, None]
-
-
-def test_inclusion_list_satisfaction_of_unknown_status():
-    with raises(ERROR, "unknown payload validation status 3") as info:
-        _satisfaction(3, True)
-    assert info.value.code == 0
-
-
-@pytest.mark.parametrize("satisfied", [False, True], ids=["unsatisfied", "satisfied"])
-def test_inclusion_list_satisfaction_once_valid(satisfied: bool):
-    # The payload was kept before it was validated, then turns valid.
-    # Its block takes the answer of the execution layer; the other answers stay.
-    # No pinned Heze case keeps two payloads, so a theorem covers a neighbour with an answer.
-    assert _satisfaction(NOT_VALIDATED, satisfied, HEZE_BLOCK_1) == [True, satisfied, None, None]
-
-
-@pytest.mark.parametrize(
-    ("status", "root"),
-    [(NOT_VALIDATED, HEZE_BLOCK_2), (VALID, HEZE_BLOCK_1)],
-    ids=["no payload", "already valid"],
-)
-def test_inclusion_list_satisfaction_once_valid_of_payload_not_optimistic(status: int, root: bytes):
-    # Only a payload kept before it was validated can move from not validated to valid.
-    message = f"optimistic sync: the payload of the block 0x{root.hex()} is not optimistic"
-    with raises(ERROR, message) as info:
-        _satisfaction(status, True, root)
-    assert info.value.code == 52
-
-
-def test_no_inclusion_list_satisfaction_before_heze():
-    with raises(ERROR, "no inclusion lists at glamsterdam") as info:
-        _satisfaction(NOT_VALIDATED, True, fork=GLOAS_FORK)
-    assert info.value.code == 0

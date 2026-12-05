@@ -68,12 +68,6 @@ inductive ForwardReachable (config : Config) (anchorState : BeaconState preset f
     ForwardReachable config anchorState anchorBlock store →
       store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
       ForwardReachable config anchorState anchorBlock after
-  /-- From Heze, the store after an inclusion list. -/
-  | inclusionList {store after : Store preset fork} {checks : SignatureChecks}
-      {heze : .hegota ≤ fork} {signed : SignedInclusionList} :
-    ForwardReachable config anchorState anchorBlock store →
-      store.onInclusionList config checks heze signed = .ok after →
-      ForwardReachable config anchorState anchorBlock after
 
 /-- A store that the handlers build from an anchor with one setting of the signature checks.
 
@@ -123,12 +117,6 @@ inductive ForwardReachableWith (config : Config) (checks : SignatureChecks)
     ForwardReachableWith config checks anchorState anchorBlock store →
       store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
-  /-- From Heze, the store after an inclusion list. -/
-  | inclusionList {store after : Store preset fork} {heze : .hegota ≤ fork}
-      {signed : SignedInclusionList} :
-    ForwardReachableWith config checks anchorState anchorBlock store →
-      store.onInclusionList config checks heze signed = .ok after →
-      ForwardReachableWith config checks anchorState anchorBlock after
 
 variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork} {store after : Store preset fork}
@@ -147,7 +135,6 @@ theorem ForwardReachable.reachable
   | attesterSlashing _ slashed holds => exact holds.attesterSlashing slashed
   | payloadAttestation _ voted holds => exact holds.payloadAttestation voted
   | envelope _ accepted holds => exact holds.envelope accepted
-  | inclusionList _ accepted holds => exact holds.inclusionList accepted
 
 /-- A store built with one setting of the checks has a forward clock. -/
 theorem ForwardReachableWith.forwardReachable {checks : SignatureChecks}
@@ -161,7 +148,6 @@ theorem ForwardReachableWith.forwardReachable {checks : SignatureChecks}
   | attesterSlashing _ slashed holds => exact holds.attesterSlashing slashed
   | payloadAttestation _ voted holds => exact holds.payloadAttestation voted
   | envelope _ accepted holds => exact holds.envelope accepted
-  | inclusionList _ accepted holds => exact holds.inclusionList accepted
 
 /-- A store built with one setting of the checks is reachable. -/
 theorem ForwardReachableWith.reachable {checks : SignatureChecks}
@@ -213,8 +199,6 @@ theorem ForwardReachable.exists_getCurrentSlot
     simpa only [(onPayloadAttestationMessage_sameClock step).getCurrentSlot] using holds
   | envelope _ step holds =>
     simpa only [(onExecutionPayloadEnvelope_sameClock step).getCurrentSlot] using holds
-  | inclusionList _ step holds =>
-    simpa only [(onInclusionList_sameClock step).getCurrentSlot] using holds
 
 open Uint64 in
 /-- The slot after one before a store's current slot exists, and starts by the store's clock.

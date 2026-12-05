@@ -157,12 +157,7 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
         exact keep ih rfl (fun h => h) (fun h => h)
           (fun slotOk => ⟨_, slotOk, UInt64.le_refl _⟩)
       | envelope _ handled =>
-        obtain ⟨_, _, same⟩ := Store.onExecutionPayloadEnvelope_changes handled
-        rw [same]
-        exact keep ih rfl (fun h => h) (fun h => h)
-          (fun slotOk => ⟨_, slotOk, UInt64.le_refl _⟩)
-      | inclusionList _ handled =>
-        obtain ⟨_, _, same⟩ := Store.onInclusionList_ok ‹_› handled
+        obtain ⟨_, same⟩ := Store.onExecutionPayloadEnvelope_changes handled
         rw [same]
         exact keep ih rfl (fun h => h) (fun h => h)
           (fun slotOk => ⟨_, slotOk, UInt64.le_refl _⟩)

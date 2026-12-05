@@ -3,7 +3,6 @@ module
 public import EthLib.Base.Hex
 public import EthLib.Consensus.Accessors
 public import EthLib.Consensus.Containers.State
-public import EthLib.Consensus.InclusionList
 public import EthLib.Consensus.Time
 public import EthLib.Consensus.Transition.Basic
 public import Std.Data.TreeMap
@@ -236,40 +235,6 @@ inductive ForkChoiceError where
 
   The error gives the index of the voter and the slot of the vote. -/
   | invalidPayloadAttestation (validatorIndex : ValidatorIndex) (slot : Slot)
-  /-- From Heze: the store has no answer on the inclusion lists of the payload of a block. -/
-  | unknownInclusionListSatisfaction (root : Root)
-  /-- From Heze: an inclusion list is for a slot after the current one.
-
-  A node does not drop such a list: it holds the list until its slot starts, then checks it.
-
-  The error gives the slot of the list, then the current slot. -/
-  | futureInclusionList (slot currentSlot : Slot)
-  /-- From Heze: an inclusion list is for a slot before the window that the node keeps.
-
-  The error gives the slot of the list, then the current slot. -/
-  | inclusionListTooOld (slot currentSlot : Slot)
-  /-- From Heze: the transactions of an inclusion list have no bytes, or more than the limit.
-
-  The error gives their size in bytes, then the limit. -/
-  | invalidInclusionListSize (size limit : Nat)
-  /-- From Heze: a transaction of an inclusion list has no bytes.
-
-  The error gives the position of the first such transaction in the list. -/
-  | emptyInclusionListTransaction (position : Nat)
-  /-- From Heze: the dependent block of an inclusion list comes after the dependent slot.
-
-  The error gives the root of the block, its slot and the dependent slot. -/
-  | dependentBlockTooLate (root : Root) (blockSlot dependentSlot : Slot)
-  /-- From Heze: the dependent block of an inclusion list cannot fix the committee of its slot. -/
-  | notPossibleDependentBlock (root : Root)
-  /-- From Heze: the sender of an inclusion list has no seat in the committee of its slot. -/
-  | notInInclusionListCommittee (index : ValidatorIndex)
-  /-- From Heze: the signature of an inclusion list does not verify.
-
-  The error gives the index of the sender and the slot of the list. -/
-  | invalidInclusionListSignature (validatorIndex : ValidatorIndex) (slot : Slot)
-  /-- From Heze: the payload of the block with the root is not optimistic. -/
-  | payloadNotOptimistic (root : Root)
   /-- The discount of the block with the root exceeds the committee weight since its parent. -/
   | supportDiscountAboveMaximum (root : Root)
   deriving Repr
@@ -278,7 +243,9 @@ inductive ForkChoiceError where
 
 The code ignores the arguments of the constructor, which the message carries.
 
-A new constructor takes a new code, so that each code keeps its meaning. -/
+A new constructor takes a new code, so that each code keeps its meaning.
+
+The codes 43 to 52 are retired, and no constructor takes them again. -/
 def ForkChoiceError.code : ForkChoiceError → UInt32
   | .anchorStateMismatch .. => 1
   | .unknownBlock _ => 2
@@ -322,16 +289,6 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .notInPtc _ => 40
   | .ptcVoteNotCurrent .. => 41
   | .invalidPayloadAttestation .. => 42
-  | .unknownInclusionListSatisfaction _ => 43
-  | .futureInclusionList .. => 44
-  | .inclusionListTooOld .. => 45
-  | .invalidInclusionListSize .. => 46
-  | .emptyInclusionListTransaction _ => 47
-  | .dependentBlockTooLate .. => 48
-  | .notPossibleDependentBlock _ => 49
-  | .notInInclusionListCommittee _ => 50
-  | .invalidInclusionListSignature .. => 51
-  | .payloadNotOptimistic _ => 52
   | .supportDiscountAboveMaximum _ => 53
 
 /-- A root or a hash in hex, for the message of an error. -/
@@ -409,25 +366,6 @@ instance : ToString ForkChoiceError where
       s!"payload committee vote at slot {slot}, expected the current slot {currentSlot}"
     | .invalidPayloadAttestation index slot =>
       s!"the payload committee vote of validator {index} at slot {slot} has an invalid signature"
-    | .unknownInclusionListSatisfaction root =>
-      s!"no inclusion list answer for the payload of the block {hex root}"
-    | .futureInclusionList slot currentSlot =>
-      s!"inclusion list slot {slot} is after the current slot {currentSlot}"
-    | .inclusionListTooOld slot currentSlot =>
-      s!"inclusion list slot {slot} is too old for the current slot {currentSlot}"
-    | .invalidInclusionListSize size limit =>
-      s!"inclusion list transactions of {size} bytes, expected from 1 to {limit}"
-    | .emptyInclusionListTransaction position =>
-      s!"inclusion list transaction {position} is empty"
-    | .dependentBlockTooLate root blockSlot dependentSlot =>
-      s!"the dependent block {hex root} at slot {blockSlot} is after the dependent slot " ++
-        toString dependentSlot
-    | .notPossibleDependentBlock root => s!"the block {hex root} cannot be the dependent block"
-    | .notInInclusionListCommittee index =>
-      s!"validator {index} is not in the inclusion list committee"
-    | .invalidInclusionListSignature index slot =>
-      s!"the inclusion list of validator {index} at slot {slot} has an invalid signature"
-    | .payloadNotOptimistic root => s!"the payload of the block {hex root} is not optimistic"
     | .supportDiscountAboveMaximum root =>
       s!"the support discount of the block {hex root} exceeds the committee weight since its parent"
 
@@ -473,28 +411,12 @@ structure Store where
   /-- The vote of each member of the payload committee on whether the blob data is available. -/
   payloadDataAvailabilityVote :
     Since .glamsterdam fork (Std.TreeMap Root (Vector (Option Bool) preset.PTC_SIZE.toNat))
-  /-- From Heze: the inclusion lists that the node has received.
-
-  A node keeps the lists of a slot for at least `MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS + 1` slots.
-
-  The payload of the next slot reads them, and it can arrive one slot late.
-
-  This store keeps every list. -/
-  inclusionLists : Since .hegota fork InclusionListStore
-  /-- From Heze: whether the payload of each block satisfied the inclusion lists of the slot before.
-
-  A verified payload of Heze has its answer recorded.
-
-  The anchor has one from the start. -/
-  payloadInclusionListSatisfaction : Since .hegota fork (Std.TreeMap Root Bool)
 
 variable {preset fork}
 
 /-- The store that starts from an anchor block and the state after it.
 
 From Gloas the anchor has no payload and no committee vote yet.
-
-From Heze the store holds no inclusion list yet, and records the anchor's payload as satisfying.
 -/
 def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
     (anchorBlock : BeaconBlock preset fork) : Except ForkChoiceError (Store preset fork) := do
@@ -535,12 +457,7 @@ def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
     unrealizedJustifications := Std.TreeMap.empty.insert anchorRoot checkpoint
     payloads := fun _ => ∅
     payloadTimelinessVote := fun _ => noVotes
-    payloadDataAvailabilityVote := fun _ => noVotes
-    inclusionLists := fun _ => .empty
-    -- From Heze no inclusion list of the slot before the anchor can enter the store.
-    --
-    -- So no transaction constrains the anchor's payload, and the store records it as satisfying.
-    payloadInclusionListSatisfaction := fun _ => Std.TreeMap.empty.insert anchorRoot true }
+    payloadDataAvailabilityVote := fun _ => noVotes }
 
 namespace Store
 

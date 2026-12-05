@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1386 | 14 |
-| altair | 1404 | 14 |
-| bellatrix | 1405 | 14 |
-| shapella | 1416 | 14 |
-| dencun | 1425 | 14 |
-| pectra | 1447 | 14 |
-| fusaka | 1453 | 14 |
-| glamsterdam | 1581 | 16 |
-| hegota | 1568 | 16 |
+| phase0 | 1375 | 14 |
+| altair | 1394 | 14 |
+| bellatrix | 1395 | 14 |
+| shapella | 1406 | 14 |
+| dencun | 1415 | 14 |
+| pectra | 1437 | 14 |
+| fusaka | 1443 | 14 |
+| glamsterdam | 1573 | 16 |
+| hegota | 1554 | 16 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -4053,7 +4053,7 @@ There the digest in a bootnode record of each chain reads back the fork that the
 On mainnet the check reads the root from the pinned genesis state, so it runs only with the archives.
 `decodeResponseChunk_forkOfDigest` (`Consensus/Proofs/ReqResp/ResponseBounds.lean`) draws the consequence for req/resp: on a chain that passes the check, the receiver reads a chunk at the type of the sender's fork.
 When a gossip topic carries the same object, that type is the message type of the topic, except at version 1 of blocks by range and by root.
-`responseDesc_eq_messageDesc` states it for blocks, finality and optimistic light client updates, sidecars, payload envelopes and inclusion lists, with the size limit of the topic.
+`responseDesc_eq_messageDesc` states it for blocks, finality and optimistic light client updates, sidecars and payload envelopes, with the size limit of the topic.
 `responseBounds_snd_eq_topicBound` draws the consequence: at a fork that lists the topic, the largest length of such a chunk is the bound of the topic.
 `responseDesc_eq_messageDesc_phase0` states that version 1 of blocks by range and by root sends a Phase 0 block at every fork, since that version has no context bytes.
 
@@ -4644,8 +4644,6 @@ They also assume that every honest justified or unrealized justified checkpoint,
 They also keep their duty, stake and ancestry hypotheses, and conclude their result or a hash collision between blocks held by honest stores at two points of the execution, up to the bound.
 
 `Execution.mem_supportersOf_of_duty_epoch` and its accountable companion hold at every fork.
-From Gloas the payload check of the delivered vote needs the anchor block at or before the slot of the anchor state.
-Their `anchorSlot` equality gives it, so they gain no hypothesis.
 `Execution.isAncestor_getHead_of_duty_epoch` and its accountable companion hold at every fork too.
 From Gloas they assume that the anchor's registry leaves room for the pending deposits of each epoch up to their horizon.
 Before Gloas that assumption is vacuous.
@@ -5462,7 +5460,7 @@ It also shows that the contributions name distinct subcommittees below the numbe
 
 No theorem says that the on-chain aggregate of any network aggregates verifies, which rests on BLS and on the disjoint committees of the network aggregates.
 `processAttestation_honestSlotAggregate`, in the section on Casper FFG, shows it for the honest aggregate of a slot.
-The Python suite checks the new state root against the state root of each valid sanity block case that the repository holds, at seven forks from Phase 0 to Heze.
+The Python suite checks the new state root against the state root of each valid sanity block case that the repository holds, at six forks from Phase 0 to Gloas.
 It checks the Eth1 vote, the pending deposit count, the custody requirement, the on-chain aggregate, the sync aggregate and the execution requests.
 The test works out the expected values from the guides, with py_ecc for the aggregate signatures.
 
@@ -5503,7 +5501,6 @@ The proposer builds on the full node of the head when the fork choice says so at
 The caller gives the state of the slot of the proposal, before its block, and EthLib does not check it.
 It then applies the payload that the store holds for the head to a copy of the state, and reads the withdrawals of that copy.
 Otherwise it keeps the state and the withdrawals that the state records.
-From Heze it also reads the transactions of the inclusion lists of the slot before, and the payload attributes carry them, each as its bytes.
 `prepareExecutionPayloadGloas_eq_ok` states each field of the update.
 `payloadParentGloas_eq_ok` states the two cases of the parent.
 
@@ -5520,15 +5517,14 @@ It rests on `applyParentExecutionPayload_latestExecutionPayloadBid`, which shows
 It shows that the bid passes the checks of its parent hash, its parent root and its mix in the bid step.
 It makes the assumptions of `latestBlockHash_of_prepareExecutionPayloadGloas`.
 It also assumes that the state of the proposer records the root of its latest block header as the root of the slot before.
-`prepareExecutionPayloadGloas_eq_ok` states that the inclusion lists of the attributes are those that the store gives on the head.
 
-The Python suite builds the store of a fork choice case and checks the update on the full and the empty parent at Gloas and Heze.
+The Python suite builds the store of a fork choice case and checks the update on the full and the empty parent at Gloas.
 
 ### Honest builder
 
 From Gloas, `Consensus/HonestBuilder.lean` holds the bid and the envelope of an honest builder, and the signatures on them.
 The payload, its requests and the commitments of its blobs come from the execution layer.
-The builder chooses the slot, the fee recipient and the value of its bid, and from Heze the bits of the inclusion lists.
+The builder chooses the slot, the fee recipient and the value of its bid.
 `getExecutionPayloadBid` takes the parent hash, the block hash, the RANDAO mix and the gas limit of the bid from the payload.
 Its parent root is the root of the latest block header of the state, and it asks for no payment on the execution layer.
 `getSelfBuiltExecutionPayloadBid` gives the bid of a proposer that builds its own payload the reserved builder index, no value and the signature at infinity.
@@ -5554,7 +5550,7 @@ These rest on `PayloadInputs`, the fields that the checks of a payload and of a 
 From Gloas the parent, header, RANDAO and bid steps each change one of them, and the other steps keep them all.
 No theorem covers the signature, the time or the withdrawals of the envelope, or the answer of the execution layer.
 
-The Python suite builds the envelope of a fork choice case at Gloas and Heze from its block, payload and requests, and compares it with the envelope of the case.
+The Python suite builds the envelope of a fork choice case at Gloas from its block, payload and requests, and compares it with the envelope of the case.
 It also builds the self-built bid of that block and compares it with the bid of the block.
 
 ### Slashing protection
@@ -5804,31 +5800,15 @@ From Gloas the second case of an optimistic node reads the dropped blocks as bef
 An invalid payload of the justified block drops only the blocks built on that payload, so the node of that block without its payload can stay viable.
 `isOptimisticNode_of_isHeadOptimistic_error` shows that it fails as the optimism of the head does.
 The store holds the blocks of one fork, so a payload chain does not cross from Gloas into Fulu.
-From Heze the store also records whether a payload satisfies the inclusion lists of the slot before.
-The Heze guide derives that answer from the status that the execution layer gives a payload.
-The verdict of the execution layer follows from the same status.
-`BlockSources.withPayloadStatus` puts the status into the sources that the handlers read.
-For a payload not yet validated, its execution layer accepts every payload and the payload satisfies its lists.
-For an invalidated one, it rejects every payload and the payload does not satisfy them.
-`Store.isPayloadInclusionListSatisfied_of_notValidated` shows the answer `true` for an envelope of a new payload that the handler accepts.
-`Store.onExecutionPayloadEnvelope_ne_ok_of_invalidated` shows that the handler never keeps an invalidated payload for a block without one.
-From Heze the handler skips an envelope for a block whose payload the store already holds, so a later envelope never changes the answer recorded for that payload.
-`Store.onExecutionPayloadEnvelope_isPayloadInclusionListSatisfied_of_known` shows that the handler never changes the answer for a payload that the store holds.
+`BlockSources.withPayloadStatus` puts the status that the execution layer gives a payload into the sources that the handlers read.
+For a payload not yet validated, the execution layer of those sources accepts every payload.
+For an invalidated one, it rejects every payload.
+`Store.onExecutionPayloadEnvelope_ne_ok_of_invalidated` shows that the handler never keeps an invalidated payload.
 A status outside the three of the guide counts as invalidated, a choice of EthLib: such a payload is never kept.
 The export rejects such a status before any step runs.
-`Store.recordValidatedInclusionListSatisfaction_satisfied` shows that a payload that turns valid takes the answer that the execution layer gives with its verdict.
-`Store.recordValidatedInclusionListSatisfaction_eq` shows that nothing else in the store changes, and `Store.recordValidatedInclusionListSatisfaction_other` that every other answer stays, those of its ancestors among them.
-`Store.isAncestor_empty_getHead_of_not_satisfied` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) covers a payload whose answer is `false`.
-In the slot after its block, a head that goes through the block goes through its empty node, and not through its full node.
-In that slot both nodes of the block weigh nothing, and the tiebreaker favours the empty node of a payload that is not extended.
-From two slots after the block the votes weigh both nodes, and the theorem says nothing there.
-It needs the empty node among the viable nodes, and each known block at a later slot than its known parent.
-The store of the fork choice does not keep the status of a payload, but the optimistic store does.
-`OptimisticStore.onValidatedPayload_ok` shows that the move to valid succeeds only for an optimistic payload, which then leaves the optimistic set as a valid payload does.
 The Python suite checks each rule on Bellatrix blocks built in the test, with roots from the SSZ export.
 At Gloas it checks the execution block, the candidate rule, the two payload answers and the latest verified ancestor.
 It checks the optimistic head of each status on a pinned Gloas fork choice case, and that the second case is refused.
-At Heze it checks the answer on the inclusion lists for each status, and once the payload turns valid, on a pinned Heze case.
 
 ### Light client
 
@@ -6673,7 +6653,7 @@ Each of these is a function of plain numbers, and its `At` form reads those numb
 ### Engine API
 
 The Engine API is the interface through which the consensus layer drives the execution layer.
-`EthLib/Engine/` holds the checks of `engine_newPayload`, versions 1 to 6, and the choice of the head in `engine_forkchoiceUpdated`, versions 1 to 5.
+`EthLib/Engine/` holds the checks of `engine_newPayload`, versions 1 to 5, and the choice of the head in `engine_forkchoiceUpdated`, versions 1 to 4.
 It also holds the execution engine that the beacon chain calls.
 The theorems are in `Engine/Proofs/`.
 
@@ -6683,12 +6663,12 @@ A payload and its block determine each other.
 `toBlock_shape` gives that shape: no ommers, a difficulty and a nonce of zero, and the RANDAO mix in place of the mix digest.
 
 The checks of `engine_newPayload` answer by the version of the method and the fork of the payload.
-`exists_acceptsFork_iff` (`Proofs/NewPayload.lean`) shows that some version takes a fork exactly when the fork is from Paris on.
+`exists_acceptsFork_iff` (`Proofs/NewPayload.lean`) shows that some version takes a fork exactly when the fork is from Paris to Glamsterdam.
 `acceptsFork_eq_true_iff` gives the forks of each version.
 From version 3, a version takes the forks from the one that adds its last parameter, and none from the one that adds the next.
 Those parameters are the blob hashes and the beacon root of Dencun, and the requests of Pectra.
-Then come the payload of Glamsterdam with its access list and slot, and the inclusion list of Hegotá.
-So version 6 takes Hegotá alone (`acceptsFork_six_iff`), and version 5 takes Glamsterdam alone (`acceptsFork_five_iff`), as the Bogota update of version 5 asks.
+Then come the payload of Glamsterdam with its access list and slot.
+So version 5 takes Glamsterdam alone (`acceptsFork_five_iff`), and no version takes a payload of Hegotá yet.
 Version 2 takes Paris and Shapella, and version 1 Paris alone.
 `acceptsGetPayloadFork_eq_true_iff` (`Proofs/GetPayload.lean`) states the same rule for the payloads that `engine_getPayload` returns.
 Its fields are the bundle of Dencun, the requests of Pectra, the cell proofs of Fusaka, and the access list and the slot of Glamsterdam.
@@ -6714,16 +6694,11 @@ The execution node below keeps its invalid blocks, and answers `INVALID` for suc
 A chain whose last block is from Paris on is taken as valid, its terminal block included.
 
 Payload attributes of `engine_forkchoiceUpdated` answer by the version of the method and the fork of their timestamp.
-`exists_attributesTakeFork_iff` (`Proofs/ForkchoiceUpdated.lean`) shows that some version takes a fork exactly when the fork is from Paris on.
+`exists_attributesTakeFork_iff` (`Proofs/ForkchoiceUpdated.lean`) shows that some version takes a fork exactly when the fork is from Paris to Glamsterdam.
 `attributesTakeFork_eq_true_iff` shows that a version takes such a fork exactly when it decodes the structure of the attributes at that fork.
-So version 1 takes Paris, version 2 Paris and Shapella, version 3 the forks from Dencun before Glamsterdam, version 4 Glamsterdam and version 5 Hegotá.
-Version 0 reads as version 1, and a version above 5 as version 5.
-Version 5 follows [`bogota.md`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_forkchoiceupdatedv5).
-Its attributes add the transactions of the inclusion lists, each any byte string.
-Its payload status has version 2, and its verdict on the inclusion list of a valid head is an input of the C export.
-That verdict needs the execution rules of Bogota, which #1369 tracks.
-A response carries a verdict exactly when its status is valid (`inclusionListVerdict_eq_some_iff`, `inclusionListVerdict_eq_none_iff`).
-The source does not say what version 5 answers for a valid head before Hegotá; the export asks that head for its verdict too.
+So version 1 takes Paris, version 2 Paris and Shapella, version 3 the forks from Dencun before Glamsterdam, and version 4 Glamsterdam.
+No version takes attributes of Hegotá yet.
+Version 0 reads as version 1, and a version above 4 as version 4.
 
 The Engine API reads its base types with the readers that it shares with the execution JSON-RPC API.
 The readers live below the Execution layer, in `Serialization/JsonRpc.lean`, and their proofs in `Serialization/Proofs/JsonRpc.lean`.
@@ -6755,9 +6730,6 @@ The bitarray of `engine_getBlobs` is given exactly from version 4.
 The decoder of payloads of versions 1 to 3 reads back the JSON of every payload at its fork (`anyPayload_executionPayloadJson`, `Proofs/Json.lean`).
 The extra data must then hold at most 32 bytes.
 The decoder of version 4 does the same from Dencun on, with the block access list and the slot number (`payloadV4_executionPayloadV4Json`).
-Version 6 of `engine_newPayload`, from Bogota, takes the four parameters of version 5 and then the transactions of an inclusion list.
-Its decoder reads back what its writer writes from Dencun on, and the list reads back entry for entry (`newPayloadV6Params_json`, `Proofs/NewPayload.lean`; `inclusionListOfJson_json`, `Proofs/Json.lean`).
-Each entry is any byte string, as [`bogota.md`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6) asks after [execution-apis PR #956](https://github.com/ethereum/execution-apis/pull/956), so an entry that does not decode as a transaction still reads.
 The decoder of the forkchoice state reads back the JSON of every state (`forkchoiceStateOfJson_json`, `Proofs/ForkchoiceUpdated.lean`).
 A version of `engine_forkchoiceUpdated` reads back payload attributes whose structure it takes, and they are the attributes at their fork (`payloadAttributesOfVersion_json`).
 The decoder of its parameters reads back the state, and the JSON of the attributes or their absence (`forkchoiceUpdatedParams_json`).
@@ -6772,9 +6744,6 @@ The two other examples are of methods that EthLib does not specify, and the test
 
 The answers have a JSON form too, written and read back.
 The decoder of a payload status reads back what its writer writes, for every status and validation error (`payloadStatusOfJson_json`, `Proofs/Json.lean`).
-So does the decoder of a payload status of version 2, from Bogota (`payloadStatusV2OfJson_json`).
-That holds for every status but `INVALID_BLOCK_HASH`, which version 2 does not have.
-Its extra member says whether the payload satisfies its inclusion list, as a boolean or `null`.
 The decoder of the response of `engine_forkchoiceUpdated` does the same for each status that the method answers (`forkchoiceUpdatedResponseOfJson_json`, `Proofs/ForkchoiceUpdated.lean`).
 A JSON value reads as a payload status exactly when it is an object of this form (`payloadStatusOfJson_eq_ok_iff`, `Proofs/Json.lean`).
 Its members that are not `null` are `status` and, if present, `latestValidHash` and `validationError`.
@@ -6790,8 +6759,6 @@ Its response names a build exactly when the update applies a head and the attrib
 The ID is then that of the head and the attributes.
 Step 5 of [payload building](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-building) asks that each new build has its own ID.
 The bytes that the ID hashes determine the head and the attributes, at one fork (`payloadIdInput_inj`).
-From Hegotá they hold the inclusion list right after the fee recipient, ended by a byte 2.
-Each transaction has a byte 1 before each of its bytes and a byte 0 after it, so the list comes back whatever the lengths.
 The fork is the active fork at the number after the head and at the timestamp.
 The head and the timestamp come first in those bytes, and the tree gives the number of the head.
 Take two calls on one configuration and one tree that start builds.
@@ -6799,7 +6766,6 @@ They hash the same bytes only for the same head and the same attributes at the s
 So two distinct builds of such calls get distinct IDs, unless the Keccak-256 hashes of their inputs share their first 8 bytes.
 No theorem bounds the chance of such a collision.
 The Python tests read the status examples of `engine_newPayload` and the response examples of `engine_forkchoiceUpdated` in the OpenRPC method files.
-They leave out the examples of `engine_newPayloadV6` and `engine_forkchoiceUpdatedV5`, whose status has version 2, which the bindings do not read.
 They also read back the status that EthLib answers to each request of `new_payload.json` that expects no error, and each response to the chains of `forkchoice.json`.
 
 The result of `engine_getPayload` is read at a version of the method and the fork of its payload.
@@ -6905,14 +6871,7 @@ Besides the fork range, its one hypothesis is that the last block of the chain p
 The chain needs no hypothesis on the parent: without the parent as its last block, the method answers `SYNCING` or refuses earlier, and the state transition of the execution engine fails, so neither route accepts.
 An execution that aborts gives `SYNCING` on one route and a refusal on the other, so it is not accepted either.
 The JSON is part of the statement, so the execution engine accepts no request that has none.
-From Heze the beacon chain calls version 6, with the transactions of the inclusion lists of the slot before, which its caller gives.
-`newPayloadV6Params_newPayloadRequestJson` shows that the JSON of such a request reads back at version 6 with every value of the request.
-The payload comes back at the structure it is written with, together with its access list and its slot.
-The blob hashes, the beacon root, the request lists and the inclusion list come back too.
-No theorem relates the answer to the execution engine there, since the block of a Bogota payload does not run yet (#1369).
-The answer of version 6 has a payload status of version 2.
-Its inclusion list verdict is `null`: the state transition stops at Hegotá, so no payload of Bogota is valid here yet (`newPayloadOnChain_six_ne_valid`).
-The C export of the two routes gives a Heze request an empty inclusion list, which changes neither route.
+From Heze the beacon chain calls no version of `engine_newPayload`, since the only version of [`bogota.md`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6) takes an inclusion list of EIP-7805.
 The Python tests take the 175 vectors of `tests/engine/new_payload.json` that expect no JSON-RPC error.
 They stop before execution, since the vectors hold no parent state.
 Of these, 155 are requests that the beacon chain can form, and the JSON that EthLib writes for each is the vector itself.
@@ -6928,20 +6887,6 @@ That fork must have the structure of the fork of the attributes, and the timesta
 The fork of the attributes and that of the next block can differ, as Bellatrix and Paris do, so the theorem compares their structures.
 `forkchoiceUpdatedCall_payloadAttributesJson_of_gloas` states the same at Gloas at version 4.
 There the checks reduce to the next block being of Glamsterdam and the timestamp being above the head's.
-`forkchoiceUpdatedCall_payloadAttributesJson_of_heze` states it from Heze at version 5, for a next block of Hegotá.
-The inclusion lists come back too, as byte strings, whatever their bytes.
-
-From Heze a member of the inclusion list committee asks its execution layer for a list through `engine_getInclusionListV1`.
-The source leaves the choice of the transactions to each node, so the candidates, in the order that the node prefers, are an input.
-The method keeps each candidate in turn when the list still keeps its two rules, and drops the others (`Proofs/GetInclusionList.lean`).
-Every transaction of an answer has at least one byte (`size_pos_of_getInclusionList`).
-The transactions of an answer hold at most 8192 bytes together (`sum_le_of_getInclusionList`).
-Candidates that keep both rules are the answer in full (`selectInclusionList_of_valid`), and the answer keeps their order (`selectInclusionList_sublist`).
-An inclusion list that carries an answer passes the two reject checks of its gossip, on the total size and on empty transactions (`gossip_size_checks_of_getInclusionList`).
-An empty answer, which comes when no candidate fits, is still ignored by gossip.
-The configuration must allow at least 8192 bytes, as mainnet does (`mainnet_maxTransactionsBytesPerInclusionList`).
-The answer is written as an array of byte strings, which reads back (`inclusionListOfJson_json`, `Proofs/Json.lean`).
-The method does not decode the candidates: it takes each as a transaction of EIP-2718 without checking it, and it does not enforce the SHOULD NOT on blob transactions.
 
 The functions of each method take the tree of known payloads, the known finalized block and the builds as inputs.
 An execution node keeps them as state across calls (`Engine/Node.lean`).
@@ -7929,7 +7874,7 @@ With versioned hashes, `requestedBlobs_hashes` shows that the answer gives the r
 `requestedBlobs_sublist` shows that its blobs keep the order of the block, each with the hash of the commitment at its place.
 `requestedBlobs_first` shows that each is the first blob of the block with its hash.
 `blockBlobs_commitment` shows that each such blob commits to a commitment of the block whose versioned hash is requested, when each blob of the block commits to the commitment at its place.
-The Python suite (`bindings/python/tests/consensus/test_beacon_api_blocks.py`) checks the root of the random static block of each fork from Phase 0 to Heze against its pinned root.
+The Python suite (`bindings/python/tests/consensus/test_beacon_api_blocks.py`) checks the root of the random static block of each fork from Phase 0 to Gloas against its pinned root.
 It checks that the blinded block, encoded again, has that pinned root too.
 It checks the block, the attestations and the blinded block against the JSON of that block.
 It checks the blobs answer, with and without hashes, against versioned hashes that it computes with SHA-256 itself.
@@ -8269,17 +8214,14 @@ Its proof reads `Store.Reachable.root`, which shows that each known block has it
 The proof also reads `stateRoot_blockStates`, which shows that the state kept under that root has the state root of the block.
 
 The handlers of `Store.Reachable` leave out `onInvalidPayload`, which runs when the execution layer finds a payload invalid.
-From Heze they also leave out `Store.recordValidatedInclusionListSatisfaction`, which records whether a payload that turns valid satisfies its inclusion lists.
-`Store.onInvalidPayload_blocks_blockStates` (`Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that the first step keeps both the block and the state of each root, or removes both.
-`Store.recordValidatedInclusionListSatisfaction_eq` (`Consensus/Proofs/ForkChoice/OptimisticSync.lean`) shows that the second touches neither the blocks nor the states.
+`Store.onInvalidPayload_blocks_blockStates` (`Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that this step keeps both the block and the state of each root, or removes both.
 The bootstrap answer of a root depends only on the configuration, the block and the state under that root, and the fork of the store.
-`bootstrapFor_onInvalidPayload` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) shows that the first step keeps the answer of each root whose block stays.
-`bootstrapFor_recordValidatedInclusionListSatisfaction` shows that the second step keeps the answer of every root.
-`bootstrapFor_valid_of_onInvalidPayload` and `bootstrapFor_valid_of_recordValidatedInclusionListSatisfaction` carry `bootstrapFor_valid_of_reachable` over the two steps, through the two theorems above.
-The proof of the first also reads `bootstrapFor_of_missing` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`), since a served root has its block.
-So a bootstrap served after either step starts a light client, with the same assumptions on the schedule, the state type and the preset.
-A root that the first step removes has neither its block nor its state, so `bootstrapFor_of_missing` gives it the error with code 404.
-No theorem covers a store that the handlers reach after either step.
+`bootstrapFor_onInvalidPayload` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) shows that the step keeps the answer of each root whose block stays.
+`bootstrapFor_valid_of_onInvalidPayload` carries `bootstrapFor_valid_of_reachable` over the step, through `bootstrapFor_onInvalidPayload`.
+Its proof also reads `bootstrapFor_of_missing` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`), since a served root has its block.
+So a bootstrap served after the step starts a light client, with the same assumptions on the schedule, the state type and the preset.
+A root that the step removes has neither its block nor its state, so `bootstrapFor_of_missing` gives it the error with code 404.
+No theorem covers a store that the handlers reach after the step.
 
 `bootstrapFor_error` shows that each refusal of the bootstrap is the error with code 404 that names the root, and `bootstrapFor_error_code` gives the code.
 The file `apis/beacon/light_client/bootstrap.yaml` of that commit lists that code when "`LightClientBootstrap` instance cannot be produced for the given block root".
@@ -8319,8 +8261,8 @@ With Electra after Fulu, a Fulu store can refuse a root before the Electra fork 
 With Gloas after Heze, a Heze store can refuse a root before the Gloas fork epoch.
 No theorem states these refusals.
 Both theorems assume a lawful state type and a preset whose sizes in the block are nonzero.
-After either step that `Store.Reachable` leaves out, each root whose block the store still holds keeps the answer that both theorems give.
-`bootstrapFor_onInvalidPayload` and `bootstrapFor_recordValidatedInclusionListSatisfaction` show this, with the assumptions of both theorems read at the store before the step.
+After the step that `Store.Reachable` leaves out, each root whose block the store still holds keeps the answer that both theorems give.
+`bootstrapFor_onInvalidPayload` shows this, with the assumptions of both theorems read at the store before the step.
 
 `IsUpdatesAnswer` is the rule of the source for the updates answer.
 It holds known updates of consecutive periods of the range, with no gap, starting with the earliest known one, at most `min(128, count)` of them.
@@ -8530,7 +8472,7 @@ The events of the fork choice are in `Consensus/BeaconApi/ChainEvents.lean` (#20
 `chainEvents_finalized_epoch` shows that the epoch of a finalized event is above the finalized epoch of the earlier store, when the finalized checkpoint advances from one store to the other.
 `Store.CheckpointsAdvance` (`Consensus/Proofs/ForkChoice/Handlers.lean`) says that each of the justified and finalized checkpoints stays as it was or moves to one at a greater epoch.
 A checkpoint is replaced only by one at a greater epoch.
-So the tick, the block, the attestation, the attester slashing, the envelope and the inclusion list each relate the store before to the store after, by their frame theorems.
+So the tick, the block, the attestation, the attester slashing and the envelope each relate the store before to the store after, by their frame theorems.
 A vote of the payload committee changes only the votes (`onPayloadAttestationMessage_onlyPtcVotes`), so it relates them too.
 `Handles.checkpointsAdvance` (`Consensus/Proofs/ForkChoice/Network.lean`) gathers these for every move of a store, and `chainEvents_finalized_epoch_of_handles` states the result after one move.
 `fastConfirmationEvent_block` shows that the event of a run of the fast confirmation rule names its confirmed block and that block's slot.
@@ -8589,7 +8531,7 @@ The source leaves these points open, decided here:
 - The source does not say whether an object gives two events when it arrives twice. Each acceptance by gossip gives one gossip event; the rules of a topic ignore a copy whose keys they have seen. A block that the store already holds gives no block event, since the block handler then leaves the store as it was; an envelope whose payload the store already holds gives no payload event.
 - An object that passes gossip at a publish endpoint gives its gossip event even when a later check of its level refuses it, since the source names only the rules of the topic.
 - The example of the `attestation` event has the form of Electra, with committee bits, but from Electra the attestation subnets carry single attestations. Turning one into an attestation needs its committee, which the source does not specify for the event. So the `attestation` event comes before Electra, and the `single_attestation` event from Electra.
-- The aggregate, sync committee message and inclusion list topics have no event in the source, so they give none. The release removed the blob sidecar event, so blob sidecars give none at Deneb and Electra.
+- The aggregate and sync committee message topics have no event in the source, so they give none. The release removed the blob sidecar event, so blob sidecars give none at Deneb and Electra.
 - The slot of a payload event is the slot number of its payload, which gossip and the envelope handler check to equal the slot of its block.
 - The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do. The source names no version for Heze, so from Heze these events carry none.
 
@@ -8714,7 +8656,7 @@ It checks that a valid block and a valid envelope get 200 at every level, and th
 It checks that the consensus levels refuse a block with a wrong state root that gossip accepts, and that the default level is the gossip level.
 It checks that the highest level refuses a valid block whose rival the store holds, and that the consensus level does not.
 The export behind it (`Consensus/Exports/BeaconApiPost.lean`) runs a node whose clock reaches the time of each request, which holds no blobs, and whose execution layer accepts every payload.
-So a block with blobs before Fulu gets 202, while from Fulu the node takes the data on trust; it never integrates the block of the merge, and from Heze every payload satisfies the inclusion lists.
+So a block with blobs before Fulu gets 202, while from Fulu the node takes the data on trust, and it never integrates the block of the merge.
 
 Points that remain open:
 
@@ -8722,7 +8664,6 @@ Points that remain open:
 - The source types the codes of the error bodies as JSON numbers; EthLib reads a number whose value is a natural number.
 - The source writes each integer leaf as a string, and its pattern for `Uint8` admits leading zeros; the JSON mapping of SSZ also reads a bare number, and refuses leading zeros.
 - The source defines no schema for Heze, or for containers such as `SigningData`, so their spellings are checked by review only.
-- The API defines no inclusion list yet, so the hex form of its transactions follows the form of a transaction in the API.
 - The source does not say whether `finalized` and `justified` name the state after the checkpoint block or the checkpoint state; EthLib reads the state after the block, which may sit before the checkpoint epoch.
 - The source does not say which state a slot without a block names; EthLib names none, so such a request gets no state, and the root of such a state names none.
 - The source does not say whether a slot or an index may carry a sign or leading zeros; EthLib refuses both.
@@ -9585,7 +9526,7 @@ The source leaves fourteen points about the requests open, and EthLib reads each
 - The rule that the authentication data is not empty is in the description of its schema, not in a schema keyword.
   EthLib refuses empty data.
 - The source defines only `GLOAS` for the five kinds that Gloas adds.
-  From Hegotá, EthLib's bid gains the bits of the inclusion list, and a request for it waits for a release that names a later version.
+  From Hegotá the bid keeps the fields of Gloas.
 
 ### What cannot be proved yet
 
@@ -10204,12 +10145,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 579 operations and 26 size constants.
-The Python extension calls 579 of the operations and 26 of the constants.
+Lean exports 577 operations and 26 size constants.
+The Python extension calls 577 of the operations and 26 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12262 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1467), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (115), `wrappers.h` (867), `x25519.c` (21).
+12231 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2800), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1463), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (115), `wrappers.h` (865), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

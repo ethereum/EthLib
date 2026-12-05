@@ -22,6 +22,11 @@ PRESETS = ("mainnet", "minimal")
 # The forks of the beacon chain up to Heze, in order, as consensus-specs names them.
 FORKS = ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
 
+# The forks whose preset files EthLib holds.
+# The Heze preset of the pinned release holds only values of EIP-7805.
+# Heze dropped EIP-7805 after that release, so EthLib holds none of them.
+PRESET_FORKS = tuple(fork for fork in FORKS if fork != "heze")
+
 # Each fork of the shared timeline from Phase 0 on, with the fork of the beacon chain in force.
 TIMELINE = {
     "phase0": "phase0",
@@ -52,7 +57,6 @@ REPLACED = (
     "WHISTLEBLOWER_REWARD_QUOTIENT",
     "MAX_ATTESTER_SLASHINGS",
     "MAX_ATTESTATIONS",
-    "MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE",
 )
 
 # A suffixed preset value that is a new value, not a replacement.
@@ -62,7 +66,8 @@ NEW_WITH_SUFFIX = {"MAX_EFFECTIVE_BALANCE_ELECTRA"}
 
 # Configuration values that EthLib does not hold in the configuration.
 # The gossip message ID defines the two message domains as constants.
-# The rest belong to the feature forks of EIP-8198 and EIP-8321, which no fork schedules.
+# Most of the rest belong to the feature forks of EIP-8198 and EIP-8321, which no fork schedules.
+# The four values of EIP-7805 belong to Heze in the pinned release, which dropped them later.
 NOT_IN_CONFIG = {
     "MESSAGE_DOMAIN_INVALID_SNAPPY",
     "MESSAGE_DOMAIN_VALID_SNAPPY",
@@ -72,6 +77,10 @@ NOT_IN_CONFIG = {
     "MIN_BLOB_DATA_RETENTION_MS",
     "EIP8321_FORK_VERSION",
     "EIP8321_FORK_EPOCH",
+    "INCLUSION_LIST_DUE_BPS",
+    "MAX_REQUEST_INCLUSION_LIST",
+    "MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS",
+    "MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST",
 }
 
 # Configuration values of PQ, which the files of the pinned release do not hold yet.
@@ -143,7 +152,7 @@ def _canonical(value):
 
 
 def _preset_files(name: str) -> dict[str, dict[str, JsonValue]]:
-    return {fork: _load(f"presets/{name}/{fork}.yaml") for fork in FORKS}
+    return {fork: _load(f"presets/{name}/{fork}.yaml") for fork in PRESET_FORKS}
 
 
 def test_files_match_their_digests() -> None:
@@ -171,7 +180,7 @@ def test_preset(name: str) -> None:
 @pytest.mark.parametrize("name", PRESETS)
 def test_suffixes_are_known(name: str) -> None:
     # A suffixed value is either a replacement listed above or a new value.
-    suffixes = tuple("_" + fork.upper() for fork in FORKS)
+    suffixes = tuple("_" + fork.upper() for fork in PRESET_FORKS)
     suffixed = {
         key for values in _preset_files(name).values() for key in values if key.endswith(suffixes)
     }
@@ -187,9 +196,10 @@ def test_parameters(name: str, fork: str) -> None:
     for key in REPLACED:
         # The value in force is the one of the latest fork up to this one that names it.
         # Before the fork that adds a value, the value of that fork stands in.
-        first = next(name for name in FORKS if key in files[name])
+        first = next(name for name in PRESET_FORKS if key in files[name])
         expected[key] = files[first][key]
-        for earlier in FORKS[FORKS.index(first) + 1 : FORKS.index(TIMELINE[fork]) + 1]:
+        later = PRESET_FORKS[PRESET_FORKS.index(first) + 1 :]
+        for earlier in (f for f in later if FORKS.index(f) <= FORKS.index(TIMELINE[fork])):
             replacement = f"{key}_{earlier.upper()}"
             if replacement in files[earlier]:
                 expected[key] = files[earlier][replacement]

@@ -131,16 +131,6 @@ theorem removeBlocks_payloadDataAvailabilityVote (roots : List Root)
   cases (store.payloadDataAvailabilityVote gloas)[root]? <;> by_cases removed : root ∈ roots <;>
     simp [removed]
 
-/-- From Heze, the record of the inclusion lists for a block stays unless its root is removed. -/
-theorem removeBlocks_payloadInclusionListSatisfaction (roots : List Root)
-    (heze : .hegota ≤ fork) (root : Root) :
-    ((store.removeBlocks roots).payloadInclusionListSatisfaction heze)[root]? =
-      if roots.contains root then none
-      else (store.payloadInclusionListSatisfaction heze)[root]? := by
-  simp only [removeBlocks, Std.TreeMap.getElem?_filter']
-  cases (store.payloadInclusionListSatisfaction heze)[root]? <;>
-    by_cases removed : root ∈ roots <;> simp [removed]
-
 /-- A state stays after a removal unless the root of its block is removed. -/
 theorem removeBlocks_blockStates (roots : List Root) (root : Root) :
     (store.removeBlocks roots).blockStates[root]? =

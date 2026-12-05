@@ -96,11 +96,6 @@ From Gloas an invalid payload drops only the blocks built on it and their descen
 The block of that payload stays, so its node without the payload can keep a branch viable.
 
 The store holds the blocks of one fork, so a payload chain never crosses into Fulu.
-
-From Heze the node also records whether a payload satisfies the inclusion lists of the slot before.
-
-A payload not yet validated counts as satisfying them, until the execution layer judges it.
-
 -/
 
 @[expose] public section
@@ -461,35 +456,13 @@ def hasNoViableBranch : Except ForkChoiceError Bool :=
   -- Without it, no branch counts as viable, a choice of EthLib.
   else pure true
 
-/-- From Heze: the store once the payload of a block moves from not validated to valid.
-
-The execution layer then answers whether that payload satisfies its inclusion lists.
-
-The answer is recorded for that block only, whose payload the store must keep.
-
-The answers for the other blocks, its ancestors among them, stay as they were.
-
-The store does not keep the status of a payload, so the caller must check that it was optimistic.
-
-It fails when the store keeps no payload for the block. -/
-def recordValidatedInclusionListSatisfaction (heze : .hegota ≤ fork) (root : Root)
-    (satisfied : Bool) : Except ForkChoiceError (Store preset fork) := do
-  -- The store keeps the payload of the block.
-  unless store.isPayloadVerified (Nat.le_trans (by decide) heze) root do
-    throw (.payloadNotVerified root)
-  -- The answer is recorded for that block only.
-  let satisfaction := (store.payloadInclusionListSatisfaction heze).insert root satisfied
-  return { store with payloadInclusionListSatisfaction := fun _ => satisfaction }
-
 end Store
 
 /-- From Bellatrix: the sources of a block whose payload the execution layer gave a status.
 
 A payload not yet validated passes the checks of the execution layer.
 
-From Heze it also counts as satisfying its inclusion lists.
-
-An invalidated payload fails those checks, and counts as not satisfying its lists.
+An invalidated payload fails those checks.
 
 A valid payload keeps the sources as they are.
 
@@ -501,25 +474,7 @@ def BlockSources.withPayloadStatus (sources : BlockSources preset fork)
   else
     -- A payload not yet validated is accepted, and any other status is not.
     let accepted := decide (status = PAYLOAD_STATUS_NOT_VALIDATED)
-    { sources with engine := .constant accepted, inclusionListSatisfied := fun _ _ => accepted }
-
-/-- From Heze: both stores once the payload of a block moves from not validated to valid.
-
-The payload must be optimistic.
-
-It then leaves the optimistic set, with the payloads that it builds on.
-
-The store of the fork choice records the answer of the execution layer for that block only.
-
-It fails when the payload is not optimistic, and as each of the two updates does. -/
-def OptimisticStore.onValidatedPayload (optimistic : OptimisticStore preset fork)
-    (store : Store preset fork) (heze : .hegota ≤ fork) (root : Root) (satisfied : Bool) :
-    Except ForkChoiceError (OptimisticStore preset fork × Store preset fork) := do
-  -- The payload is optimistic.
-  unless optimistic.isOptimistic root do throw (.payloadNotOptimistic root)
-  -- The store of the fork choice records the answer, and the payload chain leaves the set.
-  let recorded ← store.recordValidatedInclusionListSatisfaction heze root satisfied
-  return (← optimistic.onValidPayload root, recorded)
+    { sources with engine := .constant accepted }
 
 /-- Whether a block that the fork choice dropped is the justified block or descends from it.
 

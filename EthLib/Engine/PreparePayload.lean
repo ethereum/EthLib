@@ -162,11 +162,9 @@ def prepareExecutionPayload (config : Config) (state : BeaconState preset fork)
     -- The fee recipient is the one that the proposer suggests.
     return some (⟨headBlockHash, safeBlockHash, finalizedBlockHash⟩, {
       timestamp, prevRandao, suggestedFeeRecipient, withdrawals, parentBeaconBlockRoot
-      -- The fields from Gloas and Heze have no value before Gloas.
+      -- The fields from Gloas have no value before Gloas.
       slotNumber := fun gloas => absurd gloas (Nat.not_le_of_lt bellatrix.2)
-      targetGasLimit := fun gloas => absurd gloas (Nat.not_le_of_lt bellatrix.2)
-      inclusionListTransactions := fun heze =>
-        absurd heze (Nat.not_le_of_lt (Nat.lt_trans bellatrix.2 (by decide))) })
+      targetGasLimit := fun gloas => absurd gloas (Nat.not_le_of_lt bellatrix.2) })
 
 /-! ## The forkchoice update of a proposer, from Gloas -/
 
@@ -211,23 +209,11 @@ def payloadParentGloas (config : Config) (checks : SignatureChecks) (store : Sto
     -- The head of the update is the parent block hash of the latest bid.
     return (state, (state.payloadExpectedWithdrawals gloas).data, parentBid.parentBlockHash)
 
-/-- From Heze: the transactions of the inclusion lists that a payload on a head must answer to.
-
-It fails at slot 0, or when the dependent root of the slot before fails. -/
-def payloadInclusionListTransactions (store : Store preset fork) (state : BeaconState preset fork)
-    (headRoot : Root) : Except ProposerError (Since .hegota fork (List InclusionListTransaction)) :=
-  if heze : .hegota ≤ fork then do
-    -- The lists of the slot before that of the state, on the chain of the head, timely or not.
-    let transactions ←
-      (getPayloadInclusionListTransactions store heze state headRoot).mapError .duty
-    return fun _ => transactions
-  else .ok fun later => absurd later heze
-
 /-- From Gloas: the forkchoice update of a proposer, with its payload attributes.
 
 The custody columns of the update are not part of these types.
 
-It fails when the parent fails, a 64-bit operation overflows, or the mix, root or lists fail. -/
+It fails when the parent fails, a 64-bit operation overflows, or the mix or root fails. -/
 def prepareExecutionPayloadGloas (config : Config) (checks : SignatureChecks)
     (store : Store preset fork) (head : ForkChoiceNode) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) (safeBlockHash finalizedBlockHash : Hash32)
@@ -245,8 +231,6 @@ def prepareExecutionPayloadGloas (config : Config) (checks : SignatureChecks)
   let prevRandao ← (getRandaoMix state (getCurrentEpoch state)).mapError .accessor
   -- The root of the latest block header of the state, the parent of the block.
   let parentBeaconBlockRoot ← (hashTreeRoot state.latestBlockHeader).mapError .ssz
-  -- From Heze, the transactions of the inclusion lists of the slot before.
-  let inclusionListTransactions ← payloadInclusionListTransactions store state head.root
   -- The head, then the safe and the finalized block that the caller gives.
   --
   -- The safe and the finalized block come from the fork choice, through the caller.
@@ -266,9 +250,6 @@ def prepareExecutionPayloadGloas (config : Config) (checks : SignatureChecks)
     -- The slot is the slot of the state.
     slotNumber := fun _ => state.slot
     -- The target of the gas limit is the one that the proposer gives.
-    targetGasLimit := fun _ => targetGasLimit
-    -- Each transaction goes to the Engine API as its bytes.
-    inclusionListTransactions := fun heze =>
-      (inclusionListTransactions heze).map fun tx => ⟨tx.data⟩ })
+    targetGasLimit := fun _ => targetGasLimit })
 
 end EthLib.Engine

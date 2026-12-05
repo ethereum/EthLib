@@ -2,7 +2,6 @@ module
 
 public import EthLib.Base.Fork
 public import EthLib.Consensus.Config
-public import EthLib.Consensus.Containers.InclusionList
 public import EthLib.Consensus.DataAvailability.Blob
 public import EthLib.Consensus.DataAvailability.Column
 public import EthLib.Consensus.Types
@@ -34,8 +33,6 @@ Fulu also adds blocks by head, a second version of status and a third of metadat
 Fulu deprecates the blob protocols at an epoch after its start, so they stay in its list.
 
 Gloas adds the protocols of execution payload envelopes, by range and by root.
-
-Heze adds the protocol of inclusion lists, by slot, dependent root and committee seats.
 -/
 
 @[expose] public section
@@ -80,8 +77,6 @@ inductive ReqRespProtocol where
   | executionPayloadEnvelopesByRange
   /-- From Gloas: payload envelopes by the roots of their blocks. -/
   | executionPayloadEnvelopesByRoot
-  /-- From Heze: the inclusion lists of some seats of the committee of a slot. -/
-  | inclusionListsByIndices
   deriving DecidableEq, Repr
 
 /-- The name of a protocol in its ID. -/
@@ -103,7 +98,6 @@ def ReqRespProtocol.name : ReqRespProtocol → String
   | .beaconBlocksByHead => "beacon_blocks_by_head"
   | .executionPayloadEnvelopesByRange => "execution_payload_envelopes_by_range"
   | .executionPayloadEnvelopesByRoot => "execution_payload_envelopes_by_root"
-  | .inclusionListsByIndices => "inclusion_lists_by_indices"
 
 /-- Every protocol: those of Phase 0 in the order of its text, then the later ones by fork. -/
 def ReqRespProtocol.all : List ReqRespProtocol :=
@@ -111,7 +105,7 @@ def ReqRespProtocol.all : List ReqRespProtocol :=
     .lightClientBootstrap, .lightClientUpdatesByRange, .lightClientFinalityUpdate,
     .lightClientOptimisticUpdate, .blobSidecarsByRange, .blobSidecarsByRoot,
     .dataColumnSidecarsByRange, .dataColumnSidecarsByRoot, .beaconBlocksByHead,
-    .executionPayloadEnvelopesByRange, .executionPayloadEnvelopesByRoot, .inclusionListsByIndices]
+    .executionPayloadEnvelopesByRange, .executionPayloadEnvelopesByRoot]
 
 /-- A protocol and its version. -/
 structure ProtocolId where
@@ -139,7 +133,6 @@ def ReqRespProtocol.versions (fork : Fork) : ReqRespProtocol → List Nat
     if .fusaka ≤ fork then [1] else []
   | .executionPayloadEnvelopesByRange | .executionPayloadEnvelopesByRoot =>
     if .glamsterdam ≤ fork then [1] else []
-  | .inclusionListsByIndices => if .hegota ≤ fork then [1] else []
 
 /-- The protocol IDs of a fork: each protocol with each version that the fork defines. -/
 def protocolIds (fork : Fork) : List ProtocolId :=
@@ -372,25 +365,6 @@ instance : SszType ExecutionPayloadEnvelopesByRangeRequest :=
 /-- From Gloas: a request for payload envelopes by the roots of their blocks. -/
 abbrev ExecutionPayloadEnvelopesByRootRequest (config : Config) :=
   SszList Root config.MAX_REQUEST_PAYLOADS.toNat
-
-/-- From Heze: a request for the inclusion lists of some seats of the committee of a slot.
-
-The seats are bits over the committee that the dependent root fixes for that slot. -/
-structure InclusionListsByIndicesRequest (preset : Preset) where
-  /-- The slot of the lists. -/
-  slot : Slot
-  /-- The root of the dependent block of the committee. -/
-  dependentRoot : Root
-  /-- One bit for each seat of the committee, set for each list asked for. -/
-  indices : InclusionListBits preset
-
-instance {preset : Preset} : SszType (InclusionListsByIndicesRequest preset) :=
-  .container ["slot", "dependent_root", "indices"] (fun r => (r.slot, r.dependentRoot, r.indices))
-    (fun (slot, dependentRoot, indices) => ⟨slot, dependentRoot, indices⟩)
-
-/-- From Heze: the inclusion lists of a response, at most the request limit. -/
-abbrev SignedInclusionLists (config : Config) :=
-  SszList SignedInclusionList config.MAX_REQUEST_INCLUSION_LIST.toNat
 
 /-- The message of an error response, at most 256 bytes. -/
 abbrev ErrorMessage := SszList UInt8 256

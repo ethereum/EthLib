@@ -80,12 +80,12 @@ A real node answers its own list.
 
 This one states what the definitions of EthLib cover. -/
 def methodVersions : List (String × Nat) := [
-  ("newPayload", 6), ("forkchoiceUpdated", 5), ("getPayload", 6),
+  ("newPayload", 5), ("forkchoiceUpdated", 4), ("getPayload", 6),
   ("getPayloadBodiesByHash", 2), ("getPayloadBodiesByRange", 2), ("getBlobs", 4),
   -- The deprecation in Cancun, step 3: after Cancun, either layer may drop this method.
   --
   -- EthLib keeps it on this line, since it defines that method.
-  ("exchangeTransitionConfiguration", 1), ("getClientVersion", 1), ("getInclusionList", 1)]
+  ("exchangeTransitionConfiguration", 1), ("getClientVersion", 1)]
 
 /-- The full names of the methods that EthLib defines, at every version. -/
 def specifiedMethods : List String :=

@@ -16,8 +16,6 @@ The values of Gloas come from EIP-7732, EIP-8061 and EIP-8261, in Last Call on 2
 
 They can change until the EIPs are final.
 
-The values of Heze come from EIP-7805, a Draft on 2026-11-03.
-
 EIP-8530, a Draft on 2026-12-05, fixes 16 attestation subnets.
 
 The other values of PQ are provisional.
@@ -141,16 +139,6 @@ structure Config extends Networking.Gossip.SubnetParameters where
   PAYLOAD_DUE_BPS : UInt64
   /-- From Gloas: the part of a slot, in basis points, at which a payload attestation is due. -/
   PAYLOAD_ATTESTATION_DUE_BPS : UInt64
-  /-- From Heze: the part of a slot, in basis points, after which a new inclusion list is untimely.
-
-  [EIP-7805][eip7805-validators] puts this deadline at 9 s.
-
-  A later list is still stored, marked untimely, and the check of fork choice leaves it out.
-
-  That is 7500 of a 12-second slot, the value of both configurations below.
-
-  [eip7805-validators]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#validators -/
-  INCLUSION_LIST_DUE_BPS : UInt64
   /-- From Altair: the inactivity score that a validator gains in each epoch that it misses. -/
   INACTIVITY_SCORE_BIAS : UInt64
   /-- From Altair: the most inactivity score that a validator loses in an epoch without a leak. -/
@@ -233,16 +221,6 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   The cheapest transaction of Glamsterdam uses 12,000 gas, well above this bound. -/
   MIN_TRANSACTION_GAS : UInt64
-  /-- From Heze: the most inclusion lists in one request. -/
-  MAX_REQUEST_INCLUSION_LIST : UInt64
-  /-- From Heze: the fewest recent slots whose inclusion lists a node serves. -/
-  MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS : Slot
-  /-- From Heze: the most bytes of the transactions of one inclusion list.
-
-  [EIP-7805][eip7805-configs] defines it.
-
-  [eip7805-configs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#configs -/
-  MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST : UInt64
   /-- From Fulu: the limits of blobs from given epochs, as EIP-7892 allows. -/
   BLOB_SCHEDULE : List BlobScheduleEntry
   /-- From Gloas: the gas limits that the schedule recommends from given epochs.
@@ -325,7 +303,6 @@ def mainnet : Config where
   CONTRIBUTION_DUE_BPS_GLOAS := 5000
   PAYLOAD_DUE_BPS := 5000
   PAYLOAD_ATTESTATION_DUE_BPS := 7500
-  INCLUSION_LIST_DUE_BPS := 7500
   INACTIVITY_SCORE_BIAS := 2 ^ 2
   INACTIVITY_SCORE_RECOVERY_RATE := 2 ^ 4
   EJECTION_BALANCE := 2 ^ 4 * 10 ^ 9
@@ -369,9 +346,6 @@ def mainnet : Config where
   MIN_EPOCHS_FOR_DATA_COLUMN_SIDECARS_REQUESTS := 2 ^ 12
   MAX_REQUEST_PAYLOADS := 2 ^ 7
   MIN_TRANSACTION_GAS := 2 ^ 12
-  MAX_REQUEST_INCLUSION_LIST := 2 ^ 4
-  MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS := 1
-  MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST := 2 ^ 13
   BLOB_SCHEDULE := [⟨412672, 15⟩, ⟨419072, 21⟩]
   GAS_LIMIT_SCHEDULE := []
   CONFIRMATION_BYZANTINE_THRESHOLD := 25

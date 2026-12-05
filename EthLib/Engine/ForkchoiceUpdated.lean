@@ -11,13 +11,13 @@ public import EthLib.Execution.Blocks.Withdrawal
 /-!
 # `Engine.ForkchoiceUpdated`
 
-The choice of the head in `engine_forkchoiceUpdated`, versions 1 to 5, without a payload build.
+The choice of the head in `engine_forkchoiceUpdated`, versions 1 to 4, without a payload build.
 
 Sources, at commit `1ca0818` of execution-apis:
 
-- versions [1][v1], [2][v2], [3][v3], [4][v4] and [5][v5], and their [OpenRPC description][rpc]
+- versions [1][v1], [2][v2], [3][v3] and [4][v4], and their [OpenRPC description][rpc]
 - the updates of earlier versions by [Cancun][v2-cancun], [Prague][v3-prague] and [Osaka][osaka]
-- the updates of version 3 by [Amsterdam][v3-amsterdam] and of version 4 by [Bogota][v4-bogota]
+- the update of version 3 by [Amsterdam][v3-amsterdam]
 
 [v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_forkchoiceupdatedv1
 [v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/shanghai.md#engine_forkchoiceupdatedv2
@@ -28,8 +28,6 @@ Sources, at commit `1ca0818` of execution-apis:
 [osaka]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#update-the-methods-of-previous-forks
 [v3-amsterdam]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#update-the-methods-of-previous-forks
 [rpc]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/openrpc/methods/forkchoice.yaml
-[v5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_forkchoiceupdatedv5
-[v4-bogota]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#update-the-methods-of-previous-forks
 -/
 
 @[expose] public section
@@ -59,12 +57,6 @@ structure PayloadAttributes (fork : Fork) : Type where
   slotNumber : Since .glamsterdam fork UInt64
   /-- The target of the gas limit of the payload, from Glamsterdam. -/
   targetGasLimit : Since .glamsterdam fork UInt64
-  /-- The transactions of the inclusion lists that the payload must satisfy, from Hegotá.
-
-  They come from EIP-7805.
-
-  Each is any byte string, and one that does not decode as a transaction is still taken. -/
-  inclusionListTransactions : Since .hegota fork (List ByteArray)
 
 /-- A block that the execution layer holds: its parent, its validity, its number and its time.
 
@@ -332,32 +324,24 @@ def attributesFieldsV3 : List String := attributesFieldsV2 ++ ["parentBeaconBloc
 -/
 def attributesFieldsV4 : List String := attributesFieldsV3 ++ ["slotNumber", "targetGasLimit"]
 
-/-- The fields of [version 5][a5]: those of version 4, and the inclusion list transactions.
+/-- The fields of a version of the payload attributes, from 1 to 4.
 
-[a5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#payloadattributesv5
--/
-def attributesFieldsV5 : List String := attributesFieldsV4 ++ ["inclusionListTransactions"]
-
-/-- The fields of a version of the payload attributes, from 1 to 5.
-
-Version 0 reads as 1, and a version above 5 reads as 5. -/
+Version 0 reads as 1, and a version above 4 reads as 4. -/
 def attributesFields : Nat → List String
   | 0 | 1 => attributesFieldsV1
   | 2 => attributesFieldsV2
   | 3 => attributesFieldsV3
-  | 4 => attributesFieldsV4
-  | _ => attributesFieldsV5
+  | _ => attributesFieldsV4
 
 /-- The fork whose payload attributes have the fields of a version of their structure.
 
-Version 0 reads as 1, and a version above 5 reads as 5. -/
+Version 0 reads as 1, and a version above 4 reads as 4. -/
 def attributesFork : Nat → Fork
-  -- Version 1 is that of Paris, 2 of Shapella, 3 of Dencun, 4 of Glamsterdam and 5 of Hegotá.
+  -- Version 1 is that of Paris, 2 of Shapella, 3 of Dencun and 4 of Glamsterdam.
   | 0 | 1 => .paris
   | 2 => .shapella
   | 3 => .dencun
-  | 4 => .glamsterdam
-  | _ => .hegota
+  | _ => .glamsterdam
 
 /-- The value of a field of an object, decoded by `f`, or none when the object lacks it. -/
 def optionalField {α : Type} (fs : List (String × Json)) (name : String)
@@ -393,14 +377,9 @@ def payloadAttributesOfJson (version : Nat) (j : Json) :
     -- `PayloadAttributesV4` adds `slotNumber` and `targetGasLimit`, each a `QUANTITY` of 64 bits.
     slotNumber := ← since "slotNumber" (← optionalField fs "slotNumber" (uint64 "slotNumber"))
     targetGasLimit := ← since "targetGasLimit"
-      (← optionalField fs "targetGasLimit" (uint64 "targetGasLimit"))
-    -- `PayloadAttributesV5` adds `inclusionListTransactions`, an array of `DATA`.
-    --
-    -- Each entry is any byte string, and one that does not decode as a transaction still reads.
-    inclusionListTransactions := ← since "inclusionListTransactions"
-      (← optionalField fs "inclusionListTransactions" inclusionListOfJson) }
+      (← optionalField fs "targetGasLimit" (uint64 "targetGasLimit")) }
 
-/-- Payload attributes as JSON, with the fields of their fork's structure, versions 1 to 5. -/
+/-- Payload attributes as JSON, with the fields of their fork's structure, versions 1 to 4. -/
 def payloadAttributesJson {fork : Fork} (a : PayloadAttributes fork) : Json :=
   -- `PayloadAttributesV1`: the timestamp as a `QUANTITY`, the RANDAO mix and the fee recipient.
   Json.mkObj ([("timestamp", quantityJson a.timestamp.toNat),
@@ -415,11 +394,7 @@ def payloadAttributesJson {fork : Fork} (a : PayloadAttributes fork) : Json :=
     -- `PayloadAttributesV4`, from Glamsterdam: the slot number and the target gas limit.
     (if h : .glamsterdam ≤ fork then
       [("slotNumber", quantityJson (a.slotNumber h).toNat),
-        ("targetGasLimit", quantityJson (a.targetGasLimit h).toNat)] else []) ++
-    -- `PayloadAttributesV5`, from Hegotá: the transactions of the inclusion lists.
-    (if h : .hegota ≤ fork then
-      [("inclusionListTransactions", inclusionListJson (a.inclusionListTransactions h))]
-      else []))
+        ("targetGasLimit", quantityJson (a.targetGasLimit h).toNat)] else []))
 
 /-- The versions of the structure of the payload attributes that a version of the method takes. -/
 def attributesVersions : Nat → List Nat
@@ -427,7 +402,7 @@ def attributesVersions : Nat → List Nat
   --
   -- The fork of the timestamp then picks one of them.
   | 2 => [1, 2]
-  -- Versions 1, 3, 4 and 5, parameter 2: the structure with their own number.
+  -- Versions 1, 3 and 4, parameter 2: the structure with their own number.
   | version => [version]
 
 /-- The payload attributes that a version of the method takes, with the fork of their structure.
@@ -435,7 +410,7 @@ def attributesVersions : Nat → List Nat
 The first structure that fits gives them. -/
 def payloadAttributesOfVersion (version : Nat) (j : Json) :
     Except EngineError (Σ fork, PayloadAttributes fork) :=
-  -- Version 3, step 2.1, and versions 4 and 5, step 1.1: the attributes match the structure.
+  -- Version 3, step 2.1, and version 4, step 1.1: the attributes match the structure.
   match (attributesVersions version).findSome?
       (fun v => (payloadAttributesOfJson v j).toOption.map fun a => ⟨attributesFork v, a⟩) with
   | some attributes => .ok attributes
@@ -473,7 +448,7 @@ def forkchoiceUpdatedParams (version : Nat) (params : Json) :
     | [state, attributes], _ => pure (state, attributes, Json.null)
     -- Version 4, parameter 3: the custody columns, which the OpenRPC description makes optional.
     --
-    -- EIP-8070 makes them optional too, so versions 4 and 5 take one to three parameters.
+    -- EIP-8070 makes them optional too, so version 4 takes one to three parameters.
     | [state, attributes, custody], true => pure (state, attributes, custody)
     -- Any other count of parameters is `-32602`.
     | _, four => invalid s!"params: got {params.length}, expected {if four then "1 to 3" else "1 or 2"}"
@@ -506,7 +481,7 @@ def forkchoiceUpdatedParamsJson {fork : Fork} (version : Nat) (state : Forkchoic
 
 /-- Whether a version of the method takes payload attributes whose timestamp is in a fork.
 
-Version 0 reads as 1, and a version above 5 reads as 5. -/
+Version 0 reads as 1, and a version above 4 reads as 4. -/
 def attributesTakeFork : Nat → Fork → Bool
   -- Version 1 states no rule of forks, and version 2, step 2 sends Shapella to version 2.
   --
@@ -522,10 +497,10 @@ def attributesTakeFork : Nat → Fork → Bool
   --
   -- So EthLib takes the BPO forks too, as version 4 of the method that checks a payload does.
   | 3, fork => decide (.dencun ≤ fork) && decide (fork < .glamsterdam)
-  -- Version 4, step 1.2: Amsterdam, here Glamsterdam, which the update by Bogota ends at Hegotá.
-  | 4, fork => fork == .glamsterdam
-  -- Version 5, step 1.2: Bogota, the execution side of Hegotá.
-  | _, fork => fork == .hegota
+  -- Version 4, step 1.2: Amsterdam, here Glamsterdam.
+  --
+  -- No version takes Bogotá, the execution side of Hegotá.
+  | _, fork => fork == .glamsterdam
 
 /-- The fork of the structure of the payload attributes whose timestamp is in a fork. -/
 def attributesForkAt (fork : Fork) : Fork :=
@@ -535,10 +510,8 @@ def attributesForkAt (fork : Fork) : Fork :=
   else if fork < .dencun then .shapella
   -- `PayloadAttributesV3` from Dencun.
   else if fork < .glamsterdam then .dencun
-  -- `PayloadAttributesV4` from Glamsterdam.
-  else if fork < .hegota then .glamsterdam
-  -- `PayloadAttributesV5` from Hegotá.
-  else .hegota
+  -- `PayloadAttributesV4` from Glamsterdam, which no version takes from Hegotá on.
+  else .glamsterdam
 
 /-- The fork of the structure has the withdrawals exactly when the fork has them. -/
 theorem shapella_le_attributesForkAt_iff (fork : Fork) :
@@ -555,11 +528,6 @@ theorem glamsterdam_le_attributesForkAt_iff (fork : Fork) :
     .glamsterdam ≤ attributesForkAt fork ↔ .glamsterdam ≤ fork := by
   cases fork <;> decide
 
-/-- The fork of the structure has the inclusion list exactly when the fork has it. -/
-theorem hegota_le_attributesForkAt_iff (fork : Fork) :
-    .hegota ≤ attributesForkAt fork ↔ .hegota ≤ fork := by
-  cases fork <;> decide
-
 /-- Payload attributes of the structure of a fork, as attributes of that fork, field by field. -/
 def PayloadAttributes.ofStructure {fork : Fork} (a : PayloadAttributes (attributesForkAt fork)) :
     PayloadAttributes fork where
@@ -570,8 +538,6 @@ def PayloadAttributes.ofStructure {fork : Fork} (a : PayloadAttributes (attribut
   parentBeaconBlockRoot := a.parentBeaconBlockRoot.congr (dencun_le_attributesForkAt_iff fork)
   slotNumber := a.slotNumber.congr (glamsterdam_le_attributesForkAt_iff fork)
   targetGasLimit := a.targetGasLimit.congr (glamsterdam_le_attributesForkAt_iff fork)
-  inclusionListTransactions :=
-    a.inclusionListTransactions.congr (hegota_le_attributesForkAt_iff fork)
 
 /-- Payload attributes at a fork, when their structure is that of the fork.
 
@@ -593,7 +559,7 @@ def checkAttributes (config : ChainConfig) (version : Nat) (head : KnownPayload)
   -- A timestamp in the time frame of no fork gives `-38005`.
   let some fork := config.activeFork (head.number + 1) timestamp.toNat
     | throw (.unsupportedFork none)
-  -- Version 3, step 2.2, and versions 4 and 5, step 1.2: a fork that the version does not take.
+  -- Version 3, step 2.2, and version 4, step 1.2: a fork that the version does not take.
   --
   -- That is `-38005`, as the updates by later forks also give to earlier versions.
   --
@@ -609,12 +575,12 @@ def checkAttributes (config : ChainConfig) (version : Nat) (head : KnownPayload)
 
 /-- A version of the method: its status, the new head, and the payload attributes of a build.
 
-Version 0 reads as 1, and a version above 5 reads as 5. -/
+Version 0 reads as 1, and a version above 4 reads as 4. -/
 def forkchoiceUpdatedCall (config : ChainConfig) (transition : TransitionConfiguration)
     (version : Nat) (tree : PayloadTree) (finalized : Option Hash32) (params : Json) :
     Except EngineError
       (PayloadStatus × Option Hash32 × Option (Σ fork, PayloadAttributes fork)) := do
-  -- The versions of the method are 1 to 5; the C export passes no other.
+  -- The versions of the method are 1 to 4; the C export passes no other.
   --
   -- The configuration of the transition gives the terminal total difficulty.
   let (state, attributes) ← forkchoiceUpdatedParams version params
@@ -638,15 +604,6 @@ def forkchoiceUpdatedCall (config : ChainConfig) (transition : TransitionConfigu
   -- Without attributes or an applied head, no build begins, so the attributes change nothing.
   | _, _ => return (status, head, none)
 
-/-- The bytes of one inclusion list transaction in the input of a payload ID. -/
-def inclusionListEntryBytes (transaction : ByteArray) : List UInt8 :=
-  -- Each byte of the transaction comes after a byte 1, and a byte 0 ends the transaction.
-  --
-  -- So the bytes of a list of transactions give back the list, whatever the lengths.
-  --
-  -- A byte 2 after them marks the end of the list.
-  transaction.data.toList.flatMap (fun b => [1, b]) ++ [0]
-
 /-- The bytes that the ID of a build hashes: the head, then the attributes of their fork.
 
 The source leaves the form of the ID to the client, so this layout is EthLib's own. -/
@@ -665,18 +622,11 @@ def payloadIdInput (head : Hash32) (attributes : PayloadAttributes fork) : ByteA
   let glamsterdam : List UInt8 := if h : .glamsterdam ≤ fork then
       word (attributes.slotNumber h) ++ word (attributes.targetGasLimit h)
     else []
-  -- From Hegotá, each transaction of the inclusion list in a form that marks where it ends.
-  --
-  -- A byte 2 then ends the list, so the list and the bytes after it split in one way only.
-  let hegota : List UInt8 := if h : .hegota ≤ fork then
-      (attributes.inclusionListTransactions h).flatMap inclusionListEntryBytes ++ [2]
-    else []
   -- The head, the timestamp, the RANDAO mix and the fee recipient.
   --
-  -- Then the inclusion list, the withdrawals, the root, the slot and the target gas limit.
+  -- Then the withdrawals, the root, the slot and the target gas limit.
   ⟨(head.toList ++ word attributes.timestamp ++ attributes.prevRandao.toList ++
-    attributes.suggestedFeeRecipient.toList ++ hegota ++ withdrawals ++ beacon ++
-    glamsterdam).toArray⟩
+    attributes.suggestedFeeRecipient.toList ++ withdrawals ++ beacon ++ glamsterdam).toArray⟩
 
 /-- The ID of the build that attributes start on a head: the first 8 bytes of a Keccak-256 hash.
 
@@ -753,25 +703,5 @@ def forkchoiceUpdatedResponseOfJson (j : Json) :
   -- Response: `payloadId` is `DATA` of 8 bytes or `null`, and EthLib reads a missing one as `null`.
   let id ← Json.lift ((fs.lookup "payloadId").mapM (fixed "payloadId" 8))
   return (status, validationError, id)
-
-/-- The response of version 5 as JSON: a payload status of version 2, and the ID or `null`.
-
-Step 2 of [`engine_forkchoiceUpdatedV5`][fcu5] gives the inclusion list verdict.
-
-[fcu5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_forkchoiceupdatedv5 -/
-def forkchoiceUpdatedResponseV2Json (status : PayloadStatus) (validationError : Option String)
-    (inclusionListSatisfied : Option Bool) (id : Option PayloadId) : Json :=
-  -- The verdict comes as given, and the function after this one pairs it with the status.
-  --
-  -- Version 5, response: `PayloadStatusV2` with `inclusionListSatisfied`, then `payloadId`.
-  Json.mkObj [("payloadStatus", payloadStatusV2Json status validationError inclusionListSatisfied),
-    ("payloadId", optionJson (dataJson ·.toList) id)]
-
-/-- The inclusion list verdict of a version 5 response, from whether the head satisfies its list. -/
-def inclusionListVerdict (status : PayloadStatus) (satisfied : Bool) : Option Bool :=
-  -- Version 5, step 2.1: for a `VALID` head, whether it satisfied the inclusion list constraints.
-  --
-  -- Version 5, step 2.3: otherwise `null`.
-  if status.status = .valid then some satisfied else none
 
 end EthLib.Engine

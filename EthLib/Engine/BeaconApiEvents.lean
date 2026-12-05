@@ -77,11 +77,7 @@ def attributeFields (a : PayloadAttributes fork) : List (String × AttributeValu
     -- `PayloadAttributesV4`, from Glamsterdam, appends `slotNumber` and `targetGasLimit`.
     (if h : .glamsterdam ≤ fork then
       [("slotNumber", .scalar (.quantity (a.slotNumber h).toNat)),
-        ("targetGasLimit", .scalar (.quantity (a.targetGasLimit h).toNat))] else []) ++
-    -- `PayloadAttributesV5`, from Hegota, appends `inclusionListTransactions`.
-    (if h : .hegota ≤ fork then
-      [("inclusionListTransactions",
-        .byteStrings ((a.inclusionListTransactions h).map (·.data.toList)))] else [])
+        ("targetGasLimit", .scalar (.quantity (a.targetGasLimit h).toNat))] else [])
 
 /-! ## The two spellings -/
 

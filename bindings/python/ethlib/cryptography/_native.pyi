@@ -1210,10 +1210,6 @@ def consensus_is_optimistic_node(name: str, fork: str, anchor_state: bytes, anch
     """From Bellatrix: whether a node is optimistic, after a run of fork choice steps."""
     ...
 
-def consensus_inclusion_list_satisfaction(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, validation_status: int, satisfied: bool, validated_root: bytes | None, roots: list[bytes] | tuple[bytes, ...], /) -> list[bool | None]:
-    """From Heze: the answers on the inclusion lists after a run of fork choice steps."""
-    ...
-
 def consensus_is_optimistic_restricted_domain(domain_type: bytes, /) -> bool:
     """Whether an optimistic validator may not sign under a domain type of 4 bytes."""
     ...
@@ -1242,11 +1238,11 @@ def consensus_get_execution_requests(name: str, fork: str, requests: Sequence[by
     """From Electra: the requests of an execution block, as SSZ bytes."""
     ...
 
-def consensus_get_execution_payload_bid(name: str, fork: str, state: bytes, payload: bytes, requests: bytes, commitments: bytes, fee_recipient: bytes, inclusion_list_bits: bytes, slot: int, builder_index: int, value: int, /) -> bytes:
+def consensus_get_execution_payload_bid(name: str, fork: str, state: bytes, payload: bytes, requests: bytes, commitments: bytes, fee_recipient: bytes, slot: int, builder_index: int, value: int, /) -> bytes:
     """From Gloas: the bid of a builder for a payload that it built on a state, as SSZ bytes."""
     ...
 
-def consensus_get_self_built_execution_payload_bid(name: str, fork: str, state: bytes, payload: bytes, requests: bytes, commitments: bytes, fee_recipient: bytes, inclusion_list_bits: bytes, /) -> bytes:
+def consensus_get_self_built_execution_payload_bid(name: str, fork: str, state: bytes, payload: bytes, requests: bytes, commitments: bytes, fee_recipient: bytes, /) -> bytes:
     """From Gloas: the signed bid of a proposer that builds its own payload, as SSZ bytes."""
     ...
 
@@ -1426,7 +1422,7 @@ def consensus_reqresp_decode_chunk(name: str, config: dict[str, Any] | None, gen
     """One response chunk at the bounds of its fork, with that fork, the code, context and payload."""
     ...
 
-def consensus_reqresp_response_valid(name: str, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], committee: list[int] | tuple[int, ...], genesis_validators_root: bytes | None, /) -> bool:
+def consensus_reqresp_response_valid(name: str, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], genesis_validators_root: bytes | None, /) -> bool:
     """Whether a response is valid for its request, as a Boolean."""
     ...
 
@@ -2292,10 +2288,6 @@ def engine_exchange_transition_configuration(terminal_total_difficulty: int, ter
 
 def engine_run_node(config: dict[str, Any], state: bytes, anchor: tuple[str, bytes, list[bytes] | tuple[bytes, ...]], terminal_total_difficulty: int, total_difficulty: int, requests: list[dict[str, Any]] | tuple[dict[str, Any], ...], /) -> list[dict[str, Any]]:
     """The responses to a script of Engine API requests, from a node that knows one block."""
-    ...
-
-def engine_get_inclusion_list(candidates: list[bytes] | tuple[bytes, ...], request: dict[str, Any], /) -> list[str]:
-    """The answer to an `engine_getInclusionListV1` request, from the candidates of the node."""
     ...
 
 def engine_exchange_capabilities(request: dict[str, Any], /) -> list[str]:

@@ -27,8 +27,11 @@ instance : Std.TransCmp Checkpoint.compare :=
 /-- Two errors with one code come from one constructor. -/
 theorem ForkChoiceError.code_injective (e₁ e₂ : ForkChoiceError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  -- Each code is one more than the index of its constructor.
-  have back : ∀ e : ForkChoiceError, e.code.toNat - 1 = e.ctorIdx := by
+  -- Up to 42, each code is one more than the index of its constructor.
+  --
+  -- The codes 43 to 52 are retired, so each later code is eleven more than that index.
+  have back : ∀ e : ForkChoiceError,
+      (if e.code.toNat ≤ 42 then e.code.toNat - 1 else e.code.toNat - 11) = e.ctorIdx := by
     intro e
     cases e <;> rfl
   rw [← back e₁, ← back e₂, h]
@@ -915,21 +918,6 @@ theorem getForkchoiceStore_fields {config : Config} {anchorState : BeaconState p
     pure, Except.pure] at made
   subst store
   exact ⟨anchorRoot, blockRoot, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
-
-/-- From Heze a new store holds no inclusion list, and records the anchor's payload as satisfying.
--/
-theorem getForkchoiceStore_heze {config : Config} {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
-    (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
-    ∃ anchorRoot, SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
-      ∀ heze : .hegota ≤ fork, store.inclusionLists heze = .empty ∧
-        store.payloadInclusionListSatisfaction heze =
-          (∅ : Std.TreeMap Root Bool).insert anchorRoot true := by
-  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
-  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
-    pure, Except.pure] at made
-  subst store
-  exact ⟨anchorRoot, blockRoot, fun _ => ⟨rfl, rfl⟩⟩
 
 /-- A new store holds one unrealized justification: the anchor checkpoint, for the anchor block. -/
 theorem getForkchoiceStore_unrealizedJustifications {config : Config}

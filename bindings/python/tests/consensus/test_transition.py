@@ -24,6 +24,7 @@ def _phase0_pre() -> bytes:
 
 
 # The forks at which EthLib runs each group, as runner and handler.
+# No case runs at Heze: the Heze states of the pinned release hold EIP-7805, which Heze dropped.
 GROUPS = {
     "sanity/slots": (
         "phase0",
@@ -34,7 +35,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "sanity/blocks": (
         "phase0",
@@ -45,7 +45,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "finality/finality": (
         "phase0",
@@ -56,7 +55,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "random/random": (
         "phase0",
@@ -67,7 +65,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     # A transition case lies under the fork after its fork epoch.
     "transition/core": (
@@ -78,7 +75,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
 }
 

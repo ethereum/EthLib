@@ -8,7 +8,6 @@ public import EthLib.Consensus.Containers.BuilderApi
 public import EthLib.Consensus.Containers.BuilderConfig
 public import EthLib.Consensus.Containers.Builder
 public import EthLib.Consensus.Containers.Execution
-public import EthLib.Consensus.Containers.InclusionList
 public import EthLib.Consensus.Containers.Operations
 public import EthLib.Consensus.Containers.PayloadAttestation
 public import EthLib.Consensus.Containers.PowBlock
@@ -138,12 +137,6 @@ instance : ApiSpelling (BuilderSubmitNewBlockRequest preset fork) :=
     ((BuilderSubmitNewBlockRequest.names fork).map
       (·, ApiSpelling.spelling (SubmitBlockRequest preset fork)))
 
-/-- From Heze, the transactions of an inclusion list are hex.
-
-The API defines no inclusion list yet, so this follows its form of a transaction. -/
-instance : ApiSpelling InclusionList :=
-  .ofFields InclusionList [("transactions", transactionsSpelling)]
-
 /-- The URL of a builder entry is text. -/
 -- The source types the URL of a builder entry as a string.
 --
@@ -153,10 +146,6 @@ instance : ApiSpelling BuilderEntry := .ofFields BuilderEntry [("url", .text)]
 /-- A builder configuration holds builder entries. -/
 instance : ApiSpelling BuilderConfig :=
   .ofFields BuilderConfig [("builders", .plain [ApiSpelling.spelling BuilderEntry])]
-
-/-- A signed inclusion list holds a list. -/
-instance : ApiSpelling SignedInclusionList :=
-  .ofFields SignedInclusionList [("message", ApiSpelling.spelling InclusionList)]
 
 -- No other container holds a field where a byte and a one-byte integer are written differently.
 instance : ApiSpelling ForkVersions := .unmarked

@@ -515,8 +515,6 @@ ResponseBlock: TypeAlias = tuple[int, bytes, bytes]
 ResponseSidecar: TypeAlias = tuple[int, bytes, int]
 # A payload envelope: its slot, its block root, the parent hash and the block hash of its payload.
 ResponseEnvelope: TypeAlias = tuple[int, bytes, bytes, bytes]
-# An inclusion list: its slot, its validator index and its dependent root.
-ResponseInclusionList: TypeAlias = tuple[int, int, bytes]
 # A light client update: the slot of its attested header and the fork digest of its chunk.
 ResponseLightClientUpdate: TypeAlias = tuple[int, bytes]
 # A light client bootstrap: the slot and root of its beacon header and the fork digest of its chunk.
@@ -525,7 +523,6 @@ ResponseItems: TypeAlias = (
     Sequence[ResponseBlock]
     | Sequence[ResponseSidecar]
     | Sequence[ResponseEnvelope]
-    | Sequence[ResponseInclusionList]
     | Sequence[ResponseLightClientUpdate]
     | Sequence[ResponseLightClientBootstrap]
 )
@@ -536,16 +533,14 @@ def reqresp_is_valid_response(
     protocol: str,
     request: bytes,
     items: ResponseItems,
-    committee: Sequence[int] = (),
     name: str = "mainnet",
     genesis_validators_root: bytes | None = None,
 ) -> bool:
     """Whether the items of a response are valid for the SSZ request of a protocol ID at a fork."""
-    # The committee counts only for inclusion lists, as the validator of each seat.
     # The root of the genesis validators counts only for light clients, whose digests it sets.
     native_items: list[tuple[int | bytes, ...]] = list(items)
     return _native.consensus_reqresp_response_valid(
-        name, fork, protocol, request, native_items, list(committee), genesis_validators_root
+        name, fork, protocol, request, native_items, genesis_validators_root
     )
 
 
@@ -2353,41 +2348,6 @@ def is_optimistic_node(
     )
 
 
-def inclusion_list_satisfaction(
-    name: str,
-    fork: str,
-    anchor_state: bytes,
-    anchor_block: bytes,
-    steps: Sequence[ForkChoiceStep],
-    validation_status: int,
-    satisfied: bool,
-    roots: Sequence[bytes],
-    *,
-    validated_root: bytes | None = None,
-    verify: bool = True,
-    # `Any`, because `dict` is invariant in its values.
-    config: dict[str, Any] | None = None,
-) -> list[bool | None]:
-    """From Heze, the recorded inclusion list answers for the roots after a fork choice run."""
-    # Every payload has one validation status, 0 valid, 1 invalidated or 2 not validated.
-    # The execution layer gives every payload the same answer, `satisfied`.
-    # Only a payload kept not validated is optimistic, so only it can turn valid.
-    # `validated_root`, if given, names such a payload, which then turns valid with `satisfied`.
-    return _native.consensus_inclusion_list_satisfaction(
-        name,
-        fork,
-        anchor_state,
-        anchor_block,
-        list(steps),
-        verify,
-        config,
-        validation_status,
-        satisfied,
-        validated_root,
-        list(roots),
-    )
-
-
 def is_optimistic_restricted_domain(domain_type: bytes) -> bool:
     """Whether an optimistic validator may not sign under a domain type of 4 bytes."""
     return _native.consensus_is_optimistic_restricted_domain(domain_type)
@@ -2449,14 +2409,8 @@ def get_execution_payload_bid(
     fee_recipient: bytes,
     builder_index: int,
     value: int,
-    inclusion_list_bits: bytes | None = None,
 ) -> bytes:
-    """
-    From Gloas, the bid of a builder for a payload it built on a state, as SSZ bytes.
-
-    The inclusion list bits are SSZ bytes, required from Heze and rejected before.
-    """
-    # Empty bytes tell the export that the bits are absent.
+    """From Gloas, the bid of a builder for a payload it built on a state, as SSZ bytes."""
     return _native.consensus_get_execution_payload_bid(
         name,
         fork,
@@ -2465,7 +2419,6 @@ def get_execution_payload_bid(
         requests,
         commitments,
         fee_recipient,
-        inclusion_list_bits or b"",
         slot,
         builder_index,
         value,
@@ -2480,23 +2433,10 @@ def get_self_built_execution_payload_bid(
     requests: bytes,
     commitments: bytes,
     fee_recipient: bytes,
-    inclusion_list_bits: bytes | None = None,
 ) -> bytes:
-    """
-    From Gloas, the signed bid of a proposer that builds its own payload, as SSZ bytes.
-
-    The inclusion list bits are SSZ bytes, required from Heze and rejected before.
-    """
-    # Empty bytes tell the export that the bits are absent.
+    """From Gloas, the signed bid of a proposer that builds its own payload, as SSZ bytes."""
     return _native.consensus_get_self_built_execution_payload_bid(
-        name,
-        fork,
-        state,
-        payload,
-        requests,
-        commitments,
-        fee_recipient,
-        inclusion_list_bits or b"",
+        name, fork, state, payload, requests, commitments, fee_recipient
     )
 
 
@@ -2636,7 +2576,6 @@ __all__ = [
     "ResponseBlock",
     "ResponseSidecar",
     "ResponseEnvelope",
-    "ResponseInclusionList",
     "ResponseLightClientUpdate",
     "ResponseLightClientBootstrap",
     "ResponseItems",
@@ -2750,7 +2689,6 @@ __all__ = [
     "is_execution_block",
     "is_optimistic_candidate_block",
     "is_optimistic_node",
-    "inclusion_list_satisfaction",
     "latest_verified_ancestor",
     "on_valid_payload",
     "on_invalidated_payload",

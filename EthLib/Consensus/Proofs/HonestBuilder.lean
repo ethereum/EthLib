@@ -30,7 +30,6 @@ section Build
 
 variable {payload : ExecutionPayload preset fork} {requests : ExecutionRequests preset fork}
   {blobKzgCommitments : BlobKZGCommitments preset fork} {feeRecipient : ExecutionAddress}
-  {inclusionListBits : Since .hegota fork (InclusionListBits preset)}
 
 /-- A bid is built exactly when its fields are those of its payload, its state and its inputs.
 
@@ -44,21 +43,21 @@ It asks for no payment on the execution layer, and its other fields are the inpu
 theorem getExecutionPayloadBid_eq_ok_iff {slot : Slot} {builderIndex : BuilderIndex}
     {value : Gwei} {bid : ExecutionPayloadBid preset fork} :
     getExecutionPayloadBid state payload requests blobKzgCommitments slot feeRecipient
-        builderIndex value inclusionListBits = .ok bid ↔
+        builderIndex value = .ok bid ↔
       SszType.hashTreeRoot state.latestBlockHeader = .ok bid.parentBlockRoot ∧
       SszType.hashTreeRoot requests = .ok bid.executionRequestsRoot ∧
       bid.parentBlockHash = payload.parentHash ∧ bid.blockHash = payload.blockHash ∧
       bid.prevRandao = payload.prevRandao ∧ bid.gasLimit = payload.gasLimit ∧
       bid.feeRecipient = feeRecipient ∧ bid.builderIndex = builderIndex ∧ bid.slot = slot ∧
       bid.value = value ∧ bid.executionPayment = 0 ∧
-      bid.blobKzgCommitments = blobKzgCommitments ∧ bid.inclusionListBits = inclusionListBits := by
+      bid.blobKzgCommitments = blobKzgCommitments := by
   unfold getExecutionPayloadBid
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq]
   constructor
   · rintro ⟨_, rooted, _, requested, rfl⟩
-    exact ⟨rooted, requested, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rooted, requested, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · cases bid
-    rintro ⟨rooted, requested, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rintro ⟨rooted, requested, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     exact ⟨_, rooted, _, requested, rfl⟩
 
 /-- A self-built bid is the bid of the reserved builder index, for the slot of the state.
@@ -66,10 +65,10 @@ theorem getExecutionPayloadBid_eq_ok_iff {slot : Slot} {builderIndex : BuilderIn
 It has no value, and the signature at infinity. -/
 theorem getSelfBuiltExecutionPayloadBid_eq_ok_iff
     {signed : SignedExecutionPayloadBid preset fork} :
-    getSelfBuiltExecutionPayloadBid state payload requests blobKzgCommitments feeRecipient
-        inclusionListBits = .ok signed ↔
+    getSelfBuiltExecutionPayloadBid state payload requests blobKzgCommitments feeRecipient =
+        .ok signed ↔
       getExecutionPayloadBid state payload requests blobKzgCommitments state.slot feeRecipient
-          BUILDER_INDEX_SELF_BUILD 0 inclusionListBits = .ok signed.message ∧
+          BUILDER_INDEX_SELF_BUILD 0 = .ok signed.message ∧
         signed.signature = Signatures.G2_POINT_AT_INFINITY := by
   unfold getSelfBuiltExecutionPayloadBid
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq]
@@ -85,7 +84,7 @@ theorem checkBidBuilder_of_getSelfBuiltExecutionPayloadBid {config : Config}
     {checks : SignatureChecks} {other : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
     {signed : SignedExecutionPayloadBid preset fork}
     (built : getSelfBuiltExecutionPayloadBid state payload requests blobKzgCommitments
-      feeRecipient inclusionListBits = .ok signed) :
+      feeRecipient = .ok signed) :
     checkBidBuilder config checks other gloas signed = .ok () := by
   obtain ⟨made, signature⟩ := getSelfBuiltExecutionPayloadBid_eq_ok_iff.mp built
   obtain ⟨-, -, -, -, -, -, -, builder, -, value, -⟩ := getExecutionPayloadBid_eq_ok_iff.mp made
@@ -121,8 +120,7 @@ theorem getExecutionPayloadEnvelope_checks {config : Config} {checks : Signature
     {builderIndex : BuilderIndex} {value : Gwei}
     {envelope : ExecutionPayloadEnvelope preset fork}
     (built : getExecutionPayloadBid state payload requests blobKzgCommitments slot feeRecipient
-      builderIndex value inclusionListBits =
-        .ok (block.body.signedExecutionPayloadBid gloas).message)
+      builderIndex value = .ok (block.body.signedExecutionPayloadBid gloas).message)
     (processed : processBlock config checks engine pre block = .ok post)
     (committed : SszType.hashTreeRoot post = .ok block.stateRoot)
     (enveloped : getExecutionPayloadEnvelope block gloas payload requests = .ok envelope) :

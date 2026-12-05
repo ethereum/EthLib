@@ -3,7 +3,6 @@ module
 public import EthLib.Consensus.Gossip.Attestation
 public import EthLib.Consensus.Gossip.Bid
 public import EthLib.Consensus.Gossip.Block
-public import EthLib.Consensus.Gossip.InclusionList
 public import EthLib.Consensus.Gossip.Operations
 public import EthLib.Consensus.Gossip.Payload
 public import EthLib.Consensus.Gossip.ProposerPreferences
@@ -69,8 +68,6 @@ inductive GossipMessage (preset : Preset) (fork : Fork) where
   /-- From Gloas: a signed bid of a builder. -/
   | executionPayloadBid (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadBid preset fork)
-  /-- From Heze: a signed inclusion list. -/
-  | inclusionList (heze : .hegota ≤ fork) (signed : SignedInclusionList)
 
 namespace GossipMessage
 
@@ -124,7 +121,6 @@ def validate (config : Config) (checks : SignatureChecks) (setup : TrustedSetup)
     validatePayloadAttestationMessage config checks seen store gloas message currentTimeMs
   | .executionPayloadBid gloas signed =>
     validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs
-  | .inclusionList _ signed => validateInclusionList config checks seen store signed currentTimeMs
 
 /-- The messages seen after a valid message, which hold its keys too. -/
 def record (config : Config) (checks : SignatureChecks) (store : Store preset fork) (seen : Seen) :
@@ -162,7 +158,6 @@ def record (config : Config) (checks : SignatureChecks) (store : Store preset fo
   | .executionPayloadEnvelope _ signed => return seen.recordExecutionPayloadEnvelope signed
   | .payloadAttestationMessage _ message => return seen.recordPayloadAttestationMessage message
   | .executionPayloadBid _ signed => return seen.recordExecutionPayloadBid signed
-  | .inclusionList _ signed => return seen.recordInclusionList signed
 
 end GossipMessage
 

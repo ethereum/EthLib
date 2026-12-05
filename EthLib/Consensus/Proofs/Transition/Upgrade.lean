@@ -742,7 +742,7 @@ theorem upgradeToGloas_executionPayloadAvailability {pre : BeaconState preset .f
   obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
   simp [upgradeFields]
 
-/-- The upgraded bid keeps every field of the Gloas bid, and sets no inclusion list bit. -/
+/-- The upgraded bid keeps every field of the Gloas bid. -/
 theorem upgradeBidToHeze_spec (bid : ExecutionPayloadBid preset .glamsterdam) :
     (upgradeBidToHeze bid).parentBlockHash = bid.parentBlockHash ∧
       (upgradeBidToHeze bid).parentBlockRoot = bid.parentBlockRoot ∧
@@ -755,22 +755,16 @@ theorem upgradeBidToHeze_spec (bid : ExecutionPayloadBid preset .glamsterdam) :
       (upgradeBidToHeze bid).value = bid.value ∧
       (upgradeBidToHeze bid).executionPayment = bid.executionPayment ∧
       (upgradeBidToHeze bid).blobKzgCommitments.data = bid.blobKzgCommitments.data ∧
-      (upgradeBidToHeze bid).executionRequestsRoot = bid.executionRequestsRoot ∧
-      ∀ i : Fin preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat,
-        ((upgradeBidToHeze bid).inclusionListBits (by decide)).bits[i] = false := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun i => ?_⟩
-  simp [upgradeBidToHeze]
+      (upgradeBidToHeze bid).executionRequestsRoot = bid.executionRequestsRoot :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Two Gloas bids with the same upgraded bid are equal. -/
 theorem upgradeBidToHeze_injective :
     Function.Injective (upgradeBidToHeze (preset := preset)) := by
-  rintro ⟨_, _, _, _, _, _, _, _, _, _, ⟨data, bound⟩, _, bits⟩
-    ⟨_, _, _, _, _, _, _, _, _, _, ⟨data', bound'⟩, _, bits'⟩ same
+  rintro ⟨_, _, _, _, _, _, _, _, _, _, ⟨data, bound⟩, _⟩
+    ⟨_, _, _, _, _, _, _, _, _, _, ⟨data', bound'⟩, _⟩ same
   simp only [upgradeBidToHeze, toHezeList] at same
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, -⟩ := same
-  -- Before Heze the bits field holds nothing, so the two functions are equal.
-  have : bits = bits' := funext fun later => absurd later (by decide)
-  subst this
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
   rfl
 
 /-- The upgrade to Heze carries the registry, the balances, the scores and the queues.

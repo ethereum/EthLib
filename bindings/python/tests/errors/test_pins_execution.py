@@ -1845,22 +1845,6 @@ ACCOUNT_ANSWER = {
             ),
             id="engine-client-params",
         ),
-        # Only engine_getInclusionListV1 is accepted.
-        pytest.param(
-            EngineError,
-            0,
-            "no method engine_nope",
-            lambda: engine.get_inclusion_list([], "engine_nope", []),
-            id="engine-inclusion-method",
-        ),
-        # engine_getInclusionListV1 takes no parameter, not two.
-        pytest.param(
-            EngineError,
-            32602,
-            'engine error: EthLib.Engine.EngineError.invalidParams "params: got 2, expected 0"',
-            lambda: engine.get_inclusion_list([], "engine_getInclusionListV1", [1, 2]),
-            id="engine-inclusion-params",
-        ),
         # A terminal total difficulty is below 2^256.
         pytest.param(
             EngineError,

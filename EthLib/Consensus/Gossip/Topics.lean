@@ -24,10 +24,6 @@ Deneb adds the blob sidecar subnets, and Electra raises their number.
 Fulu replaces the blob sidecar subnets by the data column sidecar subnets.
 
 Gloas adds the topics of builder bids, payloads, payload attestations and proposer preferences.
-
-Heze adds the topic of inclusion lists of [EIP-7805].
-
-[EIP-7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#p2p-changes
 -/
 
 @[expose] public section
@@ -73,8 +69,6 @@ inductive GossipTopic where
   | payloadAttestationMessage
   /-- From Gloas: signed preferences of proposers for their coming slots. -/
   | proposerPreferences
-  /-- From Heze: signed inclusion lists of transactions for the next payload. -/
-  | inclusionList
   deriving DecidableEq, Repr
 
 /-- The name of a topic, as it appears between the fork digest and the encoding. -/
@@ -97,14 +91,13 @@ def GossipTopic.name : GossipTopic → String
   | .executionPayload => "execution_payload"
   | .payloadAttestationMessage => "payload_attestation_message"
   | .proposerPreferences => "proposer_preferences"
-  | .inclusionList => "inclusion_list"
 
 /-- The topics with no subnet, each with its name. -/
 def GossipTopic.global : List GossipTopic :=
   [.beaconBlock, .beaconAggregateAndProof, .voluntaryExit, .proposerSlashing, .attesterSlashing,
     .syncCommitteeContributionAndProof, .lightClientFinalityUpdate,
     .lightClientOptimisticUpdate, .blsToExecutionChange, .executionPayloadBid, .executionPayload,
-    .payloadAttestationMessage, .proposerPreferences, .inclusionList]
+    .payloadAttestationMessage, .proposerPreferences]
 
 /-- The topics that Gloas adds, as EIP-7732 lists them in its section "P2P changes". -/
 def GossipTopic.gloas : List GossipTopic :=
@@ -173,9 +166,7 @@ def Config.gossipTopics (config : Config) (fork : Fork) : List GossipTopic :=
     subnetTopics config.DATA_COLUMN_SIDECAR_SUBNET_COUNT .dataColumnSidecar
   else []) ++
   -- Gloas adds the bid, payload, payload attestation and preference topics, as EIP-7732 specifies.
-  (if .glamsterdam ≤ fork then GossipTopic.gloas else []) ++
-  -- Heze adds the topic of inclusion lists, as EIP-7805 specifies.
-  (if .hegota ≤ fork then [.inclusionList] else [])
+  (if .glamsterdam ≤ fork then GossipTopic.gloas else [])
 
 /--
 The subnet of an attestation, from the committees per slot, its slot and its committee index.

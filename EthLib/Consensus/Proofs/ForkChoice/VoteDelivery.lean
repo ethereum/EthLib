@@ -778,8 +778,7 @@ For each envelope in its view that the receiver accepts, its store already marks
 
 Otherwise two honest stores at bounded times collide. -/
 theorem VoteAt.validatePayloadVote_or_collision {Δ : ℕ} (sync : e.Synchronous Δ)
-    (gloas : .glamsterdam ≤ fork) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    {anchor : Store preset fork}
+    (gloas : .glamsterdam ≤ fork) {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor) {last : ℕ}
     {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J)
     (startVoter : e.start v = anchor) (startReceiver : e.start w = anchor)
@@ -822,7 +821,7 @@ theorem VoteAt.validatePayloadVote_or_collision {Δ : ℕ} (sync : e.Synchronous
   obtain ⟨st, stFound, -⟩ :=
     Store.Reachable.blockStatesFromParents
       (e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) arrival) votedKnown
-  rcases e.payloadVerified_of_partiallySynchronous sync gloas anchorSlot anchored honest receiver
+  rcases e.payloadVerified_of_partiallySynchronous sync gloas anchored honest receiver
       startVoter startReceiver (by rw [vote.atTime, Nat.max_zero]; exact late) arrivalBound
       closed verified ⟨st, stFound⟩ with delivered | collision
   · have slotNe : headBlock.slot ≠ attestation.data.slot := slotEq ▸ same
@@ -873,11 +872,8 @@ The recorded vote ranks at least as high as the duty vote, or bounded honest sto
 
 The receiver's current slot is past the vote's slot.
 
-The vote's target epoch is the receiver's current epoch or the one before it.
-
-From Gloas, the anchor block must be at or before the slot of the anchor state. -/
+The vote's target epoch is the receiver's current epoch or the one before it. -/
 theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
-    (anchorSlot : .glamsterdam ≤ fork → anchorBlock.slot ≤ anchorState.slot)
     {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
@@ -917,7 +913,7 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
       ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
       HonestCollision (e := e) last := by
     by_cases gloas : .glamsterdam ≤ fork
-    · rcases vote.validatePayloadVote_or_collision sync gloas (anchorSlot gloas) anchored honest
+    · rcases vote.validatePayloadVote_or_collision sync gloas anchored honest
           receiver (start v honest) (start w receiver) late arrivalBound
           (fun _ _ mem accepted => upToDate.2 _ (.envelope mem accepted) ▸
             Store.onExecutionPayloadEnvelope_verified accepted) votedKnown with checked | collision
@@ -935,11 +931,8 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
 
 /-- A delivered duty is recorded and retained, or bounded honest stores name a collision.
 
-The recorded vote ranks at least as high as the duty vote.
-
-From Gloas, the anchor block must be at or before the slot of the anchor state. -/
+The recorded vote ranks at least as high as the duty vote. -/
 theorem VoteAt.recorded_at_next_slot {Δ : ℕ} (sync : e.Synchronous Δ)
-    (anchorSlot : .glamsterdam ≤ fork → anchorBlock.slot ≤ anchorState.slot)
     {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
@@ -978,7 +971,7 @@ theorem VoteAt.recorded_at_next_slot {Δ : ℕ} (sync : e.Synchronous Δ)
     have sum := (addChecked_ok_iff.mp (dataSlot ▸ nextOk)).2
     simp only [UInt64.toNat_one] at sum
     omega)
-  exact vote.recorded_at_slot sync anchorSlot anchored start honest receiver committees currentOk
+  exact vote.recorded_at_slot sync anchored start honest receiver committees currentOk
     ((epoch.trans (congrArg (computeEpochAtSlot preset) dataSlot).symm) ▸
       epoch_recent_at_next_slot (dataSlot ▸ nextOk))
     past late upToDate counted later arrivalBound votedKnown (dataSlot ▸ notFuture) checkpoint
@@ -1180,9 +1173,9 @@ theorem VoteAt.latest_signed_at_slot {n j : ℕ} {a : Attestation preset fork}
   obtain ⟨dataSlot, dataEpoch, head, headBlock, -, headKnown, dataRoot, notFuture⟩ :=
     vote.data_head anchored (UInt64.le_of_eq anchorSlot) start hv deadline dueOk inSlot
   -- Delayed admission delivers that block to the receiver.
-  rcases e.blocks_of_partiallySynchronous_of_anchorSlot sync (fun _ => UInt64.le_of_eq anchorSlot)
-      admitted anchored hv hw (start v hv) (start w hw) (by rw [vote.atTime, Nat.max_zero]; omega)
-      jBound fixed known (dataRoot ▸ headKnown) compat with ⟨votedKnown, -⟩ | collision
+  rcases e.blocks_of_partiallySynchronous sync admitted anchored hv hw (start v hv) (start w hw)
+      (by rw [vote.atTime, Nat.max_zero]; omega) jBound fixed known (dataRoot ▸ headKnown)
+      compat with ⟨votedKnown, -⟩ | collision
   swap
   · exact .inr collision
   -- The receiver reads the vote's target as the voter does.
@@ -1198,9 +1191,8 @@ theorem VoteAt.latest_signed_at_slot {n j : ℕ} {a : Attestation preset fork}
   have anchorEmpty := Store.getForkchoiceStore_equivocatingIndices anchored
   have counted := e.equivocatingIndices_honest slots
     (fun u hu v hv => by simp [start u hu, anchorEmpty] at hv) j hw v
-  rcases vote.recorded_at_slot (last := T k) sync (fun _ => UInt64.le_of_eq anchorSlot)
-      anchored start hv hw committees current (by rw [dataEpoch]; exact recent)
-      (by rw [dataSlot]; exact past) late fixed
+  rcases vote.recorded_at_slot (last := T k) sync anchored start hv hw committees current
+      (by rw [dataEpoch]; exact recent) (by rw [dataSlot]; exact past) late fixed
       (fun member => counted member hv) later jBound votedKnown
       (by rw [dataSlot]; exact notFuture) receiverRead with
     ⟨latest, latestOk, rank⟩ | collision

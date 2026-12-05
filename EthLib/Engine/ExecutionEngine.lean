@@ -10,7 +10,7 @@ The execution layer of the beacon chain, built from the checks of `engine_newPay
 
 Sources, at commit `1ca0818` of execution-apis:
 
-- versions [1][v1], [2][v2], [3][v3], [4][v4], [5][v5] and [6][v6] of the method
+- versions [1][v1], [2][v2], [3][v3], [4][v4] and [5][v5] of the method
 - the [payload validation][validation] of Paris
 - the updates of version 4 by [Osaka][v4-osaka] and [Amsterdam][v4-amsterdam]
 
@@ -22,7 +22,6 @@ Sources, at commit `1ca0818` of execution-apis:
 [v4-osaka]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#prague-api
 [v4-amsterdam]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#update-the-methods-of-previous-forks
 [v5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_newpayloadv5
-[v6]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6
 -/
 
 @[expose] public section
@@ -45,10 +44,14 @@ def newPayloadVersion (fork : Fork) : Nat :=
   --
   -- EthLib picks the version from them.
   --
-  -- The Engine API calls the execution side of Hegotá by the name Bogota.
+  -- The Engine API calls the execution side of Hegotá by the name Bogotá.
   --
-  -- Heze calls version 6, which takes the payloads of Bogota and an inclusion list.
-  if .hegota ≤ fork then 6
+  -- Its only version for Bogotá, in `bogota.md`, takes an inclusion list of EIP-7805.
+  --
+  -- Heze does not hold EIP-7805.
+  --
+  -- So Heze calls no version yet, and no method takes its payloads.
+  if .hegota ≤ fork then 0
   -- The Engine API calls the execution side of Glamsterdam by the name Amsterdam.
   --
   -- Gloas calls version 5, which takes the payloads of Amsterdam.
@@ -101,9 +104,8 @@ def anyPayloadOf (p : Consensus.ExecutionPayload preset fork) : Option AnyPayloa
   else none
 
 /-- The JSON parameters of a payload request, for the method the beacon chain calls at its fork. -/
-def newPayloadRequestJson (r : Consensus.NewPayloadRequest preset fork)
-    (inclusionList : Since .hegota fork (List ByteArray)) : Option Lean.Json := do
-  -- Before Bellatrix the beacon chain calls no version, so there is no request.
+def newPayloadRequestJson (r : Consensus.NewPayloadRequest preset fork) : Option Lean.Json := do
+  -- Before Bellatrix, and from Heze, the beacon chain calls no version, so there is no request.
   guard (newPayloadVersion fork ≠ 0)
   let p := r.executionPayload
   -- None when the logs Bloom filter of the preset does not have 256 bytes.
@@ -129,15 +131,9 @@ def newPayloadRequestJson (r : Consensus.NewPayloadRequest preset fork)
   let hashes := ((sinceValue r.versionedHashes).map (·.data.toList)).getD []
   -- Parameter 3, from Deneb: `parentBeaconBlockRoot`, with the same unwritten default.
   let root := (sinceValue r.parentBeaconBlockRoot).getD 0
-  -- From Heze the caller gives the transactions of the inclusion list, from the slot before.
-  match sinceValue inclusionList, amsterdam with
-  -- Version 6, from Heze: parameter 5, `inclusionListTransactions`, follows the four others.
-  | some list, some fields =>
-    return newPayloadV6ParamsJson payload fields hashes root ((sinceValue requests).getD []) list
-  -- Versions 1 to 5: the parameters of the version, in order.
-  | _, _ =>
-    return newPayloadParamsJson (newPayloadVersion fork) payload amsterdam hashes root
-      ((sinceValue requests).getD [])
+  -- The parameters of the version, in order.
+  return newPayloadParamsJson (newPayloadVersion fork) payload amsterdam hashes root
+    ((sinceValue requests).getD [])
 
 /-- The block of a payload of the beacon chain, at the active fork of a chain configuration.
 
@@ -153,7 +149,7 @@ def payloadBlock (config : ChainConfig) (p : Consensus.ExecutionPayload preset f
   let executionFork ← config.activeFork p.blockNumber.toNat p.timestamp.toNat
   -- A step names the version of the method, as in version 3, step 3.
   --
-  -- The version takes the fork of the payload: version 3, step 2, and step 1 of versions 4 to 6.
+  -- The version takes the fork of the payload: version 3, step 2, and step 1 of versions 4 and 5.
   --
   -- Versions 1 and 2 take the forks that the check of the method gives them.
   --
@@ -212,7 +208,9 @@ def envelopeBlockHash (envelope : Consensus.ExecutionPayloadEnvelope preset fork
   -- Version 1, step 2: the hash is `Keccak256(RLP(ExecutionBlockHeader))`.
   header.hash.toOption
 
-/-- The execution layer of the beacon chain, on a chain of the execution layer. -/
+/-- The execution layer of the beacon chain, on a chain of the execution layer.
+
+From Heze no version of the method takes a payload, so every payload is invalid here. -/
 def executionEngine (chain : BlockChain) : Consensus.ExecutionEngine preset fork where
   -- Each check reads the block of the payload at the active fork of the chain.
   --

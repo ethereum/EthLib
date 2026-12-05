@@ -3,7 +3,6 @@ module
 public import EthLib.Consensus.Containers.PowBlock
 public import EthLib.Consensus.DataAvailability.Column
 public import EthLib.Consensus.ForkChoice.Head
-public import EthLib.Consensus.InclusionListCommittee
 public import EthLib.Consensus.Transition.EpochJustification
 public import EthLib.Consensus.Transition.StateTransition
 
@@ -73,10 +72,6 @@ structure BlockSources (preset : Preset) (fork : Fork) where
   columns : Root → Option (Array (DataColumnSidecar preset fork))
   /-- The trusted setup of KZG, with which the node checks the blobs and the columns. -/
   setup : TrustedSetup
-  /-- From Heze: whether the execution layer finds that a payload satisfies some transactions.
-
-  The transactions are those of the timely inclusion lists of the slot before the payload's. -/
-  inclusionListSatisfied : ExecutionPayload preset fork → List InclusionListTransaction → Bool
 
 /-- Whether a proof-of-work block is terminal, by the definition of [EIP-3675].
 
@@ -742,44 +737,11 @@ def validatePayloadData (config : Config) (sources : BlockSources preset fork) (
   unless ← columnsAvailable config sources root (fun _ => bid.blobKzgCommitments) do
     throw (.invalidColumns root)
 
-/-- From Heze: the store with the answer on whether the payload of a block satisfied its lists.
-
-The lists are the timely ones of the slot before the block, for the dependent root on its chain.
-
-The execution layer gives the answer from their transactions.
-
-A block at slot 0 has no slot before it, and that is an error. -/
-def recordPayloadInclusionListSatisfaction (sources : BlockSources preset fork)
-    (heze : .hegota ≤ fork) (root : Root) (payload : ExecutionPayload preset fork) :
-    Except ForkChoiceError (Store preset fork) := do
-  -- The slot `b - 1` before the slot `b` of the block.
-  let slot ← (subChecked (← store.block root).slot 1).mapError .arith
-  -- The transactions of the timely lists of that slot, for the dependent root on its chain.
-  let dependentRoot ← store.getShufflingDependentRoot root (computeEpochAtSlot preset slot)
-  let transactions := (store.inclusionLists heze).transactions slot dependentRoot true
-  -- The answer of the execution layer on them.
-  let satisfaction := (store.payloadInclusionListSatisfaction heze).insert root
-    (sources.inclusionListSatisfied payload transactions)
-  return { store with payloadInclusionListSatisfaction := fun _ => satisfaction }
-
-/-- The store before it keeps an envelope: from Heze, with the answer on its inclusion lists. -/
-def recordEnvelope (sources : BlockSources preset fork) (root : Root)
-    (payload : ExecutionPayload preset fork) : Except ForkChoiceError (Store preset fork) :=
-  if heze : .hegota ≤ fork then
-    store.recordPayloadInclusionListSatisfaction sources heze root payload
-  else pure store
-
-/-- The store after a signed envelope, from Gloas: the payload of its block is then verified.
-
-From Heze, an envelope for a block whose payload the store already holds changes nothing. -/
+/-- The store after a signed envelope, from Gloas: the payload of its block is then verified. -/
 def onExecutionPayloadEnvelope (checks : SignatureChecks) (sources : BlockSources preset fork)
     (gloas : .glamsterdam ≤ fork) (signed : SignedExecutionPayloadEnvelope preset fork) :
     Except ForkChoiceError (Store preset fork) := do
   let root := signed.message.beaconBlockRoot
-  -- From Heze, a block whose payload is known keeps its first answer on the inclusion lists.
-  --
-  -- A second run would record it against the lists held now, which can be fewer.
-  if .hegota ≤ fork ∧ store.isPayloadVerified gloas root then return store
   -- The store holds the state after the block that the envelope names.
   let state ← store.blockState root
   -- The node gets the data of the payload, against the bid that this state holds.
@@ -787,70 +749,9 @@ def onExecutionPayloadEnvelope (checks : SignatureChecks) (sources : BlockSource
   -- The envelope passes its checks against that state.
   (verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed).mapError
     .transition
-  -- From Heze the store records whether the payload satisfied the inclusion lists of its slot.
-  let recorded ← store.recordEnvelope sources root signed.message.payload
   -- The store keeps the envelope, by the root of its block.
-  let payloads := (recorded.payloads gloas).insert root signed.message
-  return { recorded with payloads := fun _ => payloads }
-
-/-- From Heze: the checks of an inclusion list, which give whether it is timely. -/
-def checkInclusionList (checks : SignatureChecks) (signed : SignedInclusionList) :
-    Except ForkChoiceError Bool := do
-  let list := signed.message
-  -- The slot `l` of the list is at most the current slot `c`.
-  let currentSlot ← store.getCurrentSlot config
-  ensure (list.slot ≤ currentSlot) (.futureInclusionList list.slot currentSlot)
-  -- `c ≤ l + MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS`: the list is in the window before `c`.
-  let lastSlot ← (addChecked list.slot config.MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS).mapError
-    .arith
-  ensure (currentSlot ≤ lastSlot) (.inclusionListTooOld list.slot currentSlot)
-  -- Its transactions hold between 1 and `MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST` bytes in all.
-  let transactions := list.transactions.data.toList
-  let size := (transactions.map (·.data.size)).sum
-  ensure (0 < size ∧ size ≤ config.MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST.toNat)
-    (.invalidInclusionListSize size config.MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST.toNat)
-  -- Each transaction has at least one byte.
-  ensure (transactions.all (0 < ·.data.size))
-    (.emptyInclusionListTransaction (transactions.findIdx (·.data.size == 0)))
-  -- Its dependent block is known with its state, at or before the dependent slot of its epoch.
-  let block ← store.block list.dependentRoot
-  let dependentState ← store.blockState list.dependentRoot
-  let epoch := computeEpochAtSlot preset list.slot
-  let dependentSlot ← (computeShufflingDependentSlot preset epoch).mapError .arith
-  ensure (block.slot ≤ dependentSlot)
-    (.dependentBlockTooLate list.dependentRoot block.slot dependentSlot)
-  -- That block is the head, or has a known child after that slot.
-  let possible ← store.isValidDependentRoot config list.dependentRoot dependentSlot
-  ensure possible (.notPossibleDependentBlock list.dependentRoot)
-  -- Its state, advanced to the first slot of the lookahead when it is earlier.
-  let start ← (computeShufflingLookaheadStartSlot preset epoch).mapError .arith
-  let state ← lookaheadState config checks dependentState start
-  -- The sender sits on the committee of the slot of the list, in that state.
-  let committee ← (getInclusionListCommittee state list.slot).mapError .accessor
-  ensure (list.validatorIndex ∈ committee.toList)
-    (.notInInclusionListCommittee list.validatorIndex)
-  -- The sender signed the list with its key in that state.
-  let valid ← (isValidInclusionListSignature config state signed).mapError .accessor
-  ensure valid (.invalidInclusionListSignature list.validatorIndex list.slot)
-  -- The list is timely when it arrives in its slot, before the inclusion list deadline.
-  --
-  -- The time into the slot is read only for a list of the current slot.
-  if list.slot = currentSlot then
-    let due ← (getInclusionListDueMs config).mapError .arith
-    let timeIntoSlot ← store.getTimeIntoSlotMs config
-    return decide (timeIntoSlot < due)
-  else return false
-
-/-- From Heze: the store after an inclusion list that passes every check.
-
-A list that fails a check is an error, and the store does not change. -/
-def onInclusionList (checks : SignatureChecks) (heze : .hegota ≤ fork)
-    (signed : SignedInclusionList) : Except ForkChoiceError (Store preset fork) := do
-  -- The checks, which give whether the list is timely.
-  let timely ← store.checkInclusionList config checks signed
-  -- The store keeps the list with its timeliness.
-  let lists := (store.inclusionLists heze).process signed timely
-  return { store with inclusionLists := fun _ => lists }
+  let payloads := (store.payloads gloas).insert root signed.message
+  return { store with payloads := fun _ => payloads }
 
 end Store
 

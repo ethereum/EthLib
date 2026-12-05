@@ -59,7 +59,7 @@ def knownOfJson (j : Json) : Result (Hash32 × KnownPayload) := do
   return (← hash "blockHash",
     ⟨← hash "parentHash", valid, ← number "number", ← number "timestamp", pow⟩)
 
-/-- The version of a method name `engine_forkchoiceUpdatedV1` to `engine_forkchoiceUpdatedV5`. -/
+/-- The version of a method name `engine_forkchoiceUpdatedV1` to `engine_forkchoiceUpdatedV4`. -/
 def forkchoiceUpdatedVersion (method : String) : Option Nat :=
   methodVersion "forkchoiceUpdated" method
 
@@ -104,24 +104,7 @@ def forkchoiceUpdatedOf (args : PyValue × PyValue × PyValue × Nat × PyValue)
   --
   -- The payload ID is that of the build, from the head and the attributes, and else `null`.
   let (status, id) := forkchoiceUpdatedResponse result
-  if version < 5 then return .ofJson (forkchoiceUpdatedResponseJson status none id)
-  -- Step 2 of version 5: a valid head carries its inclusion list verdict, read from the tree.
-  --
-  -- That verdict is the boolean `inclusionListSatisfied`, which a valid head must give.
-  --
-  -- The verdict is an input, since the execution rules of Bogota are not in this library yet.
-  --
-  -- From version 5 the payload status has version 2, with the verdict of the head or `null`.
-  let satisfied ← if status.status = .valid then do
-      let head := (forkchoiceUpdatedParams version params).toOption.map (·.1.headBlockHash)
-      let entry := (entries.toList.zip tree).find? fun (_, (hash, _)) => some hash = head
-      let some verdict :=
-          entry.bind fun (j, _) => (j.getObjValAs? Bool "inclusionListSatisfied").toOption
-        | rejectArgument none "tree: no inclusion list verdict for the valid head"
-      pure verdict
-    else pure false
-  return .ofJson (forkchoiceUpdatedResponseV2Json status none
-    (inclusionListVerdict status satisfied) id)
+  return .ofJson (forkchoiceUpdatedResponseJson status none id)
 
 /-- A forkchoice response read from its JSON: the status name, the hash, the error, the ID.
 

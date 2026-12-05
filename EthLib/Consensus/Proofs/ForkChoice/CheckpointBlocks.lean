@@ -652,10 +652,7 @@ private theorem Store.Reachable.tracked
     obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih.of_eq rfl rfl rfl rfl rfl rfl
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
-    exact ih.of_eq rfl rfl rfl rfl rfl rfl
-  | inclusionList _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onInclusionList_ok _ accepted
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
     exact ih.of_eq rfl rfl rfl rfl rfl rfl
 
 /-- In a reachable store, each unrealized justification comes from the state of its own block.
@@ -1303,10 +1300,7 @@ private theorem resetAge_forward {store : Store preset fork}
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
-    exact ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onInclusionList_ok _ accepted
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
     exact ih
 
 end Finality
@@ -1666,10 +1660,7 @@ private theorem origins_forward {store : Store preset fork}
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
-    exact ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onInclusionList_ok _ accepted
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
     exact ih
 
 /-- The justified checkpoint of a forward-reachable store comes from one of three places. -/

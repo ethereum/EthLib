@@ -39,9 +39,9 @@ theorem payloadAttributesEvent_fields (a : PayloadAttributes fork) :
   unfold payloadAttributesJson attributeFields
   congr 1
   simp only [List.map_append]
-  split <;> split <;> split <;> split <;>
+  split <;> split <;> split <;>
     simp [AttributeValue.engineJson, AttributeScalar.engineJson, Execution.Rpc.withdrawalJson,
-      engineObject, withdrawalFields, Serialization.JsonRpc.listJson, Json.inclusionListJson]
+      engineObject, withdrawalFields, Serialization.JsonRpc.listJson]
 
 /-- The proposer of the event is the one that the state gives for its slot.
 

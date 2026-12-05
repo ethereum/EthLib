@@ -50,7 +50,6 @@ public import EthLib.Consensus.Containers.BuilderApi
 public import EthLib.Consensus.Containers.BuilderConfig
 public import EthLib.Consensus.Containers.Builder
 public import EthLib.Consensus.Containers.Execution
-public import EthLib.Consensus.Containers.InclusionList
 public import EthLib.Consensus.Containers.Misc
 public import EthLib.Consensus.Containers.Operations
 public import EthLib.Consensus.Containers.PayloadAttestation
@@ -82,7 +81,6 @@ public import EthLib.Consensus.ForkSchedule
 public import EthLib.Consensus.Gossip.Attestation
 public import EthLib.Consensus.Gossip.Bid
 public import EthLib.Consensus.Gossip.Block
-public import EthLib.Consensus.Gossip.InclusionList
 public import EthLib.Consensus.Gossip.LightClient
 public import EthLib.Consensus.Gossip.Message
 public import EthLib.Consensus.Gossip.Bounds
@@ -97,12 +95,10 @@ public import EthLib.Consensus.Gossip.Sidecar
 public import EthLib.Consensus.Gossip.SyncCommittee
 public import EthLib.Consensus.Gossip.Topics
 public import EthLib.Consensus.History.Era
-public import EthLib.Consensus.InclusionList
 public import EthLib.Consensus.HonestBuilder
 public import EthLib.Consensus.HonestAggregation
 public import EthLib.Consensus.HonestValidator
 public import EthLib.Consensus.HonestProposer
-public import EthLib.Consensus.InclusionListCommittee
 public import EthLib.Consensus.KeymanagerApi.BuilderConfig
 public import EthLib.Consensus.KeymanagerApi.Client
 public import EthLib.Consensus.KeymanagerApi.DeleteKeys

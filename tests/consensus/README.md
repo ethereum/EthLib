@@ -32,6 +32,8 @@ The directory `ssz_static/` holds static SSZ cases of the containers that EthLib
 A case gives the bytes of a container, compressed with Snappy, and the root of its value.
 They are copied byte for byte under their path in `minimal.tar.gz` and `mainnet.tar.gz`, from Phase 0 to Heze.
 From each archive the directory keeps the first case of each suite.
+The Heze cases of the release still hold the inclusion list bits of EIP-7805 in the bid, which Heze dropped after the release.
+So at Heze the directory keeps no case of a block, a body, a state or a bid.
 It keeps the files `serialized.ssz_snappy` and `roots.yaml` of each case, and leaves out `value.yaml`.
 `bindings/python/tests/consensus/test_ssz_static.py` decodes each case in Lean, then checks the root and the bytes encoded again.
 Every week, the same test also runs every case of both archives for the containers that EthLib defines.
@@ -52,7 +54,7 @@ A case gives a body, a generalized index, the node at that index and its branch.
 Each case keeps its files `object.ssz_snappy` and `proof.yaml` under its path in the archive.
 `bindings/python/tests/consensus/test_merkle_proof.py` builds the node and the branch in Lean, and compares them with the case.
 
-The directory `light_client/` holds the `single_merkle_proof` cases of the light client, from Altair to Heze, in both archives.
+The directory `light_client/` holds the `single_merkle_proof` cases of the light client, from Altair to Gloas, in both archives.
 A case gives a beacon state or a block body, and the node of a sync committee, the finalized root or the execution data.
 From Capella to Fulu that data is the execution payload, and from Gloas the parent block hash of the bid.
 It also gives the generalized index of that node and its branch.
@@ -70,7 +72,7 @@ An upgrade case brings the bootstrap, the updates or the store to the form of a 
 An `update_ranking` case lists updates from the best to the worst.
 `bindings/python/tests/consensus/test_light_client_sync.py` runs both kinds of cases in Lean.
 
-The directory `data_columns/` holds the Fulu, Gloas and Heze cases of the gossip handler `gossip_data_column_sidecar`, in both archives.
+The directory `data_columns/` holds the Fulu and Gloas cases of the gossip handler `gossip_data_column_sidecar`, in both archives.
 Each case keeps its files under its path in the archive, except the state, which the checks of a sidecar alone do not read.
 A case gives some sidecars, each with the verdict of gossip validation and the reason for a rejection.
 `bindings/python/tests/consensus/test_data_column.py` runs the three checks of a sidecar alone at Fulu: its shape, its branch and its cell proofs.
@@ -79,7 +81,6 @@ From Gloas a sidecar has no branch, and its commitments are in the bid of the bl
 So from Gloas the file finds that block among the blocks of the case, and runs the two other checks against it.
 A sidecar whose block the case does not give must be rejected before gossip validation reads the block.
 The Fulu and Gloas cases run in full from `gossip/`, which keeps them with their state.
-At Heze the rest of gossip validation waits for the Heze rules.
 The same file rebuilds every sidecar of a block from one sidecar, and from the bodies of `merkle_proof/` for Fulu.
 From Gloas it rebuilds each valid sidecar from its block, and from itself.
 It also builds the matrix of two blobs of the KZG vectors under `tests/cryptography/kzg/`, and recovers it from half of its columns.
@@ -152,7 +153,7 @@ Gloas keeps three `sanity/slots` cases: two reset the availability of a payload,
 
 The directory `fork/` holds upgrade cases from `minimal.tar.gz` in the same way.
 A case gives a state of one fork and the state that the upgrade to the next fork makes of it.
-The directory keeps at least two cases of each upgrade from Altair to Heze.
+The directory keeps at least two cases of each upgrade from Altair to Gloas.
 It keeps more where the upgrade has steps of its own: the attestations of Altair, the queues of Electra and the builders of Gloas.
 `bindings/python/tests/consensus/test_fork.py` runs each case through the Lean upgrade and compares the state after it.
 
@@ -170,7 +171,7 @@ In the second, a proof does not match, so the store rejects the block.
 At Electra and Fulu it keeps the smallest case of each handler, of the optimistic sync and of each fast confirmation suite.
 Electra adds the handler `deposit_with_reorg`.
 At Fulu its `on_block` case is one whose block lacks the columns that the node samples.
-At Gloas and Heze it also keeps the smallest case of each fast confirmation suite.
+At Gloas it also keeps the smallest case of each fast confirmation suite.
 It also keeps two fork choice compliance cases of `block_cover_test`, from `comptests.tar.gz` of the same release, one at Altair and one at Gloas.
 A generator derives these cases from models of block trees.
 In the Altair case the store must reject three of the blocks.
@@ -200,7 +201,6 @@ On the first push it also carries the header of its block.
 A case gives a group ID with each message, and may list headers that the node has already validated.
 It also keeps every Gloas case of the partial column topic.
 From Gloas a partial message has no header, and its group ID also names the slot of its block.
-Heze changes nothing in partial columns, so at Heze it keeps one case, that of invalid KZG proofs.
 At Gloas it keeps four cases of the topic of proposer preferences.
 It also keeps every Gloas case of the topics of payload envelopes and of payload votes.
 From Gloas a block of a case may come with the envelope of its payload, which the store keeps.
@@ -211,10 +211,6 @@ Those checks read the bid of a block, its parent payload, and the payload that a
 The anchor block of a case may come with the envelope of its payload too.
 At Gloas it keeps one valid case of each of the six topics that Gloas leaves unchanged.
 It keeps every minimal Gloas case of the column sidecar topic too.
-At Heze it keeps every minimal case of the inclusion list topic.
-It keeps the two Heze bid cases that read inclusion lists, too.
-It also keeps one valid Heze case of each other topic that runs at Heze.
-A valid inclusion list joins the inclusion lists of the store as timely, for the bids after it.
 `bindings/python/tests/consensus/test_gossip_validation.py` validates each message in Lean and compares the outcome and the reason with the case.
 
 The directory `genesis/` holds every genesis case of `minimal.tar.gz` in the same way.

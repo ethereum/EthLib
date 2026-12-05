@@ -23,8 +23,9 @@ CASE_NAMES = {
     "execution_block_hash_merkle_proof",
 }
 
-# The forks that have a light client.
-SPECIFIED = ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"]
+# The forks that have a light client and whose proofs EthLib runs.
+# The Heze cases of the release prove fields of a body whose bid holds EIP-7805, which Heze dropped.
+SPECIFIED = ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
 
 
 def _cases(base: Path) -> list[tuple[str, str, str, Path]]:

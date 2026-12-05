@@ -58,14 +58,13 @@ theorem newPayloadStep_valid_of_accepts {r : Consensus.NewPayloadRequest preset 
       b.validity ≠ .invalid)
     (hAccept : Consensus.ExecutionEngine.verifyAndNotifyNewPayload
       (executionEngine (node.chainAt r.executionPayload.parentHash post)) r = .ok true) :
-    ∃ params, newPayloadRequestJson r (fun h => absurd h (Nat.not_le.mpr hFork.2)) = some params ∧
+    ∃ params, newPayloadRequestJson r = some params ∧
       (node.newPayloadStep (newPayloadVersion fork) params).1 =
         .ok (⟨.valid, some r.executionPayload.blockHash⟩, none) := by
   have hTerminal' := terminal_of_chainAt hParent hTerminal
   -- The chain route gives the JSON of the request, and a valid answer of the method on the chain.
   obtain ⟨params, ⟨status, reason, next⟩, hJson, hRun, hValid⟩ :=
-    (newPayloadOnChain_valid_iff_accepts (fun h => absurd h (Nat.not_le.mpr hFork.2)) hFork
-      hTerminal').mpr hAccept
+    (newPayloadOnChain_valid_iff_accepts hFork hTerminal').mpr hAccept
   refine ⟨params, hJson, ?_⟩
   obtain ⟨block, post', rfl⟩ := (valid_iff_of_newPayloadOnChain hRun).mp hValid
   obtain ⟨-, checked, hCheck, hRunBlock, -⟩ := of_newPayloadOnChain_some hRun
@@ -100,7 +99,7 @@ theorem newPayloadStep_valid_iff_accepts {r : Consensus.NewPayloadRequest preset
     (hNew : ∀ b, node.blocks.lookup r.executionPayload.blockHash = some b →
       b.validity.isAccepted = true) :
     (∃ params answer,
-        newPayloadRequestJson r (fun h => absurd h (Nat.not_le.mpr hFork.2)) = some params ∧
+        newPayloadRequestJson r = some params ∧
         (node.newPayloadStep (newPayloadVersion fork) params).1 = .ok answer ∧
         answer.1.status = .valid) ↔
       Consensus.ExecutionEngine.verifyAndNotifyNewPayload
@@ -132,7 +131,7 @@ theorem newPayloadStep_valid_iff_accepts {r : Consensus.NewPayloadRequest preset
         | ok a =>
           simp only [hOn, Functor.map, Except.map, Except.ok.injEq] at hStep
           subst hStep
-          exact (newPayloadOnChain_valid_iff_accepts _ hFork
+          exact (newPayloadOnChain_valid_iff_accepts hFork
             (terminal_of_chainAt hParent hTerminal)).mp ⟨params, a, hJson, hOn, hValid⟩
   · intro hAccept
     -- A payload that the node keeps at most as accepted is not known as invalid.
@@ -167,9 +166,7 @@ theorem newPayloadStep_valid_of_processExecutionPayload {config : Consensus.Conf
     (computed : Consensus.processExecutionPayload config
       (executionEngine (node.chainAt (body.executionPayload bellatrix).parentHash post))
       state body bellatrix = .ok after) :
-    ∃ params, newPayloadRequestJson (body.newPayloadRequest state bellatrix)
-        (fun h => absurd h (Nat.not_le.mpr (Nat.lt_trans bellatrix.2 (by decide)))) =
-          some params ∧
+    ∃ params, newPayloadRequestJson (body.newPayloadRequest state bellatrix) = some params ∧
       (node.newPayloadStep (newPayloadVersion fork) params).1 =
         .ok (⟨.valid, some (body.executionPayload bellatrix).blockHash⟩, none) :=
   -- A passing step means that the model on the chain of the head accepts the payload request.

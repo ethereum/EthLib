@@ -10,10 +10,6 @@ From Gloas a builder reveals its payload after its block.
 A payload that is not extended leaves the next head on the empty node.
 
 The source is [EIP-7732](https://eips.ethereum.org/EIPS/eip-7732), fork choice.
-
-For the inclusion lists, it is [EIP-7805][eip7805], in its fork choice changes.
-
-[eip7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#fork-choice-changes
 -/
 
 @[expose] public section
@@ -38,9 +34,6 @@ theorem shouldExtendPayload_of_timely {gloas : .glamsterdam ≤ fork} {root : Ro
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
-    -- From Heze the payload must also satisfy its inclusion lists.
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     -- The payload committee of the slot votes on whether the payload came on time.
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
     -- More than half of the committee must vote that it came on time.
@@ -56,7 +49,7 @@ theorem shouldExtendPayload_of_timely {gloas : .glamsterdam ≤ fork} {root : Ro
   have present : store.payloadDataAvailability gloas root true = .ok true := by
     rw [payloadDataAvailability_of_verified availableFound verified]
     simpa [ptcMajority] using available
-  exact shouldExtendPayload_of_votes_or_no_boost found nextOk current verified satisfied onTime
+  exact shouldExtendPayload_of_votes_or_no_boost found nextOk current verified onTime
     present (.inl rfl)
 
 /-- From Gloas the walk from a node above the pending node of a block reaches that node.
@@ -233,35 +226,6 @@ theorem isAncestor_empty_getHead_of_not_shouldExtendPayload (lower : store.Paren
     simp only [walk, pure, Except.pure, Except.ok.injEq] at empty ⊢
     cases status : ancestor.payloadStatus <;> simp_all
 
-/-- From Heze, the next head never goes through the full node of a payload that fails its lists.
-
-From two slots after the block, the votes weigh both nodes, and this no longer holds.
-
-Each known block must sit at a later slot than its known parent. -/
-theorem isAncestor_empty_getHead_of_not_satisfied (lower : store.ParentsBelow)
-    (heze : .hegota ≤ fork) {nodes : List ForkChoiceNode} {head : ForkChoiceNode} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot}
-    (found : store.blocks[root]? = some block)
-    -- The block is of the previous slot.
-    (nextOk : Uint64.addChecked block.slot 1 = .ok next)
-    (current : store.getCurrentSlot config = .ok next)
-    -- The store does not count the payload of the block as satisfying its lists.
-    --
-    -- A payload that the store has not verified counts as failing them.
-    (unsatisfied : store.isPayloadInclusionListSatisfied heze root = .ok false)
-    -- Its empty node is among the viable nodes.
-    (tree : store.getFilteredNodeTree config = .ok nodes) (emptyIn : ⟨root, .empty⟩ ∈ nodes)
-    (headOk : store.getHead config = .ok head)
-    -- The head goes through the block.
-    (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
-    -- Then the head goes through the empty node of the block, and not through its full node.
-    store.isAncestor head ⟨root, .empty⟩ = .ok true ∧
-      store.isAncestor head ⟨root, .full⟩ = .ok false :=
-  isAncestor_empty_getHead_of_not_shouldExtendPayload (gloas := Nat.le_trans (by decide) heze)
-    lower found nextOk current
-    (shouldExtendPayload_of_not_satisfied heze found nextOk current unsatisfied)
-    tree emptyIn headOk through
-
 /-- A timely and available payload is extended by the next head.
 
 Each known block must sit at a later slot than its known parent. -/
@@ -275,9 +239,6 @@ theorem isAncestor_full_getHead_of_timely (lower : store.ParentsBelow)
     (current : store.getCurrentSlot config = .ok next)
     -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
-    -- From Heze the payload also satisfied its inclusion lists.
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
     -- More than half of its payload committee voted that the payload came on time.
     (timely : ptcThreshold preset < timelyVotes.toList.countP (· == some true))
@@ -292,7 +253,7 @@ theorem isAncestor_full_getHead_of_timely (lower : store.ParentsBelow)
     -- Then the head goes through the full node of the block.
     store.isAncestor head ⟨root, .full⟩ = .ok true :=
   isAncestor_full_getHead_of_shouldExtendPayload lower found nextOk current verified
-    (shouldExtendPayload_of_timely found nextOk current verified satisfied timelyFound timely
+    (shouldExtendPayload_of_timely found nextOk current verified timelyFound timely
       availableFound available) tree fullIn headOk through
 
 /-- A timely and available payload is extended by the next head, in a store the handlers build.
@@ -314,8 +275,6 @@ theorem Reachable.isAncestor_full_getHead_of_timely {anchorState : BeaconState p
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
     (timely : ptcThreshold preset < timelyVotes.toList.countP (· == some true))
     (availableFound : (store.payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
@@ -325,7 +284,7 @@ theorem Reachable.isAncestor_full_getHead_of_timely {anchorState : BeaconState p
     (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
     store.isAncestor head ⟨root, .full⟩ = .ok true :=
   Store.isAncestor_full_getHead_of_timely (reachable.parentsBelow anchorSlot unknown) found nextOk
-    current verified satisfied timelyFound timely availableFound available tree fullIn headOk
+    current verified timelyFound timely availableFound available tree fullIn headOk
     through
 
 end Store

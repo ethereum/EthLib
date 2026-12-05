@@ -1674,13 +1674,6 @@ def bindings : List Binding := [
       "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, " ++
       "optimistic_roots: list[bytes], head: bytes, head_payload_status: int) -> bool",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
-  ⟨"consensus_inclusion_list_satisfaction",
-    `EthLib.Consensus.Exports.inclusionListSatisfactionExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
-      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, " ++
-      "validation_status: int, satisfied: bool, validated_root: bytes | None, " ++
-      "roots: list[bytes]) -> list[bool | None]",
-    [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_is_optimistic_restricted_domain",
     `EthLib.Consensus.Exports.isOptimisticRestrictedDomainExport,
     "(domain_type: bytes) -> bool", [], some "ForkChoiceError"⟩,
@@ -1709,13 +1702,13 @@ def bindings : List Binding := [
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"consensus_get_execution_payload_bid", `EthLib.Consensus.Exports.getExecutionPayloadBidExport,
     "(name: str, fork: str, state: bytes, payload: bytes, requests: bytes, " ++
-      "commitments: bytes, fee_recipient: bytes, inclusion_list_bits: bytes, slot: int, " ++
+      "commitments: bytes, fee_recipient: bytes, slot: int, " ++
       "builder_index: int, value: int) -> bytes",
     [`EthLib.Serialization.Ssz.Err], some "SszError"⟩,
   ⟨"consensus_get_self_built_execution_payload_bid",
     `EthLib.Consensus.Exports.getSelfBuiltExecutionPayloadBidExport,
     "(name: str, fork: str, state: bytes, payload: bytes, requests: bytes, " ++
-      "commitments: bytes, fee_recipient: bytes, inclusion_list_bits: bytes) -> bytes",
+      "commitments: bytes, fee_recipient: bytes) -> bytes",
     [`EthLib.Serialization.Ssz.Err], some "SszError"⟩,
   ⟨"consensus_get_execution_payload_envelope",
     `EthLib.Consensus.Exports.getExecutionPayloadEnvelopeExport,
@@ -1901,8 +1894,7 @@ def bindings : List Binding := [
     some "ConsensusError"⟩,
   ⟨"consensus_reqresp_response_valid", `EthLib.Consensus.Exports.reqRespResponseValidExport,
     "(name: str, fork: str, protocol: str, request: bytes, " ++
-      "items: list[tuple[int | bytes, ...]], committee: list[int], " ++
-      "genesis_validators_root: bytes | None) -> bool",
+      "items: list[tuple[int | bytes, ...]], genesis_validators_root: bytes | None) -> bool",
     [`EthLib.Consensus.BoundsError, `EthLib.Serialization.Ssz.Err], some "ConsensusError"⟩,
   ⟨"consensus_gossip_topic_bound", `EthLib.Consensus.Exports.gossipTopicBoundExport,
     "(name: str, fork: str, topic: str) -> int",
@@ -2649,9 +2641,6 @@ def bindings : List Binding := [
     "(config: dict[str, Any], state: bytes, anchor: tuple[str, bytes, list[bytes]], " ++
       "terminal_total_difficulty: int, total_difficulty: int, requests: list[dict[str, Any]]) " ++
       "-> list[dict[str, Any]]",
-    [`EthLib.Engine.EngineError], some "EngineError"⟩,
-  ⟨"engine_get_inclusion_list", `EthLib.Engine.Exports.getInclusionListExport,
-    "(candidates: list[bytes], request: dict[str, Any]) -> list[str]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_exchange_capabilities", `EthLib.Engine.Exports.exchangeCapabilitiesExport,
     "(request: dict[str, Any]) -> list[str]",

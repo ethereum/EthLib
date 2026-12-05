@@ -650,10 +650,7 @@ The timestamp is the time of the slot of that state, and the RANDAO mix is that 
 The fee recipient and the target of the gas limit are those given.
 
 The parent root is the root of the latest block header of that state, and the slot is its slot.
-
-From Heze the attributes carry the transactions of the inclusion lists of the slot before.
-
-They are the lists on the head, each transaction as its bytes. -/
+-/
 theorem prepareExecutionPayloadGloas_eq_ok {safe finalized : Hash32}
     {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
     {attributes : PayloadAttributes fork}
@@ -670,21 +667,14 @@ theorem prepareExecutionPayloadGloas_eq_ok {safe finalized : Hash32}
         attributes.withdrawals capella = withdrawals.toList.map executionWithdrawal) ∧
       (∀ deneb : .dencun ≤ fork,
         hashTreeRoot base.latestBlockHeader = .ok (attributes.parentBeaconBlockRoot deneb)) ∧
-      attributes.slotNumber gloas = base.slot ∧ attributes.targetGasLimit gloas = targetGasLimit ∧
-      (∀ heze : .hegota ≤ fork, ∃ transactions,
-        getPayloadInclusionListTransactions store heze base head.root = .ok transactions ∧
-          attributes.inclusionListTransactions heze = transactions.map fun tx => ⟨tx.data⟩) := by
+      attributes.slotNumber gloas = base.slot ∧
+        attributes.targetGasLimit gloas = targetGasLimit := by
   unfold prepareExecutionPayloadGloas at prepared
   obtain ⟨⟨base, withdrawals, headBlockHash⟩, parented, built⟩ := bind_ok_iff.mp prepared
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at built
-  obtain ⟨timestamp, timed, mix, mixed, root, rooted, lists, listed, rfl, rfl, rfl⟩ := built
-  refine ⟨base, withdrawals, parented, rfl, rfl, mapError_ok_iff.mp timed,
-    mapError_ok_iff.mp mixed, rfl, fun _ => rfl, fun _ => mapError_ok_iff.mp rooted, rfl, rfl,
-    fun heze => ?_⟩
-  simp only [payloadInclusionListTransactions, heze, ↓reduceDIte] at listed
-  obtain ⟨found, foundOk, built⟩ := bind_ok_iff.mp listed
-  obtain rfl := Except.ok.inj built
-  exact ⟨found, mapError_ok_iff.mp foundOk, rfl⟩
+  obtain ⟨timestamp, timed, mix, mixed, root, rooted, rfl, rfl, rfl⟩ := built
+  exact ⟨base, withdrawals, parented, rfl, rfl, mapError_ok_iff.mp timed,
+    mapError_ok_iff.mp mixed, rfl, fun _ => rfl, fun _ => mapError_ok_iff.mp rooted, rfl, rfl⟩
 
 /-- A block on the update of its proposer leaves the parent step with the state of the attributes.
 
@@ -934,7 +924,7 @@ theorem checkExecutionPayloadBid_of_prepareExecutionPayloadGloas {safe finalized
     {payload : Consensus.ExecutionPayload preset fork} {requests : ExecutionRequests preset fork}
     {commitments : BlobKZGCommitments preset fork} {slot : Slot} {recipient : ExecutionAddress}
     {builderIndex : BuilderIndex} {value : Gwei}
-    {bits : Since .hegota fork (InclusionListBits preset)} {bid : ExecutionPayloadBid preset fork}
+    {bid : ExecutionPayloadBid preset fork}
     {block : BeaconBlock preset fork} {parented header after : BeaconState preset fork}
     {capella : .shapella ≤ fork}
     {withdrawalsPayload : Until .glamsterdam fork (Consensus.ExecutionPayload preset fork)}
@@ -946,7 +936,7 @@ theorem checkExecutionPayloadBid_of_prepareExecutionPayloadGloas {safe finalized
     (parentHash : payload.parentHash = update.headBlockHash)
     (randao : payload.prevRandao = attributes.prevRandao)
     (built : getExecutionPayloadBid state payload requests commitments slot recipient builderIndex
-      value bits = .ok bid)
+      value = .ok bid)
     (carried : (block.body.signedExecutionPayloadBid gloas).message = bid)
     (recorded : ∀ root, Serialization.Ssz.SszType.hashTreeRoot state.latestBlockHeader = .ok root →
       getBlockRootAtSlot state (state.slot - 1) = .ok root)

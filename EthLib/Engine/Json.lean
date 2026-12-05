@@ -271,55 +271,6 @@ def payloadStatusOfJson (j : Json) : Decode (PayloadStatus × Option String) := 
   let validationError ← lift ((fs.lookup "validationError").mapM (string "validationError"))
   return (⟨status, latestValidHash⟩, validationError)
 
-/-! ## Bogota -/
-
-/-- A payload status of version 2 as JSON: the three fields of version 1, then one more.
-
-That field says whether the payload satisfies its inclusion list, as a boolean or `null`.
-
-`PayloadStatusV2` of [`bogota.md`][status] asks for `null` unless the status is valid.
-
-Its status is never an invalid block hash.
-
-The writer leaves both rules to its caller.
-
-[status]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#payloadstatusv2 -/
-def payloadStatusV2Json (s : PayloadStatus) (validationError : Option String)
-    (inclusionListSatisfied : Option Bool) : Json :=
-  Json.mkObj (payloadStatusPairs s validationError ++
-    -- `PayloadStatusV2` appends `inclusionListSatisfied`, `BOOLEAN|null`.
-    [("inclusionListSatisfied", optionJson .bool inclusionListSatisfied)])
-
-/-- A payload status of version 2, with its validation error and its inclusion list verdict.
-
-As for version 1, the decoder checks the form only, not which verdict goes with which status. -/
-def payloadStatusV2OfJson (j : Json) :
-    Decode (PayloadStatus × Option String × Option Bool) := do
-  let fs ← fields "payloadStatus" j
-  -- `inclusionListSatisfied`: `BOOLEAN|null`, and a `null` or absent verdict reads as none.
-  let satisfied ← lift ((fs.lookup "inclusionListSatisfied").mapM (bool "inclusionListSatisfied"))
-  -- `PayloadStatusV2` has the syntax of `PayloadStatusV1` for its other members.
-  let (s, e) ← payloadStatusOfJson
-    (Json.mkObj (fs.filter fun (name, _) => name != "inclusionListSatisfied"))
-  -- Its `status` is `VALID`, `INVALID`, `SYNCING` or `ACCEPTED`, never `INVALID_BLOCK_HASH`.
-  if s.status = .invalidBlockHash then invalid "payloadStatus: not a status of version 2"
-  return (s, e, satisfied)
-
-/-- The transactions of an inclusion list as JSON: an array of byte strings. -/
-def inclusionListJson (transactions : List ByteArray) : Json :=
-  listJson (dataJson ·.data.toList) transactions
-
-/-- The transactions of an inclusion list: an array of byte strings.
-
-Each entry may be any byte string, by [`bogota.md`][bogota].
-
-[bogota]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6 -/
-def inclusionListOfJson (j : Json) : Read (List ByteArray) :=
-  -- `engine_newPayloadV6`, parameter 5: an `Array of DATA`, each entry a byte list.
-  --
-  -- Step 4: an entry that is no valid transaction still reads, and the method must tolerate it.
-  array "inclusionListTransactions" (bytes "inclusionListTransaction") j
-
 end EthLib.Engine.Json
 
 namespace EthLib.Engine

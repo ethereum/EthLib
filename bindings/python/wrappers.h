@@ -518,7 +518,6 @@ PyObject* py_consensus_get_eth1_vote (PyObject* self, PyObject* args);
 PyObject* py_consensus_is_execution_block (PyObject* self, PyObject* args);
 PyObject* py_consensus_is_optimistic_candidate_block (PyObject* self, PyObject* args);
 PyObject* py_consensus_is_optimistic_node (PyObject* self, PyObject* args);
-PyObject* py_consensus_inclusion_list_satisfaction (PyObject* self, PyObject* args);
 PyObject* py_consensus_latest_verified_ancestor (PyObject* self, PyObject* args);
 PyObject* py_consensus_on_valid_payload (PyObject* self, PyObject* args);
 PyObject* py_consensus_on_invalidated_payload (PyObject* self, PyObject* args);
@@ -786,7 +785,6 @@ PyObject* py_engine_read_get_blobs_result                (PyObject* self, PyObje
 PyObject* py_engine_exchange_transition_configuration     (PyObject* self, PyObject* args);
 PyObject* py_engine_exchange_capabilities                (PyObject* self, PyObject* args);
 PyObject* py_engine_get_client_version                   (PyObject* self, PyObject* args);
-PyObject* py_engine_get_inclusion_list                   (PyObject* self, PyObject* args);
 PyObject* py_engine_run_node                             (PyObject* self, PyObject* args);
 PyObject* py_engine_error_object                         (PyObject* self, PyObject* args);
 PyObject* py_engine_rewrite_params                       (PyObject* self, PyObject* args);

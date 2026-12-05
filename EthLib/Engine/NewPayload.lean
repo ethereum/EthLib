@@ -9,13 +9,13 @@ public import EthLib.Execution.Blocks.Transition
 /-!
 # `Engine.NewPayload`
 
-The checks of `engine_newPayload`, versions 1 to 6, and the status that each payload gets.
+The checks of `engine_newPayload`, versions 1 to 5, and the status that each payload gets.
 
 Sources, at commit `1ca0818` of execution-apis:
 
-- versions [1][v1], [2][v2], [3][v3], [4][v4], [5][v5] and [6][v6] of the method
+- versions [1][v1], [2][v2], [3][v3], [4][v4] and [5][v5] of the method
 - the updates of earlier versions by [Cancun][cancun], [Prague][prague] and [Osaka][osaka]
-- the updates of version 4 by [Amsterdam][amsterdam] and of version 5 by [Bogota][bogota]
+- the update of version 4 by [Amsterdam][amsterdam]
 
 [v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_newpayloadv1
 [v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/shanghai.md#engine_newpayloadv2
@@ -26,8 +26,6 @@ Sources, at commit `1ca0818` of execution-apis:
 [osaka]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#prague-api
 [amsterdam]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#update-the-methods-of-previous-forks
 [v5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_newpayloadv5
-[v6]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6
-[bogota]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#update-the-methods-of-previous-forks
 -/
 
 @[expose] public section
@@ -68,22 +66,16 @@ def acceptsFork (version : Nat) (fork : Fork) : Bool :=
   -- So here it takes every fork from Pectra before Glamsterdam, BPO1 to BPO5 included.
   | 4 => decide (.pectra ≤ fork) && decide (fork < .glamsterdam)
   -- Version 5, step 1: the time frame of Amsterdam, here Glamsterdam.
-  --
-  -- The update by Bogota ends it at Bogota, here Hegota.
   | 5 => fork == .glamsterdam
-  -- The Engine API calls the execution side of Hegotá by the name Bogota.
-  --
-  -- Version 6, step 1: the time frame of Bogota, here Hegota.
-  | 6 => fork == .hegota
   -- No other version of the method exists.
   | _ => false
 
 /-- The number of parameters of a version of the method. -/
 def paramCount (version : Nat) : Nat :=
-  -- Version 6 takes five parameters, versions 4 and 5 four, and version 3 three.
+  -- Versions 4 and 5 take four parameters, and version 3 three.
   --
   -- Versions 1 and 2 take one, the payload.
-  if version ≥ 6 then 5 else if version ≥ 4 then 4 else if version = 3 then 3 else 1
+  if version ≥ 4 then 4 else if version = 3 then 3 else 1
 
 /-- Whether a version of the method takes a version of the payload structure.
 
@@ -103,7 +95,7 @@ def acceptsStructure (version layout : Nat) : Bool :=
 def payloadParam (version : Nat) (j : Json) :
     Decode (AnyPayload × Option (ByteArray × UInt64)) := do
   if version ≥ 5 then
-    -- Versions 5 and 6 take `ExecutionPayloadV4`, which appends `blockAccessList` and `slotNumber`.
+    -- Version 5 takes `ExecutionPayloadV4`, which appends `blockAccessList` and `slotNumber`.
     --
     -- Version 5, step 2: a missing `blockAccessList` is an invalid parameter, `-32602`.
     --
@@ -149,17 +141,6 @@ def newPayloadParams (version : Nat) (params : Json) :
   -- Parameter 4, from version 4: `executionRequests`, an array of data.
   let requests ← if version ≥ 4 then
     some <$> array "executionRequests" (bytes "request") (← param 3) else pure none
-  -- Parameter 5, from version 6: `inclusionListTransactions`, an array of data.
-  --
-  -- Version 6, step 4: a malformed transaction rejects no payload, so any byte string reads.
-  --
-  -- The checks here use the list no further.
-  --
-  -- Whether a payload satisfies it needs the execution rules of Bogota, which this library lacks.
-  --
-  -- So steps 2 and 3 of version 6 are not modelled: the status has no inclusion-list field.
-  if version ≥ 6 then
-    let _ ← inclusionListOfJson (← param 4)
   return (any, amsterdam, hashes, beaconRoot, requests)
 
 /-- The parameters of a version of the method as JSON, in the order that the version takes. -/
@@ -181,27 +162,6 @@ def newPayloadParamsJson {fork : Fork} (version : Nat) (payload : ExecutionPaylo
     (if 3 ≤ version then [listJson versionedHashJson hashes, dataJson beaconRoot.toList]
       else []) ++
     (if 4 ≤ version then [listJson (dataJson ·.data.toList) requests] else [])).toArray
-
-/-- The parameters of version 6, from Bogota: those of version 5, then an inclusion list. -/
-def newPayloadV6Params (params : Json) :
-    Decode ((AnyPayload × Option (ByteArray × UInt64) × Option (List VersionedHash) ×
-      Option Hash32 × Option (List ByteArray)) × List ByteArray) := do
-  -- The five parameters of version 6, none of them `null`.
-  let six ← newPayloadParams 6 params
-  -- Parameter 5, the inclusion list, which the line above has read already.
-  let inclusionList ← match params with
-    | .arr items => inclusionListOfJson (items[4]?.getD .null)
-    | _ => invalid "params: not an array"
-  return (six, inclusionList)
-
-/-- The parameters of version 6 as JSON: those of version 5, then the inclusion list. -/
-def newPayloadV6ParamsJson {fork : Fork} (payload : ExecutionPayload fork)
-    (amsterdam : ByteArray × UInt64) (hashes : List VersionedHash) (beaconRoot : Hash32)
-    (requests : List ByteArray) (inclusionList : List ByteArray) : Json :=
-  -- The parameters of version 5 are an array, and the inclusion list goes at its end.
-  match newPayloadParamsJson 5 payload (some amsterdam) hashes beaconRoot requests with
-  | .arr items => .arr (items.push (inclusionListJson inclusionList))
-  | other => other
 
 /-- Whether request lists have more than one byte each, with strictly increasing types. -/
 def validRequests : List ByteArray → Bool
@@ -236,9 +196,7 @@ def checkNewPayload (config : ChainConfig) (version : Nat) (params : Json) :
   let (any, amsterdam, hashes, beaconRoot, requests) ← newPayloadParams version params
   -- Version 4, step 3: an element out of order, too short or of a repeated type is `-32602`.
   --
-  -- Versions 5 and 6 follow the specification of version 4, so the rule holds for them too.
-  --
-  -- Version 6 restates the order of the elements in its parameter 4, without the error.
+  -- Version 5 follows the specification of version 4, so the rule holds for it too.
   if let some requests := requests then
     unless validRequests requests do invalid "executionRequests: out of order or too short"
   -- The fork of the payload is the active fork at its number and its timestamp.

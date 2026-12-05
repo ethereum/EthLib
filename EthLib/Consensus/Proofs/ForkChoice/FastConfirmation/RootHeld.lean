@@ -164,10 +164,10 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
       exact Store.getCheckpointBlock_of_same_blocks (reached v honest k) same boundaryOk
         (UInt64.le_trans ((reached u caller n).anchorSlot_le anchorLe reachedFound) reachedLe)
         ⟨signerBlock, signerKnown⟩ callerRead
-    obtain ⟨found, -⟩ := (e.blocks_of_partiallySynchronous_of_anchorSlot sync
-      (fun _ => anchorLe) admitted anchorStore honest receiver (anchored v honest)
-      (anchored w receiver) (by simp only [Nat.max_zero]; omega) rBound current finalizedKnown
-      signerKnown signerFinal).resolve_right (e.not_honestCollision_of_agree agree)
+    obtain ⟨found, -⟩ := (e.blocks_of_partiallySynchronous sync admitted anchorStore honest
+      receiver (anchored v honest) (anchored w receiver) (by simp only [Nat.max_zero]; omega)
+      rBound current finalizedKnown signerKnown signerFinal).resolve_right
+      (e.not_honestCollision_of_agree agree)
     exact ⟨signerBlock, found⟩
   intro w receiver j atLeast atMost current
   by_cases sameTime : (e.world j).time = begin.toNat

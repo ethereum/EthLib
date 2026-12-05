@@ -2047,6 +2047,41 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, the fork Hegotá no longer has the fork-choice enforced inclusion lists of EIP-7805.
+  consensus-specs moved EIP-7805 out of Heze into an optional feature on 2026-12-04 ([consensus-specs#5927](https://github.com/ethereum/consensus-specs/pull/5927)), and EthLib specifies forks only, so both layers drop it.
+  Heze now has the bid, the topics and the req/resp protocols of Gloas.
+  - In Python, `consensus.inclusion_list_satisfaction` and `engine.get_inclusion_list` are removed.
+    `consensus.get_execution_payload_bid` and `consensus.get_self_built_execution_payload_bid` lose the argument `inclusion_list_bits`, and `consensus.reqresp_is_valid_response` loses the argument `committee`.
+  - The containers `InclusionList`, `SignedInclusionList`, `InclusionListBits` and `InclusionListCommittee` are removed, with the store of inclusion lists, the committee and its domain `DOMAIN_INCLUSION_LIST_COMMITTEE`.
+    The presets `INCLUSION_LIST_COMMITTEE_SIZE`, `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE` and `MAX_SIGNED_INCLUSION_LIST_SIZE` are removed.
+    The configurations `INCLUSION_LIST_DUE_BPS`, `MAX_REQUEST_INCLUSION_LIST`, `MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS` and `MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST` are removed.
+  - `ExecutionPayloadBid` loses the field `inclusion_list_bits`, so it has the same twelve fields at Gloas and Heze, and `upgradeBidToHeze` copies the Gloas bid field by field.
+    `Parameters.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE` is removed: the gossip limit of a bid is `preset.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE` at every fork from Gloas.
+    The gossip check of a bid no longer ignores a bid for its inclusion bits.
+  - The `inclusion_list` gossip topic and the `inclusion_lists_by_indices` protocol are removed.
+  - The fork choice store loses `inclusionLists` and `payloadInclusionListSatisfaction`.
+    `onInclusionList`, `checkInclusionList`, `recordEnvelope`, `recordPayloadInclusionListSatisfaction`, `isPayloadInclusionListSatisfied`, `recordValidatedInclusionListSatisfaction`, `OptimisticStore.onValidatedPayload` and `BlockSources.inclusionListSatisfied` are removed, with the `inclusionList` steps of the reachable store and of the network model.
+  - `onExecutionPayloadEnvelope` no longer returns early at Heze for a payload that the store holds, so it acts as at Gloas.
+    Its theorems `Store.onExecutionPayloadEnvelope_ok`, `_of_ok`, `_of_unknown`, `_of_data_error`, `_of_invalid`, `_changes`, `_verified` and `_isPayloadVerified_iff` lose the hypothesis `fresh`, and `_changes` now says that only the map of payload envelopes changes.
+    The theorems of `shouldExtendPayload` lose the hypothesis `satisfied`.
+  - `Execution.blocks_of_partiallySynchronous_of_anchorSlot` is renamed back to `Execution.blocks_of_partiallySynchronous`.
+    It, `Execution.payloadVerified_of_partiallySynchronous` and `VoteAt.validatePayloadVote_or_collision` lose the hypothesis `anchorSlot`, which only the inclusion lists needed.
+    `Store.Reachable.payloadInclusionListSatisfaction_isSome` and `getForkchoiceStore_heze` are removed.
+  - `ForkChoiceError` loses its nine inclusion list errors and `payloadNotOptimistic`, which only the inclusion lists raised.
+    Their codes 43 to 52 are retired and not reused, and code 53 keeps its meaning.
+  - `getSignedInclusionList`, `getPayloadInclusionListTransactions`, `getBidInclusionListBits` and `isBidInclusionListInclusive` are removed.
+    `getExecutionPayloadBid` and `getSelfBuiltExecutionPayloadBid` lose the argument of the inclusion list bits.
+    The payload attributes of a Heze proposer carry no inclusion list, and `prepareExecutionPayloadGloas_eq_ok` loses that conjunct.
+  - In the Engine API, `engine_newPayloadV6`, `engine_forkchoiceUpdatedV5`, `PayloadAttributesV5`, `PayloadStatusV2` and `engine_getInclusionListV1` are removed, since the Bogotá document of execution-apis defines only these methods of EIP-7805.
+    EthLib defines versions 1 to 5 of `engine_newPayload` and versions 1 to 4 of `engine_forkchoiceUpdated`.
+    `exists_acceptsFork_iff` and `exists_attributesTakeFork_iff` now end before Hegotá: some version takes a fork exactly when the fork is from Paris to Glamsterdam.
+    No version takes a payload or attributes of Hegotá yet, so Heze calls no version of `engine_newPayload` (`newPayloadVersion .hegota = 0`).
+    `PayloadAttributes` loses `inclusionListTransactions`, `attributesForkAt` maps Hegotá to the structure of Glamsterdam, and the input of a payload ID loses its inclusion list part.
+  - The Heze vectors of consensus-specs v1.7.0-beta.5 encode the bid of EIP-7805.
+    So the vendored Heze cases that hold a state, a block, a body or a bid are removed, with the `ssz_static` Heze cases of those containers and of `InclusionList` and `SignedInclusionList`.
+    Heze vector coverage returns with the next release of consensus-specs.
+  - Migration: drop the inclusion list arguments and calls, and any handling of the codes 43 to 52 of `ForkChoiceError`.
+
 - In Lean and Python, the fork timeline ends at PQ, after Hegotá: the post-quantum upgrade of the consensus layer, whose signatures EIP-8530 specifies.
   - `Fork.pq` is the last case of `Fork`, with the name `pq`, and `Fork.last` is now `pq`.
   - The configuration holds `PQ_FORK_VERSION` and `PQ_FORK_EPOCH`: `0xe0000000` on mainnet, `0xe0000001` on minimal, both at the far future epoch.

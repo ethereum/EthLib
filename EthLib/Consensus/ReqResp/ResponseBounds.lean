@@ -25,7 +25,6 @@ This module does not compute it, and it does not check that the protocol exists 
 - Blob sidecars by range and by root carry a blob sidecar.
 - Data column sidecars by range and by root carry a data column sidecar of `chunkFork`.
 - From Gloas, payload envelopes by range and by root carry a signed envelope of `chunkFork`.
-- From Heze, inclusion lists by indices carry a signed inclusion list.
 
 An unknown version of the status or metadata protocol has no type.
 
@@ -35,8 +34,7 @@ From Gloas, the networking specification also sets a size limit on the chunks of
 
 [EIP-7688](https://eips.ethereum.org/EIPS/eip-7688#network-message-size-bounds) asks for them.
 
-- Data column sidecars by range and by root have one from Gloas, from the largest blob limit.
-- Inclusion lists by indices have one from Heze, a preset value.
+Data column sidecars by range and by root have one from Gloas, from the largest blob limit.
 
 The largest length of a chunk is that of its type, or the size limit if that is lower.
 -/
@@ -78,20 +76,15 @@ def responseDesc (preset : Preset) (config : Config) (chunkFork : Fork) (id : Pr
   -- Payload envelopes: a signed envelope of the chunk fork.
   | .executionPayloadEnvelopesByRange | .executionPayloadEnvelopesByRoot =>
     some (SszType.desc (SignedExecutionPayloadEnvelope preset chunkFork))
-  -- Inclusion lists: a signed inclusion list.
-  | .inclusionListsByIndices => some (SszType.desc SignedInclusionList)
 
 /-- The size limit that the networking specification sets on the chunks of a protocol, at a fork.
 
-Data column sidecars have one from Gloas, and inclusion lists from Heze. -/
+Data column sidecars have one from Gloas. -/
 def ReqRespProtocol.sizeLimit (preset : Preset) (config : Config) (chunkFork : Fork) :
     ReqRespProtocol → Option UInt64
   -- Data column sidecars, from Gloas: the largest size of a column sidecar.
   | .dataColumnSidecarsByRange | .dataColumnSidecarsByRoot =>
     if .glamsterdam ≤ chunkFork then some (computeMaxDataColumnSidecarSize preset config) else none
-  -- Inclusion lists, from Heze: `MAX_SIGNED_INCLUSION_LIST_SIZE`.
-  | .inclusionListsByIndices =>
-    if .hegota ≤ chunkFork then some preset.MAX_SIGNED_INCLUSION_LIST_SIZE else none
   -- No other protocol has a size limit.
   | _ => none
 

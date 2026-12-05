@@ -1,6 +1,0 @@
-preset: minimal
-fork: heze
-runner: operations
-handler: voluntary_exit
-suite: pyspec_tests
-case: invalid_validator_not_active

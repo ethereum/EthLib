@@ -170,6 +170,8 @@ inductive Fork where
 
   It schedules EIP-7805 and EIP-8141.
 
+  EthLib leaves out EIP-7805, which the consensus specification of Heze does not hold.
+
   Heze also holds EIP-8015 and EIP-8365, which EIP-8081 only considers or proposes.
 
   On 2026-11-03 all of these EIPs are Drafts, and so is EIP-8081.

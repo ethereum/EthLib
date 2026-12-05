@@ -4,7 +4,6 @@ public import EthLib.Consensus.Containers.Bid
 public import EthLib.Consensus.DataAvailability.Blob
 public import EthLib.Consensus.DataAvailability.Column
 public import EthLib.Consensus.Containers.Block
-public import EthLib.Consensus.Containers.InclusionList
 public import EthLib.Consensus.Containers.PayloadAttestation
 public import EthLib.Consensus.Containers.ProposerPreferences
 public import EthLib.Consensus.Gossip.Topics
@@ -33,8 +32,7 @@ From Gloas, the networking specification sets a size limit on the messages of so
 
 The limits are preset values, but that of a data column sidecar follows from the largest blob limit.
 
-- Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
-- Inclusion lists have one from Heze, and Heze raises the limit of a bid for its inclusion bits.
+Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
 
 The bound is the largest size of the type, or the size limit of the topic if that is lower.
 -/
@@ -66,7 +64,6 @@ def GossipTopic.messageDesc (preset : Preset) (fork : Fork) : GossipTopic → De
   | .executionPayload => SszType.desc (SignedExecutionPayloadEnvelope preset fork)
   | .payloadAttestationMessage => SszType.desc PayloadAttestationMessage
   | .proposerPreferences => SszType.desc SignedProposerPreferences
-  | .inclusionList => SszType.desc SignedInclusionList
 
 /-- The SSZ type of the message of a topic at a fork, if the fork lists the topic. -/
 def topicDesc (preset : Preset) (config : Config) (fork : Fork) (topic : GossipTopic) :
@@ -76,10 +73,6 @@ def topicDesc (preset : Preset) (config : Config) (fork : Fork) (topic : GossipT
 /-- The size limit that the networking specification sets on the message of a topic at a fork.
 
 Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
-
-Inclusion lists have one from Heze.
-
-The limit of a bid is that of its fork, which Heze raises for the inclusion bits.
 
 The limit of a data column sidecar follows from the largest blob limit of the configuration. -/
 def GossipTopic.sizeLimit (preset : Preset) (config : Config) (fork : Fork) :
@@ -91,9 +84,7 @@ def GossipTopic.sizeLimit (preset : Preset) (config : Config) (fork : Fork) :
   | .dataColumnSidecar _ =>
     if .glamsterdam ≤ fork then some (computeMaxDataColumnSidecarSize preset config) else none
   | .executionPayloadBid =>
-    if .glamsterdam ≤ fork then some (parameters preset fork).MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE
-    else none
-  | .inclusionList => if .hegota ≤ fork then some preset.MAX_SIGNED_INCLUSION_LIST_SIZE else none
+    if .glamsterdam ≤ fork then some preset.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE else none
   | _ => none
 
 /-- The bound on the payload length of a topic at a fork, if the fork lists the topic.

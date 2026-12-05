@@ -242,15 +242,7 @@ theorem onExecutionPayloadEnvelope_ordered {checks : SignatureChecks}
     {signed : SignedExecutionPayloadEnvelope preset fork} (ordered : store.EpochsOrdered)
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
     after.EpochsOrdered := by
-  obtain ⟨_, _, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
-  exact ordered
-
-/-- From Heze, an accepted inclusion list keeps the checkpoints. -/
-theorem onInclusionList_ordered {checks : SignatureChecks} {heze : .hegota ≤ fork}
-    {signed : SignedInclusionList} (ordered : store.EpochsOrdered)
-    (accepted : store.onInclusionList config checks heze signed = .ok after) :
-    after.EpochsOrdered := by
-  obtain ⟨_, _, rfl⟩ := onInclusionList_ok heze accepted
+  obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
   exact ordered
 
 /-- A block keeps the state of each block within the invariant. -/
@@ -1078,11 +1070,6 @@ theorem Store.Reachable.ordered_finalized (anchor : Invariant anchorState)
       Store.StatesHold.of_eq ih.1.2 (Store.onExecutionPayloadEnvelope_frame accepted).2.2⟩,
       Store.held_finalized_of_frame ih.2 (Store.onExecutionPayloadEnvelope_frame accepted).2.2
         (Store.onExecutionPayloadEnvelope_frame accepted).1.2⟩
-  | inclusionList _ accepted ih =>
-    exact ⟨⟨Store.onInclusionList_ordered ih.1.1 accepted,
-      Store.StatesHold.of_eq ih.1.2 (Store.onInclusionList_frame accepted).2.2⟩,
-      Store.held_finalized_of_frame ih.2 (Store.onInclusionList_frame accepted).2.2
-        (Store.onInclusionList_frame accepted).1.2⟩
 
 /-- A reachable store keeps its checkpoints ordered and its states in the invariant.
 
@@ -1123,10 +1110,7 @@ theorem Store.Reachable.checkpointStatesHold (anchor : Invariant anchorState)
     obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
-    exact ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := onInclusionList_ok ‹_› accepted
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact ih
 
 /-- The finalized epoch of a reachable store is at most its justified epoch.
@@ -1204,9 +1188,6 @@ theorem Store.Reachable.justified_le_of_blockState (anchor : Invariant anchorSta
     | envelope _ handled ih =>
       obtain ⟨le, _, states⟩ := Store.onExecutionPayloadEnvelope_frame handled
       exact fun r s found => UInt64.le_trans (ih r s (states ▸ found)) le.1.epoch_le
-    | inclusionList _ handled ih =>
-      obtain ⟨le, _, states⟩ := Store.onInclusionList_frame handled
-      exact fun r s found => UInt64.le_trans (ih r s (states ▸ found)) le.1.epoch_le
   exact all root state held
 
 /-- Forward clocks adopt the pull-up of each held block by the epoch after that block. -/
@@ -1266,10 +1247,7 @@ private theorem Store.ForwardReachable.adoption (anchor : Invariant anchorState)
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
-    exact ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onInclusionList_ok _ accepted
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
     exact ih
 
 /-- Past the epoch of a held block, its pull-up is at most the justified checkpoint of the store.
@@ -1466,10 +1444,7 @@ theorem Store.Reachable.checkpointStatesFromBlocks
     obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
-    exact ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := onInclusionList_ok ‹_› accepted
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact ih
 
 /-- In a store built with one setting of the checks, each checkpoint state comes from its block.
@@ -1494,10 +1469,7 @@ theorem Store.ForwardReachableWith.checkpointStatesFromBlocks {checks : Signatur
     obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
-    exact ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := onInclusionList_ok ‹_› accepted
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact ih
 
 /-- A checkpoint state is in the epoch of its checkpoint or a later one.

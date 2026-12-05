@@ -29,13 +29,12 @@ extern lean_object*
 eth_consensus_get_execution_payload_bid(
   lean_object* name, lean_object* fork, lean_object* state, lean_object* payload,
   lean_object* requests, lean_object* commitments, lean_object* fee_recipient,
-  lean_object* inclusion_list_bits, uint64_t slot, uint64_t builder_index, uint64_t value);
+  uint64_t slot, uint64_t builder_index, uint64_t value);
 
 extern lean_object*
 eth_consensus_get_self_built_execution_payload_bid(
   lean_object* name, lean_object* fork, lean_object* state, lean_object* payload,
-  lean_object* requests, lean_object* commitments, lean_object* fee_recipient,
-  lean_object* inclusion_list_bits);
+  lean_object* requests, lean_object* commitments, lean_object* fee_recipient);
 
 extern lean_object*
 eth_consensus_get_execution_payload_envelope(
@@ -820,11 +819,6 @@ eth_consensus_latest_verified_ancestor(
 
 extern lean_object*
 eth_consensus_is_optimistic_node(
-  lean_object* args
-);
-
-extern lean_object*
-eth_consensus_inclusion_list_satisfaction(
   lean_object* args
 );
 
@@ -2530,15 +2524,6 @@ py_consensus_is_optimistic_node(
 }
 
 PyObject*
-py_consensus_inclusion_list_satisfaction(
-  PyObject* self,
-  PyObject* args
-) {
-  return call_pyvalue_export(
-    eth_consensus_inclusion_list_satisfaction, args, 11, FORK_CHOICE_ERROR);
-}
-
-PyObject*
 py_consensus_latest_verified_ancestor(
   PyObject* self,
   PyObject* args
@@ -2703,7 +2688,7 @@ py_consensus_reqresp_response_valid(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_reqresp_response_valid, args, 7, CONSENSUS_ERROR);
+  return call_pyvalue_export(eth_consensus_reqresp_response_valid, args, 6, CONSENSUS_ERROR);
 }
 
 PyObject*
@@ -2769,24 +2754,24 @@ py_consensus_get_execution_payload_bid(
   PyObject* self,
   PyObject* args
 ) {
-  if (PyTuple_Size(args) != 11) {
-    PyErr_SetString(PyExc_TypeError, "expected 11 arguments");
+  if (PyTuple_Size(args) != 10) {
+    PyErr_SetString(PyExc_TypeError, "expected 10 arguments");
     return NULL;
   }
-  unsigned long long slot = PyLong_AsUnsignedLongLong(PyTuple_GET_ITEM(args, 8));
+  unsigned long long slot = PyLong_AsUnsignedLongLong(PyTuple_GET_ITEM(args, 7));
   if (PyErr_Occurred()) return NULL;
-  unsigned long long builder_index = PyLong_AsUnsignedLongLong(PyTuple_GET_ITEM(args, 9));
+  unsigned long long builder_index = PyLong_AsUnsignedLongLong(PyTuple_GET_ITEM(args, 8));
   if (PyErr_Occurred()) return NULL;
-  unsigned long long value = PyLong_AsUnsignedLongLong(PyTuple_GET_ITEM(args, 10));
+  unsigned long long value = PyLong_AsUnsignedLongLong(PyTuple_GET_ITEM(args, 9));
   if (PyErr_Occurred()) return NULL;
-  PyObject* inputs = PyTuple_GetSlice(args, 0, 8);
+  PyObject* inputs = PyTuple_GetSlice(args, 0, 7);
   if (!inputs) return NULL;
-  lean_object* a[8];
-  int read = strs_bytes_args(inputs, 2, 6, a);
+  lean_object* a[7];
+  int read = strs_bytes_args(inputs, 2, 5, a);
   Py_DECREF(inputs);
   if (!read) return NULL;
   return except_into_pybytes(
-    eth_consensus_get_execution_payload_bid(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7],
+    eth_consensus_get_execution_payload_bid(a[0], a[1], a[2], a[3], a[4], a[5], a[6],
       (uint64_t) slot, (uint64_t) builder_index, (uint64_t) value),
     SSZ_ERROR);
 }
@@ -2796,11 +2781,10 @@ py_consensus_get_self_built_execution_payload_bid(
   PyObject* self,
   PyObject* args
 ) {
-  lean_object* a[8];
-  if (!strs_bytes_args(args, 2, 6, a)) return NULL;
+  lean_object* a[7];
+  if (!strs_bytes_args(args, 2, 5, a)) return NULL;
   return except_into_pybytes(
-    eth_consensus_get_self_built_execution_payload_bid(a[0], a[1], a[2], a[3], a[4], a[5], a[6],
-      a[7]),
+    eth_consensus_get_self_built_execution_payload_bid(a[0], a[1], a[2], a[3], a[4], a[5], a[6]),
     SSZ_ERROR);
 }
 

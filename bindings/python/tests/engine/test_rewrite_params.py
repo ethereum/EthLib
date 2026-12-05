@@ -18,7 +18,12 @@ from .cases import (
 
 PAYLOADS = new_payload_cases()
 CHAINS = forkchoice_chains()
-EXAMPLES = openrpc_examples()
+# The Bogota methods of the source are those of EIP-7805, which Hegota does not hold.
+FOCIL_METHODS = frozenset(
+    {"engine_newPayloadV6", "engine_forkchoiceUpdatedV5", "engine_getInclusionListV1"}
+)
+EXAMPLES = tuple(case for case in openrpc_examples() if case.method not in FOCIL_METHODS)
+FOCIL_EXAMPLES = tuple(case for case in openrpc_examples() if case.method in FOCIL_METHODS)
 
 _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "
 
@@ -95,10 +100,17 @@ def test_openrpc_example(case: Example) -> None:
             engine.rewrite_params(case.method, case.params)
 
 
+@pytest.mark.parametrize("case", FOCIL_EXAMPLES, ids=[case.label for case in FOCIL_EXAMPLES])
+def test_openrpc_example_of_eip_7805(case: Example) -> None:
+    """Each example of a method of EIP-7805 names no method that EthLib defines."""
+    with raises(engine.EngineError, f"no method {case.method}"):
+        engine.rewrite_params(case.method, case.params)
+
+
 def test_openrpc_rejections_exist() -> None:
-    """The 28 examples have distinct names, and every rejection above names one of them."""
+    """The 26 examples have distinct names, and every rejection above names one of them."""
     names = [c.example for c in EXAMPLES]
-    assert len(set(names)) == len(names) == 28
+    assert len(set(names)) == len(names) == 26
     assert set(REJECTED) <= set(names)
 
 
@@ -122,23 +134,6 @@ def test_custody_columns() -> None:
         None,
         None,
     ]
-
-
-def test_attributes_of_version_5() -> None:
-    """Attributes of version 5 are written back with their inclusion list, any byte strings."""
-    attributes = {
-        "timestamp": "0x5",
-        "prevRandao": "0x" + "00" * 32,
-        "suggestedFeeRecipient": "0x" + "00" * 20,
-        "withdrawals": [],
-        "parentBeaconBlockRoot": "0x" + "44" * 32,
-        "slotNumber": "0x1",
-        "targetGasLimit": "0x1c9c380",
-        # A typed transaction, an entry that decodes as no transaction, and an empty entry.
-        "inclusionListTransactions": ["0x02f8", "0x00", "0x"],
-    }
-    params = [_STATE, attributes, None]
-    assert engine.rewrite_params("engine_forkchoiceUpdatedV5", params) == params
 
 
 def test_canonical_form() -> None:

@@ -102,27 +102,6 @@ theorem lt_value_of_validateExecutionPayloadBid_eq_accept {best : Gwei}
     rw [validateExecutionPayloadBid_of_not_best recorded low] at valid
     cases valid
 
-/-! ## The inclusion lists of Heze -/
-
-/-- Before Heze a bid has no inclusion list bits, so their check accepts. -/
-theorem bidInclusionListOutcome_of_lt_heze {state : BeaconState preset fork}
-    {bid : ExecutionPayloadBid preset fork} (early : ¬ .hegota ≤ fork) :
-    bidInclusionListOutcome store state bid = .ok accept := by
-  simp [bidInclusionListOutcome, early, pure, Except.pure]
-
-/-- The check of the inclusion list bits of a bid never rejects. -/
-theorem bidInclusionListOutcome_ne_reject {state : BeaconState preset fork}
-    {bid : ExecutionPayloadBid preset fork} {reason : String} :
-    bidInclusionListOutcome store state bid ≠ .ok (.reject reason) := by
-  unfold bidInclusionListOutcome
-  split
-  · intro h
-    simp only [bind, Except.bind] at h
-    repeat' split at h
-    all_goals simp_all [ignoreUnless, pure, Except.pure, Except.mapError]
-    all_goals split at h <;> simp_all
-  · simp [pure, Except.pure]
-
 /-! ## The head branch -/
 
 /-- The check of the head branch, once the head and its block are known.
@@ -487,7 +466,6 @@ variable {timely onHead compatible active covered exiting valid : Bool}
   {parent : BeaconBlock preset fork} {state advanced : BeaconState preset fork}
   {lookahead : Epoch} {dependentRoot : Root} {preferences : ProposerPreferences}
   {parentGasLimit due : UInt64} {randao : Bytes32} {builder : Builder} {limit : UInt64}
-  {listCheck : ValidationResult}
 
 /-- The outcome of a bid is its chain of checks, in order.
 
@@ -521,7 +499,6 @@ theorem validateExecutionPayloadBid_eq
     (funds : canBuilderCoverBid advanced gloas signed.message.builderIndex signed.message.value =
       .ok covered)
     (exit : builderMayExit store gloas advanced signed.message builder = .ok exiting)
-    (lists : bidInclusionListOutcome store advanced signed.message = .ok listCheck)
     (signature : verifyExecutionPayloadBidSignature config checks advanced gloas signed =
       .ok valid) :
     validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
@@ -561,16 +538,13 @@ theorem validateExecutionPayloadBid_eq
           "builder has reached its bid limit for this slot and parent").andThen fun _ =>
         (ignoreUnless covered "builder cannot cover bid value").andThen fun _ =>
         (ignoreUnless (!exiting) "builder may exit").andThen fun _ =>
-        listCheck.andThen fun _ =>
         rejectUnless valid "invalid bid signature") := by
   unfold validateExecutionPayloadBid
   simp only [clock, deadline, known, held, reach, dependent, preferred, payload, gas, branch, mix,
-    slots, found, activity, bidLimit, funds, exit, lists, signature, bind, Except.bind, pure,
+    slots, found, activity, bidLimit, funds, exit, signature, bind, Except.bind, pure,
     Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
     rejectUnless_andThenM,
     rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
-  cases listCheck <;> simp only [ValidationResult.andThenM, ValidationResult.andThen, pure,
-    Except.pure]
 
 /-- Once its inputs are computed, a bid is valid exactly when every check passes. -/
 theorem validateExecutionPayloadBid_eq_accept
@@ -596,7 +570,6 @@ theorem validateExecutionPayloadBid_eq_accept
     (funds : canBuilderCoverBid advanced gloas signed.message.builderIndex signed.message.value =
       .ok covered)
     (exit : builderMayExit store gloas advanced signed.message builder = .ok exiting)
-    (lists : bidInclusionListOutcome store advanced signed.message = .ok listCheck)
     (signature : verifyExecutionPayloadBidSignature config checks advanced gloas signed =
       .ok valid) :
     validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs = .ok accept ↔
@@ -615,9 +588,9 @@ theorem validateExecutionPayloadBid_eq_accept
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot, signed.message.builderIndex) < limit.toNat ∧
         covered = true ∧
-        exiting = false ∧ listCheck = accept ∧ valid = true := by
+        exiting = false ∧ valid = true := by
   rw [validateExecutionPayloadBid_eq clock deadline known held reach dependent preferred payload gas
-    branch mix slots found activity bidLimit funds exit lists signature]
+    branch mix slots found activity bidLimit funds exit signature]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   simp
 
@@ -645,7 +618,6 @@ theorem validateExecutionPayloadBid_ignored {reason : String}
     (funds : canBuilderCoverBid advanced gloas signed.message.builderIndex signed.message.value =
       .ok covered)
     (exit : builderMayExit store gloas advanced signed.message builder = .ok exiting)
-    (lists : bidInclusionListOutcome store advanced signed.message = .ok listCheck)
     (signature : verifyExecutionPayloadBidSignature config checks advanced gloas signed =
       .ok valid)
     (ignored : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
@@ -659,20 +631,19 @@ theorem validateExecutionPayloadBid_ignored {reason : String}
         limit.toNat ≤ seen.executionPayloadBidCount (signed.message.slot,
           signed.message.parentBlockHash, signed.message.parentBlockRoot,
           signed.message.builderIndex) ∨
-        covered = false ∨ exiting = true ∨
-        ∃ reason, listCheck = .ignore reason := by
+        covered = false ∨ exiting = true := by
   rw [validateExecutionPayloadBid_eq clock deadline known held reach dependent preferred payload gas
-    branch mix slots found activity bidLimit funds exit lists signature] at ignored
+    branch mix slots found activity bidLimit funds exit signature] at ignored
   refine Classical.byContradiction fun none => ?_
   simp only [not_or, Bool.not_eq_false, Bool.not_eq_true, ne_eq, Decidable.not_not,
     UInt64.not_lt] at none
-  obtain ⟨best, current, onTime, inside, fee, gasOk, branchOk, underLimit, coveredOk, staying,
-    noIgnore⟩ := none
+  obtain ⟨best, current, onTime, inside, fee, gasOk, branchOk, underLimit, coveredOk, staying⟩ :=
+    none
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen, best, current, onTime,
     inside, fee, gasOk, branchOk, coveredOk, staying, beq_self_eq_true, decide_true,
     Bool.not_false, ite_true] at ignored
   repeat' split at ignored
-  all_goals cases valid <;> cases listCheck <;> simp_all [ValidationResult.andThen, rejectUnless]
+  all_goals cases valid <;> simp_all [rejectUnless]
 
 end Chain
 

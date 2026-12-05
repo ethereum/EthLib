@@ -37,7 +37,6 @@ TOPICS = {
     "execution_payload_envelope": "gloas",
     "payload_attestation_message": "gloas",
     "execution_payload_bid": "gloas",
-    "inclusion_list": "heze",
 }
 SPECIFIED = (
     "phase0",
@@ -48,9 +47,10 @@ SPECIFIED = (
     "electra",
     "fulu",
     "gloas",
-    "heze",
 )
-# The topics whose cases stop before Heze, with their last fork.
+# The cases of Heze in the release still hold the inclusion lists of EIP-7805, which Heze dropped.
+#
+# So no case runs at Heze yet, and a topic's cases stop at Gloas or at their last fork below.
 # Blob sidecars travel only at Deneb and Electra.
 LAST = {"blob_sidecar": "electra"}
 
@@ -63,11 +63,9 @@ ARCHIVES = {
 
 # The topics of the messages that a case of another topic sends, by the prefix of their file.
 # A bid case sends the preferences and the envelopes.
-# From Heze it also sends the inclusion lists that its bids rely on.
 MESSAGE_TOPICS = {
     "proposer_preferences": "proposer_preferences",
     "execution_payload_envelope": "execution_payload",
-    "inclusion_list": "inclusion_list",
 }
 
 # The statuses of a payload, as the specification numbers them.
@@ -82,7 +80,7 @@ def runs(fork: str, handler: str) -> bool:
         and topic in TOPICS
         and SPECIFIED.index(TOPICS[topic])
         <= SPECIFIED.index(fork)
-        <= SPECIFIED.index(LAST.get(topic, "heze"))
+        <= SPECIFIED.index(LAST.get(topic, "gloas"))
     )
 
 

@@ -139,41 +139,6 @@ theorem shouldExtendPayload_of_not_verified {gloas : .glamsterdam ≤ fork} {roo
   simp [shouldExtendPayload, Store.block, found, nextOk, current, unverified, Except.mapError,
     bind, Except.bind, pure, Except.pure]
 
-/-- From Heze: a payload of the previous slot that failed its inclusion lists is not extended. -/
-theorem shouldExtendPayload_of_not_satisfied {gloas : .glamsterdam ≤ fork}
-    (heze : .hegota ≤ fork) {root : Root} {block : BeaconBlock preset fork} {next : Slot}
-    (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
-    (current : store.getCurrentSlot config = .ok next)
-    (unsatisfied : store.isPayloadInclusionListSatisfied heze root = .ok false) :
-    store.shouldExtendPayload config gloas root = .ok false := by
-  by_cases verified : store.isPayloadVerified gloas root = true
-  · simp [shouldExtendPayload, Store.block, found, nextOk, current, verified, heze, unsatisfied,
-      Except.mapError, bind, Except.bind, pure, Except.pure]
-  · exact shouldExtendPayload_of_not_verified found nextOk current (by simpa using verified)
-
-/-- From Heze: without a recorded answer for a block, its inclusion lists have no answer. -/
-theorem isPayloadInclusionListSatisfied_of_unknown (heze : .hegota ≤ fork) {root : Root}
-    (missing : (store.payloadInclusionListSatisfaction heze)[root]? = none) :
-    store.isPayloadInclusionListSatisfied heze root =
-      .error (.unknownInclusionListSatisfaction root) := by
-  simp [isPayloadInclusionListSatisfied, missing, throw, throwThe, MonadExceptOf.throw]
-
-/-- From Heze: a payload that the store has not verified does not satisfy its inclusion lists. -/
-theorem isPayloadInclusionListSatisfied_of_not_verified {gloas : .glamsterdam ≤ fork}
-    (heze : .hegota ≤ fork) {root : Root} {satisfied : Bool}
-    (recorded : (store.payloadInclusionListSatisfaction heze)[root]? = some satisfied)
-    (unverified : store.isPayloadVerified gloas root = false) :
-    store.isPayloadInclusionListSatisfied heze root = .ok false := by
-  simp [isPayloadInclusionListSatisfied, recorded, unverified, pure, Except.pure]
-
-/-- From Heze: for a verified payload, the answer is the one that the store recorded. -/
-theorem isPayloadInclusionListSatisfied_of_verified {gloas : .glamsterdam ≤ fork}
-    (heze : .hegota ≤ fork) {root : Root} {satisfied : Bool}
-    (recorded : (store.payloadInclusionListSatisfaction heze)[root]? = some satisfied)
-    (verified : store.isPayloadVerified gloas root = true) :
-    store.isPayloadInclusionListSatisfied heze root = .ok satisfied := by
-  simp [isPayloadInclusionListSatisfied, recorded, verified, pure, Except.pure]
-
 /-- A block that the store does not hold has no payload to extend. -/
 theorem shouldExtendPayload_of_unknown {gloas : .glamsterdam ≤ fork} {root : Root}
     (missing : store.blocks[root]? = none) :
@@ -210,33 +175,16 @@ theorem shouldExtendPayload_of_not_previous_slot {gloas : .glamsterdam ≤ fork}
   simp [shouldExtendPayload, Store.block, found, nextOk, clock, other, Except.mapError, bind,
     Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
-/-- From Heze: a verified payload without a recorded answer for its inclusion lists is an error. -/
-theorem shouldExtendPayload_of_unknown_satisfaction {gloas : .glamsterdam ≤ fork}
-    (heze : .hegota ≤ fork) {root : Root} {block : BeaconBlock preset fork} {next : Slot}
-    (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
-    (current : store.getCurrentSlot config = .ok next)
-    (verified : store.isPayloadVerified gloas root = true)
-    (missing : (store.payloadInclusionListSatisfaction heze)[root]? = none) :
-    store.shouldExtendPayload config gloas root =
-      .error (.unknownInclusionListSatisfaction root) := by
-  simp [shouldExtendPayload, Store.block, found, nextOk, current, verified, heze,
-    isPayloadInclusionListSatisfied_of_unknown heze missing, Except.mapError, bind, Except.bind,
-    pure, Except.pure]
-
 /-- A payload that passes the first checks but has no timeliness votes is an error. -/
 theorem shouldExtendPayload_of_unknown_timeliness {gloas : .glamsterdam ≤ fork} {root : Root}
     {block : BeaconBlock preset fork} {next : Slot}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
-    -- From Heze the payload satisfies its inclusion lists.
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     (missing : (store.payloadTimelinessVote gloas)[root]? = none) :
     store.shouldExtendPayload config gloas root = .error (.unknownPayloadVotes root) := by
-  by_cases heze : .hegota ≤ fork <;>
-    simp [shouldExtendPayload, Store.block, found, nextOk, current, verified, heze, satisfied,
-      payloadTimeliness_of_unknown missing, Except.mapError, bind, Except.bind, pure, Except.pure]
+  simp [shouldExtendPayload, Store.block, found, nextOk, current, verified,
+    payloadTimeliness_of_unknown missing, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- A payload that passes the first checks but has no availability votes is an error. -/
 theorem shouldExtendPayload_of_unknown_availability {gloas : .glamsterdam ≤ fork} {root : Root}
@@ -245,17 +193,13 @@ theorem shouldExtendPayload_of_unknown_availability {gloas : .glamsterdam ≤ fo
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
-    -- From Heze the payload satisfies its inclusion lists.
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
     (missing : (store.payloadDataAvailabilityVote gloas)[root]? = none) :
     store.shouldExtendPayload config gloas root = .error (.unknownPayloadVotes root) := by
-  by_cases heze : .hegota ≤ fork <;>
-    simp [shouldExtendPayload, Store.block, found, nextOk, current, verified, heze, satisfied,
-      payloadTimeliness_of_verified timelyFound verified,
-      payloadDataAvailability_of_unknown missing, Except.mapError, bind, Except.bind, pure,
-      Except.pure]
+  simp [shouldExtendPayload, Store.block, found, nextOk, current, verified,
+    payloadTimeliness_of_verified timelyFound verified,
+    payloadDataAvailability_of_unknown missing, Except.mapError, bind, Except.bind, pure,
+    Except.pure]
 
 /-- Once the votes are read, the rule is the votes, then the boosted block.
 
@@ -265,9 +209,6 @@ theorem shouldExtendPayload_of_votes {gloas : .glamsterdam ≤ fork} {root : Roo
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
-    -- From Heze the payload satisfies its inclusion lists.
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
     (availableOk : store.payloadDataAvailability gloas root true = .ok available) :
     store.shouldExtendPayload config gloas root =
@@ -280,9 +221,8 @@ theorem shouldExtendPayload_of_votes {gloas : .glamsterdam ≤ fork} {root : Roo
         if proposerBlock.parentRoot ≠ root then return true
         -- Else the boosted block decides, by whether it builds on the full node.
         store.isParentNodeFull proposerBlock) := by
-  by_cases heze : .hegota ≤ fork <;>
-    by_cases votes : (timely && available) = true <;>
-    simp [shouldExtendPayload, Store.block, found, nextOk, current, verified, heze, satisfied,
+  by_cases votes : (timely && available) = true <;>
+    simp [shouldExtendPayload, Store.block, found, nextOk, current, verified,
       timelyOk, availableOk, votes, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- Votes that both pass, or no boosted block, extend a payload that passes the first checks. -/
@@ -291,14 +231,11 @@ theorem shouldExtendPayload_of_votes_or_no_boost {gloas : .glamsterdam ≤ fork}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
-    -- From Heze the payload satisfies its inclusion lists.
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
     (availableOk : store.payloadDataAvailability gloas root true = .ok available)
     (passed : (timely && available) = true ∨ store.proposerBoostRoot = Vector.replicate 32 0) :
     store.shouldExtendPayload config gloas root = .ok true := by
-  rw [shouldExtendPayload_of_votes found nextOk current verified satisfied timelyOk availableOk,
+  rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk,
     ite_eq_left_of_eq_true _ _ (eq_true passed)]
 
 /-- A boosted block that the store does not hold is an error, once the votes do not decide. -/
@@ -307,9 +244,6 @@ theorem shouldExtendPayload_of_unknown_boost {gloas : .glamsterdam ≤ fork} {ro
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
-    -- From Heze the payload satisfies its inclusion lists.
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
     (availableOk : store.payloadDataAvailability gloas root true = .ok available)
     (failed : (timely && available) = false)
@@ -317,7 +251,7 @@ theorem shouldExtendPayload_of_unknown_boost {gloas : .glamsterdam ≤ fork} {ro
     (missing : store.blocks[store.proposerBoostRoot]? = none) :
     store.shouldExtendPayload config gloas root =
       .error (.unknownBlock store.proposerBoostRoot) := by
-  rw [shouldExtendPayload_of_votes found nextOk current verified satisfied timelyOk availableOk]
+  rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   simp [failed, boosted, Store.block, missing, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
 
@@ -327,15 +261,12 @@ theorem shouldExtendPayload_of_boost_elsewhere {gloas : .glamsterdam ≤ fork} {
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
-    -- From Heze the payload satisfies its inclusion lists.
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
     (availableOk : store.payloadDataAvailability gloas root true = .ok available)
     (proposerFound : store.blocks[store.proposerBoostRoot]? = some proposerBlock)
     (elsewhere : proposerBlock.parentRoot ≠ root) :
     store.shouldExtendPayload config gloas root = .ok true := by
-  rw [shouldExtendPayload_of_votes found nextOk current verified satisfied timelyOk availableOk]
+  rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   split
   · rfl
   · simp [Store.block, proposerFound, elsewhere, bind, Except.bind, pure, Except.pure]
@@ -346,9 +277,6 @@ theorem shouldExtendPayload_of_boost_child {gloas : .glamsterdam ≤ fork} {root
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
-    -- From Heze the payload satisfies its inclusion lists.
-    (satisfied : ∀ heze : .hegota ≤ fork,
-      store.isPayloadInclusionListSatisfied heze root = .ok true)
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
     (availableOk : store.payloadDataAvailability gloas root true = .ok available)
     (failed : (timely && available) = false)
@@ -356,18 +284,8 @@ theorem shouldExtendPayload_of_boost_child {gloas : .glamsterdam ≤ fork} {root
     (proposerFound : store.blocks[store.proposerBoostRoot]? = some proposerBlock)
     (child : proposerBlock.parentRoot = root) :
     store.shouldExtendPayload config gloas root = store.isParentNodeFull proposerBlock := by
-  rw [shouldExtendPayload_of_votes found nextOk current verified satisfied timelyOk availableOk]
+  rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   simp [failed, boosted, Store.block, proposerFound, child, bind, Except.bind, pure, Except.pure]
-
-/-- From Heze: a payload that is extended satisfied its inclusion lists, and is verified. -/
-theorem isPayloadInclusionListSatisfied_of_shouldExtendPayload {gloas : .glamsterdam ≤ fork}
-    (heze : .hegota ≤ fork) {root : Root}
-    (extends_ : store.shouldExtendPayload config gloas root = .ok true) :
-    store.isPayloadInclusionListSatisfied heze root = .ok true := by
-  unfold shouldExtendPayload at extends_
-  simp only [heze, dite_true, bind, Except.bind, Except.mapError, pure, Except.pure] at extends_
-  repeat' split at extends_
-  all_goals simp_all
 
 /-- Outside a decision on the previous slot's payload, the tiebreaker is the status number. -/
 theorem getPayloadStatusTiebreaker_of_not_decision {gloas : .glamsterdam ≤ fork}

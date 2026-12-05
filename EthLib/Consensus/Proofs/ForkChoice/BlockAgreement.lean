@@ -139,9 +139,6 @@ theorem Execution.exists_signed_of_blocks
       | envelope _ a =>
         exact maps ih' (fun _ h => h) (Store.onExecutionPayloadEnvelope_frame a).2.1
           (Store.onExecutionPayloadEnvelope_frame a).2.2
-      | inclusionList _ a =>
-        exact maps ih' (fun _ h => h) (Store.onInclusionList_frame a).2.1
-          (Store.onInclusionList_frame a).2.2
   rcases holds n root block found with old | ⟨sb, pre, post, _, mem, msg, hash, _, rest⟩
   · exact .inl old
   · exact .inr ⟨sb, pre, post, mem, msg, hash, rest⟩
@@ -206,8 +203,6 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
       | envelope _ a =>
         exact maps ih (Store.onExecutionPayloadEnvelope_frame a).2.1
           (Store.onExecutionPayloadEnvelope_frame a).2.2
-      | inclusionList _ a =>
-        exact maps ih (Store.onInclusionList_frame a).2.1 (Store.onInclusionList_frame a).2.2
   generalize bound : left.slot.toNat = height
   induction height using Nat.strong_induction_on generalizing root left right with
   | ind height ih =>
@@ -297,9 +292,6 @@ theorem Execution.exists_envelope_of_verified
     | attesterSlashing _ h => exact (kept (Store.onAttesterSlashing_payloads h gloas) rfl rfl).elim
     | payloadAttestation _ h =>
       obtain ⟨_, _, same⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes h
-      exact (kept (by rw [same]) rfl rfl).elim
-    | @inclusionList heze _ _ h =>
-      obtain ⟨_, _, same⟩ := Store.onInclusionList_ok heze h
       exact (kept (by rw [same]) rfl rfl).elim
     | @envelope _ envelope mem h =>
       by_cases same : envelope.message.beaconBlockRoot = root
@@ -572,11 +564,7 @@ Otherwise two honest stores at bounded times collide.
 
 Those stores may be any honest ones, so the result has content when all start at the anchor. -/
 theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
-    (sync : e.PartiallySynchronous GST Δ) (gloas : .glamsterdam ≤ fork)
-    -- The anchor block must not be after the anchor state.
-    --
-    -- So no walk reaches the parent of the anchor block.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {anchor : Store preset fork}
+    (sync : e.PartiallySynchronous GST Δ) (gloas : .glamsterdam ≤ fork) {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Both stores start at the anchor store.
     {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) (startSender : e.start v = anchor)
@@ -599,11 +587,9 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
   · exact .inr collision
   have oneBlock v hv u hu n k hn hk := agree v hv u hu n k hn hk
   left
-  have reachedSender := e.reachable_of_start (startSender ▸ Store.Reachable.anchor anchored)
-  have reachedReceiver := e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored)
   -- The payload came from an envelope that the sender accepted before.
   rcases e.exists_envelope_of_verified gloas verified with
-    initial | ⟨i, before, envelope, _, mem, rfl, fresh, handled⟩
+    initial | ⟨i, before, envelope, _, mem, rfl, -, handled⟩
   · obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields anchored
     rw [startSender] at initial
     simp [Store.isPayloadVerified, (fields gloas).2.1] at initial
@@ -617,44 +603,13 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
   have iBound : (e.world i).time ≤ last := by omega
   -- Synchrony puts the envelope in the receiver's view.
   have memK := sync.2.2 i k ordered v honest u receiver _ mem (by omega)
-  obtain ⟨state, stateFound, dataOk, envelopeOk, recorded, record, -⟩ :=
-    Store.onExecutionPayloadEnvelope_ok (fun _ => fresh) handled
+  obtain ⟨state, stateFound, dataOk, envelopeOk, -⟩ := Store.onExecutionPayloadEnvelope_ok handled
   obtain ⟨other, otherFound⟩ := held
   have sameState : state = other := e.blockStates_eq anchored startSender
     startReceiver (oneBlock v honest u receiver i k iBound bounded) stateFound otherFound
   subst sameState
-  -- The receiver records the envelope as the sender did.
-  obtain ⟨recordedHere, recordHere⟩ : ∃ recordedHere, ((e.world k).state u).recordEnvelope
-      sources envelope.message.beaconBlockRoot envelope.message.payload = .ok recordedHere := by
-    unfold Store.recordEnvelope at record ⊢
-    split
-    · rename_i heze
-      simp only [heze, dite_true, Store.recordPayloadInclusionListSatisfaction, bind_ok_iff,
-        mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at record
-      obtain ⟨block, blockOk, slot, slotOk, dependent, dependentOk, -⟩ := record
-      simp only [Store.getShufflingDependentRoot, bind_ok_iff, mapError_ok_iff, pure,
-        Except.pure, Except.ok.injEq] at dependentOk
-      obtain ⟨dependentSlot, dependentSlotOk, ancestor, walk, -⟩ := dependentOk
-      -- The receiver holds the block, so the sender's walk from it succeeds there too.
-      obtain ⟨here, hereFound⟩ := (reachedReceiver k).known_of_blockState otherFound
-      obtain rfl := oneBlock v honest u receiver i k iBound bounded _ _ _
-        (Store.block_ok_iff.mp blockOk) hereFound
-      -- The walk ends at a held block of the sender, which is not below the anchor block.
-      obtain ⟨reached, reachedHeld, reachedLe⟩ := Store.getAncestor_le walk
-      have walkHere := Store.getAncestor_of_same_blocks (reachedReceiver k)
-        (oneBlock v honest u receiver i k iBound bounded)
-        (UInt64.le_trans ((reachedSender i).anchorSlot_le anchorSlot reachedHeld) reachedLe)
-        ⟨_, hereFound⟩ walk
-      exact ⟨_, by simp [Store.recordPayloadInclusionListSatisfaction,
-        Store.block_ok_iff.mpr hereFound, slotOk, Store.getShufflingDependentRoot,
-        dependentSlotOk, walkHere, bind, Except.bind, pure, Except.pure, Except.mapError]; rfl⟩
-    · exact ⟨_, rfl⟩
-  -- From Heze, a receiver that holds the payload already marks it verified.
-  by_cases known : .hegota ≤ fork ∧
-      ((e.world k).state u).isPayloadVerified gloas envelope.message.beaconBlockRoot = true
-  · exact known.2
-  have acceptedHere := Store.onExecutionPayloadEnvelope_of_ok
-    (fun heze => by simpa [heze] using known) otherFound dataOk envelopeOk recordHere
+  -- The receiver accepts the envelope as the sender did.
+  have acceptedHere := Store.onExecutionPayloadEnvelope_of_ok otherFound dataOk envelopeOk
   -- The receiver already marks verified the root of each envelope of its view that it accepts.
   exact closed _ _ memK acceptedHere
 
@@ -662,12 +617,9 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
 
 Admission uses the separate handler-success hypothesis, not synchrony alone.
 
-From Gloas a block on its parent's payload needs that payload, which synchrony delivers too.
-
-From Gloas the anchor block must not be after the anchor state. -/
-theorem Execution.blocks_of_partiallySynchronous_of_anchorSlot {GST Δ last : ℕ}
+From Gloas a block on its parent's payload needs that payload, which synchrony delivers too. -/
+theorem Execution.blocks_of_partiallySynchronous {GST Δ last : ℕ}
     (sync : e.PartiallySynchronous GST Δ)
-    (anchorSlot : .glamsterdam ≤ fork → anchorBlock.slot ≤ anchorState.slot)
     (admitted : BlocksAdmitted e GST Δ last)
     {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -716,8 +668,7 @@ theorem Execution.blocks_of_partiallySynchronous_of_anchorSlot {GST Δ last : �
   -- The receiver holds the parent's state, as it holds the parent.
   have reached := e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k
   obtain ⟨parentState, parentStateFound, -⟩ := reached.blockStatesFromParents parentFound
-  rcases e.payloadVerified_of_partiallySynchronous sync gloas (anchorSlot gloas) anchored honest
-      receiver
+  rcases e.payloadVerified_of_partiallySynchronous sync gloas anchored honest receiver
       startSender startReceiver (n := i) (by omega) bounded
       (fun _ _ mem accepted => upToDate.2 _ (.envelope mem accepted) ▸
         Store.onExecutionPayloadEnvelope_verified accepted) (sentVerified full)

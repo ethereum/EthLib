@@ -6,7 +6,6 @@ from ethlib import consensus
 from ethlib.consensus import (
     ResponseBlock,
     ResponseEnvelope,
-    ResponseInclusionList,
     ResponseLightClientBootstrap,
     ResponseLightClientUpdate,
     ResponseSidecar,
@@ -27,14 +26,13 @@ from raising import raises
 # - MAX_REQUEST_BLOCKS is 1024, and MAX_REQUEST_BLOCKS_DENEB 128 from Deneb.
 # - MAX_BLOBS_PER_BLOCK is 6, and MAX_BLOBS_PER_BLOCK_ELECTRA 9 from Electra.
 # - NUMBER_OF_COLUMNS is 128.
-# - INCLUSION_LIST_COMMITTEE_SIZE and MAX_REQUEST_INCLUSION_LIST are both 16.
 # - MAX_REQUEST_LIGHT_CLIENT_UPDATES is 128, and a sync committee period has 8192 slots.
 # - The periods of Altair, Deneb, Electra and Fulu start at 290, 1053, 1422 and 1607.
 #
 # The light client checks read the fork epochs and the lengths of an epoch and a period.
 # The minimal preset and configuration change all three.
 # The minimal preset and configuration change none of the values that the other checks read.
-# The limits above and the number of columns and seats are the same as on mainnet.
+# The limits above and the number of columns are the same as on mainnet.
 # So only the light client checks run under the name minimal.
 
 PREFIX = "/eth2/beacon_chain/req/"
@@ -634,74 +632,6 @@ def test_execution_payload_envelopes_by_range_request_limit() -> None:
 def test_execution_payload_envelopes_by_root(items: list[ResponseEnvelope], valid: bool) -> None:
     protocol = _id("execution_payload_envelopes_by_root")
     assert consensus.reqresp_is_valid_response("glamsterdam", protocol, A + B, items) is valid
-
-
-# Inclusion lists by indices: slot 96, dependent root C, and a bit for each of the 16 seats.
-# Bit i of the bitvector, counted from the low bit of the first byte, is seat i.
-# The committee holds validator 1000 + i at seat i.
-
-COMMITTEE = [1000 + seat for seat in range(16)]
-
-
-def _lists_request(*seats: int) -> bytes:
-    bits = sum(1 << seat for seat in seats)
-    return _u64(96) + C + bits.to_bytes(2, "little")
-
-
-@pytest.mark.parametrize(
-    "items, valid",
-    [
-        pytest.param([], True, id="empty"),
-        pytest.param([(96, 1000, C), (96, 1002, C)], True, id="both-seats"),
-        pytest.param([(96, 1002, C)], True, id="one-seat"),
-        pytest.param([(96, 1001, C)], False, id="seat-not-requested"),
-        pytest.param([(96, 5, C)], False, id="not-in-committee"),
-        pytest.param([(97, 1000, C)], False, id="other-slot"),
-        pytest.param([(96, 1000, A)], False, id="other-dependent-root"),
-        pytest.param([(96, 1000, C), (96, 1000, C)], True, id="repeat-within-seats"),
-        pytest.param([(96, 1000, C), (96, 1000, C), (96, 1002, C)], False, id="over-seats"),
-    ],
-)
-def test_inclusion_lists_by_indices(items: list[ResponseInclusionList], valid: bool) -> None:
-    protocol, request = _id("inclusion_lists_by_indices"), _lists_request(0, 2)
-    result = consensus.reqresp_is_valid_response("hegota", protocol, request, items, COMMITTEE)
-    assert result is valid
-
-
-def test_inclusion_lists_validator_with_several_seats() -> None:
-    # Validator 7 holds seats 0 and 3; the request asks for seat 3 alone.
-    committee = [7, 1001, 1002, 7, *COMMITTEE[4:]]
-    protocol, request = _id("inclusion_lists_by_indices"), _lists_request(3)
-    lists = [(96, 7, C)]
-    assert consensus.reqresp_is_valid_response("hegota", protocol, request, lists, committee)
-    # One requested seat bounds the response at one list.
-    twice = [(96, 7, C), (96, 7, C)]
-    assert not consensus.reqresp_is_valid_response("hegota", protocol, request, twice, committee)
-
-
-def test_inclusion_lists_seats_imply_request_limit() -> None:
-    # The 16 seats of the committee meet the request limit of 16 lists.
-    # So a response over the limit also exceeds the seats asked, and the limit has no case alone.
-    protocol, request = _id("inclusion_lists_by_indices"), _lists_request(*range(16))
-    lists = [(96, validator, C) for validator in COMMITTEE]
-    assert consensus.reqresp_is_valid_response("hegota", protocol, request, lists, COMMITTEE)
-    over = [*lists, (96, 1000, C)]
-    assert not consensus.reqresp_is_valid_response("hegota", protocol, request, over, COMMITTEE)
-
-
-@pytest.mark.parametrize("size", [0, 15, 17])
-def test_inclusion_lists_committee_size(size: int) -> None:
-    protocol, request = _id("inclusion_lists_by_indices"), _lists_request(0)
-    committee = list(range(size))
-    with raises(ConsensusError, f"the committee has {size} seats, not 16") as info:
-        consensus.reqresp_is_valid_response("hegota", protocol, request, [], committee)
-    assert info.value.code == 0
-
-
-def test_committee_read_only_for_inclusion_lists() -> None:
-    # Any other protocol ignores the committee, whatever its size.
-    protocol = _id("beacon_blocks_by_range", 2)
-    assert consensus.reqresp_is_valid_response("pectra", protocol, BLOCKS_BY_RANGE, [], [1, 2])
 
 
 @pytest.mark.parametrize(

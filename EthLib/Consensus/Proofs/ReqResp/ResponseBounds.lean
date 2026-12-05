@@ -35,19 +35,15 @@ variable {protocol : ReqRespProtocol}
 /-- Before Gloas, no protocol has a size limit. -/
 theorem sizeLimit_of_lt_gloas (early : ¬ .glamsterdam ≤ chunkFork) :
     protocol.sizeLimit preset config chunkFork = none := by
-  have notHeze : ¬ .hegota ≤ chunkFork := fun heze => early (Nat.le_trans (by decide) heze)
-  cases protocol <;> simp [ReqRespProtocol.sizeLimit, early, notHeze]
+  cases protocol <;> simp [ReqRespProtocol.sizeLimit, early]
 
-/-- Only data column sidecars and inclusion lists have a size limit.
-
-Data column sidecars by range and by root have one from Gloas, and inclusion lists from Heze. -/
+/-- Only data column sidecars have a size limit: by range and by root, from Gloas. -/
 theorem sizeLimit_ne_none_iff :
     protocol.sizeLimit preset config chunkFork ≠ none ↔
       .glamsterdam ≤ chunkFork ∧
-          (protocol = .dataColumnSidecarsByRange ∨ protocol = .dataColumnSidecarsByRoot) ∨
-        .hegota ≤ chunkFork ∧ protocol = .inclusionListsByIndices := by
+        (protocol = .dataColumnSidecarsByRange ∨ protocol = .dataColumnSidecarsByRoot) := by
   cases protocol <;> by_cases gloas : .glamsterdam ≤ chunkFork <;>
-    by_cases heze : .hegota ≤ chunkFork <;> simp [ReqRespProtocol.sizeLimit, gloas, heze]
+    simp [ReqRespProtocol.sizeLimit, gloas]
 
 /-- From Gloas, the size limit of the two sidecar protocols is the largest size of a sidecar. -/
 theorem sizeLimit_dataColumnSidecars
@@ -56,12 +52,6 @@ theorem sizeLimit_dataColumnSidecars
     protocol.sizeLimit preset config chunkFork =
       some (computeMaxDataColumnSidecarSize preset config) := by
   rcases named with rfl | rfl <;> simp [ReqRespProtocol.sizeLimit, gloas]
-
-/-- From Heze, the size limit of inclusion lists by indices is `MAX_SIGNED_INCLUSION_LIST_SIZE`. -/
-theorem sizeLimit_inclusionListsByIndices (heze : .hegota ≤ chunkFork) :
-    ReqRespProtocol.inclusionListsByIndices.sizeLimit preset config chunkFork =
-      some preset.MAX_SIGNED_INCLUSION_LIST_SIZE := by
-  simp [ReqRespProtocol.sizeLimit, heze]
 
 /-- The bounds of a chunk of a protocol without a size limit are the payload bounds of its type. -/
 theorem responseBounds_eq {shape : Desc}
@@ -291,9 +281,7 @@ Light client finality and optimistic updates serve the updates of their topics.
 
 Blob and data column sidecars by range and by root serve the sidecar type of every subnet topic.
 
-Payload envelopes by range and by root serve payloads.
-
-Inclusion lists by indices serve inclusion lists. -/
+Payload envelopes by range and by root serve payloads. -/
 theorem responseDesc_eq_messageDesc {topic : GossipTopic}
     (serves :
       ((id.protocol = .beaconBlocksByRange ∨ id.protocol = .beaconBlocksByRoot) ∧ id.version ≠ 1 ∨
@@ -305,8 +293,7 @@ theorem responseDesc_eq_messageDesc {topic : GossipTopic}
         (id.protocol = .dataColumnSidecarsByRange ∨ id.protocol = .dataColumnSidecarsByRoot) ∧
           (∃ subnet, topic = .dataColumnSidecar subnet) ∨
         (id.protocol = .executionPayloadEnvelopesByRange ∨
-            id.protocol = .executionPayloadEnvelopesByRoot) ∧ topic = .executionPayload ∨
-        id.protocol = .inclusionListsByIndices ∧ topic = .inclusionList) :
+            id.protocol = .executionPayloadEnvelopesByRoot) ∧ topic = .executionPayload) :
     responseDesc preset config chunkFork id = some (topic.messageDesc preset chunkFork) ∧
       id.protocol.sizeLimit preset config chunkFork = topic.sizeLimit preset config chunkFork := by
   obtain ⟨protocol, version⟩ := id
@@ -319,7 +306,7 @@ theorem responseDesc_eq_messageDesc {topic : GossipTopic}
   · simp [responseDesc, GossipTopic.messageDesc, ReqRespProtocol.sizeLimit,
       GossipTopic.sizeLimit.eq_def]
   · rcases rest with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl | rfl, subnet, rfl⟩ |
-        ⟨rfl | rfl, subnet, rfl⟩ | ⟨rfl | rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+        ⟨rfl | rfl, subnet, rfl⟩ | ⟨rfl | rfl, rfl⟩ <;>
       simp [responseDesc, GossipTopic.messageDesc, ReqRespProtocol.sizeLimit,
         GossipTopic.sizeLimit.eq_def]
 

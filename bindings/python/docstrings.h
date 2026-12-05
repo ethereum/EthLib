@@ -869,9 +869,6 @@
 #define DOC_consensus_is_optimistic_node \
   "From Bellatrix: whether a node is optimistic, after a run of fork choice steps."
 
-#define DOC_consensus_inclusion_list_satisfaction \
-  "From Heze: the answers on the inclusion lists after a run of fork choice steps."
-
 #define DOC_consensus_is_optimistic_restricted_domain \
   "Whether an optimistic validator may not sign under a domain type of 4 bytes."
 
@@ -1681,9 +1678,6 @@
 
 #define DOC_engine_run_node \
   "The responses to a script of Engine API requests, from a node that knows one block."
-
-#define DOC_engine_get_inclusion_list \
-  "The answer to an `engine_getInclusionListV1` request, from the candidates of the node."
 
 #define DOC_engine_exchange_capabilities \
   "The answer to an `engine_exchangeCapabilities` request: the methods that EthLib defines."

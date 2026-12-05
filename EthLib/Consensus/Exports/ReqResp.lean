@@ -86,9 +86,6 @@ def reqRespMessageOf (preset : Preset) (config : Config) (fork : Fork) :
     if .glamsterdam ≤ fork then some ⟨ExecutionPayloadEnvelopesByRangeRequest⟩ else none
   | "ExecutionPayloadEnvelopesByRootRequest" =>
     if .glamsterdam ≤ fork then some ⟨ExecutionPayloadEnvelopesByRootRequest config⟩ else none
-  | "InclusionListsByIndicesRequest" =>
-    if .hegota ≤ fork then some ⟨InclusionListsByIndicesRequest preset⟩ else none
-  | "SignedInclusionLists" => if .hegota ≤ fork then some ⟨SignedInclusionLists config⟩ else none
   | _ => none
 
 /-- The root of the message that the bytes encode, and the bytes of that message. -/
@@ -230,9 +227,9 @@ def lightClientRoot : Option Root → Result Root
 
 The fork is the one in effect when the request is served, and it must define the protocol. -/
 def reqRespResponseValidOf
-    (args : String × String × String × ByteArray × List PyValue × List UInt64 × Option Root) :
+    (args : String × String × String × ByteArray × List PyValue × Option Root) :
     Result Bool := do
-  let (name, fork, protocol, request, items, committee, genesisValidatorsRoot) := args
+  let (name, fork, protocol, request, items, genesisValidatorsRoot) := args
   let preset ← presetOf name
   let config ← configOf name
   let fork ← forkUpTo .hegota fork.toUTF8
@@ -286,22 +283,13 @@ def reqRespResponseValidOf
     return isValidExecutionPayloadEnvelopesByRootResponse
       (← decodeRequest (ExecutionPayloadEnvelopesByRootRequest config) request)
       (← envelope items)
-  | .inclusionListsByIndices =>
-    let request ← decodeRequest (InclusionListsByIndicesRequest preset) request
-    let seats := preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat
-    let committee ← toResult none (exactArray seats committee.toArray fun count =>
-      UnreadArgument.mk s!"the committee has {count} seats, not {seats}")
-    let lists ← decodeItems (Slot × ValidatorIndex × Root)
-      (fun (slot, validatorIndex, dependentRoot) =>
-        InclusionList.mk slot validatorIndex dependentRoot ⟨#[]⟩) items
-    return isValidInclusionListsByIndicesResponse config request committee lists
   | _ => rejectArgument none s!"{id.toString} has no response check"
 
 /-- Whether a response is valid for its request, as a Boolean.
 
 The arguments are the name of the preset and the configuration, the fork and the protocol ID.
 
-They go on with the request as SSZ bytes, the items of the response and the committee.
+They go on with the request as SSZ bytes and the items of the response.
 
 Each item is the tuple of what the check reads, in the order of the fields of its form.
 
@@ -309,13 +297,9 @@ A block is its slot, parent root and root; a sidecar its slot, block root and in
 
 An envelope is its slot, block root, parent hash and block hash.
 
-An inclusion list is its slot, validator index and dependent root.
-
 A light client update is the slot of its attested header and the fork digest of its chunk.
 
 A light client bootstrap is the slot and root of its beacon header and the fork digest of its chunk.
-
-The committee is read only for inclusion lists, and must then have one validator per seat.
 
 The root of the genesis validators is read only for light clients, and must then be given.
 

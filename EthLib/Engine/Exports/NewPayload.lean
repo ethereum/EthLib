@@ -49,21 +49,11 @@ def reasonMessage : PayloadError → String
   | .invalidTerminalBlock parent =>
     s!"the parent {hexString parent.toList} is a block of proof of work that is not terminal"
 
-/-- The JSON of a payload status at a version, with the code of its reason first in the error.
-
-From version 6 the status has version 2, and its inclusion list verdict is `null`.
-
-The verdict of a valid payload needs the execution rules of Bogota, so that case raises code 0.
-
-No payload of Hegotá is valid here yet, since its block does not run. -/
-def statusJson (version : Nat) (status : PayloadStatus) (reason : Option PayloadError) :
-    Result Json := do
+/-- The JSON of a payload status, with the code of its reason first in the error. -/
+def statusJson (status : PayloadStatus) (reason : Option PayloadError) : Json :=
   -- The validation error starts with the code of the reason, then a colon.
   let error := reason.map fun e => s!"{e.code}: {reasonMessage e}"
-  if version < 6 then return Json.payloadStatusJson status error
-  if status.status = .valid then
-    rejectArgument none "no inclusion list verdict: Bogota does not run here"
-  return Json.payloadStatusV2Json status error none
+  Json.payloadStatusJson status error
 
 /-- A payload status read from its JSON: the name of the status, the latest valid hash, the error.
 
@@ -81,7 +71,7 @@ A status that does not decode is an invalid parameter, with code 32602. -/
 @[export eth_engine_read_payload_status]
 def readPayloadStatusExport (args : PyValue) : Result PyValue := pyExport readPayloadStatusOf args
 
-/-- The version of a method name `engine_newPayloadV1` to `engine_newPayloadV6`. -/
+/-- The version of a method name `engine_newPayloadV1` to `engine_newPayloadV5`. -/
 def newPayloadVersion (method : String) : Option Nat := methodVersion "newPayload" method
 
 /-- The payload status of an `engine_newPayload` request, without the parent's state.
@@ -103,7 +93,7 @@ def newPayloadOf (args : PyValue × PyValue) : Result PyValue := do
   -- A JSON-RPC error has the code of its Engine API error: 32602 or 38005.
   let (status, reason) ← toResult "engine error" (newPayloadWithoutState config version params)
   -- The result is the value of the JSON of the payload status.
-  return .ofJson (← statusJson version status reason)
+  return .ofJson (statusJson status reason)
 
 /-- The payload status of an `engine_newPayload` request, without the parent's state.
 
@@ -151,7 +141,7 @@ def newPayloadOnChainOf
   let params := request.getObjValD "params"
   let (status, reason, next) ← toResult "engine error"
     (newPayloadOnChain transition totalDifficulty chain version params)
-  let status := PyValue.ofJson (← statusJson version status reason)
+  let status := PyValue.ofJson (statusJson status reason)
   match next with
   | none => return (status, none, none)
   | some (block, post) =>

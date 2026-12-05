@@ -50,27 +50,14 @@ def nodeCall (setup : TrustedSetup) (node : Node) (request : Json) : Result (Jso
     | rejectArgument none "request: no method"
   let params := request.getObjValD "params"
   -- The methods are `engine_newPayload`, `engine_forkchoiceUpdated` and `engine_getPayload`.
-  --
-  -- A valid status of version 6 has no JSON here, so it raises.
-  --
-  -- It needs the inclusion list verdict of Bogota, whose execution rules are not here yet.
   if let some version := newPayloadVersion method then
     let (answer, next) := node.newPayloadStep version params
-    let answer ← match answer with
-      | .ok (status, reason) => .ok <$> statusJson version status reason
-      | .error e => pure (.error e)
+    let answer := answer.map fun (status, reason) => statusJson status reason
     return (responseJson answer, next)
   -- An update that starts a build stores it, and a request for its ID returns it.
   if let some version := forkchoiceUpdatedVersion method then
     let (answer, next) := node.forkchoiceUpdatedBuildStep exportBuilder version params
-    let answer ← match answer with
-      | .ok (status, id) =>
-        if version < 5 then pure (.ok (forkchoiceUpdatedResponseJson status none id))
-        -- A valid head at version 5 also needs that verdict, so it raises.
-        else if status.status = .valid then
-          rejectArgument none "no inclusion list verdict: Bogota does not run here"
-        else pure (.ok (forkchoiceUpdatedResponseV2Json status none none id))
-      | .error e => pure (.error e)
+    let answer := answer.map fun (status, id) => forkchoiceUpdatedResponseJson status none id
     return (responseJson answer, next)
   if let some version := getPayloadVersion method then
     let answer ← match getPayloadParams params with

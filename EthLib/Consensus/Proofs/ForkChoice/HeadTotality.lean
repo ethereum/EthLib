@@ -369,10 +369,7 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
     obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
-    exact ih
-  | @inclusionList _ _ _ heze _ _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := onInclusionList_ok heze accepted
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact ih
 
 /-- Before Gloas, the weight of a held node can be computed from the tally of the justified state.
@@ -510,9 +507,7 @@ private theorem isPreviousSlotPayloadDecision_ok {anchorState : BeaconState pres
 
 /-- From Gloas, whether to extend the payload of a held block of the previous slot can be computed.
 
-The votes of the payload committee, the boosted block and its parent are held.
-
-From Heze the answer on the inclusion lists of a verified payload is held. -/
+The votes of the payload committee, the boosted block and its parent are held. -/
 private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
     (reachable : Reachable config anchorState anchorBlock store) {root : Root}
@@ -543,15 +538,6 @@ private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
     rw [availableRead]
     by_cases verified : store.isPayloadVerified gloas root <;>
       simp [verified, bind, Except.bind, pure, Except.pure]
-  have satisfiedOk : ∀ heze : .hegota ≤ fork, store.isPayloadVerified gloas root = true →
-      ∃ v, store.isPayloadInclusionListSatisfied heze root = .ok v := by
-    intro heze verified
-    obtain ⟨v, vFound⟩ := Option.isSome_iff_exists.mp
-      (reachable.payloadInclusionListSatisfaction_isSome heze verified)
-    unfold isPayloadInclusionListSatisfied
-    simp only [vFound]
-    by_cases held : store.isPayloadVerified (Nat.le_trans (by decide) heze) root <;>
-      simp [held, pure, Except.pure]
   obtain ⟨t, tOk⟩ := timelyOk true
   obtain ⟨a, aOk⟩ := availableOk true
   -- The boosted block and its parent are held.
@@ -566,7 +552,6 @@ private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
     ne_eq, not_true_eq_false, ↓reduceIte]
   by_cases verified : store.isPayloadVerified gloas root = true
   · simp only [verified, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    -- From Heze the answer on the inclusion lists comes first.
     have tail : ∃ extend, (do
         let payloadIsTimely ← store.payloadTimeliness gloas root true
         let payloadDataIsAvailable ← store.payloadDataAvailability gloas root true
@@ -588,14 +573,7 @@ private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
       exact ⟨parentPayloadStatus boostBlock parent == .full, by
         simp [isParentNodeFull, getParentPayloadStatus, parentOk, bind, Except.bind, pure,
           Except.pure]⟩
-    split
-    · rename_i heze
-      obtain ⟨v, vOk⟩ := satisfiedOk heze verified
-      simp only [vOk]
-      split
-      · exact ⟨_, rfl⟩
-      · exact tail
-    · exact tail
+    exact tail
   · simp [verified, pure, Except.pure]
 
 /-- From Gloas, the payload-status tiebreaker of a held node can be computed. -/

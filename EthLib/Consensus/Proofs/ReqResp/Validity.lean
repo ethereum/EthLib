@@ -576,32 +576,4 @@ theorem isValidExecutionPayloadEnvelopesByRootResponse_iff {config : Config}
         ∀ envelope ∈ envelopes, envelope.beaconBlockRoot ∈ request.data := by
   simp [isValidExecutionPayloadEnvelopesByRootResponse, List.all_eq_true]
 
-/-- A request asks for a validator exactly when the validator holds a seat whose bit is set. -/
-theorem asksFor_iff {preset : Preset}
-    (request : InclusionListsByIndicesRequest preset) (committee : InclusionListCommittee preset)
-    (validator : ValidatorIndex) :
-    request.asksFor committee validator = true ↔
-      ∃ seat, ∃ h : seat < preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat,
-        request.indices.bits[seat] = true ∧ committee[seat] = validator := by
-  simp [InclusionListsByIndicesRequest.asksFor, Vector.any_eq_true]
-
-/-- The rules that a valid response for inclusion lists by indices meets, and no others.
-
-Each list has the requested slot and dependent root.
-
-The validator of each list holds a requested seat of the committee. -/
-theorem isValidInclusionListsByIndicesResponse_iff {preset : Preset} (config : Config)
-    (request : InclusionListsByIndicesRequest preset) (committee : InclusionListCommittee preset)
-    (lists : List InclusionList) :
-    isValidInclusionListsByIndicesResponse config request committee lists = true ↔
-      lists.length ≤ request.indices.bits.count true ∧
-      lists.length ≤ config.MAX_REQUEST_INCLUSION_LIST.toNat ∧
-      ∀ list ∈ lists, list.slot = request.slot ∧ list.dependentRoot = request.dependentRoot ∧
-        ∃ seat, ∃ h : seat < preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat,
-          request.indices.bits[seat] = true ∧ committee[seat] = list.validatorIndex := by
-  simp only [isValidInclusionListsByIndicesResponse, InclusionListsByIndicesRequest.listCount,
-    Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq,
-    asksFor_iff, and_assoc]
-  exact Iff.intro (fun ⟨a, b⟩ => ⟨of_decide_eq_true a, b⟩) (fun ⟨a, b⟩ => ⟨decide_eq_true a, b⟩)
-
 end EthLib.Consensus.Proofs.ReqResp.Validity

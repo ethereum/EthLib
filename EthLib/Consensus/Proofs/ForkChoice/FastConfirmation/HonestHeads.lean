@@ -435,8 +435,7 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ} (sync : e.Synchr
   -- So the head reaches the receiver by arrival, with its checkpoint blocks.
   obtain ⟨_, finalized, _, finalizedKnown, _, _⟩ := Store.isAncestor_of_getCheckpointBlock
     (chain w hw arrival arrival (le_refl _) arrivalBound)
-  rcases e.blocks_of_partiallySynchronous_of_anchorSlot sync (fun _ => UInt64.le_of_eq anchorSlot)
-      admitted anchored hv hw (start v hv) (start w hw)
+  rcases e.blocks_of_partiallySynchronous sync admitted anchored hv hw (start v hv) (start w hw)
       (by simpa using late) arrivalBound arrivalCurrent ⟨finalized, finalizedKnown⟩
       (dataRoot ▸ headKnown) headCheckpoint with ⟨votedKnown, transport⟩ | collision
   swap
@@ -446,7 +445,7 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ} (sync : e.Synchr
   have payload : ∀ gloas : .glamsterdam ≤ fork,
       ((e.world arrival).state w).validatePayloadVote gloas attestation headBlock = .ok () := by
     intro gloas
-    rcases vote.validatePayloadVote_or_collision sync gloas (UInt64.le_of_eq anchorSlot) anchored
+    rcases vote.validatePayloadVote_or_collision sync gloas anchored
         hv hw (start v hv) (start w hw) (by rw [← nTime]; exact late) arrivalBound
         (fun _ _ mem accepted => arrivalCurrent.2 _ (.envelope mem accepted) ▸
           Store.onExecutionPayloadEnvelope_verified accepted) votedKnown with checked | collision
@@ -660,7 +659,6 @@ private theorem Execution.heldFinalized_read {anchor : Store preset fork}
     | payloadAttestation _ a =>
       exact (keep (Store.onPayloadAttestationMessage_onlyPtcVotes a).frame.2.2 rfl rfl).elim
     | envelope _ a => exact (keep (Store.onExecutionPayloadEnvelope_frame a).2.2 rfl rfl).elim
-    | inclusionList _ a => exact (keep (Store.onInclusionList_frame a).2.2 rfl rfl).elim
     | @block signed _ added =>
       have original := added
       rcases Store.onBlock_pulledUp added with same | ⟨blockRoot, inserted, pulled, base, now,

@@ -8,7 +8,6 @@ public import EthLib.Consensus.Containers.BuilderApi
 public import EthLib.Consensus.Containers.BuilderConfig
 public import EthLib.Consensus.Containers.Builder
 public import EthLib.Consensus.Containers.Execution
-public import EthLib.Consensus.Containers.InclusionList
 public import EthLib.Consensus.Containers.Operations
 public import EthLib.Consensus.Containers.PayloadAttestation
 public import EthLib.Consensus.Containers.PowBlock
@@ -200,8 +199,6 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
     if .glamsterdam ≤ fork then some ⟨ProposerPreferences⟩ else none
   | "SignedProposerPreferences", _, fork =>
     if .glamsterdam ≤ fork then some ⟨SignedProposerPreferences⟩ else none
-  | "InclusionList", _, fork => if .hegota ≤ fork then some ⟨InclusionList⟩ else none
-  | "SignedInclusionList", _, fork => if .hegota ≤ fork then some ⟨SignedInclusionList⟩ else none
   -- From Bellatrix to Fulu the names also cover the containers of the Builder and Relay APIs.
   | "ValidatorRegistrationV1", _, fork =>
     if HasBuilderApi fork then some ⟨ValidatorRegistrationV1⟩ else none
@@ -253,7 +250,7 @@ def specifiedFromGlamsterdam : List String := [
   "ConsolidationRequest", "Withdrawal", "PowBlock", "Builder", "BuilderPendingPayment",
   "BuilderPendingWithdrawal", "BuilderDepositRequest", "BuilderExitRequest",
   "PayloadAttestationData", "PayloadAttestationMessage", "ProposerPreferences",
-  "SignedProposerPreferences", "InclusionList", "SignedInclusionList",
+  "SignedProposerPreferences",
   "Attestation", "IndexedAttestation", "AttesterSlashing", "AggregateAndProof",
   "SignedAggregateAndProof", "ExecutionPayload", "ExecutionRequests", "NewPayloadRequest",
   "ExecutionPayloadEnvelope", "SignedExecutionPayloadEnvelope", "PayloadAttestation",

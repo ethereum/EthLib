@@ -43,12 +43,13 @@ def _query(fork: str, query: str) -> dict[str, Any]:
     return consensus.api_block_query("minimal", FORKS[fork], _signed(fork), query)
 
 
-ALL = ["phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"]
+# The pinned release has no Heze block that EthLib reads, since its Heze bid holds EIP-7805.
+ALL = ["phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
 
 
 def _version(fork: str) -> dict[str, str]:
-    """The version key of a versioned answer; the source names no version for Heze yet."""
-    return {} if fork == "heze" else {"version": fork}
+    """The version key of a versioned answer."""
+    return {"version": fork}
 
 
 @pytest.mark.parametrize("fork", ALL)
@@ -97,11 +98,10 @@ def test_blinded_block_holds_the_header_of_the_payload(fork: str) -> None:
     assert "0x" + root.hex() == pinned
 
 
-@pytest.mark.parametrize("fork", ["gloas", "heze"])
-def test_no_blinded_block_from_gloas(fork: str) -> None:
+def test_no_blinded_block_from_gloas() -> None:
     message = "Blocks from Gloas on do not have a blinded form"
     with raises(consensus.ConsensusError, message) as error:
-        _query(fork, "blinded_block")
+        _query("gloas", "blinded_block")
     assert error.value.code == 400
 
 
@@ -207,11 +207,10 @@ def test_blinded_block_ssz_encodes_the_json_answer(fork: str) -> None:
     assert body == encoded
 
 
-@pytest.mark.parametrize("fork", ["gloas", "heze"])
-def test_no_blinded_block_ssz_from_gloas(fork: str) -> None:
+def test_no_blinded_block_ssz_from_gloas() -> None:
     message = "Blocks from Gloas on do not have a blinded form"
     with raises(consensus.ConsensusError, message) as error:
-        consensus.api_block_query_ssz("minimal", FORKS[fork], _signed(fork), "blinded_block")
+        consensus.api_block_query_ssz("minimal", "glamsterdam", _signed("gloas"), "blinded_block")
     assert error.value.code == 400
 
 

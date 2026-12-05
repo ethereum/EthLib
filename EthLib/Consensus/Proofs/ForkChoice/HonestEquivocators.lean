@@ -188,14 +188,7 @@ theorem onExecutionPayloadEnvelope_equivocatingIndices {gloas : .glamsterdam ≤
     {signed : SignedExecutionPayloadEnvelope preset fork}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
     after.equivocatingIndices = store.equivocatingIndices := by
-  obtain ⟨_, _, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
-  rfl
-
-/-- From Heze, an inclusion list keeps the equivocators. -/
-theorem onInclusionList_equivocatingIndices {heze : .hegota ≤ fork} {signed : SignedInclusionList}
-    (accepted : store.onInclusionList config checks heze signed = .ok after) :
-    after.equivocatingIndices = store.equivocatingIndices := by
-  obtain ⟨_, _, rfl⟩ := onInclusionList_ok heze accepted
+  obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
   rfl
 
 /-- A store built from an anchor knows no equivocator. -/
@@ -314,8 +307,6 @@ theorem Handles.mem_equivocatingIndices {time : ℕ} {view : Set (Message preset
     exact .inl (Store.onPayloadAttestationMessage_equivocatingIndices voted ▸ member)
   | envelope _ accepted =>
     exact .inl (Store.onExecutionPayloadEnvelope_equivocatingIndices accepted ▸ member)
-  | inclusionList _ accepted =>
-    exact .inl (Store.onInclusionList_equivocatingIndices accepted ▸ member)
 
 variable {J : Set ValidatorIndex}
   (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment

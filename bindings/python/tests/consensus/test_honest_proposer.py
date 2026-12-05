@@ -519,7 +519,6 @@ VALID_CASES = [
     ("capella", "activate_and_partial_withdrawal_max_effective_balance"),
     ("deneb", "activate_and_partial_withdrawal_max_effective_balance"),
     ("gloas", "missed_payload_next_block_with_withdrawals_satisfying_payload"),
-    ("heze", "empty_block_transition"),
 ]
 
 

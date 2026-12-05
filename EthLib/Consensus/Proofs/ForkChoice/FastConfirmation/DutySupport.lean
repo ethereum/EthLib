@@ -250,8 +250,7 @@ private theorem blocks_or_justified_covers {Δ : ℕ} (sync : e.Synchronous Δ) 
         ⟨rootBlock, sourceKnown⟩ checkpoint
       exact Store.getCheckpointBlock_of_isAncestor sourceKnown
         supports boundaryOk belowRoot sourceCheckpoint
-    rcases e.blocks_of_partiallySynchronous_of_anchorSlot sync
-      (fun _ => UInt64.le_of_eq anchorSlot) admitted anchored honest receiver (start v honest)
+    rcases e.blocks_of_partiallySynchronous sync admitted anchored honest receiver (start v honest)
       (start w receiver) (by simpa using late) arrivalBound upToDate ⟨finalized, finalizedKnown⟩
       headKnown headCheckpoint with delivered | collision
     · exact .inl (.inl delivered.1)
@@ -428,10 +427,9 @@ theorem Execution.latest_rank_of_voteAt {Δ : ℕ} (sync : e.Synchronous Δ)
   have counted := fun j member => e.equivocatingIndices_honest slots
     (fun u hu v hv => by simp [start u hu, anchorEmpty] at hv)
     j receiver v member honest
-  rcases vote.recorded_at_next_slot (last := time) sync (fun _ => UInt64.le_of_eq anchorSlot)
-      anchored start
-      honest receiver committees dataSlot nextSlotOk currentOk (by omega)
-      arrivalCurrent (counted arrival) arrivalLe (by omega) votedKnown notFuture receiverRead with
+  rcases vote.recorded_at_next_slot (last := time) sync anchored start honest receiver committees
+      dataSlot nextSlotOk currentOk (by omega) arrivalCurrent (counted arrival) arrivalLe (by omega)
+      votedKnown notFuture receiverRead with
     ⟨latest, latestOk, rank⟩ | collision
   swap
   · exact .inr collision

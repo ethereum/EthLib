@@ -15,8 +15,7 @@ Properties of the gossip topics and of the subnets of messages.
 - Every subnet of a topic of a fork is below the number of subnets of its kind.
 - Each subnet that a message is sent on is below that number.
 - A node subscribes to as many attestation subnets as the configuration says.
-- The topics of Gloas are those of Fulu, then the four topics that Gloas adds.
-- The topics of Heze are those of Gloas, then the topic of inclusion lists.
+- The topics of Gloas and later forks are those of Fulu, then the four topics that Gloas adds.
 -/
 
 @[expose] public section
@@ -116,36 +115,20 @@ theorem gossipTopics_beaconAttestation {config : Config} {fork : Fork} {subnet :
   -- Only the attestation subnets hold an attestation topic.
   simp only [subnetTopics, List.mem_append, List.mem_cons, List.mem_map, List.mem_range,
     List.mem_nil_iff, reduceCtorEq, or_false, false_or] at member
-  rcases member with (((((⟨a, lt, same⟩ | other) | other) | other) | other) | other) | other
+  rcases member with ((((⟨a, lt, same⟩ | other) | other) | other) | other) | other
   · cases same
     exact Base.Uint64.toUInt64_lt_of_lt lt
   all_goals simp [GossipTopic.gloas] at other
 
-/-- The topics of Gloas are those of Fulu, then the four topics that Gloas adds. -/
-theorem gossipTopics_gloas {config : Config} {fork : Fork} (gloas : .glamsterdam ≤ fork)
-    (beforeHeze : fork < .hegota) :
+/-- From Gloas, the topics are those of Fulu, then the four topics that Gloas adds. -/
+theorem gossipTopics_gloas {config : Config} {fork : Fork} (gloas : .glamsterdam ≤ fork) :
     config.gossipTopics fork = config.gossipTopics .fusaka ++ GossipTopic.gloas := by
-  have notHeze : ¬ (.hegota ≤ fork) := Nat.not_le_of_lt beforeHeze
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) gloas
   have shapella : Fork.shapella ≤ fork := Nat.le_trans (by decide) gloas
   have fusaka : Fork.fusaka ≤ fork := Nat.le_trans (by decide) gloas
   have blobs : config.blobSidecarSubnetCount fork = config.blobSidecarSubnetCount .fusaka := by
     simp (config := { decide := true }) [Config.blobSidecarSubnetCount, fusaka]
-  simp only [Config.gossipTopics, notHeze, altair, shapella, fusaka, gloas, blobs,
-    ↓reduceIte, List.append_assoc]
-  simp (config := { decide := true }) [List.append_assoc]
-
-/-- The topics of Heze are those of Gloas, then the topic of inclusion lists. -/
-theorem gossipTopics_heze {config : Config} {fork : Fork} (heze : .hegota ≤ fork) :
-    config.gossipTopics fork = config.gossipTopics .glamsterdam ++ [.inclusionList] := by
-  have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) heze
-  have shapella : Fork.shapella ≤ fork := Nat.le_trans (by decide) heze
-  have fusaka : Fork.fusaka ≤ fork := Nat.le_trans (by decide) heze
-  have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) heze
-  have blobs :
-      config.blobSidecarSubnetCount fork = config.blobSidecarSubnetCount .glamsterdam := by
-    simp (config := { decide := true }) [Config.blobSidecarSubnetCount, fusaka]
-  simp only [Config.gossipTopics, heze, altair, shapella, fusaka, gloas, blobs,
+  simp only [Config.gossipTopics, altair, shapella, fusaka, gloas, blobs,
     ↓reduceIte, List.append_assoc]
   simp (config := { decide := true }) [List.append_assoc]
 
