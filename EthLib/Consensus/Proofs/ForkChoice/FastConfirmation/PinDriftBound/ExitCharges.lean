@@ -3053,8 +3053,7 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
         ((Run.nil.snoc (Step.slot ok)).append post) electraU h.early charge
         member
       omega
-  · have keptM := Run.registryKept (toU.invariant h.genesis.invariant)
-      electraU preR
+  · have keptM := Run.registryKept (toU.invariant h.genesis.invariant) preR
     obtain ⟨le1, moved1⟩ := wdKept i au a foundU found unset
     obtain ⟨le2, moved2⟩ := keptM.withdrawable i au bm foundU foundM unset
     have e1 := UInt64.le_iff_toNat_le.mp le1

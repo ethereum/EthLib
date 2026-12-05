@@ -895,6 +895,68 @@ private theorem blockExecution {body : BeaconBlockBody preset fork} {bellatrix :
     WithdrawalKept state after :=
   of_data (congrArg (·.data) (processBlockExecution_validators ok))
 
+/-- Queueing for activation writes only the eligibility epoch. -/
+private theorem queued_fields {validator queued : Validator}
+    (ok : queueForActivation state validator = .ok queued) :
+    queued.activationEpoch = validator.activationEpoch ∧ queued.exitEpoch = validator.exitEpoch ∧
+      queued.withdrawableEpoch = validator.withdrawableEpoch := by
+  unfold queueForActivation at ok
+  split at ok
+  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
+    obtain ⟨_, _, rfl⟩ := ok
+    exact ⟨rfl, rfl, rfl⟩
+  · simp only [pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    exact ⟨rfl, rfl, rfl⟩
+
+/-- Before Electra, registry updates keep every assigned exit's withdrawable epoch exactly. -/
+private theorem registry_exact_early (before : fork < .pectra)
+    (ok : processRegistryUpdates config state = .ok after) : WithdrawalExact state after := by
+  obtain ⟨updated, _, updatedOk, _, activated⟩ :=
+    processRegistryUpdates_ok_of_lt_electra before ok
+  -- The first pass queues each entry, then may start its exit.
+  have first := foldlM_ok_invariant
+    (fun s => WithdrawalExact state s ∧ RegistryLifecycle state s)
+    (fun a _ b prior step => by
+      simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at step
+      obtain ⟨v, found, queued, queuedOk, marked, markedOk, step⟩ := step
+      obtain ⟨activation, exit, withdrawable⟩ := queued_fields queuedOk
+      have exact₁ : WithdrawalExact a marked := exact_setAt found markedOk fun _ => withdrawable
+      have life₁ : RegistryLifecycle a marked :=
+        .setValidatorAt found markedOk ⟨fun _ => activation, fun _ => exit⟩
+      have both : WithdrawalExact a b ∧ RegistryLifecycle a b := by
+        split at step
+        · simp only [bind_ok_iff, liftAccessor_ok] at step
+          obtain ⟨_, _, exited⟩ := step
+          exact ⟨exact_trans exact₁ (exit_exact exited).2 life₁,
+            life₁.trans (registryLifecycle_initiateValidatorExit exited)⟩
+        · simp only [pure, Except.pure, Except.ok.injEq] at step
+          exact step ▸ ⟨exact₁, life₁⟩
+      exact ⟨exact_trans prior.1 both.1 prior.2, prior.2.trans both.2⟩)
+    ⟨exact_of_data, RegistryLifecycle.refl _⟩ updatedOk
+  -- Each activation writes only an activation epoch.
+  have second := foldlM_ok_invariant
+    (fun s : BeaconState preset fork => ∀ (i : Nat) (v : Validator),
+      updated.validators.data[i]? = some v →
+        ∃ w : Validator, s.validators.data[i]? = some w ∧
+          w.withdrawableEpoch = v.withdrawableEpoch)
+    (fun a _ b prior step => by
+      simp only [activateValidator, bind_ok_iff, liftAccessor_ok] at step
+      obtain ⟨v, found, _, _, set⟩ := step
+      rw [setValidator_eq_setValidatorAt] at set
+      rw [getValidator_eq_getValidatorAt] at found
+      intro i u read
+      obtain ⟨w, middle, same⟩ := prior i u read
+      obtain ⟨z, final, same'⟩ := setAt_transport
+        (fun x y => y.withdrawableEpoch = x.withdrawableEpoch) (fun _ => rfl) found set rfl
+        i w middle
+      exact ⟨z, final, same'.trans same⟩)
+    (fun _ v read => ⟨v, read, rfl⟩) activated
+  intro i v found assigned
+  obtain ⟨w, middle, same⟩ := first.1 i v found assigned
+  obtain ⟨z, final, same'⟩ := second i w middle
+  exact ⟨z, final, same'.trans same⟩
+
 end WithdrawalKept
 
 /-- A queued consolidation assigns its source an exit epoch and pushes one entry on the queue.
@@ -1816,13 +1878,15 @@ theorem processRegistryUpdates_withdrawableEpoch_of_assigned
       w.withdrawableEpoch = v.withdrawableEpoch :=
   (WithdrawalKept.registry_exact electra ok).2 i v found assigned
 
-/-- From Electra, the registry updates keep the withdrawable epochs of assigned exits. -/
+/-- The registry updates keep the withdrawable epochs of assigned exits. -/
 theorem withdrawableKept_processRegistryUpdates {f : Fork} {s t : BeaconState preset f}
-    (electra : .pectra ≤ f) (ok : processRegistryUpdates config s = .ok t) :
-    WithdrawableKept s t := by
+    (ok : processRegistryUpdates config s = .ok t) : WithdrawableKept s t := by
   intro i v w old new assigned
-  obtain ⟨kept, found, same⟩ :=
-    processRegistryUpdates_withdrawableEpoch_of_assigned electra ok i v old assigned
+  obtain ⟨kept, found, same⟩ : ∃ w : Validator, t.validators.data[i]? = some w ∧
+      w.withdrawableEpoch = v.withdrawableEpoch := by
+    by_cases electra : .pectra ≤ f
+    · exact processRegistryUpdates_withdrawableEpoch_of_assigned electra ok i v old assigned
+    · exact WithdrawalKept.registry_exact_early (Nat.lt_of_not_le electra) ok i v old assigned
   rw [new, Option.some.injEq] at found
   subst found
   exact ⟨UInt64.le_of_eq same.symm, .inr same⟩

@@ -189,7 +189,7 @@ private theorem exited_credit_ceiling
     have := congrArg UInt64.toNat far
     omega
   have kept := Run.registryKept (shared.invariant h.genesis.invariant)
-    h.electra (fromFin.append pre)
+    (fromFin.append pre)
   obtain ⟨vA', foundA', -⟩ := kept.life.validators i u foundFin
   obtain rfl := Option.some.inj (foundA'.symm.trans foundA)
   have constant : vA'.withdrawableEpoch = u.withdrawableEpoch :=

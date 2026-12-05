@@ -1856,7 +1856,7 @@ private theorem slot_idle_step {g m n : ForkedBeaconState preset}
   have sources := Internal.step_credit_le_sources shared genesis (Step.slot ok : Step config checks
     m n)
     early electra v replayed
-  have syncZero := (Internal.slot_syncDebit_zero electra ok early replayed v).2
+  have syncZero := (Internal.slot_syncDebit_zero ok early replayed v).2
   have split := sum_filter_cons_dep_le events (Internal.keyCredit v)
   simp only [Internal.stepCredit, Internal.stepNet, replayed, Except.toOption, Option.getD_some,
     syncZero] at base sources ⊢
@@ -3468,10 +3468,10 @@ theorem syncCr_gross {x y : ForkedBeaconState preset} (electra : .pectra ≤ x.f
   have bound := sync (fun s => decide (s = .sync)) (Or.inl fun s covered => by
       simp only [decide_eq_true_eq] at covered ⊢
       exact Or.inr (Or.inr covered))
-    (Or.inr fun ok _ fork early replayed i =>
+    (Or.inr fun ok _ _ early replayed i =>
       (Base.sum_map_ite_eq_sum_filter (fun e : BalanceEvent preset => e.source = .sync)
         (Internal.keyCredit i) _).symm.trans
-        (Internal.slot_syncDebit_zero fork ok early replayed i).2) electra early v
+        (Internal.slot_syncDebit_zero ok early replayed i).2) electra early v
   have conv : Internal.syncCr eventsC v = ((eventsC.filter (·.source = .sync)).map
     (Internal.keyCredit v)).sum :=
     Base.sum_map_ite_eq_sum_filter (fun e : BalanceEvent preset => e.source = .sync)
