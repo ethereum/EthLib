@@ -9,6 +9,8 @@ public import EthLib.Cryptography.Proofs.HashSignatures
 
 A key, a message and a signature of the beacon chain read as leanVM's values, little-endian.
 
+A key read so encodes back, under leanVM's encoding, as its own bytes.
+
 The signature check with leanVM's verification runs leanVM's verification on the decoded values.
 
 leanVM gives no check of proof bytes yet, so the check of proofs stays an argument.
@@ -54,6 +56,59 @@ def XMSSSignature.toLeanVM (signature : XMSSSignature) : Xmss.Signature where
   chainValues i := xmssDigestAt signature (4 + 16 + 16 * i.val)
   -- From byte `4 + 16 + 64 * 16`: the 32 path nodes from the leaf up, 16 bytes each.
   authenticationPath i := xmssDigestAt signature (4 + 16 + 64 * 16 + 16 * i.val)
+
+/-! ## The decoding reads back leanVM's encoding -/
+
+/-- Below `k` bytes, reducing modulo `256^k` keeps byte `i`. -/
+private theorem byte_mod_pow (x : Nat) {i k : Nat} (hi : i < k) :
+    x % 256 ^ k / 256 ^ i % 256 = x / 256 ^ i % 256 := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_lt hi
+  rw [show i + d + 1 = i + (d + 1) by omega, Nat.pow_add, Nat.mod_mul_right_div_self,
+    Nat.mod_mod_of_dvd _ (dvd_pow_self 256 (Nat.succ_ne_zero d))]
+
+/-- leanVM's little-endian bytes of the number that `k` bytes read as are those bytes. -/
+theorem littleEndianBytes_ofLE {k : Nat} (v : Vector UInt8 k) :
+    HashSig.littleEndianBytes k (BitVec.ofNat (8 * k) (ByteOrder.ofLE v)) = v.toList := by
+  have h := ByteOrder.toLE_ofLE v
+  apply List.ext_getElem (by simp [HashSig.littleEndianBytes])
+  intro i h1 h2
+  have hi : i < k := by simpa using h2
+  have hv : v[i] = (ByteOrder.toLE k (ByteOrder.ofLE v))[i] := by rw [h]
+  rw [Vector.getElem_toList, hv, ByteOrder.toLE_eq_div, Vector.getElem_ofFn]
+  simp only [HashSig.littleEndianBytes, List.getElem_ofFn]
+  apply UInt8.toBitVec_inj.mp
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow, Nat.pow_mul]
+  exact byte_mod_pow _ hi
+
+/-- A digest read at an offset encodes back as the 16 bytes from that offset. -/
+theorem littleEndianBytes_xmssDigestAt {n : Nat} (bytes : Vector UInt8 n) (offset : Nat) :
+    HashSig.littleEndianBytes 16 (xmssDigestAt bytes offset) =
+      List.ofFn fun i : Fin 16 => bytes.toArray.getD (offset + i) 0 := by
+  have h := littleEndianBytes_ofLE
+    (Vector.ofFn fun i : Fin 16 => bytes.toArray.getD (offset + i) 0)
+  rw [Vector.toList_ofFn] at h
+  exact h
+
+/-- A key, read as leanVM's key, encodes back under leanVM's encoding as its own bytes. -/
+theorem XMSSPubkey.toLeanVM_toBytes (key : XMSSPubkey) :
+    key.toLeanVM.toBytes = key.bytes.toList := by
+  unfold XMSSPubkey.toLeanVM HashSig.PublicKey.toBytes
+  simp only [littleEndianBytes_xmssDigestAt]
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  have h32 : i < 32 := by simpa using h2
+  rw [List.getElem_append]
+  split_ifs with hlt
+  · rw [List.getElem_ofFn, Vector.getElem_toList]
+    simp [Array.getD_eq_getD_getElem?]
+    rw [getElem?_pos key.bytes i h32]
+    rfl
+  · rw [List.getElem_ofFn, Vector.getElem_toList]
+    simp only [List.length_ofFn] at hlt ⊢
+    simp [Array.getD_eq_getD_getElem?]
+    rw [show 16 + (i - 16) = i by omega, getElem?_pos key.bytes i h32]
+    rfl
 
 /-! ## The checks with leanVM's verification -/
 
