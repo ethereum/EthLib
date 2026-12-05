@@ -204,6 +204,10 @@ def computeKzgProof (setup : TrustedSetup) (blob : Blob) (zBytes : Bytes32) :
 def negGeneratorLines : Option (List (List (Bls.MillerLine Bls.Fp))) :=
   Bls.pairingLines (Bls.G2.neg Bls.G2.generator)
 
+/-- The Miller lines of `[1]_2`, computed once. -/
+def generatorLines : Option (List (List (Bls.MillerLine Bls.Fp))) :=
+  Bls.pairingLines Bls.G2.generator
+
 /-- Verify a KZG proof that `p(z) = y`, given the Miller lines of the setup point `[s]_2`.
 
 The lines must be those of `[s]_2`, as the two checks below pass them.
@@ -337,13 +341,12 @@ def verifyKzgProofBatch (setup : TrustedSetup)
   -- The batch is valid when `e(sum_i r^i pi_i, -[s]_2) * e(A, [1]_2) = 1`, on decoded points.
   --
   -- Here `A = sum_i r^i (C_i - [y_i]_1) + sum_i (z_i r^i) pi_i`.
-  let s := setup.g2Monomial[1]'(by decide)
-  let pairs : Array (G1 × G2) := #[
-    ( proofLincombG1, Bls.G2.neg s ),
-    ( Bls.G1.add cMinusYLincombG1 proofZLincombG1
-    , Bls.G2.generator )
+  --
+  -- Both points of `G2` are fixed, so the setup and the constant above hold their lines.
+  return Bls.pairingCheckLines #[
+    (proofLincombG1, setup.negSLines),
+    (Bls.G1.add cMinusYLincombG1 proofZLincombG1, generatorLines)
   ]
-  return Bls.pairingCheck pairs
 
 /-- Compute a KZG commitment from a blob. -/
 def blobToKzgCommitment (setup : TrustedSetup) (blob : Blob) :

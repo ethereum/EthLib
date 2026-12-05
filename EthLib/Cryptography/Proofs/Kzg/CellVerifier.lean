@@ -622,6 +622,7 @@ theorem verifyCellKzgProofBatch_empty (s : TrustedSetup) :
   -- With no cell, every other array is empty, and every sum over them is the identity.
   simp [verifyCellKzgProofBatch, verifyCellKzgProofBatchImpl, hd, hr, hpowers, hli,
     g1LincombPoints_empty]
+  rw [s.cellSLines_eq, s.negOneLines_eq, Bls.pairingCheckLines_pair]
   -- Both pairs hold the point at infinity, so the pairing check sees an empty product.
   have hinf : ∀ pq ∈ #[((G1.zero : G1), s.g2Monomial[FIELD_ELEMENTS_PER_CELL]'(by decide)),
       (((G1.zero : G1).add G1.zero.neg).add G1.zero, Bls.G1.neg (s.g2Monomial[0]'(by decide)))],

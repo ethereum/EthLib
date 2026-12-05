@@ -327,9 +327,6 @@ def verifyCellKzgProofBatchImpl (setup : TrustedSetup)
   let proofsG1 ← proofs.mapM (uncompressG1 ·.bytes)
   let ll : G1 ← g1LincombPoints proofsG1 rPowers
 
-  -- `LR = [s^n]`, in `G2`.
-  let lr : G2 := setup.g2Monomial[FIELD_ELEMENTS_PER_CELL]'(by decide)
-
   -- The weight `w_i`, the sum of all `r^k` for which cell `k` has commitment `i`.
   --
   -- Each commitment index is checked above, so no `r^k` is lost.
@@ -370,11 +367,10 @@ def verifyCellKzgProofBatchImpl (setup : TrustedSetup)
   -- `RL = RLC - RLI + RLP`.
   let rl : G1 := Bls.G1.add (Bls.G1.add rlc (Bls.G1.neg rli)) rlp
 
-  -- The check `e(LL, LR) = e(RL, [1])`, as `e(LL, LR) * e(RL, -[1]) = 1`.
-  return Bls.pairingCheck #[
-    (ll, lr),
-    (rl, Bls.G2.neg (setup.g2Monomial[0]'(by decide)))
-  ]
+  -- The check `e(LL, LR) = e(RL, [1])`, as `e(LL, LR) * e(RL, -[1]) = 1`, for `LR = [s^n]`.
+  --
+  -- Both points of `G2` are fixed, so the setup holds their lines.
+  return Bls.pairingCheckLines #[(ll, setup.cellSLines), (rl, setup.negOneLines)]
 
 /-- Verify that a set of cells belong to their commitments.
 
