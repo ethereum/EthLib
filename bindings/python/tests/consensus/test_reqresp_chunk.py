@@ -164,11 +164,11 @@ def test_digest_of_a_scheduled_fork(exchange: str) -> None:
 
 @pytest.mark.parametrize("exchange", ["fusaka", "glamsterdam", "hegota"])
 def test_unscheduled_digest(exchange: str) -> None:
-    # Mainnet schedules neither Gloas (`glamsterdam`) nor Heze (`hegota`).
-    # So no epoch but the far future one has its digest, which uses the version of Heze.
+    # Mainnet schedules none of Gloas (`glamsterdam`), Heze (`hegota`) and PQ (`pq`).
+    # So no epoch but the far future one has its digest, which uses the version of PQ.
     # No slot has that epoch, so no payload has that digest, whatever the fork of the exchange.
     digest = consensus.compute_fork_digest("mainnet", ROOT, FAR_FUTURE_EPOCH)
-    assert consensus.fork_of_digest("mainnet", ROOT, digest) == (FAR_FUTURE_EPOCH, "hegota")
+    assert consensus.fork_of_digest("mainnet", ROOT, digest) == (FAR_FUTURE_EPOCH, "pq")
     # A payload that fits the bounds of Heze, so only the digest is wrong.
     low, _ = consensus.reqresp_response_bounds("hegota", _id("beacon_blocks_by_range", 2))
     data = _success(digest, bytes(low))
@@ -179,10 +179,10 @@ def test_unscheduled_digest(exchange: str) -> None:
 
 
 def test_digest_of_the_last_scheduled_fork() -> None:
-    # On a chain that schedules every fork, the far future epoch has the digest of the last one.
-    # The first epoch with that digest starts Heze, so the chunk decodes at Heze.
+    # On a chain that schedules Gloas and Heze, the first epoch of Heze has the digest of Heze.
+    # PQ stays at the far future epoch, so that digest starts at Heze, and the chunk decodes there.
     config = {"GLOAS_FORK_EPOCH": 500000, "HEZE_FORK_EPOCH": 600000}
-    digest = consensus.compute_fork_digest("mainnet", ROOT, FAR_FUTURE_EPOCH, config)
+    digest = consensus.compute_fork_digest("mainnet", ROOT, 600000, config)
     assert consensus.fork_of_digest("mainnet", ROOT, digest, config) == (600000, "hegota")
     protocol = _id("beacon_blocks_by_range", 2)
     low, _ = consensus.reqresp_response_bounds("hegota", protocol)

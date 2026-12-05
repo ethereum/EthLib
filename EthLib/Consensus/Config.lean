@@ -10,7 +10,7 @@ public import EthLib.Networking.Gossip.Parameters
 
 A configuration fixes the values of one network, such as its genesis and the epochs of its forks.
 
-It holds each value under the name of its source, from Phase 0 to Heze.
+It holds each value under the name of its source, from Phase 0 to PQ.
 
 The values of Gloas come from EIP-7732, EIP-8061 and EIP-8261, in Last Call on 2026-11-03.
 
@@ -43,7 +43,7 @@ structure GasLimitScheduleEntry where
   GAS_LIMIT : UInt64
   deriving DecidableEq, Repr
 
-/-- The values of a configuration, from Phase 0 to Heze. -/
+/-- The values of a configuration, from Phase 0 to PQ. -/
 structure Config extends Networking.Gossip.SubnetParameters where
   /-- The name of the preset that the configuration uses. -/
   PRESET_BASE : String
@@ -95,6 +95,10 @@ structure Config extends Networking.Gossip.SubnetParameters where
   HEZE_FORK_VERSION : Version
   /-- The first epoch of Heze. -/
   HEZE_FORK_EPOCH : Epoch
+  /-- The version of PQ. -/
+  PQ_FORK_VERSION : Version
+  /-- The first epoch of PQ. -/
+  PQ_FORK_EPOCH : Epoch
   /-- The length of a slot, in milliseconds. -/
   SLOT_DURATION_MS : UInt64
   /-- The expected time between two blocks of the deposit chain, in seconds. -/
@@ -276,6 +280,8 @@ def mainnet : Config where
   GLOAS_FORK_EPOCH := FAR_FUTURE_EPOCH
   HEZE_FORK_VERSION := #v[0x08, 0x00, 0x00, 0x00]
   HEZE_FORK_EPOCH := FAR_FUTURE_EPOCH
+  PQ_FORK_VERSION := #v[0xe0, 0x00, 0x00, 0x00]
+  PQ_FORK_EPOCH := FAR_FUTURE_EPOCH
   SLOT_DURATION_MS := 12000
   SECONDS_PER_ETH1_BLOCK := 14
   MIN_VALIDATOR_WITHDRAWABILITY_DELAY := 2 ^ 8
@@ -369,6 +375,7 @@ def minimal : Config :=
     FULU_FORK_EPOCH := FAR_FUTURE_EPOCH
     GLOAS_FORK_VERSION := #v[0x07, 0x00, 0x00, 0x01]
     HEZE_FORK_VERSION := #v[0x08, 0x00, 0x00, 0x01]
+    PQ_FORK_VERSION := #v[0xe0, 0x00, 0x00, 0x01]
     SLOT_DURATION_MS := 6000
     MIN_BUILDER_WITHDRAWABILITY_DELAY := 2
     SHARD_COMMITTEE_PERIOD := 64

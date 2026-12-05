@@ -450,7 +450,8 @@ theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 4
       load := ?_
       loadRoom := ?_
       slotRoom := ?_
-      epochRoom := ?_ }
+      epochRoom := ?_
+      beforePq := Nat.lt_of_le_of_lt (by omega) run.beforePq }
     · simp only [increment]
       decide
     · simp only [Preset.epochIssuanceBeforeAltair, root]

@@ -46,7 +46,7 @@ theorem specMap_keys_nodup (config : Config) (preset : Preset) :
 theorem nextForkEntry_mem_forkSchedule {entry : ForkVersions}
     (found : nextForkEntry config fork = some entry) : entry ∈ forkSchedule config := by
   refine List.mem_cons_of_mem _ (List.mem_filterMap.mpr ⟨fork, ?_, found⟩)
-  cases fork <;> simp_all [forksBeforeHeze, nextForkEntry, Config.nextFork]
+  cases fork <;> simp_all [forksBeforePq, nextForkEntry, Config.nextFork]
 
 /--
 Consider an upgrade that is due at the slot of a state.
@@ -84,14 +84,17 @@ This holds for every configuration, whatever the order of its fork epochs. -/
 theorem forkSchedule_lastStarted (epoch : Epoch) :
     ((forkSchedule config).reverse.find? (·.epoch ≤ epoch)).map (·.currentVersion) =
       some (config.computeForkVersion epoch) := by
-  simp only [forkSchedule, forksBeforeHeze, nextForkEntry, Config.nextFork, List.filterMap_cons,
+  simp only [forkSchedule, forksBeforePq, nextForkEntry, Config.nextFork, List.filterMap_cons,
     Option.map_some, List.filterMap_nil, List.reverse_cons, List.reverse_nil, List.nil_append,
     List.cons_append, List.find?_cons, List.find?_nil, Config.computeForkVersion,
     Config.forkAtEpoch]
   have zero : (0 : Epoch) ≤ epoch := UInt64.zero_le
-  by_cases h1 : config.HEZE_FORK_EPOCH ≤ epoch <;> simp only [h1, decide_true, decide_false,
+  by_cases h0 : config.PQ_FORK_EPOCH ≤ epoch <;> simp only [h0, decide_true, decide_false,
     ite_true, ite_false]
   · rfl
+  by_cases h1 : config.HEZE_FORK_EPOCH ≤ epoch <;> simp only [h1, decide_true, decide_false,
+    ite_true, ite_false]
+  · simp +decide [Config.forkVersion]
   by_cases h2 : config.GLOAS_FORK_EPOCH ≤ epoch <;> simp only [h2, decide_true, decide_false,
     ite_true, ite_false]
   · simp +decide [Config.forkVersion]

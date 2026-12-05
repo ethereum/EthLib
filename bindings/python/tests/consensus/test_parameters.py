@@ -74,6 +74,13 @@ NOT_IN_CONFIG = {
     "EIP8321_FORK_EPOCH",
 }
 
+# Configuration values of PQ, which the files of the pinned release do not hold yet.
+# The epoch is the far future epoch, so PQ is not scheduled.
+PQ_CONFIG: dict[str, dict[str, JsonValue]] = {
+    "mainnet": {"PQ_FORK_VERSION": "0xe0000000", "PQ_FORK_EPOCH": "18446744073709551615"},
+    "minimal": {"PQ_FORK_VERSION": "0xe0000001", "PQ_FORK_EPOCH": "18446744073709551615"},
+}
+
 
 def _load(relative: str) -> dict[str, JsonValue]:
     # The base loader reads every scalar as text, so hex keeps its length and its leading zeros.
@@ -151,6 +158,7 @@ def test_config(name: str) -> None:
     source = _load(f"configs/{name}.yaml")
     assert NOT_IN_CONFIG <= set(source)
     expected = {key: value for key, value in source.items() if key not in NOT_IN_CONFIG}
+    expected.update(PQ_CONFIG[name])
     assert consensus.config(name) == _canonical(expected)
 
 

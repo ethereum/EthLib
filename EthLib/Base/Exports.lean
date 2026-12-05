@@ -30,7 +30,7 @@ def forkOfName (name : ByteArray) : Result Base.Fork := do
 
 `last` is the last fork whose rules the export holds.
 
-EthLib does not hold every rule of Glamsterdam and Hegotá yet.
+EthLib does not hold every rule of Glamsterdam, Hegotá and PQ yet.
 
 Without this bound, a later fork would silently get the rules of the fork before it. -/
 def forkUpTo (last : Base.Fork) (name : ByteArray) : Result Base.Fork := do

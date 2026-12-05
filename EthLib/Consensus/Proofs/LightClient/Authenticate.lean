@@ -288,9 +288,10 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
     -- Take a slot whose fork in the schedule is from Altair, and a store of that fork or later.
     (altair : .altair ≤ stateFork) (later : stateFork ≤ fork)
     (scheduled : config.forkAtEpoch (computeEpochAtSlot preset slot) = stateFork)
-    -- The schedule must start Electra no later than Fulu, and Gloas no later than Heze.
+    -- The schedule must start Electra no later than Fulu, and Gloas no later than Heze or PQ.
     (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
-    (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH) :
+    (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
+    (hezePq : config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH) :
     -- The finalized root and the two committees then sit at the indices of the fork of the slot.
     --
     -- So from Electra the client reads the deeper Electra indices, and from Gloas those of Gloas.

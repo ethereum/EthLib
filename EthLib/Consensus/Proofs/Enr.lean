@@ -119,18 +119,19 @@ theorem forkAtEpoch_nextDigestEpoch {config : Config} {epoch next : Epoch}
     (hnext : config.nextDigestEpoch epoch = some next)
     (notFork : next ∉ [config.ALTAIR_FORK_EPOCH, config.BELLATRIX_FORK_EPOCH,
       config.CAPELLA_FORK_EPOCH, config.DENEB_FORK_EPOCH, config.ELECTRA_FORK_EPOCH,
-      config.FULU_FORK_EPOCH, config.GLOAS_FORK_EPOCH, config.HEZE_FORK_EPOCH]) :
+      config.FULU_FORK_EPOCH, config.GLOAS_FORK_EPOCH, config.HEZE_FORK_EPOCH,
+      config.PQ_FORK_EPOCH]) :
     config.forkAtEpoch next = config.forkAtEpoch epoch := by
-  obtain ⟨altair, bellatrix, capella, deneb, electra, fulu, gloas, heze⟩ :=
+  obtain ⟨altair, bellatrix, capella, deneb, electra, fulu, gloas, heze, pq⟩ :=
     Config.forkEpochs_mem_digestEpochs (config := config)
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at notFork
-  obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8⟩ := notFork
+  obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9⟩ := notFork
   -- Each fork epoch is on the same side of both epochs, so the fork reads the same.
   simp only [Config.forkAtEpoch, le_next_iff hnext altair (Ne.symm n1),
     le_next_iff hnext bellatrix (Ne.symm n2), le_next_iff hnext capella (Ne.symm n3),
     le_next_iff hnext deneb (Ne.symm n4), le_next_iff hnext electra (Ne.symm n5),
     le_next_iff hnext fulu (Ne.symm n6), le_next_iff hnext gloas (Ne.symm n7),
-    le_next_iff hnext heze (Ne.symm n8)]
+    le_next_iff hnext heze (Ne.symm n8), le_next_iff hnext pq (Ne.symm n9)]
 
 /-- The next fork epoch of an `eth2` value is the next digest epoch, when one is planned. -/
 theorem nextForkEpoch_of_nextDigestEpoch {config : Config} {genesisValidatorsRoot : Root}
@@ -150,7 +151,8 @@ theorem nextForkVersion_of_nextDigestEpoch {config : Config} {genesisValidatorsR
     (hnext : config.nextDigestEpoch epoch = some next)
     (notFork : next ∉ [config.ALTAIR_FORK_EPOCH, config.BELLATRIX_FORK_EPOCH,
       config.CAPELLA_FORK_EPOCH, config.DENEB_FORK_EPOCH, config.ELECTRA_FORK_EPOCH,
-      config.FULU_FORK_EPOCH, config.GLOAS_FORK_EPOCH, config.HEZE_FORK_EPOCH]) :
+      config.FULU_FORK_EPOCH, config.GLOAS_FORK_EPOCH, config.HEZE_FORK_EPOCH,
+      config.PQ_FORK_EPOCH]) :
     e.nextForkVersion = config.computeForkVersion epoch := by
   unfold enrForkId at h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h

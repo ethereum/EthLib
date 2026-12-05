@@ -105,11 +105,11 @@ def test_unknown_digest() -> None:
 
 
 def test_unscheduled_digest() -> None:
-    # Mainnet schedules neither Gloas (`glamsterdam`) nor Heze (`hegota`).
-    # So no epoch but the far future one has its digest, which uses the version of Heze.
+    # Mainnet schedules none of Gloas (`glamsterdam`), Heze (`hegota`) and PQ (`pq`).
+    # So no epoch but the far future one has its digest, which uses the version of PQ.
     # No slot has that epoch, so no message has that digest.
     digest = consensus.compute_fork_digest("mainnet", ROOT, FAR_FUTURE_EPOCH)
-    assert consensus.fork_of_digest("mainnet", ROOT, digest) == (FAR_FUTURE_EPOCH, "hegota")
+    assert consensus.fork_of_digest("mainnet", ROOT, digest) == (FAR_FUTURE_EPOCH, "pq")
     # The topic exists at Heze and the data fits its bound, so only the digest is wrong.
     with raises(
         ConsensusError, f"only the far future epoch has the digest 0x{digest.hex()}"

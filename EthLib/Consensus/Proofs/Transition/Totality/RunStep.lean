@@ -125,6 +125,8 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
   /-- The last epoch plus the lookahead and the buffers of mixes and slashings fits in 64 bits. -/
   epochRoom : lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 1 +
     preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat < 2 ^ 64
+  /-- The last epoch is before the first epoch of PQ, whose upgrade is not yet specified. -/
+  beforePq : lastEpoch < config.PQ_FORK_EPOCH.toNat
 
 /-! ## The facts that the conditions and the bounds give on a state of the run -/
 
@@ -672,6 +674,12 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
         Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ sizeLe))
           loadRoom.2.2⟩, by omega⟩
   | glamsterdam => exact draws
+  | hegota =>
+    -- The upgrade to PQ is due only at the first epoch of PQ, which the run never reaches.
+    simp only [upgradeDue, Config.nextFork, Bool.and_eq_true, Option.any_some, beq_iff_eq] at due
+    have epoch : getCurrentEpoch pre = config.PQ_FORK_EPOCH := due.2
+    rw [epoch] at ended
+    exact absurd conditions.beforePq (by omega)
   | _ => simp [upgradeDue, Config.nextFork] at due
 
 /-- The bounds at the start of a run on mainnet, from a given epoch. -/
@@ -755,6 +763,10 @@ theorem runConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 40)
     history := by dsimp only [RunStart.mainnet]; decide
     load := by dsimp only [RunStart.mainnet]; decide
     loadRoom := by dsimp only [RunStart.mainnet]; decide
+    beforePq := by
+      have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
+      rw [far]
+      omega
     slotRoom := by
       have a : Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat = 1 := by decide
       have b : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide

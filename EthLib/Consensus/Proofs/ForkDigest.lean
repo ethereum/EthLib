@@ -47,7 +47,7 @@ decreasing_by have := List.length_filter_le (fun epoch => !epoch == first) rest;
 private abbrev candidates (config : Config) : List Epoch :=
   0 :: [config.ALTAIR_FORK_EPOCH, config.BELLATRIX_FORK_EPOCH, config.CAPELLA_FORK_EPOCH,
     config.DENEB_FORK_EPOCH, config.ELECTRA_FORK_EPOCH, config.FULU_FORK_EPOCH,
-    config.GLOAS_FORK_EPOCH, config.HEZE_FORK_EPOCH] ++
+    config.GLOAS_FORK_EPOCH, config.HEZE_FORK_EPOCH, config.PQ_FORK_EPOCH] ++
       (config.BLOB_SCHEDULE.map (·.EPOCH)).filter (config.FULU_FORK_EPOCH ≤ ·)
 
 /-- The list has the candidates as members, increases strictly, and is no longer than them. -/
@@ -94,7 +94,7 @@ private theorem foldl_latest (epoch : Epoch) : ∀ (epochs : List Epoch) (seed :
 theorem zero_mem_digestEpochs : (0 : Epoch) ∈ config.digestEpochs := by
   simp [digestEpochs_spec.1]
 
-/-- The first epoch of each consensus fork from Altair to Heze is in the list. -/
+/-- The first epoch of each consensus fork from Altair to PQ is in the list. -/
 theorem forkEpochs_mem_digestEpochs :
     config.ALTAIR_FORK_EPOCH ∈ config.digestEpochs ∧
       config.BELLATRIX_FORK_EPOCH ∈ config.digestEpochs ∧
@@ -103,7 +103,8 @@ theorem forkEpochs_mem_digestEpochs :
       config.ELECTRA_FORK_EPOCH ∈ config.digestEpochs ∧
       config.FULU_FORK_EPOCH ∈ config.digestEpochs ∧
       config.GLOAS_FORK_EPOCH ∈ config.digestEpochs ∧
-      config.HEZE_FORK_EPOCH ∈ config.digestEpochs := by
+      config.HEZE_FORK_EPOCH ∈ config.digestEpochs ∧
+      config.PQ_FORK_EPOCH ∈ config.digestEpochs := by
   simp [digestEpochs_spec.1]
 
 /-- The first epoch of each blob schedule entry from the first epoch of Fulu is in the list. -/
@@ -118,8 +119,9 @@ theorem blobEpoch_mem_digestEpochs {entry : BlobScheduleEntry}
 theorem digestEpochs_sorted : config.digestEpochs.Pairwise (· < ·) := by
   exact digestEpochs_spec.2.1
 
-/-- The list has at most nine epochs, plus one for each entry of the blob schedule. -/
-theorem length_digestEpochs_le : config.digestEpochs.length ≤ 9 + config.BLOB_SCHEDULE.length := by
+/-- The list has at most ten epochs, plus one for each entry of the blob schedule. -/
+theorem length_digestEpochs_le :
+    config.digestEpochs.length ≤ 10 + config.BLOB_SCHEDULE.length := by
   have := (digestEpochs_spec (config := config)).2.2
   simp at this
   have := List.length_filter_le (config.FULU_FORK_EPOCH ≤ ·) (config.BLOB_SCHEDULE.map (·.EPOCH))
@@ -146,10 +148,11 @@ theorem le_digestStart {start epoch : Epoch} (member : start ∈ config.digestEp
 theorem forkAtEpoch_eq_of_sameSide {first second : Epoch}
     (sameSide : ∀ start ∈ config.digestEpochs, start ≤ first ↔ start ≤ second) :
     config.forkAtEpoch first = config.forkAtEpoch second := by
-  obtain ⟨altair, bellatrix, capella, deneb, electra, fulu, gloas, heze⟩ :=
+  obtain ⟨altair, bellatrix, capella, deneb, electra, fulu, gloas, heze, pq⟩ :=
     forkEpochs_mem_digestEpochs (config := config)
   simp only [forkAtEpoch, sameSide _ altair, sameSide _ bellatrix, sameSide _ capella,
-    sameSide _ deneb, sameSide _ electra, sameSide _ fulu, sameSide _ gloas, sameSide _ heze]
+    sameSide _ deneb, sameSide _ electra, sameSide _ fulu, sameSide _ gloas, sameSide _ heze,
+    sameSide _ pq]
 
 /-- The list starts with epoch 0. -/
 private theorem digestEpochs_eq_zero_cons : ∃ rest, config.digestEpochs = 0 :: rest := by

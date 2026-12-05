@@ -37,7 +37,8 @@ def consensus (fork : Fork) : Fork :=
   -- A fork of only the execution layer keeps the consensus fork before it.
   --
   -- So does a fork of only the blob schedule: BPO1 to BPO5 are Fusaka on the consensus layer.
-  if hegota ≤ fork then hegota
+  if pq ≤ fork then pq
+  else if hegota ≤ fork then hegota
   else if glamsterdam ≤ fork then glamsterdam
   else if fusaka ≤ fork then fusaka
   else if pectra ≤ fork then pectra
@@ -61,7 +62,8 @@ namespace Config
 It is the latest consensus fork whose first epoch is at or before the epoch. -/
 def forkAtEpoch (config : Config) (epoch : Epoch) : Fork :=
   -- From the latest fork down, the first whose fork epoch is at most the epoch.
-  if config.HEZE_FORK_EPOCH ≤ epoch then .hegota
+  if config.PQ_FORK_EPOCH ≤ epoch then .pq
+  else if config.HEZE_FORK_EPOCH ≤ epoch then .hegota
   else if config.GLOAS_FORK_EPOCH ≤ epoch then .glamsterdam
   else if config.FULU_FORK_EPOCH ≤ epoch then .fusaka
   else if config.ELECTRA_FORK_EPOCH ≤ epoch then .pectra
@@ -75,7 +77,7 @@ def forkAtEpoch (config : Config) (epoch : Epoch) : Fork :=
 def forkVersion (config : Config) (fork : Fork) : Version :=
   -- A fork that changes only the execution layer, or only the blob schedule, keeps that version.
   --
-  -- The configuration lists the forks up to Heze, the last fork on the timeline.
+  -- The configuration lists the forks up to PQ, the last fork on the timeline.
   match fork.consensus with
   | .altair => config.ALTAIR_FORK_VERSION
   | .bellatrix => config.BELLATRIX_FORK_VERSION
@@ -85,6 +87,7 @@ def forkVersion (config : Config) (fork : Fork) : Version :=
   | .fusaka => config.FULU_FORK_VERSION
   | .glamsterdam => config.GLOAS_FORK_VERSION
   | .hegota => config.HEZE_FORK_VERSION
+  | .pq => config.PQ_FORK_VERSION
   -- Phase 0 has the genesis version.
   | _ => config.GENESIS_FORK_VERSION
 
@@ -104,7 +107,8 @@ def nextFork (config : Config) : Fork → Option (Fork × Epoch)
   | .pectra => some (.fusaka, config.FULU_FORK_EPOCH)
   | .fusaka => some (.glamsterdam, config.GLOAS_FORK_EPOCH)
   | .glamsterdam => some (.hegota, config.HEZE_FORK_EPOCH)
-  -- Heze has none yet.
+  | .hegota => some (.pq, config.PQ_FORK_EPOCH)
+  -- PQ has none yet.
   --
   -- A fork that is not a consensus fork has none: no state is of it, so nothing upgrades from it.
   --

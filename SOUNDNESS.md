@@ -97,6 +97,10 @@ The report itself also prints the number of rules at each fork.
 | hegota | 1568 | 16 |
 <!-- end generated -->
 
+The table has no column for PQ.
+EthLib holds only some of its rules, and a rule it lacks reads PQ as Heze.
+So a theorem that holds from Heze on also holds at PQ, but it says nothing yet about the rules of PQ.
+
 ### Merkle trees
 
 SSZ builds its trees on the one definition of `Cryptography/Merkle/`.
@@ -4042,7 +4046,7 @@ A digest is four bytes of a hash, so two forks of one chain could share one, and
 `digestsIdentify_sharedVersion` shows that the hypothesis is needed: on mainnet with Altair given the version of genesis, the check fails.
 There `forkOfDigest_sharedVersion_altair` shows that the search reads Phase 0 from the digest of Altair.
 The check depends only on the configuration and the genesis validators root, so a chain runs it once.
-It reads at most nine epochs, plus one for each entry of the blob schedule.
+It reads at most ten epochs, plus one for each entry of the blob schedule.
 It also reads the epoch of a fork left at the far future, which no message carries, so it can ask more than recovery needs.
 `bindings/python/tests/consensus/test_fork_digest.py` runs it on mainnet, Sepolia and Hoodi, with their configurations and genesis validators roots from pinned sources, and it holds on each.
 There the digest in a bootnode record of each chain reads back the fork that the record's next fork version implies.
@@ -7811,7 +7815,7 @@ The answers that describe the chain are in `Consensus/BeaconApi/Config.lean`: th
 The spec map writes each value of the configuration and of the presets under its name, from one enumeration that the preset and configuration exports also use.
 `specMap_keys_nodup` (`Consensus/Proofs/BeaconApi/Config.lean`) shows that no name appears twice.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_config.py`) checks that the map equals the pinned configuration and preset files, in the form of the API.
-The fork schedule lists Phase 0, with the genesis version twice and epoch 0, then each consensus fork up to Heze, with the version before it and its fork epoch.
+The fork schedule lists Phase 0, with the genesis version twice and epoch 0, then each consensus fork up to PQ, with the version before it and its fork epoch.
 `forkSchedule_upgrade` shows that an upgrade that is due writes into the state the entry of its fork in the schedule, when the state holds the version of its own fork.
 `forkSchedule_lastStarted` shows that the last entry that has started at an epoch has the fork version at that epoch, for every configuration.
 `forkSchedule_version` shows that the entry with the largest epoch that has started, the later one on a tie, has that version too, when the fork epochs do not decrease.

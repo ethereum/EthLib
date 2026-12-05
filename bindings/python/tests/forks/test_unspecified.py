@@ -133,6 +133,12 @@ def _rejects(export: str, fork: str) -> None:
     assert error.value.code == 0
 
 
+@pytest.mark.parametrize("export", sorted(EXPORTS))
+def test_pq_is_not_yet_specified(export: str) -> None:
+    # PQ changes the consensus layer, and EthLib holds none of its rules behind these exports.
+    _rejects(export, "pq")
+
+
 @pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_HEGOTA))
 def test_hegota_is_not_yet_specified(export: str) -> None:
     _rejects(export, "hegota")

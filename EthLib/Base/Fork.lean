@@ -18,7 +18,7 @@ Before the Merge the two layers forked apart, so their forks interleave by date.
 
 [EIP-7568][eip-7568] orders them up to Shapella.
 
-From Shapella on, one upgrade changes both layers, and it is one fork.
+From Shapella on, one upgrade is one fork, whether it changes one layer or both.
 
 When a fork activates is chain configuration, so the type holds only the order.
 
@@ -180,6 +180,18 @@ inductive Fork where
 
   [8081]: https://eips.ethereum.org/EIPS/eip-8081 -/
   | hegota
+  /-- PQ, the post-quantum upgrade, changes the consensus layer.
+
+  [EIP-8530][8530] replaces BLS signatures with XMSS on the consensus layer.
+
+  On 2026-12-05 the EIP is a Draft, and no EIP schedules it.
+
+  EthLib holds only some of its rules, and a rule it lacks still reads PQ as Heze.
+
+  An export whose rules at this fork are missing rejects it as not yet specified.
+
+  [8530]: https://eips.ethereum.org/EIPS/eip-8530 -/
+  | pq
   deriving DecidableEq, Ord, Repr
 
 namespace Fork
@@ -225,6 +237,7 @@ def name : Fork → String
   | bpo5 => "bpo5"
   | glamsterdam => "glamsterdam"
   | hegota => "hegota"
+  | pq => "pq"
 
 /-- The last fork, in the order of the cases.
 
@@ -239,7 +252,7 @@ def last : Fork :=
   -- So do the proofs that each name reads back, and those that the fork upgrades stop.
   --
   -- Then the library does not build.
-  hegota
+  pq
 
 /-- The fork with a name, if one has it. -/
 def ofName? (s : String) : Option Fork :=

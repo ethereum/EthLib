@@ -2047,6 +2047,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, the fork timeline ends at PQ, after Hegotá: the post-quantum upgrade of the consensus layer, whose signatures EIP-8530 specifies.
+  - `Fork.pq` is the last case of `Fork`, with the name `pq`, and `Fork.last` is now `pq`.
+  - The configuration holds `PQ_FORK_VERSION` and `PQ_FORK_EPOCH`: `0xe0000000` on mainnet, `0xe0000001` on minimal, both at the far future epoch.
+  - The fork at an epoch, the fork digest, the spec map and the fork schedule of the Beacon API read them, and Heze now has PQ as its next fork.
+  - The upgrade to PQ is not yet specified, so a state of Heze fails at the first slot of PQ.
+  - The exports of the rules of a fork reject `pq` as not yet specified.
+  - The fork at an epoch is Heze only before the first epoch of PQ, and a configuration has its forks in order only when Heze starts at or before PQ.
+  - `BeaconApi.forksBeforeHeze` is renamed `forksBeforePq`, and it now holds Hegotá.
+  - The fork at an epoch is Gloas only before the first epochs of Heze and PQ (`forkAtEpoch_eq_glamsterdam_iff`).
+  - The digest epochs hold the first epoch of PQ: `forkEpochs_mem_digestEpochs` gains a conjunct, `length_digestEpochs_le` bounds them by ten plus the blob schedule, and `forkAtEpoch_nextDigestEpoch` and `nextForkVersion_of_nextDigestEpoch` also exclude that epoch.
+  - The light client theorems that read the schedule (`forkAtEpoch_started`, `stateForkAtSlot_gindices` and the bootstrap theorems) also assume that Heze starts at or before PQ.
+  - `RunConditions` gains `beforePq`: a run ends before the first epoch of PQ, whose upgrade is not yet specified.
+
 - In Lean, the batch checks of KZG openings and of cells read the Miller lines of their two fixed G2 points instead of computing them on each call ([#2479](https://github.com/ethereum/EthLib/issues/2479)).
   Every check returns the same value, and every theorem keeps its statement.
   - `Kzg.TrustedSetup` has three new fields of lines: `negSLines`, `cellSLines` and `negOneLines`.
