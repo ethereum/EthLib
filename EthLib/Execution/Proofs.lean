@@ -7,6 +7,7 @@ public import EthLib.Execution.Proofs.Exports.Network
 public import EthLib.Execution.Proofs.Exports.Rpc
 public import EthLib.Execution.Proofs.Exports.Trie
 public import EthLib.Execution.Proofs.Fees
+public import EthLib.Execution.Proofs.FrameTransactions
 public import EthLib.Execution.Proofs.History
 public import EthLib.Execution.Proofs.Network
 public import EthLib.Execution.Proofs.Rpc

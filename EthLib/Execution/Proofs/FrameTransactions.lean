@@ -1,0 +1,9 @@
+module
+
+public import EthLib.Execution.Proofs.FrameTransactions.KeyedNonces
+
+/-!
+# `EthLib.Execution.Proofs.FrameTransactions`
+
+Proofs about the frame transaction of EIP-8141.
+-/

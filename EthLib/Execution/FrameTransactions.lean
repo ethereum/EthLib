@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.FrameTransactions.Codec
 public import EthLib.Execution.FrameTransactions.Errors
+public import EthLib.Execution.FrameTransactions.KeyedNonces
 public import EthLib.Execution.FrameTransactions.Types
 
 /-!
