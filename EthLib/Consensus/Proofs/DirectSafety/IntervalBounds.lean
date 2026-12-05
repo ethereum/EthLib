@@ -2710,6 +2710,46 @@ theorem _root_.EthLib.Consensus.Step.block_balanceEvents_slashed_nondebit {fork 
   have bound := intervalLoss_initial_slashing_balance (operation source).2 early i v found
   simpa [slashed] using bound
 
+/-- The Gloas replay of a block records no penalty or inactivity event. -/
+private theorem gloasBlockBalanceReplay_no_penalties {fork : Fork}
+    {s : BeaconState preset fork} {gloas : .glamsterdam ≤ fork} {early : fork < .hegota}
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {post : BalanceReplay preset fork}
+    (replayed : gloasBlockBalanceReplay (config := config) (checks := checks) gloas early engine
+      s block = .ok post) :
+    ∀ e ∈ post.2, e.source ≠ .penalties ∧ e.source ≠ .inactivity := by
+  let P : BalanceEvent preset → Prop := fun e =>
+    e.source ≠ .penalties ∧ e.source ≠ .inactivity
+  simp only [gloasBlockBalanceReplay, bind_ok_iff] at replayed
+  obtain ⟨paid, paidOk, headed, headedOk, executed, executedOk, revealed, revealedOk, voted,
+    votedOk, proposed, proposedOk, slashed, slashedOk, attested, attestedOk, exited, exitedOk,
+    changed, changedOk, payloads, payloadsOk, syncOk⟩ := replayed
+  -- Each recorded source is neither a penalty nor an inactivity source.
+  have record {source : BalanceSource}
+      {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+      {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+      {pre post : BalanceReplay preset fork} (kept : source ≠ .penalties ∧ source ≠ .inactivity)
+      (prior : ∀ e ∈ pre.2, P e) (ok : recordBalance source limits action pre = .ok post) :
+      ∀ e ∈ post.2, P e :=
+    intervalLoss_record_event P prior (fun _ _ _ _ _ => kept) ok
+  have fold {α : Type} {source : BalanceSource} (kept : source ≠ .penalties ∧ source ≠ .inactivity)
+      {limits : α → BeaconState preset fork → Except TransitionError (Nat × Nat)}
+      {action : α → BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+      {xs : List α} {pre post : BalanceReplay preset fork} (prior : ∀ e ∈ pre.2, P e)
+      (ok : xs.foldlM (fun pre x => recordBalance source (limits x) (action x) pre) pre =
+        .ok post) : ∀ e ∈ post.2, P e :=
+    foldlM_ok_invariant (fun pre => ∀ e ∈ pre.2, P e)
+      (fun _ _ _ prior ok => record kept prior ok) prior ok
+  have start : ∀ e ∈ (s, ([] : List (BalanceEvent preset))).2, P e := by simp
+  -- The passes run in the order of the replay.
+  have one := intervalLoss_carry_event P (record (by decide) start paidOk) headedOk
+  have two := intervalLoss_carry_event P (record (by decide) one executedOk) revealedOk
+  have three := fold (by decide) (fold (by decide) (intervalLoss_carry_event P two votedOk)
+    proposedOk) slashedOk
+  have four := intervalLoss_carry_event P (intervalLoss_carry_event P
+    (fold (by decide) three attestedOk) exitedOk) changedOk
+  exact record (by decide) (intervalLoss_carry_event P four payloadsOk) syncOk
+
 /-- A successfully replayed block records no penalty or inactivity event. -/
 theorem _root_.EthLib.Consensus.Step.block_balanceEvents_no_penalties {fork : Fork}
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
@@ -2720,7 +2760,11 @@ theorem _root_.EthLib.Consensus.Step.block_balanceEvents_no_penalties {fork : Fo
     ∀ e ∈ events, e.source ≠ .penalties ∧ e.source ≠ .inactivity := by
   by_cases early : fork < .glamsterdam
   swap
-  · simp [Step.balanceEvents, early, throw] at replayed
+  · -- From Gloas to before Heze the Gloas replay runs, and later forks have no replay.
+    by_cases gloas : .glamsterdam ≤ fork ∧ fork < .hegota
+    · exact gloasBlockBalanceReplay_no_penalties
+        (Step.balanceEvents_block_gloas gloas.1 gloas.2 replayed)
+    · simp [Step.balanceEvents, early, gloas, throw] at replayed
   intro e mem
   obtain ⟨_, _, _, _, _, _, _, _, _, _, free, _⟩ :=
     (intervalLoss_sites_block early engine signed.message (Step.balanceEvents_block early

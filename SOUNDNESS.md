@@ -4309,6 +4309,9 @@ A window that starts before Electra charges `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN
 It assumes that the second run ends at an epoch of at most `high + 1`, and that `tail.balanceEvents high` replays the balance events of the run.
 `Run.balanceEvents_ok` shows that this replay succeeds for every run that ends before Gloas, so the second assumption always holds for some events.
 The first assumption is a real restriction: no theorem yet cuts a longer run at `high + 1`, so for such a run `departure_charges_le_window` with its assumed cap is still the bound.
+From Gloas to before Heze, `gloasBlockBalanceReplay_result` shows that the replay of every block that the transition accepts succeeds and ends at the state after it.
+That replay records the payload of the parent as one event, charged with the excess of its switches to compounding credentials.
+No bound reads these Gloas events yet, so every bound of this section still needs a run that ends before Gloas.
 These events record each change of balance with the limit that the transition computes for it.
 The recorded credits are the rewards, including those of proposers, whistleblowers and sync committees, and the deposits that the deposit churn does not limit.
 Those are the deposits before Electra and, from Electra, the deposits to withdrawn sources of pending consolidations.

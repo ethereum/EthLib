@@ -422,13 +422,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
   -- The sync aggregate, which runs from Altair on, ends the replay.
   have synced {requested : BalanceReplay preset fork} (initial : FundingReplay extra s requested)
       (ok : (if altair : .altair ≤ fork then
-        recordBalance .sync (fun s => do
-          let reward ← syncParticipantReward s
-          let proposer ← liftAccessor (liftArith do
-            Uint64.divChecked (← Uint64.mulChecked reward PROPOSER_WEIGHT)
-              (WEIGHT_DENOMINATOR - PROPOSER_WEIGHT))
-          return (preset.SYNC_COMMITTEE_SIZE.toNat * (reward.toNat + proposer.toNat),
-            preset.SYNC_COMMITTEE_SIZE.toNat * reward.toNat))
+        recordBalance .sync syncAggregateLimits
           (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) requested
         else pure requested) = .ok post) : FundingReplay extra s post := by
     split at ok
