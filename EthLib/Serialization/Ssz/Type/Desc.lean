@@ -45,7 +45,10 @@ inductive Desc where
   | bitList (limit : Nat)
   /-- A variable number of bits, up to a limit where one is declared.
 
-  EIP-7916 gives a progressive bitlist no limit, so the optional one is EthLib's own. -/
+  EIP-7916 gives a progressive bitlist no limit; [the reference][bitfields] admits an optional one.
+
+  [bitfields]: https://github.com/ethereum/ssz-specs/blob/8bdebc44a091bd19a6e33df6cddea14aeb623aa9/src/ssz/bitfields.py#L612
+  -/
   | progressiveBitList (limit : Option Nat)
   /-- A fixed number of elements. -/
   | vector (element : Desc) (length : Nat)
@@ -53,7 +56,10 @@ inductive Desc where
   | list (element : Desc) (limit : Nat)
   /-- A variable number of elements, up to a limit where one is declared.
 
-  EIP-7916 gives a progressive list no limit, so the optional one is EthLib's own. -/
+  EIP-7916 gives a progressive list no limit; [the reference][collections] admits an optional one.
+
+  [collections]: https://github.com/ethereum/ssz-specs/blob/8bdebc44a091bd19a6e33df6cddea14aeb623aa9/src/ssz/collections.py#L678
+  -/
   | progressiveList (element : Desc) (limit : Option Nat)
   /-- A fixed sequence of named fields. -/
   | container (names : List String) (fields : List Desc)

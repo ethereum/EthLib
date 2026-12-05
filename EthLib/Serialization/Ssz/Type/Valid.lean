@@ -210,7 +210,7 @@ Whether a declaration names a real type, and what it broke if it does not.
 
 Most rules here are the illegal types of SSZ, and of the EIPs for progressive containers and unions.
 
-A few more are EthLib's own, and keep one field name or selector from meaning two things.
+A few more come from writing names and selectors as data, and keep each from meaning two things.
 
 The proofs of the codec and the trees assume these rules.
 -/
@@ -239,14 +239,14 @@ def Desc.wellFormed : Desc → Except Err Unit
     --
     -- A shape encoding to nothing at every value would let two values share one encoding.
     if fields.isEmpty then throw .containerEmpty
-    -- EthLib's own: names are data here, so every field needs exactly one name.
+    -- Names are data here, so every field needs exactly one name.
     if names.length != fields.length then throw (.layoutFieldCount names.length fields.length)
-    -- EthLib's own: unique names make field lookup unambiguous.
+    -- Unique names make field lookup unambiguous.
     if (Base.firstRepeated names).isSome then throw .badDeclaration
     -- A container is legal only when all its field types are.
     Desc.allWellFormed fields
   | .progressiveContainer active names fields => do
-    -- EthLib's own: an empty layout is refused first, under an error of its own.
+    -- The reference refuses an empty layout first, under an error of its own.
     --
     -- EIP-7495 makes it illegal too, with no fields or with fewer entries `1` than fields.
     if active.isEmpty then throw .layoutWidth
@@ -260,16 +260,16 @@ def Desc.wellFormed : Desc → Except Err Unit
     -- EIP-7495: a layout whose count of `1` differs from the count of fields is illegal.
     let set := active.countP (· == true)
     if set != fields.length then throw (.layoutFieldCount set fields.length)
-    -- EthLib's own: names are data here, so every field needs exactly one name.
+    -- Names are data here, so every field needs exactly one name.
     if names.length != fields.length then throw (.layoutFieldCount names.length fields.length)
-    -- EthLib's own: unique names make field lookup unambiguous.
+    -- Unique names make field lookup unambiguous.
     if (Base.firstRepeated names).isSome then throw .badDeclaration
     -- A progressive container is legal only when all its field types are.
     Desc.allWellFormed fields
   | .compatibleUnion selectors options => do
     -- EIP-8016: a union without any type options is illegal.
     if selectors.isEmpty || options.isEmpty then throw .unionEmpty
-    -- EthLib's own: EIP-8016 writes a map from selectors to types, and EthLib writes two lists.
+    -- EIP-8016 writes a map from selectors to types, and EthLib writes two lists.
     --
     -- So EthLib checks what a map gives for free: one option per selector, and no repeated one.
     if selectors.length != options.length then throw .badDeclaration
