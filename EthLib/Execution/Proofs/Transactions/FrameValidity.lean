@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Base.Proofs.Except
+public import EthLib.Base.Proofs.Forall2
+public import EthLib.Base.Proofs.List
 public import EthLib.Execution.Transactions.FrameValidity
 
 /-!
@@ -12,7 +14,7 @@ Its fees are below `2^256`, it has at most 6 blobs, and its execution gas fits t
 
 Its gas limits sum below `2^64`, and each signature entry resolves to one signer.
 
-The canonical signature hash commits to the length of the signature bytes over it, not to them.
+The canonical signature hash reads only the length of the signature of an entry without a message.
 
 The intrinsic gas and the floor never fall below the gas that every frame transaction pays.
 -/
@@ -54,8 +56,8 @@ theorem validateSignature_arbitrary {s : FrameSignature} {sender : Address} {h :
   all_goals simp_all [bind, Except.bind, pure, Except.pure, throw, throwThe,
     MonadExceptOf.throw]
 
-/-- The signer that an entry resolves to is the sender when it names none, else the one it names. -/
-theorem resolved_aux {s : FrameSignature} {sender a : Address}
+/-- A signer that is the sender, or that the entry names, as the check of an entry reads it. -/
+private theorem resolved_aux {s : FrameSignature} {sender a : Address}
     (hc : (s.signer.size = 0 ∧ (⟨sender.toArray⟩ : ByteArray) = ⟨a.toArray⟩) ∨
       (s.signer.size ≠ 0 ∧ s.signer = ⟨a.toArray⟩)) :
     (s.signer.size = 0 → a = sender) ∧ (s.signer.size ≠ 0 → s.signer = ⟨a.toArray⟩) := by
@@ -87,28 +89,38 @@ theorem validateSignature_checked {s : FrameSignature} {sender : Address} {h : H
          | exact Or.inl ⟨by assumption, by assumption⟩
          | exact Or.inr ⟨by assumption, by assumption⟩)
 
-/-- The entries that pass give one signer each. -/
-theorem validateSignatures_length {sender : Address} {h : Hash32} :
+/-- Each entry that passes gives, at its position, the signer that its own check returns. -/
+theorem validateSignatures_forall₂ {sender : Address} {h : Hash32} :
     ∀ {sigs : List FrameSignature} {index : Nat} {signers : List (Option Address)},
-      validateSignatures sender h sigs index = .ok signers → signers.length = sigs.length := by
+      validateSignatures sender h sigs index = .ok signers →
+        List.Forall₂ (fun s r => validateSignature s sender h = .ok r) sigs signers := by
   intro sigs
   induction sigs with
   | nil =>
     intro index signers hv
     simp only [validateSignatures, Except.ok.injEq] at hv
     subst hv
-    rfl
+    exact .nil
   | cons s rest ih =>
     intro index signers hv
     simp only [validateSignatures, bind, Except.bind, pure, Except.pure] at hv
     split at hv
     · cases hv
-    · split at hv
+    · rename_i r hr
+      split at hv
       · cases hv
-      · rename_i hr
+      · rename_i rs hrs
         have hs := Except.ok.inj hv
         subst hs
-        simpa using ih hr
+        refine .cons ?_ (ih hrs)
+        revert hr
+        cases validateSignature s sender h <;> simp [Except.mapError]
+
+/-- The entries that pass give one signer each. -/
+theorem validateSignatures_length {sender : Address} {h : Hash32} :
+    ∀ {sigs : List FrameSignature} {index : Nat} {signers : List (Option Address)},
+      validateSignatures sender h sigs index = .ok signers → signers.length = sigs.length :=
+  fun hv => (validateSignatures_forall₂ hv).length_eq.symm
 
 /-! ## The gas -/
 
@@ -168,8 +180,10 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
       tx.blobVersionedHashes.length ≤ MAX_BLOBS_PER_TRANSACTION ∧
       -- The gas limits of the frames sum below `2^64`.
       executionLimits tx + stateLimits tx < 2 ^ 64 ∧
-      -- One signer per entry, the canonical hash and the intrinsic gas of the transaction.
-      v.resolvedSigners.length = tx.signatures.length ∧
+      -- The signer of each entry is what its check returns.
+      List.Forall₂ (fun s r => validateSignature s tx.sender v.signatureHash = .ok r)
+        tx.signatures v.resolvedSigners ∧
+      -- The canonical hash and the intrinsic gas of the transaction.
       frameSignatureHash tx = .ok v.signatureHash ∧
       frameIntrinsicGas fork tx = .ok v.intrinsic ∧
       -- The execution dimension is within the cap of EIP-7825.
@@ -218,19 +232,10 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
             have hv := Except.ok.inj h
             subst hv
             have htot := validateFrames_total hvf (List.ne_nil_of_length_pos (by omega))
-            have hlen := validateSignatures_length hsg
+            have hlen := validateSignatures_forall₂ hsg
             refine ⟨hf.1, hf.2, hk.1, hmf, hpf, hb, ?_, hlen, rfl, rfl, hcap, rfl, rfl⟩
-            have key : ∀ l : List Frame,
-                (l.map fun f => f.limits.execution.toNat + f.limits.state.toNat).sum =
-                  (l.map fun f => f.limits.execution.toNat).sum +
-                    (l.map fun f => f.limits.state.toNat).sum := by
-              intro l
-              induction l with
-              | nil => rfl
-              | cons f l ihl =>
-                simp only [List.map_cons, List.sum_cons]
-                omega
-            rw [key] at htot
+            rw [sum_map_add (fun f : Frame => f.limits.execution.toNat)
+              (fun f => f.limits.state.toNat)] at htot
             unfold executionLimits stateLimits
             omega
 

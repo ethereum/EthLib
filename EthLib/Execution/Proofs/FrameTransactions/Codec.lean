@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.FrameTransactions.Codec
 public import EthLib.Serialization.Proofs.Rlp.Codec
 
@@ -10,7 +11,7 @@ Reading the item of a frame transaction gives the transaction back.
 
 An item that holds a frame transaction is the item of that transaction.
 
-So each frame transaction has exactly one encoding.
+So decoding is one-to-one, and each frame transaction has at most one encoding.
 -/
 
 @[expose] public section
@@ -44,11 +45,13 @@ instance : LawfulCodec TransactionFees where
 
 /-! ## Modes, flags and schemes -/
 
+/-- Reading the scalar of a mode code gives the mode. -/
 theorem FrameMode.ofItem_scalar (m : FrameMode) : FrameMode.ofItem (.scalar m.code) = .ok m := by
   simp [FrameMode.ofItem, toScalar_scalar, Except.mapError, FrameMode.ofCode?_code,
     bind, Except.bind,
     pure, Except.pure]
 
+/-- An item that reads as a mode is the scalar of its code. -/
 theorem FrameMode.eq_scalar_of_ofItem {item : Item} {m : FrameMode}
     (h : FrameMode.ofItem item = .ok m) : item = .scalar m.code := by
   unfold FrameMode.ofItem at h
@@ -66,12 +69,14 @@ theorem FrameMode.eq_scalar_of_ofItem {item : Item} {m : FrameMode}
       subst h
       rw [FrameMode.code_of_ofCode? ho]
 
+/-- Reading the scalar of a flags value gives the flags. -/
 theorem FrameFlags.ofItem_scalar (f : FrameFlags) :
     FrameFlags.ofItem (.scalar f.toNat) = .ok f := by
   simp [FrameFlags.ofItem, toScalar_scalar, Except.mapError, FrameFlags.ofNat?_toNat,
     bind, Except.bind,
     pure, Except.pure]
 
+/-- An item that reads as flags is the scalar of their value. -/
 theorem FrameFlags.eq_scalar_of_ofItem {item : Item} {f : FrameFlags}
     (h : FrameFlags.ofItem item = .ok f) : item = .scalar f.toNat := by
   unfold FrameFlags.ofItem at h
@@ -89,12 +94,14 @@ theorem FrameFlags.eq_scalar_of_ofItem {item : Item} {f : FrameFlags}
       subst h
       rw [FrameFlags.toNat_of_ofNat? ho]
 
+/-- Reading the scalar of a scheme code gives the scheme. -/
 theorem SignatureScheme.ofItem_scalar (s : SignatureScheme) :
     SignatureScheme.ofItem (.scalar s.code) = .ok s := by
   simp [SignatureScheme.ofItem, toScalar_scalar, Except.mapError, SignatureScheme.ofCode?_code,
     bind, Except.bind,
     pure, Except.pure]
 
+/-- An item that reads as a scheme is the scalar of its code. -/
 theorem SignatureScheme.eq_scalar_of_ofItem {item : Item} {s : SignatureScheme}
     (h : SignatureScheme.ofItem item = .ok s) : item = .scalar s.code := by
   unfold SignatureScheme.ofItem at h
@@ -117,20 +124,18 @@ theorem SignatureScheme.eq_scalar_of_ofItem {item : Item} {s : SignatureScheme}
 private theorem mapError_ok {ε ε' α : Type} (g : ε → ε') (x : α) :
     Except.mapError g (Except.ok x) = Except.ok x := rfl
 
-private theorem eq_ok_of_mapError {ε ε' α : Type} {g : ε → ε'} {e : Except ε α} {x : α}
-    (h : Except.mapError g e = Except.ok x) : e = Except.ok x := by
-  cases e <;> simp_all [Except.mapError]
-
 private theorem rlp_field {α : Type} [Codec α] [LawfulCodec α] {index : Nat} {item : Item}
     {x : α} (h : Except.mapError FrameDecodeError.rlp (Item.field index item) = Except.ok x) :
     Codec.toItem x = item :=
-  LawfulCodec.toItem_of_ofItem (Item.field_eq_ok.mp (eq_ok_of_mapError h))
+  LawfulCodec.toItem_of_ofItem (Item.field_eq_ok.mp (mapError_ok_iff.mp h))
 
+/-- Reading the item of a frame gives the frame. -/
 theorem Frame.ofItem_toItem (f : Frame) : Frame.ofItem f.toItem = .ok f := by
   simp [Frame.ofItem, Frame.toItem, Item.fields_list, FrameMode.ofItem_scalar,
     FrameFlags.ofItem_scalar, Item.field_toItem, bind, Except.bind, Except.mapError, pure,
     Except.pure]
 
+/-- An item that reads as a frame is the item of that frame. -/
 theorem Frame.toItem_of_ofItem {item : Item} {f : Frame} (h : Frame.ofItem item = .ok f) :
     f.toItem = item := by
   unfold Frame.ofItem at h
@@ -149,12 +154,14 @@ theorem Frame.toItem_of_ofItem {item : Item} {f : Frame} (h : Frame.ofItem item 
       simp only [Frame.toItem, rlp_field ht, rlp_field hl, rlp_field hv, rlp_field hd,
         FrameMode.eq_scalar_of_ofItem hm, FrameFlags.eq_scalar_of_ofItem hfl]
 
+/-- Reading the item of a signature entry gives the entry. -/
 theorem FrameSignature.ofItem_toItem (s : FrameSignature) :
     FrameSignature.ofItem s.toItem = .ok s := by
   simp [FrameSignature.ofItem, FrameSignature.toItem, Item.fields_list,
     SignatureScheme.ofItem_scalar, Item.field_toItem, bind, Except.bind, Except.mapError, pure,
     Except.pure]
 
+/-- An item that reads as a signature entry is the item of that entry. -/
 theorem FrameSignature.toItem_of_ofItem {item : Item} {s : FrameSignature}
     (h : FrameSignature.ofItem item = .ok s) : s.toItem = item := by
   unfold FrameSignature.ofItem at h
@@ -176,33 +183,19 @@ theorem FrameSignature.toItem_of_ofItem {item : Item} {s : FrameSignature}
 /-! ## The transaction -/
 
 private theorem mapM_map_of_left {ε α β : Type} {f : α → β} {g : β → Except ε α}
-    (h : ∀ x, g (f x) = .ok x) : (xs : List α) → (xs.map f).mapM g = .ok xs
-  | [] => rfl
-  | x :: xs => by
-    simp [List.mapM_cons, h, mapM_map_of_left h xs, bind, Except.bind, pure, Except.pure]
+    (h : ∀ x, g (f x) = .ok x) (xs : List α) : (xs.map f).mapM g = .ok xs := by
+  rw [List.mapM_map]
+  simpa using mapM_eq_ok_map (f := g ∘ f) (g := id) (xs := xs) fun x _ => h x
 
 private theorem eq_list_of_toItems {item : Item} {items : List Item}
     (h : Except.mapError FrameDecodeError.rlp item.toItems = Except.ok items) :
     item = .list items :=
-  Item.toItems_eq_ok.mp (eq_ok_of_mapError h)
+  Item.toItems_eq_ok.mp (mapError_ok_iff.mp h)
 
 private theorem map_eq_of_mapM {ε α β : Type} {f : α → β} {g : β → Except ε α}
-    (h : ∀ {y : β} {x : α}, g y = .ok x → f x = y) :
-    (items : List β) → (xs : List α) → items.mapM g = .ok xs → xs.map f = items
-  | [], xs, hm => by
-    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at hm
-    simp [← hm]
-  | item :: items, xs, hm => by
-    simp only [List.mapM_cons, bind, Except.bind] at hm
-    cases hx : g item with
-    | error e => simp [hx] at hm
-    | ok x =>
-      cases hxs : items.mapM g with
-      | error e => simp [hx, hxs] at hm
-      | ok ys =>
-        simp only [hx, hxs, pure, Except.pure, Except.ok.injEq] at hm
-        subst hm
-        simp [h hx, map_eq_of_mapM h items ys hxs]
+    (h : ∀ {y : β} {x : α}, g y = .ok x → f x = y) (items : List β) (xs : List α)
+    (hm : items.mapM g = .ok xs) : xs.map f = items := by
+  simpa using map_of_mapM_ok (p := f) (q := id) (fun y x hx => h hx) hm
 
 /-- Reading the item of a frame transaction gives the transaction. -/
 theorem FrameTransaction.ofItem_toItem (tx : FrameTransaction) :
