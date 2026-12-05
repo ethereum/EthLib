@@ -36,7 +36,12 @@ theorem MillerLine.map_eval (f : Hom F G) (l : MillerLine F) (xp yp : F) (g : Fp
 
 theorem map_doubleLine (f : Hom F G) (T : G2 F) :
     Prod.map (G2.map f) (MillerLine.map f) (doubleLine T) = doubleLine (T.map f) := by
-  simp only [doubleLine, Prod.map, MillerLine.map, G2.map_double,
+  -- The doubling in the step is the doubling of `G2`, with the squares it shares.
+  have hd : ∀ T : G2 F, (if FieldOps.isZero T.z then T else T.doubleOf (FieldOps.square T.x)
+      (FieldOps.square T.y) (FieldOps.square T.x + FieldOps.square T.x + FieldOps.square T.x)) =
+      T.double := fun _ => rfl
+  have hz : ∀ p : G2 F, Fp2.map f p.z = (G2.map f p).z := fun _ => rfl
+  simp only [doubleLine, hd, Prod.map, MillerLine.map, hz, G2.map_double,
     Fp2.map_add, Fp2.map_sub, Fp2.map_mul, Fp2.map_neg, Fp2.map_square]
   rfl
 

@@ -2047,6 +2047,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the doubling step of the BLS12-381 Miller loop shares `X^2`, `Y^2`, `3 X^2` and `2 Y Z` between its line and the doubling of `T` ([#2478](https://github.com/ethereum/EthLib/issues/2478)).
+  Every point, pairing and check over `Fp` returns the same value, and every theorem keeps its statement.
+  - `G1.doubleOf` (`Cryptography/Bls/G1.lean`) is new: the `dbl-2009-l` doubling from the squares `A`, `B` and `E = 3 A`.
+    `G1.double` calls it, so a proof that unfolds `double` now also unfolds `doubleOf`.
+  - `doubleLine` (`Cryptography/Bls/Pairing.lean`) doubles `T` by `doubleOf`, unless `T` is at infinity, and its coefficient `c3` is the `Z` of `2T` times `Z^2`.
+
 - In Lean, the Miller loop of BLS12-381 computes the lines of `Q` apart from their evaluation at `P`, and the KZG proof check computes the lines of its two G2 points once ([#2479](https://github.com/ethereum/EthLib/issues/2479)).
   Every pairing and check returns the same value, and every theorem about `pairing`, `pairingCheck` and the KZG checks keeps its statement.
   - `MillerLine` (`Cryptography/Bls/Pairing.lean`) holds the coefficients of a line, and `MillerLine.eval` multiplies by it at `P`.

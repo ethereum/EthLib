@@ -104,7 +104,13 @@ def doubleLine (T : G2 F) : G2 F × MillerLine F :=
   -- The products by 3 and 2 are sums, which are cheaper than a product.
   let xx3 := xx + xx + xx
   -- A.2: `T := T + T`, with the line `Line_function(T, T, P)` read before `P` is known.
-  (T.double, ⟨xx3 * T.x - (yy + yy), -(xx3 * zz), (T.y + T.y) * (zz * T.z)⟩)
+  --
+  -- The doubling reuses `X^2`, `Y^2` and `3 X^2`, and keeps the point at infinity.
+  let T2 := if FieldOps.isZero T.z then T else T.doubleOf xx yy xx3
+  -- Away from infinity the `Z` of `2T` is `2 Y Z`, so `2 Y Z^3` is one product more.
+  --
+  -- At infinity both are 0.
+  (T2, ⟨xx3 * T.x - (yy + yy), -(xx3 * zz), T2.z * zz⟩)
 
 /-- Addition step: `T ↦ T + Q`, with the line through `T` and `Q = (xq, yq)`.
 

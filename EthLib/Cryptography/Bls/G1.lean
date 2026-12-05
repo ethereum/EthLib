@@ -68,33 +68,40 @@ def zero : G1 F := ⟨FieldOps.one, FieldOps.one, FieldOps.zero⟩
 
 @[inline] def isInfinity (p : G1 F) : Bool := FieldOps.isZero p.z
 
+/-- Jacobian point doubling for `a = 0` curves, from `A = X1^2`, `B = Y1^2` and `E = 3*A`.
+
+These are the `dbl-2009-l` formulas of the explicit-formulas database, for a finite point.
+
+Other values of `A`, `B` and `E` give no meaningful point, and the point at infinity is not tested.
+
+Each product by 2 or 8 is written as additions, which are cheaper than a multiplication. -/
+def doubleOf (p : G1 F) (A B E : F) : G1 F :=
+  -- dbl-2009-l: `C = B^2`.
+  let C := FieldOps.square B
+  -- `D = 2*((X1+B)^2-A-C)`.
+  let t := FieldOps.square (p.x + B) - A - C
+  let D := t + t
+  -- `F = E^2`.
+  let F := FieldOps.square E
+  -- `X3 = F-2*D`.
+  let x' := F - (D + D)
+  -- `Y3 = E*(D-X3)-8*C`, with `8*C` as three doublings.
+  let C2 := C + C
+  let C4 := C2 + C2
+  let y' := E * (D - x') - (C4 + C4)
+  -- `Z3 = 2*Y1*Z1`.
+  let z' := (p.y + p.y) * p.z
+  ⟨x', y', z'⟩
+
 /-- Jacobian point doubling for `a = 0` curves.
 
-These are the `dbl-2009-l` formulas of the explicit-formulas database.
-
-Each product by 2, 3 or 8 is written as additions, which are cheaper than a multiplication. -/
+At infinity it returns the point, else the doubling above from the squares of `X1` and `Y1`. -/
 def double (p : G1 F) : G1 F :=
   -- At infinity `Z3 = 2*Y1*Z1` is 0 anyway, so the point is returned without the work.
   if FieldOps.isZero p.z then p else
-    -- dbl-2009-l: `A = X1^2`, `B = Y1^2`, `C = B^2`.
+    -- dbl-2009-l: `A = X1^2`, `B = Y1^2`, `E = 3*A`, with the product by 3 as two additions.
     let A := FieldOps.square p.x
-    let B := FieldOps.square p.y
-    let C := FieldOps.square B
-    -- `D = 2*((X1+B)^2-A-C)`.
-    let t := FieldOps.square (p.x + B) - A - C
-    let D := t + t
-    -- `E = 3*A`, `F = E^2`.
-    let E := A + A + A
-    let F := FieldOps.square E
-    -- `X3 = F-2*D`.
-    let x' := F - (D + D)
-    -- `Y3 = E*(D-X3)-8*C`, with `8*C` as three doublings.
-    let C2 := C + C
-    let C4 := C2 + C2
-    let y' := E * (D - x') - (C4 + C4)
-    -- `Z3 = 2*Y1*Z1`.
-    let z' := (p.y + p.y) * p.z
-    ⟨x', y', z'⟩
+    doubleOf p A (FieldOps.square p.y) (A + A + A)
 
 /-- Negation: `(x, y, z) ↦ (x, −y, z)`. -/
 @[inline] def neg (p : G1 F) : G1 F := ⟨p.x, -p.y, p.z⟩
