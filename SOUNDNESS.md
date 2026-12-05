@@ -9882,31 +9882,36 @@ The step charges each block the most that its sync aggregate pays, its new valid
 The rewards that blocks pay for attestations are charged once in each epoch instead (`BlockStep.rewards`).
 In an epoch, they add up to at most the weight of the flags over 448.
 A block keeps the base reward per increment, and does not lower that weight.
-`ChainHolds.rewarded` keeps that sum: times 448, the supply is within the bound of the past epochs plus the weight of the flags.
+`ChainHolds.charged` keeps that sum: times 448, the supply is within the bound of the past epochs plus the weight of the flags, capped at the rewards of one epoch.
 The weight is bounded with the base reward per increment at its largest, when the total active balance is one increment (`flagWeightBound`).
 It does not read which validators set the flags.
 On mainnet that is about 70,315 ETH an epoch at a budget of `2^57` Gwei.
-The deposits, the slashings and the load are charged over the whole chain instead (`ChainSpend`).
-The chain spends at most an allowance of each (`BlockStep.allowance`): the Gwei of its deposits, the validators that its slashings name, and the rise of its load.
-The protocol caps none of the three over a chain, so the allowance is an assumption on the chain, as the limits on a block are.
+The deposits and the load are charged over the whole chain instead (`ChainSpend`).
+The chain spends at most an allowance of each (`BlockStep.allowance`): the Gwei of its deposits and the rise of its load.
+The protocol caps neither over a chain, so the allowance is an assumption on the chain, as the limits on a block are.
 What a block spends moves from the allowance into the start of the bounds (`RunStart.spend`).
 The conditions read the start raised by the whole allowance (`RunStart.chainTop`), so they hold at every block of the chain.
-They also cover one more block within the limits (`BlockStep.reserve`), so that a slashing in any such block succeeds (`slashValidator_total_of_block`).
-On mainnet the allowance is a million ETH of deposits, `2^16` named validators and a load rise of `2^24`.
-The mainnet corollary then covers 1000 epochs, up from 64.
-The slashing limit of `2^10` validators a block stopped it at 67 epochs.
-The load of `2^14` a block stopped it at 123 epochs.
-Charged over the chain, neither binds.
+The reserve covers the deposits and the load of one more block within the limits (`BlockStep.reserve`), and the whistle and slashed bounds cover its slashings.
+So a slashing in any such block succeeds (`slashValidator_total_of_block`).
+On mainnet the allowance is a million ETH of deposits and a load rise of `2^24`.
+The load of `2^14` a block stopped the corollary at 123 epochs; charged over the chain, it does not bind.
+The slashings need no allowance: the chain derives a bound on them from the supply potential (`supplyPotential`).
+It counts each validator that can still be slashed at the larger of its balance and its effective balance, and each slashed one through the slashings until its entry resets.
+Only deposits, rewards and whistleblower rewards raise it, and once the upgrade to Electra, by what it queues for slashed validators.
+`ChainCharge` carries the whistleblower rewards W and the rise T of the slashed balances so far.
+A whistleblower reward is at most the slashed effective balance over 512, so `512 W ≤ T`.
+The potential without the slashed balances, plus T, stays within the supply bound so far, twice the budget and W.
+One budget covers the effective balances when the chain starts, the other what the upgrade to Electra queues.
+So `511 W` and `T - W` are at most the top of the potential over the chain (`RunStart.potentialTop`), and `BlockStep.Covers` asks the whistle and slashed bounds of the step to cover them, plus the slashings of one block.
+On mainnet that top is about 395 million ETH over 995 epochs, the whistle bound 778,000 ETH and the slashed bound 400 million ETH.
 A block raises the effective balances by at most the Gwei of its deposits and deposit requests (`processBlock_effectiveBalanceSum_le_deposits`), and the supply bound counts those in full.
 So the hysteresis ratio needs no supply step for new validators, and the mainnet step charges a block 1 ETH, for its sync rewards.
 The attestation term binds instead: about 70,371 ETH an epoch against about 72.09 million ETH of room under the supply ratio.
-With the mainnet allowance the supply ratio stops the corollary at 1004 epochs, and with no allowance at 1022.
 A tight bound on the weight would read the flags, which `FlagsActive` sets only at active validators.
 It also needs the previous active balance to stay near the current one, which is not proved.
-The slashing allowance does not follow from the registry.
-Each validator is slashed at most once, but `2^22` validators at 2048 ETH each pass `2^62` Gwei of slashed balances.
-A bound through the effective balances would need a supply bound that also counts what slashed validators lose, which is not proved.
-From Electra one attester slashing may name `2048 * 64` validators, so the reserve of `2^10` names a block is far below what the protocol allows.
+The whistle bound adds 778,000 ETH to the supply bound, so the supply ratio allows 996 epochs, down from 1004 with the old allowance of `2^16` named validators.
+The corollary covers 995, and in exchange it covers any number of slashings.
+From Electra one attester slashing may name `2048 * 64` validators; the limit of `2^10` names a block is only for the room within one block, and is far below what the protocol allows.
 Blocks carry attestations, so the chain takes `SignersAtEnds` in place of `SignersEarly`.
 The signers then hold at most the active balance at the end of every epoch, not only the first two.
 The theorem also assumes a positive inclusion delay, a positive withdrawal delay, and an increment at most the activation balance; mainnet meets all three.

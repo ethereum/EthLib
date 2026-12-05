@@ -226,6 +226,11 @@ theorem runHolds_altairWitnessState :
     subst member
     exact absurd slashed (by decide)
 
+/-- The effective balances of the witness, 32 ETH, are within a budget of `2^57` Gwei. -/
+theorem altairWitness_effective : effectiveBalanceSum altairWitnessState ≤ 2 ^ 57 := by
+  rw [effectiveBalanceSum, witness_validators]
+  decide
+
 /-- The balance of the witness covers the cap and the drain of the epochs before Electra. -/
 private theorem witness_funded {epochs : Nat} (within : epochs ≤ 289791) :
     Preset.mainnet.MAX_EFFECTIVE_BALANCE.toNat + Preset.mainnet.capDrain Config.mainnet 0 epochs ≤

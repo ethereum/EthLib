@@ -508,4 +508,39 @@ theorem sharedPotential_tail {current : Epoch} {epoch : Nat} {a b : BeaconState 
       exact absurd member (by decide))
   exact (carried shape).2
 
+/-- The potential without the slashed balances is at most the supply plus the effective balances.
+
+Each validator has a balance. -/
+theorem sharedPotential_le_supply (state : BeaconState preset fork) (epoch : Nat)
+    (matched : BalancesMatch state) :
+    sharedPotential state epoch ≤
+      balanceSum state + pendingDepositSum state + effectiveBalanceSum state := by
+  -- The balances, read at each position of the registry, sum to the balances.
+  have balances : balanceSum state = ((List.range state.validators.data.size).map fun j =>
+      ((state.balances.data[j]?).map (·.toNat)).getD 0).sum := by
+    unfold balanceSum
+    rw [← matched]
+    congr 1
+    apply List.ext_getElem
+    · simp
+    · intro i first second
+      simp [Array.getElem?_eq_getElem (by simpa using first)]
+  -- Each share is at most the balance plus the effective balance.
+  have shares : shareSum state epoch ≤ ((List.range state.validators.data.size).map fun j =>
+      ((state.balances.data[j]?).map (·.toNat)).getD 0 +
+        ((state.validators.data[j]?).map (·.effectiveBalance.toNat)).getD 0).sum := by
+    refine sum_map_le_sum_map fun j _ => ?_
+    unfold potentialShareAt
+    cases state.validators.data[j]? with
+    | none => exact Nat.zero_le _
+    | some validator =>
+      simp only [Option.map_some, Option.getD_some]
+      unfold potentialShare
+      split
+      · exact Nat.zero_le _
+      · split <;> omega
+  rw [List.sum_map_add, ← balances, ← effectiveBalanceSum_eq_sum_range] at shares
+  unfold sharedPotential
+  omega
+
 end EthLib.Consensus

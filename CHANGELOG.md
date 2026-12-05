@@ -2039,6 +2039,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the chain theorem derives its bound on the slashings from the supply potential, in place of an allowance of named validators ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
+  - `ChainSpend` (`Totality/ChainHolds.lean`) loses the field `slashings`, and `blockSpend` (`Totality/ChainBlock.lean`) no longer counts the validators that the slashings of a block name.
+  - `BlockStep.whistle` is now a bound on the whistleblower rewards of the whole chain, and `BlockStep.slashed` is new: a bound on the rise of the slashed balances over the whole chain and one more block.
+    `RunStart.afterChain` raises the supply by the first and the slashed balances by the second; `RunStart.spend` no longer reads the preset and the step.
+  - `RunStart.potentialTop` and `RunStart.potentialTop_spend` are new: the top of the potential without the slashed balances, plus their rise, over a chain.
+  - `BlockStep.Covers` loses `slashings`, `whistle` and `whistleRoom`, and gains `quotient` (each whistleblower quotient is at least 512), `whistle` and `slashed`, which ask the two bounds to cover that top and the slashings of one block.
+  - `ChainCharge` is new: the whistleblower rewards and the rise of the slashed balances so far, with the supply and the potential within their bounds.
+    `ChainHolds.rewarded` is replaced by `ChainHolds.charged`, which carries one; `ChainCharge.zero` and `ChainCharge.le_top` are new.
+  - `RunBounded.raise` is new, `increment_pos` (`Totality/RunStep.lean`) is public, and `RunHolds.toChainHolds` and `RunHolds.toChainHolds_step` take that the effective balances are within the budget.
+  - `sharedPotential_le_supply` (`Totality/PotentialEpochSteps.lean`), `slashedExcess_le_balanceSum` (`Totality/PotentialUpgrades.lean`), `upgradeNext_supply_le` and `processUpgrades_supply_le` (`Totality/RunUpgrades.lean`) and `altairWitness_effective` (`Totality/AltairWitness.lean`) are new.
+  - `BlockStep.mainnet` has a whistle bound of 778,000 ETH and a slashed bound of 400 million ETH, and no allowance of named validators.
+    `blockStep_covers_mainnet`, `chainConditions_mainnet` and the mainnet corollaries of `ChainRun.lean` cover 995 epochs, down from 1000.
+
 - In Lean, the facts of a run and of a chain carry two invariants, for the bound on the slashed balances of a chain ([#2601](https://github.com/ethereum/EthLib/issues/2601)).
   - `RunHolds` and `ChainHolds` (`Totality/Run.lean`, `Totality/ChainHolds.lean`) have two new fields: `exiting`, each slashed validator has an assigned exit, and `queued`, the pending consolidations are sound.
   - `PendingConsolidationsSound` (`Transition/PendingConsolidations.lean`) is new: the pending consolidations are ordered at the current epoch, and each names two different validators, its target in the registry.
