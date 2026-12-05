@@ -13,7 +13,9 @@ public import EthLib.Serialization.Proofs.Ssz.Type.Equality
 namespace EthLib.Serialization.Ssz
 
 /-- Packed leaves have complete node widths.
+
 Nested leaves admit rooting, and bounded trees hold every supplied position.
+
 Every count inside a nested leaf fits its length word.
 -/
 def LayoutFits (layout : MerkleLayout) : Prop :=

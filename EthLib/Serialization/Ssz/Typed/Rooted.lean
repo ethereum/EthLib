@@ -236,8 +236,9 @@ open SszType
 def leafRoot {α : Type} [SszType α] (a : α) : Bytes :=
   -- A composite element is one leaf, its root.
   --
-  -- An element of an always-sized type always has a root, so the zero node stands in only
-  -- outside that domain.
+  -- An element of an always-sized type always has a root.
+  --
+  -- So the zero node stands in only outside that domain.
   match root a with
   | .ok node => node
   | .error _ => zeroChunk
