@@ -2028,6 +2028,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the drift bound of the fast confirmation rule's pin no longer charges the deposits that the call's branch credits to the voters (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The fall of a voter starts from its effective balance at the call's state, which already holds a deposit credited on the call's branch.
+  Such a deposit can only lower the voter's floor, so the fall already counts it, and the charge for it was slack.
+  `cV_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean`) loses the term of those deposits, and `budget_deposits` and `credDepR`, which charged them at weight three against the deposit queue, are removed.
+  Before Electra the deposit queue charge is 0 and a deposit's amount has no bound, so that charge would be false there; the drift bound still assumes Electra.
+  The reserve is unchanged.
+
 - In Lean, the pin reserve of the fast confirmation rule charges block deposits before Electra (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   Before Electra a block deposit credits its key at once, with no churn, so it can top up any key, an exiting or exited one included.
   `pinTerms` (`Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) now charges one deposit budget there, `MAX_DEPOSITS` deposits in each slot of the window counted at `MAX_EFFECTIVE_BALANCE`, in place of the deposit churn and the new-key terms.

@@ -2868,7 +2868,7 @@ theorem budget_queues (h : Setting config checks g split fin pulled anc counted 
 An event counts for a key only when `keep` holds there.
 
 The bound reads the credits of the keys that the event keeps. -/
-private theorem credDepR_sum_le (V : Finset ValidatorIndex) (events : List (BalanceEvent preset))
+private theorem deposits_sum_le (V : Finset ValidatorIndex) (events : List (BalanceEvent preset))
     (keep : BalanceEvent preset → ℕ → Prop) [∀ e i, Decidable (keep e i)]
     (T : BalanceEvent preset → ℕ)
     (each : ∀ e ∈ events, e.source = .deposits →
@@ -2943,28 +2943,6 @@ private theorem deposit_events_le (h : Setting config checks g split fin pulled 
   rw [queueDep_eq config pulled anc fin h.electra]
   omega
 
-/-- The deposit queue bound, from the per-event bound of V's deposit credits.
-
-The credits that a deposit event gives to V keys are at most its deposit credit.
-
-That credit leaves out the keys that are withdrawn, which V keys never are.
-
-The deposit credits of the run from the finalized block fit its carry and a churn for each epoch. -/
-private theorem budget_deposits_of (h : Setting config checks g split fin pulled anc counted V)
-    (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
-    (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
-    (each : ∀ e ∈ events, e.source = .deposits →
-      ∑ v ∈ V, Internal.keyCredit v.toNat e ≤ DirectSafety.funding_deposit_credit e) :
-    3 * (∑ v ∈ V, Internal.credDepR events v.toNat) ≤ (pinTerms config pulled anc fin).queueDep :=
-      by
-  have sum : ∑ v ∈ V, Internal.credDepR events v.toNat ≤
-      (events.map DirectSafety.funding_deposit_credit).sum := by
-    simpa [Internal.credDepR] using credDepR_sum_le V events (fun _ _ => True)
-      DirectSafety.funding_deposit_credit (by simpa using each)
-  have capacity := deposit_events_le h tail (Nat.le_succ _) high endEpoch replayed
-  omega
-
 /-- A deposit event credits a set of keys at most its funding credit, when none is withdrawable.
 
 Each key of the set that is present before the event must not be withdrawable there.
@@ -3016,7 +2994,7 @@ private theorem deposits_scan_le (h : Setting config checks g split fin pulled a
       have := each e member (by simpa using selected)
       have := hX e
       omega
-  have pre := credDepR_sum_le P eventsC (fun e i => ¬ slashedFlagAt e.before.state i = some true)
+  have pre := deposits_sum_le P eventsC (fun e i => ¬ slashedFlagAt e.before.state i = some true)
     (fun e => if e.source = .deposits then X e else 0) fun e _ dep => by simp [dep, hX e]
   have capacity := deposit_events_le h tailC h.near highC endEpochC replayedC
   have chain : (eventsC.map fun e => if (false = true ∨ decide (e.source = .deposits) = true)
@@ -3203,36 +3181,6 @@ theorem deposits_active_le (h : Setting config checks g split fin pulled anc cou
       Bool.not_eq_true] at clean
     exact slashed_deposit_held h tailC ok contained replayedEs inStep dep ordered
       (life.trans life') (slashedC v inP) found clean
-
-/-- The deposit budget covers the deposits applied to voters on R's branch at weight three. -/
-theorem budget_deposits (h : Setting config checks g split fin pulled anc counted V)
-    (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
-    (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    3 * (∑ v ∈ V, Internal.credDepR events v.toNat) ≤ (pinTerms config pulled anc fin).queueDep :=
-      by
-  obtain ⟨toFin⟩ := h.toFin
-  obtain ⟨fromFin⟩ := h.fromFin
-  have electra : .pectra ≤ fork := h.electra
-  have within := BeaconState.registryWithinLimit_of_lt h.early pulled
-  -- The keys of `V` are active at R's epoch, so no deposit event credits a withdrawable one.
-  have recent : ∀ i ∈ V.image UInt64.toNat, ∃ w, pulled.validators.data[i]? = some w ∧
-      (isActiveValidator w (getCurrentEpoch pulled) = true ∨
-        isActiveValidator w (getPreviousEpoch pulled) = true) := by
-    intro i hi
-    obtain ⟨v, member, rfl⟩ := Finset.mem_image.mp hi
-    have listed : v ∈ getActiveValidatorIndices pulled (getCurrentEpoch pulled) := by
-      simpa [activeVoters] using (h.voting v member).1
-    obtain ⟨u, found, active⟩ := (mem_getActiveValidatorIndices within).mp listed
-    exact ⟨u, found, .inl active⟩
-  refine budget_deposits_of h tail high endEpoch replayed fun e member deposit => ?_
-  have forkLe := ((toFin.append fromFin).withdrawnConsolidationCredit_eq_zero tail h.genesis h.early
-    (Internal.Setting.delay h) replayed e member).2.2
-  have credited := Run.deposit_credit_le_funding (toFin.append fromFin) tail h.genesis h.early
-    h.twoSlots high endEpoch replayed (V.image UInt64.toNat) recent e member deposit
-    (Nat.le_trans electra forkLe)
-  rw [Finset.sum_image fun _ _ _ _ same => UInt64.toNat_inj.mp same] at credited
-  exact credited
 
 /-- A step with a key that has no exit at its start and one at its end charges that key. -/
 theorem step_charges_of_exits {m n : ForkedBeaconState preset}
