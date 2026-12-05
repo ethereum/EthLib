@@ -5025,6 +5025,10 @@ No theorem derives either effective-balance bound from the source state yet.
 The drift's gain counts only unslashed keys, so slashed validators that stay active need their own charge.
 The rise has several sources: deposits, pending consolidations, whistleblower rewards to proposers and hysteresis.
 Before Electra a top-up deposit escapes the churn limit; only the deposits per block and the cap on each effective balance bound it.
+Before Electra the pin reserve charges the block deposits of the window as one budget: `MAX_DEPOSITS` deposits in each slot, from the finalized block's epoch through the epoch after the call's, each raising one key's effective balance by at most `MAX_EFFECTIVE_BALANCE`.
+A deposit's amount itself has no bound, so a proof must bound the rise of each recipient's effective balance, not the amounts.
+The reserve also charges each key whose exit the call reads, or that exits and can be slashed, at least its cap, since a deposit can top it up on another branch.
+No theorem yet shows that these charges bound the drift before Electra.
 The run needs the justified epoch before the next fork.
 The theorem derives it from `HonestStoreEpochsBounded` and the premise that the horizon precedes the next fork, which the walk's endpoints already take, since a justified epoch is at most its store's epoch.
 So `MemberObligations` includes `RunDriftReserve` for the member's source in place of the drift bound.

@@ -1211,7 +1211,7 @@ theorem creditUnits_eq (config : Config) (pulled anc fin : BeaconState preset fo
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
             preset.SYNC_COMMITTEE_SIZE.toNat +
         (pinTerms config pulled anc fin).depth *
-          preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat +
+          (pinTerms config pulled anc fin).depositRecipients +
         ((pinTerms config pulled anc fin).depth /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat +
             ((pinTerms config pulled anc fin).depthFin /
@@ -1538,14 +1538,15 @@ theorem budget_exitingCredits (h : Setting config checks g split fin pulled anc 
   rw [exiting]
   omega
 
-/-- The credit budget includes proposer rewards, queued deposits and credited-key slots.
+/-- From Electra, the credit budget includes proposer rewards, queued deposits and credited keys.
 
 The separate deposit queue budget counts that queue at weight three. -/
-private theorem credits_budget (config : Config) (pulled anc fin : BeaconState preset fork) :
+private theorem credits_budget (config : Config) (pulled anc fin : BeaconState preset fork)
+    (electra : .pectra ≤ fork) :
     ∃ carry churn wb ck : ℕ, (pinTerms config pulled anc fin).queueDep = 3 * (churn + carry) ∧
       (pinTerms config pulled anc fin).credits =
         (11 * ((pinTerms config pulled anc fin).depth *
-          (pinTerms config pulled anc fin).proposerCredit + carry + churn + wb) + 9) / 10 +
+          (pinTerms config pulled anc fin).proposerCredit + (carry + churn) + wb) + 9) / 10 +
           ck * preset.upwardBand ∧
       (pinTerms config pulled anc fin).depth * preset.SLOTS_PER_EPOCH.toNat +
         ((pinTerms config pulled anc fin).depth /
@@ -1554,6 +1555,7 @@ private theorem credits_budget (config : Config) (pulled anc fin : BeaconState p
         (pinTerms config pulled anc fin).depth * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤
         ck := by
   dsimp only [pinTerms]
+  simp only [ite_eq_left electra]
   exact ⟨_, _, _, _, rfl, rfl, Nat.le_add_right _ _⟩
 
 /-- The deposits of the classes fit the deposit queue at weight three.
@@ -1668,7 +1670,8 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
           (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat)) := by
   -- The reserve charges consolidation transfers and sync rewards separately.
   classical
-  obtain ⟨carry, churn, wb, ck, queue, credits, slots⟩ := credits_budget config pulled anc fin
+  obtain ⟨carry, churn, wb, ck, queue, credits, slots⟩ :=
+    credits_budget config pulled anc fin h.electra
   obtain ⟨-, d46, -, -, -, -⟩ := Internal.classes_disjoint h
   have dSCCS : Disjoint (newlySlashed pulled counted split) (createdSlashed counted split) :=
     Finset.disjoint_of_subset_left Finset.subset_union_right (createdSlashed_disjoint h).1
@@ -4074,7 +4077,7 @@ theorem branchR_split (config : Config)
         (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + preset.downwardBand - 1) *
           ((pinTerms config state ancestor finalizedState).depth * preset.SLOTS_PER_EPOCH.toNat +
             (pinTerms config state ancestor finalizedState).depth *
-              preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat +
+              (pinTerms config state ancestor finalizedState).depositRecipients +
             preset.SYNC_COMMITTEE_SIZE.toNat *
               (((getCurrentEpoch state).toNat + 1) /
                   max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
@@ -4122,7 +4125,7 @@ theorem branchR_split (config : Config)
         (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + preset.downwardBand - 1) *
           ((pinTerms config state ancestor finalizedState).depth * preset.SLOTS_PER_EPOCH.toNat +
             (pinTerms config state ancestor finalizedState).depth *
-              preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat +
+              (pinTerms config state ancestor finalizedState).depositRecipients +
             preset.SYNC_COMMITTEE_SIZE.toNat *
               (((getCurrentEpoch state).toNat + 1) /
                   max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -

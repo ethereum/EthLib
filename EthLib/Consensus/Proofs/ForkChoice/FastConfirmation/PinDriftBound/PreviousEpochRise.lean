@@ -1888,10 +1888,12 @@ theorem budget_capSlots (h : Setting config checks g split fin pulled anc counte
       show (if 11 * (pinTerms config pulled anc fin).depth *
           ((pinTerms config pulled anc fin).gainRateMax + 1) ≤
             preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat then 0 else
-              (pinTerms config pulled anc fin).depthFin *
+              if .pectra ≤ fork then (pinTerms config pulled anc fin).depthFin *
                 preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
-                  preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat) = _
-      rw [ite_eq_right_of_eq_false _ _ (eq_false low)]
+                  preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+              else (pinTerms config pulled anc fin).depthFin * preset.SLOTS_PER_EPOCH.toNat *
+                preset.MAX_DEPOSITS.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat) = _
+      rw [ite_eq_right_of_eq_false _ _ (eq_false low), ite_eq_left h.electra]
       rfl
     unfold Internal.capUse
     rw [ite_eq_left high, ite_eq_left high, cap, ← Nat.add_mul]
@@ -2298,19 +2300,28 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
   set W := (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat with hW
   set Sx := ∑ i ∈ t.positions, max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i)
     with hSx
-  set Y := t.depthFin * MPD * M + t.consolidationsX + t.depth * t.proposerCredit +
+  -- From Electra, the deposits charged at the cap are the new keys' deposits of the window.
+  set D0 := if .pectra ≤ fork then t.depthFin * MPD * M else
+    t.depthFin * slots * preset.MAX_DEPOSITS.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat with hD0
+  have hD0e : D0 = t.depthFin * MPD * M := by rw [hD0, ite_eq_left h.electra]
+  have hR : t.depositRecipients = MPD := by
+    rw [ht]
+    exact Internal.depositRecipients_of_electra config pulled anc fin h.electra
+  set Y := D0 + t.consolidationsX + t.depth * t.proposerCredit +
     t.depthFin * t.syncProposer + t.depth * slots * SCS * env + t.depthFin * slots * SCS * env
     with hY
   set F := (t.depthFin / P + 2) * SCS * (inc + preset.downwardBand) with hF
   set e1 := t.unitGain * (t.consolidationsXCount + 2 * t.slashedR) with he1
   set e2 := t.slashedR * t.slashLeak with he2
-  set slots' := t.depth * slots + (t.depth / P + 2) * SCS + t.depth * MPD with hslots'
   obtain ⟨L, hX⟩ : ∃ L : ℕ, t.otherGain = (3 * ((t.slashUnits + 1) * (Sx + (11 * Y + 9) / 10 +
-        (slots' + L) * inc + F + t.creditUnits + t.syncLeak + e1 + e2) / (W - 2) +
+        (t.depth * slots + (t.depth / P + 2) * SCS + t.depth * t.depositRecipients + L) * inc +
+          F + t.creditUnits + t.syncLeak + e1 + e2) / (W - 2) +
       (t.depth + ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat)) * slots * SCS *
         env + t.depth * t.syncProposer)) / inc * t.perIncrement *
           (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat :=
     ⟨_, rfl⟩
+  rw [hR] at hX
+  set slots' := t.depth * slots + (t.depth / P + 2) * SCS + t.depth * MPD with hslots'
   refine ⟨(t.slashUnits + 1) * (Sx + (11 * Y + 9) / 10 + (slots' + L) * inc + F + t.creditUnits +
     t.syncLeak + e1 + e2) / (W - 2), ?_, fun keys => ?_⟩
   · rw [hX, Nat.add_assoc _ ((t.depth + _) * _ * _ * _)]
@@ -2343,7 +2354,7 @@ private theorem flow_whist (h : Setting config checks g split fin pulled anc cou
   have hYY : (t.consolidationsX + t.depth * t.proposerCredit + t.depth * slots * SCS * env +
       t.depthFin * slots * SCS * env + t.depthFin * t.syncProposer) +
         M * (t.depthFin * MPD) ≤ Y := by
-    rw [hY, hM']
+    rw [hY, hD0e, hM']
     omega
   have slack := whist_slack_arith _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ slackT hYY ub hB le_rfl le_rfl
   exact (Internal.flow_whist_of h fromFin tail high tailC highC endEpochC replayedC pre registry
