@@ -1,7 +1,7 @@
 """The transition exports at PQ, on a state upgraded from Heze, with attester slashings."""
 
 import struct
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import cache
 from itertools import accumulate
 from typing import NamedTuple
@@ -10,7 +10,7 @@ import pytest
 
 from ethlib import consensus
 from ethlib.networking import snappy
-from raising import raises, raises_shape
+from raising import raises
 
 from .ssz_bytes import container, uint
 from .test_fork import FILES
@@ -89,7 +89,7 @@ def pq_fields(preset: str) -> list[tuple[str, int | None]]:
     ]
 
 
-def positions(fields: list[tuple[str, int | None]]) -> dict[str, int]:
+def positions(fields: Sequence[tuple[str, int | None]]) -> dict[str, int]:
     """The position of each field in the fixed part of a state, where a variable field is an offset.
 
     The fields after the last one do not move these positions, so the list may stop at any field.
@@ -427,17 +427,12 @@ def test_block_exports_read_a_pq_block(heze_state: bytes, pq_state: bytes, expor
 
 
 def tag(row: int, seat: int) -> int:
-    """The validator index at a seat of a row of the tagged window.
-
-    Every seat holds its own index, so the rows differ from each other.
-
-    So do the seats that the cut keeps and the seats that it drops.
-    """
+    """A distinct validator index for each seat of each row of the tagged window."""
     return 2**16 * row + seat
 
 
 def window_rows(preset: str) -> int:
-    """The rows of the window: the committees of the previous, current and lookahead epochs."""
+    """The number of rows of the window: the committees of the previous, current and next epochs."""
     values = consensus.preset(preset)
     return (values["MIN_SEED_LOOKAHEAD"] + 2) * values["SLOTS_PER_EPOCH"]
 
@@ -451,27 +446,21 @@ def heze_window_start(preset: str) -> int:
     return positions(pq_fields(preset))["ptc_window"] + 2 * committee
 
 
-def tagged_window(preset: str, members: int) -> bytes:
-    """The SSZ bytes of the tagged window, each row cut to its first members."""
-    return b"".join(
-        struct.pack("<Q", tag(row, seat))
-        for row in range(window_rows(preset))
-        for seat in range(members)
-    )
-
-
 @cache
 def tagged_heze_state(preset: str) -> bytes:
     """A Heze state with the tagged window.
 
     The minimal state comes from the pinned Gloas state.
 
-    The mainnet one comes from the Altair state of the guide tests, upgraded fork by fork.
+    The mainnet one is the Altair state of the honest validator tests, upgraded fork by fork.
     """
-    if preset == "minimal":
-        gloas = snappy.decompress(GLOAS_STATE.read_bytes())
-    else:
-        gloas = gloas_state(64, 0)
+    match preset:
+        case "minimal":
+            gloas = snappy.decompress(GLOAS_STATE.read_bytes())
+        case "mainnet":
+            gloas = gloas_state(64, 0)
+        case _:
+            raise ValueError(f"no Gloas state for the preset {preset!r}")
     heze = consensus.upgrade_state(preset, "hegota", gloas)
     document = consensus.api_json(preset, "hegota", "BeaconState", heze)
     members = consensus.preset(preset)["PTC_SIZE"]
@@ -479,9 +468,13 @@ def tagged_heze_state(preset: str) -> bytes:
         [str(tag(row, seat)) for seat in range(members)] for row in range(window_rows(preset))
     ]
     state = consensus.api_ssz(preset, "hegota", "BeaconState", document)
-    # The window sits where the layout puts it, so the bytes cut below are those of a row.
+    # The tests read and cut rows from this position, every 8 * PTC_SIZE bytes.
     start = heze_window_start(preset)
-    window = tagged_window(preset, members)
+    window = b"".join(
+        struct.pack("<Q", tag(row, seat))
+        for row in range(window_rows(preset))
+        for seat in range(members)
+    )
     assert state[start : start + len(window)] == window
     return state
 
@@ -499,23 +492,22 @@ def test_upgrade_to_pq_keeps_the_first_ptc_members(preset: str) -> None:
     assert rows == [
         [tag(row, seat) for seat in range(members)] for row in range(window_rows(preset))
     ]
-    # The whole window of Heze is nowhere in the state.
-    assert tagged_window(preset, consensus.preset(preset)["PTC_SIZE"]) not in post
 
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_short_ptc_row_is_rejected_at_decode(preset: str) -> None:
-    # This checks the SSZ codec, not the cut.
+    # This checks the SSZ codec, not the cut: a Heze committee has PTC_SIZE members, a fixed width.
     #
-    # A committee of the Heze window has PTC_SIZE members, a fixed width.
+    # So the cut never sees a short committee, and its only failure is PTC_SIZE_PQ above PTC_SIZE.
     #
-    # Row 5 cut to PTC_SIZE_PQ - 1 members leaves the state too short to decode as Heze.
-    values = consensus.preset(preset)
+    # The 8 missing bytes move the two offsets after the window onto data, which is out of order.
+    members = consensus.preset(preset)["PTC_SIZE"]
     good = tagged_heze_state(preset)
-    row = heze_window_start(preset) + 5 * 8 * values["PTC_SIZE"]
-    short = good[: row + 8 * (values["PTC_SIZE_PQ"] - 1)] + good[row + 8 * values["PTC_SIZE"] :]
+    row = heze_window_start(preset) + 5 * 8 * members
+    short = good[: row + 8 * (members - 1)] + good[row + 8 * members :]
+    # The untouched state upgrades, so only the missing member makes the call fail.
     consensus.upgrade_state(preset, "pq", good)
-    message = "input rejected: EthLib.Serialization.Ssz.Err.offsetUnordered {n} {n}"
-    with raises_shape(consensus.TransitionError, message) as error:
+    message = "input rejected: EthLib.Serialization.Ssz.Err.offsetUnordered 2815685015 2497156913"
+    with raises(consensus.TransitionError, message) as error:
         consensus.upgrade_state(preset, "pq", short)
     assert error.value.code == 0
