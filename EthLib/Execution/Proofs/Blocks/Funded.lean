@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.Failures
 public import EthLib.Execution.Proofs.Transactions.Funded
+public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
@@ -92,36 +93,72 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   -- The rewards create ether, and take none.
   rewards _ _ := StateErrorOf.not_state fun _ => payRewards_ne_error nofun
 
+/-- A frame transaction never aborts for a short balance.
+
+Each frame that sends value calls only once its caller holds it. -/
+private theorem processFrameTransaction_ne_insufficientBalance {env : BlockEnvironment fork}
+    {validation : Transactions.FrameValidation} {txEnv : FrameTxEnv}
+    {fees : Transactions.FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
+    {precompiles : Address → Option Address} {e : EvmError}
+    (h : Transactions.processFrameTransaction fork env validation txEnv fees baseFee blobBaseFee
+      state precompiles = .error (.aborted e))
+    (address : Address) : e ≠ .state (.insufficientBalance address) := by
+  rintro rfl
+  rcases Transactions.FrameSteps.always.processFrameTransaction_error h trivial with
+    aborts | ⟨_, _, _, _, -, credited, he⟩
+  · rcases aborts with aborts | ⟨index, frame, run, s, -, pays, ⟨read, prepared, -⟩ |
+      ⟨first, prepared, ran⟩⟩
+    · cases aborts
+    · exact Transactions.prepareFirstFrame_ne_state (fun _ h => by cases h) read prepared
+    -- The caller of the frame holds its value, so its first message is funded.
+    · have funded : Funded (Transactions.frameCall fork env txEnv fees.gasPrice precompiles index
+          frame run).1 s := fun _ => by
+        show frame.value ≤ (s.getAccount (Transactions.frameOrigin txEnv frame)).balance
+        by_cases hv : frame.value = 0
+        · rw [hv, BitVec.le_def]
+          exact Nat.zero_le _
+        · rw [BitVec.le_def]
+          exact pays hv
+      exact processMessage_ne_insufficientBalance
+        (Transactions.funded_prepareFirstFrame funded prepared) address ran
+  · cases he
+    cases TransactionState.error_createEther credited
+
+/-- The frame transactions of a block body never fail for a short balance. -/
+private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Transaction) :
+    FrameLeaves env block (¬Short ·) (fun _ => True) (fun _ => True) where
+  inclusion _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
+  invalid _ _ _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
+  aborted _ _ _ _ _ _ _ _ he := fun ⟨a, h⟩ => by
+    rcases h with h | h <;> cases h
+    exact processFrameTransaction_ne_insufficientBalance he a rfl
+  out _ _ _ _ _ _ _ _ _ := trivial
+  inv _ _ _ _ _ _ _ _ := trivial
+
 /-- The body of a block never fails with the state error for a short balance.
 
-That holds in a call and outside one.
-
-From Hegotá, the block must hold no frame transaction. -/
+That holds in a call and outside one. -/
 theorem applyBody_ne_insufficientBalance (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction)
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (start : BlockState) (address : Address) :
     applyBody config env block start ≠ .error (.aborted (.state (.insufficientBalance address))) ∧
       applyBody config env block start ≠ .error (.state (.insufficientBalance address)) :=
-  ⟨fun h => (leaves config env block).errorsMeet_applyBody (.of_regular regular) trivial _ h
+  ⟨fun h => (leaves config env block).errorsMeet_applyBody (frameLeaves _ _) trivial _ h
     ⟨address, .inl rfl⟩,
-    fun h => (leaves config env block).errorsMeet_applyBody (.of_regular regular) trivial _ h
+    fun h => (leaves config env block).errorsMeet_applyBody (frameLeaves _ _) trivial _ h
       ⟨address, .inr rfl⟩⟩
 
 /-- The transition of a block never fails with the state error for a short balance, on any state.
 
-That holds in a call and outside one.
-
-From Hegotá, the block must hold no frame transaction. -/
+That holds in a call and outside one. -/
 theorem stateTransition_ne_insufficientBalance (chain : BlockChain) (block : Block fork Transaction)
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (checkSeal : Bool) (address : Address) :
     stateTransition chain block checkSeal ≠
         .error (.aborted (.state (.insufficientBalance address))) ∧
       stateTransition chain block checkSeal ≠ .error (.state (.insufficientBalance address)) := by
   have fails : ErrorsMeet (¬Short ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
-      fun _ => (leaves _ _ _).errorsMeet_applyBody (.of_regular regular) trivial
+      fun _ => (leaves _ _ _).errorsMeet_applyBody (frameLeaves _ _) trivial
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 
 end EthLib.Execution.Blocks

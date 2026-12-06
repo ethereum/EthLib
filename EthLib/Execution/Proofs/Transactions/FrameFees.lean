@@ -75,6 +75,33 @@ theorem frameDisbursement_sum {tx : FrameTransaction} {maxGas gasUsed baseFee bl
     d.burned + d.priorityFee + d.payerRefund = fees.maxCost :=
   frameDisbursement_sum_of_burned_le (frameDisbursement_burned_le h hUsed)
 
+/-- The price per unit of gas fits a word when the maximum fee and the base fee do.
+
+It is at most the maximum fee, or the base fee when the maximum gas is zero. -/
+theorem frameFees_gasPrice_lt {tx : FrameTransaction} {maxGas baseFee blobBaseFee : Nat}
+    {fees : FrameFees} (h : frameFees tx maxGas baseFee blobBaseFee = .ok fees)
+    (hfee : tx.fees.maxFee < 2 ^ 256) (hbase : baseFee < 2 ^ 256) : fees.gasPrice < 2 ^ 256 := by
+  simp only [frameFees] at h
+  split at h
+  · cases h
+  · rename_i hle
+    cases h
+    dsimp only
+    generalize hm : min (tx.fees.maxPriorityFeePerGas * maxGas)
+      (tx.fees.maxFee - requiredMaxFee tx maxGas baseFee blobBaseFee) = m
+    rcases Nat.eq_zero_or_pos maxGas with h0 | hpos
+    · subst h0
+      simpa using hbase
+    -- The tip and the base fee on the maximum gas fit in the maximum fee.
+    have h1 := Nat.div_mul_le_self m maxGas
+    have h2 : m ≤ tx.fees.maxFee - requiredMaxFee tx maxGas baseFee blobBaseFee :=
+      hm ▸ Nat.min_le_right _ _
+    have h3 := Nat.le_mul_of_pos_right (baseFee + m / maxGas) hpos
+    rw [Nat.add_mul] at h3
+    unfold requiredMaxFee at hle h2
+    rw [Nat.mul_comm maxGas baseFee] at hle h2
+    omega
+
 /-- The tip on the gas used is at most the tip per unit of gas times the gas used. -/
 theorem frameDisbursement_priorityFee_le (tx : FrameTransaction)
     (maxCost gasUsed baseFee blobBaseFee : Nat) :

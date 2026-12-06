@@ -209,6 +209,16 @@ namespace FrameSteps
 variable {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
   {precompiles : Address → Option Address} {P : TransactionState → Prop}
 
+/-- Every step keeps the property that always holds. -/
+theorem always : FrameSteps fork blockEnv env gasPrice precompiles fun _ => True where
+  read _ _ := trivial
+  clearTransient _ := trivial
+  withReads _ _ := trivial
+  approve _ _ _ := trivial
+  call _ _ _ := trivial
+  restore _ _ _ := trivial
+  credit _ _ := trivial
+
 /-! ## One frame -/
 
 /-- One frame keeps the property of the loop state. -/
@@ -222,7 +232,7 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
   generalize env.tx.resolveTarget frame = target at h
   -- The frame reads its target, then its caller when it sends value.
   have v1 : P (run.state.recordAccountRead target) := steps.read _ valid
-  generalize frameOrigin env frame = origin at h
+  generalize horigin : frameOrigin env frame = origin at h
   generalize hs2 : (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h
   have v2 : P s2 := by
@@ -285,13 +295,16 @@ theorem executeFrame_readsLe {index : Nat} {frame : Frame} {run : FrameRun}
 
 /-- The aborts of a frame: a missing nonce manager, or an abort of the call of the frame.
 
-The call starts from a state with the property. -/
+The call starts from a state with the property, where its caller holds the value of the frame. -/
 def FrameAborts (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (P : TransactionState → Prop)
     (e : EvmError) : Prop :=
   -- An approval aborts only when the nonce manager has no account.
   e = .state (.noAccount NONCE_MANAGER) ∨
     ∃ index frame run state, P state ∧
+      -- A frame that sends value calls only once its caller can pay it.
+      (frame.value ≠ 0 →
+        frame.value.toNat ≤ (state.getAccount (frameOrigin env frame)).balance.toNat) ∧
       -- The call fails to start with an error that aborts.
       ((∃ read, framePrepare fork blockEnv env gasPrice precompiles index frame run state =
           .error (e, read) ∧ e.aborts = true) ∨
@@ -326,7 +339,7 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
   dsimp only at h
   generalize env.tx.resolveTarget frame = target at h
   have v1 : P (run.state.recordAccountRead target) := steps.read _ valid
-  generalize frameOrigin env frame = origin at h
+  generalize horigin : frameOrigin env frame = origin at h
   generalize hs2 : (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h
   have v2 : P s2 := by
@@ -346,15 +359,21 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
       exact .inl (by rw [defaultVerifyCode_aborted hd])
   split at h
   · cases h
+  rename_i hpays
+  -- The caller holds the value, or the frame sends none.
+  have pays : frame.value ≠ 0 →
+      frame.value.toNat ≤ (s2.getAccount (frameOrigin env frame)).balance.toNat := fun hv => by
+    rw [horigin]
+    exact Nat.le_of_not_lt fun hlt => hpays ⟨hv, hlt⟩
   split at h
   · rename_i read hprep
     split at h
     · cases h
-      exact .inr ⟨_, _, _, _, v2, .inl ⟨read, hprep, by assumption⟩⟩
+      exact .inr ⟨_, _, _, _, v2, pays, .inl ⟨read, hprep, by assumption⟩⟩
     · cases h
   · rename_i first hprep
     rcases bind_eq_error h with h | ⟨_, -, h⟩
-    · exact .inr ⟨_, _, _, _, v2, .inr ⟨first, hprep, h⟩⟩
+    · exact .inr ⟨_, _, _, _, v2, pays, .inr ⟨first, hprep, h⟩⟩
     · split at h <;> cases h
 
 /-! ## The loop -/

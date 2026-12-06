@@ -68,7 +68,7 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
       exact stateTransition_ne_missingCode chain block checkSeal available c |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | insufficientBalance a =>
-      exact stateTransition_ne_insufficientBalance chain block regular checkSeal a |>.imp
+      exact stateTransition_ne_insufficientBalance chain block checkSeal a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | balanceOverflow a =>
       exact stateTransition_ne_balanceOverflow chain block regular checkSeal room a |>.imp
@@ -77,10 +77,10 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     fun index codeHash he => ?_⟩
   -- Under the hypotheses, an abort can only be an error of the state, which cannot occur.
   · subst he
-    obtain ⟨s, rfl⟩ := stateTransition_aborted regular hfit hwords h
+    obtain ⟨s, rfl⟩ := stateTransition_aborted hfit hwords h
     exact (noState s).1 rfl
   · subst he
-    exact stateTransition_systemCallFailed regular h
+    exact stateTransition_systemCallFailed h
   · subst he
     exact stateTransition_ne_invalidTransaction_missingCode chain block checkSeal
       available index codeHash h

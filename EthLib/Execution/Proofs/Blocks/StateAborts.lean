@@ -144,26 +144,35 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     BodyState.noncesFit_join joined (systemCall_noncesFit fit called)
   rewards _ _ _ _ _ h := by cases h
 
+/-- The frame transactions of a block body within the bound abort only with errors of the state.
+
+The numbers that the block pushes as words must fit them. -/
+private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Transaction)
+    (hwords : env.WordsFit) :
+    FrameLeaves env block StateAbort BlockState.NoncesFit (fun _ => True) where
+  inclusion _ _ _ _ _ _ _ _ _ h := by cases h
+  invalid _ _ _ _ _ _ _ _ _ _ _ h := by cases h
+  aborted _ _ _ _ _ fit hcheck _ he :=
+    stateAbort_aborted (Transactions.processFrameTransaction_eq_error fit hwords hcheck he)
+  out _ _ _ _ _ _ _ _ _ := trivial
+  inv _ _ _ _ _ _ fit h := applyFrameTransaction_noncesFit fit h
+
 /-! ## The body and the transition -/
 
 /-- The body of a block aborts only with an error of the state.
-
-From Hegotá, the block must hold no frame transaction.
 
 Every nonce of the block state that it starts from must be at most `2^64 - 1`.
 
 The numbers that the block pushes as words must fit them. -/
 theorem applyBody_aborted {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {e : EvmError}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (hfit : start.NoncesFit) (hwords : env.WordsFit)
     (h : applyBody config env block start = .error (.aborted e)) :
     ∃ error, e = .state error :=
-  (leaves config env block hwords).errorsMeet_applyBody (.of_regular regular) hfit _ h e rfl
+  (leaves config env block hwords).errorsMeet_applyBody
+    (frameLeaves env block hwords) hfit _ h e rfl
 
 /-- The transition of a block aborts only with an error of the state.
-
-From Hegotá, the block must hold no frame transaction.
 
 Every nonce of the state before the block must be at most `2^64 - 1`.
 
@@ -171,7 +180,6 @@ The numbers of the header that the block pushes as words must fit them. -/
 theorem stateTransition_aborted {chain : BlockChain} {block : Block fork Transaction}
     -- Every nonce of the state before the block is at most `2^64 - 1`, the bound of EIP-2681.
     {checkSeal : Bool} {e : EvmError}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (hfit : chain.state.NoncesFit)
     (hwords : ∀ hashes, (blockEnvironment chain.config hashes block.header
         chain.parentFork).WordsFit)
@@ -179,7 +187,8 @@ theorem stateTransition_aborted {chain : BlockChain} {block : Block fork Transac
     ∃ error, e = .state error := by
   have meets : ErrorsMeet StateAbort (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha _ x hx => absurd hx (ha x))
-      fun hashes => (leaves _ _ _ (hwords hashes)).errorsMeet_applyBody (.of_regular regular)
+      fun hashes => (leaves _ _ _ (hwords hashes)).errorsMeet_applyBody
+        (frameLeaves _ _ (hwords hashes))
         ((State.BlockState.noncesFit_ofState_iff _).mpr hfit)
   exact meets _ h e rfl
 

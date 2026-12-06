@@ -3,6 +3,10 @@ module
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.StateAborts
 public import EthLib.Execution.Proofs.Transactions.NoncesFit
+public import EthLib.Execution.Proofs.Transactions.FrameFees
+public import EthLib.Execution.Proofs.Transactions.FrameGasBound
+public import EthLib.Execution.Proofs.Transactions.FrameInclusion
+public import EthLib.Execution.Proofs.Transactions.FrameNoncesFit
 import EthLib.Execution.Proofs.Evm.Call.ContractAddress
 
 /-!
@@ -256,5 +260,47 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
   split at h
   · exact runTransaction_eq_error hfit hwords hprice hsender h
   · exact runTransaction_eq_error hfit hwords hprice hsender h
+
+/-! ## Frame transactions -/
+
+/-- A frame transaction that passes its checks on a block whose nonces fit aborts only with an
+error of the state.
+
+The numbers that the block pushes as words must fit them. -/
+theorem processFrameTransaction_eq_error {blockEnv : BlockEnvironment fork} {chainId : UInt64}
+    {used : BlockGas} {block : BlockState} {tx : FrameTransactions.FrameTransaction}
+    {included : FrameIncluded fork} {precompiles : Base.Address → Option Base.Address}
+    {e : EvmError} (hfit : block.NoncesFit) (hwords : blockEnv.WordsFit)
+    (hcheck : checkFrameInclusion chainId blockEnv used (.ofBlock block) tx = .ok included)
+    (h : processFrameTransaction fork blockEnv included.validation (included.env tx)
+      included.fees (baseFeeOf blockEnv) (blobGasPriceOf blockEnv) included.state precompiles =
+        .error (.aborted e)) :
+    ∃ error, e = .state error := by
+  obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
+  have vin : FrameNoncesFit block included.state :=
+    FrameNoncesFit.of_sameWrites hw hp ⟨hfit, rfl⟩
+  -- The price per unit of gas of the frames fits a word.
+  have hbase : baseFeeOf blockEnv < 2 ^ 256 := by
+    unfold baseFeeOf
+    split
+    · exact hwords.2.2.2.1 _
+    · exact Nat.two_pow_pos 256
+  have hprice : included.fees.gasPrice < 2 ^ 256 :=
+    frameFees_gasPrice_lt (checkFrameInclusion_frameFees hcheck)
+      (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hcheck).1) hbase
+  rcases (frameSteps_noncesFit block).processFrameTransaction_error h vin with
+    aborts | ⟨_, _, _, e', -, -, he⟩
+  · rcases aborts with aborts | ⟨_, _, _, _, vs, -, ⟨read, prepared, hab⟩ |
+      ⟨first, prepared, ran⟩⟩
+    · exact ⟨_, aborts⟩
+    · exact calm_prepareFirstFrame prepared hab
+    -- The call starts on a state whose nonces fit, in the environment of the frame.
+    · have fit := noncesFit_prepareFirstFrame prepared vs.1
+      obtain ⟨hblock, htx⟩ := env_prepareFirstFrame prepared
+      have words : WordsFit first.message.blockEnv first.message.txEnv := by
+        rw [hblock, htx]
+        exact ⟨hwords, hprice⟩
+      exact processMessage_eq_error fit words ran
+  · exact ⟨e', he⟩
 
 end EthLib.Execution.Transactions

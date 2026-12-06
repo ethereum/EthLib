@@ -2100,6 +2100,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, six error theorems of a block and its body now cover the frame transactions of EIP-8141, and take no new hypothesis.
+  `stateTransition_systemCallFailed` and `stateTransition_ne_systemCallFailed_state` (`Blocks/Halts.lean`), `applyBody_ne_insufficientBalance` and `stateTransition_ne_insufficientBalance` (`Blocks/Funded.lean`), and `applyBody_aborted` and `stateTransition_aborted` (`Blocks/StateAborts.lean`) no longer ask for blocks with no frame transaction.
+  `Transactions.FrameSteps.FrameAborts` also records that a frame that sends value calls only once its caller holds that value, and `Transactions.FrameSteps.always` proves the steps for the property that always holds.
+  `Transactions.processFrameTransaction_eq_error` shows that a frame transaction aborts only with an error of the state, and `Transactions.frameFees_gasPrice_lt` that its price per unit of gas fits a word.
+  `checkFrameInclusion_frameFees` and `checkFrameTransaction_maxFee_lt` move from `Blocks/Burn.lean` (namespace `Blocks`) to `Transactions/FrameGasBound.lean` (namespace `Transactions`) and are now public; `Transactions.funded_prepareFirstFrame` is now public.
+  `stateTransition_ne_noAccount`, `stateTransition_ne_balanceOverflow` and `stateTransition_eq_error_invalid` keep the condition for now.
+
 - In Lean, the signed theorems of direct accountable safety now hold at every fork, assuming that the PQ upgrade lies in the shared prefix when a run reaches PQ.
   `signedConflict_of_accountable`, `accountableKeys_subset_signedConflictKeys`, `accountable_safety_signed`, `accountable_safety_signed_third`, `accountable_safety_signed_indices` and `accountable_safety_signed_third_indices` no longer ask that both runs end before PQ.
   They take the hypothesis that the PQ upgrade lies in the shared prefix when a run reaches PQ, and three leanXMSS soundness assumptions: on the proof checks of blocks (`starkCalls`), on the proof checks of attester slashings (the new `xmssAggregateCalls`), and on the leanXMSS header checks (`xmssVerifyCalls`).

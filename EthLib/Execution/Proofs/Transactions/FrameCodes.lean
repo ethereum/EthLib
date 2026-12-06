@@ -112,7 +112,7 @@ theorem processFrameTransaction_ne_missingCode {blockEnv : BlockEnvironment fork
     FrameCodes.of_sameWrites hw hp ⟨allCodes_ofBlock available, rfl⟩
   rcases (frameSteps_codes block).processFrameTransaction_error h vin with
     hf | ⟨s, address, amount, e', -, he, hee⟩
-  · rcases hf with hf | ⟨index, frame, run, s, vs, ⟨read, hprep, -⟩ | ⟨first, hprep, hrun⟩⟩
+  · rcases hf with hf | ⟨index, frame, run, s, vs, -, ⟨read, hprep, -⟩ | ⟨first, hprep, hrun⟩⟩
     -- An approval aborts only for a missing nonce manager.
     · cases hf
     -- The first frame looks up only codes that the state holds.

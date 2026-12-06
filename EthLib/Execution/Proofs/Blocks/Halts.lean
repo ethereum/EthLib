@@ -97,30 +97,35 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   call_failed _ _ _ _ _ hout _ he _ _ h := by cases h; exact error_systemCall hout he
   rewards _ _ _ _ _ _ h := by cases h
 
+/-- The frame transactions of a block body fail for no system call.
+
+They fail only as invalid transactions or as aborts. -/
+private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Transaction) :
+    FrameLeaves env block CallErrorOk (fun _ => True) (fun _ => True) where
+  inclusion _ _ _ _ _ _ _ _ _ _ h := by cases h
+  invalid _ _ _ _ _ _ _ _ _ _ _ _ h := by cases h
+  aborted _ _ _ _ _ _ _ _ _ _ _ h := by cases h
+  out _ _ _ _ _ _ _ _ _ := trivial
+  inv _ _ _ _ _ _ _ _ := trivial
+
 /-! ## The transition -/
 
-/-- A block fails for a system call that must succeed only with an error that does not abort.
-
-From Hegotá, the block must hold no frame transaction. -/
+/-- A block fails for a system call that must succeed only with an error that does not abort. -/
 theorem stateTransition_systemCallFailed {chain : BlockChain} {block : Block fork Transaction}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {checkSeal : Bool} {address : Address} {e : EvmError}
     (h : stateTransition chain block checkSeal = .error (.systemCallFailed address e)) :
     e.aborts = false :=
   errorsMeet_stateTransition_of_plain (P := CallErrorOk)
     (fun _ _ _ hc _ address x he => absurd he (hc address x))
-    (fun _ => (leaves _ _ _).errorsMeet_applyBody (.of_regular regular) trivial) _ h
+    (fun _ => (leaves _ _ _).errorsMeet_applyBody (frameLeaves _ _) trivial) _ h
     address e rfl
 
-/-- A block never fails for a system call that must succeed with an error of the state.
-
-From Hegotá, the block must hold no frame transaction. -/
+/-- A block never fails for a system call that must succeed with an error of the state. -/
 theorem stateTransition_ne_systemCallFailed_state {chain : BlockChain}
     {block : Block fork Transaction}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {checkSeal : Bool} {address : Address}
     {error : State.StateError} :
     stateTransition chain block checkSeal ≠ .error (.systemCallFailed address (.state error)) :=
-  fun h => by cases stateTransition_systemCallFailed regular h
+  fun h => by cases stateTransition_systemCallFailed h
 
 end EthLib.Execution.Blocks

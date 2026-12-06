@@ -331,33 +331,6 @@ theorem StartSystemCallsBurns.total_eq_zero_of_glamsterdam {env : BlockEnvironme
 
 /-! ## Frame transactions -/
 
-/-- The checks of a frame transaction compute its fees at the base fees of the block. -/
-private theorem checkFrameInclusion_frameFees {chainId : UInt64} {env : BlockEnvironment fork}
-    {used : BlockGas} {state : TransactionState} {tx : FrameTransactions.FrameTransaction}
-    {included : FrameIncluded fork}
-    (h : checkFrameInclusion chainId env used state tx = .ok included) :
-    frameFees tx included.validation.maxGas (baseFeeOf env) (blobGasPriceOf env) =
-      .ok included.fees := by
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, hfees, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact mapError_ok_iff.mp hfees
-  · cases h
-
-/-- A frame transaction that passes its checks has a maximum fee below `2^256`. -/
-private theorem checkFrameTransaction_maxFee_lt {chainId : UInt64}
-    {tx : FrameTransactions.FrameTransaction} {validation : FrameValidation}
-    (h : checkFrameTransaction fork chainId tx = .ok validation) :
-    tx.fees.maxFee < 2 ^ 256 := by
-  unfold checkFrameTransaction at h
-  split at h
-  · exact (validateFrameTransaction_ok (mapError_ok_iff.mp h)).2.2.2.1
-  · cases h
-
 /-- A frame transaction that enters the body lowers the supply by exactly the fees it burns.
 
 The fees are the growth of the burned wei of the body.
