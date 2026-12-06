@@ -31,8 +31,12 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 The head and the target are read on the chain that carries the vote, with no reorganization.
 
-A proposer may also carry other valid votes; this model of an honest block carries only these. -/
-structure HonestVote (honest : Finset ValidatorIndex) {fork : Fork}
+A proposer may also carry other valid votes; this model of an honest block carries only these.
+
+From Gloas the honest votes of a slot share a payload vote, which the slot names.
+
+That is a restriction of the model: the honest attesters of a slot agree on the payload. -/
+structure HonestVote (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64) {fork : Fork}
     (state : BeaconState preset fork) (vote : ValidatorIndex × AttestationData) : Prop where
   /-- The validator is honest. -/
   honest : vote.1 ∈ honest
@@ -48,13 +52,14 @@ structure HonestVote (honest : Finset ValidatorIndex) {fork : Fork}
   targetRoot : getBlockRoot state (getCurrentEpoch state) = .ok vote.2.target.root
   /-- The validator sits in a committee of the slot, which the index names before Electra.
 
-  From Electra the index is zero. -/
+  From Electra the index is zero.
+
+  From Gloas the index is the payload vote of the slot, the same for all honest votes of it. -/
   committee : ∃ (index : CommitteeIndex) (members : Array ValidatorIndex),
     index < getCommitteeCountPerSlot state (getCurrentEpoch state) ∧
       getBeaconCommittee state vote.2.slot index = .ok members ∧ vote.1 ∈ members ∧
-      vote.2.index = if .pectra ≤ fork then 0 else index
-  /-- The state is before Gloas, where the index also votes on the presence of the payload. -/
-  beforeGloas : fork < .glamsterdam
+      vote.2.index = if .glamsterdam ≤ fork then payloadVote vote.2.slot
+        else if .pectra ≤ fork then 0 else index
 
 /-- A step of an honest continuation: a slot, or the block of an honest proposer.
 
@@ -63,25 +68,26 @@ The block is one that an honest proposer may build, with the key of its proposer
 Each vote that it carries is an honest vote on the state before it.
 
 It carries only honest votes of the epoch of the block, a restriction of the model. -/
-def Step.Honest (config : Config) (honest : Finset ValidatorIndex)
+def Step.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) {before after : ForkedBeaconState preset} :
     Step config checks before after → Prop
   | .slot _ => True
   | .block _ signed _ _ => signed.message.proposerIndex ∈ honest ∧
       HonestBlock config before.state (key signed.message.proposerIndex) signed.message ∧
-      ∀ vote ∈ blockVotes before.state signed.message, HonestVote honest before.state vote
+      ∀ vote ∈ blockVotes before.state signed.message,
+        HonestVote honest payloadVote before.state vote
 
 /-- A run whose steps are all steps of an honest continuation. -/
-def Run.Honest (config : Config) (honest : Finset ValidatorIndex)
+def Run.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) {first last : ForkedBeaconState preset}
     (run : Run config checks first last) : Prop :=
   ∀ {before after : ForkedBeaconState preset} (step : Step config checks before after),
-    run.Contains step → step.Honest config honest key
+    run.Contains step → step.Honest config honest payloadVote key
 
 /-- The empty run is honest. -/
-theorem Run.Honest.nil {honest : Finset ValidatorIndex}
+theorem Run.Honest.nil {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {first : ForkedBeaconState preset} :
-    (Run.nil : Run config checks first first).Honest config honest key := by
+    (Run.nil : Run config checks first first).Honest config honest payloadVote key := by
   intro _ _ step member
   cases member
 
@@ -98,22 +104,24 @@ def Run.BlocksAt (proposals : Set Slot) {first last : ForkedBeaconState preset}
     run.Contains step → step.BlockAt proposals
 
 /-- An honest run followed by an honest step is honest. -/
-theorem Run.Honest.snoc {honest : Finset ValidatorIndex}
+theorem Run.Honest.snoc {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {first middle last : ForkedBeaconState preset}
     {run : Run config checks first middle} {step : Step config checks middle last}
-    (honestRun : run.Honest config honest key) (honestStep : step.Honest config honest key) :
-    (run.snoc step).Honest config honest key := by
+    (honestRun : run.Honest config honest payloadVote key)
+    (honestStep : step.Honest config honest payloadVote key) :
+    (run.snoc step).Honest config honest payloadVote key := by
   intro _ _ other member
   cases member with
   | last => exact honestStep
   | earlier member => exact honestRun other member
 
 /-- Two honest runs in sequence form an honest run. -/
-theorem Run.Honest.append {honest : Finset ValidatorIndex}
+theorem Run.Honest.append {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {first middle last : ForkedBeaconState preset}
     {pre : Run config checks first middle} {tail : Run config checks middle last}
-    (honestPre : pre.Honest config honest key) (honestTail : tail.Honest config honest key) :
-    (pre.append tail).Honest config honest key := by
+    (honestPre : pre.Honest config honest payloadVote key)
+    (honestTail : tail.Honest config honest payloadVote key) :
+    (pre.append tail).Honest config honest payloadVote key := by
   intro _ _ step member
   rcases (Run.contains_append pre tail step).mp member with member | member
   · exact honestPre step member
@@ -199,19 +207,20 @@ private theorem succ_div_cases {a p : Nat} :
 
 The induction counts the slots left before that first slot. -/
 private theorem exists_slotsWalk {s : ForkedBeaconState preset}
-    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.blockCount = 0 → getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next) (n : Nat) :
     ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
-      run.Honest config honest key → run.blockCount = 0 →
+      run.Honest config honest payloadVote key → run.blockCount = 0 →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
       w.state.latestBlockHeader.slot ≤ w.state.slot →
       ((getCurrentEpoch s.state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat -
         w.state.slot.toNat = n →
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
-      run.Honest config honest key ∧ run.blockCount = 0 ∧
+      run.Honest config honest payloadVote key ∧ run.blockCount = 0 ∧
       (getCurrentEpoch z.state).toNat = (getCurrentEpoch s.state).toNat + 1 ∧
       z.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z.state.latestBlockHeader.slot < z.state.slot := by
@@ -234,7 +243,7 @@ private theorem exists_slotsWalk {s : ForkedBeaconState preset}
       split <;> rfl
     have epochNat := congrArg UInt64.toNat same
     rw [getCurrentEpoch_toNat] at epochNat
-    have stepped : (run.snoc (.slot ok)).Honest config honest key :=
+    have stepped : (run.snoc (.slot ok)).Honest config honest payloadVote key :=
       honestRun.snoc (step := .slot ok) trivial
     have fresh : next.state.latestBlockHeader.slot < next.state.slot := by
       rw [headerSlot, UInt64.lt_iff_toNat_lt, moved]
@@ -350,26 +359,28 @@ The state it reaches is at the same slot, with the latest block header at or bef
 The flags then cover each proposal up to that slot. -/
 private theorem exists_blockPhase {fork : Fork}
     {start u : BeaconState preset fork}
-    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
     {proposals : Set Slot} {gap : Nat}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (altair : .altair ≤ fork)
     (propose : ∀ {fork' : Fork} (w : BeaconState preset fork')
       (run : Run config checks ⟨fork, start⟩ ⟨fork', w⟩),
-      run.Honest config honest key → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key → run.BlocksAt proposals →
       getCurrentEpoch w = getCurrentEpoch start →
       w.slot ∈ proposals → w.latestBlockHeader.slot < w.slot →
       ∃ (after : BeaconState preset fork') (engine : ExecutionEngine preset fork')
         (signed : SignedBeaconBlock preset fork') (due : upgradeDue config ⟨fork', w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
-        (Step.block engine signed due ok).Honest config honest key ∧
+        (Step.block engine signed due ok).Honest config honest payloadVote key ∧
           GathersVotes honest gap w after)
-    (run : Run config checks ⟨fork, start⟩ ⟨fork, u⟩) (honestRun : run.Honest config honest key)
+    (run : Run config checks ⟨fork, start⟩ ⟨fork, u⟩)
+    (honestRun : run.Honest config honest payloadVote key)
     (blocksRun : run.BlocksAt proposals)
     (kept : EpochKept honest gap proposals altair start u u.slot.toNat)
     (fresh : u.latestBlockHeader.slot < u.slot) :
     ∃ (v : BeaconState preset fork) (walked : Run config checks ⟨fork, start⟩ ⟨fork, v⟩),
-      walked.Honest config honest key ∧ walked.BlocksAt proposals ∧ v.slot = u.slot ∧
+      walked.Honest config honest payloadVote key ∧ walked.BlocksAt proposals ∧ v.slot = u.slot ∧
       v.latestBlockHeader.slot ≤ v.slot ∧
       EpochKept honest gap proposals altair start v (u.slot.toNat + 1) := by
   obtain ⟨same, runKept, justified, bits, flags⟩ := kept
@@ -459,13 +470,14 @@ It then takes a slot step, unless the slot is the last of the epoch.
 The induction counts the slots left after the current one in the epoch. -/
 private theorem exists_epochWalk {fork : Fork}
     {start : BeaconState preset fork}
-    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
     {proposals : Set Slot} {gap : Nat}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (altair : .altair ≤ fork)
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks ⟨fork, start⟩ w),
-      run.Honest config honest key → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch start →
         ∃ next, advanceSlotAcross config checks w = .ok next)
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch start →
@@ -475,22 +487,22 @@ private theorem exists_epochWalk {fork : Fork}
         proposal.toNat ≤ slot.toNat + gap)
     (propose : ∀ {fork' : Fork} (w : BeaconState preset fork')
       (run : Run config checks ⟨fork, start⟩ ⟨fork', w⟩),
-      run.Honest config honest key → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key → run.BlocksAt proposals →
       getCurrentEpoch w = getCurrentEpoch start →
       w.slot ∈ proposals → w.latestBlockHeader.slot < w.slot →
       ∃ (after : BeaconState preset fork') (engine : ExecutionEngine preset fork')
         (signed : SignedBeaconBlock preset fork') (due : upgradeDue config ⟨fork', w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
-        (Step.block engine signed due ok).Honest config honest key ∧
+        (Step.block engine signed due ok).Honest config honest payloadVote key ∧
           GathersVotes honest gap w after) (n : Nat) :
     ∀ (u : BeaconState preset fork) (run : Run config checks ⟨fork, start⟩ ⟨fork, u⟩),
-      run.Honest config honest key → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key → run.BlocksAt proposals →
       EpochKept honest gap proposals altair start u u.slot.toNat →
       u.latestBlockHeader.slot < u.slot →
       preset.SLOTS_PER_EPOCH.toNat * ((getCurrentEpoch start).toNat + 1) -
         (u.slot.toNat + 1) = n →
       ∃ (v : BeaconState preset fork) (walked : Run config checks ⟨fork, start⟩ ⟨fork, v⟩),
-        walked.Honest config honest key ∧ walked.BlocksAt proposals ∧
+        walked.Honest config honest payloadVote key ∧ walked.BlocksAt proposals ∧
         getCurrentEpoch v = getCurrentEpoch start ∧
         (v.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
         v.latestBlockHeader.slot ≤ v.slot ∧
@@ -553,14 +565,15 @@ The state it reaches has a slot after its latest block header.
 
 Each slot step from a state of the epoch, reached by slot steps only, must succeed. -/
 theorem exists_slotsContinuation {s : ForkedBeaconState preset}
-    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (behind : s.state.latestBlockHeader.slot ≤ s.state.slot)
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.blockCount = 0 → getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next) :
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
-      run.Honest config honest key ∧ run.blockCount = 0 ∧
+      run.Honest config honest payloadVote key ∧ run.blockCount = 0 ∧
       (getCurrentEpoch z.state).toNat = (getCurrentEpoch s.state).toNat + 1 ∧
       z.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z.state.latestBlockHeader.slot < z.state.slot :=
@@ -594,7 +607,8 @@ Its latest block header is at that slot or before.
 
 It keeps the current justified checkpoint and the bits of justification. -/
 theorem exists_epochContinuation {s : ForkedBeaconState preset}
-    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey}
     {proposals : Set Slot} {gap : Nat}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -602,7 +616,7 @@ theorem exists_epochContinuation {s : ForkedBeaconState preset}
     (first : s.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0)
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
-      run.Honest config honest key → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next)
     -- With two slots or more in an epoch, this makes the last slot a slot of a proposal.
@@ -612,16 +626,16 @@ theorem exists_epochContinuation {s : ForkedBeaconState preset}
         computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
         proposal.toNat ≤ slot.toNat + gap)
     (propose : ∀ {fork : Fork} (w : BeaconState preset fork) (run : Run config checks s ⟨fork, w⟩),
-      run.Honest config honest key → run.BlocksAt proposals →
+      run.Honest config honest payloadVote key → run.BlocksAt proposals →
       getCurrentEpoch w = getCurrentEpoch s.state →
       w.slot ∈ proposals → w.latestBlockHeader.slot < w.slot →
       ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
         (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, w⟩ = false)
         (ok : applySignedBlock config checks engine w signed true = .ok after),
-        (Step.block engine signed due ok).Honest config honest key ∧
+        (Step.block engine signed due ok).Honest config honest payloadVote key ∧
           GathersVotes honest gap w after) :
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
-      run.Honest config honest key ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
+      run.Honest config honest payloadVote key ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
       (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧

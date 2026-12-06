@@ -20,11 +20,14 @@ open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 /-- The signing root of the honest vote at a slot, targeting the current epoch, for a committee. -/
-def IsVoteRoot (config : Config) (state : BeaconState preset fork) (slot : Slot)
-    (index : CommitteeIndex) (root : Root) : Prop :=
+def IsVoteRoot (config : Config) (payloadVote : Slot → UInt64) (state : BeaconState preset fork)
+    (slot : Slot) (index : CommitteeIndex) (root : Root) : Prop :=
   -- The vote is at the slot; its index is the committee before Electra, and zero from Electra.
+  --
+  -- From Gloas its index is the payload vote of the slot.
   ∃ (data : AttestationData) (domain : Domain), data.slot = slot ∧
-    data.index = (if .pectra ≤ fork then 0 else index) ∧
+    data.index = (if .glamsterdam ≤ fork then payloadVote slot
+      else if .pectra ≤ fork then 0 else index) ∧
     -- It heads the latest block at its slot or before.
     getBlockRootAtSlot state slot = .ok data.beaconBlockRoot ∧
     -- Its source is the current justified checkpoint.
@@ -38,7 +41,8 @@ def IsVoteRoot (config : Config) (state : BeaconState preset fork) (slot : Slot)
 
 /-- The conditions on a state for its honest proposer to carry the votes of the gap before it. -/
 structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
-    (key : ValidatorIndex → Signatures.SecretKey) (budget scoreBound gap : Nat)
+    (payloadVote : Slot → UInt64) (key : ValidatorIndex → Signatures.SecretKey)
+    (budget scoreBound gap : Nat)
     (state : BeaconState preset fork) (proposer : ValidatorIndex) : Prop where
   /-- Each honest validator holds the public key of its secret key. -/
   registered : ∀ index ∈ honest, ∃ validator,
@@ -65,6 +69,25 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
   room : budget + (parameters preset fork).MAX_ATTESTATIONS.toNat *
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
     state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64
+  /-- From Gloas, the payload vote of each slot of the gap is 0 or 1.
+
+  A vote on the block of its own slot cannot see the payload, so there it is 0.
+
+  The theorems hold for every such choice, so they cover the vote of an honest attester.
+
+  That vote is 1 when it sees the payload of its head block, and 0 otherwise. -/
+  payloadVotes : .glamsterdam ≤ fork → ∀ slot : Slot,
+    computeEpochAtSlot preset slot = getCurrentEpoch state → slot < state.slot →
+    state.slot.toNat ≤ slot.toNat + gap →
+      payloadVote slot < 2 ∧ ∀ data : AttestationData, data.slot = slot →
+        getBlockRootAtSlot state slot = .ok data.beaconBlockRoot →
+        isAttestationSameSlot state data = .ok true → payloadVote slot = 0
+  /-- From Gloas, the weight of each pending payment of a builder has room for the budget.
+
+  The votes of the block add their stake to the payment that they name. -/
+  paymentRoom : ∀ gloas : .glamsterdam ≤ fork,
+    ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
+      payment.weight.toNat + budget < 2 ^ 64
   /-- The active validators times the committees of the current epoch fit in 64 bits. -/
   shuffleRoom : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
     ((getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat *
@@ -91,7 +114,7 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
     state.slot.toNat ≤ slot.toNat + gap →
     index < getCommitteeCountPerSlot state (getCurrentEpoch state) →
     getBeaconCommittee state slot index = .ok committee → honestSigners honest committee ≠ [] →
-    ∀ root, IsVoteRoot config state slot index root →
+    ∀ root, IsVoteRoot config payloadVote state slot index root →
       Signatures.Apart ((honestSigners honest committee).map key) (packBytes root)
   /-- From Electra, the honest signatures of the vote of a slot of the gap do not cancel.
 
@@ -102,23 +125,31 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
     (List.range (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
       (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees →
     committees.flatMap (honestSigners honest) ≠ [] →
-    ∀ root, IsVoteRoot config state slot 0 root →
+    ∀ root, IsVoteRoot config payloadVote state slot 0 root →
       Signatures.Apart ((committees.flatMap (honestSigners honest)).map key) (packBytes root)
   /-- Any list of attestations that fits in a block completes to an honest block of the proposer.
 
   That is an assumption, on the execution layer and on the deposit data.
 
-  Its execution part passes on the state after its header, and its deposits have proofs.
+  From Gloas it also assumes the withdrawals, and the sizes of the body and of the state after.
 
-  The registry and the pending deposits have room for its deposits.
+  Before Gloas, its execution part passes on the state after its header.
 
-  Before Electra, the budget after the rewards of a full block has room for their amounts. -/
+  Its deposits have proofs, and the registry and the pending deposits have room for them.
+
+  Before Electra, the budget after the rewards of a full block has room for their amounts.
+
+  From Gloas it also meets these conditions.
+
+  - Every count of its body fits in 256 bits, since the body is a progressive container.
+  - The withdrawals pass after its parent payload and its header; only a full parent can fail them.
+  - Every count of the state after it fits in 256 bits, an assumption, so that it has a root. -/
   complete : ∀ attestations : List (Attestation preset fork),
     attestations.length ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat →
     ∃ (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork),
       HonestBlock config state (key proposer) block ∧
       block.body.attestations.data.toList = attestations ∧
-      (∀ headed, processBlockHeader state block = .ok headed →
+      (fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
         ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
           processBlockExecution config .bls engine headed block.body bellatrix = .ok executed) ∧
       (∀ (before : fork < .hegota) (position : Nat)
@@ -136,7 +167,15 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
       (fork < .pectra → ∀ before : fork < .hegota,
         budget + (parameters preset fork).MAX_ATTESTATIONS.toNat *
           (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
-        ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
+        ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64) ∧
+      (.glamsterdam ≤ fork → Sized block.body) ∧
+      (∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
+        processParentExecutionPayload config .bls state gloas block.body = .ok parented →
+        processBlockHeader parented block = .ok headed → ∃ withdrawn,
+          processWithdrawals headed (Nat.le_trans (by decide) gloas)
+            (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn) ∧
+      (.glamsterdam ≤ fork → ∀ after, processBlock config .bls engine state block = .ok after →
+        Sized after)
 
 /-! ## The slots of the gap -/
 
@@ -208,6 +247,7 @@ private theorem committees_exists_ok {state : BeaconState preset fork} {slot : S
 Each vote that it carries must be an honest vote, and it must gather the votes of the gap. -/
 private theorem exists_signed_of_processBlock [LawfulSszType (BeaconState preset fork)]
     {gap : Nat} {state after : BeaconState preset fork} {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork}
     (honestProposer : block.proposerIndex ∈ honest)
@@ -217,12 +257,12 @@ private theorem exists_signed_of_processBlock [LawfulSszType (BeaconState preset
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
     (processed : processBlock config .bls engine state block = .ok after)
     (sized : .glamsterdam ≤ fork → Sized after)
-    (votes : ∀ vote ∈ blockVotes state block, HonestVote honest state vote)
+    (votes : ∀ vote ∈ blockVotes state block, HonestVote honest payloadVote state vote)
     (gathers : GathersVotes honest gap state after) :
     ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config .bls engine state signed true = .ok after),
-      (Step.block engine signed due ok).Honest config honest key ∧
+      (Step.block engine signed due ok).Honest config honest payloadVote key ∧
         GathersVotes honest gap state after := by
   obtain ⟨root, signature, -, -, applied⟩ :=
     applySignedBlock_of_processBlock honestBlock.slot owned processed sized
@@ -233,7 +273,7 @@ private theorem exists_signed_of_processBlock [LawfulSszType (BeaconState preset
     constructor <;> assumption
   exact ⟨after, engine, _, notDue, applied, ⟨honestProposer, signedHonest, votes⟩, gathers⟩
 
-/-- From Altair until Gloas, an honest proposer gathers the votes of the gap before its slot.
+/-- From Altair, an honest proposer gathers the votes of the gap before its slot.
 
 The proposer of the slot of the state is honest, and the slot is after the latest block header.
 
@@ -255,32 +295,42 @@ The largest number of committees per slot is positive.
 
 The encodings of a block body and of a state are lawful.
 
+From Gloas it also needs these conditions.
+
+- The buffer of roots holds two epochs, as the honest block of Gloas asks.
+- The conditions of a proposal bound the payments of the builders, which the votes weigh.
+- They keep each payload vote of the gap below 2, and 0 on a block of its slot, as the step asks.
+- They complete the block with a sized body and state, so that both have roots.
+
 Then a block of the proposer passes the step of a run, with the signature and state-root checks.
 
 It is a step of an honest continuation, and it gathers the votes of the gap. -/
 theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset fork)]
     [LawfulSszType (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
     {budget scoreBound gap : Nat}
-    (altair : .altair ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (altair : .altair ≤ fork)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
+    (gloasRoots : .glamsterdam ≤ fork →
+      2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
     (inclusion : preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ 1)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT)
-    {state : BeaconState preset fork} {honest : Finset ValidatorIndex}
+    {state : BeaconState preset fork} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {proposer : ValidatorIndex}
     (proposed : getBeaconProposerIndex state = .ok proposer) (honestProposer : proposer ∈ honest)
     (fresh : state.latestBlockHeader.slot < state.slot)
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
-    (conditions : ProposalConditions config honest key budget scoreBound gap state proposer) :
+    (conditions : ProposalConditions config honest payloadVote key
+        budget scoreBound gap state proposer) :
     ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config .bls engine state signed true = .ok after),
-      (Step.block engine signed due ok).Honest config honest key ∧
+      (Step.block engine signed due ok).Honest config honest payloadVote key ∧
         GathersVotes honest gap state after := by
   classical
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
@@ -344,7 +394,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
   -- Its source is the current justified checkpoint.
   obtain ⟨voteData, voteDataEq⟩ : ∃ voteData : Slot → CommitteeIndex → AttestationData,
       ∀ slot committeeIndex, voteData slot committeeIndex =
-        { slot, index := if .pectra ≤ fork then 0 else committeeIndex,
+        { slot, index := if .glamsterdam ≤ fork then payloadVote slot
+            else if .pectra ≤ fork then 0 else committeeIndex,
           beaconBlockRoot := rootOf (getBlockRootAtSlot state slot),
           source := state.currentJustifiedCheckpoint,
           target :=
@@ -358,7 +409,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       getDomain config state DOMAIN_BEACON_ATTESTER
         (some (voteData slot committeeIndex).target.epoch) = .ok domain →
       computeSigningRoot (voteData slot committeeIndex) domain = .ok root →
-      IsVoteRoot config state slot index root := by
+      IsVoteRoot config payloadVote state slot index root := by
     intro slot member committeeIndex index domain root named domained rooted
     refine ⟨voteData slot committeeIndex, domain, ?_, ?_, ?_, ?_, ?_, ?_, domained, rooted⟩
     all_goals rw [voteDataEq]
@@ -383,12 +434,11 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       committeeIndex < getCommitteeCountPerSlot state (getCurrentEpoch state) →
       getBeaconCommittee state slot committeeIndex = .ok members → index ∈ members →
       index ∈ honest → ∀ position, (¬.pectra ≤ fork → position = committeeIndex) →
-        HonestVote honest state (index, voteData slot position) := by
+        HonestVote honest payloadVote state (index, voteData slot position) := by
     intro slot member committeeIndex members index below committeeOk seated honestIndex position
       named
     obtain ⟨sameEpoch, -, -⟩ := (windowMem slot).mp member
-    refine ⟨honestIndex, ?_, ?_, ?_, ?_, ?_, ⟨committeeIndex, members, below, ?_, seated, ?_⟩,
-      beforeGloas⟩
+    refine ⟨honestIndex, ?_, ?_, ?_, ?_, ?_, ⟨committeeIndex, members, below, ?_, seated, ?_⟩⟩
     · rw [voteDataEq]
       exact sameEpoch
     · rw [voteDataEq]
@@ -447,6 +497,22 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     have countBelow : (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat ≤
         preset.MAX_COMMITTEES_PER_SLOT.toNat := by
       exact toNat_getCommitteeCountPerSlot_le state _ committeesPositive
+    -- The committees of a slot of the gap have at most the attesters of an aggregate.
+    have boundedSlot : ∀ slot ∈ window, ∀ committees, (List.range
+        (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
+          (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees →
+        (committees.map (·.size)).sum ≤ maxAttesters preset fork := by
+      intro slot member committees listedOk
+      have sameEpoch := ((windowMem slot).mp member).1
+      -- Each committee of the slot has at most the largest size, and there are few enough.
+      have total := Base.sum_map_le (xs := committees) (f := Array.size)
+          (high := preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) fun committee committeeListed => by
+        obtain ⟨position, positionListed, read⟩ := mapM_ok_mem listedOk committee committeeListed
+        exact conditions.committeeSizes slot _ committee sameEpoch
+          (Uint64.toUInt64_lt_of_lt (List.mem_range.mp positionListed)) read
+      rw [mapM_ok_length listedOk, List.length_range] at total
+      simp only [maxAttesters, electra, ↓reduceIte]
+      exact total.trans (Nat.mul_comm _ _ ▸ Nat.mul_le_mul_left _ countBelow)
     -- Each slot of the gap with an honest member has an honest aggregate.
     obtain ⟨attestations, attestationsOk⟩ := mapM_exists_ok
         (f := honestSlotAggregate electra config state honest key) (xs := datas)
@@ -476,15 +542,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
           (Uint64.toUInt64_lt_of_lt (List.mem_range.mp positionListed)) read signer root
           (voteRoot slot member 0 _ domain root (fun later => absurd electra later) domained
             rooted)
-      -- Each committee of the slot has at most the largest size, and there are few enough.
-      have total := Base.sum_map_le (xs := committees) (f := Array.size)
-          (high := preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) fun committee committeeListed => by
-        obtain ⟨position, positionListed, read⟩ := mapM_ok_mem listedOk committee committeeListed
-        exact conditions.committeeSizes slot _ committee sameEpoch
-          (Uint64.toUInt64_lt_of_lt (List.mem_range.mp positionListed)) read
-      rw [mapM_ok_length listedOk, List.length_range] at total
-      simp only [maxAttesters, electra, ↓reduceIte]
-      exact total.trans (Nat.mul_comm _ _ ▸ Nat.mul_le_mul_left _ countBelow)
+      exact boundedSlot slot member committees listedOk
     have made := List.mapM_eq_ok_iff_forall₂.mp attestationsOk
     have attestationsLength : attestations.length = datas.length := mapM_ok_length attestationsOk
     have lengthFits : datas.length ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat := by
@@ -492,7 +550,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       rw [ite_eq_left electra, Nat.mul_one] at capacity
       exact datasLength.trans capacity
     obtain ⟨engine, block, honestBlock, carried, executes, proven, registryRoom, pendingRoom,
-      -⟩ := conditions.complete attestations (by rw [attestationsLength]; exact lengthFits)
+      -, bodySized, withdraws, afterSized⟩ :=
+        conditions.complete attestations (by rw [attestationsLength]; exact lengthFits)
     have proposerIs := proposerEq block honestBlock
     have honestBlock' : HonestBlock config state (key block.proposerIndex) block := by
       rw [proposerIs]
@@ -500,17 +559,21 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     have room := conditions.room
     have scaledLe := Nat.mul_le_mul_right
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
+    -- From Gloas the aggregates still fit in a block, and each names the committees of its slot.
+    have counted : datas.length ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat := by
+      have := lengthFits
+      simpa only [parameters, ge_iff_le, electra, ↓reduceIte] using this
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate
-      (datas := datas) (sized := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (withdraws := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (gloasRoots := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (paymentRoom := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (counted := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (bounded := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
+      (datas := datas) (sized := bodySized) (withdraws := withdraws) (gloasRoots := gloasRoots)
+      (paymentRoom := conditions.paymentRoom) (counted := fun _ => counted)
+      (bounded := fun _ data listed committees listedOk => by
+        obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
+        rw [voteDataEq] at listedOk
+        exact boundedSlot slot member committees listedOk)
       electra apart honestBlock'
       (by rw [proposerIs]; exact registered)
       (by rw [proposerIs]; exact conditions.unslashed) fresh conditions.votesRoom periodFits proven
-      registryRoom (fun before => pendingRoom electra before) conditions.scores (fun _ => executes)
+      registryRoom (fun before => pendingRoom electra before) conditions.scores executes
       (conditions.syncKeys _) roots conditions.slotRoom increment scaled incrementLe
       conditions.holds conditions.participation (by omega)
       (fun data listed => by
@@ -532,10 +595,16 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         dsimp only
         omega)
       (fun data listed => by
-        rw [ite_eq_right (show ¬Fork.glamsterdam ≤ fork from Nat.not_le_of_lt beforeGloas)]
-        obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
+        -- From Gloas the index of each aggregate is the payload vote of its slot.
+        obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
+        obtain ⟨sameEpoch, before, within⟩ := (windowMem slot).mp member
         rw [voteDataEq]
-        simp)
+        split
+        · rename_i gloas
+          obtain ⟨small, sameSlot⟩ :=
+            conditions.payloadVotes gloas slot sameEpoch before within
+          exact ⟨small, sameSlot _ rfl (headOk slot member)⟩
+        · simp)
       (fun data listed => by
         obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
         rw [voteDataEq]
@@ -561,7 +630,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       (by rw [carried]; exact made)
     refine exists_signed_of_processBlock (by rw [proposerIs]; exact honestProposer) honestBlock'
       (registered _ (by rw [proposerIs]; exact Finset.mem_insert_self _ _)) notDue processed
-      (fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas)) ?_ ?_
+      (fun gloas => afterSized gloas after processed) ?_ ?_
     · -- Each vote of the block is that of an honest member of a committee of the gap.
       rintro ⟨index, data⟩ ⟨attestation, listed, sameData, indices, indicesOk, attesting⟩
       have listed' : attestation ∈ attestations := by
@@ -592,6 +661,10 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       rw [voteDataEq] at flag
       simpa [recentParticipation] using flag
   · -- Before Electra the block carries one honest attestation per committee with an honest member.
+    --
+    -- Gloas comes after Electra, so the conditions of Gloas say nothing here.
+    have beforeGloas : ¬.glamsterdam ≤ fork := fun gloas => electra (Nat.le_trans (by decide) gloas)
+    simp only [beforeGloas, ↓reduceIte] at voteDataEq
     obtain ⟨votes, votesMem, votesLength⟩ : ∃ votes : List (AttestationData × CommitteeIndex),
         (∀ vote, vote ∈ votes ↔ ∃ slot ∈ window, ∃ committeeIndex : CommitteeIndex, ∃ members,
           committeeIndex < getCommitteeCountPerSlot state (getCurrentEpoch state) ∧
@@ -647,7 +720,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     have made := List.mapM_eq_ok_iff_forall₂.mp attestationsOk
     have attestationsLength : attestations.length = votes.length := mapM_ok_length attestationsOk
     obtain ⟨engine, block, honestBlock, carried, executes, proven, registryRoom, pendingRoom,
-      depositRoom⟩ :=
+      depositRoom, -⟩ :=
         conditions.complete attestations (by rw [attestationsLength]; exact lengthFits)
     have proposerIs := proposerEq block honestBlock
     have honestBlock' : HonestBlock config state (key block.proposerIndex) block := by
@@ -657,15 +730,15 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     have scaledLe := Nat.mul_le_mul_right
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock (votes := votes)
-      (sized := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (withdraws := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (gloasRoots := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (paymentRoom := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (counted := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
-      (bounded := fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
+      (sized := fun gloas => absurd gloas beforeGloas)
+      (withdraws := fun gloas => absurd gloas beforeGloas)
+      (gloasRoots := fun gloas => absurd gloas beforeGloas)
+      (paymentRoom := fun gloas => absurd gloas beforeGloas)
+      (counted := fun gloas => absurd gloas beforeGloas)
+      (bounded := fun gloas => absurd gloas beforeGloas)
       altair apart honestBlock' (by rw [proposerIs]; exact registered)
       (by rw [proposerIs]; exact conditions.unslashed) fresh conditions.votesRoom periodFits proven
-      registryRoom pendingRoom conditions.scores (fun _ => executes) (conditions.syncKeys altair)
+      registryRoom pendingRoom conditions.scores executes (conditions.syncKeys altair)
       roots
       conditions.slotRoom increment scaled incrementLe conditions.holds conditions.participation
       (by omega)
@@ -695,7 +768,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         dsimp only
         omega)
       (fun vote listed => by
-        rw [ite_eq_right (show ¬Fork.glamsterdam ≤ fork from Nat.not_le_of_lt beforeGloas)]
+        rw [ite_eq_right beforeGloas]
         obtain ⟨slot, -, committeeIndex, -, -, -, -, rfl⟩ := (votesMem vote).mp listed
         rw [voteDataEq])
       (fun vote listed => by
@@ -723,7 +796,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       (by rw [carried]; exact made)
     refine exists_signed_of_processBlock (by rw [proposerIs]; exact honestProposer) honestBlock'
       (registered _ (by rw [proposerIs]; exact Finset.mem_insert_self _ _)) notDue processed
-      (fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas)) ?_ ?_
+      (fun gloas => absurd gloas beforeGloas) ?_ ?_
     · -- Each vote of the block is that of an honest member of a committee of the gap.
       rintro ⟨index, data⟩ ⟨attestation, listed, sameData, indices, indicesOk, attesting⟩
       have listed' : attestation ∈ attestations := by
