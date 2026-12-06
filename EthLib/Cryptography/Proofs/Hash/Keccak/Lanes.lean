@@ -5,7 +5,11 @@ public import EthLib.Cryptography.Hash.Keccak.Lanes
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Base.Proofs.ByteOrder
 public import Mathlib.Data.FinEnum
-import Mathlib.Tactic
+import Mathlib.Data.Fintype.Prod
+import Mathlib.Tactic.Conv
+import Mathlib.Tactic.IntervalCases
+import Mathlib.Tactic.NormNum.Basic
+import Mathlib.Tactic.SplitIfs
 import EthLib.Base.Proofs.List
 
 /-!
