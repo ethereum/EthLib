@@ -107,8 +107,7 @@ def checkOf (args : String × UInt64 × ByteArray) : Result (Address × UInt64) 
   match tx with
   -- EIP-8141: a frame transaction names its sender, and passes the chain and the static rules.
   | .frame tx =>
-    let validation ← toResult none
-      ((checkFrameTransaction fork chainId tx).mapError TransactionError.frame)
+    let validation ← toResult none (checkFrameTransaction fork chainId tx)
     return (tx.sender, ← gasToUInt64 validation.intrinsic.execution)
   | tx =>
     let (sender, gas) ← toResult none (checkTransaction fork chainId tx)

@@ -271,11 +271,13 @@ def validateFrameTransaction (fork : Fork) (tx : FrameTransaction) :
 
 /-- Check a frame transaction alone, at `fork` on the chain `chainId`.
 
-The chain comes first, as for every other kind of transaction, then the static rules. -/
+The chain comes first, as for every other kind of transaction, then the static rules.
+
+A wrong chain fails with the error that every other kind of transaction gives. -/
 def checkFrameTransaction (fork : Fork) (chainId : UInt64) (tx : FrameTransaction) :
-    Except FrameError FrameValidation := do
+    Except TransactionError FrameValidation := do
   -- EIP-8141: the chain of the transaction is the chain on which it is valid.
-  ensure (tx.chainId = chainId) (.wrongChainId chainId.toNat tx.chainId.toNat)
-  validateFrameTransaction fork tx
+  unless tx.chainId = chainId do throw (.wrongChainId chainId.toNat tx.chainId.toNat)
+  (validateFrameTransaction fork tx).mapError .frame
 
 end EthLib.Execution.Transactions

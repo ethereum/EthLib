@@ -68,7 +68,7 @@ def checkFrameInclusion {fork : Fork} (chainId : UInt64) (env : BlockEnvironment
   -- EIP-8141 adds the type at Hegotá.
   if since : Fork.hegota ≤ fork then
     -- The chain and the static rules.
-    let validation ← (checkFrameTransaction fork chainId tx).mapError (.transaction ∘ .frame)
+    let validation ← (checkFrameTransaction fork chainId tx).mapError .transaction
     -- The gas that the block has left, in each dimension.
     let (execution, stateGas) := frameReservations validation tx
     checkGasCapacity env used execution stateGas (calculateTotalBlobGas (.frame tx))

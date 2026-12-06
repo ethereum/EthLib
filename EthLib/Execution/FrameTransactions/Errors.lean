@@ -90,8 +90,6 @@ inductive FrameRule where
 
 /-- Why a frame transaction fails its static rules. -/
 inductive FrameError where
-  /-- The transaction signs the chain `actual`, not the chain `expected` of the network. -/
-  | wrongChainId (expected actual : Nat)
   /-- The transaction selects the account nonce at the single-use sequence `2^64 - 1`. -/
   | nonceOverflow
   /-- The transaction has `count` nonce keys, more than 16. -/
