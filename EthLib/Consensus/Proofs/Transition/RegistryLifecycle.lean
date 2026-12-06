@@ -1068,9 +1068,13 @@ private theorem registryLifecycle_queuePreActivation {state after : BeaconState 
     ⟨fun _ => rfl, fun _ => rfl⟩
   exact RegistryLifecycle.trans (by exact .of_data rfl) (reset.trans (.of_data rfl))
 
+/-- An upgrade to a fork before PQ keeps the lifecycle of the validators.
+
+The upgrade to PQ lowers the exit epoch of each unregistered validator to the fork epoch, at most.
+-/
 theorem registryLifecycle_upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (computed : upgradeNext config checks pre = .ok post) :
+    (computed : upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
     RegistryLifecycle pre.state post.val.state := by
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
@@ -1106,29 +1110,158 @@ theorem registryLifecycle_upgradeNext {pre : ForkedBeaconState preset}
   · obtain ⟨_, upgraded, rfl⟩ := computed
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact .of_data (upgradeHezeFields_lists _).1
+  · obtain ⟨_, -, rfl⟩ := computed
+    exact absurd early (Nat.lt_irrefl _)
 
-/-- Every step of a chain keeps the lifecycle of the validators. -/
+/-- Every step of a chain keeps the lifecycle of the validators, when it does not cross into PQ.
+-/
 theorem RegistryLifecycle.chainStep {first last : ForkedBeaconState preset}
-    (step : ChainStep config checks first last) : RegistryLifecycle first.state last.state := by
+    (step : ChainStep config checks first last) (within : last.fork < .pq ∨ .pq ≤ first.fork) :
+    RegistryLifecycle first.state last.state := by
   cases step with
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    have rest := processUpgrades_induction
+    have rest := processUpgrades_induction_within (forked := ⟨first.fork, advanced⟩)
       (property := fun post => RegistryLifecycle advanced post.state)
-      (fun before ok => before.trans (registryLifecycle_upgradeNext ok)) (.refl advanced) upgrades
+      (fun before ok early => before.trans (registryLifecycle_upgradeNext ok early))
+      (.refl advanced) upgrades within
     exact (registryLifecycle_advanceSlot slotOk).trans rest
   | block engine signed validate ok =>
     exact registryLifecycle_processBlock (applySignedBlock_ok ok).2.1
 
-/-- A run preserves the assigned epochs of every existing registry entry. -/
+/-- A run preserves the assigned epochs of every existing registry entry.
+
+The run must not cross into PQ: it ends before PQ or starts at PQ. -/
 theorem Run.registryLifecycle {first last : ForkedBeaconState preset}
-    (run : Run config checks first last) : RegistryLifecycle first.state last.state := by
+    (run : Run config checks first last) (within : last.fork < .pq ∨ .pq ≤ first.fork) :
+    RegistryLifecycle first.state last.state := by
   -- Each chain step preserves assigned epochs.
   --
   -- Composition gives the same result for a run.
   induction run with
   | nil => exact .refl _
-  | snoc pre step ih => exact ih.trans (RegistryLifecycle.chainStep step.chainStep)
+  | @snoc middle last pre step ih =>
+    obtain ⟨before, stepWithin⟩ :=
+      within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
+    exact (ih before).trans (RegistryLifecycle.chainStep step.chainStep stepWithin)
+
+/-- An upgrade leaves the registry no smaller, at every fork.
+
+The upgrade to PQ rewrites the validators, but keeps their number. -/
+theorem upgradeNext_validators_size_le {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok post) :
+    pre.state.validators.data.size ≤ post.val.state.validators.data.size := by
+  by_cases early : post.val.fork < .pq
+  · exact (registryLifecycle_upgradeNext computed early).size_le
+  obtain ⟨fork, state⟩ := pre
+  cases fork <;>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
+  case hegota =>
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    exact Nat.le_of_eq (upgradeToPq_validators_size upgraded).symm
+  all_goals (obtain ⟨_, _, rfl⟩ := computed; exact absurd (by dsimp only; decide) early)
+
+/-- Every step of a chain leaves the registry no smaller, at every fork. -/
+theorem ChainStep.validators_size_le {first last : ForkedBeaconState preset}
+    (step : ChainStep config checks first last) :
+    first.state.validators.data.size ≤ last.state.validators.data.size := by
+  cases step with
+  | slot ok =>
+    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+    exact Nat.le_trans (registryLifecycle_advanceSlot slotOk).size_le
+      (processUpgrades_induction (forked := ⟨first.fork, advanced⟩)
+        (property := fun post => advanced.validators.data.size ≤ post.state.validators.data.size)
+        (fun before ok => Nat.le_trans before (upgradeNext_validators_size_le ok))
+        (Nat.le_refl _) upgrades)
+  | block engine signed validate ok =>
+    exact (registryLifecycle_processBlock (applySignedBlock_ok ok).2.1).size_le
+
+/-- A run leaves the registry no smaller, at every fork. -/
+theorem Run.validators_size_le {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) :
+    first.state.validators.data.size ≤ last.state.validators.data.size := by
+  induction run with
+  | nil => exact Nat.le_refl _
+  | snoc pre step ih => exact Nat.le_trans ih step.chainStep.validators_size_le
+
+/-- Each existing validator keeps its position, and its activation epoch once assigned.
+
+Unlike the lifecycle, this relation holds across the upgrade to PQ, which moves exits. -/
+structure ActivationKept {fork' : Base.Fork} (state : BeaconState preset fork)
+    (after : BeaconState preset fork') : Prop where
+  size_le : state.validators.data.size ≤ after.validators.data.size
+  validators : ∀ (index : Nat) (validator : Validator),
+    state.validators.data[index]? = some validator →
+      ∃ later, after.validators.data[index]? = some later ∧
+        (validator.activationEpoch ≠ FAR_FUTURE_EPOCH →
+          later.activationEpoch = validator.activationEpoch)
+
+/-- The lifecycle keeps each assigned activation epoch. -/
+theorem RegistryLifecycle.activationKept {fork' : Base.Fork} {after : BeaconState preset fork'}
+    (life : RegistryLifecycle state after) : ActivationKept state after :=
+  ⟨life.size_le, fun index validator found =>
+    let ⟨later, read, kept⟩ := life.validators index validator found
+    ⟨later, read, kept.activationEpoch⟩⟩
+
+theorem ActivationKept.trans {fork' fork'' : Base.Fork} {first : BeaconState preset fork}
+    {second : BeaconState preset fork'} {third : BeaconState preset fork''}
+    (one : ActivationKept first second) (two : ActivationKept second third) :
+    ActivationKept first third where
+  size_le := Nat.le_trans one.size_le two.size_le
+  validators index validator found := by
+    obtain ⟨middle, middleFound, oneStep⟩ := one.validators index validator found
+    obtain ⟨later, laterFound, twoStep⟩ := two.validators index middle middleFound
+    refine ⟨later, laterFound, fun assigned => ?_⟩
+    have same := oneStep assigned
+    exact (twoStep (same ▸ assigned)).trans same
+
+/-- An upgrade keeps each assigned activation epoch, at every fork. -/
+theorem upgradeNext_activationKept {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok post) :
+    ActivationKept pre.state post.val.state := by
+  by_cases early : post.val.fork < .pq
+  · exact (registryLifecycle_upgradeNext computed early).activationKept
+  obtain ⟨fork, state⟩ := pre
+  cases fork <;>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
+  case hegota =>
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    refine ⟨Nat.le_of_eq (upgradeToPq_validators_size upgraded).symm,
+      fun index validator found => ?_⟩
+    obtain ⟨migrated, read, holds⟩ := upgradeToPq_validator upgraded found
+    refine ⟨migrated, read, fun _ => ?_⟩
+    unfold PqMigrated at holds
+    split at holds
+    · subst holds
+      rfl
+    · obtain ⟨-, rfl⟩ := holds
+      rfl
+  all_goals (obtain ⟨_, _, rfl⟩ := computed; exact absurd (by dsimp only; decide) early)
+
+/-- Every step of a chain keeps each assigned activation epoch, at every fork. -/
+theorem ChainStep.activationKept {first last : ForkedBeaconState preset}
+    (step : ChainStep config checks first last) : ActivationKept first.state last.state := by
+  cases step with
+  | slot ok =>
+    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+    exact (registryLifecycle_advanceSlot slotOk).activationKept.trans
+      (processUpgrades_induction (forked := ⟨first.fork, advanced⟩)
+        (property := fun post => ActivationKept advanced post.state)
+        (fun before ok => before.trans (upgradeNext_activationKept ok))
+        (RegistryLifecycle.refl advanced).activationKept upgrades)
+  | block engine signed validate ok =>
+    exact (registryLifecycle_processBlock (applySignedBlock_ok ok).2.1).activationKept
+
+/-- A run keeps each assigned activation epoch, at every fork. -/
+theorem Run.activationKept {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) : ActivationKept first.state last.state := by
+  induction run with
+  | nil => exact (RegistryLifecycle.refl _).activationKept
+  | snoc pre step ih => exact ih.trans step.chainStep.activationKept
 
 /-! ## Admissions within one step -/
 
@@ -1509,12 +1642,13 @@ theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
   cases step with
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    exact (processUpgrades_induction (forked := ⟨m.fork, advanced⟩)
+    exact (processUpgrades_induction_within (forked := ⟨m.fork, advanced⟩)
       (property := fun post => .pectra ≤ post.fork ∧
         UnassignedFrom m.state.validators.data.size post.state)
-      (fun {pre post} held next => ⟨Nat.le_trans held.1 (Nat.le_of_lt post.2),
-        UnassignedKept.of_data (upgradeNext_validators_of_electra held.1 next) _ held.2⟩)
-      ⟨electra, newUnassigned_advanceSlot mEarly slotOk⟩ upgrades).2
+      (fun {pre post} held next before => ⟨Nat.le_trans held.1 (Nat.le_of_lt post.2),
+        UnassignedKept.of_data (upgradeNext_validators_of_electra held.1 next before) _ held.2⟩)
+      ⟨electra, newUnassigned_advanceSlot mEarly slotOk⟩ upgrades
+      (.inl (Nat.lt_trans early (by decide)))).2
   | block engine signed due ok =>
     exact newUnassigned_processBlock early (applySignedBlock_ok ok).2.1
 

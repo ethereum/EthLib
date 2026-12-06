@@ -100,13 +100,16 @@ def runVotes (config : Config) (checks : SignatureChecks)
 
 The step lies on a run from the first state to the last one.
 
-It must meet the bounds on the stake and the blocks. -/
+It must meet the bounds on the stake and the blocks.
+
+The rest of the run must not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem SlackStepHypotheses.of_activeSetAt
     {first forked after last : ForkedBeaconState preset}
     (reach : Relation.ReflTransGen (ChainStep config checks) first forked)
     (step : ChainStep config checks forked after)
     (rest : Relation.ReflTransGen (ChainStep config checks) after last)
-    (bounds : SlackStepBounds block forked after) :
+    (bounds : SlackStepBounds block forked after)
+    (within : last.fork < .pq ∨ .pq ≤ forked.fork) :
     SlackStepHypotheses config checks (fun c => activeSetAt last.state c.epoch)
       (fun c => activeSetAt last.state (c.epoch + 1))
       (justifyingBalances config checks block first last) (runVotes config checks first last)
@@ -114,8 +117,10 @@ theorem SlackStepHypotheses.of_activeSetAt
   -- The active set of an epoch is fixed from the step that justifies a checkpoint of it on.
   --
   -- So the last state gives the validator set that this step reads.
+  obtain ⟨stepWithin, restWithin⟩ :=
+    within_pq_split step.fork_le (fork_le_of_chainSteps rest) within
   have kept : ActiveKept (getCurrentEpoch forked.state) forked.state last.state :=
-    (step.activeKept.trans ((activeKept_of_chainSteps rest).mono
+    ((step.activeKept stepWithin).trans ((activeKept_of_chainSteps rest restWithin).mono
       (activityFixedEpoch_mono step.currentEpoch_le))).mono
         (getCurrentEpoch_le_activityFixedEpoch _)
   refine ⟨bounds, fun vote member => ⟨forked, after, reach, rest, member⟩,
@@ -159,8 +164,11 @@ theorem SlackStepHypotheses.of_activeSetAt
 
 /-- The active sets, the balances and the votes of a run meet the hypotheses of each of its steps.
 
-Each step on any run from the first state to the last one must meet the bounds of a step. -/
+Each step on any run from the first state to the last one must meet the bounds of a step.
+
+The run must not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem SlackStepHypotheses.of_activeSetAt_of_chainSteps {first last : ForkedBeaconState preset}
+    (within : last.fork < .pq ∨ .pq ≤ first.fork)
     (meets : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) first forked →
       ChainStep config checks forked after →
@@ -175,6 +183,8 @@ theorem SlackStepHypotheses.of_activeSetAt_of_chainSteps {first last : ForkedBea
       (justifyingBalances config checks block first last) (runVotes config checks first last)
       block forked after :=
   .of_activeSetAt reach step rest (meets forked after reach step rest)
+    (within_pq_split (fork_le_of_chainSteps reach) (Nat.le_trans step.fork_le
+      (fork_le_of_chainSteps rest)) within).2
 
 /-- The roots ordered by the links of reached states meet the bounds of each step of a run.
 
@@ -207,7 +217,9 @@ The votes are those that the block steps between genesis and the last state cast
 
 Each step on any run between them must meet the bounds on the stake and the blocks.
 
-The genesis block of the model is the block of the zero root. -/
+The genesis block of the model is the block of the zero root.
+
+The run must end before PQ, whose upgrade exits each unregistered validator. -/
 theorem slackJustifiedCheckpoints_activeSetAt_of_chainSteps
     -- An epoch must have at least one slot, and the buffer of roots must cover two epochs.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -222,6 +234,7 @@ theorem slackJustifiedCheckpoints_activeSetAt_of_chainSteps
         .ok state)
     {last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
+    (early : last.fork < .pq)
     -- The order of the blocks is an assumption on the map from roots to blocks.
     (meets : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
@@ -246,7 +259,7 @@ theorem slackJustifiedCheckpoints_activeSetAt_of_chainSteps
   --
   -- Each step then asks only the stake, the order of the blocks and the preset.
   slackJustifiedCheckpoints_of_chainSteps positive window apart computed steps
-    (SlackStepHypotheses.of_activeSetAt_of_chainSteps meets)
+    (SlackStepHypotheses.of_activeSetAt_of_chainSteps (.inl early) meets)
 
 /-- Along a run of steps of a chain from genesis, both justified checkpoints are slack-justified.
 
@@ -254,7 +267,9 @@ The blocks of the model are the roots, ordered by the links of the states that g
 
 The sets are the active sets, the weights the effective balances, and the votes those of the run.
 
-The genesis block of the model is the zero root. -/
+The genesis block of the model is the zero root.
+
+The run must end before PQ, whose upgrade exits each unregistered validator. -/
 theorem slackJustifiedCheckpoints_chainRoot_of_chainSteps
     -- An epoch must have at least one slot, and the buffer of roots must cover two epochs.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -269,6 +284,7 @@ theorem slackJustifiedCheckpoints_chainRoot_of_chainSteps
         .ok state)
     {last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
+    (early : last.fork < .pq)
     -- Each step on any run between genesis and the last state must meet the bound on the stake.
     (large : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
@@ -287,7 +303,7 @@ theorem slackJustifiedCheckpoints_chainRoot_of_chainSteps
       (ffgVotes (toChainRoot config checks ⟨fork, state⟩)
         (runVotes config checks ⟨fork, state⟩ last))
       (toChainRoot config checks ⟨fork, state⟩) last.state :=
-  slackJustifiedCheckpoints_activeSetAt_of_chainSteps positive window apart computed steps
+  slackJustifiedCheckpoints_activeSetAt_of_chainSteps positive window apart computed steps early
     -- Two roots are linked when a state that genesis reaches records them at consecutive slots.
     --
     -- The zero root is also linked to the root recorded at slot zero.

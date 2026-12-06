@@ -320,7 +320,7 @@ private theorem initialOwnership_weight {g x : ForkedBeaconState preset}
     Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey =
       v.effectiveBalance.toNat := by
   have within := x.state.validators.bound early
-  have unique := shared.pubkeysDistinct genesis
+  have unique := shared.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   have member := Array.mem_toList_iff.mpr (Array.mem_of_getElem? found)
   have inside := (Array.getElem?_eq_some_iff.mp found).1
   have back := toNat_toUInt64_of_lt within inside
@@ -348,7 +348,7 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
   -- The entries are its capped excess, its potential, and its due pending principal and headroom.
   have valid := initialOwnership_valid x high
   have within := x.state.validators.bound early
-  have unique := shared.pubkeysDistinct genesis
+  have unique := shared.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   -- The capped excess of an active key is held at its endpoint.
   have excess : ∀ i v, x.state.validators.data[i]? = some v →
       isActiveValidator v (getCurrentEpoch x.state) = true →

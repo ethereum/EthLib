@@ -63,10 +63,11 @@ plus twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header of the runs, or a header or state has root zero.
 
-The hypotheses are those of the form keyed by BLS key. -/
+The hypotheses are those of the form keyed by BLS key; both runs end before PQ. -/
 theorem accountable_safety_indices {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
@@ -78,8 +79,10 @@ theorem accountable_safety_indices {g x a b : ForkedBeaconState preset}
           (derivedDrift b.state.finalizedCheckpoint.epoch.toNat right) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   have unique := shared.pubkeysDistinct genesis
-  rw [← stake_unslashedKeys unique, ← stake_accountableKeys shared left right unique]
-  exact accountable_safety shared left right parameters genesis enoughA enoughB ordered conflict
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) earlyA)
+  rw [← stake_unslashedKeys unique, ← stake_accountableKeys shared left right earlyA earlyB unique]
+  exact accountable_safety shared left right parameters genesis earlyA earlyB enoughA enoughB
+    ordered conflict
 
 /-- Direct accountable safety in its one-third form, counted by index.
 
@@ -87,10 +90,12 @@ The accountable indices hold at least a third of the unslashed active stake at `
 
 Otherwise SHA-256 collides in the root of a header of the runs, or a header or state has root zero.
 
-The hypotheses are those of the one-third form keyed by BLS key. -/
+The hypotheses are those of the one-third form keyed by BLS key; both runs end before PQ.
+-/
 theorem accountable_safety_third_indices {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
@@ -108,9 +113,10 @@ theorem accountable_safety_third_indices {g x a b : ForkedBeaconState preset}
         3 * Models.stake (indexWeight x.state) (accountableIndices shared left right) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   have unique := shared.pubkeysDistinct genesis
-  rw [← stake_unslashedKeys unique, ← stake_accountableKeys shared left right unique]
-  exact accountable_safety_third shared left right parameters genesis enoughA enoughB ordered
-    conflict stableA stableB
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) earlyA)
+  rw [← stake_unslashedKeys unique, ← stake_accountableKeys shared left right earlyA earlyB unique]
+  exact accountable_safety_third shared left right parameters genesis earlyA earlyB enoughA
+    enoughB ordered conflict stableA stableB
 
 /-- Direct accountable safety for the signers of conflicting objects, counted by index.
 
@@ -119,7 +125,7 @@ twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-The hypotheses are those of the signed form keyed by BLS key, at every fork. -/
+The hypotheses are those of the signed form keyed by BLS key; both runs end before PQ. -/
 theorem accountable_safety_signed_indices {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
@@ -128,21 +134,13 @@ theorem accountable_safety_signed_indices {g x a b : ForkedBeaconState preset}
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
-    (upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x)
+    (beforeA : a.fork < .pq) (beforeB : b.fork < .pq)
     {signed : BLSPubkey → ByteArray → Prop}
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
-    {xmssSigned : XMSSPubkey → Bytes32 → Prop}
-    (stark : checks.xmss.AggregateSoundOn
-      (· ∈ starkCalls (shared.append left) ∪ starkCalls (shared.append right)) xmssSigned)
-    (proofs : checks.xmss.AggregateSoundOn
-      (· ∈ xmssAggregateCalls (shared.append left) ∪ xmssAggregateCalls (shared.append right))
-      xmssSigned)
-    (xmssSingle : checks.xmss.VerifySoundOn
-      (· ∈ xmssVerifyCalls (shared.append left) ∪ xmssVerifyCalls (shared.append right))
-      xmssSigned) :
+    {xmssSigned : XMSSPubkey → Bytes32 → Prop} :
     Models.stake (indexWeight x.state) (unslashedIndices x.state) ≤
         3 * Models.stake (indexWeight x.state)
           (signedConflictIndices config g.state.genesisValidatorsRoot signed xmssSigned x) +
@@ -151,9 +149,10 @@ theorem accountable_safety_signed_indices {g x a b : ForkedBeaconState preset}
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
       SigningEvidence (shared.append left) (shared.append right) := by
   have unique := shared.pubkeysDistinct genesis
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforeA)
   rw [← stake_unslashedKeys unique, ← stake_signedConflictKeys unique]
   exact accountable_safety_signed shared left right parameters genesis enoughA enoughB ordered
-    conflict upgraded aggregate single stark proofs xmssSingle
+    conflict beforeA beforeB aggregate single
 
 /-- Direct accountable safety for the signers of conflicting objects, one-third form, by index.
 
@@ -161,7 +160,8 @@ The signing indices hold at least a third of the unslashed active stake at `x`.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-The hypotheses are those of the signed one-third form keyed by BLS key, at every fork. -/
+The hypotheses are those of the signed one-third form keyed by BLS key; both runs end before PQ.
+-/
 theorem accountable_safety_signed_third_indices {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
@@ -170,21 +170,13 @@ theorem accountable_safety_signed_third_indices {g x a b : ForkedBeaconState pre
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
-    (upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x)
+    (beforeA : a.fork < .pq) (beforeB : b.fork < .pq)
     {signed : BLSPubkey → ByteArray → Prop}
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
     {xmssSigned : XMSSPubkey → Bytes32 → Prop}
-    (stark : checks.xmss.AggregateSoundOn
-      (· ∈ starkCalls (shared.append left) ∪ starkCalls (shared.append right)) xmssSigned)
-    (proofs : checks.xmss.AggregateSoundOn
-      (· ∈ xmssAggregateCalls (shared.append left) ∪ xmssAggregateCalls (shared.append right))
-      xmssSigned)
-    (xmssSingle : checks.xmss.VerifySoundOn
-      (· ∈ xmssVerifyCalls (shared.append left) ∪ xmssVerifyCalls (shared.append right))
-      xmssSigned)
     (stableA : ∀ {u : ForkedBeaconState preset} (pre : Run config checks x u)
       (post : Run config checks u a), pre.append post = left →
         (getCurrentEpoch u.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 →
@@ -199,8 +191,9 @@ theorem accountable_safety_signed_third_indices {g x a b : ForkedBeaconState pre
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
       SigningEvidence (shared.append left) (shared.append right) := by
   have unique := shared.pubkeysDistinct genesis
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforeA)
   rw [← stake_unslashedKeys unique, ← stake_signedConflictKeys unique]
   exact accountable_safety_signed_third shared left right parameters genesis enoughA enoughB
-    ordered conflict upgraded aggregate single stark proofs xmssSingle stableA stableB
+    ordered conflict beforeA beforeB aggregate single stableA stableB
 
 end EthLib.Consensus.DirectSafety

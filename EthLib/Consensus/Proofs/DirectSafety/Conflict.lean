@@ -78,20 +78,23 @@ Each common voter has a vote of the runs for each target, so it voted twice in t
 
 Each quorum is a quorum call of its run, or the test of the step of its view.
 
-The runs start at one genesis built from deposits, and the preset meets the parameters. -/
+The runs start at one genesis built from deposits, and the preset meets the parameters.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem view_same_epoch {g a b : ForkedBeaconState preset}
     (left : Run config checks g a) (right : Run config checks g b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
     {va : TerminalView config a} {vb : TerminalView config b}
     (one : ViewQuorum left va) (two : ViewQuorum right vb)
-    (epoch : one.target.epoch = two.target.epoch) (different : one.target ≠ two.target) :
+    (epoch : one.target.epoch = two.target.epoch) (different : one.target ≠ two.target)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq) :
     ∀ key ∈ one.voters ∩ two.voters, Slashable left right key := by
   intro key member
   obtain ⟨inOne, inTwo⟩ := Finset.mem_inter.mp member
   obtain ⟨d₁, accepted₁, _, target₁⟩ :=
-    view_quorum_attestations left parameters genesis one key inOne
+    view_quorum_attestations left parameters genesis one earlyA key inOne
   obtain ⟨d₂, accepted₂, _, target₂⟩ :=
-    view_quorum_attestations right parameters genesis two key inTwo
+    view_quorum_attestations right parameters genesis two earlyB key inTwo
   refine ⟨d₁, d₂, Or.inl accepted₁, Or.inr accepted₂, ?_⟩
   apply isSlashableAttestationData_of_double
   · intro same
@@ -105,14 +108,15 @@ private theorem view_surround {g a b : ForkedBeaconState preset}
     {va : TerminalView config a} {vb : TerminalView config b}
     (outer : ViewQuorum left va) (inner : ViewQuorum right vb)
     (source : outer.source.epoch < inner.source.epoch)
-    (target : inner.target.epoch < outer.target.epoch) :
+    (target : inner.target.epoch < outer.target.epoch)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq) :
     ∀ key ∈ outer.voters ∩ inner.voters, Slashable left right key := by
   intro key member
   obtain ⟨inOuter, inInner⟩ := Finset.mem_inter.mp member
   obtain ⟨d₁, accepted₁, source₁, target₁⟩ :=
-    view_quorum_attestations left parameters genesis outer key inOuter
+    view_quorum_attestations left parameters genesis outer earlyA key inOuter
   obtain ⟨d₂, accepted₂, source₂, target₂⟩ :=
-    view_quorum_attestations right parameters genesis inner key inInner
+    view_quorum_attestations right parameters genesis inner earlyB key inInner
   refine ⟨d₁, d₂, Or.inl accepted₁, Or.inr accepted₂, ?_⟩
   apply isSlashableAttestationData_of_surround
   · simpa only [source₁, source₂] using source
@@ -142,7 +146,9 @@ private theorem checkpointPath_zero {g a : ForkedBeaconState preset}
 
 /-- A finalized field of the left view conflicts with a right field at its epoch or later.
 
-Then two quorums between the two epochs have slashable common voters, or there is hash evidence. -/
+Then two quorums between the two epochs have slashable common voters, or there is hash evidence.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (left : Run config checks g a) (right : Run config checks g b)
@@ -153,7 +159,8 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
     (field : j = vb.state.previousJustifiedCheckpoint ∨ j = vb.state.currentJustifiedCheckpoint ∨
       j = vb.state.finalizedCheckpoint)
     (ordered : va.state.finalizedCheckpoint.epoch ≤ j.epoch)
-    (conflict : Conflict left right va.state.finalizedCheckpoint j) :
+    (conflict : Conflict left right va.state.finalizedCheckpoint j)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq) :
     -- Two quorums, one of each run, have target epochs between the two epochs.
     --
     -- Each quorum is a quorum call of its run, or the test of the step of its view.
@@ -202,7 +209,7 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
           right.checkpointPath_restrict f.epoch crossing.target.epoch (epoch ▸ earlier), bound]
       · exact .inr hash
     · exact .inl ⟨one, crossing, lower, by rw [epoch]; exact upper, above, upper,
-        view_same_epoch left right parameters genesis one crossing epoch same⟩
+        view_same_epoch left right parameters genesis one crossing epoch same earlyA earlyB⟩
   obtain initial | ⟨outgoing, source, distance, ⟨incoming, incomingTarget⟩, middle⟩ :=
     view_finalized_quorums left genesis va
   · exact False.elim (notGenesis initial)
@@ -219,7 +226,7 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
   by_cases beyond : outgoing.target.epoch.toNat < crossing.target.epoch.toNat
   · have surround := view_surround right left parameters genesis
       crossing outgoing (by rw [source]; exact UInt64.lt_iff_toNat_lt.mpr below)
-      (UInt64.lt_iff_toNat_lt.mpr beyond)
+      (UInt64.lt_iff_toNat_lt.mpr beyond) earlyB earlyA
     refine .inl ⟨outgoing, crossing, ?_, ?_, above, upper, ?_⟩
     · change f.epoch.toNat ≤ outgoing.target.epoch.toNat
       rcases distance with one | two <;> omega
@@ -248,7 +255,9 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
 
 Then two quorum calls between the two epochs have slashable common voters.
 
-Otherwise the hashes of the runs show evidence. -/
+Otherwise the hashes of the runs show evidence.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem conflicting_fields_quorums {g a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (left : Run config checks g a) (right : Run config checks g b)
@@ -258,7 +267,8 @@ theorem conflicting_fields_quorums {g a b : ForkedBeaconState preset}
     (field : j = b.state.previousJustifiedCheckpoint ∨ j = b.state.currentJustifiedCheckpoint ∨
       j = b.state.finalizedCheckpoint)
     (ordered : a.state.finalizedCheckpoint.epoch ≤ j.epoch)
-    (conflict : Conflict left right a.state.finalizedCheckpoint j) :
+    (conflict : Conflict left right a.state.finalizedCheckpoint j)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq) :
     -- Two quorum calls of the runs have target epochs between the two epochs.
     (∃ one two : EitherCall left right,
       a.state.finalizedCheckpoint.epoch.toNat ≤ one.targetEpoch ∧ one.targetEpoch ≤ j.epoch.toNat ∧
@@ -270,7 +280,8 @@ theorem conflicting_fields_quorums {g a b : ForkedBeaconState preset}
       -- That root is the root of a header or a state.
       HashEvidence (left.hashObjects ++ right.hashObjects) := by
   rcases view_conflicting_fields_quorums left right parameters genesis .realized .realized j field
-      ordered conflict with ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩ | hashes
+      ordered conflict earlyA earlyB with ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo,
+      overlap⟩ | hashes
   · obtain ⟨one, rfl⟩ := one.eq_inl_of_realized
     obtain ⟨two, rfl⟩ := two.eq_inl_of_realized
     exact .inl ⟨.inl one, .inr two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩

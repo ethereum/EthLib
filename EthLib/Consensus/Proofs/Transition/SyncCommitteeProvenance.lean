@@ -990,7 +990,6 @@ private theorem advanceSlotStep (ok : Consensus.advanceSlot config checks state 
     apply (cachedKeys holds).transfer (after := { epoched with slot := next })
       ⟨rfl, rfl⟩ (List.prefix_refl _) (.of_data rfl) ?_
     rw [sameEpoch, cachedEpoch]
-    exact Nat.le_refl _
 
 /-- A slot updates committees only through the epoch transition. -/
 private theorem advanceSlot (holds : SyncCommitteeKeys state)
@@ -1040,6 +1039,7 @@ private theorem upgradeToElectra {checks : SignatureChecks} {pre : BeaconState p
     (config := config) (checks := checks)
     (post := ⟨⟨.pectra, post⟩, by change Fork.dencun < Fork.pectra; decide⟩)
     (by simp [Consensus.upgradeNext, ok, Functor.map, Except.map])
+    (show Fork.pectra < .pq by decide)
   simp only [Consensus.upgradeToElectra, bind_ok_iff] at ok
   obtain ⟨_, _, _, _, _, _, _, _, _, queued, compounded⟩ := ok
   have same := (SameSyncCommittees.foldlM
@@ -1111,6 +1111,12 @@ private theorem upgradeNextStep {pre : ForkedBeaconState preset}
     obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact ⟨fun holds _ => holds (by dsimp; decide), fun _ _ => ⟨rfl, rfl⟩⟩
+  case hegota =>
+    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+    obtain ⟨_, -, rfl⟩ := ok
+    -- PQ has no sync committees.
+    exact ⟨fun _ altair => absurd altair.2 (Nat.lt_irrefl _),
+      fun altair _ => absurd altair.2 (Nat.lt_irrefl _)⟩
   all_goals simp only [Consensus.upgradeNext] at ok; cases ok
 
 /-- Each upgrade either samples the first committees or carries their keys into the new registry. -/

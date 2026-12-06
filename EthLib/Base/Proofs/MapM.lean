@@ -907,4 +907,56 @@ theorem mapM_bind_congr_length {m : Type → Type} [Monad m] [LawfulMonad m] {α
     simp only [List.mapM_cons, bind_assoc, pure_bind]
     exact bind_congr fun y => ih fun ys count => same (y :: ys) (by simp [count])
 
+/-- A successful indexed map over a list appends one image for each input, at its index. -/
+theorem mapIdxM_go_ok {ε α β : Type} {g : Nat → α → Except ε β} :
+    ∀ (inputs : List α) (acc : Array β) (outputs : List β),
+      List.mapIdxM.go g inputs acc = .ok outputs →
+        outputs.length = acc.size + inputs.length ∧
+        (∀ k < acc.size, outputs[k]? = acc[k]?) ∧
+        ∀ (k : Nat) (inside : k < inputs.length), ∃ output,
+          outputs[acc.size + k]? = some output ∧ g (acc.size + k) inputs[k] = .ok output := by
+  intro inputs
+  induction inputs with
+  | nil =>
+    intro acc outputs done
+    simp only [List.mapIdxM.go, pure, Except.pure, Except.ok.injEq] at done
+    subst done
+    simp
+  | cons input rest ih =>
+    intro acc outputs done
+    simp only [List.mapIdxM.go, bind, Except.bind] at done
+    cases step : g acc.size input with
+    | error e => rw [step] at done; cases done
+    | ok output =>
+      rw [step] at done
+      obtain ⟨length, kept, images⟩ := ih _ _ done
+      refine ⟨by simp [length]; omega, fun k hk => ?_, fun k hk => ?_⟩
+      · rw [kept k (by simp; omega)]
+        simp [Array.getElem?_push, Nat.ne_of_lt hk]
+      · cases k with
+        | zero =>
+          have first := kept acc.size (by simp)
+          exact ⟨output, by simpa using first, by simpa using step⟩
+        | succ k =>
+          obtain ⟨image, found, mapped⟩ := images k (by simpa using hk)
+          refine ⟨image, ?_, ?_⟩
+          · simpa [Nat.add_assoc, Nat.add_comm 1 k] using found
+          · simpa [Nat.add_assoc, Nat.add_comm 1 k] using mapped
+
+/-- A successful indexed map over an array keeps its size, and maps each input at its index. -/
+theorem mapIdxM_ok_getElem {ε α β : Type} {g : Nat → α → Except ε β} {inputs : Array α}
+    {outputs : Array β} (done : inputs.mapIdxM g = .ok outputs) :
+    ∃ same : outputs.size = inputs.size,
+      ∀ (k : Nat) (inside : k < inputs.size), g k inputs[k] = .ok outputs[k] := by
+  have listed := Array.toList_mapIdxM (xs := inputs) (f := g)
+  rw [done] at listed
+  obtain ⟨length, -, images⟩ := mapIdxM_go_ok inputs.toList #[] outputs.toList listed.symm
+  have same : outputs.size = inputs.size := by simpa using length
+  refine ⟨same, fun k inside => ?_⟩
+  obtain ⟨image, found, mapped⟩ := images k (by simpa using inside)
+  simp only [List.size_toArray, List.length_nil, Nat.zero_add] at found mapped
+  rw [Array.getElem_toList] at mapped
+  rw [Array.getElem?_toList, Array.getElem?_eq_getElem (same ▸ inside)] at found
+  rw [mapped, Option.some.inj found]
+
 end EthLib.Base

@@ -1166,32 +1166,39 @@ structure Stop {x y : ForkedBeaconState preset} (tail : Run config checks x y) (
 private theorem Stop.selected_prefix_exit_unset {x y m : ForkedBeaconState preset}
     {tail : Run config checks x y} (stop : Stop tail i)
     (chosen : stop.charge = some c) (rest : Run config checks m stop.state)
+    (within : stop.state.fork < .pq ∨ .pq ≤ m.fork)
     (v : Validator) (found : m.state.validators.data[i]? = some v) :
     v.exitEpoch = FAR_FUTURE_EPOCH := by
   have actual := stop.selected
   rw [chosen] at actual
   obtain ⟨next, step, remaining, fullSplit, occurs, before, after,
     atStop, atNext, unset, assigned, epoch⟩ := actual.2.2.2
-  obtain ⟨last, located, kept⟩ := rest.registryLifecycle.validators i v found
+  obtain ⟨last, located, kept⟩ := (rest.registryLifecycle within).validators i v found
   have same := Option.some.inj (located.symm.trans atStop)
   subst last
   by_contra set
   have fixed := kept.exitEpoch set
   exact set (fixed.symm.trans unset)
+/-- A key charged at a stop has an exit above any finite cutoff at each earlier state.
+
+The run to the stop must not cross into PQ, whose upgrade sets the exits of unregistered keys. -/
 theorem Stop.selected_prefix_exit_gt {x y m : ForkedBeaconState preset}
     {tail : Run config checks x y} (stop : Stop tail i)
     (chosen : stop.charge = some c) (rest : Run config checks m stop.state)
-    (v : Validator) (found : m.state.validators.data[i]? = some v)
+    (within : stop.state.fork < .pq ∨ .pq ≤ m.fork) (v : Validator) (found : m.state.validators.data[i]? = some v)
     (finite : cutoff < FAR_FUTURE_EPOCH.toNat) : cutoff < v.exitEpoch.toNat := by
-  rw [stop.selected_prefix_exit_unset chosen rest v found]
+  rw [stop.selected_prefix_exit_unset chosen rest within v found]
   exact finite
+/-- An exit above a cutoff at the end of a run is above it at the start.
+
+The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
 theorem prefix_exit_gt_of_endpoint
     {i cutoff : Nat}
-    (rest : Run config checks m y) (v w : Validator)
+    (rest : Run config checks m y) (within : y.fork < .pq ∨ .pq ≤ m.fork) (v w : Validator)
     (before : m.state.validators.data[i]? = some v)
     (after : y.state.validators.data[i]? = some w)
     (retained : cutoff < w.exitEpoch.toNat) : cutoff < v.exitEpoch.toNat := by
-  obtain ⟨last, found, life⟩ := rest.registryLifecycle.validators i v before
+  obtain ⟨last, found, life⟩ := (rest.registryLifecycle within).validators i v before
   have same := Option.some.inj (found.symm.trans after)
   subst last
   exact retained.trans_le (floor_exit_le life)

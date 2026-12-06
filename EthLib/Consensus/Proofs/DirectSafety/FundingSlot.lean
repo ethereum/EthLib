@@ -177,6 +177,8 @@ private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
     exact False.elim (Nat.lt_irrefl _ early)
   · obtain ⟨_, _, rfl⟩ := ok
     exact False.elim ((by decide : ¬Fork.hegota < Fork.glamsterdam) early)
+  · obtain ⟨_, _, rfl⟩ := ok
+    exact False.elim ((by decide : ¬Fork.pq < Fork.glamsterdam) early)
 
 private theorem funding_slot_upgrades {s t : ForkedBeaconState preset}
     (ok : processUpgrades config checks s = .ok t)

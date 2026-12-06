@@ -18,15 +18,18 @@ open Base Internal
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- A run keeps the exit and withdrawal epochs of an unslashed retired validator. -/
+/-- A run keeps the exit and withdrawal epochs of an unslashed retired validator.
+
+The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 theorem Run.retired_validator {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
-    (caps : CapOrder preset)
+    (caps : CapOrder preset) (within : y.fork < .pq ∨ .pq ≤ x.fork)
     (i : Nat) (v w : Validator) (before : x.state.validators.data[i]? = some v)
     (after : y.state.validators.data[i]? = some w) (exited : v.exitEpoch ≤ getCurrentEpoch x.state)
     (clean : v.slashed = false) (withdrawn : v.withdrawableEpoch ≤ getCurrentEpoch x.state) :
     w.slashed = false ∧ w.exitEpoch = v.exitEpoch ∧ w.withdrawableEpoch = v.withdrawableEpoch :=
-  (CapStep.run run caps).1.retired i v w before after exited clean withdrawn
+  (CapStep.run run caps within).1.retired i v w before after exited clean withdrawn
 
 /-- A block keeps the exit and withdrawal epochs of an unslashed retired validator. -/
 theorem processBlock_retired_validator {f : Fork} {s t : BeaconState preset f}

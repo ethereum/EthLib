@@ -1095,7 +1095,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
     have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     obtain ⟨ihFloor, ihEnvelope, ihCeiling, ihCredit⟩ := ih middleEarly
     have room : i < middle.state.validators.data.size :=
-      Nat.lt_of_lt_of_le inside pre.registryLifecycle.size_le
+      Nat.lt_of_lt_of_le inside pre.validators_size_le
     have atMiddle : middle ∈ pre.balancePath :=
       List.mem_of_mem_getLast? (Run.balancePath_ends pre).2
     have altair : .altair ≤ middle.fork :=
@@ -2182,6 +2182,8 @@ private theorem upgrade_shape {L : List PendingConsolidation} {e0 : Epoch} {n : 
     exact False.elim (Nat.lt_irrefl _ early)
   · obtain ⟨_, _, rfl⟩ := ok
     exact False.elim (Nat.not_le_of_lt early (show Fork.glamsterdam ≤ .hegota from by decide))
+  · obtain ⟨_, _, rfl⟩ := ok
+    exact False.elim (Nat.not_le_of_lt early (show Fork.glamsterdam ≤ .pq from by decide))
 
 /-- All the upgrades of a step keep the shape of the queue, as each one does. -/
 private theorem upgrades_shape {L : List PendingConsolidation} {e0 : Epoch} {n : ℕ}
@@ -2297,11 +2299,13 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     -- The facts about the run before the step.
     have xEarly : x.fork < .glamsterdam :=
       Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) beforeFork
-    have lifeXM : RegistryLifecycle x.state m.state := pre.registryLifecycle
-    have capXM := (Internal.CapStep.run pre caps).1
+    have mPq : m.fork < .pq := Nat.lt_trans beforeFork (by decide)
+    have lifeXM : RegistryLifecycle x.state m.state := pre.registryLifecycle (.inl mPq)
+    have capXM := (Internal.CapStep.run pre caps (.inl mPq)).1
     have orderedM : OrderedAt config m.state :=
-      (shared.append pre).pendingConsolidationsOrdered genesis delay
+      (shared.append pre).pendingConsolidationsOrdered genesis delay mPq
     have orderedX := shared.pendingConsolidationsOrdered genesis delay
+      (Nat.lt_trans xEarly (by decide))
     have cappedX := shared.effectiveBalance_capped genesis caps
     -- The cached state is the state of the step, up to its roots.
     have lifeMC : RegistryLifecycle m.state cached := .of_data (by rw [cachedEq])
@@ -2853,7 +2857,8 @@ private theorem ExitFarFrom.of_epoch {n : ℕ} {f : Fork} {s t : BeaconState pre
 /-- From Electra, a step before Gloas leaves every validator that it creates with no exit epoch. -/
 private theorem ExitFarFrom.of_chainStep {a b : ForkedBeaconState preset}
     (step : ChainStep config checks a b) (electra : .pectra ≤ a.fork)
-    (early : a.fork < .glamsterdam) : ExitFarFrom a.state.validators.data.size b.state := by
+    (early : a.fork < .glamsterdam) (late : b.fork < .pq) :
+    ExitFarFrom a.state.validators.data.size b.state := by
   cases step with
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -2866,14 +2871,14 @@ private theorem ExitFarFrom.of_chainStep {a b : ForkedBeaconState preset}
       · exact .of_size (by rw [cachedEq])
     have atAdvanced : ExitFarFrom a.state.validators.data.size { epoched with slot := next } :=
       atEpoched.of_data rfl
-    exact (processUpgrades_induction (config := config) (checks := checks)
+    exact (processUpgrades_induction_within (config := config) (checks := checks)
       (forked := ⟨a.fork, { epoched with slot := next }⟩) (after := b)
       (property := fun post => ExitFarFrom a.state.validators.data.size post.state ∧
         .pectra ≤ post.fork)
-      (fun {pre post} kept ok =>
-        ⟨kept.1.of_data (upgradeNext_validators_of_electra kept.2 ok),
+      (fun {pre post} kept ok postEarly =>
+        ⟨kept.1.of_data (upgradeNext_validators_of_electra kept.2 ok postEarly),
           Nat.le_trans kept.2 (Nat.le_of_lt post.property)⟩)
-      ⟨atAdvanced, electra⟩ upgrades).1
+      ⟨atAdvanced, electra⟩ upgrades (.inl late)).1
   | block engine signed validate ok =>
     obtain ⟨input, last, started, operated, -, synced⟩ :=
       processBlock_operationsInput (applySignedBlock_ok ok).2.1
@@ -2898,7 +2903,9 @@ theorem Run.charge_of_exit {x y : ForkedBeaconState preset}
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     ∃ c ∈ tail.departureCharges, c.index = i ∧ c.epoch = v.exitEpoch.toNat := by
   cases initial : x.state.validators.data[i]? with
-  | some w => exact tail.departure_charge_of_assigned i w v initial found (unset w initial) assigned
+  | some w =>
+    exact tail.departure_charge_of_assigned i w v initial found (unset w initial) assigned
+      (.inl (Nat.lt_trans early (by decide)))
   | none =>
     obtain ⟨m, n, pre, step, post, rfl, absent, arrived⟩ := Run.split_at_flip tail
       (fun z => i < z.state.validators.data.size)
@@ -2908,10 +2915,11 @@ theorem Run.charge_of_exit {x y : ForkedBeaconState preset}
     have earlyM : m.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early)
     have read := Array.getElem?_eq_getElem arrived
-    have pending := ExitFarFrom.of_chainStep step.chainStep electraM earlyM i _
-      (Nat.le_of_not_lt absent) read
-    obtain ⟨c, member, index, epoch⟩ :=
-      post.departure_charge_of_assigned i _ v read found pending assigned
+    have nEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
+    have pending := ExitFarFrom.of_chainStep step.chainStep electraM earlyM
+      (Nat.lt_trans nEarly (by decide)) i _ (Nat.le_of_not_lt absent) read
+    obtain ⟨c, member, index, epoch⟩ := post.departure_charge_of_assigned i _ v read found pending
+      assigned (.inl (Nat.lt_trans early (by decide)))
     exact ⟨c, by rw [Run.departureCharges_append]; exact List.mem_append_right _ member, index,
       epoch⟩
 
@@ -3120,8 +3128,12 @@ private theorem step_arith_slash (b' b cap K band pass X sl Q Bq φt φt1 pen EB
 
 /-! ## The state before a new key is scheduled -/
 
-/-- A key that is activated by the end of a run is scheduled two epochs before its activation. -/
+/-- A key that is activated by the end of a run is scheduled two epochs before its activation.
+
+The run must not cross into PQ, whose upgrade exits each unregistered validator at the fork epoch.
+-/
 theorem Run.start_state {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork)
     (window : preset.SeedLookaheadAtLeastThree) (i : ℕ)
     -- The key is not active by the epoch after the start of the run.
     (pending : ∀ v, x.state.validators.data[i]? = some v →
@@ -3150,18 +3162,19 @@ theorem Run.start_state {x y : ForkedBeaconState preset} (tail : Run config chec
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨UInt64.le_refl _, UInt64.lt_iff_toNat_lt.mpr highY⟩
   have kept (h : ForkedBeaconState preset) (run : Run config checks h y)
+      (hWithin : y.fork < .pq ∨ .pq ≤ h.fork)
       (le : vy.activationEpoch.toNat ≤ (getCurrentEpoch h.state).toNat +
         preset.MAX_SEED_LOOKAHEAD.toNat) :
       isActiveAt h.state vy.activationEpoch i = true := by
     have bound : vy.activationEpoch ≤ activityFixedEpoch h.state := by
       rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
       omega
-    rw [← activeKept_of_chainSteps run.chainSteps _ bound]
+    rw [← activeKept_of_chainSteps run.chainSteps hWithin _ bound]
     exact activeAtA
   -- The key is not active by the epoch after the start of the run.
   have later : (getCurrentEpoch x.state).toNat + 1 < vy.activationEpoch.toNat := by
     by_contra early
-    have atX := kept x tail (by omega)
+    have atX := kept x tail within (by omega)
     obtain ⟨vx, foundX, activeX⟩ := isActiveAt_eq_true_iff.mp atX
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at activeX
     have := pending vx foundX
@@ -3170,10 +3183,12 @@ theorem Run.start_state {x y : ForkedBeaconState preset} (tail : Run config chec
   have startEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   obtain ⟨z, pre, post, epoch, split⟩ :=
     Run.exists_epoch_split tail (vy.activationEpoch.toNat - 2) (by omega) (by omega)
-  have atZ := kept z post (by omega)
+  have zWithin := (within_pq_split (fork_le_of_chainSteps pre.chainSteps)
+    (fork_le_of_chainSteps post.chainSteps) within).2
+  have atZ := kept z post zWithin (by omega)
   obtain ⟨v0, foundZ, activeZ⟩ := isActiveAt_eq_true_iff.mp atZ
   have assigned := Consensus.Internal.assigned_of_active activeZ
-  obtain ⟨w, foundW, life⟩ := post.registryLifecycle.validators i v0 foundZ
+  obtain ⟨w, foundW, life⟩ := (post.registryLifecycle zWithin).validators i v0 foundZ
   have same : w = vy := Option.some.inj (foundW.symm.trans foundY)
   subst same
   exact ⟨z, pre, post, v0, w, split, foundZ, foundY, (life.activationEpoch assigned).symm,
@@ -3413,7 +3428,8 @@ private theorem Ctx.ratio {g x : ForkedBeaconState preset} {high : ℕ}
   have ratio := PinDrift.Internal.ratio_of_guard c.electra c.guard
   have first : stakeFloorAt config x high 0 ≤ stakeCeilingAt config x high 0 :=
     (floor_initial_le_reference x high).trans
-      ((funding_active_le x early (c.shared.pubkeysDistinct c.genesis)).trans
+      ((funding_active_le x early
+        (c.shared.pubkeysDistinct c.genesis (Nat.lt_trans early (by decide)))).trans
         (funded_le_ceiling_initial c.electra))
   have anti : stakeFloorAt config x high (high + 1 - (getCurrentEpoch x.state).toNat) ≤
       stakeFloorAt config x high s := PinDrift.Internal.stakeFloorAt_anti inside
@@ -3783,14 +3799,14 @@ private theorem final_arith (K band Bq B S C φ0 φk J J' T : ℕ)
 It was unslashed at the start `z` of the climb, so its withdrawal waits a whole slashings vector. -/
 private theorem Ctx.slashed_window {g x z m : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hz : Run config checks x z) (rm : Run config checks z m)
-    (i : ℕ) (v0 val : Validator)
+    (mEarly : m.fork < .pq) (i : ℕ) (v0 val : Validator)
     (found0 : z.state.validators.data[i]? = some v0)
     (found : m.state.validators.data[i]? = some val)
     (unslashed0 : v0.slashed = false) (epoch : ℕ) (inside : epoch ≤ high + 1) :
     val.slashed = true →
       epoch + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 < val.withdrawableEpoch.toNat := by
   intro flag
-  have lower := rm.newly_slashed_withdrawableEpoch c.caps
+  have lower := rm.newly_slashed_withdrawableEpoch c.caps (.inl mEarly)
     c.delay i v0 val found0 found unslashed0 flag
   have window := c.guard.2.2.2.2.2.2.2.2.2.2.1
   have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hz.chainSteps)
@@ -3945,14 +3961,16 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) early
   have cmN : (getCurrentEpoch m.state).toNat = (getCurrentEpoch q.state).toNat :=
     congrArg UInt64.toNat cm
-  obtain ⟨val, found, life⟩ := rm.registryLifecycle.validators i v0 found0
-  have activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH := by
-    rw [life.activationEpoch activated0]
-    exact activated0
   have mEarly : m.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (Nat.le_trans (fork_le_of_chainSteps ins.chainSteps)
       (Step.slot ok).chainStep.fork_le) pEarly
-  have slashedCond := c.slashed_window hz rm i v0 val found0 found unslashed0
+  obtain ⟨val, found, life⟩ :=
+    (rm.registryLifecycle (.inl (Nat.lt_trans mEarly (by decide)))).validators i v0 found0
+  have activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH := by
+    rw [life.activationEpoch activated0]
+    exact activated0
+  have slashedCond :=
+    c.slashed_window hz rm (Nat.lt_trans mEarly (by decide)) i v0 val found0 found unslashed0
     (getCurrentEpoch p'.state).toNat (by omega)
   have sameQ : getCurrentEpoch q.state = getCurrentEpoch m.state := cm.symm
   have stepP : (getCurrentEpoch p'.state).toNat = (getCurrentEpoch m.state).toNat + 1 := by
@@ -3963,7 +3981,8 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
     omega
   have claim' := Ctx.advance c hz rm ins ok pEarly (by omega) sameQ stepP i val found
     activated exit' slashedCond hyst claim
-  obtain ⟨val', found', -⟩ := (rm.append (ins.snoc (Step.slot ok))).registryLifecycle.validators
+  obtain ⟨val', found', -⟩ := ((rm.append (ins.snoc (Step.slot ok))).registryLifecycle
+    (.inl (Nat.lt_trans pEarly (by decide)))).validators
     i v0 found0
   have lt : getCurrentEpoch q.state < getCurrentEpoch p'.state :=
     UInt64.lt_iff_toNat_lt.mpr (by omega)
@@ -4102,7 +4121,8 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
   have mEarly : m.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps ins.chainSteps) pEarly
   have hm : Run config checks x m := hz.append rm
-  obtain ⟨val, found, life⟩ := rm.registryLifecycle.validators i v0 found0
+  obtain ⟨val, found, life⟩ :=
+    (rm.registryLifecycle (.inl (Nat.lt_trans mEarly (by decide)))).validators i v0 found0
   have activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH := by
     rw [life.activationEpoch activated0]
     exact activated0
@@ -4118,7 +4138,8 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
       (getCurrentEpoch m.state).toNat + 1 < w.exitEpoch.toNat := fun w hw => by
     have := exitLate p rest w hw
     omega
-  have slashedCond := c.slashed_window hz rm i v0 val found0 found unslashed0
+  have slashedCond :=
+    c.slashed_window hz rm (Nat.lt_trans mEarly (by decide)) i v0 val found0 found unslashed0
     (getCurrentEpoch p.state).toNat (by omega)
   have inside := Ctx.inside c hm ins pEarly cm.symm i val found activated exit' slashedCond hyst
     local_
@@ -4292,7 +4313,9 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
           preset.downwardBand - 1 ≤ actualBalanceAt p i + keyDebits i Ef := by
     intro p rp rest eq
     have pz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
-    obtain ⟨val, found, -⟩ := rp.registryLifecycle.validators i v0 found0
+    obtain ⟨val, found, -⟩ := (rp.registryLifecycle (.inl (Nat.lt_trans (Nat.lt_of_le_of_lt
+      (Nat.le_trans (fork_le_of_chainSteps rest.chainSteps) (Step.slot ok).chainStep.fork_le)
+        nEarly) (by decide)))).validators i v0 found0
     refine ⟨⟨val, found⟩, ?_⟩
     refine c.floorRun hz early within i v0 found0 unslashed0 activated0 bal0 hystZ exitLate rp
       (rest.snoc (Step.slot ok)) ((rest.snoc (Step.slot ok)).append rest0) (by omega) ?_
@@ -4330,7 +4353,9 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
         (Nat.le_trans (fork_le_of_chainSteps hz.chainSteps) (fork_le_of_chainSteps pre0.chainSteps))
       have data := mid_data (config := config) (checks := checks) (s := ⟨zz.fork, adv⟩) zzFork
         nEarly upgrades
-      obtain ⟨val, found, -⟩ := (pre0.snoc (Step.slot ok)).registryLifecycle.validators i v0 found0
+      obtain ⟨val, found, -⟩ :=
+        ((pre0.snoc (Step.slot ok)).registryLifecycle
+          (.inl (Nat.lt_trans nEarly (by decide)))).validators i v0 found0
       refine ⟨⟨val, ?_⟩, ?_⟩
       · simpa [data.1] using found
       · have := c.claimEnd hz early within i v0 found0 unslashed0 activated0 bal0 hystZ exitLate
@@ -4339,7 +4364,9 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
           simp only [actualBalanceAt, data.2]
         rw [e]
         exact this
-    · obtain ⟨val, found, -⟩ := (pre0.snoc (Step.slot ok)).registryLifecycle.validators i v0 found0
+    · obtain ⟨val, found, -⟩ :=
+        ((pre0.snoc (Step.slot ok)).registryLifecycle
+          (.inl (Nat.lt_trans nEarly (by decide)))).validators i v0 found0
       exact ⟨⟨val, found⟩, c.claimEnd hz early within i v0 found0 unslashed0 activated0 bal0 hystZ
         exitLate pre0 ok rest0 stepN hEf⟩
 
@@ -4449,7 +4476,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   have exitGt := UInt64.lt_iff_toNat_lt.mp activeA.2
   have lowA := UInt64.le_iff_toNat_le.mp activeA.1
   obtain ⟨z, pre, post, v0, vy, split, found0, foundY, sameAct, actEq, actLe⟩ :=
-    PinDrift.Internal.Run.start_state tail window i pending
+    PinDrift.Internal.Run.start_state tail (.inl (Nat.lt_trans early (by decide))) window i pending
       ⟨wa, foundA, assignedA, activeA.1⟩ fun vy found => by
       obtain rfl := Option.some.inj (found.symm.trans foundA)
       omega
@@ -4476,7 +4503,8 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
       (w : Validator), n.state.validators.data[i]? = some w →
       (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat := by
     intro n rest w found
-    obtain ⟨later, foundL, life⟩ := rest.registryLifecycle.validators i w found
+    obtain ⟨later, foundL, life⟩ :=
+      (rest.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i w found
     have same : later = vy := Option.some.inj (foundL.symm.trans foundY)
     subst same
     by_cases assigned : w.exitEpoch = FAR_FUTURE_EPOCH
@@ -4536,7 +4564,9 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
       simpa [PinTerms.capAt, found] using this)
   have sameEff : effectiveAt y i = effectiveAt n i := by
     have inside : i < n.state.validators.data.size := by
-      obtain ⟨val, found, -⟩ := (pre0.snoc (Step.slot ok)).registryLifecycle.validators i v0 found0
+      obtain ⟨val, found, -⟩ :=
+        ((pre0.snoc (Step.slot ok)).registryLifecycle
+          (.inl (Nat.lt_trans nEarly (by decide)))).validators i v0 found0
       exact (Array.getElem?_eq_some_iff.mp found).1
     exact run_same_epoch_effective rest0 (UInt64.toNat_inj.mp (by omega)) i inside
   rw [sameEff]

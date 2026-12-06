@@ -1736,10 +1736,12 @@ private theorem reservedReplay_epochReserved {fork : Fork}
 
 A slashed withdrawable epoch cannot decrease along the run, the cache step and these stages.
 
-This is the slashed-span premise of the reserved replay of the epoch. -/
+This is the slashed-span premise of the reserved replay of the epoch.
+
+The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
 theorem epochPrefix_slashedSpan {x outer : ForkedBeaconState preset}
     {s reset deposited : BeaconState preset outer.fork} (run : Run config checks x outer)
-    (caps : CapOrder preset)
+    (caps : CapOrder preset) (within : outer.fork < .pq ∨ .pq ≤ x.fork)
     (cached : processSlot outer.state = .ok s)
     (epoch : EpochPrefix config checks s reset)
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited) :
@@ -1748,7 +1750,7 @@ theorem epochPrefix_slashedSpan {x outer : ForkedBeaconState preset}
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         w.slashed = true ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
           v.withdrawableEpoch ≤ w.withdrawableEpoch :=
-  Run.slashed_withdrawableEpoch_mono_epoch run caps cached
+  Run.slashed_withdrawableEpoch_mono_epoch run caps within cached
     (epoch.depositTrace depositsOk)
 
 /-- Support at the epoch after `c` is support at `c`, or an activation exactly at that epoch.

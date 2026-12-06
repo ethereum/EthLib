@@ -27,8 +27,11 @@ The caller's window reserve and the receiver's exit bound read one reserve value
 
 The alternatives are a block collision of honest stores and historical direct-safety evidence.
 
-From Gloas, honest registries must stay within the limit through `time`. -/
+From Gloas, honest registries must stay within the limit through `time`.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.isAncestor_getHead_of_historical_anchor_with [DecidablePred (· ∈ J)]
+    (beforePq : fork < .pq)
     {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -142,7 +145,8 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time) :
     (((e.world k).state w).isAncestor receiverHead ⟨root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) time) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
-  have sourceResult := e.source_surplus_or_historical_evidence_with sync slots positive
+  have sourceResult := e.source_surplus_or_historical_evidence_with
+      (beforePq := beforePq) sync slots positive
     minLookahead maxLookahead ring admitted half votes fits prompt windows anchored sound
     anchorSlot anchorBoundary start caller callerUpToDate headNode slotOk beginOk timeEq blockOk
     parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk registry
@@ -290,7 +294,8 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
       ∃ a ∈ J, ∃ b ∈ J, ∃ i j, (e.world i).time ≤ time ∧ (e.world j).time ≤ time ∧
         ∃ r evidence, Store.findBlockCollision ((e.world i).state a) ((e.world j).state b) [r] =
           some evidence) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
-  exact e.isAncestor_getHead_of_historical_anchor_with sync slots positive minLookahead
+  exact e.isAncestor_getHead_of_historical_anchor_with (beforePq := (Nat.lt_trans preGloas
+    (by decide))) sync slots positive minLookahead
     maxLookahead ring admitted half votes fits prompt windows membership anchored sound
     anchorSlot anchorBoundary start caller callerUpToDate headNode slotOk beginOk timeEq blockOk
     parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk registry

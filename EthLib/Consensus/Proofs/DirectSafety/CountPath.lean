@@ -66,7 +66,8 @@ theorem activeCount_le_refCount {g x : ForkedBeaconState preset}
     (getActiveValidatorIndices_sorted within _).imp fun {a b} less (same : a = b) => by
       subst same; exact UInt64.lt_irrefl _ less
   rw [activeCount, referenceCount, activeKeys, Finset.card_eq_sum_ones,
-    keys_sum x.state _ (shared.pubkeysDistinct genesis) inside fun _ => 1,
+    keys_sum x.state _ (shared.pubkeysDistinct genesis (Nat.lt_trans early
+      (by decide))) inside fun _ => 1,
     ← List.toFinset_card_of_nodup nodup, Finset.card_eq_sum_ones]
   exact (Finset.sum_congr rfl fun i member => by
     simp [Array.getElem?_eq_getElem (inside i (List.mem_toFinset.mp member))]).ge
@@ -104,7 +105,7 @@ theorem activeCount_le_countPath {g x z : ForkedBeaconState preset}
   have within := z.state.validators.bound (Nat.lt_trans early (by decide))
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
-  have life := tail.registryLifecycle
+  have life := tail.registryLifecycle (.inl (Nat.lt_trans early (by decide)))
   refine Nat.le_trans ?_ (windowActivations_le_countPath shared genesis tail early)
   have nodup : (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).Nodup :=
     (getActiveValidatorIndices_sorted within _).imp fun {a b} less (same : a = b) => by
@@ -202,7 +203,7 @@ theorem active_recent_window_keys {g x y : ForkedBeaconState preset}
     change current.toNat ≠ 18446744073709551615 at different
     omega
   have later := currentEpoch_le_of_chainSteps tail.chainSteps
-  have life := tail.registryLifecycle
+  have life := tail.registryLifecycle (.inl (Nat.lt_trans early (by decide)))
   have subset : activeKeys x.state ∪ (recentKeys y.state \
       (keysAt x.state (getActiveValidatorIndices x.state (getPreviousEpoch x.state)) \
         activeKeys x.state)) ⊆ indices.image key := by
@@ -211,7 +212,8 @@ theorem active_recent_window_keys {g x y : ForkedBeaconState preset}
     · obtain ⟨i, v, before, same, active⟩ := (mem_keysAt_epoch xEarly _ k).mp active
       obtain ⟨w, after, kept⟩ := life.validators i v before
       obtain ⟨z, zFound, zKey⟩ := validators_getElem?_of_validatorKeys_prefix
-        (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 before
+        (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps (.inl
+          (Nat.lt_trans early (by decide)))).1 before
       have equal : z = w := Option.some.inj (zFound.symm.trans after)
       have assigned := Consensus.Internal.assigned_of_active active
       apply Finset.mem_image.mpr
@@ -279,7 +281,8 @@ theorem active_recent_window_keys {g x y : ForkedBeaconState preset}
             exact active.elim (fun h => (UInt64.not_lt.mpr exitLe h.2).elim)
               (fun h => by simp [isActiveValidator, h.1, h.2])
           have keyEq := validators_getElem?_of_validatorKeys_prefix
-            (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 before
+            (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps (.inl
+              (Nat.lt_trans early (by decide)))).1 before
           obtain ⟨z, zFound, zKey⟩ := keyEq
           have equal : z = w := Option.some.inj (zFound.symm.trans after)
           have vKey : v.pubkey = k := (equal ▸ zKey).symm.trans same
@@ -288,7 +291,8 @@ theorem active_recent_window_keys {g x y : ForkedBeaconState preset}
             ⟨i, v, before, vKey, oldActive⟩, ?_⟩
           intro activeKey
           obtain ⟨j, u, uFound, uKey, uActive⟩ := (mem_keysAt_epoch xEarly _ k).mp activeKey
-          have unique := shared.pubkeysDistinct genesis
+          have unique := shared.pubkeysDistinct genesis (Nat.lt_of_le_of_lt
+            (fork_le_of_chainSteps tail.chainSteps) (Nat.lt_trans early (by decide)))
           have eq : u = v := List.inj_on_of_nodup_map unique
             (by simpa using Array.mem_of_getElem? uFound)
             (by simpa using Array.mem_of_getElem? before) (uKey.trans vKey.symm)
@@ -324,7 +328,8 @@ theorem newRecent_card_le {g x y : ForkedBeaconState preset}
     obtain ⟨recent, old⟩ := Finset.mem_sdiff.mp member
     -- A recent key is unslashed now, so it was unslashed at `x` and not recent there.
     have unslashed : ¬ SlashedAt x.state k := fun slashed =>
-      (Finset.mem_filter.mp recent).2 (slashedAt_forward tail slashed)
+      (Finset.mem_filter.mp recent).2 (slashedAt_forward tail slashed (.inl (Nat.lt_trans early
+        (by decide))))
     have notActive : k ∉ activeKeys x.state := fun active => old (by
       unfold recentKeys
       exact Finset.mem_filter.mpr ⟨Finset.mem_union_left _ active, unslashed⟩)

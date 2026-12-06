@@ -169,7 +169,8 @@ theorem quorum_without_slot_of_stakeMargin {g x w : ForkedBeaconState preset}
   -- The run fixes the activity of each epoch up to the seed lookahead after that of `x`.
   --
   -- So the active validators of the epoch of the slot are those of `x`.
-  have same := (activeKept_of_chainSteps tail.chainSteps).getActiveValidatorIndices_eq fixed
+  have same := (activeKept_of_chainSteps tail.chainSteps
+    (.inl (Nat.lt_trans early (by decide)))).getActiveValidatorIndices_eq fixed
   -- Each member of the committees is active in the epoch of the slot.
   have inside : (committees.flatMap Array.toList).toFinset ⊆
       (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).toFinset := by

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Transition.StateTransition
 public import EthLib.Consensus.Transition.Upgrade
+public import EthLib.Consensus.Transition.UpgradePq
 
 /-!
 # `Consensus.Transition.ForkBoundary`
@@ -36,7 +37,7 @@ structure ForkedBeaconState (preset : Preset) where
 
 The upgrade to Gloas checks the signatures of the pending deposits of builders.
 
-The upgrade to PQ is not yet specified, and PQ has no next fork: both are errors.
+PQ has no next fork, so an upgrade from PQ is an error.
 
 So is a state of a fork that is not a consensus fork, such as BPO1 to BPO5. -/
 def upgradeNext (config : Config) (checks : SignatureChecks) :
@@ -55,7 +56,7 @@ def upgradeNext (config : Config) (checks : SignatureChecks) :
   | ⟨.shapella, pre⟩ =>
     return ⟨⟨.dencun, carryFields config .dencun pre (by decide) (by decide)⟩,
       (by decide : Fork.shapella < .dencun)⟩
-  -- Electra, Fulu, Gloas and Heze each have an upgrade of their own.
+  -- Electra, Fulu, Gloas, Heze and PQ each have an upgrade of their own.
   | ⟨.dencun, pre⟩ => do
     return ⟨⟨.pectra, ← upgradeToElectra config pre⟩, (by decide : Fork.dencun < .pectra)⟩
   | ⟨.pectra, pre⟩ => do
@@ -65,8 +66,8 @@ def upgradeNext (config : Config) (checks : SignatureChecks) :
       (by decide : Fork.fusaka < .glamsterdam)⟩
   | ⟨.glamsterdam, pre⟩ => do
     return ⟨⟨.hegota, ← upgradeToHeze config pre⟩, (by decide : Fork.glamsterdam < .hegota)⟩
-  -- The upgrade to PQ is not yet specified.
-  | ⟨.hegota, _⟩ => throw (.accessor (.forkNotYetSpecified .pq))
+  | ⟨.hegota, pre⟩ => do
+    return ⟨⟨.pq, ← upgradeToPq config pre⟩, (by decide : Fork.hegota < .pq)⟩
   -- PQ has no next consensus fork, and any other fork has no state of its own to upgrade.
   | ⟨fork, _⟩ => throw (.accessor (.forkNotYetSpecified fork))
 

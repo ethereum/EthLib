@@ -13,9 +13,9 @@ That bound is the current epoch plus `MAX_SEED_LOOKAHEAD`.
 
 So each step of a chain keeps which validators are active in each epoch up to that bound.
 
-That holds at every fork, for slots, epochs, blocks and upgrades.
+That holds at every fork except the upgrade to PQ, where each unregistered validator exits.
 
-So along a run of steps, the active sets stay fixed in each epoch up to the bound of its start.
+So along a run that does not cross into PQ, the active sets stay fixed up to the bound of its start.
 -/
 
 @[expose] public section
@@ -753,7 +753,7 @@ private theorem blockKeeps_processJustificationAndFinalization
     (computed : processJustificationAndFinalization config state = .ok after) :
     BlockKeeps state after :=
   BlockKeeps.of_step
-    (by rw [(processJustificationAndFinalization_keeps computed).2.2.2.2.2.1]; exact Nat.le_refl _)
+    (by rw [(processJustificationAndFinalization_keeps computed).2.2.2.2.2.1])
     (activeStep_processJustificationAndFinalization computed)
     (congrArg (·.data) (processJustificationAndFinalization_keeps computed).2.2.2.2.2.1)
 
@@ -1234,10 +1234,12 @@ theorem activeKept_advanceSlot
     ActiveKept (activityFixedEpoch state) state after :=
   (advanceSlot_kept computed).2
 
-/-- An upgrade keeps activity in each epoch up to the current epoch plus `MAX_SEED_LOOKAHEAD`. -/
+/-- An upgrade keeps activity in each epoch up to the current epoch plus `MAX_SEED_LOOKAHEAD`.
+
+The fork after it must be before PQ, whose upgrade exits each unregistered validator. -/
 theorem activeKept_upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (computed : upgradeNext config checks pre = .ok post) :
+    (computed : upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
     ActiveKept (activityFixedEpoch pre.state) pre.state post.val.state := by
   obtain ⟨fork, state⟩ := pre
   cases fork
@@ -1266,34 +1268,46 @@ theorem activeKept_upgradeNext {pre : ForkedBeaconState preset}
     obtain ⟨_, upgraded, rfl⟩ := computed
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact ActiveKept.of_validators (upgradeHezeFields_lists _).1 _
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, -, rfl⟩ := computed
+    exact absurd early (Nat.lt_irrefl _)
   all_goals
     simp only [upgradeNext] at computed
     cases computed
 
 /-- One step of a chain never shrinks the registry, nor moves the current epoch back.
 
-It keeps activity. -/
+It keeps activity when it does not cross into PQ. -/
 private theorem chainStep_kept {forked after : ForkedBeaconState preset}
     (step : ChainStep config checks forked after) :
     forked.state.validators.data.size ≤ after.state.validators.data.size ∧
-      ActiveKept (activityFixedEpoch forked.state) forked.state after.state ∧
+      (after.fork < .pq ∨ .pq ≤ forked.fork →
+        ActiveKept (activityFixedEpoch forked.state) forked.state after.state) ∧
       getCurrentEpoch forked.state ≤ getCurrentEpoch after.state := by
   cases step with
   | slot computed =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-    -- The upgrades keep the slot, the registry and activity.
-    obtain ⟨grows, active, slot⟩ := processUpgrades_induction
+    -- The upgrades keep the slot and the registry.
+    obtain ⟨grows, slot⟩ := processUpgrades_induction (forked := ⟨forked.fork, advanced⟩)
       (property := fun upgraded =>
         advanced.validators.data.size ≤ upgraded.state.validators.data.size ∧
-          ActiveKept (activityFixedEpoch advanced) advanced upgraded.state ∧
           upgraded.state.slot = advanced.slot)
-      (fun {pre} _ ⟨grows, active, slot⟩ stepOk => by
+      (fun ⟨grows, slot⟩ stepOk =>
         have frame := upgradeFrame_upgradeNext stepOk
+        ⟨Nat.le_trans grows frame.registryGrows, frame.slot.trans slot⟩)
+      ⟨Nat.le_refl _, rfl⟩ upgraded
+    -- Before PQ they keep activity too.
+    have active within := processUpgrades_induction_within (forked := ⟨forked.fork, advanced⟩)
+      (property := fun upgraded =>
+        upgraded.state.slot = advanced.slot ∧
+          ActiveKept (activityFixedEpoch advanced) advanced upgraded.state)
+      (fun {pre post} ⟨slot, active⟩ stepOk early => by
         have epoch : activityFixedEpoch pre.state = activityFixedEpoch advanced :=
           activityFixedEpoch_eq_of_slot slot
-        exact ⟨Nat.le_trans grows frame.registryGrows,
-          active.trans (epoch ▸ activeKept_upgradeNext stepOk), frame.slot.trans slot⟩)
-      ⟨Nat.le_refl _, ActiveKept.refl _ _, rfl⟩ upgraded
+        exact ⟨(upgradeFrame_upgradeNext stepOk).slot.trans slot,
+          active.trans (epoch ▸ activeKept_upgradeNext stepOk early)⟩)
+      ⟨rfl, ActiveKept.refl _ _⟩ upgraded within |>.2
     obtain ⟨advancedGrows, advancedActive⟩ := advanceSlot_kept advancedOk
     -- The slot moves on by one, so the current epoch does not move back.
     have later : getCurrentEpoch forked.state ≤ getCurrentEpoch advanced := by
@@ -1304,44 +1318,55 @@ private theorem chainStep_kept {forked after : ForkedBeaconState preset}
     have epoch : getCurrentEpoch after.state = getCurrentEpoch advanced := by
       simp only [getCurrentEpoch, slot]
     exact ⟨Nat.le_trans advancedGrows grows,
-      advancedActive.trans (active.mono (activityFixedEpoch_mono later)), epoch ▸ later⟩
+      fun within => advancedActive.trans ((active within).mono (activityFixedEpoch_mono later)),
+      epoch ▸ later⟩
   | @block _ blockState blockAfter engine signed validateResult computed =>
     obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
     have kept := stepKeeps_processBlock blockOk
     have epoch : getCurrentEpoch blockAfter = getCurrentEpoch blockState := by
       simp only [getCurrentEpoch, (frame_processBlock blockOk).slot]
-    exact ⟨kept.1, kept.2.2, UInt64.le_of_eq epoch.symm⟩
+    exact ⟨kept.1, fun _ => kept.2.2, UInt64.le_of_eq epoch.symm⟩
 
 /-- A run of steps of a chain never shrinks the registry.
 
-It keeps activity. -/
+It keeps activity when it does not cross into PQ. -/
 private theorem chainSteps_kept {first last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) first last) :
     first.state.validators.data.size ≤ last.state.validators.data.size ∧
-      ActiveKept (activityFixedEpoch first.state) first.state last.state := by
+      (last.fork < .pq ∨ .pq ≤ first.fork →
+        ActiveKept (activityFixedEpoch first.state) first.state last.state) := by
   induction steps using Relation.ReflTransGen.head_induction_on with
-  | refl => exact ⟨Nat.le_refl _, ActiveKept.refl _ _⟩
-  | head step _ more =>
+  | refl => exact ⟨Nat.le_refl _, fun _ => ActiveKept.refl _ _⟩
+  | @head first middle step steps more =>
     obtain ⟨grows, active, later⟩ := chainStep_kept step
+    -- The fork never goes back along the run, so each part stays on one side of PQ.
+    refine ⟨Nat.le_trans grows more.1, fun within => ?_⟩
+    obtain ⟨stepWithin, restWithin⟩ :=
+      within_pq_split step.fork_le (fork_le_of_chainSteps steps) within
     -- The current epoch never decreases along a chain.
     --
     -- So the bound never decreases either.
-    exact ⟨Nat.le_trans grows more.1,
-      active.trans (more.2.mono (activityFixedEpoch_mono later))⟩
+    exact (active stepWithin).trans ((more.2 restWithin).mono (activityFixedEpoch_mono later))
 
-/-- One step of a chain keeps activity up to the current epoch plus `MAX_SEED_LOOKAHEAD`. -/
+/-- One step of a chain keeps activity up to the current epoch plus `MAX_SEED_LOOKAHEAD`.
+
+The step must not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem ChainStep.activeKept {forked after : ForkedBeaconState preset}
-    (step : ChainStep config checks forked after) :
+    (step : ChainStep config checks forked after)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
     ActiveKept (activityFixedEpoch forked.state) forked.state after.state :=
-  (chainStep_kept step).2.1
+  (chainStep_kept step).2.1 within
 
 /-- A run of steps of a chain keeps activity up to the fixed epoch of its start.
 
-That is the current epoch of its start plus `MAX_SEED_LOOKAHEAD`. -/
+That is the current epoch of its start plus `MAX_SEED_LOOKAHEAD`.
+
+The run must not cross into PQ: it ends before PQ or starts at PQ. -/
 theorem activeKept_of_chainSteps {first last : ForkedBeaconState preset}
-    (steps : Relation.ReflTransGen (ChainStep config checks) first last) :
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    (within : last.fork < .pq ∨ .pq ≤ first.fork) :
     ActiveKept (activityFixedEpoch first.state) first.state last.state :=
-  (chainSteps_kept steps).2
+  (chainSteps_kept steps).2 within
 
 /-- One step of a chain does not move the current epoch back. -/
 theorem ChainStep.currentEpoch_le {forked after : ForkedBeaconState preset}
@@ -1393,10 +1418,11 @@ private theorem exitsStart_advanceSlot (electra : .pectra ≤ fork)
       ((first.trans (blockKeeps_processEpochAltair epochedOk)).2 electra)
   · exact ExitsStart.of_data_right (first.2 electra)
 
-/-- From Electra, an upgrade keeps the validators as the same sequence. -/
+/-- From Electra and before PQ, an upgrade keeps the validators as the same sequence. -/
 theorem upgradeNext_validators_of_electra {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (electra : .pectra ≤ pre.fork) (computed : upgradeNext config checks pre = .ok post) :
+    (electra : .pectra ≤ pre.fork) (computed : upgradeNext config checks pre = .ok post)
+    (early : post.val.fork < .pq) :
     post.val.state.validators.data = pre.state.validators.data := by
   obtain ⟨fork, state⟩ := pre
   change .pectra ≤ fork at electra
@@ -1415,13 +1441,20 @@ theorem upgradeNext_validators_of_electra {pre : ForkedBeaconState preset}
     obtain ⟨_, upgraded, rfl⟩ := computed
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact (upgradeHezeFields_lists _).1
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, -, rfl⟩ := computed
+    exact absurd early (Nat.lt_irrefl _)
   all_goals
     simp only [upgradeNext] at computed
     cases computed
 
-/-- From Electra, a chain step assigns an exit only to a validator activated by its start epoch. -/
+/-- From Electra, a chain step assigns an exit only to a validator activated by its start epoch.
+
+The step must not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem ChainStep.exit_assigned_activated {forked after : ForkedBeaconState preset}
     (electra : .pectra ≤ forked.fork) (step : ChainStep config checks forked after)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork)
     {i : Nat} {v w : Validator} (before : forked.state.validators.data[i]? = some v)
     (later : after.state.validators.data[i]? = some w) (unset : v.exitEpoch = FAR_FUTURE_EPOCH)
     (set : w.exitEpoch ≠ FAR_FUTURE_EPOCH) :
@@ -1430,12 +1463,13 @@ theorem ChainStep.exit_assigned_activated {forked after : ForkedBeaconState pres
     cases step with
     | slot computed =>
       obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-      have same := processUpgrades_induction
+      -- Before PQ the upgrades keep the validators.
+      have same := processUpgrades_induction_within
         (property := fun upgraded => .pectra ≤ upgraded.fork ∧
           upgraded.state.validators.data = advanced.validators.data)
-        (fun {pre post} ⟨kept, validators⟩ stepOk => ⟨Nat.le_trans kept (Nat.le_of_lt post.2),
-          (upgradeNext_validators_of_electra kept stepOk).trans validators⟩)
-        (forked := (⟨_, advanced⟩ : ForkedBeaconState preset)) ⟨electra, rfl⟩ upgraded
+        (fun {pre post} ⟨kept, validators⟩ stepOk early => ⟨Nat.le_trans kept (Nat.le_of_lt post.2),
+          (upgradeNext_validators_of_electra kept stepOk early).trans validators⟩)
+        (forked := (⟨_, advanced⟩ : ForkedBeaconState preset)) ⟨electra, rfl⟩ upgraded within
       exact ExitsStart.of_data_right (exitsStart_advanceSlot electra advancedOk) same.2
     | block engine signed validateResult computed =>
       obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed

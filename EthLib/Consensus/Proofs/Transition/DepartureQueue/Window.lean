@@ -265,7 +265,9 @@ theorem departure_charges_le_window_electra_cap {x y : ForkedBeaconState preset}
         (x.state.earliestConsolidationEpoch electra).toNat) * cap := by
   obtain ⟨calls, matched, -, -, bound⟩ :=
     exit_calls_le_window_electra_cap tail electra early high cap exitCap exitRates rates
-  exact (departureCharges_le_calls (departureCharges_run_indices tail) matched (high + 1)).trans
+  exact (departureCharges_le_calls
+    (departureCharges_run_indices tail (.inl (Nat.lt_trans early (by decide)))) matched
+    (high + 1)).trans
     bound
 
 /-- Post-Electra departures spend only carry-in capacity and eligible epochs in the window. -/
@@ -421,7 +423,8 @@ private theorem initialized_charges_le_window {x y : ForkedBeaconState preset}
   obtain ⟨exits, consolidations, _, matched, exitTrace, consolidationTrace,
     exitRates, consolidationRates, sites, -⟩ :=
     run_indexedTrace_sites tail electra early targetElectra cap rates
-  have charges := departureCharges_le_calls (departureCharges_run_indices tail) matched high
+  have charges := departureCharges_le_calls
+    (departureCharges_run_indices tail (.inl (Nat.lt_trans early (by decide)))) matched high
   have exitBound := exitTrace.window_le_initialized (getCurrentEpoch x.state).toNat high
     config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat initial.exitLater
     (by

@@ -122,14 +122,16 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
   have electra : .pectra ≤ fork := h.electra
   obtain ⟨c, cMember, cIndex⟩ := charged
   obtain ⟨a, b, pre, step, post, split', vv, w, found, foundB, unset, set, activated, amount,
-    epoch⟩ := Internal.charge_activated (x := ⟨fork, split⟩) electra tailC c
+    epoch⟩ := Internal.charge_activated (x := ⟨fork, split⟩) electra tailC
+      (.inl (Internal.Setting.beforePq h)) c
     (tailC.departure_charge_site c cMember)
   rw [cIndex] at found foundB
   -- the charge counts, so `exitQ` is its amount
   have exitQEq : Internal.exitQ tailC v.toNat = c.amount := by
     rcases Internal.exitQ_cases tailC v.toNat with ⟨none, -⟩ | ⟨d, dMember, dIndex, -, dQ⟩
     · exact absurd (epochLe c cMember cIndex) (none c cMember cIndex)
-    · rw [dQ, Internal.charge_unique tailC dMember cMember (dIndex.trans cIndex.symm)]
+    · rw [dQ, Internal.charge_unique tailC dMember cMember (dIndex.trans cIndex.symm)
+        (.inl (Internal.Setting.beforePq h))]
   -- the run from the finalized state to the exit step, and its events, a prefix of the replay
   have shape : fromFin.append ((pre.snoc step).append post) =
       (fromFin.append pre).append ((Run.nil.snoc step).append post) := by
@@ -176,7 +178,8 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
     intro fork
     exact (Nat.not_le_of_lt before (Nat.le_trans (by decide) fork)).elim
   have finPartials : Internal.AssignedPartials fin :=
-    (Internal.CapStep.run toFin h.caps).2.1 h.early genesisPartials
+    (Internal.CapStep.run toFin h.caps (.inl (Internal.Setting.beforePq h))).2.1 h.early
+      genesisPartials
   have noEntry : ((((fin.pendingPartialWithdrawals electra).data.toList.filter
       fun entry => decide (entry.validatorIndex = v)).filter
         (fun entry => entry.withdrawableEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1)).map
@@ -1892,7 +1895,8 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
   by_contra nonzero
   rcases keys v (Nat.pos_of_ne_zero nonzero) with member | ⟨altair, w, found, seat⟩
   · obtain ⟨p, read, same⟩ := proposer v member
-    have active := (Run.lookaheadActive covers genesis shared).proposer_active read
+    have active := (Run.lookaheadActive covers genesis shared
+      (Nat.lt_trans early (by decide))).proposer_active read
     rw [same] at active
     obtain ⟨w, found, isActive⟩ := isActiveAt_eq_true_iff.mp active
     rw [notActive w found] at isActive
@@ -1900,7 +1904,8 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
   · have run := shared.snoc (Step.block engine signed due ok)
     obtain ⟨j, w', found', keyed, assigned, late⟩ :=
       (run.syncCommittee_activation_bounded genesis altair).1 w.pubkey seat
-    obtain rfl := (run.pubkeysDistinct genesis).index_eq found found' keyed.symm
+    obtain rfl := (run.pubkeysDistinct genesis (Nat.lt_trans early (by decide))).index_eq found
+      found' keyed.symm
     obtain rfl := Option.some.inj (found.symm.trans found')
     rcases notSeated w found with far | later
     · exact assigned far
@@ -2089,7 +2094,8 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
     simp only [splitAbsent] at found
     cases found
   obtain ⟨z, pre, post, v0, vy, splitEq, found0, foundY, sameAct, actEq, -⟩ :=
-    Internal.Run.start_state tailC h.window v.toNat pending ⟨w, foundC, neFar, lowC⟩ ordered
+    Internal.Run.start_state tailC (.inl (Internal.Setting.beforePq h)) h.window v.toNat pending
+      ⟨w, foundC, neFar, lowC⟩ ordered
   obtain rfl := Option.some.inj (foundY.symm.trans foundC)
   have actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH := fun same =>
     neFar (sameAct.symm.trans same)
@@ -2116,7 +2122,8 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
       m.state.validators.data[v.toNat]? = some w → w.activationEpoch ≠ FAR_FUTURE_EPOCH →
         (getCurrentEpoch m.state).toNat + 1 < w.activationEpoch.toNat :=
     fun m run w found assigned => by
-      obtain ⟨later, foundLater, life⟩ := run.registryLifecycle.validators v.toNat w found
+      obtain ⟨later, foundLater, life⟩ :=
+        (run.registryLifecycle (.inl (Nat.lt_trans zEarly (by decide)))).validators v.toNat w found
       have same : later = v0 := Option.some.inj (foundLater.symm.trans found0)
       subst same
       have act := life.activationEpoch assigned
@@ -2672,13 +2679,13 @@ private theorem withdrawable_of_clean_run (caps : CapOrder preset)
     {c : BeaconState preset fork} (inside : i < c.validators.data.size)
     (clean : ∀ u, c.validators.data[i]? = some u → u.slashed = false)
     {a : ForkedBeaconState preset} (run : Run config checks ⟨fork, c⟩ a)
-    (u : Validator)
+    (within : a.fork < .pq ∨ .pq ≤ fork) (u : Validator)
     (foundU : a.state.validators.data[i]? = some u) (flag : u.slashed = true) :
     (getCurrentEpoch c).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
       u.withdrawableEpoch.toNat := by
   obtain ⟨uC, foundC⟩ : ∃ uC, c.validators.data[i]? = some uC :=
     ⟨_, Array.getElem?_eq_getElem inside⟩
-  have lower := (run.newly_slashed_withdrawableEpoch caps
+  have lower := (run.newly_slashed_withdrawableEpoch caps within
     delay i uC u foundC foundU (clean uC foundC) flag).2
   simp only at lower
   exact lower
@@ -2696,7 +2703,8 @@ theorem slashedRB_of_newly_slashed
   have finSplit := UInt64.le_iff_toNat_le.mp h.finalized
   have delayed := withdrawable_of_clean_run h.caps (Internal.Setting.delay h) i
     (Array.getElem?_eq_some_iff.mp foundS).1
-    (fun u found => by rw [foundS] at found; cases found; exact cleanS) tail w foundP
+    (fun u found => by rw [foundS] at found; cases found; exact cleanS) tail
+    (.inl (Internal.Setting.beforePq h)) w foundP
     slashedP
   exact Internal.slashedRB_of_withdrawable config pulled anc fin foundP slashedP (by omega)
 
@@ -2746,7 +2754,9 @@ theorem voter_late (h : Setting config checks g split fin pulled anc counted V)
     have previous := getPreviousEpoch_toNat counted
     have idle : ∀ e : Epoch, uF'.exitEpoch ≤ e → isActiveValidator uC e = false :=
       fun e reached => by
-        have inactive := Internal.inactive_from_exit (fromFin.append tailC) foundF' assigned reached
+        have inactive :=
+          Internal.inactive_from_exit (fromFin.append tailC) (Nat.lt_or_ge _ _) foundF' assigned
+            reached
         cases act : isActiveValidator uC e
         · rfl
         · exact absurd (inactive.symm.trans (isActiveAt_eq_true_iff.mpr ⟨uC, foundC, act⟩))
@@ -2808,7 +2818,7 @@ theorem slashed_withdrawable_of_clean
         w.withdrawableEpoch.toNat := by
   intro wP foundP slashedP
   have newly := withdrawable_of_clean_run h.caps (Internal.Setting.delay h) v.toNat inside clean run
-    wP foundP slashedP
+    (Nat.lt_or_ge _ _) wP foundP slashedP
   have finalizedNat := UInt64.le_iff_toNat_le.mp finalized
   omega
 
@@ -2847,14 +2857,14 @@ private theorem slashed_withdrawable_vector
     {c : BeaconState preset fork} (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
     (inside : v.toNat < c.validators.data.size)
     (clean : ∀ u, c.validators.data[v.toNat]? = some u → u.slashed = false)
-    {a : ForkedBeaconState preset} (run : Run config checks ⟨fork, c⟩ a)
+    {a : ForkedBeaconState preset} (run : Run config checks ⟨fork, c⟩ a) (aEarly : a.fork < .pq)
     (u : Validator)
     (foundU : a.state.validators.data[v.toNat]? = some u) (flag : u.slashed = true) :
     (getCurrentEpoch fin).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
       u.withdrawableEpoch.toNat := by
   have finC := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps toC.chainSteps)
   have lower := withdrawable_of_clean_run h.caps (Internal.Setting.delay h) v.toNat inside clean run
-    u foundU flag
+    (.inl aEarly) u foundU flag
   simp only at finC
   omega
 
@@ -2866,11 +2876,11 @@ private theorem slashed_beyond_horizon
     {c : BeaconState preset fork} (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
     (inside : v.toNat < c.validators.data.size)
     (clean : ∀ u, c.validators.data[v.toNat]? = some u → u.slashed = false)
-    {a : ForkedBeaconState preset} (run : Run config checks ⟨fork, c⟩ a)
+    {a : ForkedBeaconState preset} (run : Run config checks ⟨fork, c⟩ a) (aEarly : a.fork < .pq)
     (u : Validator)
     (foundU : a.state.validators.data[v.toNat]? = some u) (flag : u.slashed = true) :
     (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat := by
-  have := slashed_withdrawable_vector h v toC inside clean run u foundU flag
+  have := slashed_withdrawable_vector h v toC inside clean run aEarly u foundU flag
   have half := Internal.depthFin_lt_half h
   omega
 
@@ -2964,7 +2974,8 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
     intro a runA restA evsA evA ua foundA flagA
     have floor := Internal.slashed_floor h (toC.append runA) (e := pulled) (Nat.le_succ _) restA
       (getCurrentEpoch pulled).toNat (Nat.le_succ _) evA v ua foundA
-      (fun flag => slashed_withdrawable_vector h v toC inside clean runA ua foundA flag)
+      (fun flag => slashed_withdrawable_vector h v toC inside clean runA
+        (Internal.Setting.beforePq h) ua foundA flag)
       (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat)
       (Internal.path_le_cap_pulled h (toC.append runA) restA .nil v.toNat)
       (fun before step after _ _ _ => .inr fun u foundU => by
@@ -2972,7 +2983,8 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
         have same := Option.some.inj (foundW'.symm.trans foundU)
         have low := Nat.lt_of_le_of_lt
           (fork_le_of_chainSteps ((Run.nil.snoc step).append after).chainSteps) h.early
-        exact slashed_beyond_horizon h v toC inside clean (runA.append before) u foundU
+        exact slashed_beyond_horizon h v toC inside clean (runA.append before)
+          (Nat.lt_trans low (by decide)) u foundU
           (same ▸ flagW'))
     have capEq : PinTerms.capAt (⟨fork, a⟩ : ForkedBeaconState preset) v.toNat =
         (withdrawalMaxEffectiveBalance preset fork ua).toNat := by
@@ -3024,7 +3036,10 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
     have slashable : (getCurrentEpoch mS).toNat < valM.withdrawableEpoch.toNat :=
       Internal.newly_slashed_unwithdrawable h.genesis h.caps (shared.append (toC.append (pre.append
         pre')))
-        step foundM foundN cleanM slashedN
+        step
+        (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps)
+          (Internal.Setting.beforePq h)))
+        foundM foundN cleanM slashedN
     -- before the step the key is withdrawable beyond the epoch of the step
     have wide : ∀ {m1 : ForkedBeaconState preset} (toM1 : Run config checks ⟨fork, c⟩ m1)
         (toM : Run config checks m1 ⟨fork, mS⟩) (u : Validator),
@@ -3035,7 +3050,8 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
         Nat.lt_of_le_of_lt (fork_le_of_chainSteps toM.chainSteps) h.early
       have reach : (getCurrentEpoch mS).toNat ≤ (getCurrentEpoch pulled).toNat := by omega
       by_cases flag : u.slashed = true
-      · have := slashed_beyond_horizon h v toC inside clean toM1 u foundU flag
+      · have := slashed_beyond_horizon h v toC inside clean toM1 (Nat.lt_trans low (by decide)) u
+          foundU flag
         omega
       · have clean : u.slashed = false := by simpa using flag
         have farBound := getCurrentEpoch_succ_lt_farFuture h.twoSlots pulled
@@ -3046,7 +3062,9 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
         · by_cases assigned : u.exitEpoch = FAR_FUTURE_EPOCH
           · rw [assigned] at eqW
             omega
-          · obtain ⟨mm, foundMM, life⟩ := toM.registryLifecycle.validators v.toNat u foundU
+          · obtain ⟨mm, foundMM, life⟩ :=
+              (toM.registryLifecycle (.inl (Internal.Setting.beforePq h))).validators v.toNat u
+                foundU
             have mmEq : mm = valM := Option.some.inj (foundMM.symm.trans foundM)
             have exM : valM.exitEpoch = u.exitEpoch := by
               rw [← mmEq]
@@ -3240,8 +3258,8 @@ theorem slash_floor_from_slashed
   obtain ⟨val, foundZ, slashedZ⟩ := r1.slashedPersistence v.toNat uF foundF (slashedFin uF foundF)
   have assigned : val.exitEpoch ≠ FAR_FUTURE_EPOCH :=
     run_slashed_exit_assigned (shared.append r1) h.genesis h.caps (Internal.Setting.delay h) v.toNat
-        val foundZ slashedZ
-  have kept := r2.slashed_withdrawable_eq h.caps
+        val foundZ slashedZ (Internal.Setting.beforePq h)
+  have kept := r2.slashed_withdrawable_eq h.caps (Nat.lt_or_ge _ _)
     v.toNat val wP foundZ foundP slashedZ assigned
   have capEq : PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat =
       (withdrawalMaxEffectiveBalance preset fork val).toNat := by
@@ -3257,7 +3275,7 @@ theorem slash_floor_from_slashed
     (fun before step after _ _ _ => .inr fun u foundU => by
       have low := Nat.lt_of_le_of_lt
         (fork_le_of_chainSteps ((Run.nil.snoc step).append after).chainSteps) h.early
-      have keptU := before.slashed_withdrawable_eq h.caps
+      have keptU := before.slashed_withdrawable_eq h.caps (.inl (Nat.lt_trans low (by decide)))
         v.toNat val u foundZ foundU slashedZ assigned
       have lateW := late
       rw [kept.2] at lateW
@@ -3428,9 +3446,12 @@ theorem slashR_le (config : Config)
 
 /-- A key that exited by the epoch of a run's start is inactive at the end of the run.
 
-The run keeps an assigned exit epoch, and the epoch of its end is not before that of its start. -/
+The run keeps an assigned exit epoch, and the epoch of its end is not before that of its start.
+
+The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
 theorem inactive_of_exited (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    {x y : ForkedBeaconState preset} (tail : Run config checks x y) {i : ℕ} {v : Validator}
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork) {i : ℕ} {v : Validator}
     (found : x.state.validators.data[i]? = some v)
     (exited : v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat) :
     isActiveAt y.state (getCurrentEpoch y.state) i = false := by
@@ -3442,24 +3463,28 @@ theorem inactive_of_exited (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     simp only [UInt64.size] at bound
     exact getCurrentEpoch_ne_farFuture twoSlots x.state (UInt64.toNat_inj.mp (by omega))
   have forward := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
-  exact Internal.inactive_from_exit tail found assigned
+  exact Internal.inactive_from_exit tail within found assigned
     (UInt64.le_iff_toNat_le.mpr (Nat.le_trans exited forward))
 
 /-- No block of a run from the finalized state has as proposer a key that exited by that state.
 
 The key's exit is already assigned at the finalized state, so it is inactive on the whole run.
 
-A proposer is active, which the lookahead of the run gives. -/
+A proposer is active, which the lookahead of the run gives.
+
+The run must end before PQ, whose upgrade exits each unregistered validator. -/
 theorem exited_not_proposer (h : Setting config checks g split fin pulled anc counted V)
     {i : ℕ} {w : Validator} (foundPulled : pulled.validators.data[i]? = some w)
     (exited : w.exitEpoch.toNat ≤ (getCurrentEpoch fin).toNat)
-    (u : ForkedBeaconState preset) (run : Run config checks ⟨fork, fin⟩ u) (p : ValidatorIndex) :
+    (u : ForkedBeaconState preset) (run : Run config checks ⟨fork, fin⟩ u) (p : ValidatorIndex)
+    (early : u.fork < .pq) :
     getBeaconProposerIndex u.state = .ok p → p.toNat ≠ i := by
   intro proposer same
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨w0, foundFin, kept⟩ := Internal.exit_kept_of_le_fin h foundPulled exited
-  have inactive := Internal.inactive_of_exited h.twoSlots run foundFin (by rw [kept]; exact exited)
-  have look := Run.lookaheadActive h.facts.covers h.genesis (toFin.append run)
+  have inactive := Internal.inactive_of_exited h.twoSlots run (.inl early) foundFin
+    (by rw [kept]; exact exited)
+  have look := Run.lookaheadActive h.facts.covers h.genesis (toFin.append run) early
   have active := look.proposer_active proposer
   rw [same, inactive] at active
   exact Bool.false_ne_true active
@@ -3598,12 +3623,15 @@ private theorem chargedNewlySlashed_not_exited
     have := congrArg UInt64.toNat (kept.symm.trans far)
     have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
     omega
-  obtain ⟨at_split, foundSplit, life⟩ := fromFin.registryLifecycle.validators v.toNat u foundFin
+  obtain ⟨at_split, foundSplit, life⟩ :=
+    (fromFin.registryLifecycle (Nat.lt_or_ge _ _)).validators v.toNat u foundFin
   have keptSplit := life.exitEpoch assigned
   obtain ⟨a, b, front, step, post, -, vv, w2, found, foundB, unset, set, amount, epoch⟩ :=
     tailC.departure_charge_site c cMember
   rw [cIndex] at found foundB
-  obtain ⟨at_a, foundA, lifeA⟩ := front.registryLifecycle.validators v.toNat at_split foundSplit
+  obtain ⟨at_a, foundA, lifeA⟩ := (front.registryLifecycle (.inl (Nat.lt_of_le_of_lt
+    (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps))
+      (Internal.Setting.beforePq h)))).validators v.toNat at_split foundSplit
   have same : at_a = vv := Option.some.inj (foundA.symm.trans found)
   have assignedSplit : at_split.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     rw [keptSplit]
@@ -3954,7 +3982,8 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
       · obtain ⟨w, found, exited⟩ := exited_of_exitBeforeFin exit
         exact .inr (.inl ⟨Internal.syncCr_gross_shared h fromFin tailC highC replayedFC v.toNat
           credit,
-          fun u run p _ proposer => Internal.exited_not_proposer h found exited u run p proposer⟩)
+          fun u run p uEarly proposer => Internal.exited_not_proposer h found exited u run p
+            (Nat.lt_trans uEarly (by decide)) proposer⟩)
       · exact .inr (.inr (seatQ v seat)))
     (fun i hi => by
       obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hi

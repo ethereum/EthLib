@@ -29,8 +29,11 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 Every up-to-date honest store holds the root from the call up to `time`.
 
-Otherwise two honest stores collide, or a held state's justification conflicts with a finality. -/
+Otherwise two honest stores collide, or a held state's justification conflicts with a finality.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork} {time : ℕ}
+    (beforePq : fork < .pq)
     {horizon : Epoch} {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (fits : DelayFits fork config genesisTimeMs Δ)
@@ -64,7 +67,8 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
     have := params.roots
     omega
   -- Every held state reads every honest finality at or below its justification.
-  rcases Execution.heldFinality_or_evidence pre anchorStore anchored sound anchorSlot
+  rcases Execution.heldFinality_or_evidence
+      (beforePq := beforePq) pre anchorStore anchored sound anchorSlot
       anchorBoundary slots inHorizon roots anchorParent params genesis upgrade enough floor with
     reads | evidence
   swap

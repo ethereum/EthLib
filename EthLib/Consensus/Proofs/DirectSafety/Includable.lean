@@ -279,20 +279,23 @@ private theorem ages_slashingTurn {config : Config} {checks : SignatureChecks} {
 
 The epoch of `x` is below the far future, and steps of a chain lead from `x` to `y`.
 
-The record at position `i` of `y` is active at the epoch of `x`. -/
+The record at position `i` of `y` is active at the epoch of `x`.
+
+The steps must not cross into PQ, whose upgrade exits each unregistered validator. -/
 private theorem active_of_unexited {config : Config} {checks : SignatureChecks}
     {x y : ForkedBeaconState preset} (steps : Relation.ReflTransGen (ChainStep config checks) x y)
     {i : Nat} {validator : Validator} (found : x.state.validators.data[i]? = some validator)
     (activation : validator.activationEpoch ≤ getCurrentEpoch x.state)
     (far : validator.exitEpoch = FAR_FUTURE_EPOCH)
-    (belowFar : getCurrentEpoch x.state < FAR_FUTURE_EPOCH) :
+    (belowFar : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
     ∃ record, y.state.validators.data[i]? = some record ∧
       isActiveValidator record (getCurrentEpoch x.state) = true := by
   have active : isActiveValidator validator (getCurrentEpoch x.state) = true := by
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, far]
     exact ⟨activation, belowFar⟩
   have activeKept : isActiveAt y.state (getCurrentEpoch x.state) i = true := by
-    rw [activeKept_of_chainSteps steps _ (getCurrentEpoch_le_activityFixedEpoch x.state)]
+    rw [activeKept_of_chainSteps steps within _ (getCurrentEpoch_le_activityFixedEpoch x.state)]
     exact isActiveAt_eq_true_iff.mpr ⟨validator, found, active⟩
   exact isActiveAt_eq_true_iff.mp activeKept
 
@@ -361,7 +364,8 @@ private theorem slashable_of_nextEpoch {config : Config} {checks : SignatureChec
   have aged := ages_slashingTurn turned
   have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   -- The record at `advanced`, which the slots keep at the same position.
-  obtain ⟨mid, midFound, midLife⟩ := slots.registryLifecycle.validators i validator found
+  obtain ⟨mid, midFound, midLife⟩ :=
+    (slots.registryLifecycle (.inl early)).validators i validator found
   have stays := aged.1.later i mid current midFound currentFound
   -- Unslashed at the turn, the record was unslashed at `x`, since a set flag is never cleared.
   have xUnslashed : validator.slashed = false := by
@@ -394,7 +398,7 @@ private theorem slashable_of_nextEpoch {config : Config} {checks : SignatureChec
   by_cases far : validator.exitEpoch = FAR_FUTURE_EPOCH
   · -- With no exit at `x`, the record is active at the epoch of `x`, up to `advanced`.
     obtain ⟨mid', midFound', midActive⟩ := active_of_unexited slots.chainSteps found activation
-      far (by rw [UInt64.lt_iff_toNat_lt, farNat]; omega)
+      far (by rw [UInt64.lt_iff_toNat_lt, farNat]; omega) (.inl early)
     rw [midFound, Option.some.injEq] at midFound'
     subst midFound'
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at midActive
@@ -535,7 +539,7 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
     ((advanceSlotsAcross_invariant holds.invariant advancedOk).1.exitsOrdered)
   -- The validator keeps its key at the turn.
   have prefixTurn : validatorKeys x.state <+: validatorKeys turn :=
-    ((validatorKeys_prefix_and_distinct_of_chainSteps slotsSteps).1.trans
+    ((validatorKeys_prefix_and_distinct_of_chainSteps slotsSteps (.inl holds.beforePq)).1.trans
       frameTurn.pubkeysPrefix)
   obtain ⟨current, currentFound, currentKey⟩ :=
     validators_getElem?_of_validatorKeys_prefix prefixTurn found
@@ -572,7 +576,7 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
         · -- With no exit yet at `x`, it is active at the epoch of `x`, up to `advanced`.
           have below := getCurrentEpoch_succ_lt_farFuture conditions.run.roots.twoSlots x.state
           obtain ⟨mid, midFound, midActive⟩ := active_of_unexited slotsSteps found lifetime.1 far
-            (by rw [UInt64.lt_iff_toNat_lt]; omega)
+            (by rw [UInt64.lt_iff_toNat_lt]; omega) (.inl holds.beforePq)
           exact slashable_of_active turned ordered epochTurn midFound
             (epochAdvanced ▸ midActive) currentFound unslashed
         · -- With an exit set, it keeps its activation, and its withdrawable epoch only rises.

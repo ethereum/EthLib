@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Base.Proofs.MapM
-public import EthLib.Consensus.Transition.UpgradePq
+public import EthLib.Consensus.Proofs.Transition.UpgradePq
 
 /-!
 # Proofs: the builder payments at the upgrade to PQ
@@ -164,30 +164,6 @@ private theorem computeBuilderPendingPayments_get {pre : BeaconState preset .heg
         Except.ok.injEq] at step
       exact ⟨builder, rfl, step.symm⟩
 
-/-- A successful upgrade to PQ stores the builder payments and withdrawals that its steps compute.
--/
-private theorem upgradeToPq_builderPieces {config : Config} {pre : BeaconState preset .hegota}
-    {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post) :
-    ∃ payments withdrawals, computeBuilderPendingPayments pre = .ok payments ∧
-      computeBuilderPendingWithdrawals pre = .ok withdrawals ∧
-      post.builderPendingPayments (by decide) = payments ∧
-      post.builderPendingWithdrawals (by decide) = withdrawals := by
-  unfold upgradeToPq at upgraded
-  simp only [bind, Except.bind] at upgraded
-  split at upgraded
-  · cases upgraded
-  split at upgraded
-  · cases upgraded
-  rename_i payments computedPayments
-  split at upgraded
-  · cases upgraded
-  rename_i withdrawals computedWithdrawals
-  split at upgraded
-  · cases upgraded
-  simp only [pure, Except.pure, Except.ok.injEq] at upgraded
-  subst upgraded
-  exact ⟨payments, withdrawals, computedPayments, computedWithdrawals, rfl, rfl⟩
-
 /-- After a successful upgrade to PQ, the builder withdrawals keep the existing ones, in order.
 
 The withdrawal of each payment slot that settles follows them, in slot order.
@@ -206,8 +182,7 @@ theorem upgradeToPq_builderPendingWithdrawals {config : Config} {pre : BeaconSta
           ((pre.builderPendingPayments (by decide)).elements.toList.filter
             (settlesAtPq pre ((getBuilderPqRegistrations pre).map (·.builderPubkey)) quorum)).map
             (·.withdrawal) := by
-  obtain ⟨_, withdrawals, _, computed, _, stored⟩ := upgradeToPq_builderPieces upgraded
-  rw [stored]
+  obtain ⟨_, _, _, _, -, -, computed, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
   exact computeBuilderPendingWithdrawals_eq computed
 
 /-- After a successful upgrade to PQ, a payment slot without a bid stays as it was.
@@ -232,8 +207,7 @@ theorem upgradeToPq_builderPendingPayments {config : Config} {pre : BeaconState 
           if ((getBuilderPqRegistrations pre).map (·.builderPubkey)).contains builder.pubkey then
             payment
           else .empty) := by
-  obtain ⟨payments, _, computed, _, stored, _⟩ := upgradeToPq_builderPieces upgraded
-  rw [stored]
+  obtain ⟨_, _, _, _, -, computed, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
   exact computeBuilderPendingPayments_get computed i inside
 
 end EthLib.Consensus

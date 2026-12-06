@@ -804,8 +804,11 @@ private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ tim
 
 The checkpoint is of the call's epoch or earlier.
 
-Otherwise two honest stores collide on a block, or hold conflicting justified checkpoints. -/
+Otherwise two honest stores collide on a block, or hold conflicting justified checkpoints.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem Execution.justified_comparable_of_checked {anchor : Store preset fork} {Δ time T : ℕ}
+    (beforePq : fork < .pq)
     {anchorEpoch horizon : Epoch} {margin : ℕ} {g : ForkedBeaconState preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -856,7 +859,8 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset fork} {
   rcases e.blocksAgree_or_collision time with agree | collision
   swap
   · exact .inr (.inl collision)
-  rcases e.selectedCheckpointsAgree_or_evidence anchored start anchorSlot roots absent params
+  rcases e.selectedCheckpointsAgree_or_evidence
+      (beforePq := beforePq) anchored start anchorSlot roots absent params
       genesis pre heldEarly enough terminal with selected | evidence
   swap
   · exact .inr (.inr evidence)
@@ -936,8 +940,11 @@ The honest call is at a slot start and passes the no-conflict test.
 
 Its target's epoch is after the anchor's justified epoch.
 
-It assumes origin coverage, the reserved count, the pin and held states before the next fork. -/
+It assumes origin coverage, the reserved count, the pin and held states before the next fork.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
+    (beforePq : fork < .pq)
     (early : HeldStatesBeforeUpgrade (e := e) time)
     (pins : JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch margin 0 time) :
     ((e.world k).state w).justifiedCheckpoint = target ∨ HonestCollision (e := e) time ∨
@@ -945,7 +952,8 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
   rcases e.blocksAgree_or_collision time with agree | collision
   swap
   · exact .inr (.inl collision)
-  rcases e.selectedCheckpointsAgree_or_evidence anchored start anchorSlot roots absent params
+  rcases e.selectedCheckpointsAgree_or_evidence
+      (beforePq := beforePq) anchored start anchorSlot roots absent params
       genesis pre early enough terminal with selected | evidence
   swap
   · exact .inr (.inr evidence)

@@ -172,7 +172,7 @@ theorem getBeaconProposerIndex_of_proposerLookahead (fulu : .fusaka ≤ fork)
 
 end Moves
 
-/-- From Fulu, an upgrade keeps the lookahead: those to Gloas and to Heze copy it. -/
+/-- From Fulu, an upgrade keeps the lookahead: those to Gloas, Heze and PQ copy it. -/
 theorem upgradeNext_proposerLookahead {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post) (early : .fusaka ≤ pre.fork) :
@@ -192,7 +192,12 @@ theorem upgradeNext_proposerLookahead {pre : ForkedBeaconState preset}
     obtain ⟨_, upgraded, rfl⟩ := computed
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     rfl
-  -- Every earlier fork is before Fulu, and Heze and the blob forks have no next fork.
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    rfl
+  -- Every earlier fork is before Fulu, and PQ and the blob forks have no next fork.
   all_goals first
     | exact absurd early (by dsimp only; decide)
     | (simp only [upgradeNext] at computed; cases computed)

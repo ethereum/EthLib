@@ -311,6 +311,23 @@ private theorem upgradeToElectra_bounds {pre : BeaconState preset .dencun}
     change activation.toNat = _
     exact activationEq
 
+/-- The upgrade to PQ keeps the sum of the effective balances. -/
+private theorem upgradeToPq_effectiveBalanceSum {pre : BeaconState preset .hegota}
+    {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after) :
+    effectiveBalanceSum after = effectiveBalanceSum pre := by
+  have size := upgradeToPq_validators_size computed
+  rw [effectiveBalanceSum_eq_sum_range, effectiveBalanceSum_eq_sum_range, size]
+  congr 1
+  apply List.map_congr_left
+  intro j _
+  cases found : pre.validators.data[j]? with
+  | none =>
+    have outside := Array.getElem?_eq_none_iff.mp found
+    rw [Array.getElem?_eq_none (show after.validators.data.size ≤ j by omega)]
+  | some v =>
+    obtain ⟨migrated, read, holds⟩ := upgradeToPq_validator computed found
+    simp only [read, Option.map_some, Option.getD_some, holds.kept.2.1]
+
 /-- An upgrade never raises the sum of the effective balances. -/
 theorem upgradeNext_effectiveBalanceSum_le {pre : ForkedBeaconState preset}
     {next : {post : ForkedBeaconState preset // pre.fork < post.fork}}
@@ -343,6 +360,10 @@ theorem upgradeNext_effectiveBalanceSum_le {pre : ForkedBeaconState preset}
     obtain ⟨_, upgraded, rfl⟩ := computed
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact (effectiveBalanceSum_eq_of_validators (upgradeHezeFields_lists state).1).le
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    exact (upgradeToPq_effectiveBalanceSum upgraded).le
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- The upgrades due at a slot never raise the sum of the effective balances. -/
@@ -556,7 +577,10 @@ The budget must cover the sum of the effective balances.
 
 The current epoch plus one plus the seed lookahead must be at most the exit ceiling.
 
-The upgrade to Electra needs both, to bound the exit churn and the end of the exit queue. -/
+The upgrade to Electra needs both, to bound the exit churn and the end of the exit queue.
+
+The upgrade must end before PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 theorem RunBounded.of_upgradeNext {start : RunStart} {budget elapsed : Nat}
     {pre : ForkedBeaconState preset}
     {next : {post : ForkedBeaconState preset // pre.fork < post.fork}}
@@ -564,7 +588,7 @@ theorem RunBounded.of_upgradeNext {start : RunStart} {budget elapsed : Nat}
     (budgeted : effectiveBalanceSum pre.state ≤ budget)
     (first : (getCurrentEpoch pre.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
       start.ceilingAt preset budget elapsed)
-    (computed : upgradeNext config checks pre = .ok next) :
+    (computed : upgradeNext config checks pre = .ok next) (early : next.val.fork < .pq) :
     RunBounded config start budget elapsed next.val.state := by
   have effective := upgradeNext_effectiveBalanceSum_le computed
   have load := (upgradeNext_weightedRegistryLoad_le computed).trans holds.load
@@ -608,32 +632,40 @@ theorem RunBounded.of_upgradeNext {start : RunStart} {budget elapsed : Nat}
     exact holds.of_carried (by dsimp only; decide) (Nat.le_of_eq rfl) effective load rfl
       (fun _ _ => rfl) rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
       (fun _ _ => rfl) rfl
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, -, rfl⟩ := computed
+    exact absurd early (Nat.lt_irrefl _)
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- The upgrades due at a slot keep the bounds of a run, with the same number of epochs.
 
-The conditions are those of one upgrade, on the state before the upgrades. -/
+The conditions are those of one upgrade, on the state before the upgrades.
+
+The upgrades must not cross into PQ, whose upgrade lowers the exit epochs of unregistered
+validators. -/
 theorem RunBounded.of_processUpgrades {start : RunStart} {budget elapsed : Nat}
     {forked after : ForkedBeaconState preset}
     (holds : RunBounded config start budget elapsed forked.state)
     (budgeted : effectiveBalanceSum forked.state ≤ budget)
     (first : (getCurrentEpoch forked.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
       start.ceilingAt preset budget elapsed)
-    (computed : processUpgrades config checks forked = .ok after) :
+    (computed : processUpgrades config checks forked = .ok after)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
     RunBounded config start budget elapsed after.state := by
   -- Each upgrade keeps the slot and lowers the effective balances, so the conditions carry.
-  refine (processUpgrades_induction
+  refine (processUpgrades_induction_within
     (property := fun state => RunBounded config start budget elapsed state.state ∧
       effectiveBalanceSum state.state ≤ effectiveBalanceSum forked.state ∧
       state.state.slot = forked.state.slot)
-    (fun {pre _} ⟨bounded, lower, slot⟩ stepOk => ⟨?_,
+    (fun {pre _} ⟨bounded, lower, slot⟩ stepOk later => ⟨?_,
       (upgradeNext_effectiveBalanceSum_le stepOk).trans lower,
       (upgradeFrame_upgradeNext stepOk).slot.trans slot⟩)
-    ⟨holds, le_rfl, rfl⟩ computed).1
+    ⟨holds, le_rfl, rfl⟩ computed within).1
   have epoch : getCurrentEpoch pre.state = getCurrentEpoch forked.state := by
     unfold getCurrentEpoch
     rw [slot]
-  exact bounded.of_upgradeNext (lower.trans budgeted) (by rw [epoch]; exact first) stepOk
+  exact bounded.of_upgradeNext (lower.trans budgeted) (by rw [epoch]; exact first) stepOk later
 
 /-- An upgrade does not raise the balances plus the pending deposits, and keeps the slashings. -/
 theorem upgradeNext_supply_le {pre : ForkedBeaconState preset}
@@ -709,6 +741,22 @@ theorem upgradeNext_supply_le {pre : ForkedBeaconState preset}
     obtain ⟨_, upgraded, rfl⟩ := computed
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact ⟨Nat.le_of_eq rfl, rfl⟩
+  -- The upgrade to PQ carries the balances, and rewrites only the keys of the pending deposits.
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    refine ⟨Nat.le_of_eq ?_, rfl⟩
+    rw [pendingDepositSum_of_electra (show Fork.pectra ≤ .pq by decide),
+      pendingDepositSum_of_electra (show Fork.pectra ≤ .hegota by decide)]
+    congr 1
+    simp only [upgradePqFields, computePendingDeposits, pendingAmount, Array.toList_map,
+      List.map_map]
+    congr 1
+    apply List.map_congr_left
+    intro deposit _
+    simp only [Function.comp_apply]
+    split <;> rfl
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- The upgrades due at a slot do not raise the balances plus the pending deposits.

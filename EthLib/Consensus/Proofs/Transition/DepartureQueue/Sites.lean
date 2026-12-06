@@ -1990,7 +1990,8 @@ theorem consolidationSite_epoch_total {x y : ForkedBeaconState preset}
             exact currentEpoch_le_of_chainSteps pre.chainSteps
           · intro same
             have first := total_active_congr
-              ((activeKept_of_chainSteps pre.chainSteps).mono
+              ((activeKept_of_chainSteps pre.chainSteps
+                (.inl (Nat.lt_trans middleEarly (by decide)))).mono
                 (getCurrentEpoch_le_activityFixedEpoch x.state))
               (epoch.symm.trans same)
               (run_same_epoch_effective pre (epoch.symm.trans same))

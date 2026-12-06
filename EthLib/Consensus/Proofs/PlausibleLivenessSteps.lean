@@ -179,9 +179,13 @@ theorem Run.mem_votes_of_append {first middle last : ForkedBeaconState preset}
 
 So an honest validator active at `x` in each such epoch is active in the epoch of a later state.
 
-That epoch must be at most two after that of `x`, and the seed lookahead must reach two epochs. -/
+That epoch must be at most two after that of `x`, and the seed lookahead must reach two epochs.
+
+The run must not cross into PQ, whose upgrade exits each unregistered validator at the fork epoch.
+-/
 theorem active_of_run {x w : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) (run : Run config checks x w)
+    (within : w.fork < .pq ∨ .pq ≤ x.fork)
     (high : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2)
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
@@ -194,7 +198,7 @@ theorem active_of_run {x w : ForkedBeaconState preset} {honest : Finset Validato
     have := (getCurrentEpoch w.state).toNat_lt
     omega
   refine ⟨fixed, fun i member => ?_⟩
-  rw [(activeKept_of_chainSteps run.chainSteps).getActiveValidatorIndices_eq fixed]
+  rw [(activeKept_of_chainSteps run.chainSteps within).getActiveValidatorIndices_eq fixed]
   exact active i member _ high
     (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps run.chainSteps))
 
@@ -275,7 +279,8 @@ theorem exists_counted_quorum (valid : config.CommitteeCountsValid preset)
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     have := roots.twoSlots
     omega
-  obtain ⟨fixed, activeZ⟩ := active_of_run lookahead tail high active
+  obtain ⟨fixed, activeZ⟩ := active_of_run lookahead tail
+    (.inl (Nat.lt_trans beforeGloas (by decide))) high active
   have unslashedZ : ∀ i ∈ honest,
       (z.state.validators.data[i.toNat]?).map (·.slashed) = some false :=
     fun i member => unslashed_of_honestRun honestTail (activeZ i member) (unslashed i member)

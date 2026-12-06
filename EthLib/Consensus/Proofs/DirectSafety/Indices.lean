@@ -59,7 +59,7 @@ theorem PqInSharedPrefix.xmssPubkey_eq {g x a : ForkedBeaconState preset}
     ∃ current, a.state.validators.data[i]? = some current ∧
       current.xmssPubkey = old.xmssPubkey := by
   -- A tail keeps the BLS keys of `x` as a prefix.
-  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1
+  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps (.inr upgraded)).1
   obtain ⟨current, later, key⟩ := validators_getElem?_of_validatorKeys_prefix kept found
   -- Both states are at PQ or later, so each BLS key field is the request form of the key.
   have pqA : .pq ≤ a.fork := Nat.le_trans upgraded (fork_le_of_chainSteps tail.chainSteps)
@@ -139,20 +139,30 @@ theorem index_eq_of_keyAt {post : Fork} {fork : Fork} {s : BeaconState preset fo
   rw [key, same]
   simp [keyAt, inside]
 
-/-- A step of a run keeps the keys before it as a prefix of the keys at the end of the run. -/
-theorem validatorKeys_prefix_of_contains {g a u v : ForkedBeaconState preset}
-    (run : Run config checks g a) {step : Step config checks u v} (member : run.Contains step) :
-    validatorKeys u.state <+: validatorKeys a.state := by
-  obtain ⟨-, post, -⟩ := run.contains_split step member
-  exact (validatorKeys_prefix_and_distinct_of_chainSteps
-    ((Run.nil.snoc step).append post).chainSteps).1
+/-- A step of a run keeps the keys before it as a prefix of the keys at the end of the run.
 
-/-- The keys at the start of a run are a prefix of the keys before each of its steps. -/
+The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
+theorem validatorKeys_prefix_of_contains {g a u v : ForkedBeaconState preset}
+    (run : Run config checks g a) (within : a.fork < .pq ∨ .pq ≤ g.fork)
+    {step : Step config checks u v} (member : run.Contains step) :
+    validatorKeys u.state <+: validatorKeys a.state := by
+  obtain ⟨pre, post, -⟩ := run.contains_split step member
+  have rest := ((Run.nil.snoc step).append post).chainSteps
+  exact (validatorKeys_prefix_and_distinct_of_chainSteps rest
+    (within_pq_split (fork_le_of_chainSteps pre.chainSteps) (fork_le_of_chainSteps rest)
+      within).2).1
+
+/-- The keys at the start of a run are a prefix of the keys before each of its steps.
+
+The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem validatorKeys_prefix_of_contains_start {x a u v : ForkedBeaconState preset}
-    (run : Run config checks x a) {step : Step config checks u v} (member : run.Contains step) :
+    (run : Run config checks x a) (within : a.fork < .pq ∨ .pq ≤ x.fork)
+    {step : Step config checks u v} (member : run.Contains step) :
     validatorKeys x.state <+: validatorKeys u.state := by
-  obtain ⟨pre, -, -⟩ := run.contains_split step member
-  exact (validatorKeys_prefix_and_distinct_of_chainSteps pre.chainSteps).1
+  obtain ⟨pre, post, -⟩ := run.contains_split step member
+  exact (validatorKeys_prefix_and_distinct_of_chainSteps pre.chainSteps
+    (within_pq_split (fork_le_of_chainSteps pre.chainSteps)
+      (fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps) within).1).1
 
 /-- A key at index `i` of a registry stays at index `i` of every registry that extends its keys. -/
 theorem keyAt_of_prefix {post : Fork} {fork : Fork} {s : BeaconState preset fork}
@@ -167,22 +177,27 @@ theorem keyAt_of_prefix {post : Fork} {fork : Fork} {s : BeaconState preset fork
 
 /-- A vote of a run from `x` by an index of `x` is a vote accepted under its key at `x`.
 
-The run may start before `x`: it ends at a state whose keys extend those of `x`. -/
+The run may start before `x`: it ends at a state whose keys extend those of `x`.
+
+The run ends before PQ, whose upgrade rewrites the key under which a vote was accepted. -/
 theorem accepted_keyAt_of_votes {g x a : ForkedBeaconState preset} (run : Run config checks g a)
-    (kept : validatorKeys x.state <+: validatorKeys a.state) {i : ValidatorIndex}
-    (inside : i.toNat < x.state.validators.data.size) {data : AttestationData}
+    (kept : validatorKeys x.state <+: validatorKeys a.state) (early : a.fork < .pq)
+    {i : ValidatorIndex} (inside : i.toNat < x.state.validators.data.size) {data : AttestationData}
     (voted : (i, data) ∈ run.votes) : run.Accepted (keyAt x.state i.toNat) data := by
   obtain ⟨later, same⟩ := keyAt_of_prefix kept inside
   have found : a.state.validators.data[i.toNat]? = some a.state.validators.data[i.toNat] := by
     simp [later]
-  have accepted := selected_vote_key run i data _ found voted
+  have accepted := selected_vote_key run i data _ found voted early
   rwa [show a.state.validators.data[i.toNat].pubkey = keyAt x.state i.toNat by
     rw [← same]; simp [keyAt, later]] at accepted
 
 /-- A vote accepted under the key at index `i` of `x` is a vote by index `i`.
 
-The keys at the end of the run extend those of `x` and are distinct. -/
+The keys at the end of the run extend those of `x` and are distinct.
+
+The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem votes_of_accepted_keyAt {g x a : ForkedBeaconState preset} (run : Run config checks g a)
+    (within : a.fork < .pq ∨ .pq ≤ g.fork)
     (kept : validatorKeys x.state <+: validatorKeys a.state) (unique : PubkeysDistinct a.state)
     {i : ValidatorIndex} (inside : i.toNat < x.state.validators.data.size)
     {data : AttestationData} (accepted : run.Accepted (keyAt x.state i.toNat) data) :
@@ -190,7 +205,8 @@ theorem votes_of_accepted_keyAt {g x a : ForkedBeaconState preset} (run : Run co
   obtain ⟨u, v, step, member, j, w, vote, found, key⟩ := accepted
   -- The voter at `j` keeps its key at the end of the run.
   obtain ⟨current, currentFound, same⟩ :=
-    validators_getElem?_of_validatorKeys_prefix (validatorKeys_prefix_of_contains run member) found
+    validators_getElem?_of_validatorKeys_prefix
+      (validatorKeys_prefix_of_contains run within member) found
   -- So it holds the key of `i` at the end of the run, which only `i` holds there.
   have equal : j.toNat = i.toNat :=
     index_eq_of_keyAt kept unique inside currentFound (same.trans key)
@@ -198,14 +214,16 @@ theorem votes_of_accepted_keyAt {g x a : ForkedBeaconState preset} (run : Run co
   subst this
   exact ⟨u, v, step, member, vote⟩
 
-/-- A slashing of a tail that names an index of `x` names its key at `x`. -/
+/-- A slashing of a tail that names an index of `x` names its key at `x`.
+
+The tail must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem slashingEvidence_keyAt_of_at {x a : ForkedBeaconState preset}
-    (tail : Run config checks x a) {i : ValidatorIndex}
+    (tail : Run config checks x a) (within : a.fork < .pq ∨ .pq ≤ x.fork) {i : ValidatorIndex}
     (inside : i.toNat < x.state.validators.data.size) (evidence : tail.SlashingEvidenceAt i) :
     tail.SlashingEvidence (keyAt x.state i.toNat) := by
   obtain ⟨u, v, step, member, evidence⟩ := evidence
   obtain ⟨later, same⟩ :=
-    keyAt_of_prefix (validatorKeys_prefix_of_contains_start tail member) inside
+    keyAt_of_prefix (validatorKeys_prefix_of_contains_start tail within member) inside
   have found : u.state.validators.data[i.toNat]? = some u.state.validators.data[i.toNat] := by
     simp [later]
   have key : u.state.validators.data[i.toNat].pubkey = keyAt x.state i.toNat := by
@@ -220,16 +238,19 @@ theorem slashingEvidence_keyAt_of_at {x a : ForkedBeaconState preset}
 
 /-- A slashing of a tail that names the key at index `i` of `x` names index `i`.
 
-The keys at the end of the tail are distinct. -/
+The keys at the end of the tail are distinct.
+
+The tail must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem slashingEvidenceAt_of_keyAt {x a : ForkedBeaconState preset}
-    (tail : Run config checks x a) (unique : PubkeysDistinct a.state) {i : ValidatorIndex}
+    (tail : Run config checks x a) (within : a.fork < .pq ∨ .pq ≤ x.fork)
+    (unique : PubkeysDistinct a.state) {i : ValidatorIndex}
     (inside : i.toNat < x.state.validators.data.size)
     (evidence : tail.SlashingEvidence (keyAt x.state i.toNat)) : tail.SlashingEvidenceAt i := by
   obtain ⟨u, v, step, member, evidence⟩ := evidence
-  have startKept := validatorKeys_prefix_of_contains_start tail member
+  have startKept := validatorKeys_prefix_of_contains_start tail within member
   -- The keys before the step are distinct, as a prefix of the distinct keys at the end.
   have distinct : PubkeysDistinct u.state :=
-    unique.sublist (validatorKeys_prefix_of_contains tail member).sublist
+    unique.sublist (validatorKeys_prefix_of_contains tail within member).sublist
   have named : ∀ j : ValidatorIndex, ∀ w : Validator,
       u.state.validators.data[j.toNat]? = some w → w.pubkey = keyAt x.state i.toNat → j = i :=
     fun j w found key => UInt64.toNat_inj.mp (index_eq_of_keyAt startKept distinct inside found key)
@@ -243,14 +264,19 @@ theorem slashingEvidenceAt_of_keyAt {x a : ForkedBeaconState preset}
 
 /-- An index of `x` is accountable exactly when its key at `x` is accountable.
 
-The keys of `x` are distinct. -/
+The keys of `x` are distinct.
+
+Both tails end before PQ, whose upgrade rewrites the key under which a vote was accepted. -/
 theorem accountableAt_iff {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
     (left : Run config checks x a) (right : Run config checks x b)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (unique : PubkeysDistinct x.state) {i : ValidatorIndex}
     (inside : i.toNat < x.state.validators.data.size) :
     AccountableAt shared left right i ↔ Accountable shared left right (keyAt x.state i.toNat) := by
-  obtain ⟨keptA, distinctA⟩ := validatorKeys_prefix_and_distinct_of_chainSteps left.chainSteps
-  obtain ⟨keptB, distinctB⟩ := validatorKeys_prefix_and_distinct_of_chainSteps right.chainSteps
+  obtain ⟨keptA, distinctA⟩ :=
+    validatorKeys_prefix_and_distinct_of_chainSteps left.chainSteps (.inl earlyA)
+  obtain ⟨keptB, distinctB⟩ :=
+    validatorKeys_prefix_and_distinct_of_chainSteps right.chainSteps (.inl earlyB)
   have uniqueA := distinctA unique
   have uniqueB := distinctB unique
   -- A vote of either run by `i` is a vote accepted under its key, and back.
@@ -258,13 +284,17 @@ theorem accountableAt_iff {g x a b : ForkedBeaconState preset} (shared : Run con
       (i, data) ∈ (shared.append right).votes) ↔
         AcceptedEither (shared.append left) (shared.append right) (keyAt x.state i.toNat) data :=
     fun data => or_congr
-      ⟨accepted_keyAt_of_votes _ keptA inside, votes_of_accepted_keyAt _ keptA uniqueA inside⟩
-      ⟨accepted_keyAt_of_votes _ keptB inside, votes_of_accepted_keyAt _ keptB uniqueB inside⟩
+      ⟨accepted_keyAt_of_votes _ keptA earlyA inside,
+        votes_of_accepted_keyAt _ (.inl earlyA) keptA uniqueA inside⟩
+      ⟨accepted_keyAt_of_votes _ keptB earlyB inside,
+        votes_of_accepted_keyAt _ (.inl earlyB) keptB uniqueB inside⟩
   unfold AccountableAt Accountable Slashable SlashableAt
   simp only [inside, true_and, either]
   exact or_congr_right (or_congr
-    ⟨slashingEvidence_keyAt_of_at left inside, slashingEvidenceAt_of_keyAt left uniqueA inside⟩
-    ⟨slashingEvidence_keyAt_of_at right inside, slashingEvidenceAt_of_keyAt right uniqueB inside⟩)
+    ⟨slashingEvidence_keyAt_of_at left (.inl earlyA) inside,
+      slashingEvidenceAt_of_keyAt left (.inl earlyA) uniqueA inside⟩
+    ⟨slashingEvidence_keyAt_of_at right (.inl earlyB) inside,
+      slashingEvidenceAt_of_keyAt right (.inl earlyB) uniqueB inside⟩)
 
 /-- With distinct keys, the unslashed active keys are the keys of the unslashed active indices. -/
 theorem unslashedKeys_eq_image {fork : Fork} {s : BeaconState preset fork}
@@ -289,10 +319,12 @@ theorem unslashedKeys_eq_image {fork : Fork} {s : BeaconState preset fork}
 
 /-- With distinct keys at `x`, the accountable keys are the keys of the accountable indices.
 
-Each accountable index of `x` gives its key at `x`, and each accountable key comes from one. -/
+Each accountable index of `x` gives its key at `x`, and each accountable key comes from one.
+
+Both tails end before PQ, whose upgrade rewrites the key under which a vote was accepted. -/
 theorem accountableKeys_eq_image {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (unique : PubkeysDistinct x.state) :
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq) (unique : PubkeysDistinct x.state) :
     accountableKeys shared left right =
       (accountableIndices shared left right).image fun i => keyAt x.state i.toNat := by
   classical
@@ -301,7 +333,7 @@ theorem accountableKeys_eq_image {g x a b : ForkedBeaconState preset}
   congr 1
   refine Finset.filter_congr fun i member => ?_
   obtain ⟨-, v, found, -⟩ := Finset.mem_filter.mp member
-  exact (accountableAt_iff shared left right unique
+  exact (accountableAt_iff shared left right earlyA earlyB unique
     (Array.getElem?_eq_some_iff.mp found).1).symm
 
 /-- The effective balance of the validator at the index, in Gwei, or zero past the registry. -/
@@ -334,14 +366,16 @@ theorem stake_image_keyAt {fork : Fork} {s : BeaconState preset fork}
       (index_eq_of_keyAt (List.prefix_refl _) unique small found
         (by simpa [keyAt, small, otherSmall] using same.symm))).symm
 
-/-- With distinct keys at `x`, the accountable keys weigh what their indices weigh there. -/
+/-- With distinct keys at `x`, the accountable keys weigh what their indices weigh there.
+
+Both tails end before PQ, whose upgrade rewrites the key under which a vote was accepted. -/
 theorem stake_accountableKeys {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (unique : PubkeysDistinct x.state) :
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq) (unique : PubkeysDistinct x.state) :
     Models.stake (effectiveWeight x.state) (accountableKeys shared left right) =
       Models.stake (indexWeight x.state) (accountableIndices shared left right) := by
   classical
-  rw [accountableKeys_eq_image shared left right unique]
+  rw [accountableKeys_eq_image shared left right earlyA earlyB unique]
   refine stake_image_keyAt unique _ fun i member => ?_
   exact (Finset.mem_filter.mp member).2.1
 

@@ -147,11 +147,15 @@ private theorem withdrawable_setValidatorAt {fork : Fork} {s t : BeaconState pre
 
 /-- An upgrade keeps the registry.
 
-The upgrade to Electra writes effective balances and eligibility epochs only. -/
+The upgrade to Electra writes effective balances and eligibility epochs only.
+
+The upgrade must end before PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 private theorem kept_upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (ok : upgradeNext config checks pre = .ok post) : RegistryKept pre.state post.val.state := by
-  refine RegistryKept.of_withdrawable (registryLifecycle_upgradeNext ok)
+    (ok : upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
+    RegistryKept pre.state post.val.state := by
+  refine RegistryKept.of_withdrawable (registryLifecycle_upgradeNext ok early)
     (.of_upgradeFrame (upgradeFrame_upgradeNext ok)) ?_
   -- Every upgrade but the one to Electra keeps the validators.
   have ofData (same : post.val.state.validators.data = pre.state.validators.data) :
@@ -160,7 +164,7 @@ private theorem kept_upgradeNext {pre : ForkedBeaconState preset}
           w.withdrawableEpoch = v.withdrawableEpoch :=
     fun _ v found => ⟨v, by rw [same]; exact found, rfl⟩
   by_cases electra : .pectra ≤ pre.fork
-  · exact ofData (upgradeNext_validators_of_electra electra ok)
+  · exact ofData (upgradeNext_validators_of_electra electra ok early)
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
@@ -213,9 +217,10 @@ private theorem kept_upgradeNext {pre : ForkedBeaconState preset}
       first compounded
   all_goals exact absurd (by dsimp only; decide) electra
 
-/-- A slot of a run keeps the registry. -/
+/-- A slot of a run keeps the registry, when it does not cross into PQ. -/
 private theorem kept_slot {u w : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks u = .ok w) : RegistryKept u.state w.state := by
+    (ok : advanceSlotAcross config checks u = .ok w) (within : w.fork < .pq ∨ .pq ≤ u.fork) :
+    RegistryKept u.state w.state := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, afterEq⟩ := advanceSlot_ok slotOk
   have cachedKept : RegistryKept u.state cached := by
@@ -228,9 +233,9 @@ private theorem kept_slot {u w : ForkedBeaconState preset}
   have advancedKept : RegistryKept u.state advanced := by
     rw [afterEq]
     exact cachedKept.trans (epochKept.trans (RegistryKept.of_data rfl))
-  exact processUpgrades_induction (forked := ⟨u.fork, advanced⟩)
+  exact processUpgrades_induction_within (forked := ⟨u.fork, advanced⟩)
     (property := fun z => RegistryKept u.state z.state)
-    (fun held more => held.trans (kept_upgradeNext more)) advancedKept upgrades
+    (fun held more later => held.trans (kept_upgradeNext more later)) advancedKept upgrades within
 
 /-- A block keeps an assigned exit at its epoch and keeps a slashed key slashed.
 
@@ -255,16 +260,22 @@ private theorem kept_block {fork : Fork} {a t : BeaconState preset fork}
 
 The withdrawable epoch of a key with an assigned exit can only rise, and only for a slashed key.
 
-The state invariant holds at the start. -/
+The state invariant holds at the start.
+
+The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 theorem Run.registryKept {x y : ForkedBeaconState preset}
-    (holds : Invariant x.state) (tail : Run config checks x y) :
+    (holds : Invariant x.state) (tail : Run config checks x y)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
     RegistryKept x.state y.state := by
   induction tail with
   | nil => exact RegistryKept.of_data rfl
   | @snoc middle last pre step ih =>
-    refine ih.trans ?_
+    obtain ⟨preWithin, stepWithin⟩ :=
+      within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
+    refine (ih preWithin).trans ?_
     cases step with
-    | slot ok => exact kept_slot ok
+    | slot ok => exact kept_slot ok stepWithin
     | block engine signed due ok =>
       -- The invariant at the block's input gives matching validator and balance arrays.
       exact kept_block (engine := engine) (signed := signed) (due := due) (ok := ok)

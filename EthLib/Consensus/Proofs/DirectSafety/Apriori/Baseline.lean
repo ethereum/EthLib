@@ -448,13 +448,16 @@ theorem RoundLedger.sourceFalling_of_firstDown
     | some u =>
       simp only [h, Option.any_some, Bool.and_eq_true, beq_iff_eq] at reference
       exact ⟨u, rfl, reference.2⟩
-  obtain ⟨final, finalFound, finalLife⟩ := rest.registryLifecycle.validators i w after
+  have early := supported.2.2.2.2.1
+  obtain ⟨final, finalFound, finalLife⟩ :=
+    (rest.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i w after
   have finalAssigned : final.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     rw [finalLife.exitEpoch assigned]
     exact assigned
   -- Its stop holds a charge, since its exit goes from FAR at `x` to assigned at `y`.
   obtain ⟨c, chosen, _⟩ :=
-    (ledger.stops i).charge_of_new_exit initialFound finalFound initialUnset finalAssigned
+    (ledger.stops i).charge_of_new_exit (.inl (Nat.lt_trans early (by decide))) initialFound
+      finalFound initialUnset finalAssigned
   have selected := (ledger.stops i).selected
   rw [chosen] at selected
   obtain ⟨_, _, _, next, assigning, remaining, split₂, _, v', w', atStop, atNext, unset',
@@ -468,7 +471,7 @@ theorem RoundLedger.sourceFalling_of_firstDown
     cases flag : v'.slashed
     · rfl
     · exact absurd unset' (run_slashed_exit_assigned (shared.append (ledger.stops i).pre)
-        supported.1 caps delay i v' atStop flag)
+        supported.1 caps delay i v' atStop flag (Nat.lt_trans early (by decide)))
   have split₁ := (pre.snoc_append_eq step rest).symm.trans split
   -- The stop's assigning step cannot lie inside `pre`, where the exit is still FAR at its end.
   --
@@ -485,7 +488,10 @@ theorem RoundLedger.sourceFalling_of_firstDown
         exact absurd unset assigned'
       · rw [← earlier]
         exact firstDown_append pre r' i drop
-    · obtain ⟨later, laterFound, life⟩ := r.registryLifecycle.validators i w' atNext
+    · obtain ⟨later, laterFound, life⟩ := (r.registryLifecycle (.inl (Nat.lt_trans
+        (Nat.lt_of_le_of_lt (Nat.le_trans step.chainStep.fork_le
+          (fork_le_of_chainSteps rest.chainSteps)) supported.2.2.2.2.1) (by decide)))).validators
+        i w' atNext
       obtain rfl := Option.some.inj (laterFound.symm.trans before)
       exact absurd ((life.exitEpoch assigned').symm.trans unset) assigned'
   refine (ledger.exactSourceCarrier i).mpr ⟨(Array.getElem?_eq_some_iff.mp initialFound).1,

@@ -69,14 +69,18 @@ theorem _root_.EthLib.Consensus.Run.departureCharges_append {a b c : ForkedBeaco
   | nil => simp [Run.append, Run.departureCharges]
   | snoc two step ih => simp only [Run.append, Run.departureCharges, ih, List.append_assoc]
 
-/-- An existing validator whose exit becomes assigned has a charge at that exit epoch. -/
+/-- An existing validator whose exit becomes assigned has a charge at that exit epoch.
+
+The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 theorem _root_.EthLib.Consensus.Run.departure_charge_of_assigned
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (i : Nat) (old current : Validator)
     (before : x.state.validators.data[i]? = some old)
     (after : y.state.validators.data[i]? = some current)
     (unset : old.exitEpoch = FAR_FUTURE_EPOCH)
-    (assigned : current.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    (assigned : current.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
     ∃ charge ∈ tail.departureCharges,
       charge.index = i ∧ charge.epoch = current.exitEpoch.toNat := by
   induction tail generalizing current with
@@ -84,7 +88,9 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_of_assigned
     have same : old = current := Option.some.inj (before.symm.trans after)
     exact False.elim (assigned (same ▸ unset))
   | snoc pre step ih =>
-    obtain ⟨middle, found, _⟩ := pre.registryLifecycle.validators i old before
+    obtain ⟨preWithin, stepWithin⟩ :=
+      within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
+    obtain ⟨middle, found, _⟩ := (pre.registryLifecycle preWithin).validators i old before
     by_cases pending : middle.exitEpoch = FAR_FUTURE_EPOCH
     · refine ⟨⟨i, current.exitEpoch.toNat, middle.effectiveBalance.toNat⟩,
         List.mem_append_right _ ?_, rfl, rfl⟩
@@ -92,26 +98,32 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_of_assigned
       refine ⟨(middle, i), ?_, ?_⟩
       · simpa only [List.mem_zipIdx_iff_getElem?, Array.getElem?_toList] using found
       · simp [after, pending, assigned]
-    · obtain ⟨charge, member, index, epoch⟩ := ih middle found pending
+    · obtain ⟨charge, member, index, epoch⟩ := ih middle found pending preWithin
       obtain ⟨last, lastFound, kept⟩ :=
-        (RegistryLifecycle.chainStep step.chainStep).validators i middle found
+        (RegistryLifecycle.chainStep step.chainStep stepWithin).validators i middle found
       have same : last = current := Option.some.inj (lastFound.symm.trans after)
       refine ⟨charge, List.mem_append_left _ member, index, ?_⟩
       rw [epoch, ← kept.exitEpoch pending, same]
 
-/-- Every recorded charge names an exit that remains assigned at the interval endpoint. -/
+/-- Every recorded charge names an exit that remains assigned at the interval endpoint.
+
+The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 theorem _root_.EthLib.Consensus.Run.departure_charge_exit
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (charge : DepartureCharge) (member : charge ∈ tail.departureCharges) :
+    (charge : DepartureCharge) (member : charge ∈ tail.departureCharges)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
     ∃ v, y.state.validators.data[charge.index]? = some v ∧
       v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ v.exitEpoch.toNat = charge.epoch := by
   induction tail with
   | nil => simp [Run.departureCharges] at member
   | snoc pre step ih =>
+    obtain ⟨preWithin, stepWithin⟩ :=
+      within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
     rcases List.mem_append.mp member with earlier | latest
-    · obtain ⟨v, found, assigned, epoch⟩ := ih earlier
+    · obtain ⟨v, found, assigned, epoch⟩ := ih earlier preWithin
       obtain ⟨w, foundLater, kept⟩ :=
-        (RegistryLifecycle.chainStep step.chainStep).validators charge.index v found
+        (RegistryLifecycle.chainStep step.chainStep stepWithin).validators charge.index v found
       exact ⟨w, foundLater, by simpa [kept.exitEpoch assigned] using assigned,
         by simpa [kept.exitEpoch assigned] using epoch⟩
     · obtain ⟨⟨old, i⟩, _, added⟩ := List.mem_filterMap.mp latest
@@ -126,19 +138,25 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_exit
           exact ⟨v, found, assigned.2, rfl⟩
         · cases added
 
-/-- An exit already assigned at the reference state is never charged again. -/
+/-- An exit already assigned at the reference state is never charged again.
+
+The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 theorem _root_.EthLib.Consensus.Run.departure_charge_ne_of_assigned
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (charge : DepartureCharge) (member : charge ∈ tail.departureCharges) :
+    (charge : DepartureCharge) (member : charge ∈ tail.departureCharges)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
     charge.index ≠ i := by
   induction tail with
   | nil => simp [Run.departureCharges] at member
   | snoc pre step ih =>
+    obtain ⟨preWithin, stepWithin⟩ :=
+      within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
     rcases List.mem_append.mp member with earlier | latest
-    · exact ih earlier
-    · obtain ⟨w, foundLater, kept⟩ := pre.registryLifecycle.validators i v found
+    · exact ih earlier preWithin
+    · obtain ⟨w, foundLater, kept⟩ := (pre.registryLifecycle preWithin).validators i v found
       obtain ⟨⟨old, index⟩, present, added⟩ := List.mem_filterMap.mp latest
       dsimp only at added
       split at added
@@ -157,31 +175,38 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_ne_of_assigned
           exact assigned ((kept.exitEpoch assigned).symm.trans (same ▸ pending.1))
         · cases added
 
-/-- Every assigned exit of a validator present at the start was inherited or charged. -/
+/-- Every assigned exit of a validator present at the start was inherited or charged.
+
+The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 private theorem _root_.EthLib.Consensus.Run.departure_origin
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (i : Nat) (inside : i < x.state.validators.data.size)
     (v : Validator) (found : y.state.validators.data[i]? = some v)
-    (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
     (∃ old, x.state.validators.data[i]? = some old ∧ old.exitEpoch = v.exitEpoch) ∨
       ∃ charge ∈ tail.departureCharges, charge.index = i ∧ charge.epoch = v.exitEpoch.toNat := by
   induction tail generalizing v with
   | nil => exact Or.inl ⟨v, found, rfl⟩
   | @snoc middle last pre step ih =>
+    obtain ⟨preWithin, stepWithin⟩ :=
+      within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
     -- The registry never shrinks, so the validator is present before the last step too.
     have present : i < middle.state.validators.data.size :=
-      Nat.lt_of_lt_of_le inside pre.registryLifecycle.size_le
+      Nat.lt_of_lt_of_le inside pre.validators_size_le
     let old := middle.state.validators.data[i]
     have oldFound : middle.state.validators.data[i]? = some old := by simp [old, present]
     by_cases pending : old.exitEpoch = FAR_FUTURE_EPOCH
     · obtain ⟨charge, member, index, epoch⟩ :=
         (Run.nil.snoc step).departure_charge_of_assigned i old v oldFound found pending assigned
+          stepWithin
       exact Or.inr ⟨charge, List.mem_append_right _ member, index, epoch⟩
     · obtain ⟨w, current, kept⟩ :=
-        (RegistryLifecycle.chainStep step.chainStep).validators i old oldFound
+        (RegistryLifecycle.chainStep step.chainStep stepWithin).validators i old oldFound
       have same : w = v := Option.some.inj (current.symm.trans found)
       have exit : v.exitEpoch = old.exitEpoch := same ▸ kept.exitEpoch pending
-      rcases ih old oldFound pending with inherited | charged
+      rcases ih old oldFound pending preWithin with inherited | charged
       · obtain ⟨initial, initialFound, epoch⟩ := inherited
         exact Or.inl ⟨initial, initialFound, epoch.trans exit.symm⟩
       · obtain ⟨charge, member, index, epoch⟩ := charged
@@ -189,12 +214,16 @@ private theorem _root_.EthLib.Consensus.Run.departure_origin
 
 /-- The baseline lookup either selects this exit's charge or falls back to an inherited exit.
 
-The validator must be present at the start of the run. -/
+The validator must be present at the start of the run.
+
+The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 theorem _root_.EthLib.Consensus.Run.departure_baseline
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (i : Nat) (inside : i < x.state.validators.data.size) (v : Validator)
     (found : y.state.validators.data[i]? = some v)
-    (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
     match tail.departureCharges.find? (fun c => c.index == i) with
     | some charge => charge.index = i ∧ charge.epoch = v.exitEpoch.toNat
     | none => ∃ old, x.state.validators.data[i]? = some old ∧ old.exitEpoch = v.exitEpoch := by
@@ -202,12 +231,12 @@ theorem _root_.EthLib.Consensus.Run.departure_baseline
   | some charge =>
     have index : charge.index = i := by simpa using List.find?_some selected
     obtain ⟨w, present, _, epoch⟩ :=
-      tail.departure_charge_exit charge (List.mem_of_find?_eq_some selected)
+      tail.departure_charge_exit charge (List.mem_of_find?_eq_some selected) within
     rw [index] at present
     have same : w = v := Option.some.inj (present.symm.trans found)
     exact ⟨index, by simpa [same] using epoch.symm⟩
   | none =>
-    rcases tail.departure_origin i inside v found assigned with inherited | charged
+    rcases tail.departure_origin i inside v found assigned within with inherited | charged
     · exact inherited
     · obtain ⟨charge, member, index, _⟩ := charged
       exact False.elim ((List.find?_eq_none.mp selected charge member) (by simp [index]))

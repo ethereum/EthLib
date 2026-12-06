@@ -143,6 +143,11 @@ theorem upgradeNext_forkVersions {pre : ForkedBeaconState preset}
     obtain ⟨_, upgraded, rfl⟩ := computed
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     rfl
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    rfl
   all_goals
     simp only [upgradeNext] at computed
     cases computed

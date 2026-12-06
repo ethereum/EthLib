@@ -98,7 +98,8 @@ private theorem reference_le_ceiling_initial
     (genesis : Genesis (config := config) (checks := checks) g)
     (early : x.fork < .glamsterdam) (electra : .pectra ≤ x.fork) :
     referenceStake x ≤ stakeCeilingAt config x high 0 :=
-  (funding_active_le x early (shared.pubkeysDistinct genesis)).trans
+  (funding_active_le x early
+    (shared.pubkeysDistinct genesis (Nat.lt_trans early (by decide)))).trans
     (funded_le_ceiling_initial electra)
 theorem floor_le_initial (x : ForkedBeaconState preset) (high t : Nat) :
     stakeFloorAt config x high t ≤ stakeFloorAt config x high 0 := by
@@ -125,7 +126,8 @@ theorem total_same_epoch {x y : ForkedBeaconState preset}
       i.toNat < x.state.validators.data.size := fun i member =>
     lt_size_of_mem_getActiveValidatorIndices member
   have weights := run_same_epoch_effective tail same
-  have active := (activeKept_of_chainSteps tail.chainSteps).getActiveValidatorIndices_eq
+  have active := (activeKept_of_chainSteps tail.chainSteps
+    (.inl (Nat.lt_trans early (by decide)))).getActiveValidatorIndices_eq
     (getCurrentEpoch_le_activityFixedEpoch x.state)
   have totalValue := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok computed)).2.2
   have equal : (∑ i ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset,
@@ -155,7 +157,7 @@ theorem increment_le_reference
     exact guard.2.2.2.2.2.2.2.2.2.2.2.1 0 (by omega)
   have positiveStake : 0 < referenceStake x :=
     positiveFloor.trans_le (floor_initial_le_reference x high)
-  have unique := (shared.pubkeysDistinct genesis)
+  have unique := shared.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   have inside : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       i.toNat < x.state.validators.data.size := fun i member =>
     lt_size_of_mem_getActiveValidatorIndices member
@@ -646,17 +648,26 @@ def ReducedIdentity (x y : ForkedBeaconState preset) (c : Finset BLSPubkey) : Pr
       stateDrift x y
 end RunContracts
 
+/-- The keys that exit before both selected calls are absent from the keys those calls read.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 def CachedAbsenceProducer : Prop := ∀ {g x a b : ForkedBeaconState preset}
   (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b),
   Genesis (config := config) (checks := checks) g → Parameters preset →
+  a.fork < .pq → b.fork < .pq →
   ∀ one two : EitherCall (shared.append left) (shared.append right),
   (getCurrentEpoch x.state).toNat < min one.targetEpoch two.targetEpoch →
   exitedBefore x (min one.targetEpoch two.targetEpoch) ∩ recentKeys one.state.state = ∅ ∧
     exitedBefore x (min one.targetEpoch two.targetEpoch) ∩ recentKeys two.state.state = ∅
 
+/-- Two conflicting finalized checkpoints transfer the reduced unslashed stake to accountable keys,
+or yield hash evidence.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 def ReducedTransferProducer : Prop := ∀ {g x a b : ForkedBeaconState preset}
   (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b),
   Parameters preset → Genesis (config := config) (checks := checks) g →
+  a.fork < .pq → b.fork < .pq →
   EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat →
   EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat →
   a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch →

@@ -362,6 +362,18 @@ theorem upgradeToHeze_registryLoad_le {pre : BeaconState preset .glamsterdam}
   rw [dite_eq_left (by decide), dite_eq_left (by decide)]
   exact Nat.le_refl _
 
+/-- The upgrade to PQ keeps the registry and maps each pending deposit to one, so keeps the count.
+-/
+theorem upgradeToPq_registryLoad_le {pre : BeaconState preset .hegota}
+    {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after) :
+    registryLoad after ≤ registryLoad pre := by
+  have size := upgradeToPq_validators_size computed
+  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp computed
+  unfold registryLoad
+  rw [dite_eq_left (by decide), dite_eq_left (by decide)]
+  simp only [upgradePqFields, computePendingDeposits, Array.size_map] at size ⊢
+  omega
+
 /-- One upgrade at most doubles the count when it leads to Electra.
 
 It never raises the count otherwise. -/
@@ -412,6 +424,10 @@ private theorem upgradeNext_registryLoad_le_double {pre : ForkedBeaconState pres
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
     exact le_ite_mul _ (upgradeToHeze_registryLoad_le upgraded)
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    exact le_ite_mul _ (upgradeToPq_registryLoad_le upgraded)
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- The upgrades due at a slot at most double the count when they cross Electra.

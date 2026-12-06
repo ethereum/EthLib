@@ -2107,7 +2107,8 @@ Not yet released.
   `checkFrameInclusion_frameFees` and `checkFrameTransaction_maxFee_lt` move from `Blocks/Burn.lean` (namespace `Blocks`) to `Transactions/FrameGasBound.lean` (namespace `Transactions`) and are now public; `Transactions.funded_prepareFirstFrame` is now public.
   `stateTransition_ne_noAccount`, `stateTransition_ne_balanceOverflow` and `stateTransition_eq_error_invalid` keep the condition for now.
 
-- In Lean, the signed theorems of direct accountable safety now hold at every fork, assuming that the PQ upgrade lies in the shared prefix when a run reaches PQ.
+- In Lean, the signed theorems of direct accountable safety now count leanXMSS signers, through `VoteSignedIn` and `voteSignings`.
+  Once the fork boundary runs the upgrade to PQ (the entry below), they take again that both runs end before PQ, and the hypotheses listed here are discharged inside their proofs.
   `signedConflict_of_accountable`, `accountableKeys_subset_signedConflictKeys`, `accountable_safety_signed`, `accountable_safety_signed_third`, `accountable_safety_signed_indices` and `accountable_safety_signed_third_indices` no longer ask that both runs end before PQ.
   They take the hypothesis that the PQ upgrade lies in the shared prefix when a run reaches PQ, and three leanXMSS soundness assumptions: on the proof checks of blocks (`starkCalls`), on the proof checks of attester slashings (the new `xmssAggregateCalls`), and on the leanXMSS header checks (`xmssVerifyCalls`).
   `accountable_safety_signed_of_lt_pq` and `accountable_safety_signed_third_of_lt_pq` keep the old hypotheses, and count the signers with no leanXMSS signature at all; `xmssSoundOn_of_lt_pq` and `pqInSharedPrefix_of_lt_pq` discharge the new hypotheses for runs that end before PQ.
@@ -2116,6 +2117,28 @@ Not yet released.
   `SigningEvidence` reads the vote signings through the new `voteSignings`, which adds `starkSignings` to `attestationSignings`; `voteSignings_eq_of_lt_pq` shows that nothing is added for a run that ends before PQ.
   These definitions and theorems move from `DirectSafety/Signatures.lean` to the new `DirectSafety/SignedSafety.lean`, with `AttestationCheck.voteSignedIn` and `Run.voteSignedIn_of_accepted`.
   `AttestationCheck.xmssSignedIn`, `Run.attestationCheck_of_step_accepted`, `attestationSignings_subset_voteSignings`, `starkCalls_eq_empty`, `starkSignings_eq_empty`, `xmssAggregateCalls_eq_empty` and `Validator.xmssPubkey_eq_of_keysAt` are new.
+
+- In Lean, the fork boundary runs the upgrade to PQ of EIP-8530: `upgradeNext` takes a Heze state to `upgradeToPq`, in place of an error.
+  - `Consensus/Proofs/Transition/UpgradePq.lean` proves the upgrade: `upgradeToPq_ok_iff` reads it from its four computed parts, `PqMigrated` and `upgradeToPq_validator` give each validator after it, `upgradeToPq_validators_size`, `upgradeToPq_keysOfFork`, `upgradeToPq_exit_of_unregistered`, `upgradeFrame_upgradeToPq` and `upgradeToPq_getAggregationCommittee`.
+    `upgradeToPq_isActiveAt` states activity after it exactly: a position is active when it was active before and either the epoch is before the fork epoch or a PQ registration names it.
+    `validatorPqData` names the map of registrations that `computeValidators` reads.
+    The builder payment theorems of `UpgradePq/BuilderPayments.lean` now read the upgrade through `upgradeToPq_ok_iff`.
+  - `UpgradeFrame` drops its field `beforePq`; its fields `pubkeysPrefix` and `pubkeysDistinct` take that the fork after it is before PQ, since that upgrade rewrites the key field of each validator.
+  - The bands of hysteresis across the upgrades (`Hysteresis.upgrade`) move to `Consensus/Proofs/Transition/UpgradeHysteresis.lean`, and cover the upgrade to PQ.
+  - New helpers of the fork boundary: `fork_lt_pq_of_upgradeNext`, `within_pq_split` and `processUpgrades_induction_within`.
+    A span of a run "does not cross into PQ" when its last state is before PQ or its first state is at PQ.
+  - Facts that fail across the upgrade to PQ take that the span does not cross into PQ, or that the last state is before PQ.
+    Each validator without a PQ registration exits by the fork epoch, each key field changes, and each unregistered builder becomes withdrawable.
+    Per-upgrade lemmas take that the fork after it is before PQ: `activeKept_upgradeNext`, `upgradeNext_validators_of_electra`, `registryLifecycle_upgradeNext`, `FlagsActive.of_upgradeNext`, `upgradeNext_supplyPotential_le`, `RunBounded.of_upgradeNext`, `CapStep.upgrade`.
+    Step and run lemmas take the span condition: `validatorKeys_prefix_and_distinct_of_chainSteps` (the genesis form takes that the chain ends before PQ), `ChainStep.activeKept`, `activeKept_of_chainSteps`, `ChainStep.exit_assigned_activated`, `RegistryLifecycle.chainStep`, `Run.registryLifecycle`, `Run.registryKept`, `ForkedBuilderDebtCovered.processUpgrades`, `.advanceSlotAcross`, `.advanceSlotsAcross`, `.processSlotsAcross` and `.stateTransitionAcross`, `PendingConsolidationsSound.processUpgrades`, `ChainStep.flagsActive`, `flagsActive_of_chainSteps`, `CapStep.run`, the slashed-exit, departure-charge and retired-validator run theorems, and `SlackStepHypotheses.of_activeSetAt`.
+    Theorems that end a run before PQ take that: the `Run.pendingConsolidations*` family, `Run.pubkeysDistinct`, `selected_vote_key`, the quorum theorems of direct safety, the slack-finality theorems, `Run.lookaheadActive`, `exited_not_proposer`, `effectiveFall_le`.
+    Accountable safety (`accountable_safety*`, `accountable_justified_unique*`, `conflicting_fields_quorums` and their views) takes that both runs end before PQ, and so do `accountableAt_iff`, `accountableKeys_eq_image`, `stake_accountableKeys`, `accountable_safety_indices` and `accountable_safety_third_indices`.
+    The signed theorems of accountable safety (`signedConflict_of_accountable`, `accountableKeys_subset_signedConflictKeys`, `accountable_safety_signed`, `accountable_safety_signed_third` and their index forms) now take that both runs end before PQ, in place of the hypothesis that the PQ upgrade lies in the shared prefix and the three leanXMSS soundness assumptions: their PQ case was only vacuous while the upgrade failed, and distinct keys across the upgrade are not proved yet, which would need an invariant that registrations hold distinct PQ keys and that legacy keys do not collide.
+    `HeaderCheck.proposerIndex_eq` takes that the tail ends before PQ, and `accountable_safety_signed_of_lt_pq` and `accountable_safety_signed_third_of_lt_pq` are now instances of the signed theorems.
+    The key lemmas of a tail from a state (`validatorKeys_prefix_of_contains_start`, `slashingEvidence_keyAt_of_at`, `slashingEvidenceAt_of_keyAt`) take the span condition, so a tail from a state at PQ still uses them.
+    The fork-choice store and fast-confirmation execution theorems take that the fork is before PQ.
+  - New facts that hold at every fork: `Run.validators_size_le`, `Run.activationKept`, `Run.within_of_same_epoch`, `upgradeNext_validatorCap_mono`.
+  - `Base/Proofs/MapM.lean` gains `mapIdxM_go_ok` and `mapIdxM_ok_getElem`.
 
 - In Lean, the gas bounds of a block body now cover the frame transactions of EIP-8141.
   `applyTransactions_execution_le_of_glamsterdam`, `applyTransactions_state_le_of_glamsterdam` and `applyTransactions_gas_le` no longer ask for a body with no frame transaction, and take no new hypothesis.

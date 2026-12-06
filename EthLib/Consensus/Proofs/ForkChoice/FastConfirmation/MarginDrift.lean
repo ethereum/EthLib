@@ -526,7 +526,7 @@ private theorem activeKept_four {source state : BeaconState preset fork}
         isActiveAt source (getCurrentEpoch state) position := by
   have steps := run.some.chainSteps
   refine ⟨currentEpoch_le_of_chainSteps steps, fun position => ?_⟩
-  refine activeKept_of_chainSteps steps _ ?_ position
+  refine activeKept_of_chainSteps steps (Nat.lt_or_ge _ _) _ ?_ position
   show getCurrentEpoch state ≤ activityFixedEpoch source
   rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
   have := (getCurrentEpoch state).toNat_lt

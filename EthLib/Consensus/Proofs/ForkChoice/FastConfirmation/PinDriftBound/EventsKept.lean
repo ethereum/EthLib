@@ -315,6 +315,7 @@ theorem Run.events_kept {x y : ForkedBeaconState preset} (holds : Invariant x.st
   -- The steps of the run before the slot keep the registry.
   have run : RegistryKept x.state u.state :=
     Run.registryKept holds pre
+      (.inl (Nat.lt_trans (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early) (by decide)))
   -- A slot step records a deposit event only for the pending deposits of its epoch pass.
   --
   -- So the event starts at the input of that pass.

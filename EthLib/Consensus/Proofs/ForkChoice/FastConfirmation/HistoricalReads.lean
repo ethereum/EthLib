@@ -56,8 +56,11 @@ Otherwise two runs from the anchor give direct-safety evidence.
 
 That evidence is relative to the anchor, and its drift counts from the anchor.
 
-With enough churn since the anchor, it holds with no accountable key. -/
+With enough churn since the anchor, it holds with no accountable key.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.finalizedFamily_or_historical_evidence {anchor : Store preset fork}
+    (beforePq : fork < .pq)
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -78,14 +81,18 @@ public theorem Execution.finalizedFamily_or_historical_evidence {anchor : Store 
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root) ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
-  exact e.finalized_prefix_or_accountable anchorStore anchored parameters genesis pre
+  exact e.finalized_prefix_or_accountable
+      (beforePq := beforePq) anchorStore anchored parameters genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honest inTime) absent
     (fun w member k time =>
       (e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots bounded w member k
         time).1) early enough terminal
 
-/-- Honest justified checkpoints agree at each epoch up to the horizon, or evidence holds. -/
+/-- Honest justified checkpoints agree at each epoch up to the horizon, or evidence holds.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.selectedCheckpointsAgree_or_evidence {anchor : Store preset fork}
+    (beforePq : fork < .pq)
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -113,15 +120,19 @@ public theorem Execution.selectedCheckpointsAgree_or_evidence {anchor : Store pr
   obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, first, second, selectedFirst,
     selectedSecond, epoch, inHorizon, different⟩ := agree
   have nonzero := e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA
-  rcases e.justified_eq_or_accountable anchorStore anchored parameters genesis pre
+  rcases e.justified_eq_or_accountable
+      (beforePq := beforePq) anchorStore anchored parameters genesis pre
       anchorSlot nonzero absent early enough terminal honestA honestB timeA timeB selectedFirst
       selectedSecond epoch inHorizon with same | evidence
   · exact absurd same different
   · exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, first, second, selectedFirst,
       selectedSecond, epoch, different, evidence⟩
 
-/-- A held state's justified checkpoint reads every honest finalized checkpoint up to its epoch. -/
+/-- A held state's justified checkpoint reads every honest finalized checkpoint up to its epoch.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.heldFinality_or_evidence {anchor : Store preset fork}
+    (beforePq : fork < .pq)
     {horizon : Epoch} {last : Nat} {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩)
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -185,15 +196,19 @@ public theorem Execution.heldFinality_or_evidence {anchor : Store preset fork}
       (UInt64.le_trans (forward.forwardReachable.blockState_epoch_le_current slots
         (UInt64.le_of_eq anchorSlot) epochOk r st held)
         (bounded b honestB j _ timeB epochOk))
-  have result := e.held_finalized_read_or_accountable anchorStore anchored parameters genesis pre
+  have result := e.held_finalized_read_or_accountable
+      (beforePq := beforePq) anchorStore anchored parameters genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA)
     absent early enough terminal honestA honestB timeA timeB held after ordered inHorizon
   exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, result.resolve_left failed⟩
 
 /-- Each honest finalized checkpoint is on every honest justified chain at its epoch or later.
 
-That chain is of the realized or the unrealized justified checkpoint. -/
+That chain is of the realized or the unrealized justified checkpoint.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.crossStoreFinality_or_evidence {anchor : Store preset fork}
+    (beforePq : fork < .pq)
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -244,7 +259,8 @@ public theorem Execution.crossStoreFinality_or_evidence {anchor : Store preset f
     rcases selected with rfl | rfl
     · exact within.1
     · exact within.2
-  have result := e.finalized_read_or_accountable anchorStore anchored parameters genesis pre
+  have result := e.finalized_read_or_accountable
+      (beforePq := beforePq) anchorStore anchored parameters genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA)
     absent early enough terminal honestA honestB timeA timeB selected inHorizon ordered
   exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, second, selected,
@@ -540,8 +556,11 @@ public theorem Execution.finalized_ancestor_of_heads {Δ last : ℕ} {anchor : S
 
 Otherwise two honest stores collide, or cross-store direct-safety evidence holds.
 
-That evidence counts drift from the anchor, so enough churn since then makes it hold. -/
+That evidence counts drift from the anchor, so enough churn since then makes it hold.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.finalized_ancestor_of_heads_or_evidence
+    (beforePq : fork < .pq)
     {Δ last : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
     -- The anchor state is reached by a run from genesis.
     (pre : Run config checks g ⟨fork, anchorState⟩) (genesis : Genesis config checks g)
@@ -583,7 +602,8 @@ public theorem Execution.finalized_ancestor_of_heads_or_evidence
   rcases e.blocksAgree_or_collision last with agree | collision
   swap
   · exact .inr (.inl collision)
-  rcases e.crossStoreFinality_or_evidence anchored start anchorSlot boundary slots bounded roots
+  rcases e.crossStoreFinality_or_evidence
+      (beforePq := beforePq) anchored start anchorSlot boundary slots bounded roots
       absent parameters genesis pre early enough terminal with crossFinal | direct
   swap
   · exact .inr (.inr direct)

@@ -4499,7 +4499,7 @@ private theorem ScheduledFree.compoundingExcess {config : Config}
 private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
     (caps : CapOrder preset)
-    (ok : upgradeNext config checks s = .ok t) :
+    (ok : upgradeNext config checks s = .ok t) (beforePq : t.val.fork < .pq) :
     CapStepR config s.state t.val.state ∧
       (t.val.fork < .glamsterdam → ∀ c, PartialsAt c s.state → PartialsAt c t.val.state) ∧
       (t.val.fork < .glamsterdam →
@@ -4681,6 +4681,8 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
       (fun early => ((by decide : ¬ Fork.hegota < .glamsterdam) early).elim),
       (fun early => ((by decide : ¬ Fork.hegota < .glamsterdam) early).elim),
       fun early => ((by decide : ¬ Fork.hegota < .glamsterdam) early).elim⟩
+  · obtain ⟨_, _, rfl⟩ := ok
+    exact absurd beforePq (Nat.lt_irrefl _)
 
 private theorem preKeyCharge_upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
@@ -4703,10 +4705,12 @@ private theorem preKeyCharge_upgrade {s : ForkedBeaconState preset}
     exact (Nat.lt_irrefl _ early).elim
   · obtain ⟨_, _, rfl⟩ := ok
     exact ((by decide : ¬ Fork.hegota < .glamsterdam) early).elim
+  · obtain ⟨_, _, rfl⟩ := ok
+    exact ((by decide : ¬ Fork.pq < .glamsterdam) early).elim
 
 private theorem CapStep.upgrades {s t : ForkedBeaconState preset}
     (caps : CapOrder preset)
-    (ok : processUpgrades config checks s = .ok t) :
+    (ok : processUpgrades config checks s = .ok t) (within : t.fork < .pq ∨ .pq ≤ s.fork) :
     CapStepR config s.state t.state ∧
       (t.fork < .glamsterdam → ∀ c, PartialsAt c s.state → PartialsAt c t.state) ∧
       (t.fork < .glamsterdam →
@@ -4722,8 +4726,12 @@ private theorem CapStep.upgrades {s t : ForkedBeaconState preset}
   fun_induction processUpgrades config checks s generalizing t with
   | case1 s due ih =>
     obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp ok
-    obtain ⟨first, partials, funded, scheduled⟩ := CapStepR.upgrade caps nextOk
-    obtain ⟨last, assigned, retained, charge, reserve⟩ := ih next rest
+    -- An upgrade starts before PQ, so the upgrades end before PQ.
+    have finalEarly : t.fork < .pq :=
+      within.resolve_right (Nat.not_le_of_lt (fork_lt_pq_of_upgradeNext nextOk))
+    obtain ⟨last, assigned, retained, charge, reserve⟩ := ih next rest (.inl finalEarly)
+    obtain ⟨first, partials, funded, scheduled⟩ :=
+      CapStepR.upgrade caps nextOk (Nat.lt_of_le_of_lt last.forks finalEarly)
     exact ⟨first.trans last,
       (fun early c => assigned early c ∘ partials (Nat.lt_of_le_of_lt last.forks early) c),
       (fun early capped => retained early (first.capped capped) ∘
@@ -4752,24 +4760,27 @@ private theorem CapStep.step {s t : ForkedBeaconState preset}
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨first, partials, _⟩ := CapStepR.slot slotOk
-    obtain ⟨last, assigned, _⟩ := CapStep.upgrades caps upgrades
+    obtain ⟨last, assigned, _⟩ :=
+      CapStep.upgrades caps upgrades (.inl (Nat.lt_trans early (by decide)))
     exact ⟨first.trans last, fun c => assigned early c ∘ partials c⟩
 
 /-- Each step of a run is a cap step, at every fork. -/
 private theorem CapStepR.run_all {s t : ForkedBeaconState preset}
     (run : Run config checks s t)
-    (caps : CapOrder preset) :
+    (caps : CapOrder preset) (within : t.fork < .pq ∨ .pq ≤ s.fork) :
     CapStepR config s.state t.state := by
   induction run with
   | nil => exact CapStepR.refl _
   | snoc pre step ih =>
-    refine ih.trans ?_
+    obtain ⟨before, stepWithin⟩ :=
+      within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
+    refine (ih before).trans ?_
     cases step with
     | block engine signed due ok =>
       exact (CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1).1
     | slot ok =>
       obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-      exact (CapStepR.slot slotOk).1.trans (CapStep.upgrades caps upgrades).1
+      exact (CapStepR.slot slotOk).1.trans (CapStep.upgrades caps upgrades stepWithin).1
 
 /-- A validator's withdrawal cap is at least the maximum effective balance before Electra. -/
 theorem minimum_cap
@@ -4852,13 +4863,14 @@ private theorem CapStep.run_of {g s t : ForkedBeaconState preset}
           finiteBefore capped
           valid.balancesMatch
           (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-            (shared.append pre).chainSteps).2
+            (shared.append pre).chainSteps (Nat.lt_trans early (by decide))).2
           (fun altair => ((shared.append pre).syncCommittee_activation_assigned genesis altair).1)
           held
       | slot ok =>
         obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
         obtain ⟨slotStep, _, slotFunded, _⟩ := CapStepR.slot slotOk
-        obtain ⟨upStep, _, upFunded, _⟩ := CapStep.upgrades caps upgrades
+        obtain ⟨upStep, _, upFunded, _⟩ :=
+          CapStep.upgrades caps upgrades (.inl (Nat.lt_trans early (by decide)))
         exact upFunded early (slotStep.capped capped)
           (slotFunded (Nat.lt_of_le_of_lt upStep.forks early) caps.activation aligned.1
             (minimum_cap caps) valid.balancesMatch targets held)
@@ -4915,13 +4927,13 @@ private theorem run_scheduled_walk {g x : ForkedBeaconState preset}
           capped valid.balancesMatch
           (by obtain ⟨_, _, _, _, initialized⟩ := genesis
               exact (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-                pre.chainSteps).2)
+                pre.chainSteps (Nat.lt_trans before (by decide))).2)
           (fun altair => (pre.syncCommittee_activation_bounded genesis altair).1)
           (held finiteA)
       | slot ok =>
         obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
         have slot := CapStepR.slot slotOk
-        have upgrade := CapStep.upgrades caps upgrades
+        have upgrade := CapStep.upgrades caps upgrades (.inl (Nat.lt_trans before (by decide)))
         exact upgrade.2.2.2.2 before (fun _ => slot.1.capped capped)
           (slot.2.2.2 (Nat.lt_of_le_of_lt last.forks before) valid finiteA caps.activation aligned
             (minimum_cap caps)
@@ -5220,7 +5232,7 @@ private theorem preKeyCharge_step {s t : ForkedBeaconState preset}
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
     have bound := preKeyCharge_slot electra candidate epochs slotOk
-    have up := CapStep.upgrades caps upgrades
+    have up := CapStep.upgrades caps upgrades (.inl (Nat.lt_trans early (by decide)))
     have unchanged := preKeyCharge_upgrades (s := ⟨s.fork, advanced⟩) electra early candidate
       (up.2.2.2.1 electra early candidate) upgrades
     have slot := processUpgrades_slot upgrades
@@ -5288,7 +5300,7 @@ theorem preKeyCharge_run {g x u : ForkedBeaconState preset}
           have charge := (CapStepR.block caps.compounding ok).2.2.2.1 previous.1 earlyA
             (first.proposers earlyA initialProposers) valid.balancesMatch
             (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-              reachable.chainSteps).2
+              reachable.chainSteps (Nat.lt_trans earlyA (by decide))).2
             (fun altair => (reachable.syncCommittee_activation_assigned
               ⟨_, _, _, phase0, initialized⟩ altair).1) candidate
           have summed := Finset.sum_le_sum (s := Finset.range after.validators.data.size)
@@ -5508,10 +5520,13 @@ theorem CapStep.slot {f : Fork} {s t : BeaconState preset f}
       scheduled (Nat.lt_trans early (by decide)) valid finite activation aligned caps
         (fun electra => (Nat.not_le_of_lt early electra).elim) unassigned (held early)⟩
 
+/-- An upgrade is a cap step, and it keeps the queued and the scheduled balances.
+
+It must end before PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
 theorem CapStep.upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
     (caps : CapOrder preset)
-    (ok : upgradeNext config checks s = .ok t) :
+    (ok : upgradeNext config checks s = .ok t) (beforePq : t.val.fork < .pq) :
     CapStep config s.state t.val.state ∧
       (t.val.fork < .glamsterdam → AssignedPartials s.state → AssignedPartials t.val.state) ∧
       (t.val.fork < .glamsterdam →
@@ -5519,7 +5534,7 @@ theorem CapStep.upgrade {s : ForkedBeaconState preset}
           v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset s.fork v) →
         UnassignedEligibleBalance s.state → UnassignedEligibleBalance t.val.state) ∧
       (ScheduledEligibleBalance s.state → ScheduledEligibleBalance t.val.state) := by
-  obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.upgrade caps ok
+  obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.upgrade caps ok beforePq
   exact ⟨step.toCapStep, fun early held => (partials early False held.at).old, funded,
     fun held early =>
       scheduled (Nat.lt_trans early (by decide))
@@ -5535,14 +5550,14 @@ Proved only before Gloas: an unassigned validator keeps its eligible balance.
 That needs a run from genesis, aligned caps and a finite epoch. -/
 theorem CapStep.run {s t : ForkedBeaconState preset}
     (run : Run config checks s t)
-    (caps : CapOrder preset) :
+    (caps : CapOrder preset) (within : t.fork < .pq ∨ .pq ≤ s.fork) :
     CapStep config s.state t.state ∧
       (t.fork < .glamsterdam → AssignedPartials s.state → AssignedPartials t.state) ∧
       (Invariant s.state → Invariant t.state) ∧
       (t.fork < .glamsterdam → Genesis (config := config) (checks := checks) s →
         MaxEffectiveBalancesAligned preset →
         getCurrentEpoch t.state < FAR_FUTURE_EPOCH → UnassignedEligibleBalance t.state) :=
-  ⟨(CapStepR.run_all run caps).toCapStep,
+  ⟨(CapStepR.run_all run caps within).toCapStep,
     fun early held => ((CapStepR.run run caps early).2.1 False held.at).old,
     fun held => Run.invariant held run,
     fun early => (CapStepR.run run caps early).2.2.2⟩
@@ -5564,10 +5579,13 @@ theorem CapStep.advanceSlot {f : Fork} {s t : BeaconState preset f}
     (ok : advanceSlot config checks s = .ok t) : CapStep config s t :=
   (CapStepR.slot ok).1.toCapStep
 
-/-- The upgrades due at a slot are a cap step. -/
+/-- The upgrades due at a slot are a cap step.
+
+They must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
 theorem CapStep.processUpgrades {s t : ForkedBeaconState preset} (caps : CapOrder preset)
-    (ok : processUpgrades config checks s = .ok t) : CapStep config s.state t.state :=
-  (CapStep.upgrades caps ok).1.toCapStep
+    (ok : processUpgrades config checks s = .ok t) (within : t.fork < .pq ∨ .pq ≤ s.fork) :
+    CapStep config s.state t.state :=
+  (CapStep.upgrades caps ok within).1.toCapStep
 
 end Internal
 

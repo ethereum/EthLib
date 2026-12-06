@@ -1221,7 +1221,9 @@ private theorem duty_prefix_bounds {anchor : Store preset fork} {time : ℕ} {ho
 
 /-- Honest duties give support or coverage, a store collision, or accountable safety evidence.
 
-The evidence is relative to the anchor. -/
+The evidence is relative to the anchor.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ : ℕ} (sync : e.Synchronous Δ)
     (slots : 0 < config.SLOT_DURATION_MS)
     {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
@@ -1234,6 +1236,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ : ℕ} (sync
     {horizon : Epoch}
     (parameters : DirectSafety.Parameters preset)
     {g : ForkedBeaconState preset} (genesis : Genesis config checks g)
+    (beforePq : fork < .pq)
     (pre : Run config checks g ⟨fork, anchorState⟩)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
@@ -1322,7 +1325,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ : ℕ} (sync
           ((e.world k).state w).justifiedCheckpoint.epoch.toNat := by
   obtain ⟨anchorNonzero, bounded⟩ := duty_prefix_bounds anchored start sound slots anchorSlot
     inHorizon nonzero receiver atTime
-  rcases e.finalized_prefix_or_accountable anchored start parameters genesis pre anchorSlot
+  rcases e.finalized_prefix_or_accountable anchored start parameters genesis beforePq pre anchorSlot
       anchorBoundary anchorNonzero anchorParent bounded early enough heldEnough with
     chain | evidence
   · exact .inl (e.mem_supportersOf_of_duty_epoch_core sync slots admitted fits prompt
@@ -1334,7 +1337,9 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ : ℕ} (sync
 open scoped Classical in
 /-- An honest-duty margin gives head ancestry, a store collision, or accountable safety evidence.
 
-The evidence is relative to the anchor. -/
+The evidence is relative to the anchor.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sync : e.Synchronous Δ)
     (slots : 0 < config.SLOT_DURATION_MS)
     {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
@@ -1347,6 +1352,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sy
     {horizon : Epoch}
     (parameters : DirectSafety.Parameters preset)
     {g : ForkedBeaconState preset} (genesis : Genesis config checks g)
+    (beforePq : fork < .pq)
     (pre : Run config checks g ⟨fork, anchorState⟩)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
@@ -1444,7 +1450,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sy
   classical
   obtain ⟨anchorNonzero, bounded⟩ := duty_prefix_bounds anchored start sound slots anchorSlot
     inHorizon nonzero receiver atTime
-  rcases e.finalized_prefix_or_accountable anchored start parameters genesis pre anchorSlot
+  rcases e.finalized_prefix_or_accountable anchored start parameters genesis beforePq pre anchorSlot
       anchorBoundary anchorNonzero anchorParent bounded early enough heldEnough with
     chain | evidence
   · exact .inl (e.isAncestor_getHead_of_duty_epoch_core sync slots admitted fits prompt

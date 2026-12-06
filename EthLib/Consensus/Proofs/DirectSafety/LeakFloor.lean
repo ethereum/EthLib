@@ -339,7 +339,8 @@ private theorem step_recent {g x m n : ForkedBeaconState preset}
     simp only [getPreviousEpoch, epoch]
   obtain ⟨-, -, -, -, -, -, -, -, toBefore, during, toEnd, -⟩ :=
     step.balanceEvents_sites early holds caps.compounding replayed e member
-  obtain ⟨u, atM, vu⟩ := pre.registryLifecycle.validators i v found
+  obtain ⟨u, atM, vu⟩ := (pre.registryLifecycle (.inl (Nat.lt_trans
+    (Nat.lt_of_le_of_lt step.chainStep.fork_le early) (by decide)))).validators i v found
   obtain ⟨w, atE, uw⟩ := toBefore.validators i u atM
   obtain ⟨z, atN, wz⟩ := (during.trans toEnd).validators i w atE
   have startEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
@@ -352,7 +353,7 @@ private theorem step_recent {g x m n : ForkedBeaconState preset}
   · -- A key active at an epoch up to the start stays active there through the step.
     rintro ⟨u', atM', recent⟩
     obtain rfl : u = u' := Option.some.inj (atM.symm.trans atM')
-    have kept := step.chainStep.activeKept
+    have kept := step.chainStep.activeKept (.inl (Nat.lt_trans early (by decide)))
     have lift (epoch : Epoch) (within : epoch.toNat ≤ (getCurrentEpoch m.state).toNat)
         (on : isActiveValidator u epoch = true) : isActiveValidator w epoch = true := by
       have atStart : isActiveAt m.state epoch i = true :=
@@ -398,7 +399,8 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
       recent
   obtain ⟨u, atM, capLe⟩ := pre.validatorCap_mono caps i v found
   obtain rfl : u = u' := Option.some.inj (atM.symm.trans atM')
-  obtain ⟨z, atN, -⟩ := (RegistryLifecycle.chainStep step.chainStep).validators i u atM
+  obtain ⟨z, atN, -⟩ := (RegistryLifecycle.chainStep step.chainStep
+    (.inl (Nat.lt_trans early (by decide)))).validators i u atM
   -- The key is a validator index of the registry.
   have xEarly : x.fork < .glamsterdam := Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps)
     (Nat.lt_of_le_of_lt step.chainStep.fork_le early)
@@ -437,13 +439,15 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
 
 /-- A key recent at the end of a step was recent at its start. -/
 private theorem run_recent_back {x m n : ForkedBeaconState preset}
-    (pre : Run config checks x m) (step : Step config checks m n)
+    (pre : Run config checks x m) (step : Step config checks m n) (early : n.fork < .pq)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
     Recent i n → Recent i m := by
   rintro ⟨z, atN, recent⟩
-  obtain ⟨u, atM, vu⟩ := pre.registryLifecycle.validators i v found
-  obtain ⟨z', atN', uz⟩ := (RegistryLifecycle.chainStep step.chainStep).validators i u atM
+  obtain ⟨u, atM, vu⟩ := (pre.registryLifecycle
+    (.inl (Nat.lt_of_le_of_lt step.chainStep.fork_le early))).validators i v found
+  obtain ⟨z', atN', uz⟩ :=
+    (RegistryLifecycle.chainStep step.chainStep (.inl early)).validators i u atM
   obtain rfl : z = z' := Option.some.inj (atN.symm.trans atN')
   exact ⟨u, atM, recent_between_of_active x.state m.state n.state v u z vu uz
     (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps))
@@ -487,7 +491,7 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
       regime.imp_left fun electra => Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
     have recent := step_recent shared pre genesis caps step early stepRegime addedOk i v found
       active
-    have back := run_recent_back pre step i v found active
+    have back := run_recent_back pre step (Nat.lt_trans early (by decide)) i v found active
     refine ⟨linked.append (step_linked step early addedOk i), ?_, ?_, ?_⟩
     · refine List.pairwise_append.mpr ⟨order, pairwise_of_mem fun a one d two out => ?_,
         fun a one d two out => ?_⟩

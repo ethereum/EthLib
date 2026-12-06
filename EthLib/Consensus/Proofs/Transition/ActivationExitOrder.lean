@@ -735,7 +735,7 @@ private theorem foldQueuePreActivation {electra : .pectra ≤ fork} :
 
 private theorem upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (ok : Consensus.upgradeNext config checks pre = .ok post) :
+    (ok : Consensus.upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
     Kept config pre.state post.val.state := by
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
@@ -774,6 +774,8 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact of_data (upgradeHezeFields_lists _).1
+  · obtain ⟨_, -, rfl⟩ := ok
+    exact absurd early (Nat.lt_irrefl _)
 
 private theorem processEffectiveBalanceUpdates
     (ok : Consensus.processEffectiveBalanceUpdates state = .ok after) :
@@ -930,22 +932,25 @@ private theorem genesis {g : ForkedBeaconState preset}
 
 private theorem chainStep {first last : ForkedBeaconState preset}
     (valid : Invariant first.state) (holds : Holds config first.state)
-    (step : ChainStep config checks first last) (early : first.fork < .pq) :
+    (step : ChainStep config checks first last) (early : last.fork < .pq) :
     Holds config last.state := by
+  have first_early := Nat.lt_of_le_of_lt step.fork_le early
   cases step with
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    have slot := Kept.advanceSlot valid early slotOk
-    exact processUpgrades_induction
+    have slot := Kept.advanceSlot valid first_early slotOk
+    exact processUpgrades_induction_within
       (property := fun post => Holds config post.state)
-      (fun before ok => ⟨(Kept.upgradeNext ok).3 before.1, (Kept.upgradeNext ok).1 before.2.1,
-        (Kept.upgradeNext ok).2 before.2.2.1, (Kept.upgradeNext ok).eligible before.2.2.2.1,
-        (Kept.upgradeNext ok).upper before.2.2.2.2.1,
-        (Kept.upgradeNext ok).activated before.1 before.2.2.2.2.2⟩)
+      (fun before ok later => ⟨(Kept.upgradeNext ok later).3 before.1,
+        (Kept.upgradeNext ok later).1 before.2.1,
+        (Kept.upgradeNext ok later).2 before.2.2.1,
+        (Kept.upgradeNext ok later).eligible before.2.2.2.1,
+        (Kept.upgradeNext ok later).upper before.2.2.2.2.1,
+        (Kept.upgradeNext ok later).activated before.1 before.2.2.2.2.2⟩)
       (show Holds config (⟨first.fork, advanced⟩ : ForkedBeaconState preset).state from
         ⟨slot.3 holds.1, slot.1 holds.2.1, slot.2 holds.2.2.1, slot.eligible holds.2.2.2.1,
           slot.upper holds.2.2.2.2.1, slot.activated holds.1 holds.2.2.2.2.2⟩)
-      upgrades
+      upgrades (.inl early)
   | block engine signed validate ok =>
     have block := Kept.processBlock (applySignedBlock_ok ok).2.1
     exact ⟨block.3 holds.1, block.1 holds.2.1, block.2 holds.2.2.1,
@@ -1009,7 +1014,7 @@ private theorem Run.activationExitDelay {first last : ForkedBeaconState preset}
   | snoc pre step ih =>
     -- The step starts no later than it ends, so before PQ.
     have before := Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    exact ActivationExitOrder.chainStep (pre.invariant valid) (ih before) step.chainStep before
+    exact ActivationExitOrder.chainStep (pre.invariant valid) (ih before) step.chainStep early
 
 /-- Every validator in a run from genesis to a state before PQ activates no later than it exits. -/
 theorem Run.activationExitOrder {first last : ForkedBeaconState preset}

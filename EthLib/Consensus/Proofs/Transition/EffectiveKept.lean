@@ -9,6 +9,7 @@ import EthLib.Consensus.Proofs.Transition.BlockStep
 import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.Transition.Committees
 import EthLib.Consensus.Proofs.Transition.Requests
+import EthLib.Consensus.Proofs.Transition.UpgradeHysteresis
 import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
@@ -954,6 +955,21 @@ theorem balanceDrift_slot_upper {f : Fork} {s t : BeaconState preset f}
   · rw [kept]; exact Nat.le_max_left _ _
   · exact funded.trans (Nat.le_max_right _ _)
 
+/-- The upgrade to PQ keeps the effective balance at each position. -/
+private theorem effectiveAt_upgradeToPq {pre : BeaconState preset .hegota}
+    {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after) (i : Nat) :
+    effectiveAt ⟨.pq, after⟩ i = effectiveAt ⟨.hegota, pre⟩ i := by
+  unfold effectiveAt
+  cases found : pre.validators.data[i]? with
+  | none =>
+    have size := upgradeToPq_validators_size computed
+    have outside := Array.getElem?_eq_none_iff.mp found
+    simp only [Array.getElem?_eq_none (show after.validators.data.size ≤ i by omega),
+      Option.map_none]
+  | some v =>
+    obtain ⟨migrated, read, holds⟩ := upgradeToPq_validator computed found
+    simp only [read, Option.map_some, Option.getD_some, holds.kept.2.1]
+
 private theorem balanceDrift_upgrade_upper {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
     (ok : upgradeNext config checks s = .ok t) (i : Nat) :
@@ -1004,6 +1020,8 @@ private theorem balanceDrift_upgrade_upper {s : ForkedBeaconState preset}
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact Nat.le_refl _
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    exact Nat.le_of_eq (effectiveAt_upgradeToPq upgraded i)
 
 theorem balanceDrift_upgrades_upper {s t : ForkedBeaconState preset}
     (ok : processUpgrades config checks s = .ok t) (i : Nat) :
@@ -1092,7 +1110,7 @@ theorem Run.effectiveKept_of_same_epoch {x y : ForkedBeaconState preset}
   Run.induction_of_same_epoch (fun z _ => EffectiveKept x.state z.state) (EffectiveKept.refl _)
     (fun _ _ _ ok pre prior =>
       EffectiveKept.trans prior (effectiveKept_processBlock (applySignedBlock_ok ok).2.1)
-        pre.registryLifecycle.size_le)
+        pre.validators_size_le)
     (fun _ _ lastEq cachedOk _ prior => by
       subst lastEq
       obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
@@ -1128,7 +1146,7 @@ private theorem balanceDrift_gain {x y : ForkedBeaconState preset}
     have forkLe := step.chainStep.fork_le
     have middleEarly := Nat.lt_of_le_of_lt forkLe early
     have bound := ih middleEarly
-    have inside := Nat.lt_of_lt_of_le present pre.registryLifecycle.size_le
+    have inside := Nat.lt_of_lt_of_le present pre.validators_size_le
     obtain ⟨initial, path⟩ := Run.balancePath_last pre
     cases step with
     | @block fork before after engine signed due ok =>
@@ -1301,6 +1319,8 @@ private theorem balanceDrift_upgrade_active {s : ForkedBeaconState preset}
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     rfl
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    exact effectiveAt_upgradeToPq upgraded i
 
 theorem balanceDrift_upgrades_active {s t : ForkedBeaconState preset}
     (ok : processUpgrades config checks s = .ok t)
@@ -1310,8 +1330,8 @@ theorem balanceDrift_upgrades_active {s t : ForkedBeaconState preset}
   fun_induction processUpgrades config checks s generalizing t v with
   | case1 s due ih =>
     obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp ok
-    obtain ⟨w, located, lifecycle⟩ := (registryLifecycle_upgradeNext nextOk).validators i v found
-    exact (ih next rest w located (by rwa [lifecycle.activationEpoch activated])).trans
+    obtain ⟨w, located, lifecycle⟩ := (upgradeNext_activationKept nextOk).validators i v found
+    exact (ih next rest w located (by rwa [lifecycle activated])).trans
       (balanceDrift_upgrade_active nextOk i v found activated)
   | case2 s notDue => cases ok; rfl
 
@@ -1337,9 +1357,9 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
   | nil => exact previous
   | @snoc middle last pre step ih =>
     have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    obtain ⟨w, located, lifecycle⟩ := pre.registryLifecycle.validators i v found
+    obtain ⟨w, located, lifecycle⟩ := pre.activationKept.validators i v found
     have assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH := by
-      rwa [lifecycle.activationEpoch activated]
+      rwa [lifecycle activated]
     obtain ⟨z, locatedZ, capMono⟩ := pre.validatorCap_mono caps
       i v found
     have eq : z = w := by rw [located, Option.some.injEq] at locatedZ; exact locatedZ.symm
@@ -1484,9 +1504,9 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_eq_of_balanceBand
   | nil => rfl
   | @snoc middle last pre step ih =>
     have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    obtain ⟨w, located, lifecycle⟩ := pre.registryLifecycle.validators i v found
+    obtain ⟨w, located, lifecycle⟩ := pre.activationKept.validators i v found
     have assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH := by
-      rwa [lifecycle.activationEpoch activated]
+      rwa [lifecycle activated]
     have prior := ih middleEarly fun p member => band p (List.mem_append_left _ member)
     have later (p : ForkedBeaconState preset) (member : p ∈ step.balancePath) :=
       band p (List.mem_append_right _ member)
@@ -1630,9 +1650,9 @@ private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
   | nil => exact ⟨Nat.le_refl _, fun above => absurd above (Nat.lt_irrefl _)⟩
   | @snoc middle last pre step ih =>
     have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    obtain ⟨w, located, lifecycle⟩ := pre.registryLifecycle.validators i v found
+    obtain ⟨w, located, lifecycle⟩ := pre.activationKept.validators i v found
     have assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH := by
-      rwa [lifecycle.activationEpoch activated]
+      rwa [lifecycle activated]
     obtain ⟨z, locatedZ, capMono⟩ := pre.validatorCap_mono caps i v found
     have eq : z = w := by rw [located, Option.some.injEq] at locatedZ; exact locatedZ.symm
     subst z
@@ -2352,7 +2372,8 @@ theorem joining_growth_from_admission {g x y : ForkedBeaconState preset}
     effectiveAt y i ≤ pathCredits i tail.balancePath :=
   -- A validator admitted along a run starts with an effective balance funded by its own balance.
   balanceDrift_join_of_sources shared tail genesis early
-    (fun run _ => run.pendingConsolidation_sources genesis delay) i newKey
+    (fun run aEarly => run.pendingConsolidation_sources genesis delay
+      (Nat.lt_trans aEarly (by decide))) i newKey
 
 /-! ## The proposer across the steps of a slashing -/
 
@@ -2495,7 +2516,7 @@ theorem Run.effective_origin {x y : ForkedBeaconState preset}
     have last : n.fork ≤ m.fork ∨ (.fusaka ≤ m.fork ∧ n.fork < .glamsterdam) :=
       stable.elim (fun fixed => .inl (Nat.le_trans fixed xm))
         (fun ⟨f, e⟩ => .inr ⟨Nat.le_trans f xm, e⟩)
-    have room := Nat.lt_of_lt_of_le inside pre.registryLifecycle.size_le
+    have room := Nat.lt_of_lt_of_le inside pre.validators_size_le
     rcases effective_origin_step step i room last with kept | set
     · rcases ih mid with same | ⟨k, head, rest, split, eq, below⟩
       · exact .inl (kept.trans same)

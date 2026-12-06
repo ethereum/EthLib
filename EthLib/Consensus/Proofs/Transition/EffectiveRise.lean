@@ -44,34 +44,34 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 /-! ## The rise of an effective balance over the end of an epoch -/
 
 open ConsolidationQueueRise in
-/-- Inside one epoch from Altair, the queue keeps its property. -/
+/-- Inside one epoch from Altair and before PQ, the queue keeps its property. -/
 private theorem run_queueFrom {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (altair : .altair ≤ y.fork)
+    (altair : .altair ≤ y.fork) (early : y.fork < .pq)
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
     (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (holds : ∀ {w : ForkedBeaconState preset}, Run config checks x w →
+    (holds : ∀ {w : ForkedBeaconState preset}, Run config checks x w → w.fork < .pq →
       PendingConsolidationInvariant config w.state) :
     ∀ L, QueueFrom L (getCurrentEpoch x.state) x.state →
       QueueFrom L (getCurrentEpoch x.state) y.state := by
-  revert altair
+  revert altair early
   refine Run.induction_of_same_epoch
-    (fun w _ => .altair ≤ w.fork →
+    (fun w _ => .altair ≤ w.fork → w.fork < .pq →
       ∀ L, QueueFrom L (getCurrentEpoch x.state) x.state →
         QueueFrom L (getCurrentEpoch x.state) w.state)
-    (fun _ _ h => h)
-    (fun _ _ _ ok pre prior altair => ?_)
-    (fun _ _ lastEq cachedOk _ prior altair => ?_) tail same
+    (fun _ _ _ h => h)
+    (fun _ _ _ ok pre prior altair beforePq => ?_)
+    (fun _ _ lastEq cachedOk _ prior altair beforePq => ?_) tail same
   · have step := riseStep_processBlock delay (applySignedBlock_ok ok).2.1
     have le := currentEpoch_le_of_chainSteps pre.chainSteps
     intro L start electra
     -- An entry queued before the block keeps its source exit, which the invariant assigns.
-    obtain ⟨old, new⟩ := prior altair L start electra
+    obtain ⟨old, new⟩ := prior altair beforePq L start electra
     obtain ⟨grows, added⟩ := step.2.2 electra
     refine ⟨fun c member => grows c (old c member), fun c member => ?_⟩
     rcases added c member with before | ⟨w, read, later, -⟩
     · rcases new c before with listed | ⟨w, read, later⟩
       · exact .inl listed
-      · obtain ⟨v, found, -, -, assigned⟩ := (holds pre electra).2 c before
+      · obtain ⟨v, found, -, -, assigned⟩ := (holds pre beforePq electra).2 c before
         rw [read, Option.some.injEq] at found
         subst found
         obtain ⟨w', read', kept⟩ := step.2.1.validators _ w read
@@ -79,7 +79,7 @@ private theorem run_queueFrom {x y : ForkedBeaconState preset} (tail : Run confi
     · exact .inr ⟨w, read, UInt64.lt_of_le_of_lt le later⟩
   · subst lastEq
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    exact prior altair
+    exact prior altair beforePq
 
 /-! ### What the epoch keeps up to the update of the effective balances -/
 
@@ -1056,9 +1056,9 @@ theorem effectiveRise_le
   dsimp only at zFork
   subst fZ
   -- The registries of `R` and of `z` are within the limit, since the registry of `y` is.
-  have withinR : r.RegistryWithinLimit := Nat.le_trans tailS.registryLifecycle.size_le within
+  have withinR : r.RegistryWithinLimit := Nat.le_trans tailS.validators_size_le within
   have withinZ : zs.RegistryWithinLimit :=
-    Nat.le_trans ((Run.nil.snoc (.slot edge)).append fromZ').registryLifecycle.size_le within
+    Nat.le_trans ((Run.nil.snoc (.slot edge)).append fromZ').validators_size_le within
   -- The epoch `e` of the branches, and the next one.
   obtain ⟨e, he⟩ : ∃ e, getCurrentEpoch r = e := ⟨_, rfl⟩
   have epochP : getCurrentEpoch q = e := callEpoch.trans he
@@ -1076,14 +1076,14 @@ theorem effectiveRise_le
   have fixedBefore : getPreviousEpoch r ≤ activityFixedEpoch r :=
     UInt64.le_trans (getPreviousEpoch_le r) (getCurrentEpoch_le_activityFixedEpoch r)
   -- What the states of the epoch keep from `R`.
-  have activeP := activeKept_of_chainSteps tailP.chainSteps
-  have activeZ := activeKept_of_chainSteps toZ.chainSteps
+  have activeP := activeKept_of_chainSteps tailP.chainSteps (.inl early)
+  have activeZ := activeKept_of_chainSteps toZ.chainSteps (.inl early)
   have keptP : EffectiveKept r q := tailP.effectiveKept_of_same_epoch callEpoch
   have keptZ : EffectiveKept r zs := toZ.effectiveKept_of_same_epoch zEpoch
-  have growsP := tailP.registryLifecycle.size_le
-  have growsZ := toZ.registryLifecycle.size_le
-  have keysP := (validatorKeys_prefix_and_distinct_of_chainSteps tailP.chainSteps).1
-  have keysZ := (validatorKeys_prefix_and_distinct_of_chainSteps toZ.chainSteps).1
+  have growsP := tailP.validators_size_le
+  have growsZ := toZ.validators_size_le
+  have keysP := (validatorKeys_prefix_and_distinct_of_chainSteps tailP.chainSteps (.inl early)).1
+  have keysZ := (validatorKeys_prefix_and_distinct_of_chainSteps toZ.chainSteps (.inl early)).1
   have committeeP := Run.currentSyncCommittee_eq_of_same_epoch tailP callEpoch
   have committeeZ := Run.currentSyncCommittee_eq_of_same_epoch toZ zEpoch
   -- The reachable invariants.
@@ -1094,18 +1094,18 @@ theorem effectiveRise_le
   have invZ := Run.invariant invG histZ
   have invP := Run.invariant invG histP
   have holdsZ : PendingConsolidationInvariant config zs := fun electra =>
-    histZ.pendingConsolidation_invariant genesis electra withdrawDelay
+    histZ.pendingConsolidation_invariant genesis electra withdrawDelay early
   have holdsP : PendingConsolidationInvariant config q := fun electra =>
-    histP.pendingConsolidation_invariant genesis electra withdrawDelay
+    histP.pendingConsolidation_invariant genesis electra withdrawDelay early
   have holdsR : PendingConsolidationInvariant config r := fun electra =>
-    history.pendingConsolidation_invariant genesis electra withdrawDelay
+    history.pendingConsolidation_invariant genesis electra withdrawDelay early
   -- The slashes, exits, withdrawal epochs and queues inside the epoch.
   have reachable : ∀ {w : ForkedBeaconState preset}, Run config checks ⟨F, r⟩ w →
-      PendingConsolidationInvariant config w.state :=
-    fun pre electra =>
-      (history.append pre).pendingConsolidation_invariant genesis electra withdrawDelay
-  have queueP := run_queueFrom tailP altair callEpoch withdrawDelay reachable
-  have queueZ := run_queueFrom toZ altair zEpoch withdrawDelay reachable
+      w.fork < .pq → PendingConsolidationInvariant config w.state :=
+    fun pre wEarly electra =>
+      (history.append pre).pendingConsolidation_invariant genesis electra withdrawDelay wEarly
+  have queueP := run_queueFrom tailP altair early callEpoch withdrawDelay reachable
+  have queueZ := run_queueFrom toZ altair early zEpoch withdrawDelay reachable
   have wdP := Run.withdrawableKept_of_same_epoch tailP callEpoch invR.balancesMatch
   have wdZ := Run.withdrawableKept_of_same_epoch toZ zEpoch invR.balancesMatch
   -- The slot that ends the epoch.
@@ -1381,7 +1381,7 @@ theorem effectiveRise_le
         · rw [slashedZ] at clearZ; cases clearZ
         · rw [← same]; exact UInt64.le_trans wdLe' dueReset
       -- At `P` the source is slashed or due.
-      obtain ⟨wQ, readQ, -⟩ := tailP.registryLifecycle.validators _ vR readR
+      obtain ⟨wQ, readQ, -⟩ := (tailP.registryLifecycle (.inl early)).validators _ vR readR
       obtain ⟨-, movedQ⟩ := wdP _ vR wQ readR readQ assignedR
       have inQ := ((queueP (r.pendingConsolidations electra).data.toList
         (fun _ => ⟨fun _ h => h, fun _ h => .inl h⟩)) electra).1 c inR
@@ -1602,7 +1602,7 @@ theorem effectiveRise_le
       simpa [effectiveAt, readZ, readR] using this
     have insideZ' : i < z'.state.validators.data.size :=
       Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le inside growsZ)
-        (Run.nil.snoc (.slot edge)).registryLifecycle.size_le
+        (Run.nil.snoc (.slot edge)).validators_size_le
     have yEff : effectiveAt y i = effectiveAt z' i :=
       fromZ'.effectiveKept_of_same_epoch z'Epoch.symm i insideZ'
     have upd := updateBound i vZ readZ
@@ -1729,7 +1729,7 @@ theorem effectiveRise_le
           obtain ⟨v, vMem, rfl⟩ := Finset.mem_image.mp member
           obtain ⟨-, -, vR, readR, activated, live⟩ := slashedFacts v vMem
           have insideR := (Array.getElem?_eq_some_iff.mp readR).1
-          obtain ⟨wq, readQ, life⟩ := tailP.registryLifecycle.validators _ vR readR
+          obtain ⟨wq, readQ, life⟩ := (tailP.registryLifecycle (.inl early)).validators _ vR readR
           have activatedNat := UInt64.le_iff_toNat_le.mp activated
           rw [he] at activatedNat
           have activationSame : wq.activationEpoch = vR.activationEpoch :=

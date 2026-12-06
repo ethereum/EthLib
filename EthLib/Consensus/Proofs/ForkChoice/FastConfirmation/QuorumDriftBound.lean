@@ -142,7 +142,7 @@ theorem quorumDrift_le_quorumReserve
     getCurrentEpoch_le_activityFixedEpoch boundary
   have activeP : ∀ i, isActiveAt pulled (getCurrentEpoch boundary) i =
       isActiveAt boundary (getCurrentEpoch boundary) i :=
-    activeKept_of_chainSteps (edge.append tailP).chainSteps _ fixed
+    activeKept_of_chainSteps (edge.append tailP).chainSteps (.inl early) _ fixed
   have keptP : EffectiveKept boundary pulled :=
     (edge.append tailP).effectiveKept_of_same_epoch callEpoch
   have insideR {i : ℕ} (active : isActiveAt boundary (getCurrentEpoch boundary) i = true) :
@@ -157,7 +157,7 @@ theorem quorumDrift_le_quorumReserve
       (UInt64.le_antisymm (UInt64.le_iff_toNat_le.mpr stayed) later).trans callEpoch
     have activeS : ∀ i, isActiveAt state (getCurrentEpoch boundary) i =
         isActiveAt boundary (getCurrentEpoch boundary) i :=
-      activeKept_of_chainSteps (edge.append tailS).chainSteps _ fixed
+      activeKept_of_chainSteps (edge.append tailS).chainSteps (.inl early) _ fixed
     have keptS : EffectiveKept boundary state :=
       (edge.append tailS).effectiveKept_of_same_epoch sameEpoch
     have totals : total.toNat = pulledTotal.toNat := by
@@ -165,8 +165,8 @@ theorem quorumDrift_le_quorumReserve
         activeBalanceTotal, activeBalanceTotal, sameEpoch, callEpoch]
       -- Both totals sum the effective balances that the boundary state holds.
       congr 1
-      exact (activeSum_eq activeS keptS (edge.append tailS).registryLifecycle.size_le).trans
-        (activeSum_eq activeP keptP (edge.append tailP).registryLifecycle.size_le).symm
+      exact (activeSum_eq activeS keptS (edge.append tailS).validators_size_le).trans
+        (activeSum_eq activeP keptP (edge.append tailP).validators_size_le).symm
     have stakes : stake (fun v => balanceAt state v.toNat) voters =
         stake (fun v => balanceAt pulled v.toNat) voters := by
       refine Finset.sum_congr rfl fun v voter => ?_
@@ -221,15 +221,15 @@ theorem quorumDrift_le_quorumReserve
     rw [← nextEpoch, UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
     omega
   have nextS : ∀ i, isActiveAt state (epoch + 1) i = isActiveAt boundary (epoch + 1) i :=
-    activeKept_of_chainSteps (edge.append tailS).chainSteps _ fixedNext
+    activeKept_of_chainSteps (edge.append tailS).chainSteps (.inl early) _ fixedNext
   have nextP : ∀ i, isActiveAt pulled (epoch + 1) i = isActiveAt boundary (epoch + 1) i :=
-    activeKept_of_chainSteps (edge.append tailP).chainSteps _ fixedNext
+    activeKept_of_chainSteps (edge.append tailP).chainSteps (.inl early) _ fixedNext
   have totalS : total.toNat = max inc
       (∑ i ∈ positions with upcoming i = true, effectiveAt ⟨fork, state⟩ i) := by
     rw [getTotalActiveBalance_toNat totalOk, activeBalanceTotal, nextEpoch]
     -- Both states take their active set in the next epoch from the boundary state.
-    rw [activeFilter_eq nextS (edge.append tailS).registryLifecycle.size_le,
-      activeFilter_eq nextP (edge.append tailP).registryLifecycle.size_le]
+    rw [activeFilter_eq nextS (edge.append tailS).validators_size_le,
+      activeFilter_eq nextP (edge.append tailP).validators_size_le]
     rfl
   have totalP : pulledTotal.toNat = total' := by
     simp only [total', totalGwei', pulledOk, Except.toOption, Option.getD_some]
@@ -272,7 +272,7 @@ theorem quorumDrift_le_quorumReserve
            else inc + 2 * preset.downwardBand + syncP v.toNat +
              min (pc v + deposit v) (below v)) :=
     effectiveFall_le genesis history edge tailP tailS caps bands withdrawDelay hysteresis within
-      middleEpoch callEpoch next single counted (fun v => pc v + deposit v)
+      middleEpoch callEpoch next single counted (fun v => pc v + deposit v) early
       (fun v => (lossSide v).trans (by rw [Nat.add_assoc]; exact Nat.le_refl _))
   -- Each voter loses at most its computed fall, and a band and its share if it was credited.
   have each : ∀ v ∈ voters, balanceAt pulled v.toNat ≤ balanceAt state v.toNat + fall v.toNat +

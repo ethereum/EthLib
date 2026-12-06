@@ -534,6 +534,13 @@ theorem Run.fork_eq_of_same_epoch {x y : ForkedBeaconState preset}
       obtain ⟨cached, next, -, rfl⟩ := advanceSlotAcross_of_same_epoch ok (same.trans midEpoch.symm)
       exact prior
 
+/-- A run inside one epoch stays at its fork, so it does not cross into PQ. -/
+theorem Run.within_of_same_epoch {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (same : getCurrentEpoch y.state = getCurrentEpoch x.state) :
+    y.fork < .pq ∨ .pq ≤ x.fork := by
+  rw [tail.fork_eq_of_same_epoch same]
+  exact Nat.lt_or_ge _ _
+
 /-- Inside one epoch, from Altair to Heze, the keys of the current sync committee stay.
 
 Blocks keep the committee, and slots inside the epoch only cache the slot. -/

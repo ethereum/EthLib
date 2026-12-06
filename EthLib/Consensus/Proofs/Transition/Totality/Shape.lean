@@ -471,6 +471,12 @@ theorem upgradeNext_shaped {pre : ForkedBeaconState preset}
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact shaped.of_carried capped matched (by decide) (by decide) rfl rfl rfl rfl
       (fun _ c member => ⟨by decide, member⟩)
+  · obtain ⟨_, upgraded, rfl⟩ := computed
+    dsimp only at shaped capped matched ⊢
+    have size := upgradeToPq_validators_size upgraded
+    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    exact shaped.of_carried capped matched (by decide) (by decide) size rfl rfl rfl
+      (fun _ c member => ⟨by decide, member⟩)
 
 /-- The upgrades due at a slot keep the shape of the state, under the same conditions. -/
 theorem processUpgrades_shaped {forked upgraded : ForkedBeaconState preset}

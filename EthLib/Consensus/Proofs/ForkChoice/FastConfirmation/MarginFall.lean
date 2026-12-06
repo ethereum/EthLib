@@ -49,7 +49,7 @@ private theorem fall_at_le {source state : BeaconState preset fork}
     (mem_unslashedActiveBalances_iff within).mp (List.mem_toFinset.mp member)
   -- The run keeps the key of the source at its position.
   obtain ⟨w, foundW, key⟩ := validators_getElem?_of_validatorKeys_prefix
-    (validatorKeys_prefix_and_distinct_of_chainSteps run.chainSteps).1 found
+    (validatorKeys_prefix_and_distinct_of_chainSteps run.chainSteps (Nat.lt_or_ge _ _)).1 found
   have cleanW : w.slashed = false := by simpa [slashedFlagAt, foundW] using clean
   have memberA : a ∈ source.validators.data.toList := by
     simpa using Array.mem_of_getElem? found
@@ -190,8 +190,9 @@ theorem runFallWithin_of_drift {g : ForkedBeaconState preset} {source : BeaconSt
   obtain ⟨tail⟩ := run
   have bound := DirectSafety.stateDrift_le_drift shared tail genesis parameters caps aligned
     twoSlots early (high := (getCurrentEpoch source).toNat + 3) (by omega) guard
-  have fall := fall_le_loss_add_boundary tail (shared.pubkeysDistinct genesis)
-    ((shared.append tail).pubkeysDistinct genesis)
+  have fall := fall_le_loss_add_boundary tail
+    (shared.pubkeysDistinct genesis (Nat.lt_trans early (by decide)))
+    ((shared.append tail).pubkeysDistinct genesis (Nat.lt_trans early (by decide)))
     (BeaconState.registryWithinLimit_of_lt early source)
     (BeaconState.registryWithinLimit_of_lt early state) fun v member => clean v (honest v member)
   unfold DirectSafety.stateDrift at bound

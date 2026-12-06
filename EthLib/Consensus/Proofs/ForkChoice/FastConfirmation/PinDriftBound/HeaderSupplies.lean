@@ -372,14 +372,15 @@ theorem activeNewlySlashed_unwithdrawn (h : Setting config checks g split fin pu
   obtain ⟨tailR⟩ := h.toPulled
   obtain ⟨tailC⟩ := h.toCounted
   have finSplit := UInt64.le_iff_toNat_le.mp h.finalized
-  obtain ⟨uAssigned, -⟩ := tailC.newly_slashed_withdrawableEpoch h.caps (Internal.Setting.delay h) i
+  obtain ⟨uAssigned, -⟩ := tailC.newly_slashed_withdrawableEpoch h.caps
+    (.inl (Internal.Setting.beforePq h)) (Internal.Setting.delay h) i
       s u foundS foundC cleanS slashedC
   -- If the split has no exit for the key, C's slashing assigns one.
   --
   -- A run never charges an exit twice.
   by_cases unset : s.exitEpoch = FAR_FUTURE_EPOCH
   · obtain ⟨c, member, index, -⟩ := tailC.departure_charge_of_assigned i s u foundS foundC unset
-      uAssigned
+      uAssigned (.inl (Internal.Setting.beforePq h))
     exact Internal.no_charge_of_settled h tailC (Array.getElem?_eq_some_iff.mp foundS).1 foundP
       settled c
       member index
@@ -387,6 +388,7 @@ theorem activeNewlySlashed_unwithdrawn (h : Setting config checks g split fin pu
   --
   -- A retired key stays unslashed on C's run.
   · have kept := Run.registryKept ((rf.append rs).invariant h.genesis.invariant) tailR
+      (.inl (Internal.Setting.beforePq h))
     obtain ⟨-, moved⟩ := kept.withdrawable i s w foundS foundP unset
     have same := congrArg UInt64.toNat (moved.resolve_left (by simp [cleanP]))
     have ordered := UInt64.le_iff_toNat_le.mp
@@ -394,7 +396,7 @@ theorem activeNewlySlashed_unwithdrawn (h : Setting config checks g split fin pu
         (Array.mem_of_getElem? foundS))
     have exited : s.exitEpoch.toNat ≤ (getCurrentEpoch split).toNat := by omega
     have withdrawn : s.withdrawableEpoch.toNat ≤ (getCurrentEpoch split).toNat := by omega
-    have clean := (Run.retired_validator tailC h.caps i s u
+    have clean := (Run.retired_validator tailC h.caps (.inl (Internal.Setting.beforePq h)) i s u
       foundS foundC (UInt64.le_iff_toNat_le.mpr exited) cleanS
       (UInt64.le_iff_toNat_le.mpr withdrawn)).1
     simp [slashedC] at clean
@@ -1223,7 +1225,7 @@ private theorem cut_whistle (h : Setting config checks g split fin pulled anc co
     have rest := (Run.nil.snoc step).append after
     have sameFork : a.fork = fork := Internal.fork_eq_of_run before rest (Nat.le_refl _)
     have size := Nat.lt_of_lt_of_le (Finset.mem_range.mp inside)
-      ((after.append toPulled).registryLifecycle.size_le)
+      ((after.append toPulled).validators_size_le)
     refine ⟨Finset.mem_range.mpr size, ?_⟩
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at flip
     obtain ⟨unslashedA, slashedA'⟩ := flip
@@ -1243,7 +1245,8 @@ private theorem cut_whistle (h : Setting config checks g split fin pulled anc co
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
     have epochB : (getCurrentEpoch b).toNat = (getCurrentEpoch split).toNat := by rw [sameEpoch]
     have withdrawable := ((rest.append toPulled).newly_slashed_withdrawableEpoch h.caps
-        (Internal.Setting.delay h) j u wP foundA foundP clean markedP).2
+        (.inl (Internal.Setting.beforePq h)) (Internal.Setting.delay h) j u wP foundA foundP clean
+          markedP).2
     have p : P j := by
       refine ⟨?_, by simp [foundS, markedS], ?_⟩
       · cases foundB : b.validators.data[j]? with
@@ -1582,7 +1585,7 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
     obtain ⟨wP, foundP, slashedP⟩ :=
       (after.append toPulled).slashedPersistence v.toNat w foundN slashedN
     have withdrawable := ((((Run.nil.snoc step).append after).append toPulled)
-      |>.newly_slashed_withdrawableEpoch h.caps
+      |>.newly_slashed_withdrawableEpoch h.caps (.inl (Internal.Setting.beforePq h))
         (Internal.Setting.delay h)
         v.toNat u wP foundM foundP unslashedM slashedP).2
     have cut : v ∈ Internal.cutKeys config pulled anc fin split := by
@@ -2063,7 +2066,7 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
     cases step with
     | slot _ => trivial
     | @block f before after engine signed due ok =>
-      obtain ⟨pre, -, -, -, -⟩ :=
+      obtain ⟨pre, -, -, mEarly, -⟩ :=
         DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
       intro p found inK
       obtain ⟨v, inEK, same⟩ := Finset.mem_image.mp (hPK ▸ inK)
@@ -2080,7 +2083,8 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
           exact ⟨w0, rfl, flag⟩
       -- An exited key proposes no block of the run from the finalized state.
       exact Internal.exited_not_proposer h foundPulled exited _
-        (pre.snoc (Step.block engine signed due ok)) p found same.symm
+        (pre.snoc (Step.block engine signed due ok)) p (Nat.lt_trans mEarly (by decide))
+        found same.symm
   have sharedRun := (Internal.Run.syncDebits_le fromFin h.electra
     h.early high replayedF
     pulledTotal.toNat (fun step member _ => band step member) ∅).2.2 PD PK dP
@@ -2385,8 +2389,8 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   obtain ⟨c0, c0Mem, c0Index, -⟩ :=
     Internal.Run.charge_of_exit pre electra aEarly i unset old foundA assigned
   obtain ⟨p, q, pre', step', post', cut', v, w, foundP, foundQ, unsetP, setQ, actP, amount, -⟩ :=
-    Internal.charge_activated (x := ⟨fork, split⟩) electra pre c0 (pre.departure_charge_site c0
-      c0Mem)
+    Internal.charge_activated (x := ⟨fork, split⟩) electra pre
+      (.inl (Nat.lt_trans aEarly (by decide))) c0 (pre.departure_charge_site c0 c0Mem)
   rw [c0Index] at foundP foundQ
   have inTailC : c0 ∈ tailC.departureCharges := by
     rw [cut, Run.departureCharges_append]
@@ -2394,7 +2398,8 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   have chargeEq : Internal.chargeAmt tailC i = c0.amount := by
     unfold Internal.chargeAmt
     rw [Internal.find_charge inTailC (by simp [c0Index])
-      (fun d inD hd => Internal.charge_unique tailC inD inTailC (by simpa [c0Index] using hd))]
+      (fun d inD hd => Internal.charge_unique tailC inD inTailC (by simpa [c0Index] using hd)
+        (.inl (Internal.Setting.beforePq h)))]
     rfl
   have pEarly : p.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps
@@ -2416,7 +2421,10 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     have fixed : getCurrentEpoch p.state ≤ activityFixedEpoch split := by
       rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
       omega
-    have keep := activeKept_of_chainSteps pre'.chainSteps (getCurrentEpoch p.state) fixed i
+    have keep := activeKept_of_chainSteps pre'.chainSteps
+      (.inl (Nat.lt_trans (Nat.lt_of_le_of_lt (Nat.le_trans step'.chainStep.fork_le
+      (fork_le_of_chainSteps post'.chainSteps)) aEarly) (by decide)))
+      (getCurrentEpoch p.state) fixed i
     have activeSplit : isActiveAt split (getCurrentEpoch p.state) i = true := by
       rw [← keep]
       exact activeP
@@ -2439,7 +2447,10 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   have fixedC : getCurrentEpoch p.state ≤ activityFixedEpoch cc.state := by
     rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
     omega
-  have keepC := activeKept_of_chainSteps rest0.chainSteps (getCurrentEpoch p.state) fixedC i
+  have keepC := activeKept_of_chainSteps rest0.chainSteps
+    (.inl (Nat.lt_trans (Nat.lt_of_le_of_lt (Nat.le_trans step'.chainStep.fork_le
+      (fork_le_of_chainSteps post'.chainSteps)) aEarly) (by decide)))
+      (getCurrentEpoch p.state) fixedC i
   have activeC : isActiveAt cc.state (getCurrentEpoch p.state) i = true := by
     rw [← keepC]
     exact activeP
@@ -2510,9 +2521,9 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
     have sEarly : s.fork < .glamsterdam := Nat.lt_of_le_of_lt sFork h.early
     have s'Early : s'.fork < .glamsterdam := Nat.lt_of_le_of_lt s'Fork h.early
     have insideS : i < s.state.validators.data.size :=
-      Nat.lt_of_lt_of_le insideC pre1.registryLifecycle.size_le
+      Nat.lt_of_lt_of_le insideC pre1.validators_size_le
     have insideS' : i < s'.state.validators.data.size := Nat.lt_of_lt_of_le insideS
-      (Run.nil.snoc step1 : Run config checks s s').registryLifecycle.size_le
+      (Run.nil.snoc step1 : Run config checks s s').validators_size_le
     have e1 := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre1.chainSteps)
     have e2 := UInt64.le_iff_toNat_le.mp
       (currentEpoch_le_of_chainSteps (Run.nil.snoc step1 : Run config checks s s').chainSteps)

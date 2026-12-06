@@ -1607,8 +1607,11 @@ theorem walk_invariant [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store pre
 
 Every up-to-date honest store holds it from the call to `limit`, or evidence appears.
 
-It needs the call's realized guard, and the source window's reserve over the adversary. -/
+It needs the call's realized guard, and the source window's reserve over the adversary.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+    (beforePq : fork < .pq)
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -1781,7 +1784,7 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
     subst readSlot
     exact ⟨v, honest, n, le_rfl, sentMessage, e.view_subset_sent n u inView, attestation.data,
       signed, past, voteDescends⟩
-  rcases Execution.rootHeld_of_honest_vote pre ctx.sync ctx.slots ctx.fits
+  rcases Execution.rootHeld_of_honest_vote (beforePq := beforePq) pre ctx.sync ctx.slots ctx.fits
       ctx.admitted ctx.prompt ctx.anchored ctx.sound ctx.anchorSlot
       ctx.anchorBoundary ctx.start ctx.bounded ctx.roots ctx.absent ctx.parameters ctx.genesis
       ctx.heldEarly ctx.enough ctx.terminal ctx.caller beginOk timeEq nBound blockFound
@@ -1887,8 +1890,11 @@ The members are viable.
 
 Otherwise one of the five evidence alternatives holds.
 
-An induction on time and along the segment covers the members one by one. -/
+An induction on time and along the segment covers the members one by one.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+    (beforePq : fork < .pq)
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -2059,7 +2065,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       receiverUpToDate receiverHeadOk receiverParent receiverDescends receiverEpochOk
       receiverNear ordered (targetEpoch ▸ boundLe)).resolve_right collision
   -- The member's step at time T.
-  rcases Execution.honestHeadsCover_of_viableAt
+  rcases Execution.honestHeadsCover_of_viableAt (beforePq := beforePq)
       (room := ctx.room) ctx.sync ctx.slots
       ctx.minLookahead maxLookahead ctx.ring
       (fun v hv w hw n k le => ctx.admitted v hv w hw n k (le.trans hT)) ctx.half
@@ -2102,8 +2108,11 @@ The confirmed root is viable at each time it is covered, and each member below i
 
 The walk is a one-confirmed segment above the start, which covers honest heads from the call.
 
-The call invariant at the start gives the segment's historical block. -/
+The call invariant at the start gives the segment's historical block.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+    (beforePq : fork < .pq)
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -2162,7 +2171,8 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       HonestHeadsCover (e := e) after.confirmedRoot (e.world n).time T →
       RootViableAt (e := e) after.confirmedRoot T (computeEpochAtSlot preset slot) :=
     fun T low high covers =>
-    (e.rootViableAt_of_checked_or_evidence pre ctx.sync ctx.slots ctx.admitted ctx.fits
+    (e.rootViableAt_of_checked_or_evidence
+      (beforePq := beforePq) pre ctx.sync ctx.slots ctx.admitted ctx.fits
       ctx.prompt ctx.votes ctx.windows ctx.fit ctx.ring ctx.incrementPositive ctx.anchored
       ctx.anchorSlot ctx.anchorBoundary ctx.start ctx.anchorEpochOk ctx.bounded ctx.roots
       ctx.absent ctx.pinned ctx.signedAll good.quorum ctx.unslashed ctx.terminal
@@ -2181,7 +2191,8 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       .ok ((chain ++ [after.confirmedRoot]) ++ later) := by
     simpa using walked
   -- The walk is a one-confirmed segment above the start.
-  refine segmentMembers_cover ctx good forkWindow calls nBound headOk slotOk sourceOk walkedAll
+  refine segmentMembers_cover
+      (beforePq := beforePq) ctx good forkWindow calls nBound headOk slotOk sourceOk walkedAll
     confirmedAll memberObligations onChainAll startBelow epochOk historicalEpochOk near
     epochStartOk epochStartTimeOk (honestHeadsCover_mono historyCovers le_rfl (by omega))
     startCovers ?_

@@ -145,7 +145,8 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
     have index := Finset.mem_range.mp selected.1
     let v := x.state.validators.data[i]
     have before : x.state.validators.data[i]? = some v := by simp [v, index]
-    obtain ⟨w, after, _⟩ := tail.registryLifecycle.validators i v before
+    obtain ⟨w, after, _⟩ :=
+      (tail.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i v before
     have first := selected.2.1
     simp only [before, Option.any_some, Bool.and_eq_true, decide_eq_true_eq] at first
     exact ⟨v, w, before, after, first.1.1, by simpa [after] using selected.2.2, first.2⟩
@@ -163,14 +164,16 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
     have same := Option.some.inj (first.symm.trans before)
     subst initial
     have outside : horizonEnd x high < v.exitEpoch.toNat := window.resolve_left assigned
-    obtain ⟨last, lastFound, life⟩ := tail.registryLifecycle.validators i v before
+    obtain ⟨last, lastFound, life⟩ := (tail.registryLifecycle
+      (.inl (Nat.lt_trans early (by decide)))).validators i v before
     have same := Option.some.inj (lastFound.symm.trans after)
     subst last
     have finalActive : isActiveValidator w (getCurrentEpoch y.state) = true := by
       cases activeEnd : isActiveValidator w (getCurrentEpoch y.state) with
       | true => rfl
       | false =>
-        have cutoff := initial_active_exit_cutoff tail before active after activeEnd
+        have cutoff := initial_active_exit_cutoff tail
+          (.inl (Nat.lt_trans early (by decide))) before active after activeEnd
         rw [life.exitEpoch assigned] at cutoff
         have horizon : high + 1 ≤ horizonEnd x high := by unfold horizonEnd driftHorizon; omega
         omega
@@ -207,7 +210,8 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
             keyRecent i w after clean enabled⟩
     have assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH := by
       intro far
-      have cutoff := initial_active_exit_cutoff tail before active after inactive
+      have cutoff := initial_active_exit_cutoff tail
+        (.inl (Nat.lt_trans early (by decide))) before active after inactive
       rw [far] at cutoff
       have epochBound : (getCurrentEpoch y.state).toNat < FAR_FUTURE_EPOCH.toNat := by
         simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div]
@@ -217,7 +221,8 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
         change y.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 - 1
         omega
       omega
-    exact (ledger.stops i).charge_of_new_exit before after unset assigned
+    exact (ledger.stops i).charge_of_new_exit
+      (.inl (Nat.lt_trans early (by decide))) before after unset assigned
   refine ⟨⟨cohort, supported, boundary, departed, rfl, rfl, rfl, rfl, retained,
     fun i => effectiveAt (ledger.stops i).state i, ?_⟩⟩
   intro i member
@@ -250,7 +255,8 @@ theorem NewCohortCuts.charged_cohort
   have first := initial.2.1
   simp only [found, Option.any_some, Bool.and_eq_true,
     decide_eq_true_eq] at first
-  obtain ⟨w, final, life⟩ := tail.registryLifecycle.validators i v found
+  obtain ⟨w, final, life⟩ :=
+    (tail.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i v found
   have clean : w.slashed = false := by
     simpa [final] using initial.2.2
   have unset : v.exitEpoch = FAR_FUTURE_EPOCH := by
@@ -283,7 +289,8 @@ theorem NewCohortCuts.charged_cohort
     rw [chosen] at actual
     obtain ⟨next, step, rest, _, _, before, after, _, located, _, assigned, _⟩ :=
       actual.2.2.2
-    obtain ⟨last, lastFound, kept⟩ := rest.registryLifecycle.validators i after located
+    obtain ⟨last, lastFound, kept⟩ :=
+      (rest.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i after located
     have same := Option.some.inj (lastFound.symm.trans final)
     subst last
     rw [kept.exitEpoch assigned]
@@ -447,7 +454,8 @@ private theorem prefix_account_regime
         have same := Option.some.inj (located.symm.trans final)
         subst last
         simp [clean] at marked
-    refine ⟨unmarked, prefix_exit_gt_of_endpoint post w u found final retained,
+    refine ⟨unmarked, prefix_exit_gt_of_endpoint post
+      (.inl (Nat.lt_trans early (by decide))) w u found final retained,
       short_window_of_guard guard endpoint ((Run.nil.snoc step).append post),
       slashing_quotient_le_of_regime (shared.append pre) genesis endpoint guard head
         (regime_prefix regime ((Run.nil.snoc step).append post)), ?_⟩
@@ -509,7 +517,8 @@ private theorem firstUpdate_of_guarded_slot_regime
       (regime_prefix regime (Run.nil.snoc (.slot ok))) outerEarly
       (outerEpoch.trans endpoint) (outerEpoch.trans localEndpoint) i v u initial located
       unslashed unmarked activated
-      (prefix_exit_gt_of_endpoint edge u w located final retained) prefixReplay
+      (prefix_exit_gt_of_endpoint edge (.inl (Nat.lt_trans early (by decide))) u w located final
+        retained) prefixReplay
   have parameters := guard
   obtain ⟨_, _, _, _, _, _, _, _, _, delay, _⟩ := parameters
   obtain ⟨first⟩ := firstUpdate_of_slot_replay shared pre post ok split genesis caps aligned
@@ -534,8 +543,10 @@ private theorem firstUpdate_of_firstDown_regime
   obtain ⟨j, before, after, one, two, decreases, ordered⟩ := drop
   obtain ⟨m, n, pre, step, post, k, split, offset, left, right⟩ :=
     adjacent_decrease_step tail one two decreases
-  obtain ⟨u, located, _life⟩ := pre.registryLifecycle.validators i.toNat v initial
   have nEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
+  have mEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le nEarly
+  obtain ⟨u, located, _life⟩ :=
+    (pre.registryLifecycle (.inl (Nat.lt_trans mEarly (by decide)))).validators i.toNat v initial
   obtain ⟨ok, same, advanced, advanceOk, _zero, atBefore, atAfter⟩ :=
     step_decrease_of_regime step (step_regime regime pre post) nEarly
       (Array.getElem?_eq_some_iff.mp located).1 left right decreases
@@ -543,7 +554,8 @@ private theorem firstUpdate_of_firstDown_regime
   have lower : effectiveAt ⟨m.fork, advanced⟩ i.toNat < effectiveAt m i.toNat := by
     simpa only [atBefore, atAfter] using decreases
   obtain ⟨nextValidator, found, _⟩ :=
-    (Run.nil.snoc (.slot ok)).registryLifecycle.validators i.toNat u located
+    ((Run.nil.snoc (.slot ok)).registryLifecycle
+      (.inl (Nat.lt_trans nEarly (by decide)))).validators i.toNat u located
   have unmarked : nextValidator.slashed = false := by
     cases flag : nextValidator.slashed with
     | false => rfl
@@ -562,7 +574,8 @@ private theorem firstUpdate_of_firstDown_regime
     (regime_prefix regime post)
     nEarly (epochOrder.trans endpoint) (epochOrder.trans localEndpoint) i v u nextValidator
     initial located found unslashed unmarked activated
-    (prefix_exit_gt_of_endpoint post nextValidator w found final retained) advanceOk lower
+    (prefix_exit_gt_of_endpoint post (.inl (Nat.lt_trans early (by decide))) nextValidator w
+      found final retained) advanceOk lower
     (noEarlier_of_localized_decrease tail pre (.slot ok) post split offset ordered) prefixReplay
 private theorem Stop.firstUpdate_of_firstDown_regime
     {i : ValidatorIndex} {tail : Run config checks x y} (stop : Stop tail i.toNat)
@@ -585,7 +598,7 @@ private theorem Stop.firstUpdate_of_firstDown_regime
     (regime_prefix regime stop.post) i v u
     initial final unslashed clean activated
     (localHigh := (getCurrentEpoch stop.state.state).toNat) (by omega)
-    (stop.selected_prefix_exit_gt chosen Run.nil u final
+    (stop.selected_prefix_exit_gt chosen Run.nil (Nat.lt_or_ge _ _) u final
       (getCurrentEpoch_succ_lt_farFuture twoSlots stop.state.state)) replayed drop
 private theorem effectiveAt_eq_of_epoch_zero
     (tail : Run config checks x y)
@@ -612,7 +625,9 @@ private theorem firstUpdate_of_retained_firstDown_regime
       adjacent_decrease_step tail one two decreases
     have early := supported.2.2.2.2.1
     have nEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
-    obtain ⟨u, located, _life⟩ := pre.registryLifecycle.validators i.toNat v initial
+    have mEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le nEarly
+    obtain ⟨u, located, _life⟩ :=
+      (pre.registryLifecycle (.inl (Nat.lt_trans mEarly (by decide)))).validators i.toNat v initial
     obtain ⟨ok, same, advanced, advanceOk, _zeroIndex, atBefore, atAfter⟩ :=
       step_decrease_of_regime step (step_regime regime pre post)
         nEarly (Array.getElem?_eq_some_iff.mp located).1 left right decreases
@@ -659,7 +674,8 @@ private theorem retained_effective_loss_positive_regime
       (if FirstDown tail i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
   obtain ⟨genesis, _parameters, caps, _aligned, early, endpoint, guard⟩ := supported
   obtain ⟨localReplay, exits⟩ :=
-      retained_local_replay tail positiveEpoch endpoint replayed w final active
+      retained_local_replay tail (Nat.lt_trans early (by decide)) positiveEpoch endpoint replayed w
+        final active
   have positive := guard
   obtain ⟨increment, _, _, _, _, _, _, quotient, _, delay, _⟩ := positive
   have guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
@@ -803,6 +819,7 @@ private theorem Stop.source_firstUpdate_regime
       obtain ⟨c, present, index, _⟩ := tail.departure_charge_of_assigned i.toNat v u
         initial ((congrArg (fun s : ForkedBeaconState preset =>
           s.state.validators.data[i.toNat]?) same).symm.trans final) unset assigned
+          (.inl (Nat.lt_trans supported.2.2.2.2.1 (by decide)))
       exact selected.2 c present index
     have endpoint := (UInt64.le_iff_toNat_le.mp
       (currentEpoch_le_of_chainSteps stop.post.chainSteps)).trans supported.2.2.2.2.2.1
@@ -827,7 +844,9 @@ private theorem Stop.source_firstUpdate_of_reference_regime
     (drop : FirstDown stop.pre i) : Nonempty (FirstUpdate stop.pre high i) := by
   obtain ⟨v, initial⟩ : ∃ v, x.state.validators.data[i]? = some v :=
     ⟨x.state.validators.data[i], Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩⟩
-  obtain ⟨u, final, _life⟩ := stop.pre.registryLifecycle.validators i v initial
+  obtain ⟨u, final, _life⟩ := (stop.pre.registryLifecycle (.inl (Nat.lt_trans
+    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps stop.post.chainSteps) supported.2.2.2.2.1)
+      (by decide)))).validators i v initial
   unfold NewReference at reference
   simp only [initial, Option.any_some, Bool.and_eq_true, beq_iff_eq] at reference
   have unslashed : v.slashed = false := by
@@ -942,7 +961,8 @@ private theorem source_resource_budgets
       exact Nat.add_le_add (initial_unslashed_debit_le carrier startEarly active
         (fun i => floorPenaltyDebit i e)) ih
   refine ⟨?_, ?_, initial_active_carrier_card_le carrier
-    (shared.pubkeysDistinct supported.1) startEarly activeOnly⟩
+    (shared.pubkeysDistinct supported.1 (Nat.lt_trans startEarly (by decide))) startEarly
+    activeOnly⟩
   · calc
       (∑ i ∈ carrier, a i) = ∑ i ∈ carrier,
           ((effectiveAt x i - actualBalanceAt x i) + ((parts i).map (floorPenaltyDebit i)).sum) :=
@@ -1124,13 +1144,16 @@ private theorem LedgerCuts.firstUpdate_regime
     Nonempty (FirstUpdate (ledger.headRun i) high i) := by
   obtain ⟨v, initial⟩ : ∃ v, x.state.validators.data[i]? = some v :=
     ⟨x.state.validators.data[i], Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩⟩
-  obtain ⟨w, final, life⟩ := tail.registryLifecycle.validators i v initial
+  obtain ⟨w, final, life⟩ := (tail.registryLifecycle
+    (.inl (Nat.lt_trans supported.2.2.2.2.1 (by decide)))).validators i v initial
   simp only [initial, Option.any_some, Bool.and_eq_true, decide_eq_true_eq] at reference
   have unslashed : v.slashed = false := by cases flag : v.slashed <;> simp_all
   by_cases enabled : (y.state.validators.data[i]?).any (fun v =>
       isActiveValidator v (getCurrentEpoch y.state))
   · have cut := (ledger.retainedCut i enabled).1
-    obtain ⟨u, located, _⟩ := (ledger.headRun i).registryLifecycle.validators i v initial
+    obtain ⟨u, located, _⟩ := ((ledger.headRun i).registryLifecycle (.inl (Nat.lt_trans
+      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps (ledger.suffix i).chainSteps)
+        supported.2.2.2.2.1) (by decide)))).validators i v initial
     have sameRead : (ledger.cut i).state.validators.data[i]? = some w := by
       rw [cut]
       exact final
@@ -1163,7 +1186,8 @@ private theorem LedgerCuts.firstUpdate_regime
     have unset : v.exitEpoch = FAR_FUTURE_EPOCH := by
       by_contra assigned
       have outside := reference.2.resolve_left assigned
-      have cutoff := initial_active_exit_cutoff tail initial reference.1.1 final inactive
+      have cutoff := initial_active_exit_cutoff tail
+        (.inl (Nat.lt_trans supported.2.2.2.2.1 (by decide))) initial reference.1.1 final inactive
       rw [life.exitEpoch assigned] at cutoff
       have horizon : high + 1 ≤ horizonEnd x high := by unfold horizonEnd driftHorizon; omega
       have endpoint := supported.2.2.2.2.2.1
@@ -1594,6 +1618,7 @@ theorem NewCohortCuts.ledger_budget_of_ceiling
   obtain ⟨_, v, w, before, after, active, _, _, inactive⟩ :=
     allocation.charged_cohort unique early member
   exact ⟨c, chosen, amount, ((ledger.stops i).inactive_charge_cutoff chosen
+    (.inl (Nat.lt_trans early (by decide)))
     ⟨v, before, active⟩ (by simpa only [after, Option.any_some] using inactive)).trans endpoint⟩
 theorem NewCohortCuts.slack_penalty_bounds
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}

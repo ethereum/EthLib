@@ -1328,7 +1328,7 @@ The key was unslashed at `x`, so its new slashing delays withdrawal by the slash
 
 The guard keeps the window below half that vector. -/
 private theorem retained_slashed_bound {x s : ForkedBeaconState preset} {high : Nat}
-    (pre : Run config checks x s) (caps : CapOrder preset)
+    (pre : Run config checks x s) (caps : CapOrder preset) (within : s.fork < .pq ∨ .pq ≤ x.fork)
     (guard : aprioriGuardAt config x high) (cutoff : Epoch) (cutoffLe : cutoff.toNat ≤ high + 1) :
     ∀ (i : Nat) (v : Validator), (x.state.validators.data[i]?).any (fun old =>
         isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) = true →
@@ -1339,7 +1339,7 @@ private theorem retained_slashed_bound {x s : ForkedBeaconState preset} {high : 
   | none => simp [old] at cohort
   | some u =>
     simp only [old, Option.any_some, Bool.and_eq_true, Bool.not_eq_true'] at cohort
-    have lower := pre.newly_slashed_withdrawableEpoch caps
+    have lower := pre.newly_slashed_withdrawableEpoch caps within
       (by omega) i u v old found cohort.2 slashed
     rw [UInt64.lt_iff_toNat_lt]
     unfold driftHorizon at short
@@ -1365,7 +1365,7 @@ private theorem retained_block_reachable {g x : ForkedBeaconState preset} {high 
   have holds := (run_justified_separated (shared.append pre) genesis).1
   exact retained_block x cutoff early holds.balancesMatch caps.compounding engine block ok events
     replayed holds.exitsOrdered (registryGrows_of_chainSteps pre.chainSteps) cutoffLe
-    (retained_slashed_bound pre caps guard cutoff
+    (retained_slashed_bound pre caps (.inl (Nat.lt_trans early (by decide))) guard cutoff
       ((UInt64.le_iff_toNat_le.mp cutoffLe).trans endEpoch))
 
 end
@@ -1399,7 +1399,8 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
       | slot ok =>
         simpa using retained_slot x aElectra before delay holds.balancesMatch holds.exitsOrdered
           (reached.activationExitOrder genesis (Nat.lt_trans aEarly (by decide)))
-          (fun witness => reached.pendingConsolidation_invariant genesis witness (by omega))
+          (fun witness => reached.pendingConsolidation_invariant genesis witness (by omega)
+            (Nat.lt_trans aEarly (by decide)))
           (registryGrows_of_chainSteps pre.chainSteps) ok added addedOk
       | @block fork s t engine signed due ok =>
         have processed := (applySignedBlock_ok ok).2.1
@@ -1493,7 +1494,9 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
     (Nat.lt_trans zEarly (by decide)) guard
   have effective := run_same_epoch_effective inner same
   have exits := (run_justified_separated (shared.append pre) genesis).1.exitsOrdered
-  have slashedBound := retained_slashed_bound pre caps guard (getCurrentEpoch r.state)
+  have slashedBound :=
+    retained_slashed_bound pre caps (.inl (Nat.lt_trans rEarly (by decide))) guard
+    (getCurrentEpoch r.state)
     (by omega)
   have inside : ∀ i ∈ penaltyCohort x, i < r.state.validators.data.size := fun i member =>
     Nat.lt_of_lt_of_le (penaltyCohort_inside xEarly member) sizes
@@ -1502,7 +1505,8 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
   have cohort := penaltyCohort_cohort xEarly member
   obtain ⟨v, foundR⟩ : ∃ v, r.state.validators.data[i]? = some v :=
     ⟨_, Array.getElem?_eq_getElem (inside i member)⟩
-  obtain ⟨w', foundZ', kept⟩ := inner.registryLifecycle.validators i v foundR
+  obtain ⟨w', foundZ', kept⟩ :=
+    (inner.registryLifecycle (.inl (Nat.lt_trans zEarly (by decide)))).validators i v foundR
   obtain rfl : w' = w := Option.some.inj (foundZ'.symm.trans foundZ)
   have live := eligible_active_or_withdrawable (s := z.state)
     (by rw [same]; exact finite) (ordered i w' foundZ) eligible
@@ -1533,7 +1537,7 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
         apply UInt64.not_le.mp
         intro withdrawn
         have exited := UInt64.le_trans (exits _ (Array.mem_of_getElem? foundR)) withdrawn
-        have stays := inner.retired_validator caps
+        have stays := inner.retired_validator caps (.inl (Nat.lt_trans zEarly (by decide)))
           i v w' foundR foundZ exited (Bool.eq_false_iff.mpr slashed) withdrawn
         rw [stays.2.2] at notWithdrawable
         exact absurd (UInt64.lt_of_lt_of_le notWithdrawable withdrawn) (UInt64.lt_irrefl _)
@@ -1766,7 +1770,8 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
         getCurrentEpoch x.state < v.exitEpoch := by
       simpa only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] using active
     have set := Consensus.Internal.assigned_of_active active
-    obtain ⟨w, foundR, life⟩ := pre.registryLifecycle.validators i v found
+    obtain ⟨w, foundR, life⟩ :=
+      (pre.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i v found
     have round (tail : Run config checks x r) (j : Nat) :
         (if FirstDown tail j then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) ≤
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
@@ -1793,8 +1798,10 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
       have assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far' => by
         rw [far'] at later
         omega
-      obtain ⟨c, chosen, amount⟩ := (stops i).charge_of_new_exit found foundR unset assigned
-      have cutoff := (stops i).charge_cutoff chosen (high + 1) ⟨w, foundR, by omega⟩
+      obtain ⟨c, chosen, amount⟩ := (stops i).charge_of_new_exit
+        (.inl (Nat.lt_trans early (by decide))) found foundR unset assigned
+      have cutoff := (stops i).charge_cutoff chosen
+        (.inl (Nat.lt_trans early (by decide))) (high + 1) ⟨w, foundR, by omega⟩
       have actual := (stops i).selected
       rw [chosen] at actual
       obtain ⟨-, -, -, -, -, -, -, -, vs, -, atStop, -, unsetStop, -, -⟩ := actual
@@ -1812,7 +1819,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
       refine ⟨part, 0, c.amount, vs.slashed, fun _ =>
         ⟨included, by unfold base; rw [amount]; omega, .inl rfl, .inr ⟨c, chosen, rfl, cutoff⟩⟩⟩
   choose part kept charged flag facts using key
-  have unique := shared.pubkeysDistinct genesis
+  have unique := shared.pubkeysDistinct genesis (Nat.lt_trans xEarly (by decide))
   have inCohort : ∀ i ∈ R, i ∈ penaltyCohort x := fun i member => (Finset.mem_filter.mp member).1
   have indices : ∀ i ∈ penaltyCohort x, i < x.state.validators.data.size :=
     fun i member => penaltyCohort_inside xEarly member
@@ -2205,7 +2212,8 @@ private theorem floor_bound_of_guards {g x y : ForkedBeaconState preset}
     -- An assigned exit stays until `y`; an unassigned one is past the window.
     by_cases assigned : u.exitEpoch = FAR_FUTURE_EPOCH
     · rw [assigned]; exact far
-    · obtain ⟨z, located, life⟩ := post.registryLifecycle.validators i u found
+    · obtain ⟨z, located, life⟩ :=
+        (post.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i u found
       have same := Option.some.inj (located.symm.trans final)
       subst z
       rw [← life.exitEpoch assigned]

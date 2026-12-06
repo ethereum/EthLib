@@ -9082,6 +9082,8 @@ touched pectra EthLib.Consensus.computeBalanceWeightedSelection
 touched fusaka EthLib.Consensus.computeBalanceWeightedSelection
 touched glamsterdam EthLib.Consensus.computeBalanceWeightedSelection
 touched hegota EthLib.Consensus.computeBalanceWeightedSelection
+touched hegota EthLib.Consensus.computeBuilderPendingPayments
+touched hegota EthLib.Consensus.computeBuilderPendingWithdrawals
 touched phase0 EthLib.Consensus.computeCommittee
 touched altair EthLib.Consensus.computeCommittee
 touched bellatrix EthLib.Consensus.computeCommittee
@@ -9387,6 +9389,7 @@ touched pectra EthLib.Consensus.computeTimeAtSlotMs
 touched fusaka EthLib.Consensus.computeTimeAtSlotMs
 touched glamsterdam EthLib.Consensus.computeTimeAtSlotMs
 touched hegota EthLib.Consensus.computeTimeAtSlotMs
+touched hegota EthLib.Consensus.computeValidators
 touched phase0 EthLib.Consensus.computeWeakSubjectivityPeriod
 touched altair EthLib.Consensus.computeWeakSubjectivityPeriod
 touched bellatrix EthLib.Consensus.computeWeakSubjectivityPeriod
@@ -10785,6 +10788,7 @@ touched pectra EthLib.Consensus.getValidatorFromDeposit
 touched fusaka EthLib.Consensus.getValidatorFromDeposit
 touched glamsterdam EthLib.Consensus.getValidatorFromDeposit
 touched hegota EthLib.Consensus.getValidatorFromDeposit
+touched hegota EthLib.Consensus.getValidatorPqRegistrations
 touched phase0 EthLib.Consensus.getValidatorsCustodyRequirement
 touched altair EthLib.Consensus.getValidatorsCustodyRequirement
 touched bellatrix EthLib.Consensus.getValidatorsCustodyRequirement
@@ -13162,6 +13166,7 @@ touched pectra EthLib.Consensus.upgradeNext
 touched fusaka EthLib.Consensus.upgradeNext
 touched glamsterdam EthLib.Consensus.upgradeNext
 touched hegota EthLib.Consensus.upgradeNext
+touched hegota EthLib.Consensus.upgradePqFields
 touched phase0 EthLib.Consensus.upgradeToAltair
 touched altair EthLib.Consensus.upgradeToAltair
 touched dencun EthLib.Consensus.upgradeToElectra
@@ -13360,6 +13365,7 @@ touched pectra EthLib.Consensus.validatorIndexOfPubkey
 touched fusaka EthLib.Consensus.validatorIndexOfPubkey
 touched glamsterdam EthLib.Consensus.validatorIndexOfPubkey
 touched hegota EthLib.Consensus.validatorIndexOfPubkey
+touched hegota EthLib.Consensus.validatorPqData
 touched fusaka EthLib.Consensus.validatorPubkey?
 touched glamsterdam EthLib.Consensus.validatorPubkey?
 touched hegota EthLib.Consensus.validatorPubkey?

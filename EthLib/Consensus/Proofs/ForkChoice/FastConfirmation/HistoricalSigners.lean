@@ -27,12 +27,15 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- A state where a store counts votes has active stake above one and a half increments. -/
+/-- A state where a store counts votes has active stake above one and a half increments.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeaconState preset}
     {horizon : Epoch} {last : Nat}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (genesis : Genesis config checks g)
+    (beforePq : fork < .pq) (pre : Run config checks g ⟨fork, anchorState⟩)
     (absent : AnchorParentAbsent (e := e) last) (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
@@ -67,17 +70,20 @@ private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeac
   · -- A pull-up: the terminal floor, with distinct keys.
     have floor := terminal w honest k bound root counted held upper later
     rw [stake_activeKeys_eq (reached.pubkeysDistinct_of_blockState (UInt64.le_of_eq anchorSlot)
-      (absent w honest k bound) early pre genesis held)] at floor
+      (absent w honest k bound) early pre genesis beforePq held)] at floor
     exact floor
   -- An epoch step on the way to a held child counts in an epoch call of the run to that child.
   --
   -- There the run floor bounds it.
   · -- An epoch step: the run floor at the epoch call.
     exact reached.countedRun_enoughStake (UInt64.le_of_eq anchorSlot) (absent w honest k bound)
-      early pre (enough w honest k bound) genesis held childFound parent before path boundary
+      early pre beforePq
+        (enough w honest k bound) genesis held childFound parent before path boundary
       countedOk later upper
 
-/-- A store's justified checkpoint after an epoch has a signer from a set the count can't miss. -/
+/-- A store's justified checkpoint after an epoch has a signer from a set the count can't miss.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store preset fork}
     {g : ForkedBeaconState preset} {epoch horizon : Epoch} {last : Nat}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -90,7 +96,8 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
     (slots : 0 < config.SLOT_DURATION_MS) (parameters : DirectSafety.Parameters preset)
     (delay : preset.InclusionDelayPositive)
-    (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (genesis : Genesis config checks g)
+    (beforePq : fork < .pq) (pre : Run config checks g ⟨fork, anchorState⟩)
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
@@ -284,7 +291,8 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
   -- The count reads the active stake above the floor of one increment, from the stake floors.
   --
   -- The count's active stake is above one and a half increments.
-  have large := counted_stake_large anchored start anchorSlot genesis pre absent heldEarly enough
+  have large := counted_stake_large anchored start anchorSlot genesis beforePq pre absent
+    heldEarly enough
     terminal honest high held shape countedLater upper
   -- The count passed, so a validator among the quorum voters of that set voted for the checkpoint.
   --
@@ -313,7 +321,9 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     positive apart delay honest (absent w honest k high) below voteWalk slotOk
   exact ⟨vote.1, voter, k, le_rfl, m, sent, vote.2, signed, target, before⟩
 
-/-- Each up-to-date honest store's justified checkpoint after an epoch has an honest signer. -/
+/-- Each up-to-date honest store's justified checkpoint after an epoch has an honest signer.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem Execution.justifiedHonestlySigned [DecidablePred (· ∈ J)] {anchor : Store preset fork}
     {g : ForkedBeaconState preset} {epoch horizon : Epoch} {first last : Nat}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -333,7 +343,8 @@ theorem Execution.justifiedHonestlySigned [DecidablePred (· ∈ J)] {anchor : S
     (slots : 0 < config.SLOT_DURATION_MS) (parameters : DirectSafety.Parameters preset)
     (delay : preset.InclusionDelayPositive)
     -- The anchor state ends a run from a deposited genesis.
-    (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (genesis : Genesis config checks g)
+    (beforePq : fork < .pq) (pre : Run config checks g ⟨fork, anchorState⟩)
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
@@ -356,7 +367,8 @@ theorem Execution.justifiedHonestlySigned [DecidablePred (· ∈ J)] {anchor : S
   --
   -- The store reads that block's attestation with a valid signature, and the block was sent.
   exact Execution.justifiedSigned_at anchored start anchorSlot anchorHeader anchorZero slots
-    parameters delay genesis pre roots absent heldEarly bounded enough terminal afterAnchor honest
+    parameters delay genesis beforePq pre roots absent heldEarly bounded enough terminal
+    afterAnchor honest
     high slotOk later (· ∈ J)
     fun root base state total held shape _ epochLt _ _ _ totalOk =>
       byzantine w honest k state total low high upToDate

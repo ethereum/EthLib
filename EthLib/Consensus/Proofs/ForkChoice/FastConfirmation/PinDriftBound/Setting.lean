@@ -1219,10 +1219,11 @@ theorem netScan_append (v high : ℕ) {x m y : ForkedBeaconState preset}
 
 /-- A key keeps its public key at its position along a run. -/
 private theorem key_persists {x y : ForkedBeaconState preset} (run : Run config checks x y)
+    (within : y.fork < .pq ∨ .pq ≤ x.fork)
     {i : ℕ} {w : Validator} (found : x.state.validators.data[i]? = some w) :
     ∃ w', y.state.validators.data[i]? = some w' ∧ w'.pubkey = w.pubkey :=
   validators_getElem?_of_validatorKeys_prefix
-    (validatorKeys_prefix_and_distinct_of_chainSteps run.chainSteps).1 found
+    (validatorKeys_prefix_and_distinct_of_chainSteps run.chainSteps within).1 found
 
 /-- A sync aggregate changes the balance of a position only if its key is in the committee.
 
@@ -2070,7 +2071,8 @@ theorem credited_piece {g : ForkedBeaconState preset}
           ∃ w', l.state.validators.data[i]? = some w' ∧
             w'.pubkey ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList := by
       intro i w found mem
-      obtain ⟨w', found', same'⟩ := key_persists (Run.nil.snoc step) found
+      obtain ⟨w', found', same'⟩ :=
+        key_persists (Run.nil.snoc step) (.inl (Nat.lt_trans early (by decide))) found
       exact ⟨w', found', same' ▸ mem⟩
     cases step with
     | slot ok =>
@@ -2184,12 +2186,12 @@ private theorem listed_positions_card (state : BeaconState preset fork)
 private theorem seat_positions {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) {x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (r : Run config checks x y)
-    (altair : .altair ≤ x.fork ∧ x.fork < .pq) :
+    (altair : .altair ≤ x.fork ∧ x.fork < .pq) (early : y.fork < .pq) :
     ∃ S : Finset ℕ, S.card ≤ preset.SYNC_COMMITTEE_SIZE.toNat ∧ ∀ (i : ℕ) (w : Validator),
       y.state.validators.data[i]? = some w →
         w.pubkey ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList → i ∈ S := by
   classical
-  have distinct := (shared.append r).pubkeysDistinct genesis
+  have distinct := (shared.append r).pubkeysDistinct genesis early
   let L := (x.state.currentSyncCommittee altair).value.pubkeys.toList
   refine ⟨(Finset.range y.state.validators.data.size).filter fun i =>
       ∃ w, y.state.validators.data[i]? = some w ∧ w.pubkey ∈ L, ?_, ?_⟩
@@ -2259,6 +2261,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
     obtain ⟨B, D, cardB, cardD, hB, hDep, hD, hP⟩ := Internal.credited_piece genesis apart shared r
       electra early delay high (by simpa using count)
     obtain ⟨S, cardS, hS⟩ := seat_positions genesis shared r altair
+      (Nat.lt_trans early (by decide))
     refine ⟨fun _ => (x.state.currentSyncCommittee altair).value.pubkeys.toList, B, S, D, cardB,
       by simpa using cardS, cardD, fun i pos => ?_, hDep,
       fun i pos => (hB i pos).imp id fun ⟨w, found, mem⟩ => ⟨w, 0, found, Nat.le_refl _, mem⟩, hP,
@@ -2307,6 +2310,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
       shared pre
       electra mEarly delay high (by simpa using mSame)
     obtain ⟨S₁, cardS₁, hS₁⟩ := seat_positions genesis shared pre altair
+      (Nat.lt_trans mEarly (by decide))
     obtain ⟨Ls₂, B₂, S₂, D₂, cardB₂, cardS₂, cardD₂, hB₂, hDep₂, hG₂, hP₂, hD₂, hz₂⟩ := ih (x := v)
       (shared.append (pre.snoc step)) post vElectra
       (by omega)
@@ -2385,7 +2389,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
         · exact .inl (Finset.mem_union_left _ member)
         · have kept := (validatorKeys_prefix_and_distinct_of_chainSteps
             (Relation.ReflTransGen.head (Step.slot ok : Step config checks m v).chainStep
-              post.chainSteps)).1
+              post.chainSteps) (.inl (Nat.lt_trans early (by decide)))).1
           obtain ⟨w', found', same⟩ := validators_getElem?_of_validatorKeys_prefix kept found
           exact .inr ⟨w', 0, found', Nat.zero_le _, by simpa [same] using mem⟩
       · rcases hG₂ i (by omega) with member | ⟨w, j, found, hj, mem⟩
@@ -2420,7 +2424,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
         refine ⟨Finset.mem_union_left _ (hS₁ i w found mem), ?_⟩
         have kept := (validatorKeys_prefix_and_distinct_of_chainSteps
           (Relation.ReflTransGen.head (Step.slot ok : Step config checks m v).chainStep
-            post.chainSteps)).1
+            post.chainSteps) (.inl (Nat.lt_trans early (by decide)))).1
         obtain ⟨w', found', same⟩ := validators_getElem?_of_validatorKeys_prefix kept found
         exact ⟨w', 0, found', Nat.zero_le _, by simpa [same] using mem⟩
       · obtain ⟨inS, w, j, found, hj, mem⟩ := hD₂ e2 ok2 i (by omega)
@@ -2650,9 +2654,9 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
         h.facts.syncPeriod (by rw [hP]; simp only; omega) alt.1 altairF.1 alt.2
   -- the positions that hold a key of the committees of each run
   have distinctR : PubkeysDistinct pulled :=
-    ((toFin.append fromFin).append tail).pubkeysDistinct h.genesis
+    ((toFin.append fromFin).append tail).pubkeysDistinct h.genesis (Internal.Setting.beforePq h)
   have distinctC : PubkeysDistinct counted :=
-    (toFin.append (fromFin.append tailC)).pubkeysDistinct h.genesis
+    (toFin.append (fromFin.append tailC)).pubkeysDistinct h.genesis (Internal.Setting.beforePq h)
   have eachC : ∀ L ∈ (List.range (nC + 1)).map LsC, L.length ≤ preset.SYNC_COMMITTEE_SIZE.toNat :=
     fun L member => by
       obtain ⟨j, hj, rfl⟩ := List.mem_map.mp member
@@ -2673,8 +2677,10 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
   have cardR := listed_positions_card pulled distinctR _ eachR
   rw [List.length_map, List.length_range] at cardC
   rw [List.length_map, List.length_range'] at cardR
-  have keptR := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1
-  have keptC := (validatorKeys_prefix_and_distinct_of_chainSteps tailC.chainSteps).1
+  have keptR := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps
+    (.inl (Internal.Setting.beforePq h))).1
+  have keptC := (validatorKeys_prefix_and_distinct_of_chainSteps tailC.chainSteps
+    (.inl (Internal.Setting.beforePq h))).1
   have union_le := le_trans (Finset.card_union_le _ _) (Nat.add_le_add cardC cardR)
   refine le_trans (Finset.card_le_card ?_) (le_trans union_le ?_)
   · intro i member

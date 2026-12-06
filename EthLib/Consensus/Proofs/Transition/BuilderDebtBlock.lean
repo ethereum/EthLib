@@ -411,77 +411,87 @@ theorem BuilderDebtCovered.stateTransitions (positive : preset.PaymentQuorumPosi
 def ForkedBuilderDebtCovered (forked : ForkedBeaconState preset) : Prop :=
   ∀ gloas : .glamsterdam ≤ forked.fork, BuilderDebtCovered forked.state gloas
 
-/-- An upgrade keeps each builder's debt covered. -/
+/-- An upgrade to a fork before PQ keeps each builder's debt covered.
+
+The upgrade to PQ makes each unregistered builder withdrawable, and may queue its payments. -/
 private theorem ForkedBuilderDebtCovered.upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (holds : ForkedBuilderDebtCovered pre)
-    (computed : Consensus.upgradeNext config checks pre = .ok post) :
+    (computed : Consensus.upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
     ForkedBuilderDebtCovered post.val := by
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
     simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
       throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
-  -- Only the upgrades to Gloas and to Heze reach a fork that has builders.
+  -- Only the upgrades to Gloas and to Heze reach a fork before PQ that has builders.
   all_goals first
     | (subst computed; intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
     | (obtain ⟨_, upgraded, rfl⟩ := computed
        first
         | (intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
         | exact fun _ => builderDebtCovered_upgradeToGloas upgraded
-        | exact fun _ => (holds (Nat.le_refl _)).upgradeToHeze upgraded)
+        | exact fun _ => (holds (Nat.le_refl _)).upgradeToHeze upgraded
+        | exact absurd early (Nat.lt_irrefl _))
 
-/-- The upgrades due at a slot keep each builder's debt covered. -/
+/-- The upgrades due at a slot keep each builder's debt covered, when they do not cross into PQ.
+-/
 theorem ForkedBuilderDebtCovered.processUpgrades {forked after : ForkedBeaconState preset}
     (holds : ForkedBuilderDebtCovered forked)
-    (computed : Consensus.processUpgrades config checks forked = .ok after) :
-    ForkedBuilderDebtCovered after := by
-  fun_induction Consensus.processUpgrades config checks forked generalizing after with
-  | case1 forked _ more =>
-    obtain ⟨step, stepOk, rest⟩ := bind_ok_iff.mp computed
-    exact more step (holds.upgradeNext stepOk) rest
-  | case2 forked _ =>
-    cases computed
-    exact holds
+    (computed : Consensus.processUpgrades config checks forked = .ok after)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    ForkedBuilderDebtCovered after :=
+  processUpgrades_induction_within (fun held stepOk early => held.upgradeNext stepOk early) holds
+    computed within
 
-/-- With a positive quorum, one slot keeps each builder's debt covered, with its upgrades. -/
+/-- With a positive quorum, one slot keeps each builder's debt covered, with its upgrades.
+
+The slot must not cross into PQ. -/
 theorem ForkedBuilderDebtCovered.advanceSlotAcross
     (positive : preset.PaymentQuorumPositive) {forked after : ForkedBeaconState preset}
     (holds : ForkedBuilderDebtCovered forked)
-    (computed : Consensus.advanceSlotAcross config checks forked = .ok after) :
+    (computed : Consensus.advanceSlotAcross config checks forked = .ok after)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
     ForkedBuilderDebtCovered after := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
   exact ForkedBuilderDebtCovered.processUpgrades (forked := ⟨forked.fork, advanced⟩)
-    (fun gloas => (holds gloas).advanceSlot positive advancedOk) upgraded
+    (fun gloas => (holds gloas).advanceSlot positive advancedOk) upgraded within
 
 /-- With a positive quorum, slots keep each builder's debt covered, with the upgrades on the way.
--/
+
+The slots must not cross into PQ: they end before PQ, or start at PQ. -/
 theorem ForkedBuilderDebtCovered.advanceSlotsAcross
     (positive : preset.PaymentQuorumPositive) :
     ∀ {count : Nat} {forked after : ForkedBeaconState preset}, ForkedBuilderDebtCovered forked →
       Consensus.advanceSlotsAcross config checks count forked = .ok after →
-      ForkedBuilderDebtCovered after
-  | 0, _, _, holds, computed => by
+      (after.fork < .pq ∨ .pq ≤ forked.fork) → ForkedBuilderDebtCovered after
+  | 0, _, _, holds, computed, _ => by
     simp only [Consensus.advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
     exact computed ▸ holds
-  | _ + 1, _, _, holds, computed => by
+  | _ + 1, _, _, holds, computed, within => by
     simp only [Consensus.advanceSlotsAcross, bind_ok_iff] at computed
     obtain ⟨_, nextOk, rest⟩ := computed
+    -- The fork never goes back, so the first slot and the rest each stay on one side of PQ.
+    obtain ⟨first, later⟩ := within_pq_split (ChainStep.slot nextOk).fork_le
+      (fork_le_of_chainSteps (advanceSlotsAcross_chainSteps rest)) within
     exact ForkedBuilderDebtCovered.advanceSlotsAcross positive
-      (holds.advanceSlotAcross positive nextOk) rest
+      (holds.advanceSlotAcross positive nextOk first) rest later
 
 /-- With a positive quorum, a run of slots keeps each builder's debt covered, across forks.
 
 The upgrades on the way keep it too.
 
-So the state before any block of a chain across forks is covered. -/
+So the state before any block of a chain across forks is covered.
+
+The slots must not cross into PQ: they end before PQ, or start at PQ. -/
 theorem ForkedBuilderDebtCovered.processSlotsAcross (positive : preset.PaymentQuorumPositive)
     {forked after : ForkedBeaconState preset} {slot : Slot}
     (holds : ForkedBuilderDebtCovered forked)
-    (computed : Consensus.processSlotsAcross config checks forked slot = .ok after) :
+    (computed : Consensus.processSlotsAcross config checks forked slot = .ok after)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
     ForkedBuilderDebtCovered after := by
   simp only [Consensus.processSlotsAcross, bind_ok_iff, ensure_ok_iff] at computed
   obtain ⟨_, _, computed⟩ := computed
-  exact ForkedBuilderDebtCovered.advanceSlotsAcross positive holds computed
+  exact ForkedBuilderDebtCovered.advanceSlotsAcross positive holds computed within
 
 /-- From Gloas, each valid block keeps each builder's debt covered, from a state of any fork.
 
@@ -489,12 +499,15 @@ The upgrades on the way to the slot of the block keep it too.
 
 The preset needs a positive payment quorum and at least two slots in an epoch.
 
-From Gloas, each registry must hold at most 2^40 entries after the block. -/
+From Gloas, each registry must hold at most 2^40 entries after the block.
+
+The block must be before PQ, or the state before it at PQ. -/
 theorem ForkedBuilderDebtCovered.stateTransitionAcross (positive : preset.PaymentQuorumPositive)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {fork : Base.Fork}
     {engine : ExecutionEngine preset fork} {forked : ForkedBeaconState preset}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     {after : BeaconState preset fork} (holds : ForkedBuilderDebtCovered forked)
+    (within : fork < .pq ∨ .pq ≤ forked.fork)
     (validatorsFit : .glamsterdam ≤ fork → after.validators.data.size ≤ 2 ^ 40)
     (buildersFit : ∀ gloas : .glamsterdam ≤ fork, (after.builders gloas).data.size ≤ 2 ^ 40)
     (computed :
@@ -502,7 +515,7 @@ theorem ForkedBuilderDebtCovered.stateTransitionAcross (positive : preset.Paymen
         .ok after) :
     ForkedBuilderDebtCovered ⟨fork, after⟩ := by
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
-  have advancedHolds := holds.processSlotsAcross positive slotsOk
+  have advancedHolds := holds.processSlotsAcross positive slotsOk within
   obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
   exact fun gloas => (advancedHolds gloas).processBlock positive twoSlots (validatorsFit gloas)
     (buildersFit gloas) blockOk

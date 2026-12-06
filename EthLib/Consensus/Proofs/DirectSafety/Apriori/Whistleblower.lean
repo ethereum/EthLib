@@ -304,7 +304,7 @@ private theorem slashing_credits_le_newly_slashed {config : Config} {checks : Si
         obtain ⟨w, read, kept⟩ := pre.slashedPersistence i v found flag
         simp [read, kept] at flags
   refine ⟨Finset.mem_filter.mpr ⟨Finset.mem_range.mpr
-    (Nat.lt_of_lt_of_le (Finset.mem_range.mp inside) post.registryLifecycle.size_le),
+    (Nat.lt_of_lt_of_le (Finset.mem_range.mp inside) post.validators_size_le),
       by simp [first, last]⟩, ?_⟩
   have cap : effectiveAt a i ≤
       (if .pectra ≤ x.fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
@@ -538,9 +538,13 @@ private theorem step_weight {g u v : ForkedBeaconState preset}
 
 /-- A position unslashed before a step is in the slashable base before it.
 
-This holds when it is in the base after the step, or slashed after it. -/
+This holds when it is in the base after the step, or slashed after it.
+
+The step must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 private theorem pooled_of_step {u v : ForkedBeaconState preset}
     (step : Step config checks u v) (caps : CapOrder preset)
+    (within : v.fork < .pq ∨ .pq ≤ u.fork)
     (holds : Invariant u.state) (i : Nat) (w : Validator)
     (found : u.state.validators.data[i]? = some w) (unslashed : w.slashed = false)
     (later : pooled v i = true ∨ (v.state.validators.data[i]?.map (·.slashed)).getD false = true) :
@@ -548,7 +552,7 @@ private theorem pooled_of_step {u v : ForkedBeaconState preset}
   simp only [pooled, found, Option.map_some, Option.getD_some, unslashed, Bool.not_false,
     Bool.true_and, decide_eq_true_eq]
   by_contra withdrawn
-  have kept := (EthLib.Consensus.Internal.CapStep.run (Run.nil.snoc step) caps).1
+  have kept := (EthLib.Consensus.Internal.CapStep.run (Run.nil.snoc step) caps within).1
   obtain ⟨z, read, _⟩ := kept.monotone i w found
   have exited : w.exitEpoch ≤ getCurrentEpoch u.state :=
     UInt64.le_trans (holds.exitsOrdered w (Array.mem_of_getElem? found))
@@ -588,7 +592,8 @@ private theorem step_base_split {g u v : ForkedBeaconState preset}
       slashableBase u + ∑ i ∈ Finset.range v.state.validators.data.size,
         if pooled v i then creditOf events i else 0 := by
   have holds := (run_justified_separated shared genesis).1
-  have grows := (RegistryLifecycle.chainStep step.chainStep).size_le
+  have grows :=
+    (RegistryLifecycle.chainStep step.chainStep (.inl (Nat.lt_trans early (by decide)))).size_le
   let kept (i : Nat) := if pooled u i && pooled v i then weight u i else 0
   have pointwise : ∀ i ∈ Finset.range v.state.validators.data.size,
       (if pooled v i then weight v i else 0) ≤
@@ -609,7 +614,8 @@ private theorem step_base_split {g u v : ForkedBeaconState preset}
           | true =>
             obtain ⟨z, read, marked⟩ := step.slashedPersistence i _ found flag
             simp [pooled, read, marked] at member
-        have before := pooled_of_step step caps holds i _ found unslashed (.inl member)
+        have before := pooled_of_step step caps (.inl (Nat.lt_trans early (by decide))) holds i
+          _ found unslashed (.inl member)
         simpa [kept, before, member, present] using bound
       · rename_i absent
         simpa [absent] using bound
@@ -670,7 +676,8 @@ private theorem step_slashing_le {g u v : ForkedBeaconState preset}
           simp [present]
         have flag : u.state.validators.data[i].slashed = false := by
           simpa [found] using newly.1
-        have before := pooled_of_step step caps holds i _ found flag (.inr newly.2)
+        have before := pooled_of_step step caps (.inl (Nat.lt_trans early (by decide))) holds i
+          _ found flag (.inr newly.2)
         have after : pooled v i = false := by
           cases read : v.state.validators.data[i]? with
           | none => simp [read] at newly
@@ -856,10 +863,12 @@ private theorem prefix_withdrawable {fork : Fork}
         electra epoch.registeredOk i v atRewarded assigned
       exact ⟨w, atReset w read, same ▸ late⟩
 
-/-- A key of the slashable base after a step, present before it, was in the base before it. -/
+/-- A key of the slashable base after a step, present before it, was in the base before it.
+
+The step must end before PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
 private theorem pooled_before {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks u v) (caps : CapOrder preset)
+    (step : Step config checks u v) (caps : CapOrder preset) (early : v.fork < .pq)
     (i : Nat) (present : i < u.state.validators.data.size) (member : pooled v i = true) :
     pooled u i = true := by
   have found : u.state.validators.data[i]? = some u.state.validators.data[i] := by
@@ -870,8 +879,8 @@ private theorem pooled_before {g u v : ForkedBeaconState preset}
     | true =>
       obtain ⟨z, read, marked⟩ := step.slashedPersistence i _ found flag
       simp [pooled, read, marked] at member
-  exact pooled_of_step step caps (run_justified_separated shared genesis).1 i _ found
-    unslashed (.inl member)
+  exact pooled_of_step step caps (.inl early) (run_justified_separated shared genesis).1 i _
+    found unslashed (.inl member)
 
 /-- From Electra, the pending deposits credit the slashable base at most their funding credit.
 
@@ -910,7 +919,8 @@ private theorem deposit_le_funding {g u v : ForkedBeaconState preset}
           decide (w.withdrawableEpoch.toNat ≤ (getCurrentEpoch reset).toNat)).getD false =
             false := by
         by_cases present : i < u.state.validators.data.size
-        · have before := pooled_before shared genesis step caps i present member
+        · have before := pooled_before shared genesis step caps (Nat.lt_trans early (by decide)) i
+            present member
           have found : u.state.validators.data[i]? = some u.state.validators.data[i] := by
             simp [present]
           simp only [pooled, found, Option.map_some, Option.getD_some, Bool.and_eq_true,
@@ -964,7 +974,9 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
         if pooled u i && !pooled v i then weight u i else 0 := by
   have uEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   have invariant := Run.pendingConsolidation_invariant shared genesis electra delay
-  have ordered := ((Run.pendingConsolidationsOrdered shared genesis delay).2 electra).2
+    (Nat.lt_trans uEarly (by decide))
+  have ordered := ((Run.pendingConsolidationsOrdered shared genesis delay
+    (Nat.lt_trans uEarly (by decide))).2 electra).2
   have sites := step.balanceEvents_sites early (run_justified_separated shared genesis).1
     compounding replayed
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, slashedInto, -⟩ := sites _ member
@@ -1432,7 +1444,8 @@ private theorem gain_without_previous_le_count {g x y : ForkedBeaconState preset
     intro k member
     have recent := (Finset.mem_sdiff.mp member).1
     have unslashedX : ¬ SlashedAt x.state k := fun slashed =>
-      (Finset.mem_filter.mp recent).2 (slashedAt_forward tail slashed)
+      (Finset.mem_filter.mp recent).2
+        (slashedAt_forward tail slashed (.inl (Nat.lt_trans early (by decide))))
     simp [Models.supported, unslashedKeys, unslashedX]
   rw [Finset.sum_congr rfl (fun k member => by rw [support k member])]
   have xEarly : x.fork < .pectra :=

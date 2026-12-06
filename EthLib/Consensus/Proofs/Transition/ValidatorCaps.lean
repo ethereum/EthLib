@@ -20,45 +20,22 @@ open Base Internal
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- A validator with an assigned exit never gains compounding credentials along a run. -/
+/-- A validator with an assigned exit never gains compounding credentials along a run.
+
+The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+-/
 theorem Run.compounding_of_exit_assigned {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
-    (caps : CapOrder preset)
+    (caps : CapOrder preset) (within : y.fork < .pq ∨ .pq ≤ x.fork)
     (i : Nat) (v : Validator)
     (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     ∃ w, y.state.validators.data[i]? = some w ∧
       (hasCompoundingWithdrawalCredential w = true →
         hasCompoundingWithdrawalCredential v = true) := by
-  have kept := (CapStep.run run caps).1
+  have kept := (CapStep.run run caps within).1
   obtain ⟨w, read, _⟩ := kept.monotone i v found
   exact ⟨w, read, (kept.frozen i v w found read assigned).2⟩
-
-/-- Each validator reached from genesis has an effective balance at most its cap.
-
-The preset caps are assumed in order.
-
-`MAX_EFFECTIVE_BALANCE` is at most `MIN_ACTIVATION_BALANCE`.
-
-`MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
--/
-theorem Run.effectiveBalance_capped {g x : ForkedBeaconState preset}
-    (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) :
-    ∀ v ∈ x.state.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset x.fork v :=
-  (CapStep.run run caps).1.capped genesis.effectiveBalance_capped
-
-/-- An existing validator's cap cannot decrease along a run. -/
-theorem Run.validatorCap_mono {x y : ForkedBeaconState preset}
-    (run : Run config checks x y)
-    (caps : CapOrder preset)
-    (i : Nat) (v : Validator)
-    (found : x.state.validators.data[i]? = some v) :
-    ∃ w, y.state.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset x.fork v ≤
-        withdrawalMaxEffectiveBalance preset y.fork w :=
-  (CapStep.run run caps).1.monotone i v found
 
 /-- The cap at an existing index cannot decrease during an epoch. -/
 theorem processEpoch_validatorCap_mono {f : Fork} {s t : BeaconState preset f}
@@ -169,8 +146,112 @@ theorem upgradeNext_capped {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
     (caps : CapOrder preset)
     (ok : upgradeNext config checks s = .ok t) (capped : EffectiveBalancesCapped s.state) :
-    EffectiveBalancesCapped t.val.state :=
-  (CapStep.upgrade caps ok).1.capped capped
+    EffectiveBalancesCapped t.val.state := by
+  by_cases beforePq : t.val.fork < .pq
+  · exact (CapStep.upgrade caps ok beforePq).1.capped capped
+  -- Only the upgrade from Heze reaches PQ, and it keeps balances and credentials.
+  obtain ⟨fork, state⟩ := s
+  cases fork <;>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
+  case hegota =>
+    obtain ⟨after, upgraded, rfl⟩ := ok
+    intro w member
+    obtain ⟨position, inside, rfl⟩ := Array.mem_iff_getElem.mp member
+    have size := upgradeToPq_validators_size upgraded
+    obtain ⟨migrated, found, holds⟩ :=
+      upgradeToPq_validator upgraded (Array.getElem?_eq_getElem (size ▸ inside))
+    obtain rfl := Option.some.inj ((Array.getElem?_eq_getElem inside).symm.trans found)
+    obtain ⟨-, balance, credentials⟩ := holds.kept
+    have old := capped _ (Array.getElem_mem (size ▸ inside))
+    simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
+      hasCompoundingWithdrawalCredential] at old
+    simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
+      hasCompoundingWithdrawalCredential, balance, credentials]
+    exact old
+  all_goals (obtain ⟨_, _, rfl⟩ := ok; exact absurd (by dsimp only; decide) beforePq)
+
+/-- An upgrade keeps each validator, and does not lower its cap. -/
+theorem upgradeNext_validatorCap_mono {s : ForkedBeaconState preset}
+    {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
+    (caps : CapOrder preset) (ok : upgradeNext config checks s = .ok t)
+    (i : Nat) (v : Validator) (found : s.state.validators.data[i]? = some v) :
+    ∃ w, t.val.state.validators.data[i]? = some w ∧
+      withdrawalMaxEffectiveBalance preset s.fork v ≤
+        withdrawalMaxEffectiveBalance preset t.val.fork w := by
+  by_cases beforePq : t.val.fork < .pq
+  · exact (CapStep.upgrade caps ok beforePq).1.monotone i v found
+  -- Only the upgrade from Heze reaches PQ, and it keeps the credentials.
+  obtain ⟨fork, state⟩ := s
+  cases fork <;>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
+  case hegota =>
+    obtain ⟨after, upgraded, rfl⟩ := ok
+    obtain ⟨migrated, read, holds⟩ := upgradeToPq_validator upgraded found
+    obtain ⟨-, -, credentials⟩ := holds.kept
+    refine ⟨migrated, read, ?_⟩
+    simp +decide only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
+      hasCompoundingWithdrawalCredential, credentials]
+    exact UInt64.le_refl _
+  all_goals (obtain ⟨_, _, rfl⟩ := ok; exact absurd (by dsimp only; decide) beforePq)
+
+/-- An existing validator's cap cannot decrease along a run. -/
+theorem Run.validatorCap_mono {x y : ForkedBeaconState preset}
+    (run : Run config checks x y)
+    (caps : CapOrder preset)
+    (i : Nat) (v : Validator)
+    (found : x.state.validators.data[i]? = some v) :
+    ∃ w, y.state.validators.data[i]? = some w ∧
+      withdrawalMaxEffectiveBalance preset x.fork v ≤
+        withdrawalMaxEffectiveBalance preset y.fork w := by
+  induction run with
+  | nil => exact ⟨v, found, UInt64.le_refl _⟩
+  | @snoc middle last pre step ih =>
+    obtain ⟨u, read, first⟩ := ih
+    cases step with
+    | block engine signed due ok =>
+      obtain ⟨w, read', second⟩ :=
+        (CapStep.processBlock caps (applySignedBlock_ok ok).2.1).monotone i u read
+      exact ⟨w, read', UInt64.le_trans first second⟩
+    | slot ok =>
+      obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+      obtain ⟨m, readM, second⟩ := (CapStep.advanceSlot slotOk).monotone i u read
+      obtain ⟨w, read', third⟩ := processUpgrades_induction (forked := ⟨middle.fork, advanced⟩)
+        (property := fun z => ∃ w, z.state.validators.data[i]? = some w ∧
+          withdrawalMaxEffectiveBalance preset middle.fork m ≤
+            withdrawalMaxEffectiveBalance preset z.fork w)
+        (fun ⟨w, readW, le⟩ computed =>
+          let ⟨z, readZ, le'⟩ := upgradeNext_validatorCap_mono caps computed i w readW
+          ⟨z, readZ, UInt64.le_trans le le'⟩)
+        ⟨m, readM, UInt64.le_refl _⟩ upgrades
+      exact ⟨w, read', UInt64.le_trans (UInt64.le_trans first second) third⟩
+
+/-- Each validator reached from genesis has an effective balance at most its cap.
+
+The preset caps are assumed in order.
+
+`MAX_EFFECTIVE_BALANCE` is at most `MIN_ACTIVATION_BALANCE`.
+
+`MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
+-/
+theorem Run.effectiveBalance_capped {g x : ForkedBeaconState preset}
+    (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) :
+    ∀ v ∈ x.state.validators.data,
+      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset x.fork v := by
+  induction run with
+  | nil => exact genesis.effectiveBalance_capped
+  | snoc pre step ih =>
+    cases step with
+    | block engine signed due ok =>
+      exact processBlock_capped caps.compounding (applySignedBlock_ok ok).2.1 ih
+    | slot ok =>
+      obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+      exact processUpgrades_induction (forked := ⟨_, advanced⟩)
+        (property := fun u => EffectiveBalancesCapped u.state)
+        (fun held computed => upgradeNext_capped caps computed held)
+        (advanceSlot_capped slotOk ih) upgrades
 
 /-- The epoch prefix before payments preserves effective-balance caps. -/
 theorem capped_epochBeforePayments

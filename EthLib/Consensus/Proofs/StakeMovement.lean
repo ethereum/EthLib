@@ -47,11 +47,12 @@ noncomputable def stakeMargin (config : Config) (x : ForkedBeaconState preset) (
 
 /-- Along a run, a registry position keeps its key. -/
 private theorem pubkey_eq_of_run {x w : ForkedBeaconState preset}
-    (tail : Run config checks x w) {i : Nat} {vx vw : Validator}
+    (tail : Run config checks x w) (within : w.fork < .pq ∨ .pq ≤ x.fork) {i : Nat}
+    {vx vw : Validator}
     (fx : x.state.validators.data[i]? = some vx) (fw : w.state.validators.data[i]? = some vw) :
     vx.pubkey = vw.pubkey := by
   obtain ⟨current, read, key⟩ := validators_getElem?_of_validatorKeys_prefix
-    (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 fx
+    (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps within).1 fx
   rw [fw] at read
   cases read
   exact key.symm
@@ -84,8 +85,9 @@ private theorem slashed_effective_le_cap {g x w : ForkedBeaconState preset}
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   -- The slashing assigned an exit, so the credentials of the validator stay as they were.
   have assigned := run_slashed_exit_assigned shared genesis caps
-    delay i vx fx slashed
-  obtain ⟨u, read, credentials⟩ := tail.compounding_of_exit_assigned caps i vx fx assigned
+    delay i vx fx slashed (Nat.lt_trans xEarly (by decide))
+  obtain ⟨u, read, credentials⟩ :=
+    tail.compounding_of_exit_assigned caps (.inl (Nat.lt_trans early (by decide))) i vx fx assigned
   rw [fw] at read
   cases read
   have cap := (shared.append tail).effectiveBalance_capped genesis caps vw
@@ -184,7 +186,7 @@ private theorem unslashed_le_recentKeys {g w : ForkedBeaconState preset}
         ¬ (w.state.validators.data[i.toNat]?).map (·.slashed) = some true,
       balanceAt w.state i.toNat ≤ stake (effectiveWeight w.state) (recentKeys w.state) := by
   classical
-  have dw := run.pubkeysDistinct genesis
+  have dw := run.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   -- Each unslashed active index is charged to its key, which is recent.
   let key : ValidatorIndex → Cryptography.Bls.BLSPubkey := fun i =>
     ((w.state.validators.data[i.toNat]?).map (·.pubkey)).getD default
@@ -228,7 +230,7 @@ private theorem unslashedKeys_le {g x : ForkedBeaconState preset}
         ¬ (x.state.validators.data[i.toNat]?).map (·.slashed) = some true,
       balanceAt x.state i.toNat := by
   classical
-  have dx := run.pubkeysDistinct genesis
+  have dx := run.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   let key : ValidatorIndex → Cryptography.Bls.BLSPubkey := fun i =>
     ((x.state.validators.data[i.toNat]?).map (·.pubkey)).getD default
   -- Each unslashed key is the key of an unslashed active index.
@@ -285,8 +287,8 @@ theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
   classical
   have xEarly : x.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  have dx := shared.pubkeysDistinct genesis
-  have dw := (shared.append tail).pubkeysDistinct genesis
+  have dx := shared.pubkeysDistinct genesis (Nat.lt_trans xEarly (by decide))
+  have dw := (shared.append tail).pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   -- Each honest index names an unslashed validator at both states, with one key.
   have facts : ∀ i ∈ honest, ∃ vx vw, x.state.validators.data[i.toNat]? = some vx ∧
       w.state.validators.data[i.toNat]? = some vw ∧ vx.pubkey = vw.pubkey ∧
@@ -295,7 +297,8 @@ theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
     obtain ⟨vw, fw⟩ := found_of_active early (active i member)
     obtain ⟨vx, fx⟩ := found_of_active xEarly (activeBefore i member)
     have flag : vw.slashed = false := by simpa [fw] using unslashed i member
-    refine ⟨vx, vw, fx, fw, pubkey_eq_of_run tail fx fw, ?_, flag⟩
+    refine ⟨vx, vw, fx, fw,
+      pubkey_eq_of_run tail (.inl (Nat.lt_trans early (by decide))) fx fw, ?_, flag⟩
     -- A slashed flag at `x` would stay set at `w`.
     cases old : vx.slashed
     · rfl

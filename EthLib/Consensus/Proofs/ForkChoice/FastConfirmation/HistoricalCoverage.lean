@@ -308,8 +308,11 @@ A store with the root in its filtered tree is justified at most at the call's ep
 
 Otherwise two honest stores collide, or held-state or cross-store evidence holds.
 
-From Gloas, the anchor's registry must leave room up to the horizon. -/
+From Gloas, the anchor's registry must leave room up to the horizon.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
+    (beforePq : fork < .pq)
     {anchor : Store preset fork} {Δ time : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
@@ -377,13 +380,15 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
     have atSlot : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
         computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
         (e.world n).time = begin.toNat := ⟨slot, begin, slotOk, beginOk, timeEq⟩
-    have route := (e.justified_comparable_of_checked anchored sound anchorSlot anchorBoundary
+    have route := (e.justified_comparable_of_checked
+      (beforePq := beforePq) anchored sound anchorSlot anchorBoundary
       start slots fits windows parameters incrementPositive anchorEpochOk bounded roots
       absent genesis pre heldEarly enough terminal pinned signedAll caller callerUpToDate atSlot
       headOk callerEpochOk inputs low high startCovers covers holds receiver atTime upToDate hdOk
       early).resolve_right (not_or.mpr ⟨collide, cross⟩)
     refine (route_of_split route fun above different => ?_).imp_right fun inTree => ⟨inTree, early⟩
-    exact (e.rootInFilteredTree_of_checked pre sync slots admitted fits prompt votes
+    exact (e.rootInFilteredTree_of_checked
+      (beforePq := beforePq) pre sync slots admitted fits prompt votes
         windows fit ring anchored sound anchorSlot anchorBoundary start anchorEpochOk bounded
         room roots
         absent pinned signedAll quorumDrift unslashed terminal anchorGenesis
@@ -427,8 +432,11 @@ The evidence is historical direct-safety, held-state or cross-store.
 
 The caller's head read at each rollover is derived, not assumed.
 
-From Gloas, the anchor's registry must leave room up to the horizon. -/
+From Gloas, the anchor's registry must leave room up to the horizon.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· ∈ J)]
+    (beforePq : fork < .pq)
     {anchor : Store preset fork} {Δ time : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
@@ -489,11 +497,13 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
         HeldStateFinalityEvidence (e := e) pre time ∨
           CrossStoreJustifiedEvidence (e := e) pre time := by
   have sound := (DirectSafety.run_justified_separated pre genesis).1
-  rcases e.callRolloverRead_or_evidence sync slots admitted fits prompt votes anchored start
+  rcases e.callRolloverRead_or_evidence
+      (beforePq := beforePq) sync slots admitted fits prompt votes anchored start
       anchorSlot anchorBoundary (anchorEpochOk ▸ signedAll) roots absent bounded parameters genesis
       pre heldEarly enough terminal ceiling scoreFits fit.seeds caller n head.root room weights
       supply (fun _ => fit) with rollover | collision | historical
-  · rcases e.rootViableAt_of_checked pre sync slots admitted fits prompt votes windows fit ring
+  · rcases e.rootViableAt_of_checked
+      (beforePq := beforePq) pre sync slots admitted fits prompt votes windows fit ring
         incrementPositive anchored sound anchorSlot anchorBoundary start anchorEpochOk bounded
         roots absent pinned signedAll quorumDrift unslashed terminal anchorGenesis parameters
         genesis heldEarly enough included caller callerUpToDate slotOk beginOk timeEq headOk
@@ -508,7 +518,9 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
 
 /-- The root is on every up-to-date honest head chain from the call up to the time.
 
-The alternatives are a block collision of honest stores and historical direct-safety evidence. -/
+The alternatives are a block collision of honest stores and historical direct-safety evidence.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)] {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
@@ -578,7 +590,8 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
     (scoreFits : config.ProposerScoreFits preset (2 * 10 ^ 17))
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
-    (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (genesis : Genesis config checks g)
+    (beforePq : fork < .pq) (pre : Run config checks g ⟨fork, anchorState⟩)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
@@ -616,7 +629,8 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
   by_cases clear : HonestCollision (e := e) time
   · exact .inr (.inl clear)
   -- The same-store finalized family, or the evidence alternative, once for the horizon.
-  rcases e.finalizedFamily_or_historical_evidence anchored start sound anchorSlot anchorBoundary
+  rcases e.finalizedFamily_or_historical_evidence
+      (beforePq := beforePq) anchored start sound anchorSlot anchorBoundary
       slots bounded roots absent parameters genesis pre heldEarly enough terminal caller callerTime
     with family | evidence
   swap
@@ -765,7 +779,8 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
             referenceUpToDate currentOk referenceSlotOk receiverLastOk finishOk
         have finality := receiverFinality_of_viable anchored start anchorSlot absent
           family receiver highK known tree route
-        have step := e.isAncestor_getHead_of_historical_anchor_with sync slots positive minLookahead
+        have step := e.isAncestor_getHead_of_historical_anchor_with
+          (beforePq := beforePq) sync slots positive minLookahead
           maxLookahead ring (time := T)
           (fun v hv w hw i j hj => admitted v hv w hw i j (by omega))
           half (fun v hv s c d a dt b dl => votes v hv s c d a dt b (by omega)) fits
@@ -806,7 +821,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
           (first := (e.world n).time) (time := T)
           (fun v hv w hw i j hj => admitted v hv w hw i j (by omega))
           fits (prompt.of_le high) anchored sound anchorSlot anchorBoundary start started
-          parameters genesis pre
+          parameters genesis beforePq pre
           (fun w hw j hj => heldEarly w hw j (by omega))
           (fun w hw j hj => enough w hw j (by omega))
           (fun w hw j hj => terminal w hw j (by omega))
@@ -963,7 +978,7 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
   -- After that, each step is the duty-epoch step, which needs a late duty majority at the receiver.
   --
   -- Both steps read finality only within one store, so no finality across stores is assumed.
-  Execution.honestHeadsCover_of_viableAt
+  Execution.honestHeadsCover_of_viableAt (beforePq := (Nat.lt_trans preGloas (by decide)))
     (room := fun gloas => absurd gloas (Nat.not_le_of_lt preGloas)) sync slots minLookahead
     maxLookahead ring
     admitted half votes fits prompt windows
@@ -1116,7 +1131,7 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
     simp only [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure,
       Except.ok.injEq] at read
     exact read
-  exact Execution.honestHeadsCover_of_viableAt
+  exact Execution.honestHeadsCover_of_viableAt (beforePq := (Nat.lt_trans preGloas (by decide)))
     (room := fun gloas => absurd gloas (Nat.not_le_of_lt preGloas)) sync slots minLookahead
     maxLookahead ring
     admitted half votes fits prompt windows
@@ -1285,7 +1300,8 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
     historicalEpochOk near epochStartOk epochStartTimeOk historyCovers absent parentCovers fit
     consistent leaf
     (Execution.justifiedHonestlySigned anchored start anchorSlot anchorHeader anchorZero slots
-        parameters delay genesis pre roots absent heldEarly bounded enough terminal afterAnchor
+        parameters delay genesis (Nat.lt_trans preGloas
+          (by decide)) pre roots absent heldEarly bounded enough terminal afterAnchor
         byzantine)
     reads exits late
 
@@ -1293,7 +1309,9 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
 
 The viability at a time `T` reads the root's coverage before `T`.
 
-A store with the root in its filtered tree is justified at most at the call's epoch. -/
+A store with the root in its filtered tree is justified at most at the call's epoch.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
@@ -1348,7 +1366,8 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
-    (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (genesis : Genesis config checks g)
+    (beforePq : fork < .pq) (pre : Run config checks g ⟨fork, anchorState⟩)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
@@ -1405,12 +1424,14 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     rw [← anchorEpochOk, anchorJustified]
     exact UInt64.le_refl _
   have signedAll := Execution.justifiedHonestlySigned anchored start anchorSlot anchorHeader
-    anchorZero slots parameters delay genesis pre roots absent heldEarly bounded enough terminal
+    anchorZero slots parameters delay genesis beforePq pre roots absent heldEarly bounded enough
+    terminal
     afterAnchor byzantine
   -- Every honest store has a head, unless stores collide or historical evidence holds.
   have signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 time :=
     anchorEpochOk ▸ signedAll
-  rcases e.honestHeadsExist_or_evidence_of_gated sync slots admitted fits prompt votes
+  rcases e.honestHeadsExist_or_evidence_of_gated
+      (beforePq := beforePq) sync slots admitted fits prompt votes
       anchored start anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre
       heldEarly enough terminal ceiling scoreFits fit.seeds room weights supply (fun _ => fit)
       (e.world n).time with
@@ -1446,7 +1467,7 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     aligned increment supportOk discountOk adversaryOk marginLt callerTime reserve reference
     referenceTime referenceUpToDate referenceSlotOk finishOk headDescends historicalBelow
     callerEpochOk historicalEpochOk near absent
-  rcases e.rootHeld_of_honest_vote pre sync slots fits admitted prompt
+  rcases e.rootHeld_of_honest_vote (beforePq := beforePq) pre sync slots fits admitted prompt
       anchored sound anchorSlot anchorBoundary start bounded roots absent parameters genesis
       heldEarly enough terminal caller beginOk timeEq callerTime known rootStored recency vote with
     holds | collision | heldEvidence
@@ -1463,7 +1484,8 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
   by_cases heldEvidence : HeldStateFinalityEvidence (e := e) pre time
   · exact .inr (.inr (.inr (.inr heldEvidence)))
   refine .inl ⟨fun T low high covers => ?_, exist⟩
-  exact (e.rootViableAt_of_checked_or_evidence pre sync slots admitted fits prompt votes
+  exact (e.rootViableAt_of_checked_or_evidence
+      (beforePq := beforePq) pre sync slots admitted fits prompt votes
       windows fit ring incrementPositive anchored anchorSlot anchorBoundary start anchorEpochOk
       bounded roots absent pinned signedAll quorumDrift unslashed terminal anchorGenesis
       parameters genesis heldEarly enough included ceiling scoreFits weights supply caller
@@ -1475,8 +1497,11 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
 
 Otherwise two honest stores collide, or historical, cross-store or held-state evidence holds.
 
-The checks of the call replace the consistency and the leaf premises. -/
+The checks of the call replace the consistency and the leaf premises.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
+    (beforePq : fork < .pq)
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -1606,7 +1631,8 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
       CrossStoreJustifiedEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time := by
   subst headEq
-  rcases viableAt_or_alternative_of_checked_call (room := room) (weights := weights)
+  rcases viableAt_or_alternative_of_checked_call (beforePq := beforePq) (room := room)
+    (weights := weights)
       (supply := supply) sync slots minLookahead maxLookahead ring admitted votes fits prompt
       windows fit anchored sound anchorSlot anchorBoundary start
       caller callerUpToDate slotOk beginOk timeEq blockOk parentOk firstOk lastOk maximumOk
@@ -1619,7 +1645,7 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
     viable | alternatives
   swap
   · exact .inr alternatives
-  rcases Execution.honestHeadsCover_of_viableAt
+  rcases Execution.honestHeadsCover_of_viableAt (beforePq := beforePq)
     (room := room) sync slots minLookahead
       maxLookahead ring
       admitted half votes fits prompt windows
@@ -1643,8 +1669,11 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
 
 Otherwise two honest stores collide, or historical, cross-store or held-state evidence holds.
 
-The checks of the call replace the consistency and the leaf premises. -/
+The checks of the call replace the consistency and the leaf premises.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
+    (beforePq : fork < .pq)
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -1773,7 +1802,8 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
       HistoricalDirectSafetyEvidence (e := e) pre time ∨
       CrossStoreJustifiedEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time := by
-  rcases e.honestHeadsCover_of_checked_call (room := room) (weights := weights) (supply := supply)
+  rcases e.honestHeadsCover_of_checked_call (beforePq := beforePq) (room := room)
+    (weights := weights) (supply := supply)
       sync slots minLookahead maxLookahead ring admitted half votes fits prompt windows newVoters
       anchored sound anchorSlot
       anchorBoundary start caller callerUpToDate slotOk beginOk timeEq blockOk parentOk
@@ -1789,7 +1819,8 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
   swap
   · exact .inr alternatives
   subst headEq
-  rcases viableAt_or_alternative_of_checked_call (room := room) (weights := weights)
+  rcases viableAt_or_alternative_of_checked_call (beforePq := beforePq) (room := room)
+    (weights := weights)
       (supply := supply) sync slots minLookahead maxLookahead ring admitted votes fits prompt
       windows fit anchored sound anchorSlot anchorBoundary start
       caller callerUpToDate slotOk beginOk timeEq blockOk parentOk firstOk lastOk maximumOk

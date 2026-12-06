@@ -710,7 +710,7 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     refine ⟨effectiveEnd, ?_⟩
     have rootRead : getTotalActiveBalance r.state = .ok read :=
       (total_active_congr
-        ((activeKept_of_chainSteps whole.chainSteps).mono
+        ((activeKept_of_chainSteps whole.chainSteps (.inl (Nat.lt_trans mEarly (by decide)))).mono
           (getCurrentEpoch_le_activityFixedEpoch _)) same
         effectiveEnd).symm.trans readOk
     refine ⟨.inl ⟨read, readPer, rootRead, readComputed⟩, ?_⟩
@@ -721,6 +721,7 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     -- The block starts with the effective balances, the activity and the total of `r`.
     have effective := prefixEffective
     have activeR := activeKept_of_chainSteps pre.chainSteps
+      (.inl (Nat.lt_trans mEarly (by decide)))
     have sizeR := registryGrows_of_chainSteps pre.chainSteps
     have totalBefore : getTotalActiveBalance before = .ok total :=
       (total_active_congr
@@ -1041,7 +1042,7 @@ theorem epoch_total_transport {r s : ForkedBeaconState preset}
   have effective := (epoch_credits_generic inner altair early same high replayed).1
   have rEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps inner.chainSteps) early
   exact (total_active_congr
-    ((activeKept_of_chainSteps inner.chainSteps).mono
+    ((activeKept_of_chainSteps inner.chainSteps (.inl (Nat.lt_trans early (by decide)))).mono
       (getCurrentEpoch_le_activityFixedEpoch _)) same effective).symm.trans computed
 
 end

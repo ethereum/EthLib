@@ -260,18 +260,19 @@ private theorem advanceSlot (ok : Consensus.advanceSlot config checks state = .o
 
 private theorem upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (ok : Consensus.upgradeNext config checks pre = .ok post) :
+    (ok : Consensus.upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
     SlashedKept pre.state post.val.state :=
   have frame := upgradeFrame_upgradeNext ok
-  SlashedKept.of_flags frame.pubkeysPrefix frame.slashed
+  SlashedKept.of_flags (frame.pubkeysPrefix early) frame.slashed
 
 private theorem advanceSlotAcross {pre post : ForkedBeaconState preset}
-    (ok : Consensus.advanceSlotAcross config checks pre = .ok post) :
+    (ok : Consensus.advanceSlotAcross config checks pre = .ok post)
+    (within : post.fork < .pq ∨ .pq ≤ pre.fork) :
     SlashedKept pre.state post.state := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-  have rest := processUpgrades_induction
+  have rest := processUpgrades_induction_within (forked := ⟨pre.fork, advanced⟩)
     (property := fun post => SlashedKept advanced post.state)
-    (fun before ok => before.trans (upgradeNext ok)) (refl advanced) upgrades
+    (fun before ok early => before.trans (upgradeNext ok early)) (refl advanced) upgrades within
   exact (advanceSlot slotOk).trans rest
 
 end SlashedKept
@@ -374,10 +375,11 @@ Otherwise a block of the run carries a slashing that names its key.
 
 The key is read in the registry before that block.
 
-The run can start at any state. -/
+The run can start at any state, but must not cross into PQ, whose upgrade rewrites every key. -/
 theorem _root_.EthLib.Consensus.Run.slashed_evidence {x a : ForkedBeaconState preset}
     (run : Run config checks x a)
-    (v : Validator) (member : v ∈ a.state.validators.data.toList) (slashed : v.slashed = true) :
+    (v : Validator) (member : v ∈ a.state.validators.data.toList) (slashed : v.slashed = true)
+    (within : a.fork < .pq ∨ .pq ≤ x.fork) :
     SlashedAt x.state v.pubkey ∨ run.SlashingEvidence v.pubkey := by
   have backed : SlashedBacked (fun k => SlashedAt x.state k ∨ run.SlashingEvidence k)
       a.state := by
@@ -386,14 +388,16 @@ theorem _root_.EthLib.Consensus.Run.slashed_evidence {x a : ForkedBeaconState pr
     | nil => exact fun current member flag => .inl ⟨current, member, rfl, flag⟩
     | snoc pre step ih =>
       rename_i middle last
+      obtain ⟨preWithin, stepWithin⟩ :=
+        within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
       have inherited : SlashedBacked
           (fun k => SlashedAt x.state k ∨ (pre.snoc step).SlashingEvidence k) middle.state := by
         intro current member flag
-        refine (ih current member flag).imp_right ?_
+        refine (ih preWithin current member flag).imp_right ?_
         rintro ⟨u, w, occurrence, contained, evidence⟩
         exact ⟨u, w, occurrence, .earlier contained step, evidence⟩
       cases step with
-      | slot ok => exact SlashedKept.advanceSlotAcross ok _ inherited
+      | slot ok => exact SlashedKept.advanceSlotAcross ok stepWithin _ inherited
       | block engine signed due ok =>
         apply block_backed (applySignedBlock_ok ok).2.1 _ inherited
         · intro sl member old found

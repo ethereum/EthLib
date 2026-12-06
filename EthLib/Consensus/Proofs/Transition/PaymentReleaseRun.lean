@@ -256,7 +256,6 @@ theorem ChainStep.buildersGrow {gloas : .glamsterdam ≤ fork}
     (state.builders gloas).data.size ≤ (after.builders gloas).data.size := by
   rcases step.slot_or_block with computed | ⟨_, _, computed⟩
   · rw [advanceSlot_builders gloas computed]
-    exact Nat.le_refl _
   · exact processBlock_buildersGrow gloas computed
 
 /-- A run of steps of a chain inside one fork never shrinks the builder registry. -/

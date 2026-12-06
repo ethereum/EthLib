@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Issuance
+import EthLib.Consensus.Proofs.Transition.EpochReads
 
 /-!
 # The inputs of a branch drift
@@ -472,10 +473,10 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
         have advancedKept : RegistryLifecycle epoched advanced := by
           rw [← advancedEq]
           exact .of_data rfl
-        have upgraded := processUpgrades_induction
+        have upgraded := processUpgrades_induction_within (forked := ⟨x.fork, advanced⟩)
           (property := fun post => RegistryLifecycle advanced post.state)
-          (fun before ok => before.trans (registryLifecycle_upgradeNext ok)) (.refl advanced)
-          upgrades
+          (fun before ok early => before.trans (registryLifecycle_upgradeNext ok early))
+          (.refl advanced) upgrades (.inl (Nat.lt_trans early (by decide)))
         exact (EpochStage.Edge.registryLifecycle (config := config) (checks := checks)
           (k := .effectiveBalances) updateOk).trans
           (epochedKept.trans (advancedKept.trans upgraded))
@@ -483,6 +484,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
           cached := by
         obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
         exact shared.pendingConsolidationsOrdered genesis delay
+          (Nat.lt_trans sourceEarly (by decide))
       refine ⟨fun _ e mem deposit => ?_,
         fun across' same => ⟨fun e mem deposit => ?_, fun _ => ?_, ?_⟩⟩
       · rcases List.mem_append.mp mem with mem | mem
@@ -725,6 +727,11 @@ private theorem upgradeNext_scores {pre : ForkedBeaconState preset}
   case fusaka | glamsterdam =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, _, rfl⟩ := computed
+    dsimp only at early
+    exact absurd early (by decide)
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, -, rfl⟩ := computed
     dsimp only at early
     exact absurd early (by decide)
   all_goals
@@ -1219,7 +1226,8 @@ theorem pass_kept_of_effective {r s : ForkedBeaconState preset}
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   have validators : pass.validators = s.state.validators := two.1.trans one.1
   have slot : pass.slot = s.state.slot := two.2.2.2.2.trans one.2.2.2.2
-  refine ⟨(activeKept_of_chainSteps inner.chainSteps).trans fun _ _ _ => by
+  refine ⟨(activeKept_of_chainSteps inner.chainSteps (inner.within_of_same_epoch same)).trans
+      fun _ _ _ => by
       simp only [isActiveAt, validators], fun i inside => ?_, ?_⟩
   · rw [← effective i inside]
     simp only [effectiveAt, validators]
@@ -1302,6 +1310,7 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
       simp only [isActiveAt, registry]).getActiveValidatorIndices_eq (UInt64.le_refl _)
   have unique : PubkeysDistinct e := by
     have distinct := (shared.snoc (.slot boundary)).pubkeysDistinct genesis
+      (Nat.lt_trans wEarly (by decide))
     unfold PubkeysDistinct validatorKeys at distinct ⊢
     rwa [registry] at distinct
   have weights : ∀ i, effectiveAt w i = effectiveAt ⟨z.fork, e⟩ i := fun i => by
@@ -1320,7 +1329,8 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
     ((frame_processSlot cachedZOk).exitsOrdered holds.exitsOrdered)
     (by rw [cachedZEq]; exact shared.activationExitOrder genesis (Nat.lt_trans zEarly (by decide)))
     (by rw [cachedZEq]; exact fun witness =>
-      shared.pendingConsolidation_invariant genesis witness (by omega))
+      shared.pendingConsolidation_invariant genesis witness (by omega) (Nat.lt_trans zEarly
+        (by decide)))
     epochOk epochEvents epochReplay
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
   have split := Step.balanceEvents_epoch_slot boundary cachedZOk nextOk last epochReplay

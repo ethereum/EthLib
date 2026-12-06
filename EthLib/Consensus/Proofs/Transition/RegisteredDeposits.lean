@@ -587,10 +587,10 @@ private theorem onboardBuildersFromPendingDeposits_kept
       all_goals exact prior d (same ▸ member))
     (fun _ empty => absurd empty (by simp)) foldedOk deposit member
 
-/-- Each upgrade keeps the relation. -/
+/-- Each upgrade before PQ keeps the relation; the upgrade to PQ rewrites every key. -/
 private theorem Kept.upgradeNext {forked : ForkedBeaconState preset}
     {next : {post : ForkedBeaconState preset // forked.fork < post.fork}}
-    (computed : upgradeNext config checks forked = .ok next) :
+    (computed : upgradeNext config checks forked = .ok next) (early : next.val.fork < .pq) :
     Kept config checks inputs forked.state next.val.state := by
   obtain ⟨fork, state⟩ := forked
   cases fork <;>
@@ -623,19 +623,23 @@ private theorem Kept.upgradeNext {forked : ForkedBeaconState preset}
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     obtain ⟨validators, -, -, -, -, queue, -⟩ := upgradeHezeFields_lists (config := config) state
     exact .of_carried validators fun _ => ⟨(by decide : Fork.pectra ≤ .glamsterdam), queue⟩
+  · obtain ⟨_, -, rfl⟩ := computed
+    exact absurd early (Nat.lt_irrefl _)
 
 /-! ## Runs -/
 
 /-- A step of a run whose deposits are among the inputs. -/
 private theorem Kept.step {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    (early : x.fork < .pq) (sub : ∀ data, step.Deposit data → inputs data) :
+    (early : y.fork < .pq) (sub : ∀ data, step.Deposit data → inputs data) :
     Kept config checks inputs x.state y.state := by
+  have started := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
   | slot computed =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-    exact (Kept.advanceSlot early advancedOk).trans <| processUpgrades_induction
+    exact (Kept.advanceSlot started advancedOk).trans <| processUpgrades_induction_within
       (property := fun u => Kept config checks inputs advanced u.state)
-      (fun held stepOk => held.trans (.upgradeNext stepOk)) (.refl _) upgraded
+      (fun held stepOk later => held.trans (.upgradeNext stepOk later)) (.refl _) upgraded
+      (.inl early)
   | block _ signed _ computed =>
     obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
     exact .processBlock blockOk sub
@@ -650,7 +654,7 @@ private theorem Kept.run {x y : ForkedBeaconState preset} (run : Run config chec
     -- The step does not move the fork back, so it starts before PQ.
     have before := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     exact (ih before fun data input => sub data (.inl input)).trans
-      (.step step before fun data input => sub data (.inr input))
+      (.step step early fun data input => sub data (.inr input))
 
 /-- A deposit of the genesis, when its data is among the inputs. -/
 private theorem Kept.genesisDeposit {before : fork < .hegota} {leaves : Array DepositData}

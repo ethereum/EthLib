@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.Transition.Upgrade
+public import EthLib.Consensus.Proofs.Transition.UpgradePq
 public import EthLib.Consensus.Transition.ForkBoundary
 
 /-!
@@ -41,9 +42,18 @@ theorem upgradeNext_fork {pre : ForkedBeaconState preset}
   cases fork <;>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
       throwThe, MonadExceptOf.throw, reduceCtorEq] at computed <;>
-    first
-      | (obtain ⟨_, -, rfl⟩ := computed; rfl)
-      | (subst computed; rfl)
+    (obtain ⟨_, -, rfl⟩ := computed; rfl)
+
+/-- An upgrade succeeds only from a fork before PQ, since PQ has no next fork. -/
+theorem fork_lt_pq_of_upgradeNext {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok post) : pre.fork < .pq := by
+  obtain ⟨fork, state⟩ := pre
+  show fork < .pq
+  cases fork <;>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed <;>
+    decide
 
 /-- With no upgrade due, the state stays as it is. -/
 theorem processUpgrades_of_not_due {forked : ForkedBeaconState preset}
@@ -211,7 +221,7 @@ theorem upgradeFrame_upgradeNext {pre : ForkedBeaconState preset}
   case altair | bellatrix | shapella =>
     simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
-    refine upgradeFrame_carryFields state ?_ ?_ <;> (dsimp only; decide)
+    exact upgradeFrame_carryFields state _ (by dsimp only; decide)
   case dencun =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
@@ -228,6 +238,10 @@ theorem upgradeFrame_upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
     exact upgradeFrame_upgradeToHeze upgraded
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    exact upgradeFrame_upgradeToPq upgraded
   all_goals
     simp only [upgradeNext] at computed
     cases computed
@@ -255,6 +269,8 @@ theorem upgradeNext_validators_size_eq {s : ForkedBeaconState preset}
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     rfl
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    exact upgradeToPq_validators_size upgraded
 
 /-- An upgrade keeps the invariant and the finalized checkpoint. -/
 theorem upgradeNext_invariant {pre : ForkedBeaconState preset}
@@ -289,6 +305,41 @@ theorem processUpgrades_induction {property : ForkedBeaconState preset → Prop}
     {forked after : ForkedBeaconState preset} (holds : property forked)
     (computed : processUpgrades config checks forked = .ok after) : property after :=
   processUpgrades_induction_due (fun _ => step) holds computed
+
+/-- Two forks in order split a span that does not cross into PQ into two such spans.
+
+A span from one fork to a later one does not cross into PQ when it ends before PQ or starts at PQ.
+-/
+theorem within_pq_split {first middle last : Fork} (one : first ≤ middle) (two : middle ≤ last)
+    (within : last < .pq ∨ .pq ≤ first) :
+    (middle < .pq ∨ .pq ≤ first) ∧ (last < .pq ∨ .pq ≤ middle) := by
+  rcases within with early | late
+  · exact ⟨.inl (Nat.lt_of_le_of_lt two early), .inl early⟩
+  · exact ⟨.inr late, .inr (Nat.le_trans late one)⟩
+
+/-- A property that each upgrade to a fork before PQ keeps holds after the upgrades of a slot.
+
+The upgrades must not cross into PQ: they end before PQ, or start at PQ and so do nothing. -/
+theorem processUpgrades_induction_within {property : ForkedBeaconState preset → Prop}
+    (step : ∀ {pre : ForkedBeaconState preset}
+      {post : {post : ForkedBeaconState preset // pre.fork < post.fork}},
+      property pre → upgradeNext config checks pre = .ok post → post.val.fork < .pq →
+        property post.val)
+    {forked after : ForkedBeaconState preset} (holds : property forked)
+    (computed : processUpgrades config checks forked = .ok after)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork) : property after := by
+  -- Each upgrade starts before PQ, so none runs from a state at PQ.
+  obtain ⟨-, carried⟩ := processUpgrades_induction
+    (property := fun upgraded => forked.fork ≤ upgraded.fork ∧
+      (upgraded.fork < .pq ∨ .pq ≤ forked.fork → property upgraded))
+    (fun {pre post} ⟨forward, held⟩ (stepOk : upgradeNext config checks pre = .ok post) => by
+      have start := fork_lt_pq_of_upgradeNext stepOk
+      refine ⟨Nat.le_trans forward (Nat.le_of_lt post.property), fun early => ?_⟩
+      rcases early with early | late
+      · exact step (held (.inl (Nat.lt_trans post.property early))) stepOk early
+      · exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans late forward) start) (Nat.lt_irrefl _))
+    ⟨Nat.le_refl _, fun _ => holds⟩ computed
+  exact carried within
 
 /-- The upgrades due at a slot keep the slot. -/
 theorem processUpgrades_slot {forked after : ForkedBeaconState preset}
@@ -425,7 +476,9 @@ theorem processUpgrades_eq_of_window {z z' : ForkedBeaconState preset}
                    | done
                    | (obtain ⟨_, -, rfl⟩ := nextOk; exact Nat.le_refl _)
                    | (obtain ⟨_, -, rfl⟩ := nextOk
-                      exact Nat.le_of_lt (by decide : Fork.glamsterdam < Fork.hegota)))
+                      exact Nat.le_of_lt (by decide : Fork.glamsterdam < Fork.hegota))
+                   | (obtain ⟨_, -, rfl⟩ := nextOk
+                      exact Nat.le_of_lt (by decide : Fork.glamsterdam < Fork.pq)))
         exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans reached later) early) (Nat.lt_irrefl _)
       · cases ok
         exact Nat.le_refl _

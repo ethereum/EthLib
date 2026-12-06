@@ -310,8 +310,13 @@ theorem balanceEvents_eq_of_endpoint_le
     have first := order.trans one
     have second := order.trans two
     simp only [Run.balanceEvents, ih first second, first, second, ↓reduceIte]
+/-- A key active past the end of a run replays the run with the local horizon.
+
+Its exit stays above that horizon at each earlier state.
+
+The run must end before PQ, whose upgrade sets the exits of unregistered keys. -/
 theorem retained_local_replay
-    {i : Nat} (tail : Run config checks x y)
+    {i : Nat} (tail : Run config checks x y) (early : y.fork < .pq)
     (positive : 0 < (getCurrentEpoch y.state).toNat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (replayed : tail.balanceEvents high = .ok events)
@@ -325,11 +330,11 @@ theorem retained_local_replay
   · rw [← balanceEvents_eq_of_endpoint_le tail endpoint (by omega)]
     exact replayed
   · intro m rest v found
-    have cutoff := prefix_exit_gt_of_endpoint rest v w found final active
+    have cutoff := prefix_exit_gt_of_endpoint rest (.inl early) v w found final active
     omega
 private theorem Stop.selected_local_replay
     {tail : Run config checks x y} (stop : Stop tail i)
-    (chosen : stop.charge = some c)
+    (chosen : stop.charge = some c) (early : stop.state.fork < .pq)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (endpoint : (getCurrentEpoch stop.state.state).toNat ≤ high + 1)
     (replayed : stop.pre.balanceEvents high = .ok events) :
@@ -341,7 +346,7 @@ private theorem Stop.selected_local_replay
   · rw [← balanceEvents_eq_of_endpoint_le stop.pre endpoint (by omega)]
     exact replayed
   · intro m rest v found
-    exact stop.selected_prefix_exit_gt chosen rest v found
+    exact stop.selected_prefix_exit_gt chosen rest (.inl early) v found
       (getCurrentEpoch_succ_lt_farFuture twoSlots stop.state.state)
 /-- The effective balance of a key reached from genesis is at most its largest. -/
 theorem effectiveAt_le_withdrawalMax (shared : Run config checks g x)
@@ -758,7 +763,8 @@ private theorem FloorTrace.run_of_le_cap_with_potential
   have assignedStart : v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH := fun slashed =>
     run_slashed_exit_assigned shared genesis caps delay i.toNat v
       initial
-      slashed
+      slashed (Nat.lt_trans (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early)
+        (by decide))
   induction tail generalizing events with
   | nil =>
     have empty : events = [] := Except.ok.inj replayed.symm
@@ -816,9 +822,13 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     obtain ⟨before, trace, balance, debt, effective, u, middle, capped, flagged, earlier,
       priorHigh, priorNone, priorPot⟩ := ih middleEarly middleEpoch (route.imp_right (Nat.le_trans
           step.chainStep.fork_le)) priorGuards priorOk
-    obtain ⟨w, final, _⟩ := (Run.nil.snoc step).registryLifecycle.validators i.toNat u middle
+    obtain ⟨w, final, _⟩ :=
+      ((Run.nil.snoc step).registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators
+        i.toNat u middle
     obtain ⟨retained, window, quotient_le, noCrossing⟩ := guards pre step .nil rfl w final
-    obtain ⟨old, located, life⟩ := pre.registryLifecycle.validators i.toNat v initial
+    obtain ⟨old, located, life⟩ :=
+      (pre.registryLifecycle (.inl (Nat.lt_trans middleEarly (by decide)))).validators i.toNat v
+        initial
     have same := Option.some.inj (located.symm.trans middle)
     subst old
     have assigned : (u.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ m.fork) ∨ n.fork ≤ m.fork :=
@@ -882,7 +892,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
         fulu.elim (fun f => .inr ⟨Nat.le_trans f (fork_le_of_chainSteps pre.chainSteps), early⟩)
           (fun fixed => .inl (Nat.le_trans fixed (fork_le_of_chainSteps pre.chainSteps)))
       have room : i.toNat < m.state.validators.data.size :=
-        Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp initial).1 pre.registryLifecycle.size_le
+        Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp initial).1 pre.validators_size_le
       have ebCap : effectiveAt m i.toNat ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat :=
         effectiveAt_le_withdrawalMax (shared.append pre) genesis caps middle
       have capMono : (withdrawalMaxEffectiveBalance preset x.fork v).toNat ≤
@@ -1249,7 +1259,7 @@ theorem FloorTrace.run_potential_floor_once
         obtain ⟨retained, short, quotient_le, noCrossing⟩ := guards pre step post split w found
         exact ⟨retained, ⟨fun _ => short, fun h => absurd h (by simp [unslashed])⟩,
           quotient_le, noCrossing⟩) replayed
-  obtain ⟨w, found, -⟩ := tail.registryLifecycle.validators i.toNat v initial
+  obtain ⟨w, found, -⟩ := (tail.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i.toNat v initial
   obtain ⟨-, closed⟩ := (potential ρn ρd slack route bands unslashed start pass w found).1
     (clean w found)
   refine ⟨nonPassDebt i events, ?_, ?_⟩
@@ -1968,7 +1978,8 @@ private theorem Stop.selected_effective_loss
       (effectiveAt x i.toNat - actualBalanceAt x i.toNat) +
       ((events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum) +
       (if FirstDown stop.pre i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
-  obtain ⟨localReplay, exits⟩ := stop.selected_local_replay chosen twoSlots endpoint replayed
+  obtain ⟨localReplay, exits⟩ :=
+    stop.selected_local_replay chosen (Nat.lt_trans early (by decide)) twoSlots endpoint replayed
   have localGuards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n stop.state),
       (pre.snoc step).append post = stop.pre → ∀ u,
@@ -2002,7 +2013,11 @@ theorem Stop.clean_read_of_endpoint
     (v w : Validator) (initial : x.state.validators.data[i]? = some v)
     (final : y.state.validators.data[i]? = some w) (clean : w.slashed = false) :
     ∃ u, stop.state.state.validators.data[i]? = some u ∧ u.slashed = false := by
-  obtain ⟨u, found, _⟩ := stop.pre.registryLifecycle.validators i v initial
+  -- The registry only grows, so the key has an entry at the stop.
+  have inside := Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp initial).1
+    stop.pre.validators_size_le
+  obtain ⟨u, found⟩ : ∃ u, stop.state.state.validators.data[i]? = some u :=
+    ⟨_, Array.getElem?_eq_getElem inside⟩
   refine ⟨u, found, ?_⟩
   cases flag : u.slashed with
   | false => rfl

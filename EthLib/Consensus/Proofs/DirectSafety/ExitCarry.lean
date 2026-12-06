@@ -197,8 +197,10 @@ private theorem scheduled_charge {w x : ForkedBeaconState preset}
   | some old =>
     by_cases unset : old.exitEpoch = FAR_FUTURE_EPOCH
     · exact suffix.departure_charge_of_assigned i old v initial found unset assigned
+        (.inl (Nat.lt_trans early (by decide)))
     · -- An exit assigned at `w` is kept, so it falls at or before the epoch of `x`.
-      obtain ⟨later, laterFound, kept⟩ := suffix.registryLifecycle.validators i old initial
+      obtain ⟨later, laterFound, kept⟩ :=
+        (suffix.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i old initial
       have same : later = v := Option.some.inj (laterFound.symm.trans found)
       have exit := kept.exitEpoch unset
       have bound := settled i old initial unset
@@ -219,7 +221,8 @@ private theorem scheduled_charge {w x : ForkedBeaconState preset}
     have pending := (step.new_validators_unassigned earlyN electraM i _
       (Nat.le_of_not_lt absent) read).2
     obtain ⟨c, member, index, epoch⟩ :=
-      post.departure_charge_of_assigned i _ v read found pending assigned
+      post.departure_charge_of_assigned i _ v read found pending assigned (.inl
+        (Nat.lt_trans early (by decide)))
     refine ⟨c, ?_, index, epoch⟩
     rw [Run.departureCharges_append]
     exact List.mem_append_right _ member
@@ -256,7 +259,8 @@ private theorem scheduled_le_charges {w x : ForkedBeaconState preset}
     (getCurrentEpoch x.state).toNat < c.epoch ∧ c.epoch ≤ high + 1
   let indices := (charges.map (·.index)).toFinset
   have unique : (charges.map (·.index)).Nodup :=
-    (departureCharges_run_indices suffix).sublist (List.filter_sublist.map _)
+    (departureCharges_run_indices suffix (.inl (Nat.lt_trans early (by decide)))).sublist
+      (List.filter_sublist.map _)
   -- The carry is a sum over the positions of the registry.
   have carry : scheduledExitCarry x high = (vs.map weight).sum := by
     unfold scheduledExitCarry
@@ -382,7 +386,8 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
   -- The charges after `e` inject into the calls after `e`, each of amount at most `most`.
   let charges := suffix.departureCharges.filter fun c => e < c.epoch ∧ c.epoch ≤ high + 1
   have unique : (charges.map (·.index)).Nodup :=
-    (departureCharges_run_indices suffix).sublist (List.filter_sublist.map _)
+    (departureCharges_run_indices suffix (.inl (Nat.lt_trans early (by decide)))).sublist
+      (List.filter_sublist.map _)
   have injected := departureCharges_le_calls
     (calls := (exits ++ consolidations).filter fun called =>
       e < called.call.epoch.toNat ∧ called.call.amount.toNat ≤ most) unique (by

@@ -433,20 +433,25 @@ def HeaderCheck.lift {g x a : ForkedBeaconState preset} (shared : Run config che
 
 The key is at some index of the registry at `x`, and the runs start at a genesis from deposits.
 
-The registry keeps its keys and their distinctness, so the proposer index is that index. -/
+The registry keeps its keys and their distinctness, so the proposer index is that index.
+
+The tail must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem HeaderCheck.proposerIndex_eq {g x a : ForkedBeaconState preset}
     (shared : Run config checks g x) {tail : Run config checks x a} {key : BLSPubkey}
     (c : HeaderCheck tail key) (genesis : Genesis config checks g) {i : Nat} {v : Validator}
-    (found : x.state.validators.data[i]? = some v) (keyEq : v.pubkey = key) :
+    (found : x.state.validators.data[i]? = some v) (keyEq : v.pubkey = key)
+    (early : a.fork < .pq) :
     c.slashing.signedHeader1.message.proposerIndex.toNat = i := by
   obtain ⟨pre, -, -⟩ := tail.contains_split _ c.member
+  have preEarly := Nat.lt_of_le_of_lt (tail.fork_le_of_contains c.member) early
   -- The registry at `x` is a prefix of the registry before the block.
-  have prefixed := (validatorKeys_prefix_and_distinct_of_chainSteps pre.chainSteps).1
+  have prefixed := (validatorKeys_prefix_and_distinct_of_chainSteps pre.chainSteps
+    (.inl preEarly)).1
   -- The block keeps the keys and their distinctness up to the check.
   have frame : BlockFrame c.before c.checked :=
     (frame_operationsInput c.started).trans
       (BlockFrame.foldlM (fun _ _ _ ok => frame_processProposerSlashing ok) c.earlier)
-  have distinct := frame.pubkeysDistinct ((shared.append pre).pubkeysDistinct genesis)
+  have distinct := frame.pubkeysDistinct ((shared.append pre).pubkeysDistinct genesis preEarly)
   -- The key of `x` stays at its index, and the proposer index holds the same key.
   obtain ⟨w, wFound, wKey⟩ :=
     validators_getElem?_of_validatorKeys_prefix (prefixed.trans frame.pubkeysPrefix) found

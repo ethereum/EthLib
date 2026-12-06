@@ -122,13 +122,43 @@ private theorem assignedProposers_advanceSlot {fork : Fork} {s t : BeaconState p
     · exact cachedHeld
   exact epochedHeld.transfer (.of_data rfl) (fun late => ⟨late, rfl⟩)
 
+/-- The upgrade to PQ copies the lookahead and keeps every activation epoch. -/
+private theorem assignedProposers_upgradeToPq {pre : BeaconState preset .hegota}
+    {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after)
+    (held : AssignedProposers pre) : AssignedProposers after := by
+  intro late i member
+  have same : after.proposerLookahead late = pre.proposerLookahead (by decide) := by
+    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp computed
+    rfl
+  rw [same] at member
+  obtain ⟨v, found, assigned⟩ := held (by decide) i member
+  obtain ⟨w, read, migrated⟩ := upgradeToPq_validator computed found
+  refine ⟨w, read, ?_⟩
+  unfold PqMigrated at migrated
+  split at migrated
+  · subst migrated
+    exact assigned
+  · obtain ⟨-, rfl⟩ := migrated
+    exact assigned
+
 private theorem assignedProposers_upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (held : AssignedProposers pre.state) (ok : upgradeNext config checks pre = .ok post) :
     AssignedProposers post.val.state := by
+  by_cases pq : post.val.fork < .pq
+  case neg =>
+    -- Only the upgrade from Heze reaches PQ.
+    obtain ⟨fork, state⟩ := pre
+    cases fork <;>
+      simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+        throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
+    case hegota =>
+      obtain ⟨_, upgraded, rfl⟩ := ok
+      exact assignedProposers_upgradeToPq upgraded held
+    all_goals (obtain ⟨_, _, rfl⟩ := ok; exact absurd (by dsimp only; decide) pq)
   by_cases early : .fusaka ≤ pre.fork
   -- From Fulu the upgrades to Gloas and to Heze copy the lookahead.
-  · exact held.transfer (registryLifecycle_upgradeNext ok)
+  · exact held.transfer (registryLifecycle_upgradeNext ok pq)
       (fun _ => ⟨early, upgradeNext_proposerLookahead ok early⟩)
   -- The upgrade to Fulu draws the lookahead from its registry.
   · intro late i member
@@ -157,7 +187,7 @@ private theorem assignedProposers_chainStep {x y : ForkedBeaconState preset}
       (fun before stepOk => assignedProposers_upgradeNext before stepOk)
       (assignedProposers_advanceSlot held advancedOk) upgraded
   | block engine signed validated ok =>
-    exact held.transfer (RegistryLifecycle.chainStep (.block engine signed validated ok))
+    exact held.transfer (registryLifecycle_processBlock (applySignedBlock_ok ok).2.1)
       (fun late => ⟨late, congrFun (processBlock_proposerLookahead (applySignedBlock_ok ok).2.1)
         late⟩)
 

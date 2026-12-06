@@ -41,15 +41,18 @@ theorem previous_only_iff_exit {fork : Fork} (state : BeaconState preset fork) (
     UInt64.lt_iff_toNat_lt, getPreviousEpoch_toNat]
   omega
 
-/-- A key slashed at the start of a run is slashed at its end: slashing persists forward. -/
+/-- A key slashed at the start of a run is slashed at its end: slashing persists forward.
+
+The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem slashedAt_forward {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) {key : Cryptography.Bls.BLSPubkey}
-    (slashed : SlashedAt x.state key) : SlashedAt y.state key := by
+    (slashed : SlashedAt x.state key) (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    SlashedAt y.state key := by
   obtain ⟨v, member, keyEq, flag⟩ := slashed
   obtain ⟨i, found⟩ := Array.getElem?_of_mem (by simpa using member)
   obtain ⟨w, wFound, wFlag⟩ := tail.slashedPersistence i v found flag
   obtain ⟨u, uFound, uKey⟩ := validators_getElem?_of_validatorKeys_prefix
-      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 found
+      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps within).1 found
   have same : u = w := Option.some.inj (uFound.symm.trans wFound)
   exact ⟨w, by simpa using Array.mem_of_getElem? wFound, same ▸ uKey.trans keyEq, wFlag⟩
 

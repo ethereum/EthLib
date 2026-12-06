@@ -12,9 +12,7 @@ public import Std.Data.TreeMap
 
 From PQ: the upgrade of a Heze state, as [EIP-8530] specifies.
 
-A validator that registered its PQ data at Heze takes its keys; another one exits at the fork.
-
-The fork boundary does not run this upgrade yet.
+A validator that registered its PQ data at Heze takes its keys; another one exits by the fork epoch.
 
 A builder takes its leanXMSS key in the request form, in its 48-byte key field, as a validator does.
 
@@ -45,16 +43,20 @@ def getBuilderPqRegistrations (pre : BeaconState preset .hegota) :
   (pre.builderPqRegistrations (by decide)).data.filter fun registration =>
     !legacy.contains ⟨registration.pqData⟩
 
+/-- The PQ data that each registered validator of a Heze state takes, by validator index.
+
+A later registration of the same validator takes the place of an earlier one. -/
+def validatorPqData (pre : BeaconState preset .hegota) :
+    Std.TreeMap ValidatorIndex (Vector UInt8 64) :=
+  (getValidatorPqRegistrations pre).foldl (fun map r => map.insert r.validatorIndex r.pqData) {}
+
 /-- The validators of a Heze state, with their PQ keys. -/
 def computeValidators (config : Config) (pre : BeaconState preset .hegota) :
     Except TransitionError (Array Validator) := do
   let epoch := getCurrentEpoch pre
-  -- A later registration of the same validator takes the place of an earlier one.
-  let registered : Std.TreeMap ValidatorIndex (Vector UInt8 64) :=
-    (getValidatorPqRegistrations pre).foldl (fun map r => map.insert r.validatorIndex r.pqData) {}
   pre.validators.data.mapIdxM fun position validator => do
     let index ← liftAccessor (liftArith (ofNatChecked position))
-    match registered[index]? with
+    match (validatorPqData pre)[index]? with
     | some pqData =>
       -- A validator that registered takes its keys, and keeps its epochs.
       --

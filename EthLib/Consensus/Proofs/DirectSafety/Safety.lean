@@ -102,10 +102,13 @@ open Classical in
 
 The bound is three times the accountable stake, plus the drift at the state of each quorum.
 
-A key slashed at a quorum and unslashed at `x` has slashing evidence in the tail of the quorum. -/
+A key slashed at a quorum and unslashed at `x` has slashing evidence in the tail of the quorum.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     {low high : Nat} (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
     (enoughA : EnoughStake (shared.append left) high)
     (enoughB : EnoughStake (shared.append right) high)
@@ -128,7 +131,7 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
   classical
   let bad := reference.filter (Accountable shared left right)
   have facts {z : ForkedBeaconState preset} {tail : Run config checks x z}
-      {view : TerminalView config z}
+      {view : TerminalView config z} (zEarly : z.fork < .pq)
       (enough : EnoughStake (shared.append tail) high) (terminal : view.enough high)
       (included : ∀ k, tail.SlashingEvidence k → Accountable shared left right k)
       (call : ViewQuorum (shared.append tail) view) (lower : low ≤ call.target.epoch.toNat)
@@ -143,14 +146,14 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
         (effectiveWeight x.state k - Models.supported (recentKeys call.state.state)
           (effectiveWeight call.state.state) k) := by
     -- Removing slashed keys from the denominator keeps a quorum.
-    refine ⟨view_voters_recent _ parameters genesis call,
+    refine ⟨view_voters_recent _ parameters genesis call zEarly,
       (Nat.mul_le_mul_left 2 (Models.stake_mono (Finset.filter_subset _ _))).trans
-        (view_quorum_count _ genesis enough terminal call within), ?_⟩
+        (view_quorum_count _ genesis enough terminal call within zEarly), ?_⟩
     -- A slashed validator at the state of the quorum was slashed at `x`, or the tail has evidence.
     have slashed : ∀ v ∈ call.state.state.validators.data.toList, v.slashed = true →
         SlashedAt x.state v.pubkey ∨ tail.SlashingEvidence v.pubkey := by
       cases call with
-      | inr c => exact tail.slashed_evidence
+      | inr c => exact fun v member flag => tail.slashed_evidence v member flag (.inl zEarly)
       | inl c =>
         intro v found flag
         -- The call is in the tail, so the run up to it starts at `x`.
@@ -158,7 +161,9 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
           (call_after_reference shared tail parameters low starts c lower)
         obtain ⟨_, _, _, _, validators, _⟩ := c.toEpochCall.selected_prefix
         refine (pre.slashed_evidence v
-          (by simpa only [ViewQuorum.state, validators] using found) flag).imp_right ?_
+          (by simpa only [ViewQuorum.state, validators] using found) flag
+          (.inl (Nat.lt_of_le_of_lt (Nat.le_trans (Step.slot c.advanced).chainStep.fork_le
+            (fork_le_of_chainSteps post.chainSteps)) zEarly))).imp_right ?_
         rintro ⟨u, w, step, inside, evidence⟩
         refine ⟨u, w, step, ?_, evidence⟩
         rw [split]
@@ -173,9 +178,9 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
       · exact absent (Finset.mem_filter.mpr ⟨fresh, key ▸ included _ evidence⟩)
     · intros; exact Nat.zero_le _
   obtain ⟨recentOne, quorumOne, lossOne⟩ :=
-    facts enoughA terminalA (fun _ h => .inr (.inl h)) one lowerOne withinOne
+    facts earlyA enoughA terminalA (fun _ h => .inr (.inl h)) one lowerOne withinOne
   obtain ⟨recentTwo, quorumTwo, lossTwo⟩ :=
-    facts enoughB terminalB (fun _ h => .inr (.inr h)) two lowerTwo withinTwo
+    facts earlyB enoughB terminalB (fun _ h => .inr (.inr h)) two lowerTwo withinTwo
   -- Include overlap outside the reference set; it contributes no reference weight.
   let accountable := bad ∪ (one.voters ∩ two.voters)
   have outsideLoss (s : ForkedBeaconState preset)
@@ -239,10 +244,13 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
   unfold stateDriftOn
   omega
 
-/-- The original reference set is one instance of the shared quorum transfer. -/
+/-- The original reference set is one instance of the shared quorum transfer.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 private theorem view_pair_bound {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     {low high : Nat} (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
     (enoughA : EnoughStake (shared.append left) high)
     (enoughB : EnoughStake (shared.append right) high)
@@ -256,7 +264,8 @@ private theorem view_pair_bound {g x a b : ForkedBeaconState preset}
     Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
       3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
       stateDrift x one.state + stateDrift x two.state := by
-  exact view_pair_reference_bound shared left right parameters genesis starts enoughA enoughB
+  exact view_pair_reference_bound shared left right parameters genesis earlyA earlyB starts
+    enoughA enoughB
     terminalA terminalB one two lowerOne lowerTwo withinOne withinTwo overlap
     (unslashedKeys x.state) (Finset.Subset.refl _)
 
@@ -272,10 +281,13 @@ theorem conflict_starts {g x a b : ForkedBeaconState preset}
   simpa only [Conflict, UInt64.min_def, ite_eq_left ordered] using conflict
 
 open Classical in
-/-- The conflict's selected calls transfer a reference chosen from their target epochs. -/
+/-- The conflict's selected calls transfer a reference chosen from their target epochs.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem accountable_safety_at_calls_reference {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (j : Checkpoint)
     (enoughA : EnoughStake (shared.append left) j.epoch.toNat)
     (enoughB : EnoughStake (shared.append right) j.epoch.toNat)
@@ -294,9 +306,9 @@ theorem accountable_safety_at_calls_reference {g x a b : ForkedBeaconState prese
           stateDriftOn r x one.state + stateDriftOn r x two.state) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   rcases view_conflicting_fields_quorums (shared.append left) (shared.append right)
-      parameters genesis .realized .realized j field ordered conflict with
+      parameters genesis .realized .realized j field ordered conflict earlyA earlyB with
     ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩ | hashes
-  · have bound := view_pair_reference_bound shared left right parameters genesis
+  · have bound := view_pair_reference_bound shared left right parameters genesis earlyA earlyB
       (conflict_starts shared left right _ j ordered conflict) enoughA enoughB
       (va := .realized) (vb := .realized) trivial trivial one two lowerOne lowerTwo
       upperOne upperTwo overlap (reference one.target.epoch.toNat two.target.epoch.toNat)
@@ -308,11 +320,14 @@ theorem accountable_safety_at_calls_reference {g x a b : ForkedBeaconState prese
 
 /-- A finalized field of the left run conflicts with a field of the right run at its epoch or later.
 
-Then two quorum calls between the two epochs bound the stake at `x`, or there is hash evidence. -/
+Then two quorum calls between the two epochs bound the stake at `x`, or there is hash evidence.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem accountable_safety_at_calls {g x a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (j : Checkpoint)
     -- Each run's active stake exceeds 1.5 increments at epoch calls after epoch 1.
     --
@@ -336,7 +351,8 @@ theorem accountable_safety_at_calls {g x a b : ForkedBeaconState preset}
         stateDrift x one.state + stateDrift x two.state) ∨
       -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
-  exact accountable_safety_at_calls_reference shared left right parameters genesis j enoughA enoughB
+  exact accountable_safety_at_calls_reference shared left right parameters genesis earlyA earlyB j
+    enoughA enoughB
     field ordered conflict (fun _ _ => unslashedKeys x.state) (fun _ _ => Finset.Subset.refl _)
 
 /-- The drift of a tail observes its last state when that state is within the horizon. -/
@@ -438,11 +454,14 @@ private theorem either_call_drift_le {g x a b : ForkedBeaconState preset}
 
 /-- Conflicting finalized fields of the two runs give the direct-safety bound or hash evidence.
 
-A tail's drift is the largest over its states up to one epoch past the right finalized epoch. -/
+A tail's drift is the largest over its states up to one epoch past the right finalized epoch.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem accountable_safety {g x a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     -- The floor covers epoch calls after epoch 1 through one epoch past the right finalized epoch.
     --
     -- Each run has active stake above 1.5 increments at each covered call.
@@ -454,7 +473,7 @@ theorem accountable_safety {g x a b : ForkedBeaconState preset}
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint) :
     AccountableOrHashEvidence shared left right b.state.finalizedCheckpoint.epoch.toNat := by
-  rcases accountable_safety_at_calls shared left right parameters genesis
+  rcases accountable_safety_at_calls shared left right parameters genesis earlyA earlyB
     b.state.finalizedCheckpoint enoughA enoughB (.inr (.inr rfl)) ordered conflict with
     witnesses | hashes
   · obtain ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩ := witnesses
@@ -485,11 +504,13 @@ theorem epoch_le_of_conflict {g x a b : ForkedBeaconState preset}
 The accountable keys hold at least a third of the unslashed active stake at `x`.
 
 Otherwise SHA-256 collides in the root of a header of the runs, or a header or state has root zero.
--/
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem accountable_safety_third {g x a b : ForkedBeaconState preset}
     -- The hypotheses are those of direct accountable safety.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
@@ -521,7 +542,8 @@ theorem accountable_safety_third {g x a b : ForkedBeaconState preset}
     omega
   have zeroA := derivedDrift_eq_zero_of_stableKeys _ left startEpoch stableA
   have zeroB := derivedDrift_eq_zero_of_stableKeys _ right startEpoch stableB
-  rcases accountable_safety shared left right parameters genesis enoughA enoughB ordered
+  rcases accountable_safety shared left right parameters genesis earlyA earlyB enoughA enoughB
+    ordered
     conflict with bound | hashes
   · rw [zeroA, zeroB] at bound
     exact .inl (by simpa using bound)
@@ -551,7 +573,9 @@ The justified field is at the finalized epoch or later.
 
 Then the direct-safety bound holds up to one epoch past the justified epoch.
 
-Otherwise the hashes of the runs show evidence. -/
+Otherwise the hashes of the runs show evidence.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem accountable_safety_justified_terminal {g x a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     --
@@ -561,6 +585,7 @@ theorem accountable_safety_justified_terminal {g x a b : ForkedBeaconState prese
     (shared : Run config checks g x) (left : Run config checks x a)
     (right : Run config checks x b) (va : TerminalView config a) (vb : TerminalView config b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (j : Checkpoint)
     -- After epoch 1, active stake exceeds 1.5 increments through one epoch past `j.epoch`.
     --
@@ -578,10 +603,11 @@ theorem accountable_safety_justified_terminal {g x a b : ForkedBeaconState prese
     -- It covers the test of a step, which counts at the last state within that horizon.
     AccountableOrHashEvidence shared left right j.epoch.toNat := by
   rcases view_conflicting_fields_quorums (shared.append left) (shared.append right)
-      parameters genesis va vb j (field.imp_right Or.inl) ordered conflict with
+      parameters genesis va vb j (field.imp_right Or.inl) ordered conflict earlyA earlyB with
     ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩ | hashes
   · have starts := conflict_starts shared left right _ _ ordered conflict
-    have bound := view_pair_bound shared left right parameters genesis starts enoughA enoughB
+    have bound := view_pair_bound shared left right parameters genesis earlyA earlyB starts
+      enoughA enoughB
       terminalA terminalB one two lowerOne lowerTwo upperOne upperTwo overlap
     have first := view_drift shared left parameters _ _ starts one lowerOne upperOne
     have second := view_drift shared right parameters _ _ starts two lowerTwo upperTwo
@@ -594,11 +620,14 @@ The justified field is at the finalized epoch or later.
 
 Then the direct-safety bound holds up to one epoch past the justified epoch.
 
-Otherwise the hashes of the runs show evidence. -/
+Otherwise the hashes of the runs show evidence.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem accountable_safety_justified {g x a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (j : Checkpoint)
     -- Each run's active stake exceeds 1.5 increments at epoch calls after epoch 1.
     --
@@ -613,17 +642,21 @@ theorem accountable_safety_justified {g x a b : ForkedBeaconState preset}
     -- The drift of a tail is the largest over its states up to one epoch past the justified epoch.
     AccountableOrHashEvidence shared left right j.epoch.toNat :=
   accountable_safety_justified_terminal shared left right .realized .realized parameters genesis
+    earlyA earlyB
     j enoughA enoughB trivial trivial field ordered conflict
 
 /-- Two justified fields of the views at one epoch are equal, or they bound the accountable stake.
 
 Three times the accountable stake plus twice the drift then covers the unslashed stake at `x`.
 
-Otherwise SHA-256 collides in a header root of the runs, or a header or state has root zero. -/
+Otherwise SHA-256 collides in a header root of the runs, or a header or state has root zero.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a)
     (right : Run config checks x b) (va : TerminalView config a) (vb : TerminalView config b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (j k : Checkpoint)
     (enoughA : EnoughStake (shared.append left) j.epoch.toNat)
     (enoughB : EnoughStake (shared.append right) j.epoch.toNat)
@@ -663,10 +696,11 @@ theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState prese
     rw [targetA, epoch] at pos
     omega
   have overlap := view_same_epoch _ _ parameters genesis one two
-    (by rw [targetA, targetB]; exact epoch) (by rw [targetA, targetB]; exact same)
+    (by rw [targetA, targetB]; exact epoch) (by rw [targetA, targetB]; exact same) earlyA earlyB
   have withinA : one.target.epoch.toNat = j.epoch.toNat := by rw [targetA]
   have withinB : two.target.epoch.toNat = j.epoch.toNat := by rw [targetB, epoch]
-  have bound := view_pair_bound shared left right parameters genesis starts enoughA enoughB
+  have bound := view_pair_bound shared left right parameters genesis earlyA earlyB starts
+      enoughA enoughB
     terminalA terminalB one two withinA.ge withinB.ge withinA.le withinB.le overlap
   have first := view_drift shared left parameters _ _ starts one withinA.ge withinA.le
   have second := view_drift shared right parameters _ _ starts two withinB.ge withinB.le
@@ -674,12 +708,15 @@ theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState prese
 
 /-- Two justified fields of the runs at one epoch are equal, or they bound the accountable stake.
 
-The drift of a tail is the largest over its states up to one epoch past that epoch. -/
+The drift of a tail is the largest over its states up to one epoch past that epoch.
+
+Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem accountable_justified_unique {g x a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (shared : Run config checks g x) (left : Run config checks x a)
     (right : Run config checks x b) (parameters : Parameters preset)
     (genesis : Genesis config checks g)
+    (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
     (j k : Checkpoint)
     -- Each run's active stake exceeds 1.5 increments at epoch calls after epoch 1.
     --
@@ -693,6 +730,7 @@ theorem accountable_justified_unique {g x a b : ForkedBeaconState preset}
     (starts : x.state.slot.toNat ≤ j.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     j = k ∨ AccountableOrHashEvidence shared left right j.epoch.toNat :=
   accountable_justified_unique_terminal shared left right .realized .realized parameters genesis
+    earlyA earlyB
     j k enoughA enoughB trivial trivial fieldA fieldB epoch starts
 
 /-- Data that one of the two runs checked in an aggregate that names `key`. -/

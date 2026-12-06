@@ -710,23 +710,26 @@ private theorem FreshCharge.charge {start : RunStart} {step : BlockStep}
 
 The slack is the budget before Electra, and zero from Electra.
 
-The supply must be within the budget, which covers what the upgrade to Electra queues. -/
+The supply must be within the budget, which covers what the upgrade to Electra queues.
+
+The upgrades must not cross into PQ, whose upgrade moves the withdrawable epochs. -/
 private theorem processUpgrades_sharedPotential_le {forked after : ForkedBeaconState preset}
     {budget : Nat} (caps : CapOrder preset) (shaped : Shaped forked.state)
     (budgeted : balanceSum forked.state + pendingDepositSum forked.state ≤ budget)
-    (computed : processUpgrades config checks forked = .ok after) (epoch : Nat) :
+    (computed : processUpgrades config checks forked = .ok after) (epoch : Nat)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
     sharedPotential after.state epoch + (if after.fork < .pectra then budget else 0) ≤
       sharedPotential forked.state epoch + (if forked.fork < .pectra then budget else 0) := by
-  refine (processUpgrades_induction
+  refine (processUpgrades_induction_within
     (property := fun state => Shaped state.state ∧
       balanceSum state.state + pendingDepositSum state.state ≤ budget ∧
       sharedPotential state.state epoch + (if state.fork < .pectra then budget else 0) ≤
         sharedPotential forked.state epoch + (if forked.fork < .pectra then budget else 0))
-    (fun {pre post} ⟨held, supplied, bound⟩ stepOk => ?_) ⟨shaped, budgeted, Nat.le_refl _⟩
-    computed).2.2
+    (fun {pre post} ⟨held, supplied, bound⟩ stepOk later => ?_) ⟨shaped, budgeted, Nat.le_refl _⟩
+    computed within).2.2
   obtain ⟨supplyLe, slashedEq⟩ := upgradeNext_supply_le stepOk
   refine ⟨upgradeNext_shaped caps stepOk held, supplyLe.trans supplied, Nat.le_trans ?_ bound⟩
-  have rise := upgradeNext_supplyPotential_le caps held stepOk epoch
+  have rise := upgradeNext_supplyPotential_le caps held stepOk epoch later
   rw [supplyPotential_eq_shared, supplyPotential_eq_shared, slashedEq] at rise
   have forward := post.property
   by_cases dencun : pre.fork = .dencun
@@ -926,18 +929,19 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
 
 /-- The upgrades due at a slot keep activity up to the fixed epoch of the state before them. -/
 private theorem processUpgrades_activeKept {forked after : ForkedBeaconState preset}
-    (computed : processUpgrades config checks forked = .ok after) :
+    (computed : processUpgrades config checks forked = .ok after)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
     ActiveKept (activityFixedEpoch forked.state) forked.state after.state :=
-  (processUpgrades_induction
+  (processUpgrades_induction_within
     (property := fun upgraded =>
       ActiveKept (activityFixedEpoch forked.state) forked.state upgraded.state ∧
         upgraded.state.slot = forked.state.slot)
-    (fun {pre} _ ⟨active, slot⟩ stepOk => by
+    (fun {pre} _ ⟨active, slot⟩ stepOk early => by
       have epoch : activityFixedEpoch pre.state = activityFixedEpoch forked.state :=
         activityFixedEpoch_eq_of_slot slot
-      exact ⟨active.trans (epoch ▸ activeKept_upgradeNext stepOk),
+      exact ⟨active.trans (epoch ▸ activeKept_upgradeNext stepOk early),
         (upgradeFrame_upgradeNext stepOk).slot.trans slot⟩)
-    ⟨ActiveKept.refl _ _, rfl⟩ computed).1
+    ⟨ActiveKept.refl _ _, rfl⟩ computed within).1
 
 /-- The upgrades due at a slot keep the facts of a chain, while the epoch is within the chain.
 
@@ -984,18 +988,6 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
   have supplyBounded := bounded.supply
   have issuanceLe := Nat.mul_le_mul_right (preset.epochIssuanceBeforeAltair budget)
     (by omega : (getCurrentEpoch forked.state).toNat - startEpoch ≤ epochs)
-  have potentialLe := processUpgrades_sharedPotential_le (budget := budget) run.caps holds.shaped
-    (by omega) computed (getCurrentEpoch forked.state).toNat
-  obtain ⟨supplyLe, slashedEq⟩ := processUpgrades_supply_le computed
-  have supplyBefore := charge.supply
-  have potentialBefore := charge.potential
-  -- The upgrades keep activity, so who left the active set stays.
-  have departed := departedSince_of_activeKept (processUpgrades_activeKept computed)
-    (congrArg UInt64.toNat epochEq)
-    (UInt64.le_iff_toNat_le.mp (getCurrentEpoch_le_activityFixedEpoch forked.state)) startEpoch
-  have fresh : FreshCharge start step budget startEpoch blocks after.state whistled raised := by
-    refine ⟨charge.quotient, slashedEq.trans_le charge.slashed, ?_, ?_⟩ <;>
-      rw [epochEq, departed] <;> omega
   -- The upgrades reach PQ only at its fork epoch, after the last epoch of the chain.
   have beforePq : after.fork < .pq := by
     refine (processUpgrades_epoch_of_pq (.inl holds.beforePq) computed).resolve_right
@@ -1004,18 +996,31 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
       simpa only [getCurrentEpoch, slotEq] using late
     have := conditions.run.beforePq
     omega
+  have potentialLe := processUpgrades_sharedPotential_le (budget := budget) run.caps holds.shaped
+    (by omega) computed (getCurrentEpoch forked.state).toNat
+    (.inl beforePq)
+  obtain ⟨supplyLe, slashedEq⟩ := processUpgrades_supply_le computed
+  have supplyBefore := charge.supply
+  have potentialBefore := charge.potential
+  -- The upgrades keep activity, so who left the active set stays.
+  have departed := departedSince_of_activeKept (processUpgrades_activeKept computed (.inl beforePq))
+    (congrArg UInt64.toNat epochEq)
+    (UInt64.le_iff_toNat_le.mp (getCurrentEpoch_le_activityFixedEpoch forked.state)) startEpoch
+  have fresh : FreshCharge start step budget startEpoch blocks after.state whistled raised := by
+    refine ⟨charge.quotient, slashedEq.trans_le charge.slashed, ?_, ?_⟩ <;>
+      rw [epochEq, departed] <;> omega
   refine ⟨?_, (processUpgrades_invariant holds.invariant computed).1, beforePq,
     processUpgrades_shaped run.caps computed holds.shaped,
     holds.wellFormed.of_processUpgrades computed, holds.resolved.of_processUpgrades computed,
     holds.early.of_processUpgrades computed, holds.voted.of_processUpgrades computed,
     by rw [slotEq]; exact holds.counted, ?_, ⟨whistled, raised, fresh.charge⟩,
-    (Internal.CapStep.processUpgrades run.caps computed).slashed_exit_assigned run.withdrawable
-      holds.exiting, holds.queued.processUpgrades computed,
-    holds.flagged.of_processUpgrades holds.wellFormed computed⟩
+    (Internal.CapStep.processUpgrades run.caps computed (.inl beforePq)).slashed_exit_assigned
+      run.withdrawable holds.exiting, holds.queued.processUpgrades computed (.inl beforePq),
+    holds.flagged.of_processUpgrades holds.wellFormed computed (.inl beforePq)⟩
   · rw [epochEq]
     exact holds.started
   · rw [epochEq]
-    exact bounded.of_processUpgrades budgeted firstLe computed
+    exact bounded.of_processUpgrades budgeted firstLe computed (.inl beforePq)
 
 /-- One slot of a chain keeps its facts, with the upgrades on the way.
 
@@ -1145,11 +1150,19 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
       obtain ⟨next, nextOk⟩ := upgradeNext_exists_ok (config := config) (checks := checks)
         (fun _ => advancedRun.configPositive.churn) ready
       have altair := (upgradeNext_altair nextOk).1
+      -- The upgrade to PQ runs only at the PQ fork epoch, after the last epoch of the chain.
+      have nextEarly : next.val.fork < .pq := by
+        refine Nat.lt_of_not_le fun late => ?_
+        have reachedEpoch : (getCurrentEpoch advanced).toNat = config.PQ_FORK_EPOCH.toNat := by
+          rw [← epochEq]
+          exact congrArg UInt64.toNat (upgradeNext_epoch_of_pq due nextOk late)
+        have := conditions.run.beforePq
+        omega
       refine ⟨next, nextOk, passes.snoc due nextOk,
         (upgradeFrame_upgradeNext nextOk).slot.trans slotEq,
         bounded.of_upgradeNext (bounded.effective_le advancedRun (by omega))
           (by rw [epochEq]; exact advancedRun.first_le_ceilingAt fits advancedHolds.started)
-          nextOk,
+          nextOk nextEarly,
         upgradeNext_shaped advancedRun.caps nextOk shaped,
         PendingResolved.of_altair altair _, PendingVoted.of_altair altair _⟩)
   exact ⟨after, by simp only [advanceSlotAcross, advancedOk, bind, Except.bind]; exact afterOk⟩

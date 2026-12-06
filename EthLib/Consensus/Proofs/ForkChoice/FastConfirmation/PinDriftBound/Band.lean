@@ -51,17 +51,20 @@ private theorem slashingEvidence_key {x y : ForkedBeaconState preset} (st : Step
     · exact ⟨_, v, found, key⟩
     · exact ⟨_, v, found, key⟩
 
-/-- A validator that first appears in a step, at a position the first state lacks, is unslashed. -/
+/-- A validator that first appears in a step, at a position the first state lacks, is unslashed.
+
+The step must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem fresh_unslashed {g m n : ForkedBeaconState preset}
     (toM : Run config checks g m) (step : Step config checks m n)
-    (genesis : Genesis config checks g) {i : ℕ} (fresh : m.state.validators.data.size ≤ i)
+    (genesis : Genesis config checks g) (early : n.fork < .pq) {i : ℕ}
+    (fresh : m.state.validators.data.size ≤ i)
     {w : Validator} (found : n.state.validators.data[i]? = some w) : w.slashed = false := by
   by_contra not
   have slashed : w.slashed = true := by simpa using not
   -- The keys of a run from genesis are distinct.
-  have unique : PubkeysDistinct n.state := (toM.snoc step).pubkeysDistinct genesis
+  have unique : PubkeysDistinct n.state := (toM.snoc step).pubkeysDistinct genesis early
   have kept := (validatorKeys_prefix_and_distinct_of_chainSteps
-    (Relation.ReflTransGen.single step.chainStep)).1
+    (Relation.ReflTransGen.single step.chainStep) (.inl early)).1
   have taken : ∀ (j : ℕ) (v : Validator), m.state.validators.data[j]? = some v →
       v.pubkey = w.pubkey → False := by
     intro j v read key
@@ -77,7 +80,7 @@ theorem fresh_unslashed {g m n : ForkedBeaconState preset}
   -- Otherwise the step carries a slashing that names its key.
   --
   -- Either way a validator of the first state holds that key.
-  rcases (Run.nil.snoc step).slashed_evidence w member slashed with
+  rcases (Run.nil.snoc step).slashed_evidence w member slashed (.inl early) with
     ⟨v, memberV, key, -⟩ | ⟨a, b, st, contained, evidence⟩
   · obtain ⟨j, read⟩ := List.mem_iff_getElem?.mp memberV
     exact taken j v (by simpa using read) key
@@ -87,10 +90,13 @@ theorem fresh_unslashed {g m n : ForkedBeaconState preset}
       exact taken j v read key
     | earlier inner _ => cases inner
 
-/-- A key that R slashed and C did not has waited the slashings vector. -/
+/-- A key that R slashed and C did not has waited the slashings vector.
+
+The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
 theorem slashed_waits {g : ForkedBeaconState preset}
     {split pulled counted : BeaconState preset fork}
     (toSplit : Run config checks g ⟨fork, split⟩) (genesis : Genesis config checks g)
+    (beforePq : fork < .pq)
     (toPulled : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     (toCounted : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     (caps : CapOrder preset)
@@ -109,7 +115,7 @@ theorem slashed_waits {g : ForkedBeaconState preset}
   by_cases inside : i < split.validators.data.size
   · have oldFound := Array.getElem?_eq_getElem inside
     cases oldSlashed : split.validators.data[i].slashed
-    · exact (toPulled.newly_slashed_withdrawableEpoch caps
+    · exact (toPulled.newly_slashed_withdrawableEpoch caps (Nat.lt_or_ge _ _)
         withdrawDelay i _ validator oldFound found oldSlashed slashed).2
     -- A run keeps every slashing.
     --
@@ -123,9 +129,10 @@ theorem slashed_waits {g : ForkedBeaconState preset}
       (Array.getElem?_eq_some_iff.mp found).1
     obtain ⟨w, arrivedFound⟩ : ∃ w, n.state.validators.data[i]? = some w :=
       ⟨_, Array.getElem?_eq_getElem arrived⟩
+    have nEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq
     have unslashedAtN := PinDrift.Internal.fresh_unslashed (toSplit.append pre) step genesis
-      (Nat.le_of_not_lt notYet) arrivedFound
-    have delayed := (post.newly_slashed_withdrawableEpoch caps
+      nEarly (Nat.le_of_not_lt notYet) arrivedFound
+    have delayed := (post.newly_slashed_withdrawableEpoch caps (.inl beforePq)
       withdrawDelay i w validator arrivedFound found unslashedAtN slashed).2
     have forward : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch n.state).toNat :=
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps (pre.snoc step).chainSteps)

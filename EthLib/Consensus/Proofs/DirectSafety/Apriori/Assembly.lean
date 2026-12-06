@@ -241,6 +241,7 @@ private theorem NewCohortCuts.loss_boundary_pre {g x y : ForkedBeaconState prese
       obtain ⟨_, v, w, initial, final, active, _, _, inactive⟩ :=
         cohort.charged_cohort unique early member
       exact ⟨c, chosen, amount, ((ledger.stops i).inactive_charge_cutoff chosen
+        (.inl (Nat.lt_trans early (by decide)))
         ⟨v, initial, active⟩ (by simpa only [final, Option.any_some] using inactive)).trans
           endpoint⟩) _ partials
   have debits := cohort.debit_budget_of_penaltyProducer (penaltyProducer_pre before) shared tail
@@ -283,7 +284,7 @@ theorem endpointDemand_of_reserveCut {g x y : ForkedBeaconState preset} {high : 
     (early : y.fork < .glamsterdam)
     (cut : ReserveCut x high y (getCurrentEpoch y.state) suffix o) :
     EndpointDemand x y o := by
-  have unique := reached.pubkeysDistinct genesis
+  have unique := reached.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   obtain ⟨_, _, _, _, _, _, _, _, _, supportedPaid⟩ := cut
   intro k member
   obtain ⟨recent, fresh⟩ := Finset.mem_sdiff.mp member
@@ -388,8 +389,8 @@ private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState pr
       tokens v.pubkey ⊆ held o i ∩ o.endpoint ∧
       (tokens v.pubkey).card = effectiveAt y i - effectiveAt x i := by
   have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  have uniqueX := shared.pubkeysDistinct genesis
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis
+  have uniqueX := shared.pubkeysDistinct genesis (Nat.lt_trans xEarly (by decide))
+  have uniqueY := (shared.append tail).pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   intro i member
   rw [cohort.exactBoundary] at member
   obtain ⟨inCohort, boundary⟩ := Finset.mem_filter.mp member
@@ -405,7 +406,8 @@ private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState pr
     Bool.not_true, decide_eq_true_eq] at atX boundary
   obtain ⟨⟨active, clean⟩, _⟩ := atX
   obtain ⟨later, laterFound, sameKey⟩ := validators_getElem?_of_validatorKeys_prefix
-    (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 xFound
+    (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps
+      (.inl (Nat.lt_trans early (by decide)))).1 xFound
   obtain rfl : later = v := Option.some.inj (laterFound.symm.trans yFound)
   have wListed : w ∈ x.state.validators.data.toList := by
     simpa using Array.mem_of_getElem? xFound
@@ -447,7 +449,7 @@ theorem newCohortAllocation_electra {g x y : ForkedBeaconState preset}
     Nonempty (NewCohortAllocation tail high ledger o tokens) := by
   have support := supported
   obtain ⟨genesis, parameters, caps, aligned, early, endpoint, guard⟩ := supported
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis
+  have uniqueY := (shared.append tail).pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   have startEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   obtain ⟨cohort⟩ := NewCohortCuts.exists tail ledger.toLedgerCuts high uniqueY early twoSlots
     endpoint
@@ -565,10 +567,13 @@ The scheduled keys are the unslashed keys active at `x` with an exit assigned wi
 
 Each keeps its key along the tail, and a recent key at `y` is unslashed there.
 
-Their effective balances at `x` are part of the scheduled departures `Sch`. -/
+Their effective balances at `x` are part of the scheduled departures `Sch`.
+
+The tail must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem ScheduledAllocation.ofReads {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (high : Nat) : Nonempty (ScheduledAllocation x y high) := by
-  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1
+    (tail : Run config checks x y) (within : y.fork < .pq ∨ .pq ≤ x.fork) (high : Nat) :
+    Nonempty (ScheduledAllocation x y high) := by
+  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps within).1
   let scheduled := (Finset.range x.state.validators.data.size).filter fun i =>
     (x.state.validators.data[i]?).any (fun v =>
       isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
@@ -783,8 +788,9 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
   -- The last two are the gain budget and the nonreference maximum.
   have xEarly : x.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1
-  have life := tail.registryLifecycle
+  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps
+    (.inl (Nat.lt_trans early (by decide)))).1
+  have life := tail.registryLifecycle (.inl (Nat.lt_trans early (by decide)))
   let U := unslashedKeys x.state
   let I := unslashedIndices x.state
   let Y := (getCurrentEpoch y.state).toNat
@@ -1092,11 +1098,11 @@ private theorem commonLedger_of_cuts {g x y : ForkedBeaconState preset}
   have support := supported
   obtain ⟨genesis, _, _, _, early, endEpoch, guard⟩ := supported
   have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  have uniqueX := shared.pubkeysDistinct genesis
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis
+  have uniqueX := shared.pubkeysDistinct genesis (Nat.lt_trans xEarly (by decide))
+  have uniqueY := (shared.append tail).pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   -- The scheduled allocation is read off the two ends.
-  obtain ⟨sched⟩ := ScheduledAllocation.ofReads tail high
+  obtain ⟨sched⟩ := ScheduledAllocation.ofReads tail (.inl (Nat.lt_trans early (by decide))) high
   have core := stateDrift_scheduledReserve_le (config := config) uniqueX uniqueY early guard
     cuts lossBoundary sched funded
     -- The scheduled boundary at the end of the tail is bounded by the exit-cohort growth.
@@ -1150,7 +1156,7 @@ private theorem commonLedger_pre {g x y : ForkedBeaconState preset}
     stateDrift x y + 2 * commonSlashed x y (exitedBefore x cutoff) ≤
       drift (config := config) x high := by
   obtain ⟨genesis, _, _, _, early, endEpoch, _⟩ := id supported
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis
+  have uniqueY := (shared.append tail).pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   have yBefore := (regime_of_supported shared tail supported).resolve_left
     (Nat.not_le_of_gt before)
   obtain ⟨ledger, -⟩ := (LedgerCuts.ofStops tail fun i => Classical.choice
@@ -1423,14 +1429,16 @@ end
 
 /-- A paid pair carries a fresh tag exactly when its source is new.
 
-A new source is one that is not an initial pending source at `x`. -/
+A new source is one that is not an initial pending source at `x`.
+
+The start must be before PQ, where the pending consolidation invariant is not established. -/
 theorem ReservedReplay.fresh_not_initial {g x y : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {events : List (BalanceEvent preset)}
     {final : List TaggedEntry} {allPayments : List (TaggedEntry × Payment preset)}
     {allAllocations : List OwnedRelease} {calls : List (IndexedDepartureCall preset config)}
     {before after : Ownership}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (electra : .pectra ≤ x.fork)
+    (electra : .pectra ≤ x.fork) (early : x.fork < .pq)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0
@@ -1440,7 +1448,7 @@ theorem ReservedReplay.fresh_not_initial {g x y : ForkedBeaconState preset} {hig
     ∀ pair ∈ allPayments, ((∃ n, pair.1.tag = .fresh n) ↔
       (x.state.pendingConsolidations electra).data.toList.any
         (fun c => c.sourceIndex.toNat == pair.2.source) = false) := by
-  have invariant := shared.pendingConsolidation_invariant genesis electra delay
+  have invariant := shared.pendingConsolidation_invariant genesis electra delay early
   have initialKnown :
       TagsKnown x (initialTags (x.state.pendingConsolidations electra).data.toList) := by
     intro tag member

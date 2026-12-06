@@ -97,29 +97,33 @@ private theorem counted_recent {fork : Fork} {state : BeaconState preset fork}
 
 They are unslashed and active at its current or its previous epoch.
 
-The run starts at a genesis built from deposits, and the preset meets the parameters. -/
+The run starts at a genesis built from deposits, and the preset meets the parameters.
+
+The run must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem quorum_voters_recent {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
-    (call : QuorumCall run) :
+    (call : QuorumCall run) (early : a.fork < .pq) :
     call.voters ⊆ recentKeys call.cached :=
   counted_recent (cached_participation run parameters genesis call.toEpochCall).1
-    (call.toEpochCall.pubkeysDistinct genesis)
+    (call.toEpochCall.pubkeysDistinct genesis early)
     call.later call.current call.target call.targetEpoch call.counted
 
 /-- The keys that a quorum counts are recent at the state of its test.
 
 The quorum is a quorum call of the run, or the test of one justification step at its last state.
 
-The run starts at a genesis built from deposits, and the preset meets the parameters. -/
+The run starts at a genesis built from deposits, and the preset meets the parameters.
+
+The run must end before PQ, whose upgrade rewrites the key of every validator. -/
 theorem view_voters_recent {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
-    {view : TerminalView config a} (call : ViewQuorum run view) :
+    {view : TerminalView config a} (call : ViewQuorum run view) (early : a.fork < .pq) :
     call.voters ⊆ recentKeys call.state.state := by
   cases call with
-  | inl c => exact quorum_voters_recent run parameters genesis c
+  | inl c => exact quorum_voters_recent run parameters genesis c early
   | inr c =>
     -- The step counts at the last state, whose pending votes are those of the whole run.
     exact counted_recent (inherited_participation run .nil parameters genesis).1
-      (run.pubkeysDistinct genesis) c.later c.current c.target c.targetEpoch c.counted
+      (run.pubkeysDistinct genesis early) c.later c.current c.target c.targetEpoch c.counted
 
 end EthLib.Consensus.DirectSafety

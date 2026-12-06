@@ -38,7 +38,9 @@ The validator sets are the active sets read in the last state, as in the chain t
 
 The larger sets must contain the votes and justifying balances of the run.
 
-The preset, stake and root-order hypotheses of the chain theorem are unchanged. -/
+The preset, stake and root-order hypotheses of the chain theorem are unchanged.
+
+The run must end before PQ, whose upgrade exits each unregistered validator. -/
 theorem slackFinalized_activeSetAt_of_chainSteps_of_subset
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -51,6 +53,7 @@ theorem slackFinalized_activeSetAt_of_chainSteps_of_subset
         .ok state)
     {last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
+    (early : last.fork < .pq)
     (meets : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
       ChainStep config checks forked after →
@@ -61,7 +64,7 @@ theorem slackFinalized_activeSetAt_of_chainSteps_of_subset
     SlackFinalized (fun c => activeSetAt last.state c.epoch)
       (fun c => activeSetAt last.state (c.epoch + 1)) W (block (Vector.replicate 32 0))
       (ffgVotes block attested) (last.state.finalizedCheckpoint.toFfg block) :=
-  (slackFinalized_activeSetAt_of_chainSteps positive window apart computed steps meets).mono
+  (slackFinalized_activeSetAt_of_chainSteps positive window apart computed steps early meets).mono
     weights (ffgVotes_mono votes)
 
 end EthLib.Consensus

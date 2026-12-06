@@ -394,11 +394,14 @@ private theorem upgradeToElectra_supplyPotential_le {pre : BeaconState preset .d
 
 That amount is what the upgrade to Electra queues for slashed validators, and zero otherwise.
 
-The state is assumed shaped, and the caps of the preset in order. -/
+The state is assumed shaped, and the caps of the preset in order.
+
+The upgrade must end before PQ, whose upgrade moves the withdrawable epochs. -/
 theorem upgradeNext_supplyPotential_le {pre : ForkedBeaconState preset}
     {next : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (caps : CapOrder preset) (shaped : Shaped pre.state)
-    (computed : upgradeNext config checks pre = .ok next) (epoch : Nat) :
+    (computed : upgradeNext config checks pre = .ok next) (epoch : Nat)
+    (early : next.val.fork < .pq) :
     supplyPotential next.val.state epoch ≤ supplyPotential pre.state epoch +
       if pre.fork = .dencun then slashedExcess pre.state else 0 := by
   obtain ⟨fork, state⟩ := pre
@@ -457,6 +460,10 @@ theorem upgradeNext_supplyPotential_le {pre : ForkedBeaconState preset}
     obtain ⟨validators, balances, -⟩ := upgradeHezeFields_lists (config := config) state
     exact (supplyPotential_le_of_kept validators balances rfl (Nat.le_of_eq rfl) epoch).trans
       (Nat.le_add_right _ _)
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, -, rfl⟩ := computed
+    exact absurd early (Nat.lt_irrefl _)
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- An upgrade before Deneb keeps the balances that the upgrade to Electra would queue. -/
@@ -488,22 +495,25 @@ From Electra it is zero.
 
 The upgrades before Electra keep the registry and the balances, so they keep that amount.
 
-The state is assumed shaped, and the caps of the preset in order. -/
+The state is assumed shaped, and the caps of the preset in order.
+
+The upgrades must not cross into PQ, whose upgrade moves the withdrawable epochs. -/
 theorem processUpgrades_supplyPotential_le {forked after : ForkedBeaconState preset}
     (caps : CapOrder preset) (shaped : Shaped forked.state)
-    (computed : processUpgrades config checks forked = .ok after) (epoch : Nat) :
+    (computed : processUpgrades config checks forked = .ok after) (epoch : Nat)
+    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
     supplyPotential after.state epoch ≤ supplyPotential forked.state epoch +
       if forked.fork < .pectra then slashedExcess forked.state else 0 := by
   -- Before Electra the bound also counts the balances that the upgrade to Electra would queue.
-  have bounded := processUpgrades_induction
+  have bounded := processUpgrades_induction_within
     (property := fun state => Shaped state.state ∧
       supplyPotential state.state epoch +
           (if state.fork < .pectra then slashedExcess state.state else 0) ≤
         supplyPotential forked.state epoch +
           if forked.fork < .pectra then slashedExcess forked.state else 0)
-    (fun {pre post} ⟨held, bound⟩ stepOk => by
+    (fun {pre post} ⟨held, bound⟩ stepOk later => by
       refine ⟨upgradeNext_shaped caps stepOk held, Nat.le_trans ?_ bound⟩
-      have rise := upgradeNext_supplyPotential_le caps held stepOk epoch
+      have rise := upgradeNext_supplyPotential_le caps held stepOk epoch later
       have forward := post.property
       by_cases dencun : pre.fork = .dencun
       -- The upgrade to Electra queues those balances, and none is counted after it.
@@ -531,7 +541,7 @@ theorem processUpgrades_supplyPotential_le {forked after : ForkedBeaconState pre
           have later : ¬post.val.fork < .pectra := fun lt => electra (Nat.lt_trans forward lt)
           rw [ite_eq_right electra, ite_eq_right later]
           omega)
-    ⟨shaped, le_rfl⟩ computed
+    ⟨shaped, le_rfl⟩ computed within
   exact (Nat.le_add_right _ _).trans bounded.2
 
 /-- What the upgrade to Electra would queue for the slashed validators is at most the balances.

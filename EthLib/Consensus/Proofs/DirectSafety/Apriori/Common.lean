@@ -65,8 +65,9 @@ theorem composition_conditional_of_call_ledger
         start guard
       have second := derived g x b shared right genesis parameters caps aligned twoSlots earlyB _
         start guard
-      rcases accountable_safety shared left right parameters genesis enoughA enoughB ordered
-        conflict with bound | hashes
+      rcases accountable_safety shared left right parameters genesis
+          (Nat.lt_trans earlyA (by decide)) (Nat.lt_trans earlyB (by decide)) enoughA enoughB
+          ordered conflict with bound | hashes
       · exact .inl (bound.trans (Nat.add_le_add_left
           (Nat.mul_le_mul_left 2 (max_le first second)) _))
       · exact .inr hashes
@@ -74,7 +75,8 @@ theorem composition_conditional_of_call_ledger
       exact .inl (by omega)
   · intro g x a b shared left right parameters genesis caps aligned _delay twoSlots
       earlyA earlyB _start enoughA enoughB ordered conflict guard
-    rcases transfer shared left right parameters genesis enoughA enoughB ordered conflict with
+    rcases transfer shared left right parameters genesis (Nat.lt_trans earlyA (by decide))
+        (Nat.lt_trans earlyB (by decide)) enoughA enoughB ordered conflict with
       ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩ | hashes
     · refine .inl ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, ?_⟩
       let cutoff := min one.targetEpoch two.targetEpoch
@@ -83,7 +85,8 @@ theorem composition_conditional_of_call_ledger
       have missing : c ∩ recentKeys one.state.state = ∅ ∧
           c ∩ recentKeys two.state.state = ∅ := by
         by_cases later : (getCurrentEpoch x.state).toNat < cutoff
-        · exact absence shared left right genesis parameters one two later
+        · exact absence shared left right genesis parameters (Nat.lt_trans earlyA (by decide))
+            (Nat.lt_trans earlyB (by decide)) one two later
         · have empty : c = ∅ := by simp [c, exitedBefore, cutoff, Nat.le_of_not_gt later]
           simp [empty]
       have ledger := callLedger shared left right parameters genesis caps aligned twoSlots
@@ -159,6 +162,7 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
     (parameters : Parameters preset) (call : QuorumCall (shared.append tail))
+    (early : y.fork < .pq)
     (cutoff : Nat) (later : (getCurrentEpoch x.state).toNat < cutoff)
     (lower : cutoff ≤ call.target.epoch.toNat) :
     exitedBefore x cutoff ∩ recentKeys call.cached = ∅ := by
@@ -166,10 +170,13 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
   have starts : x.state.slot.toNat ≤ cutoff * preset.SLOTS_PER_EPOCH.toNat := by
     apply Nat.le_of_lt ((Nat.div_lt_iff_lt_mul positive).mp ?_)
     simpa only [getCurrentEpoch_toNat] using later
-  obtain ⟨pre, _, _⟩ := tail.contains_split (.slot call.advanced)
+  obtain ⟨pre, post, _⟩ := tail.contains_split (.slot call.advanced)
     (call_after_reference shared tail parameters cutoff starts call lower)
+  have within : call.before.fork < .pq ∨ .pq ≤ x.fork :=
+    .inl (Nat.lt_of_le_of_lt (Nat.le_trans (Step.slot call.advanced).chainStep.fork_le
+      (fork_le_of_chainSteps post.chainSteps)) early)
   obtain ⟨_, _, _, _, validators, _⟩ := call.toEpochCall.selected_prefix
-  have unique := call.toEpochCall.pubkeysDistinct genesis
+  have unique := call.toEpochCall.pubkeysDistinct genesis early
   have epochLower : cutoff ≤ (getCurrentEpoch call.cached).toNat := by
     have target := call.targetEpoch
     cases current : call.current <;>
@@ -211,9 +218,9 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
     have farNat : (UInt64.ofNat (2 ^ 64 - 1)).toNat = 2 ^ 64 - 1 := by decide
     rw [farNat] at exited
     omega
-  obtain ⟨v, read, life⟩ := pre.registryLifecycle.validators i old found
+  obtain ⟨v, read, life⟩ := (pre.registryLifecycle within).validators i old found
   obtain ⟨w, wRead, keySame⟩ := validators_getElem?_of_validatorKeys_prefix
-    (validatorKeys_prefix_and_distinct_of_chainSteps pre.chainSteps).1 found
+    (validatorKeys_prefix_and_distinct_of_chainSteps pre.chainSteps within).1 found
   have equal : w = v := Option.some.inj (wRead.symm.trans read)
   have keyV : v.pubkey = key := equal ▸ keySame.trans oldKey
   have cachedRead : call.cached.validators.data[i]? = some v := by simpa [validators] using read
@@ -242,20 +249,22 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
 
 theorem cachedAbsence_proved :
     CachedAbsenceProducer (preset := preset) (config := config) (checks := checks) := by
-  intro g x a b shared left right genesis parameters one two later
+  intro g x a b shared left right genesis parameters earlyA earlyB one two later
   have selected (call : EitherCall (shared.append left) (shared.append right))
       (lower : min one.targetEpoch two.targetEpoch ≤ call.targetEpoch) :
       exitedBefore x (min one.targetEpoch two.targetEpoch) ∩ recentKeys call.state.state = ∅ := by
     cases call with
-    | inl call => exact selected_call_absence shared left genesis parameters call _ later lower
-    | inr call => exact selected_call_absence shared right genesis parameters call _ later lower
+    | inl call =>
+      exact selected_call_absence shared left genesis parameters call earlyA _ later lower
+    | inr call =>
+      exact selected_call_absence shared right genesis parameters call earlyB _ later lower
   exact ⟨selected one (Nat.min_le_left _ _), selected two (Nat.min_le_right _ _)⟩
 
 /-- The selected conflicting quorums transfer any reduced unslashed reference through the core. -/
 theorem reducedTransfer_proved :
     ReducedTransferProducer (preset := preset) (config := config) (checks := checks) := by
-  intro g x a b shared left right parameters genesis enoughA enoughB ordered conflict
-  rcases accountable_safety_at_calls_reference shared left right parameters genesis
+  intro g x a b shared left right parameters genesis earlyA earlyB enoughA enoughB ordered conflict
+  rcases accountable_safety_at_calls_reference shared left right parameters genesis earlyA earlyB
       b.state.finalizedCheckpoint enoughA enoughB (.inr (.inr rfl)) ordered conflict
       (fun e f => unslashedKeys x.state \ exitedBefore x (min e f))
       (fun _ _ => Finset.sdiff_subset) with
@@ -553,7 +562,8 @@ private theorem NewCohortCuts.boundary_keys {x y : ForkedBeaconState preset}
         ∑ k ∈ keys, (effectiveWeight y.state k - effectiveWeight x.state k) := by
   have xEarly : x.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1
+  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps
+    (.inl (Nat.lt_trans early (by decide)))).1
   have reads (i : Nat) (member : i ∈ cuts.boundary) : ∃ v w,
       x.state.validators.data[i]? = some v ∧ y.state.validators.data[i]? = some w ∧
       w.pubkey = v.pubkey ∧ isActiveValidator v (getCurrentEpoch x.state) = true ∧
@@ -672,7 +682,9 @@ private theorem scheduled_effective_le_cap {g x y : ForkedBeaconState preset}
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     effectiveAt y i ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat := by
   obtain ⟨genesis, _, caps, _, early, endEpoch, guard⟩ := supported
-  obtain ⟨w, read, credentials⟩ := tail.compounding_of_exit_assigned caps i v found assigned
+  obtain ⟨w, read, credentials⟩ :=
+    tail.compounding_of_exit_assigned caps (.inl (Nat.lt_trans early (by decide))) i v found
+      assigned
   have cap := (shared.append tail).effectiveBalance_capped genesis caps w
       (Array.mem_of_getElem? read)
   have atEnd : effectiveAt y i = w.effectiveBalance.toNat := by simp [effectiveAt, read]
@@ -1215,8 +1227,8 @@ theorem oldBoundary_le {g x y : ForkedBeaconState preset}
     previousOnlyStake x + 2 * adjacentExitStake x (driftHorizon x high) := by
   obtain ⟨genesis, _, _, _, early, endEpoch, guard⟩ := supported
   have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  have uniqueX := shared.pubkeysDistinct genesis
-  have uniqueY := (shared.append tail).pubkeysDistinct genesis
+  have uniqueX := shared.pubkeysDistinct genesis (Nat.lt_trans xEarly (by decide))
+  have uniqueY := (shared.append tail).pubkeysDistinct genesis (Nat.lt_trans early (by decide))
   have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   set E := (getCurrentEpoch x.state).toNat with hE
   set Ey := (getCurrentEpoch y.state).toNat with hEy
@@ -1269,7 +1281,8 @@ theorem oldBoundary_le {g x y : ForkedBeaconState preset}
     obtain ⟨recentY, only⟩ := Finset.mem_inter.mp member
     obtain ⟨before, notNow⟩ := Finset.mem_sdiff.mp only
     have unslashedX : ¬ SlashedAt x.state k := fun slashed =>
-      (Finset.mem_filter.mp recentY).2 (slashedAt_forward tail slashed)
+      (Finset.mem_filter.mp recentY).2
+        (slashedAt_forward tail slashed (.inl (Nat.lt_trans early (by decide))))
     have recentX : k ∈ recentKeys x.state :=
       Finset.mem_filter.mpr ⟨Finset.mem_union_right _ before, unslashedX⟩
     have same := recent_inactive_same_epoch shared tail genesis twoSlots early
@@ -1277,7 +1290,8 @@ theorem oldBoundary_le {g x y : ForkedBeaconState preset}
     refine ⟨congrArg UInt64.toNat same, ?_⟩
     obtain ⟨i, old, found, keyEq, _⟩ := (mem_keysAt_epoch xEarly _ k).mp before
     obtain ⟨v, current, vKey⟩ := validators_getElem?_of_validatorKeys_prefix
-      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 found
+      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps
+        (.inl (Nat.lt_trans early (by decide)))).1 found
     have inside := (Array.getElem?_eq_some_iff.mp found).1
     have bound : effectiveAt y i ≤ effectiveAt x i := by
       rcases (guarded_fork_regime (shared.append tail) genesis high endEpoch guard).2 with
