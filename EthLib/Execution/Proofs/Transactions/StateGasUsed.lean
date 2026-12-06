@@ -242,7 +242,7 @@ private theorem hasNonceOrCode_prepareFirstFrame {Meter : Type} [GasMeter Meter]
     · exact (((SameWrites.recordAccountRead (s1.recordAccountRead target) delegate)
         |>.keepsNonceOrCode rfl).2 other h2 :)
 
-/-- The first frame of a message keeps the condition on the sender of a frame transaction."""
+/-- The entry of a message keeps the condition on the sender of a frame transaction.
 
 It writes no word of storage, and it keeps each nonce or code. -/
 private theorem senderStorageReady_prepareFirstFrame {Meter : Type} [GasMeter Meter]

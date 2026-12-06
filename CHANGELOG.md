@@ -2076,8 +2076,10 @@ Not yet released.
   - `Store.onAttestation_steps` also gives that the attestation passes `validateBlockShuffling`, after `validateOnAttestation`.
   - The export of a single attestation refuses PQ, where it has no prover.
 
-- In Lean, `processMessageCall_stateGasUsed_nonneg` holds for the message of a frame transaction of EIP-8141 too: it takes `Evm.SenderStorageReady` of the message and its state instead of asking that the message be in no frame transaction.
-  `Evm.senderStorageReady_of_plain` gives that condition for any other message.
+- In Lean, `processMessageCall_stateGasUsed_nonneg` takes `Evm.SenderStorageReady` of the message and its state instead of `message.txEnv.frame = none`.
+  `Evm.senderStorageReady_of_plain` gives that condition for a message in no frame transaction, so no caller loses a case.
+  The frames of EIP-8141 run their messages with `FrameGasMeter` and not through `processMessageCall`, so the theorem still says nothing about the state gas of a frame.
+  `Evm.Keyless` and `Evm.SenderStorageReady.of_kept` are now public.
 
 - In Lean, the statements on frame transactions of EIP-8141 say "no nonce keys" one way, `nonceKeys = []`: `Evm.SenderStorageReady` and `Evm.attemptApproval_approved` read it so instead of `nonceKeys.isEmpty = true`.
   `Blocks.nonceManager_of_regular` asks only that no frame transaction of the block have nonce keys, instead of no frame transaction at all.
