@@ -2098,6 +2098,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the supply theorems of a block now cover the frame transactions of EIP-8141.
+  `applyBody_bodyBurns`, `stateTransition_supply_eq`, `applyBody_supply`, `applyBody_supply_le`, `applyBody_supply_of_glamsterdam`, `stateTransition_supply_le` and `stateTransition_supply_of_glamsterdam` no longer ask for blocks with no frame transaction.
+  `applyFrameTransaction_supply` (`Blocks/Burn.lean`) shows that a frame transaction burns exactly its gas used at the base fee plus its blob gas at the blob base fee, and the new `frame` case of `TransactionsBurns` carries it.
+  The proof rests on `processMessage_escrow` (`Evm/Call/Escrow.lean`): from Glamsterdam, every call and creation keeps the supply plus the escrow that APPROVE holds, `escrowOf`; `processFrameTransaction_supply` (`Transactions/FrameSupply.lean`) and `processFrameTransaction_gasUsed_le` (`Transactions/FrameGasBound.lean`) carry it to the transaction.
+  `StaticStep` has a new field `payer`, and `FrameStepRules.processMessage_of_incorporate` generalizes `StepRules.processMessage_of_approveOn` to relations that read the approval context.
+
 - In Lean, the code theorems of a block now cover the frame transactions of EIP-8141.
   `applyBody_hasCodes`, `applyBody_ne_missingCode`, `stateTransition_hasCodes`, `stateTransition_ne_missingCode`, `stateTransition_ne_invalidTransaction_missingCode` and `stateTransition_codeRules` no longer ask for blocks with no frame transaction.
   `BodyLeaves.errorsMeet_applyBody` takes the new `FrameLeaves` in place of that condition; `FrameLeaves.of_regular` gives it before Hegotá or for a block with no frame transaction.

@@ -14,6 +14,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Create
 public import EthLib.Execution.Proofs.Evm.Call.CreatesPlain
 public import EthLib.Execution.Proofs.Evm.Call.CreatedRead
 public import EthLib.Execution.Proofs.Evm.Call.Delegation
+public import EthLib.Execution.Proofs.Evm.Call.Escrow
 public import EthLib.Execution.Proofs.Evm.Call.Fresh
 public import EthLib.Execution.Proofs.Evm.Call.Funded
 public import EthLib.Execution.Proofs.Evm.Call.Halts

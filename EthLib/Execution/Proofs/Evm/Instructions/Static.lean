@@ -222,6 +222,8 @@ structure StaticStep (before after : Evm fork Meter) : Prop where
   accesses : before.substate.AccessesLe after.substate
   /-- The step keeps the refund counter. -/
   refund : after.substate.refundCounter = before.substate.refundCounter
+  /-- The step keeps the payer of the approval context. -/
+  payer : after.substate.frame.payer = before.substate.frame.payer
 
 omit [GasMeter Meter] in
 /-- A static step keeps the state, up to the records of its reads. -/
@@ -243,7 +245,7 @@ theorem StaticStep.created {a b : Evm fork Meter} (h : StaticStep a b) :
 omit [GasMeter Meter] in
 /-- A frame keeps its state and message. -/
 theorem StaticStep.refl (evm : Evm fork Meter) : StaticStep evm evm :=
-  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
 
 omit [GasMeter Meter] in
 /-- Two steps that each keep the state and the message keep them together. -/
@@ -252,49 +254,72 @@ theorem StaticStep.trans {a b c : Evm fork Meter} (hab : StaticStep a b) (hbc : 
   ⟨hab.tracker.trans hbc.tracker, hbc.message.trans hab.message, hbc.code.trans hab.code,
     hbc.touched.trans hab.touched, hbc.toDelete.trans hab.toDelete,
     hbc.logs.trans hab.logs, hbc.simulatedLogs.trans hab.simulatedLogs,
-    hab.accesses.trans hbc.accesses, hbc.refund.trans hab.refund⟩
+    hab.accesses.trans hbc.accesses, hbc.refund.trans hab.refund,
+    hbc.payer.trans hab.payer⟩
 
 omit [GasMeter Meter] in
 /-- A step that keeps the message, the state and the substate is a static step. -/
 theorem StaticStep.of_sameContext {a b : Evm fork Meter} (h : SameContext a b) : StaticStep a b :=
   ⟨by rw [h.state]; exact .refl _, h.message, h.code, by rw [h.substate], by rw [h.substate],
-    by rw [h.substate], by rw [h.substate], by rw [h.substate]; exact .refl _, by rw [h.substate]⟩
+    by rw [h.substate], by rw [h.substate], by rw [h.substate]; exact .refl _, by rw [h.substate],
+    by rw [h.substate]⟩
 
 omit [GasMeter Meter] in
 /-- A change of the memory is a static step. -/
 theorem StaticStep.withMemory (evm : Evm fork Meter) (memory : ByteArray) :
-    StaticStep evm { evm with memory } := ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+    StaticStep evm { evm with memory } := ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
 
 omit [GasMeter Meter] in
 /-- A move of the program counter is a static step. -/
 theorem StaticStep.advance {a b : Evm fork Meter} (h : StaticStep a b) (n : Nat := 1) :
     StaticStep a (Evm.advance b n) :=
   ⟨h.tracker, h.message, h.code, h.touched, h.toDelete, h.logs, h.simulatedLogs, h.accesses,
-    h.refund⟩
+    h.refund, h.payer⟩
 
 omit [GasMeter Meter] in
 /-- A record of the read of an account is a static step. -/
 theorem staticStep_recordAccountRead (evm : Evm fork Meter) (address : Address) :
     StaticStep evm (recordAccountRead evm address) :=
-  ⟨.recordAccountRead evm.state address, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+  ⟨.recordAccountRead evm.state address, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
 
 omit [GasMeter Meter] in
 /-- A record of the read of a storage key is a static step. -/
 theorem staticStep_recordStorageRead (evm : Evm fork Meter) (address : Address) (key : Bytes32) :
     StaticStep evm (recordStorageRead evm address key) :=
-  ⟨.recordStorageRead evm.state address key, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+  ⟨.recordStorageRead evm.state address key, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl,
+    rfl⟩
+
+/-- A refill of state gas for a slot keeps the payer of the approval context. -/
+theorem payer_refillSlotStateGas (evm : Evm fork Meter) (address : Address) (key : Bytes32)
+    (amount : Nat) :
+    (refillSlotStateGas evm address key amount).substate.frame.payer =
+      evm.substate.frame.payer := by
+  unfold refillSlotStateGas
+  split
+  · rfl
+  · dsimp only
+    split
+    · rfl
+    · split <;> rfl
 
 /-- A refill of state gas for a slot is a static step: it changes the meter and the records. -/
 theorem staticStep_refillSlotStateGas (evm : Evm fork Meter) (address : Address) (key : Bytes32)
     (amount : Nat) : StaticStep evm (refillSlotStateGas evm address key amount) := by
+  have hp := payer_refillSlotStateGas evm address key amount
   obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
-  rw [h]
-  exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, ⟨fun _ h => h, fun _ _ h => h⟩, rfl⟩
+  rw [h] at hp ⊢
+  exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, ⟨fun _ h => h, fun _ _ h => h⟩, rfl, hp⟩
 
 /-- A charge of state gas for a slot is a static step: it changes the meter and the records. -/
 theorem staticStep_chargeSlotStateGas {evm after : Evm fork Meter} {address : Address}
     {key : Bytes32} {amount : Nat} (h : chargeSlotStateGas evm address key amount = .ok after) :
     StaticStep evm after := by
+  have hp : after.substate.frame.payer = evm.substate.frame.payer := by
+    obtain ⟨mid, hc, h⟩ := Base.bind_ok_iff.mp h
+    have hs := (chargeStateGas_sameContext hc).substate
+    split at h
+    · split at h <;> cases h <;> rw [hs]; rfl
+    · cases h; rw [hs]
   obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h
   have c := chargeStateGas_sameContext hc
   have hs := c.substate
@@ -302,7 +327,7 @@ theorem staticStep_chargeSlotStateGas {evm after : Evm fork Meter} {address : Ad
     (congrArg Substate.accountsToDelete hs :), (congrArg Substate.logs hs :),
     (congrArg Substate.simulatedLogs hs :),
     ⟨fun _ h => by rw [← hs] at h; exact h, fun _ _ h => by rw [← hs] at h; exact h⟩,
-    (congrArg Substate.refundCounter hs :)⟩
+    (congrArg Substate.refundCounter hs :), hp⟩
   show evm.state.ReadsMore _
   rw [show (_ : Evm fork Meter).state = _ from c.state]
   exact .refl _
@@ -313,7 +338,7 @@ theorem staticStep_accessAddress (evm : Evm fork Meter) (address : Address) :
     StaticStep evm (accessAddress evm address).2 := by
   obtain ⟨_, h⟩ := accessAddress_snd evm address
   exact ⟨by rw [h]; exact .refl _, by rw [h], by rw [h], by rw [h], by rw [h], by rw [h],
-    by rw [h], accessesLe_accessAddress evm address, by rw [h]⟩
+    by rw [h], accessesLe_accessAddress evm address, by rw [h], by rw [h]⟩
 
 omit [GasMeter Meter] in
 /-- An access to a storage key is a static step. -/
@@ -321,7 +346,7 @@ theorem staticStep_accessStorageKey (evm : Evm fork Meter) (address : Address) (
     StaticStep evm (accessStorageKey evm address key).2 := by
   obtain ⟨_, h⟩ := accessStorageKey_snd evm address key
   exact ⟨by rw [h]; exact .refl _, by rw [h], by rw [h], by rw [h], by rw [h], by rw [h],
-    by rw [h], accessesLe_accessStorageKey evm address key, by rw [h]⟩
+    by rw [h], accessesLe_accessStorageKey evm address key, by rw [h], by rw [h]⟩
 
 omit [GasMeter Meter] in
 /-- A source of SETCODEFROM is valid in a frame exactly when it is valid with more reads. -/
@@ -357,7 +382,7 @@ theorem validSource_eq_true {evm : Evm fork Meter} {source : Address}
 /-- An exceptional halt is a static step. -/
 theorem staticStep_exceptionalHalt (evm : Evm fork Meter) (e : EvmError) :
     StaticStep evm (exceptionalHalt evm e) :=
-  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
 
 /-- BALANCE is a static step. -/
 theorem staticStep_balanceStep {evm after : Evm fork Meter} (h : balanceStep evm = .ok after) :
