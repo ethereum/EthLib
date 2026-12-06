@@ -453,12 +453,15 @@ structure ConsolidationRun (config : Config) (state : BeaconState preset fork)
   pendingOk : appendWithinLimit (written.pendingConsolidations electra) ⟨sourceIndex, targetIndex⟩ =
     .ok pending
 
-/-- From Electra: the state after queueing a consolidation, with the new queue. -/
+/-- From Electra: the state after queueing a consolidation, with the new queue.
+
+From Heze the PQ registration of the source goes too. -/
 abbrev ConsolidationRun.result {state : BeaconState preset fork} {electra : .pectra ≤ fork}
     {sourceIndex : ValidatorIndex} {source : Validator} {targetIndex : ValidatorIndex}
     (run : ConsolidationRun config state electra sourceIndex source targetIndex) :
     BeaconState preset fork :=
-  { run.written with pendingConsolidations := fun _ => run.pending }
+  removeValidatorPqRegistration { run.written with pendingConsolidations := fun _ => run.pending }
+    sourceIndex
 
 /-- From Electra: the steps of queueing a consolidation.
 

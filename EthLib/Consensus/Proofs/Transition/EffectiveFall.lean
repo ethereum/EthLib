@@ -1510,7 +1510,8 @@ private theorem parent_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     QueueAppend s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited, bits, settledOk,
+    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited, _, _, bits,
+      settledOk,
       depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, rfl⟩
   · exact .of_same (PartialsSame.refl _)
   have settledEq := settleParentPayment_eq settledOk
@@ -1531,7 +1532,7 @@ private theorem parent_queueAppend {fork : Fork} {s t : BeaconState preset fork}
       exact PartialsSame.refl _) buildersOk
   have exits : PartialsSame builderDeposited exited :=
     PartialsSame.foldlM (fun _ _ _ called => by
-      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders called
+      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders called
       exact PartialsSame.refl _) exitsOk
   have withdrawnSlot := (BlockFrame.foldlM
     (fun _ _ _ called => frame_processWithdrawalRequest called) withdrawalsOk).slot

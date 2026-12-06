@@ -348,21 +348,35 @@ theorem getBuilder_initiateBuilderExit {config : Config} {state after : BeaconSt
   obtain ⟨inside, rfl⟩ := setBuilder_ok set
   simp [getBuilder, BeaconState.putBuilder, inside]
 
+/-- Removing a PQ registration of a builder keeps the slot, so the current epoch. -/
+@[simp] theorem getCurrentEpoch_removeBuilderPqRegistration (state : BeaconState preset fork)
+    (pubkey : Cryptography.Bls.BLSPubkey) :
+    getCurrentEpoch (removeBuilderPqRegistration state pubkey) = getCurrentEpoch state := rfl
+
+/-- Removing a PQ registration of a builder keeps the registry of builders. -/
+@[simp] theorem builders_removeBuilderPqRegistration (state : BeaconState preset fork)
+    (pubkey : Cryptography.Bls.BLSPubkey) :
+    (removeBuilderPqRegistration state pubkey).builders = state.builders := rfl
+
 /-- A builder exit succeeds exactly when the index names a builder and the epoch fits.
 
 The epoch is the current epoch plus the delay, and must be below `2^64`.
 
-The state then holds that builder with that withdrawable epoch, and nothing else changes. -/
+The state then holds that builder with that withdrawable epoch.
+
+From Heze the PQ registration of its key goes, and nothing else changes. -/
 theorem initiateBuilderExit_eq_ok_iff {config : Config} {state after : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} :
     initiateBuilderExit config state gloas index = .ok after ↔
       ∃ inside : index.toNat < (state.builders gloas).data.size,
         (getCurrentEpoch state).toNat + config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64 ∧
-          after = state.putBuilder gloas index.toNat inside
+          after = (removeBuilderPqRegistration state
+              (state.builders gloas).data[index.toNat].pubkey).putBuilder gloas index.toNat inside
             { (state.builders gloas).data[index.toNat] with
               withdrawableEpoch :=
                 getCurrentEpoch state + config.MIN_BUILDER_WITHDRAWABILITY_DELAY } := by
   unfold initiateBuilderExit getBuilder BeaconState.setBuilder
+  simp only [getCurrentEpoch_removeBuilderPqRegistration, builders_removeBuilderPqRegistration]
   by_cases inside : index.toNat < (state.builders gloas).data.size
   · simp only [inside, Array.getElem?_eq_getElem, bind_ok_iff, liftArith, mapError_ok_iff,
       addChecked, exists_true_left]

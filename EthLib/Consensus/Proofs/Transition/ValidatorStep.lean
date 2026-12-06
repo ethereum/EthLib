@@ -1871,12 +1871,13 @@ private theorem CapStepR.exit {f : Fork} {s t : BeaconState preset f}
   obtain ⟨v, found, unchanged | ⟨unassigned, queued, epoch, withdrawal, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok ok
   · rw [unchanged.2]; exact ⟨CapStepR.refl _, id, fun _ => id, (fun _ _ => Nat.le_refl _), id⟩
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitQueue_validators_removed queue).1
     have cache : queued.proposerLookahead = s.proposerLookahead := by
       obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
       rfl
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · exact (CapStepR.data (congrArg (·.data) same) (frame_exitQueue queue).slot cache
+    · exact (CapStepR.data (s := s) (t := removeValidatorPqRegistration s i)).trans <|
+        (CapStepR.data (congrArg (·.data) same) (frame_exitQueue queue).slot cache
         (by obtain ⟨_, _, rfl⟩ := exitQueue_eq queue; exact fun _ _ => id)).trans
         (CapStep.setValidator (v := v)
           (by rw [getValidator_of_validators_eq same]; exact found)
@@ -1884,10 +1885,11 @@ private theorem CapStepR.exit {f : Fork} {s t : BeaconState preset f}
           (fun _ assigned => False.elim (assigned unassigned))
           (retired := by
             intro assigned _ _
-            have later := exitQueue_lt queue
+            have later := exitQueue_lt_removed queue
             have epochSame := (frame_exitQueue queue).slot
             have bound := UInt64.le_iff_toNat_le.mp assigned
             rw [getCurrentEpoch, epochSame, ← getCurrentEpoch, unassigned] at bound
+            rw [getCurrentEpoch_removeValidatorPqRegistration] at bound
             have limit := epoch.toNat_lt
             change 18446744073709551615 ≤ _ at bound
             omega)
@@ -2032,7 +2034,7 @@ private theorem CapStep.slash {f : Fork} {s t : BeaconState preset f}
             Except.ok.injEq] at found
           subst v
           exact False.elim (by
-            have later := exitQueue_lt queue
+            have later := exitQueue_lt_removed queue
             have sum := Base.Uint64.addChecked_ok_iff.mp add
             have withdrawn := UInt64.le_iff_toNat_le.mp withdrawn
             change withdrawal'.toNat ≤ _ at withdrawn

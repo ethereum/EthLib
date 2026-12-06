@@ -69,7 +69,7 @@ private theorem kept_exit {index : ValidatorIndex}
     (ok : initiateValidatorExit config s index = .ok t) : Kept s t := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · rfl
-  · exact (kept_setValidator set).trans (kept_exitQueue queue)
+  · exact ((kept_setValidator set).trans (kept_exitQueue queue) :)
 
 /-- The epoch steps keep the deposit balance to consume. -/
 theorem depositCarryLaws : EpochStepLaws (fork := fork) (preset := preset)

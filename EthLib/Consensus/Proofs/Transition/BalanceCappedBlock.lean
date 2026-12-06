@@ -585,7 +585,8 @@ private theorem still_processParentExecutionPayload {gloas : .glamsterdam ≤ fo
     (unrequested : (body.parentExecutionRequests gloas).NoneFrom validator.pubkey) :
     Still index state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settledState, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨-, settledState, _, _, _, _, _, _, _, _,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, rfl⟩
   · exact Still.refl _ _
   have settled := settleParentPayment_eq settledOk
@@ -604,7 +605,7 @@ private theorem still_processParentExecutionPayload {gloas : .glamsterdam ≤ fo
     obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
     exact Still.of_eq rfl rfl rfl index) four buildersOk
   have six := Still.foldlM (fun _ _ _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
+    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact Still.of_eq rfl rfl rfl index) five exitsOk
   exact six.trans (Still.of_eq rfl rfl rfl index)
 

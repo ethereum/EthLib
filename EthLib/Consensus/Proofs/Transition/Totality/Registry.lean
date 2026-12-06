@@ -142,18 +142,20 @@ theorem initiateValidatorExit_total_of_lt_electra {config : Config}
       { validator with
         exitEpoch := epoch
         withdrawableEpoch := epoch + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY }
-    have written : state.setValidator index changed =
-        .ok (state.putValidator index.toNat inside changed) := by
-      simp [BeaconState.setValidator, inside]
-    refine ⟨state.putValidator index.toNat inside changed, ?_, rfl,
-      (sameSizes_putValidator state inside changed).1, ?_⟩
+    let removed := removeValidatorPqRegistration state index
+    have written : removed.setValidator index changed =
+        .ok (removed.putValidator index.toNat inside changed) := by
+      simp [removed, BeaconState.setValidator, inside]
+    refine ⟨removed.putValidator index.toNat inside changed, ?_, rfl,
+      (sameSizes_putValidator removed inside changed).1, ?_⟩
     · have far : validator.exitEpoch = FAR_FUTURE_EPOCH := by simpa using started
       have notElectra : ¬Fork.pectra ≤ fork := Nat.not_le_of_lt before
       simp only [initiateValidatorExit, found, far, bne_self_eq_false, exitQueue,
-        notElectra, ↓reduceDIte, epochOk, liftArith, addChecked_of_lt delayFits,
+        notElectra, ↓reduceDIte, exitQueueEpoch_removeValidatorPqRegistration, epochOk, liftArith,
+        addChecked_of_lt delayFits,
         Except.mapError, bind, Except.bind, pure, Except.pure]
       exact written
-    · exact (exits.mono (by omega)).putValidator inside (fun _ => epochLe)
+    · exact (exits.mono (by omega) : ExitsBelow removed _).putValidator inside (fun _ => epochLe)
 
 private theorem updateRegistryEntry_exists_ok {config : Config} {state : BeaconState preset fork}
     {index : Nat} {ceiling : Nat} (before : fork < .pectra)

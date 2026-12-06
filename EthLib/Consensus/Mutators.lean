@@ -157,6 +157,16 @@ def exitQueue (config : Config) (state : BeaconState preset fork) (exitBalance :
   -- Before Electra the queue counts validators, and the state stays the same.
   else return (state, ← exitQueueEpoch config state)
 
+/-- From Heze: the state without the PQ registration of a validator, if it has one.
+
+Before Heze the state has no registrations, and nothing changes. -/
+abbrev removeValidatorPqRegistration (state : BeaconState preset fork)
+    (index : ValidatorIndex) :
+    BeaconState preset fork :=
+  { state with
+    validatorPqRegistrations := fun heze =>
+      ⟨(state.validatorPqRegistrations heze).data.filter (·.validatorIndex != index)⟩ }
+
 /-- The state in which a validator starts to exit, unless it has already started. -/
 def initiateValidatorExit (config : Config) (state : BeaconState preset fork)
     (index : ValidatorIndex) : Except AccessorError (BeaconState preset fork) := do
@@ -164,6 +174,10 @@ def initiateValidatorExit (config : Config) (state : BeaconState preset fork)
   -- An exit epoch other than `FAR_FUTURE_EPOCH` means it has started, and nothing changes.
   if validator.exitEpoch != FAR_FUTURE_EPOCH then return state
   else
+    -- From Heze its PQ registration goes, as EIP-8483 asks.
+    --
+    -- The rule removes it last, but no later step reads or writes the registrations.
+    let state := removeValidatorPqRegistration state index
     -- It leaves at the epoch of the exit queue for its effective balance.
     let (state, exitEpoch) ← exitQueue config state validator.effectiveBalance
     -- It may withdraw `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after that.

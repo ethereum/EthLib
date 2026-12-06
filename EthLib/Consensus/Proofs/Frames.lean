@@ -75,6 +75,7 @@ structure RegistryWrites (preset : Preset) (fork : Base.Fork) where
   pendingPartialWithdrawals : Since .pectra fork (PendingPartialWithdrawals preset fork)
   pendingConsolidations : Since .pectra fork (PendingConsolidations preset fork)
   builderPendingPayments : Since .glamsterdam fork (BuilderPendingPayments preset)
+  validatorPqRegistrations : Since .hegota fork ValidatorPQRegistrations
 
 /-- The written fields of a state. -/
 def RegistryWrites.of (state : BeaconState preset fork) : RegistryWrites preset fork :=
@@ -82,7 +83,8 @@ def RegistryWrites.of (state : BeaconState preset fork) : RegistryWrites preset 
     state.previousEpochParticipation, state.currentEpochParticipation, state.inactivityScores,
     state.depositRequestsStartIndex, state.exitBalanceToConsume, state.earliestExitEpoch,
     state.consolidationBalanceToConsume, state.earliestConsolidationEpoch, state.pendingDeposits,
-    state.pendingPartialWithdrawals, state.pendingConsolidations, state.builderPendingPayments⟩
+    state.pendingPartialWithdrawals, state.pendingConsolidations, state.builderPendingPayments,
+    state.validatorPqRegistrations⟩
 
 /-- The state with each written field replaced by its value in the writes. -/
 abbrev RegistryWrites.apply (writes : RegistryWrites preset fork)
@@ -103,7 +105,8 @@ abbrev RegistryWrites.apply (writes : RegistryWrites preset fork)
     pendingDeposits := writes.pendingDeposits
     pendingPartialWithdrawals := writes.pendingPartialWithdrawals
     pendingConsolidations := writes.pendingConsolidations
-    builderPendingPayments := writes.builderPendingPayments }
+    builderPendingPayments := writes.builderPendingPayments
+    validatorPqRegistrations := writes.validatorPqRegistrations }
 
 /-- A step that changes at most the fields that the mutators of the registry write. -/
 def WritesRegistry (state after : BeaconState preset fork) : Prop :=
@@ -175,7 +178,8 @@ theorem writesRegistry_initiateValidatorExit {index : ValidatorIndex}
     WritesRegistry state after := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · exact .refl _
-  · exact (writesRegistry_exitQueue queue).trans (writesRegistry_setValidator set)
+  · have removed : WritesRegistry state (removeValidatorPqRegistration state index) := .of_eq
+    exact removed.trans ((writesRegistry_exitQueue queue).trans (writesRegistry_setValidator set))
 
 theorem writesRegistry_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}

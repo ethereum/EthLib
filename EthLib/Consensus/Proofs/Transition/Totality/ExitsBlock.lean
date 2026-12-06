@@ -583,8 +583,11 @@ private theorem moves_exit (rates : Rates preset config) {a b : BeaconState pres
     initiateValidatorExit_ok computed
   · exact Moves.refl _
   intro r u holds
+  have removed : Holds config start ceiling (removeValidatorPqRegistration a index) r u :=
+    ⟨holds.opens, holds.size, holds.exits, holds.exitQueue, holds.consolidationQueue, holds.churn,
+      holds.potential⟩
   obtain ⟨epochLe, validators, slot, exitLe, consolidation, churnLe⟩ :=
-    exitQueue_bound rates holds queue
+    exitQueue_bound rates removed queue
   rw [getValidator_eq_getValidatorAt, getValidatorAt_eq_ok_iff] at found
   rw [setValidator_eq_setValidatorAt] at set
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
@@ -600,7 +603,7 @@ private theorem moves_exit (rates : Rates preset config) {a b : BeaconState pres
   refine ⟨_, Holds.exit holds slot (i := index.toNat) (w := v.effectiveBalance)
     (by rw [keys_getElem? found, far]) (by rw [keys_putValidator, keysQueued]) started epochLe
     exitLe (fun electra => ?_) churnLe⟩
-  have := holds.consolidationQueue electra
+  have := removed.consolidationQueue electra
   show (queued.earliestConsolidationEpoch electra).toNat ≤ _
   rw [consolidation]
   omega
@@ -914,7 +917,8 @@ private theorem moves_parentPayload (rates : Rates preset config)
     (ok : processParentExecutionPayload config checks a gloas body = .ok b) :
     Moves config start ceiling (partialExitCost preset cap body) a b := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨-, settled, _, _, _, _, exited, _, _, _,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, recorded⟩
   · exact (Moves.refl _).mono (Nat.zero_le _)
   have cost : partialExitCost preset cap body =
@@ -932,7 +936,7 @@ private theorem moves_parentPayload (rates : Rates preset config)
       obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
       exact Plain.of_validators) buildersOk
   have exits := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq ok
+      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_eq ok
       exact Plain.of_validators) exitsOk
   have last : Plain exited b := by
     rw [recorded]

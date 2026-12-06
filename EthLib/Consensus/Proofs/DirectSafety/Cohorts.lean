@@ -132,7 +132,7 @@ private theorem cohorts_exit {i : ValidatorIndex}
     initiateValidatorExit_ok ok
   · rw [unchanged.2]
     exact fun _ _ => rfl
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitQueue_validators_removed queue).1
     intro e _
     rw [validatorCohort_setValidatorAt_eq
       (field := Validator.activationEpoch) (old := v) (i := i.toNat)

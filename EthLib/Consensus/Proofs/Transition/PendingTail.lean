@@ -103,7 +103,7 @@ private theorem pendingTail_initiateValidatorExit {config : Config}
   obtain ⟨validator, found, unchanged | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok run
   · rw [unchanged.2]; exact tail
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitQueue_validators_removed queue).1
     rw [setValidator_eq_setValidatorAt] at set
     have queuedFound : getValidatorAt queued index.toNat = .ok validator := by
       rw [← getValidator_eq_getValidatorAt, getValidator_of_validators_eq same]

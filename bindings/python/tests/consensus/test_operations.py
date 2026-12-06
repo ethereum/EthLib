@@ -197,6 +197,19 @@ def test_no_deposit_from_gloas():
     assert info.value.code == 0
 
 
+@pytest.mark.parametrize(
+    "handler", ["validator_pq_registration_request", "builder_pq_registration_request"]
+)
+def test_no_pq_registration_before_heze(handler):
+    # The PQ registration requests of EIP-8483 start at Heze, so a Gloas state rejects them.
+    cases = FILES / "minimal" / "gloas" / "operations" / "builder_exit_request" / "pyspec_tests"
+    case = min(cases.iterdir())
+    state = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
+    with raises(consensus.TransitionError, f"no operation {handler} at glamsterdam") as info:
+        consensus.process_operation("minimal", "glamsterdam", handler, state, b"")
+    assert info.value.code == 0
+
+
 def test_undecodable_state():
     with raises(
         consensus.TransitionError,

@@ -502,11 +502,12 @@ private theorem initiateExit_consolidationFrame {fork : Fork} {s t : BeaconState
   obtain ⟨v, _, unchanged | ⟨_, queued, epoch, _, scheduled, _, set⟩⟩ :=
     initiateValidatorExit_ok ok
   · rw [unchanged.2]
-  · have called : computeExitEpochAndUpdateChurn config s electra v.effectiveBalance =
-        .ok (queued, epoch) := by simpa only [exitQueue, electra, ↓reduceDIte] using scheduled
+  · have called : computeExitEpochAndUpdateChurn config (removeValidatorPqRegistration s index)
+        electra v.effectiveBalance = .ok (queued, epoch) := by
+      simpa only [exitQueue, electra, ↓reduceDIte] using scheduled
     obtain ⟨_, rfl⟩ := setValidator_ok set
     change (departureQueues electra queued).2.2 = (departureQueues electra s).2.2
-    exact exitUpdate_consolidationFrame electra called
+    exact (exitUpdate_consolidationFrame electra called :)
 
 private structure SitePrefix {fork : Fork} (s t : BeaconState preset fork) : Prop where
   grows : s.validators.data.size ≤ t.validators.data.size

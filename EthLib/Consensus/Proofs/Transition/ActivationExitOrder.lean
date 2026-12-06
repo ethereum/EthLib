@@ -260,12 +260,14 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
     initiateValidatorExit_ok ok
   · rw [unchanged.2]; exact refl _
   · have equal := Except.ok.inj (read.symm.trans found)
-    have same := (exitQueue_validators queue).1
-    exact (of_data (congrArg (·.data) same) (frame_exitQueue queue).finalized
+    have same := (exitQueue_validators_removed queue).1
+    have removed : Kept config state (removeValidatorPqRegistration state i) :=
+      of_data (state := state)
+    exact removed.trans <| (of_data (congrArg (·.data) same) (frame_exitQueue queue).finalized
       (frame_exitQueue queue).slot).trans <|
       setValidator (config := config) ((getValidator_of_validators_eq same i).trans read) set
         (fun _ => by
-          have later := exitQueue_lt queue
+          have later := exitQueue_lt_removed queue
           have bound := UInt64.le_iff_toNat_le.mp assigned
           change old.activationEpoch.toNat ≤ UInt64.toNat _
           rw [equal]
@@ -278,7 +280,7 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
           omega)
         -- The new exit is beyond the seed lookahead of the current epoch.
         (fun _ _ => by
-          have later := exitQueue_lt queue
+          have later := exitQueue_lt_removed queue
           have bound := UInt64.le_iff_toNat_le.mp assigned
           subst equal
           dsimp only at *

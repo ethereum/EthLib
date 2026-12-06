@@ -1930,7 +1930,7 @@ private theorem QuietStep.initiateValidatorExit {fork : Fork} {electra : .pectra
   obtain ⟨v, found, ⟨_, rfl⟩ | ⟨far, queued, exitEpoch, withdrawableEpoch, queue, summed, set⟩⟩ :=
     initiateValidatorExit_ok ok
   · exact .refl ordered
-  · have later := exitQueue_lt queue
+  · have later := exitQueue_lt_removed queue
     have sum := (addChecked_ok_iff.mp summed).2
     obtain ⟨left, earliest, shape⟩ := exitQueue_eq queue
     have data : queued.validators.data = s.validators.data := by rw [shape]

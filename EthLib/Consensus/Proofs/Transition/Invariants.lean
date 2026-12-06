@@ -606,9 +606,11 @@ theorem frame_initiateValidatorExit {index : ValidatorIndex}
       ⟨_, queued, exitEpoch, withdrawableEpoch, queue, summed, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact MutatorFrame.refl _
-  · have same := (exitQueue_validators queue).1
-    refine (frame_exitQueue queue).trans (frame_setValidator (old := validator) set
-      (by rw [getValidator, same]; exact found) rfl id fun _ => ?_)
+  · have same := (exitQueue_validators_removed queue).1
+    have removed : MutatorFrame state (removeValidatorPqRegistration state index) :=
+      ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
+    refine removed.trans ((frame_exitQueue queue).trans (frame_setValidator (old := validator) set
+      (by rw [getValidator, same]; exact found) rfl id fun _ => ?_))
     have sum := (addChecked_ok_iff.mp summed).2
     exact UInt64.le_iff_toNat_le.mpr (by simp only at sum ⊢; omega)
 
@@ -1777,8 +1779,8 @@ theorem frame_processBuilderExitRequest {gloas : .glamsterdam ≤ fork}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
     BlockFrame state after := by
   have grows := processBuilderExitRequest_buildersGrow computed
-  obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders computed
-  exact frame_setBuilders state _ fun _ => grows
+  obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders computed
+  exact (frame_setBuilders state _ fun _ => grows).trans (BlockFrame.of_validators ⟨rfl, rfl⟩)
 
 theorem frame_settleParentPayment {gloas : .glamsterdam ≤ fork}
     (computed : settleParentPayment state gloas = .ok after) : BlockFrame state after := by
@@ -1808,7 +1810,8 @@ theorem processParentExecutionPayload_step_of
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     step state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+    ⟨-, _, _, _, _, _, _, _, _, _,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
       exitsOk, -, rfl⟩
   · exact refl _
   · exact trans (keep (frame_settleParentPayment settledOk)
@@ -1823,7 +1826,7 @@ theorem processParentExecutionPayload_step_of
         (by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) buildersOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processBuilderExitRequest ok)
-        (by obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) exitsOk)
+        (by obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) exitsOk)
         (keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
 
 theorem frame_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}

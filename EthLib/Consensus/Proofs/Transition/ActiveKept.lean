@@ -282,7 +282,7 @@ private theorem blockKeeps_initiateValidatorExit {index : ValidatorIndex}
     initiateValidatorExit_ok computed
   · rw [unchanged.2]
     exact ExitsStart.of_data
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitQueue_validators_removed queue).1
     have found : getValidatorAt queued index.toNat = .ok old := by
       rw [← getValidator_eq_getValidatorAt]
       exact (getValidator_of_validators_eq same index).trans read
@@ -571,7 +571,7 @@ private theorem blockKeeps_processParentExecutionPayload {gloas : .glamsterdam �
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     BlockKeeps state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, rfl⟩
   · exact BlockKeeps.refl _
   · have settledStep : BlockKeeps state settled := by

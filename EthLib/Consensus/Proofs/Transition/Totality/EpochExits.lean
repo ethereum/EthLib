@@ -82,8 +82,8 @@ private theorem consolidationKept_exit {config : Config} {s t : BeaconState pres
     ConsolidationKept s t := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · rfl
-  · exact (consolidationKept_setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])).trans
-      (consolidationKept_exitQueue queue)
+  · exact ((consolidationKept_setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])).trans
+      (consolidationKept_exitQueue queue) :)
 
 private theorem consolidationKept_addValidator {s t : BeaconState preset fork}
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}

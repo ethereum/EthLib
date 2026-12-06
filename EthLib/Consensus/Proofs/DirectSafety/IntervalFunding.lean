@@ -1515,7 +1515,7 @@ private theorem getValidator_slashValidator_of_ne {fork : Fork} {s t : BeaconSta
   obtain ⟨_, _, ⟨_, exited⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok run.exitedOk
   · rw [exited]
   · rw [getValidator_setValidator_of_ne set distinct,
-      getValidator_of_validators_eq (exitQueue_validators queue).1]
+      getValidator_of_validators_eq (exitQueue_validators_removed queue).1]
 
 /-- The limits of a slashing read only the records of its indices and the current epoch. -/
 private theorem slashingLimits_congr {fork : Fork} {s t : BeaconState preset fork}
@@ -1866,8 +1866,9 @@ private theorem parent_switch_bounds {fork : Fork} {s t : BeaconState preset for
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
   refine ⟨_, rfl, ?_⟩
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited, bits, settledOk,
-      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited,
+      validatorRegistrations, builderRegistrations, bits, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, rfl⟩
   · simp [balanceCredits, balanceDebits]
   -- Before the consolidations, the payload keeps the balances and the keys.
   let Kept (a b : BeaconState preset fork) : Prop :=
@@ -1899,17 +1900,21 @@ private theorem parent_switch_bounds {fork : Fork} {s t : BeaconState preset for
   have exitsKept : exited.balances = builderDeposited.balances :=
     foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances) (fun _ => rfl)
       (fun one two => two.trans one)
-      (fun _ _ _ ok => by obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok; rfl)
+      (fun _ _ _ ok => by obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok; rfl)
       exitsOk
   have after : exited.balances = consolidated.balances := exitsKept.trans builders
   constructor
   · have same : balanceCredits s { exited with
+        validatorPqRegistrations := validatorRegistrations
+        builderPqRegistrations := builderRegistrations
         executionPayloadAvailability := fun _ => ⟨bits⟩
         latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } =
         balanceCredits withdrawn consolidated := by
       simp only [balanceCredits, actualBalanceAt, after, before.1]
     omega
   · have same : balanceDebits s { exited with
+        validatorPqRegistrations := validatorRegistrations
+        builderPqRegistrations := builderRegistrations
         executionPayloadAvailability := fun _ => ⟨bits⟩
         latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } =
         balanceDebits withdrawn consolidated := by
@@ -2647,7 +2652,7 @@ theorem coverage_exit {fork : Fork} {s t : BeaconState preset fork}
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · rfl
   · obtain ⟨_, rfl⟩ := setValidator_ok set
-    exact (exitQueue_validators queue).2
+    exact (exitQueue_validators_removed queue).2
 
 private theorem coverage_fold_keeps {fork : Fork} {α ε : Type}
     {action : BeaconState preset fork → α → Except ε (BeaconState preset fork)}

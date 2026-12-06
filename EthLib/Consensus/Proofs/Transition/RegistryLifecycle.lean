@@ -427,7 +427,7 @@ theorem registryLifecycle_initiateValidatorExit {index : ValidatorIndex}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨far, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact .refl _
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitQueue_validators_removed queue).1
     -- Only a validator with no exit epoch gets one.
     exact (RegistryLifecycle.of_data (by rw [same])).trans <|
       .setValidator ((getValidator_of_validators_eq same index).trans found) set
@@ -1233,7 +1233,7 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
     initiateValidatorExit_ok ok
   · rw [unchanged.2]; exact refl _
   · have equal := Except.ok.inj (read.symm.trans found)
-    have same := (exitQueue_validators queue).1
+    have same := (exitQueue_validators_removed queue).1
     exact (of_data (congrArg (·.data) same)).trans <|
       setValidator ((getValidator_of_validators_eq same i).trans read) set
         (fun h => False.elim (notPending (equal ▸ h)))

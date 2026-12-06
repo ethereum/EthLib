@@ -196,16 +196,17 @@ theorem processBuilderDepositRequest_builders {request : BuilderDepositRequest}
   repeat' split at computed
   all_goals first | (cases computed; done) | (cases computed; exact ⟨_, rfl⟩)
 
-/-- A builder exit request changes only the registry of builders. -/
+/-- A builder exit request changes only the registry and the PQ registrations of builders. -/
 theorem processBuilderExitRequest_builders {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
-    ∃ builders, after = { state with builders } := by
+    ∃ builders registrations,
+      after = { state with builders, builderPqRegistrations := registrations } := by
   rcases processBuilderExitRequest_cases computed with rfl | ⟨_, _, _, _, _, exited⟩
-  · exact ⟨_, rfl⟩
+  · exact ⟨_, _, rfl⟩
   · simp only [initiateBuilderExit, bind_ok_iff] at exited
     obtain ⟨_, _, _, _, set⟩ := exited
     obtain ⟨_, rfl⟩ := setBuilder_ok set
-    exact ⟨_, rfl⟩
+    exact ⟨_, _, rfl⟩
 
 /-- A builder deposit never shrinks the registry of builders. -/
 theorem processBuilderDepositRequest_buildersGrow {request : BuilderDepositRequest}
@@ -288,15 +289,11 @@ theorem processBuilderDepositRequest_eq {request : BuilderDepositRequest}
     | (cases computed; done)
     | (cases computed; exact ⟨_, rfl⟩)
 
-/-- A builder exit request changes only the registry of builders. -/
+/-- A builder exit request changes only the registry and the PQ registrations of builders. -/
 theorem processBuilderExitRequest_eq {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
-    ∃ builders, after = { state with builders := builders } := by
-  rcases processBuilderExitRequest_cases computed with rfl | ⟨_, _, _, _, _, exited⟩
-  · exact ⟨_, rfl⟩
-  · simp only [initiateBuilderExit, bind_ok_iff] at exited
-    obtain ⟨_, _, _, _, set⟩ := exited
-    obtain ⟨_, rfl⟩ := setBuilder_ok set
-    exact ⟨_, rfl⟩
+    ∃ builders registrations,
+      after = { state with builders := builders, builderPqRegistrations := registrations } :=
+  processBuilderExitRequest_builders computed
 
 end EthLib.Consensus

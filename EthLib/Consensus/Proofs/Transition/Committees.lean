@@ -516,6 +516,16 @@ theorem exitQueue_lt {exitBalance : Gwei} {queued : BeaconState preset fork} {ex
       subst rest
       omega
 
+/-- The exit queue after the removal of a PQ registration gives a late enough exit epoch.
+
+It is after the current epoch plus `MAX_SEED_LOOKAHEAD`. -/
+theorem exitQueue_lt_removed {exitBalance : Gwei} {queued : BeaconState preset fork}
+    {exitEpoch : Epoch} {index : ValidatorIndex}
+    (computed : exitQueue config (removeValidatorPqRegistration state index) exitBalance =
+      .ok (queued, exitEpoch)) :
+    (getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < exitEpoch.toNat :=
+  exitQueue_lt (state := removeValidatorPqRegistration state index) computed
+
 /-! ## Steps that keep activity, the mixes and the pending attestations -/
 
 /-- Two states with the same RANDAO mixes and the same pending attestations. -/
@@ -593,7 +603,7 @@ private theorem keeps_initiateValidatorExit {index : ValidatorIndex}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨far, queued, exitEpoch, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact Keeps.refl _
-  have later := exitQueue_lt queue
+  have later := exitQueue_lt_removed queue
   obtain ⟨left, earliest, queuedEq⟩ := exitQueue_eq queue
   have kept : Keeps state queued := by
     rw [queuedEq]

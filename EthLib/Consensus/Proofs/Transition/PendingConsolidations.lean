@@ -298,7 +298,8 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
     (ok : processParentExecutionPayload config checks state gloas body = .ok after) :
     step state after := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+    ⟨-, _, _, _, _, _, _, _, _, _,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
       exitsOk, -, rfl⟩
   · exact refl _
   have folds {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
@@ -318,7 +319,7 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
       exact keep rfl frame rfl) buildersOk) <|
     trans (folds (fun _ _ _ ok => by
       have frame := frame_processBuilderExitRequest ok
-      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
+      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact keep rfl frame rfl) exitsOk) (keep rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
 
 end QueueKept
@@ -598,7 +599,7 @@ private theorem exit_exact {i : ValidatorIndex}
   obtain ⟨v, found, ⟨_, rfl⟩ | ⟨far, queued, _, _, queue, _, written⟩⟩ :=
     initiateValidatorExit_ok ok
   · exact ⟨of_data, exact_of_data⟩
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitQueue_validators_removed queue).1
     have read : getValidatorAt queued i.toNat = .ok v := by
       rw [← getValidator_eq_getValidatorAt]
       exact (getValidator_of_validators_eq same i).trans found
@@ -701,14 +702,14 @@ private theorem unassigned_exit {i : ValidatorIndex}
   obtain ⟨v, found, ⟨_, rfl⟩ | ⟨_, queued, exitEpoch, withdrawable, queue, summed, written⟩⟩ :=
     initiateValidatorExit_ok ok
   · exact unassigned_of_data
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitQueue_validators_removed queue).1
     have read : getValidatorAt queued i.toNat = .ok v := by
       rw [← getValidator_eq_getValidatorAt]
       exact (getValidator_of_validators_eq same i).trans found
     rw [setValidator_eq_setValidatorAt] at written
     have late : (getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat +
         config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < withdrawable.toNat := by
-      have after := exitQueue_lt queue
+      have after := exitQueue_lt_removed queue
       have sum := (Uint64.addChecked_ok_iff.mp summed).2
       omega
     intro j w read' far

@@ -159,6 +159,16 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
       toResult none (processBuilderExitRequest config state gloas
         (← decodeInput BuilderExitRequest operation))
     else rejectArgument none s!"no operation builder_exit_request at {fork.name}"
+  | "validator_pq_registration_request" =>
+    if heze : .hegota ≤ fork then do
+      toResult none (processValidatorPqRegistrationRequest state heze
+        (← decodeInput ValidatorPQRegistrationRequest operation))
+    else rejectArgument none s!"no operation validator_pq_registration_request at {fork.name}"
+  | "builder_pq_registration_request" =>
+    if heze : .hegota ≤ fork then do
+      toResult none (processBuilderPqRegistrationRequest state heze
+        (← decodeInput BuilderPQRegistrationRequest operation))
+    else rejectArgument none s!"no operation builder_pq_registration_request at {fork.name}"
   | "parent_execution_payload" =>
     if gloas : .glamsterdam ≤ fork then do
       let block ← decodeInput (BeaconBlock preset fork) operation
@@ -168,13 +178,16 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
 
 /-- The handlers of the operation vectors that run from Gloas.
 
-From Gloas a block must hold no deposit, and the execution payload leaves the block. -/
+From Gloas a block must hold no deposit, and the execution payload leaves the block.
+
+The two PQ registration handlers run from Heze. -/
 def gloasOperations : List String :=
   ["block_header", "payload_attestation", "execution_payload_bid", "builder_deposit_request",
     "builder_exit_request", "withdrawals", "proposer_slashing", "attester_slashing",
     "withdrawal_request", "consolidation_request", "voluntary_exit", "voluntary_exit_churn",
     "deposit_request", "parent_execution_payload", "attestation", "sync_aggregate",
-    "bls_to_execution_change"]
+    "bls_to_execution_change", "validator_pq_registration_request",
+    "builder_pq_registration_request"]
 
 /-- The preset and the fork that UTF-8 names name, at a fork up to Heze. -/
 def transitionPresetAndFork (name fork : ByteArray) : Result (Preset × Fork) := do

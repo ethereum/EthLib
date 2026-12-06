@@ -394,7 +394,8 @@ private theorem processParentExecutionPayload_registryLoad_le {gloas : .glamster
       ((body.parentExecutionRequests gloas).deposits.data.size +
         (body.parentExecutionRequests gloas).consolidations.data.size) := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨-, settled, _, _, _, _, exited, _, _, _,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, final⟩
   · omega
   have zero : LoadKept state settled := by
@@ -410,7 +411,7 @@ private theorem processParentExecutionPayload_registryLoad_le {gloas : .glamster
     obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
     exact LoadKept.of_validators) buildersOk).registryLoad_eq
   have five := (LoadKept.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
+    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact LoadKept.of_validators) exitsOk).registryLoad_eq
   have six : LoadKept exited after := by
     rw [final]

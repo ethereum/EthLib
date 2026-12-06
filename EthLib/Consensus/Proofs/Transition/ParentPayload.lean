@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Builders
+public import EthLib.Consensus.Proofs.Transition.PqRegistrations
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Transition.ParentPayload
 
@@ -51,28 +52,42 @@ theorem processParentExecutionPayload_counts {body : BeaconBlockBody preset fork
       ((body.parentExecutionRequests gloas).builderDeposits gloas).data.size ≤
         preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ∧
       ((body.parentExecutionRequests gloas).builderExits gloas).data.size ≤
-        preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD.toNat := by
+        preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD.toNat ∧
+      ∀ heze : .hegota ≤ fork,
+        ((body.parentExecutionRequests gloas).validatorPqRegistrations heze).data.size ≤
+          preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat ∧
+        ((body.parentExecutionRequests gloas).builderPqRegistrations heze).data.size ≤
+          preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat := by
   unfold processParentExecutionPayload at computed
   dsimp only at computed
   -- A bid that does not build on the parent bid finds the parent empty.
   split at computed
   · obtain ⟨_, empty, -⟩ := bind_ok_iff.mp computed
     rw [ensure_ok_iff] at empty
-    simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff] at empty
-    obtain ⟨⟨⟨⟨-, withdrawals⟩, consolidations⟩, builderDeposits⟩, exits⟩ := empty
-    simp [withdrawals, consolidations, builderDeposits, exits]
-  -- A full parent checks the root of its requests, then their four counts.
+    simp only [ExecutionRequests.isEmpty, ExecutionRequests.pqCount, Bool.and_eq_true,
+      Array.isEmpty_iff, beq_iff_eq] at empty
+    obtain ⟨⟨⟨⟨⟨-, withdrawals⟩, consolidations⟩, builderDeposits⟩, exits⟩, registrations⟩ := empty
+    refine ⟨by simp [withdrawals], by simp [consolidations], by simp [builderDeposits],
+      by simp [exits], fun heze => ?_⟩
+    simp only [heze, ↓reduceDIte] at registrations
+    omega
+  -- A full parent checks the root of its requests, then their counts.
   · simp only [bind_ok_iff, ensure_ok_iff, applyParentExecutionPayload, checkCount] at computed
-    obtain ⟨_, -, _, -, _, withdrawals, _, consolidations, _, builderDeposits, _, exits, -⟩ :=
-      computed
-    exact ⟨withdrawals, consolidations, builderDeposits, exits⟩
+    obtain ⟨_, -, _, -, _, withdrawals, _, consolidations, _, builderDeposits, _, exits, _,
+      registrations, -⟩ := computed
+    refine ⟨withdrawals, consolidations, builderDeposits, exits, fun heze => ?_⟩
+    simp only [ExecutionRequests.checkPqCounts, heze, ↓reduceDIte, bind_ok_iff, checkCount,
+      ensure_ok_iff] at registrations
+    obtain ⟨_, validators, builders⟩ := registrations
+    exact ⟨validators, builders⟩
 
 /-- A full parent settles the payment of its builder, then runs each list of its requests in order.
 
 The checks of the counts of the requests come before, and are left out here. -/
 theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
-    ∃ settled deposited withdrawn consolidated builderDeposited exited bits,
+    ∃ settled deposited withdrawn consolidated builderDeposited exited validatorRegistrations
+      builderRegistrations bits,
       settleParentPayment state gloas = .ok settled ∧
       -- The deposits run first, then the withdrawals and the consolidations.
       requests.deposits.data.toList.foldlM
@@ -92,18 +107,24 @@ theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork
       -- It then marks the slot of the parent as having a payload.
       writeCircular (exited.executionPayloadAvailability gloas).bits
         state.latestBlockHeader.slot true = .ok bits ∧
+      -- From Heze the PQ registrations change too.
+      --
       -- The hash of the parent bid becomes the latest block hash.
       after = { exited with
+        validatorPqRegistrations := validatorRegistrations
+        builderPqRegistrations := builderRegistrations
         executionPayloadAvailability := fun _ => ⟨bits⟩
         latestBlockHash := fun _ => (state.latestExecutionPayloadBid gloas).blockHash } := by
   simp only [bind_ok_iff, applyParentExecutionPayload, processParentRequests, pure, Except.pure,
     Except.ok.injEq, ← Array.foldlM_toList] at computed
-  obtain ⟨_, -, _, -, _, -, _, -, settled, settledOk, _, ⟨deposited, depositsOk,
+  obtain ⟨_, -, _, -, _, -, _, -, _, -, settled, settledOk, _, ⟨deposited, depositsOk,
     withdrawn, withdrawalsOk, consolidated, consolidationsOk, builderDeposited, buildersOk,
-    exitsOk⟩, bits, written, rfl⟩ := computed
-  exact ⟨settled, deposited, withdrawn, consolidated, builderDeposited, _, bits, settledOk,
-    depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, liftAccessor_ok.mp written,
-    rfl⟩
+    exited, exitsOk, registered⟩, bits, written, rfl⟩ := computed
+  obtain ⟨validatorRegistrations, builderRegistrations, rfl⟩ :=
+    processParentPqRegistrations_eq registered
+  exact ⟨settled, deposited, withdrawn, consolidated, builderDeposited, exited,
+    validatorRegistrations, builderRegistrations, bits, settledOk, depositsOk, withdrawalsOk,
+    consolidationsOk, buildersOk, exitsOk, liftAccessor_ok.mp written, rfl⟩
 
 /-- A parent payload step that succeeds finds the parent empty or full.
 
@@ -119,7 +140,8 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
       (body.parentExecutionRequests gloas).isEmpty gloas = true ∧ after = state) ∨
     ((body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (state.latestExecutionPayloadBid gloas).blockHash ∧
-      ∃ settled deposited withdrawn consolidated builderDeposited exited bits,
+      ∃ settled deposited withdrawn consolidated builderDeposited exited validatorRegistrations
+        builderRegistrations bits,
         settleParentPayment state gloas = .ok settled ∧
         -- The deposits run first, then the withdrawals and the consolidations.
         (body.parentExecutionRequests gloas).deposits.data.toList.foldlM
@@ -139,8 +161,12 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
         -- It then marks the slot of the parent as having a payload.
         writeCircular (exited.executionPayloadAvailability gloas).bits
           state.latestBlockHeader.slot true = .ok bits ∧
+        -- From Heze the PQ registrations change too.
+        --
         -- The hash of the parent bid becomes the latest block hash.
         after = { exited with
+          validatorPqRegistrations := validatorRegistrations
+          builderPqRegistrations := builderRegistrations
           executionPayloadAvailability := fun _ => ⟨bits⟩
           latestBlockHash := fun _ => (state.latestExecutionPayloadBid gloas).blockHash }) := by
   unfold processParentExecutionPayload at computed
@@ -159,7 +185,7 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
 theorem applyParentExecutionPayload_latestBlockHash {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     after.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).blockHash := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
     applyParentExecutionPayload_ok computed
   rfl
 
@@ -170,7 +196,7 @@ theorem applyParentExecutionPayload_available {requests : ExecutionRequests pres
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     (after.executionPayloadAvailability gloas).bits[
       (state.latestBlockHeader.slot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat]? = some true := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, written, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, written, rfl⟩ :=
     applyParentExecutionPayload_ok computed
   exact getElem?_writeCircular written
 

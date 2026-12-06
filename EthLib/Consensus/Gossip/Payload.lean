@@ -59,8 +59,19 @@ def checkExecutionRequestsLimits (gloas : .glamsterdam ≤ fork)
     preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat)
     "too many builder deposit requests").andThen fun _ =>
   -- REJECT unless there are at most `MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD` builder exits.
-  rejectUnless ((requests.builderExits gloas).data.size ≤
-    preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD.toNat) "too many builder exit requests"
+  (rejectUnless ((requests.builderExits gloas).data.size ≤
+    preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD.toNat)
+    "too many builder exit requests").andThen fun _ =>
+  if heze : .hegota ≤ fork then
+    -- From Heze, REJECT past the limit of validator PQ registration requests.
+    (rejectUnless ((requests.validatorPqRegistrations heze).data.size ≤
+      preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat)
+      "too many validator PQ registration requests").andThen fun _ =>
+    -- REJECT past the limit of builder PQ registration requests.
+    rejectUnless ((requests.builderPqRegistrations heze).data.size ≤
+      preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat)
+      "too many builder PQ registration requests"
+  else .accept
 
 /-- From Gloas: the highest gas limit that the payload of a block may have. -/
 def Store.getMaxPayloadGasLimit (store : Store preset fork) (gloas : .glamsterdam ≤ fork)

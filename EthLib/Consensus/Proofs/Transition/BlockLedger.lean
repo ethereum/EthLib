@@ -411,7 +411,7 @@ private theorem lives_initiateValidatorExit {index : ValidatorIndex}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨far, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact Lives.refl _
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitQueue_validators_removed queue).1
     exact Lives.of_data_left (by rw [same]) <|
       Lives.setValidator ((getValidator_of_validators_eq same index).trans found) set
         ⟨rfl, fun set => absurd far set⟩
@@ -575,7 +575,7 @@ theorem lives_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     (computed : processParentExecutionPayload config checks s gloas body = .ok t) :
     Lives s t := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, consolidated, _, _, _, settledOk, depositsOk, withdrawalsOk,
+    ⟨-, settled, _, _, consolidated, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk,
       consolidationsOk, buildersOk, exitsOk, -, rfl⟩
   · exact Lives.refl _
   -- Settling the payment and the requests of builders keeps the registry of validators.
@@ -587,7 +587,7 @@ theorem lives_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
   have exits := foldlM_ok_invariant
     (fun u : BeaconState preset fork => u.validators = consolidated.validators)
     (fun _ _ _ before ok => by
-      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
+      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact before) builders exitsOk
   exact Lives.of_data_left (u := settled) (by rw [settleParentPayment_eq settledOk])
     ((lives_requests depositsOk withdrawalsOk consolidationsOk).of_data_right
@@ -873,7 +873,7 @@ private theorem credentials_slashValidator {u w : BeaconState preset fork}
       initiateValidatorExit_ok run.exitedOk
     · rw [exited]
       exact ⟨before, getValidator_eq_ok_iff.mpr read, rfl⟩
-    · have same := getValidator_of_validators_eq (exitQueue_validators queue).1
+    · have same := getValidator_of_validators_eq (exitQueue_validators_removed queue).1
       exact credentials_setValidator ((same index).trans found) set rfl j before
         ((same j).trans (getValidator_eq_ok_iff.mpr read))
   obtain ⟨middle, middleRead, middleSame⟩ := exitedRead
@@ -920,7 +920,7 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
     · rw [exited]
     · obtain ⟨_, exited⟩ := setValidator_ok set
       rw [exited]
-      exact (exitQueue_validators queue).2
+      exact (exitQueue_validators_removed queue).2
   have markedBalances : run.marked.balances = u.balances := by
     obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
     rw [marked]
@@ -1295,7 +1295,7 @@ private theorem Ledger.exit {i : ValidatorIndex}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact Ledger.refl _
-  · have same := exitQueue_validators queue
+  · have same := exitQueue_validators_removed queue
     have one : Ledger s queued ∅ ∅ 0 0 0 := Ledger.of_eq (by rw [same.2]) (by rw [same.1])
     have two := Ledger.setValidator (old := validator)
       (by rw [getValidator_of_validators_eq same.1]; exact found) (by rfl) set
@@ -1527,7 +1527,7 @@ theorem ledger_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
       conv.card ≤ preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat := by
   have bound := (processParentExecutionPayload_counts computed).2.1
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, rfl⟩
   · exact ⟨∅, Ledger.refl _, Nat.zero_le _⟩
   -- Settling the payment and the requests of builders keeps the balances and the validators.
@@ -1537,7 +1537,7 @@ theorem ledger_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
     exact Ledger.of_eq rfl rfl) buildersOk
   have exits := Ledger.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
+    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact Ledger.of_eq rfl rfl) exitsOk
   obtain ⟨conv, requests, card⟩ := ledger_requests depositsOk withdrawalsOk consolidationsOk
   refine ⟨conv, ?_, ?_⟩

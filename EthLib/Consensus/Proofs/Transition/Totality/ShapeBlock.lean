@@ -347,7 +347,7 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t)
     (listed : Listed s) : Listed t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, rfl⟩
   · exact listed
   have settled : Kept s settled := by
@@ -361,7 +361,7 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
     obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) buildersOk
   have exits := Kept.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq ok
+    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_eq ok
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) exitsOk
   have tail : Kept _ _ := (builders.trans exits).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact tail.listed requested
@@ -468,7 +468,7 @@ private theorem kept_parentPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) : BlockKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, rfl⟩
   · exact BlockKept.refl _
   have settled : BlockKept s settled := by
@@ -478,7 +478,7 @@ private theorem kept_parentPayload {gloas : .glamsterdam ≤ fork}
     obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
     exact BlockKept.of_eq) buildersOk
   have exits := BlockKept.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq ok
+    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_eq ok
     exact BlockKept.of_eq) exitsOk
   exact (((((settled.trans (BlockKept.foldlM (fun _ _ _ ok => (Kept.depositRequest ok).kept)
     depositsOk)).trans

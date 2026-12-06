@@ -2062,8 +2062,16 @@ Not yet released.
   - `setOrAppendRooted` and its three theorems take the element codec as an implicit argument, and `carryRooted` and `zeroPerValidator` take a `RootedForkListWith`.
     `ofElements_map_of_mem`, `SszFields.ofValues_toValues_prod`, `ofValues_toValues_presentFieldsProd` and `SszType.forkContainer_ofValue_toValue` are the read-back lemmas the lawful instances now share.
 
-- In Lean and Python, Heze gains the containers and the state fields of EIP-8483, the registration of post-quantum (PQ) data.
-  This change adds the data only: the rules that process the requests come in a later change.
+- In Lean and Python, Heze gains EIP-8483, the registration of post-quantum (PQ) data.
+  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has compounding credentials and sends it from its withdrawal address, unless the first 32 bytes are already registered.
+    A builder PQ registration request registers 32 bytes for a builder that has not started to exit and sends it from its execution address, unless the data is already registered.
+    A new request of the same owner replaces its data (`processValidatorPqRegistrationRequest`, `processBuilderPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
+  - From Heze, `initiateValidatorExit` and a consolidation remove the registration of the validator, and `initiateBuilderExit` removes the registration of the builder key (`removeValidatorPqRegistration`, `removeBuilderPqRegistration`).
+  - The parent payload runs the two lists after the builder exits, checks their counts against the presets, and counts them in `ExecutionRequests.isEmpty` and `ExecutionRequests.count`.
+    A full parent of a slot before the Heze fork epoch commits to Gloas requests: its requests must hold no PQ registration, which fails with the new error `preForkParentPqRegistrations` (code 90), and their root is that of their Gloas form (`parentRequestsRoot`, `ExecutionRequests.toGloas`).
+  - The gossip limits of a payload's requests check the two counts from Heze, and the operation exports gain `validator_pq_registration_request` and `builder_pq_registration_request` from Heze.
+  - Statements that change: `initiateValidatorExit_ok` runs the exit queue on the state without the registration, `initiateBuilderExit_eq_ok_iff`, `processBuilderExitRequest_builders` and `processBuilderExitRequest_eq` allow the registrations of builders to change, `applyParentExecutionPayload_ok` and `processParentExecutionPayload_ok` give the two lists of registrations of the final state, `processParentExecutionPayload_counts` and `checkExecutionRequestsLimits_eq_accept` gain the two counts, `ConsolidationRun.result` removes the registration of the source, and `RegistryWrites` gains the registrations of validators.
+  - New facts: the two requests write only their list of registrations, and keep the registered keys distinct (`processValidatorPqRegistrationRequest_keys_nodup`, `processBuilderPqRegistrationRequest_data_nodup`).
   - The containers `ValidatorPQRegistrationRequest`, `ValidatorPQRegistration`, `BuilderPQRegistrationRequest` and `BuilderPQRegistration` are new from Heze, with their progressive lists.
   - `ExecutionRequests` gains `validator_pq_registrations` and `builder_pq_registrations` from Heze, so it has seven fields there, and `BeaconState` gains the two lists of registrations at places 46 and 47, counting from zero, of 48.
     `upgradeToHeze` starts both lists empty.

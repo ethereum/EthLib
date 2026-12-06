@@ -332,7 +332,8 @@ private theorem Kept.processParentExecutionPayload {gloas : .glamsterdam ≤ for
     (sub : ∀ data, BlockDeposit body data → inputs data) :
     Kept config checks inputs state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨-, settled, _, _, _, _, exited, _, _, _,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, final⟩
   · exact .refl _
   have zero : Kept config checks inputs state settled := by
@@ -351,7 +352,7 @@ private theorem Kept.processParentExecutionPayload {gloas : .glamsterdam ≤ for
       exact .of_validators) buildersOk
   have five := Kept.foldlM (inputs := inputs) (config := config) (checks := checks)
     (fun _ _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
+      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact .of_validators) exitsOk
   have six : Kept config checks inputs exited after := by
     rw [final]

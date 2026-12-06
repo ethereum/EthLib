@@ -79,7 +79,7 @@ theorem checkBlockBodyLimits_of_onBlock (gloas : .glamsterdam ≤ fork) {after :
 
 /-- From Gloas, a new block that the block handler accepts passes the request checks of the topic.
 
-They check four lists of requests that the block carries for its parent payload. -/
+They check the lists of requests that the block carries for its parent payload. -/
 theorem checkExecutionRequestsLimits_of_onBlock (gloas : .glamsterdam ≤ fork)
     {after : Store preset fork} (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
@@ -88,13 +88,13 @@ theorem checkExecutionRequestsLimits_of_onBlock (gloas : .glamsterdam ≤ fork)
       .accept := by
   obtain ⟨_, _, _, -, -, -, computed⟩ := processBlock_of_onBlock root new added
   obtain ⟨_, _, _, _, _, parentOk, -⟩ := processBlock_steps gloas computed
-  -- On a full parent the handler checks the four counts of the requests.
+  -- On a full parent the handler checks the counts of the requests.
   --
   -- An empty parent takes no request.
-  obtain ⟨withdrawals, consolidations, builderDeposits, exits⟩ :=
+  obtain ⟨withdrawals, consolidations, builderDeposits, exits, registrations⟩ :=
     processParentExecutionPayload_counts parentOk
   exact checkExecutionRequestsLimits_eq_accept.mpr
-    ⟨withdrawals, consolidations, builderDeposits, exits⟩
+    ⟨withdrawals, consolidations, builderDeposits, exits, registrations⟩
 
 /-- From Gloas, a new block that the block handler accepts passes the blob check of the topic.
 

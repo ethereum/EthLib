@@ -108,7 +108,7 @@ private theorem parentPayload_release {gloas : .glamsterdam ≤ fork}
   have parentHeader : parented.latestBlockHeader = state.latestBlockHeader :=
     (payloadInputs_processParentExecutionPayload parentOk).latestBlockHeader
   rcases processParentExecutionPayload_ok parentOk with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, parentedEq⟩
   · exact ⟨[], .refl _ gloas, nofun, List.nil_sublist _⟩
   have settledHeader : settled.latestBlockHeader = state.latestBlockHeader := by
