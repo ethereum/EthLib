@@ -415,7 +415,7 @@ theorem callBaseCost_of_berlin (hfork : .berlin ≤ fork) (hglam : fork < .glams
 theorem instruction_call : instruction (Meter := Nat) fork .call = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- CALL runs the step of a call. -/
 theorem messageInstruction_call :
@@ -711,7 +711,7 @@ theorem call (hfork : .berlin ≤ fork)
 theorem instruction_staticcall : instruction (Meter := Nat) fork .staticcall = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- From Byzantium, STATICCALL runs the step of a static call. -/
 theorem messageInstruction_staticcall (hfork : .byzantium ≤ fork) :
@@ -842,7 +842,7 @@ theorem staticcall (hfork : .berlin ≤ fork)
 theorem instruction_delegatecall : instruction (Meter := Nat) fork .delegatecall = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- From Homestead, DELEGATECALL runs the step of a delegate call. -/
 theorem messageInstruction_delegatecall (hfork : .homestead ≤ fork) :
@@ -924,7 +924,7 @@ theorem delegatecallWith (hfork : .berlin ≤ fork)
 theorem instruction_callcode : instruction (Meter := Nat) fork .callcode = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-    selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- CALLCODE runs the step of a call of code. -/
 theorem messageInstruction_callcode :

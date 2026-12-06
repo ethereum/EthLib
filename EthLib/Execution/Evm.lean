@@ -18,6 +18,7 @@ public import EthLib.Execution.Evm.Op
 public import EthLib.Execution.Evm.Machine.Stack
 public import EthLib.Execution.Evm.Environment
 public import EthLib.Execution.Evm.Machine.Frame
+public import EthLib.Execution.Evm.Machine.FrameGas
 public import EthLib.Execution.Evm.Step
 public import EthLib.Execution.Evm.Instructions.StackN
 public import EthLib.Execution.Evm.Instructions.StackOnly
@@ -33,6 +34,8 @@ public import EthLib.Execution.Evm.Instructions.ControlFlow
 public import EthLib.Execution.Evm.Measure
 public import EthLib.Execution.Evm.Call
 public import EthLib.Execution.Evm.Instructions.SelfDestruct
+public import EthLib.Execution.Evm.Instructions.FrameData
+public import EthLib.Execution.Evm.TransactionDiff
 public import EthLib.Execution.Evm.Interpreter
 public import EthLib.Execution.Evm.OpTables
 

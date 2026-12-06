@@ -741,7 +741,11 @@ The run of a message depends only on what it records, so the two outputs agree. 
 
 /-- A message of a transaction with its reads in the sets gives the same output on agreeing states.
 
-The two outputs differ only in their states, which agree. -/
+The two outputs differ only in their states, which agree.
+
+APPROVE reads accounts outside the agreement in a frame transaction, by EIP-8141.
+
+So those are left out. -/
 theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
     {account : Address → Prop} {slot : Address → Bytes32 → Prop}
     -- The sets must cover the block, which the first state must have as its parent.
@@ -753,7 +757,7 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
     (hparent : state.parent = block) (horigin : CodeOrigin block state)
     -- A call must run at its recipient.
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
-    {output : CallOutput}
+    (plain : message.txEnv.frame = none) {output : CallOutput}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
     (hreads : ReadsIn account slot output.state) :
@@ -780,6 +784,10 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
   · rw [hprep] at h
     dsimp only at h
     have horigin1 := horigin.of_keepsCodeOrigin (keepsCodeOrigin_prepareFirstFrame hprep)
+    -- The first frame keeps the transaction of the message.
+    have hplain : first.message.txEnv.frame = none := by
+      rw [txEnv_prepareFirstFrame hprep]
+      exact plain
     have hcurrent : first.message.currentTarget ∈ first.state.accountReads := by
       rw [currentTarget_prepareFirstFrame hprep]
       exact currentRead_prepareFirstFrame recipient hprep
@@ -790,8 +798,8 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
       rw [state_ofFrame] at hreads
       obtain ⟨first', h2, hsame, hfirst⟩ := prepareFirstFrame_agrees covers hagree hparent horigin
         hprep (ReadsIn.of_readsLe (readsLe_processCreateMessage hrun) hreads)
-      obtain ⟨⟨evm', used'⟩, hrun', hrest, hstate⟩ := processCreateMessage_agrees covers hfirst
-        horigin1 hcurrent hrun hreads
+      obtain ⟨⟨evm', used'⟩, hrun', hrest, hstate⟩ := processCreateMessage_agrees covers hplain
+        hfirst horigin1 hcurrent hrun hreads
       dsimp only at hrest hstate hreads
       rw [h2]
       dsimp only
@@ -810,8 +818,8 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
       have hle := readsLe_processMessage hrun
       obtain ⟨first', h2, hsame, hfirst⟩ := prepareFirstFrame_agrees covers hagree hparent horigin
         hprep (ReadsIn.of_readsLe hle hreads)
-      obtain ⟨⟨evm', used'⟩, hrun', hrest, hstate⟩ := processMessage_agrees covers hfirst
-        horigin1 hcurrent hrun hreads
+      obtain ⟨⟨evm', used'⟩, hrun', hrest, hstate⟩ := processMessage_agrees covers hplain
+        hfirst horigin1 hcurrent hrun hreads
       dsimp only at hrest hstate hreads hle
       have ht : account target := by
         refine hreads.account _ (hle.accountReads _ ?_)

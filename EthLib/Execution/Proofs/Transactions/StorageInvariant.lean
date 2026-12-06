@@ -276,7 +276,7 @@ Each call that runs `code` at `address` must keep them.
 The message must output or set no code that collides with `code`.
 
 The transaction must not have created the account yet, and then it does not create it. -/
-theorem goodAt_processMessageCall (hyp : CodeHyp code)
+theorem goodAt_processMessageCall (hyp : CodeHyp code) (safe : NonceSafe address Inv)
     (frames : FramesKeepCode address code fork Meter Inv) {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
@@ -321,7 +321,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code)
       have fr := createsFresh_processCreateMessage hrun
       rw [hnone] at far
       rw [state_ofFrame]
-      refine ⟨goodAt_processCreateMessage hyp frames hrun far
+      refine ⟨goodAt_processCreateMessage hyp safe frames hrun far
         ((hcodeAddress hnone).trans (creates hnone)) good1 hne, fun mem => ?_⟩
       rcases fr.fresh address mem fresh1 with h0 | h0
       · exact hcode1 h0.2
@@ -332,7 +332,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code)
       have fr := createsFresh_processMessage hrun
       rw [hsome] at far
       rw [state_ofFrame]
-      refine ⟨goodAt_processMessage hyp frames hrun far good1 runs1, fun mem => ?_⟩
+      refine ⟨goodAt_processMessage hyp safe frames hrun far good1 runs1, fun mem => ?_⟩
       rcases fr.fresh address mem fresh1 with h0 | h0
       · exact hcode1 h0.2
       · exact h0.elim
@@ -342,7 +342,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code)
 Each call that runs `code` at `address` must keep them.
 
 It runs with the gas meter `Meter`, and outputs or sets no code that collides with `code`. -/
-theorem goodAt_runTransaction (hyp : CodeHyp code)
+theorem goodAt_runTransaction (hyp : CodeHyp code) (safe : NonceSafe address Inv)
     (frames : FramesKeepCode address code fork Meter Inv) (hfork : .dencun ≤ fork)
     {env : BlockEnvironment fork} {block : State.BlockState} {included : Included}
     {tx : Transaction} {out : TransactionOutput}
@@ -390,7 +390,7 @@ theorem goodAt_runTransaction (hyp : CodeHyp code)
             Message fork).codeAddress = none :=
     fun hnone => codeAddress_transactionMessage (message := message) hmessage hnone
   obtain ⟨good2, fresh2⟩ :=
-    goodAt_processMessageCall hyp frames recipient creates houtput far good1 fresh
+    goodAt_processMessageCall hyp safe frames recipient creates houtput far good1 fresh
   have good3 : GoodAt address code Inv settled := good2.of_keepsAt (keepsAt_settleGas hyp hsettle)
   -- From Cancun, the deletions change only accounts that the transaction created.
   have hout := same address (by
@@ -417,7 +417,8 @@ def TransactionApart (env : BlockEnvironment fork) (block : State.BlockState)
 Each call that runs `code` at `address` must keep them, with the gas meter of the fork.
 
 The transaction must output or set no code that collides with `code`. -/
-theorem goodAt_processTransaction (hyp : CodeHyp code) (hfork : .dencun ≤ fork)
+theorem goodAt_processTransaction (hyp : CodeHyp code) (safe : NonceSafe address Inv)
+    (hfork : .dencun ≤ fork)
     (frames : fork < .glamsterdam → FramesKeepCode address code fork Nat Inv)
     (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
     {env : BlockEnvironment fork} {block : State.BlockState} {included : Included}
@@ -430,9 +431,9 @@ theorem goodAt_processTransaction (hyp : CodeHyp code) (hfork : .dencun ≤ fork
     cases h
   by_cases hglam : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam hglam (Nat.lt_of_not_le hhegota)] at h
-    exact goodAt_runTransaction hyp (framesState hglam) hfork h (apart.2 hglam) good
+    exact goodAt_runTransaction hyp safe (framesState hglam) hfork h (apart.2 hglam) good
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
-    exact goodAt_runTransaction hyp (frames (Nat.lt_of_not_le hglam)) hfork h
+    exact goodAt_runTransaction hyp safe (frames (Nat.lt_of_not_le hglam)) hfork h
       (apart.1 (Nat.lt_of_not_le hglam)) good
 
 end EthLib.Execution.Transactions

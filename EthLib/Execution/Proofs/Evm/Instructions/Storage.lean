@@ -358,14 +358,15 @@ theorem sstoreStep_halts {evm after : Evm fork Meter}
     · obtain ⟨keys, hacc⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
       obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-      have c5 := (chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5)
-      have m5 : e5.message = evm.message := by
-        rw [c5.message, hacc]
+      obtain ⟨e5', _, h5', rfl⟩ := chargeSlotStateGas_eq_ok h5
+      have c5 := (chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5')
+      have m5 : e5'.message = evm.message := by
+        rw [c5.message, message_refillSlotStateGas, hacc]
         exact c2.message
-      have s5 : e5.state = evm.state.recordStorageRead evm.message.currentTarget
+      have s5 : e5'.state = evm.state.recordStorageRead evm.message.currentTarget
           (U256.toBeBytes k) := by
-        rw [c5.state, hacc]
-        simp only [refillStateGas, recordStorageRead]
+        rw [c5.state, state_refillSlotStateGas, hacc]
+        simp only [recordStorageRead]
         rw [c2.state, c2.message]
       split at h
       · simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -451,8 +452,9 @@ theorem memory_storageStep {op : Op}
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
           cases h
+          obtain ⟨_, _, h5', rfl⟩ := chargeSlotStateGas_eq_ok h5
           simp only [advance]
-          rw [memory_chargeStateGas h5, memory_chargeGas h4]
+          rw [memory_chargeStateGas h5', memory_chargeGas h4, memory_refillSlotStateGas]
           exact m3
       · exact m3
 

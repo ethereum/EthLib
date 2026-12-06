@@ -190,6 +190,12 @@ theorem stepRules_nonceLe :
   incrementNonce _ _ _ h := nonceLe_incrementNonce h
   incorporate h := by rw [state_incorporateChild]; exact h
 
+/-- A successful APPROVE keeps or raises every nonce: it consumes the nonce of the sender. -/
+theorem nonceLe_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    NonceLe evm.state after.state :=
+  rel_approveStep NonceLe.refl NonceLe.trans nonceLe_incrementNonce nonceLe_setAccountBalance
+    nonceLe_setStorage h
+
 /-- A result of a step from `evm` that keeps or raises every nonce.
 
 The next frame has nonces at least those of `evm`.
@@ -206,7 +212,7 @@ abbrev NonceResult (evm : Evm fork Meter) : StepResult fork Meter → Prop :=
 That holds in a static frame too. -/
 theorem nonceResult_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) : NonceResult evm result :=
-  stepRules_nonceLe.step h
+  stepRules_nonceLe.step_of_approve (fun _ => nonceLe_approveStep) h
 
 /-! ## A run of a frame -/
 
@@ -224,7 +230,7 @@ theorem nonceLe_runFrame [LawfulGasMeter Meter] {bound : Nat}
     {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
     NonceLe evm.state after.state :=
-  stepRules_nonceLe.runFrame runs h
+  stepRules_nonceLe.runFrame_of_approve nonceLe_approveStep runs h
 
 /-! ## Messages -/
 
@@ -302,7 +308,7 @@ theorem processMessage_nonceLe [LawfulGasMeter Meter] (n : Nat) :
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         NonceLe state ended.val.state) := by
   have both := (stepRules_nonceLe (fork := fork) (Meter := Meter)).and stepRules_parent
-    |>.processMessage
+    |>.processMessage_of_approve (fun h => ⟨nonceLe_approveStep h, parent_approveStep h⟩)
     (M := fun _ state _ _ ended => NonceLe state ended.state ∧ ended.state.parent = state.parent)
     (fun hentry hrun => nonceLe_rollbackOnError hentry hrun)
     (fun hp hm hd => nonceLe_prepareCreation_depositCode hp hm hd)

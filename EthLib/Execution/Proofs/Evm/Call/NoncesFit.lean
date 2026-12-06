@@ -292,6 +292,42 @@ private theorem noncesFit_prepareCreation_depositCode {state prepared : Transact
     exact hevm
   · exact NoncesFit.of_nonceLe (nonceLe_setCode_rev hs) hevm
 
+/-- A successful APPROVE keeps every nonce within the bound.
+
+It raises the nonce of the sender only below the greatest sequence, by EIP-8250. -/
+theorem noncesFit_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after)
+    (hfit : evm.state.NoncesFit) : after.state.NoncesFit := by
+  rcases (approveStep_writes h).2 with hs | ⟨view, _, _, _, ha⟩
+  · rw [hs]
+    exact hfit
+  rcases attemptApproval_approved ha with hs | ⟨mid, target, value, hc, hb, -, hseq⟩
+  · rw [hs]
+    exact hfit
+  refine NoncesFit.of_nonceLe (nonceLe_setAccountBalance_rev hb) ?_
+  unfold FrameTransactions.consumeNonceSet at hc
+  split at hc
+  · refine noncesFit_incrementNonce hfit ?_ hc
+    have := hseq ‹_›
+    unfold MAX_NONCE
+    unfold FrameTransactions.MAX_NONCE_SEQ at this
+    omega
+  · -- Each key of the nonce domain writes one slot, which keeps every nonce.
+    clear hb ha hseq
+    dsimp only at hc
+    generalize evm.state = state at hc hfit
+    generalize view.env.tx.nonceKeys = keys at hc
+    induction keys generalizing state with
+    | nil =>
+      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hc
+      subst hc
+      exact hfit
+    | cons key keys ih =>
+      rw [List.foldlM_cons] at hc
+      obtain ⟨_, hs, hc⟩ := Base.bind_ok_iff.mp hc
+      have hfit' := NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ =>
+        (TransactionState.getAccountOptional_setStorage hs).symm) hfit
+      first | exact ih _ hc hfit' | exact ih _ hfit' hc
+
 /-- Every call and creation that returns a frame keeps every nonce within the bound.
 
 A creation must start at an address whose nonce is below the greatest.
@@ -320,7 +356,8 @@ theorem processMessage_noncesFit_induction [LawfulGasMeter Meter] (n : Nat) :
               ended.state.NoncesFit) ∧ ended.state.parent = state.parent))
         evm result := by
     intro evm result _ h
-    have r := T.step h
+    have r := T.step_of_approve
+      (fun _ ha => ⟨fun hfit => noncesFit_approveStep ha hfit, parent_approveStep ha⟩) h
     cases result with
     | next after => exact r
     | child caller message resume =>

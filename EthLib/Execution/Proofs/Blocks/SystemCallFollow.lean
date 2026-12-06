@@ -114,7 +114,8 @@ private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [G
     obtain ⟨ended, hended, hpure⟩ := bind_ok_iff.mp h
     cases hpure
     obtain ⟨vended, -⟩ := processMessage_rebuildState hfork vfirst hcode
-      (.inl fun hc => Bool.noConfusion (hval.symm.trans hc.1)) hended
+      (.inl fun hc => Bool.noConfusion (hval.symm.trans hc.1))
+      (by rw [txEnv_prepareFirstFrame hprep]; rfl) hended
     have hframe_state : ∀ {r t}, (CallOutput.ofFrame ended.val r t).state = ended.val.state := by
       intro r t
       unfold CallOutput.ofFrame

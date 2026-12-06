@@ -228,6 +228,12 @@ theorem stepRules_settledLe :
   incrementNonce _ _ _ h := settledLe_incrementNonce h
   incorporate h := by rw [state_incorporateChild]; exact h
 
+/-- A successful APPROVE keeps every settled account. -/
+theorem settledLe_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    SettledLe fork evm.state after.state :=
+  rel_approveStep SettledLe.refl SettledLe.trans settledLe_incrementNonce
+    settledLe_setAccountBalance settledLe_setStorage h
+
 /-- Whether the second frame keeps the settled accounts, the nonces and the block of the first. -/
 private abbrev SettledStep (a b : Evm fork Meter) : Prop :=
   (SettledLe fork a.state b.state ∧ NonceLe a.state b.state) ∧ b.state.parent = a.state.parent
@@ -291,7 +297,8 @@ private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat
     (fun _ _ => T.sameContext ⟨rfl, rfl, rfl, rfl⟩)
     (fun h _ => T.static (staticStep_runPrecompile h)) ?_ ?_ n
   · intro evm result _ h
-    have r := T.step h
+    have r := T.step_of_approve (fun _ ha => ⟨⟨⟨settledLe_approveStep ha, nonceLe_approveStep ha⟩,
+      parent_approveStep ha⟩, (approveStep_eq_ok ha).2.1, (approveStep_eq_ok ha).2.2.1⟩) h
     cases result with
     | next after => exact r
     | child caller message resume =>

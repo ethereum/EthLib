@@ -146,9 +146,12 @@ theorem logs_sstoreStep {evm after : Evm fork Meter} (h : sstoreStep evm = .ok a
     rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-      have m5 : e5.substate.logs = evm.substate.logs :=
-        (chargeStateGas_sameContext h5).logs.trans ((chargeGas_sameContext h4).logs.trans
-          (ha.trans c2))
+      obtain ⟨mid, st, hc, rfl⟩ := chargeSlotStateGas_eq_ok h5
+      have m4 : e4.substate.logs = evm.substate.logs := by
+        rw [(chargeGas_sameContext h4).logs, logs_refillSlotStateGas]
+        exact ha.trans c2
+      have m5 : mid.substate.logs = evm.substate.logs :=
+        (chargeStateGas_sameContext hc).logs.trans m4
       split at h
       · simp [throw, throwThe, MonadExceptOf.throw] at h
       · obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
@@ -301,6 +304,49 @@ theorem logsPotential_selfdestructStep [LawfulGasMeter Meter] {evm after : Evm f
       simp only [id, exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
       exact Nat.zero_le _)
 
+/-- APPROVE keeps the logs, whether it approves or reverts. -/
+theorem logs_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    after.substate.logs = evm.substate.logs := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  have c := (((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
+    (popWord_sameContext h3)).trans (chargeGasAndMemory_sameContext h4)
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+    exact c.logs
+  split at h
+  · cases h
+    exact c.logs
+  split at h
+  · cases h
+    exact c.logs
+  · cases h
+  · cases h
+  · obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact (chargeStateGas_sameContext h5).logs.trans c.logs
+
+/-- Each instruction of a frame transaction keeps the logs. -/
+theorem logs_frameStep {op : Op} {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hf : frameStep fork op = some step) {evm after : Evm fork Meter}
+    (h : step evm = .ok after) : after.substate.logs = evm.substate.logs := by
+  by_cases hop : op = .approve
+  · subst hop
+    unfold frameStep at hf
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact logs_approveStep h
+    · cases hf
+  · exact (frameStep_sameContext hf hop h).logs
+
 /-- Each instruction that gives the next frame raises no potential of a running frame. -/
 theorem logsPotential_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
@@ -337,9 +383,12 @@ theorem logsPotential_instruction [LawfulGasMeter Meter] {op : Op}
     subst hf
     -- A LOG step adds a log and pays at least four times its weight.
     exact logsPotential_logStep h
+  rcases orElse_eq_some hf with hf | hf
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     exact logsPotential_selfdestructStep h
+  · exact logsPotential_le_of_logs (logs_frameStep hf h)
+      (gasHeld_le_of_measure_lt (frameStep_measure_lt hf h running))
 
 /-! ## The calls and the creations
 

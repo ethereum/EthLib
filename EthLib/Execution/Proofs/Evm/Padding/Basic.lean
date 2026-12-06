@@ -147,8 +147,9 @@ macro_rules
   | `(tactic| swap_code_simp) => `(tactic| swap_code_simp [])
   | `(tactic| swap_code_simp [$ids,*]) =>
     `(tactic| simp only [popWord, pushWord, chargeGas, chargeStateGas, refillStateGas,
-               chargeGasAndMemory, advance, exceptionalHalt, recordAccountRead,
-               recordStorageRead, accessAddress_eq, accessStorageKey_eq, checkGas, readFrame,
+               refillSlotStateGas, chargeSlotStateGas, chargeGasAndMemory, advance,
+               exceptionalHalt, recordAccountRead, recordStorageRead, accessAddress_eq,
+               accessStorageKey_eq, checkGas, readFrame,
                readNumber, unaryOp, binaryOp, ternaryOp, haltWithOutput, resumeCreate,
                resumeCall, incorporateChild, touchedOnSuccess, touchedOnError,
                StepResult.withCode, throw, throwThe, MonadExceptOf.throw, bind_assoc,

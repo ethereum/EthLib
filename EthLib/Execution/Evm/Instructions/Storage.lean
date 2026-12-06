@@ -266,9 +266,9 @@ def sstoreStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
       -- EIP-8037 meters state gas at the end of the execution of the opcode.
       --
       -- The order does not show: a refill write is warm, and pays 100 of the 2300 left.
-      let evm := refillStateGas evm (sstoreStateRefill fork original current new)
+      let evm := refillSlotStateGas evm address key (sstoreStateRefill fork original current new)
       let evm ← chargeGas evm (sstoreCost fork original current new cold)
-      let evm ← chargeStateGas evm (sstoreStateGas fork original current new)
+      let evm ← chargeSlotStateGas evm address key (sstoreStateGas fork original current new)
       -- Before Glamsterdam, the static check of EIP-214 comes after the price.
       if evm.message.isStatic then
         throw .writeInStaticContext

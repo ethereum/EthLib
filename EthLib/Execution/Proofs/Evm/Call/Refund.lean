@@ -250,15 +250,20 @@ private abbrev ChildRefund (_ : Message fork) (state : TransactionState) (substa
     (_ : Meter) (ended : Evm fork Meter) : Prop :=
   KeepsNonceOrCode state ended.state ∧ RefundEnds state substate ended
 
-/-- Each step of a running frame keeps the frame relation.
+/-- Each step of a running frame of no frame transaction keeps the frame relation.
 
 The frame must run code only at an account with a nonce or code.
 
-Each message it sends must end as a call or a creation does. -/
+Each message it sends must end as a call or a creation does.
+
+APPROVE raises the nonce of the sender in a frame transaction, by EIP-8141.
+
+That can bring the cleared slots of that account into the refund, so those are left out. -/
 theorem refundFrame_step {evm : Evm fork Meter} {result : StepResult fork Meter}
-    (hinv : CodeAtNonceOrCode evm) (h : step fork evm = .ok result) :
+    (hinv : CodeAtNonceOrCode evm) (plain : evm.message.txEnv.frame = none)
+    (h : step fork evm = .ok result) :
     StepResult.Keeps RefundFrame (ChildRelByKind CallRefund CreateRefund) evm result := by
-  have hs := stepRules_keepsPlain.step h
+  have hs := stepRules_keepsPlain.step plain h
   by_cases hcode : evm.code.size = 0
   · -- A frame with no code stops at once.
     have hstop : result = .next (advance { evm with running := false }) := by
@@ -273,7 +278,7 @@ theorem refundFrame_step {evm : Evm fork Meter} {result : StepResult fork Meter}
   have hr := frameStepRules_refundKept.step (C := fun caller message child =>
     ChildRefund message caller.state caller.substate.child
       (GasMeter.start message.gas message.reservoir) child)
-    (fun hc => refundKept_incorporateChild hc.1 hc.2) h
+    (fun hc => refundKept_incorporateChild hc.1 hc.2) plain h
   rcases hr with ⟨-, after, rfl, hsd⟩ | ⟨-, hr⟩
   · exact refundFrame_of_refundKept hs
       (frameStepRules_refundKept.selfdestructStep (fun _ _ h => refundKept_finishSelfdestruct h)
@@ -458,59 +463,82 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
       rw [hafter, hsub]
       exact hrefund
 
-/-- From Spurious Dragon, by induction on gas, every call and creation ends as it should. -/
+/-- By induction on gas, every call and creation of no frame transaction ends as it should.
+
+This holds from Spurious Dragon. -/
 private theorem refund_induction [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
     (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        CallRefund message state substate meter ended.val) ∧
+        message.txEnv.frame = none → CallRefund message state substate meter ended.val) ∧
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        CreateRefund message state substate meter ended.val) :=
+        message.txEnv.frame = none → CreateRefund message state substate meter ended.val) :=
   -- The proof is by strong induction on the gas of the message, for calls and creations together.
   processMessage_frame_byKind
-    (F := fun a b => CodeAtNonceOrCode a → RefundFrame a b)
-    (Mcall := CallRefund) (Mcreate := CreateRefund)
-    (fun runs _ h hinv =>
-      rel_runFrame refundFrame_refl refundFrame_trans (fun ha hab => ha.keeps hab.1)
+    (F := fun a b => CodeAtNonceOrCode a → a.message.txEnv.frame = none → RefundFrame a b)
+    (Mcall := fun message state substate meter ended =>
+      message.txEnv.frame = none → CallRefund message state substate meter ended)
+    (Mcreate := fun message state substate meter ended =>
+      message.txEnv.frame = none → CreateRefund message state substate meter ended)
+    (fun runs _ h hinv hplain =>
+      rel_runFrame (Inv := fun e => CodeAtNonceOrCode e ∧ e.message.txEnv.frame = none)
+        refundFrame_refl refundFrame_trans
+        (fun ha hab => ⟨ha.1.keeps hab.1, by rw [hab.1.1.2.1]; exact ha.2⟩)
         (fun evm error _ => refundFrame_of_staticStep (staticStep_exceptionalHalt evm error))
-        (fun hinv _ h => refundFrame_step hinv h)
-        (fun caller message lt ended _ hran => runs caller message lt ended hran) hinv h)
-    (fun _ _ _ _ => refundFrame_of_staticStep (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩))
-    (fun _ _ hrp _ => refundFrame_of_staticStep (staticStep_runPrecompile hrp))
-    (fun hentry hrun => callRefund_rollbackOnError hentry hrun)
-    (fun hp hm hd => createRefund_depositCode hfork hp hm hd) n
+        (fun {evm result} hinv _ h => by
+          have r := refundFrame_step hinv.1 hinv.2 h
+          cases result with
+          | next after => exact r
+          | child caller message resume =>
+            refine ⟨r.1, fun child after hres hc => r.2 child after hres ?_⟩
+            -- The message has the transaction of the frame.
+            have hm : message.txEnv.frame = none := by
+              rw [(env_of_step_eq_child h).2]
+              exact hinv.2
+            unfold ChildRelByKind ChildRel at hc ⊢
+            rcases ht : message.target with _ | t <;> simp only [ht] at hc ⊢ <;> exact hc hm)
+        (fun caller message lt ended _ hran => runs caller message lt ended hran) ⟨hinv, hplain⟩ h)
+    (fun _ _ _ _ _ => refundFrame_of_staticStep (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩))
+    (fun _ _ hrp _ _ => refundFrame_of_staticStep (staticStep_runPrecompile hrp))
+    (fun hentry hrun hplain => callRefund_rollbackOnError hentry (fun hc => hrun hc hplain))
+    (fun hp hm hd hplain => createRefund_depositCode hfork hp (hm hplain) hd) n
 
 /-- From Spurious Dragon, a call that succeeds gains at least the refund of the slots it clears.
 
 The clears counted are the slots it leaves cleared at accounts with a nonce or code.
 
-When it has code, its current account must have a nonce or code. -/
+When it has code, its current account must have a nonce or code.
+
+APPROVE raises a nonce in a frame transaction, by EIP-8141, so those are left out. -/
 theorem processMessage_clearedRefund_le [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
-    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended} (plain : message.txEnv.frame = none)
     (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
     (h : processMessage fork message state substate meter held = .ok ended)
     (hok : ended.val.error = none) :
     clearedRefund fork ended.val.state - clearedRefund fork state ≤
       ended.val.substate.refundCounter - substate.refundCounter :=
-  ((refund_induction hfork message.gas).1 message state substate meter held rfl ended h
+  ((refund_induction hfork message.gas).1 message state substate meter held rfl ended h plain
     hcode).2.2.1 hok
 
 /-- From Spurious Dragon, a creation that succeeds gains at least the refund of the slots it clears.
 
-Its address must have no nonce or code. -/
+Its address must have no nonce or code.
+
+APPROVE raises a nonce in a frame transaction, by EIP-8141, so those are left out. -/
 theorem processCreateMessage_clearedRefund_le [LawfulGasMeter Meter]
     (hfork : .spuriousDragon ≤ fork) {message : Message fork} {state : TransactionState}
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (plain : message.txEnv.frame = none)
     (hcode : ¬HasNonceOrCode state message.currentTarget)
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (hok : ended.val.error = none) :
     clearedRefund fork ended.val.state - clearedRefund fork state ≤
       ended.val.substate.refundCounter - substate.refundCounter :=
-  ((refund_induction hfork message.gas).2 message state substate meter held rfl ended h
+  ((refund_induction hfork message.gas).2 message state substate meter held rfl ended h plain
     hcode).2.1 hok
 
 /-! ## Before Istanbul -/
@@ -562,7 +590,10 @@ theorem counterLe_step (hfork : fork < .istanbul) {evm : Evm fork Meter}
         caller.substate.refundCounter + child.substate.refundCounter
       omega
     · exact Int.le_refl _
-  rcases T.step inc h with ⟨-, after, rfl, hsd⟩ | ⟨-, keeps⟩
+  -- APPROVE changes only the records of the frame transaction in the substate.
+  rcases T.step_of_approve inc
+      (fun _ ha => Int.le_of_eq (by rw [(approveStep_writes ha).1])) h with
+    ⟨-, after, rfl, hsd⟩ | ⟨-, keeps⟩
   · refine T.selfdestructStep (fun _ refund h => ?_) hsd
     obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
     exact Int.le_add_of_nonneg_right (Int.natCast_nonneg refund)

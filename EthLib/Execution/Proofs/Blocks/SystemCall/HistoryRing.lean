@@ -198,7 +198,8 @@ theorem ring_of_reaches {chain chain' : BlockChain}
       BlockApart CODE chain block) chain')
     (start : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt HISTORY_STORAGE_ADDRESS CODE Ring (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
-  reaches.goodAt codeHyp_CODE (fun _ _ _ h => h.1)
+  -- The history contract is not the nonce manager.
+  reaches.goodAt codeHyp_CODE (NonceSafe.of_ne (by decide)) (fun _ _ _ h => h.1)
     (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1))
     (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) (fun _ _ _ h => h.2.2) start
 

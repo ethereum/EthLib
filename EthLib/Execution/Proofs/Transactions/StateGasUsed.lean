@@ -173,12 +173,17 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
 
 The state it starts from must have no fresh slot, as a transaction with no storage write has.
 
-A call must run at its recipient, as the message of a transaction does. -/
+A call must run at its recipient, as the message of a transaction does.
+
+APPROVE draws state gas from the pool of a frame in a frame transaction, by EIP-8141.
+
+So those are left out. -/
 theorem processMessageCall_stateGasUsed_nonneg
     (hfork : .glamsterdam ≤ fork) {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput} (hfresh : state.freshSlots = ∅)
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
+    (plain : message.txEnv.frame = none)
     (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
       .ok output) :
     0 ≤ output.stateGasUsed := by
@@ -207,6 +212,10 @@ theorem processMessageCall_stateGasUsed_nonneg
   --
   -- The state of the first frame counts no slot.
   obtain ⟨hslots, hcur, hcreate, hcall⟩ := prepareFirstFrame_slots hfirst
+  -- The first frame keeps the transaction of the message.
+  have hplain : first.message.txEnv.frame = none := by
+    rw [txEnv_prepareFirstFrame hfirst]
+    exact plain
   have hzero : (nonceOrCodeFreshSlots first.state).card = 0 := by
     rw [hfresh, Finset.subset_empty] at hslots
     simp [nonceOrCodeFreshSlots, nonceOrCodeSlots, hslots]
@@ -232,12 +241,13 @@ theorem processMessageCall_stateGasUsed_nonneg
     rename_i htgt
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    exact finish _ _ _ (processCreateMessage_messagePays hfork (hcur ▸ hcreate htgt) hrun)
+    exact finish _ _ _ (processCreateMessage_messagePays hfork hplain (hcur ▸ hcreate htgt)
+      hrun)
   · -- A call runs the code of its recipient, the address it runs at.
     rename_i target htgt
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    refine finish _ _ _ (processMessage_messagePays hfork (fun hsz => ?_) hrun)
+    refine finish _ _ _ (processMessage_messagePays hfork hplain (fun hsz => ?_) hrun)
     rw [hcur, ← recipient target htgt]
     exact hcall target htgt hsz
 
@@ -265,7 +275,8 @@ theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment for
           ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
         .ok target ∧
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
-      transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
+      transactionMessage env
+          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
           included.sender target gas.execution tx = .ok message ∧
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat
           { message with reservoir := gas.reservoir } bought
@@ -293,6 +304,7 @@ theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment for
     rw [ht] at hTarget
     exact Except.ok.inj hTarget
   have hnonneg := processMessageCall_stateGasUsed_nonneg hGlam hfresh hrecipient
+    (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hMessage])
     hOutput
   -- The run leaves at most what it is given, the gas limit less the intrinsic gas.
   have hsum := allocateGas_add fork tx included.intrinsicGas

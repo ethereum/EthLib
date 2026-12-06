@@ -29,7 +29,7 @@ At a later fork they hold of that meter, not of the meter of the fork.
 
 namespace EthLib.Execution.Evm.Logic
 
-open EthLib.Base (Fork U256)
+open EthLib.Base (Address Bytes32 Fork U256)
 open GasCosts
 
 variable {fork : Fork}
@@ -414,6 +414,45 @@ theorem chargeStateGas_addGas {evm : Evm fork Nat} {cost k : Nat} (h : ¬evm.gas
   congr 2
   omega
 
+/-- A refill of the state gas of a slot commutes with `k` more gas. -/
+theorem refillSlotStateGas_addGas (evm : Evm fork Nat) (address : Address) (key : Bytes32)
+    (amount k : Nat) :
+    refillSlotStateGas (addGas k evm) address key amount =
+      addGas k (refillSlotStateGas evm address key amount) := by
+  unfold refillSlotStateGas addGas
+  dsimp only
+  cases evm.message.txEnv.frame with
+  | none => rfl
+  | some view =>
+    dsimp only
+    by_cases hz : amount = 0
+    · simp only [hz, ↓reduceIte]
+    · by_cases ho : (evm.substate.frame.owner? address key).getD view.index = view.index
+      · simp only [hz, ho, ↓reduceIte]
+        rfl
+      · simp only [hz, ho, ↓reduceIte]
+
+/-- A charge of the state gas of a slot that the gas covers succeeds.
+
+With `k` more gas it gives `k` more. -/
+theorem chargeSlotStateGas_addGas {evm : Evm fork Nat} {address : Address} {key : Bytes32}
+    {cost k : Nat} (h : ¬evm.gas < cost) :
+    ∃ after, chargeSlotStateGas evm address key cost = .ok after ∧
+      chargeSlotStateGas (addGas k evm) address key cost = .ok (addGas k after) := by
+  obtain ⟨h1, h2⟩ := chargeStateGas_addGas (k := k) h
+  unfold chargeSlotStateGas
+  rw [h1, h2]
+  simp only [addGas, bind, Except.bind]
+  cases evm.message.txEnv.frame with
+  | none => exact ⟨_, rfl, rfl⟩
+  | some view =>
+    dsimp only
+    by_cases hz : cost = 0
+    · simp only [hz, ↓reduceIte]
+      exact ⟨_, rfl, rfl⟩
+    · simp only [hz, ↓reduceIte]
+      exact ⟨_, rfl, rfl⟩
+
 /-- SSTORE is monotone in gas. -/
 theorem runMono_sstore : RunMono (fork := fork) sstoreStep := by
   intro evm k
@@ -448,11 +487,10 @@ theorem runMono_sstore : RunMono (fork := fork) sstoreStep := by
       addGas k (recordStorageRead b0 a2.message.currentTarget word.toBeBytes) := rfl
   simp only [hrec]
   generalize recordStorageRead b0 a2.message.currentTarget word.toBeBytes = b
-  have hrefill : ∀ x, refillStateGas (addGas k b) x = addGas k (refillStateGas b x) :=
-    fun _ => rfl
-  simp only [hrefill]
-  have hrefill' : ∀ x, refillStateGas b x = b := fun _ => rfl
-  simp only [hrefill']
+  simp only [refillSlotStateGas_addGas]
+  generalize refillSlotStateGas b a2.message.currentTarget word.toBeBytes
+    (sstoreStateRefill fork (a2.state.getStorageOriginal a2.message.currentTarget word.toBeBytes)
+      (a2.state.getStorage a2.message.currentTarget word.toBeBytes) new) = b
   generalize sstoreCost fork
     (a2.state.getStorageOriginal a2.message.currentTarget word.toBeBytes)
     (a2.state.getStorage a2.message.currentTarget word.toBeBytes) new cold = c
@@ -466,13 +504,15 @@ theorem runMono_sstore : RunMono (fork := fork) sstoreStep := by
     (a2.state.getStorageOriginal a2.message.currentTarget word.toBeBytes)
     (a2.state.getStorage a2.message.currentTarget word.toBeBytes) new = d
   by_cases hd : ({ b with gas := b.gas - c } : Evm fork Nat).gas < d
-  · rw [show chargeStateGas { b with gas := b.gas - c } d = .error .outOfGas by
-      simp [chargeStateGas, GasMeter.chargeState, bind, Except.bind, hd]]
+  · rw [show chargeSlotStateGas { b with gas := b.gas - c } a2.message.currentTarget
+        word.toBeBytes d = .error .outOfGas by
+      simp [chargeSlotStateGas, chargeStateGas, GasMeter.chargeState, bind, Except.bind, hd]]
     exact .inl fails_keepReads
-  obtain ⟨h3, h4⟩ := chargeStateGas_addGas (k := k) hd
+  obtain ⟨after, h3, h4⟩ := chargeSlotStateGas_addGas (k := k)
+    (address := a2.message.currentTarget) (key := word.toBeBytes) hd
   rw [h3, h4]
   simp only [message_addGas, state_addGas]
-  by_cases hs : b.message.isStatic = true
+  by_cases hs : after.message.isStatic = true
   · simp only [hs, ↓reduceIte]
     exact .inl fails_keepReads
   simp only [hs, Bool.false_eq_true, ↓reduceIte]

@@ -80,7 +80,8 @@ private theorem logsMatch_processMessage_induction [LawfulGasMeter Meter]
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         substate.simulatedLogs = substate.logs → LogsMatch ended.val) :=
-  (stepRules_logsMatch hfork).processMessage
+  (stepRules_logsMatch hfork).processMessage_of_approve
+    (fun h hm => by unfold LogsMatch at hm ⊢; rw [(approveStep_writes h).1]; exact hm)
     (M := fun _ _ substate _ ended => substate.simulatedLogs = substate.logs → LogsMatch ended)
     (fun {message _ _ substate _ _ ended} hentry hd start => by
       have h0 : LogsMatch ended := hd (by

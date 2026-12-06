@@ -360,7 +360,9 @@ theorem sload_stored (hfork : .berlin ≤ fork) {fact : SlotFact} {rest : List U
 theorem sstore_stored (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam) {fact : SlotFact}
     {new : U256} {rest : List U256} (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
     -- The frame is not static, so it may change the state.
-    (hstatic : message.isStatic = false) (hfact : fact ∈ slots)
+    (hstatic : message.isStatic = false)
+    -- In a frame transaction, the charge and refill of a slot record their frame, by EIP-8141.
+    (plain : message.txEnv.frame = none) (hfact : fact ∈ slots)
     (haddress : fact.address = message.currentTarget)
     -- The account of the frame exists in the base state.
     (hbase : (base.getAccountOptional message.currentTarget).isSome = true)
@@ -389,7 +391,7 @@ theorem sstore_stored (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam) {
   have hacc : (evm.state.getAccountOptional message.currentTarget).isSome = true := by
     rw [hagree.isSome (List.not_mem_nil)]; exact hbase
   obtain ⟨state', hnew, hothers, horig, haccount, hcode, hparent, hrule⟩ := sstore_of_account
-    hfork hlt hbyte hstatic hcold hstipend
+    hfork hlt hbyte hstatic plain hcold hstipend
     (by rw [sstoreTotalCost_of_lt hglam, ho, hc]; exact hgas) hacc
   rw [sstoreTotalCost_of_lt hglam] at hrule
   obtain ⟨after, hreach, hat'⟩ := hrule evm hat

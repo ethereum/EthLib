@@ -211,6 +211,15 @@ theorem stepRules_createsFresh :
       conv (T.incrementNonce evm state hn h)
     incorporate := fun h => by rw [state_incorporateChild]; exact h }
 
+/-- A successful APPROVE gives code to no account and creates no account. -/
+theorem createsFresh_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    CreatesFresh (fun _ => False) evm.state after.state :=
+  .of_noNewCode (nonceLe_approveStep h) (parent_approveStep h)
+    (rel_approveStep NoNewCode.refl NoNewCode.trans
+      (fun h => noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h)
+      (fun h => noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h)
+      noNewCode_setStorage h)
+
 /-! ## Messages -/
 
 /-- The state that a message starts its frame from keeps which accounts have code. -/
@@ -428,7 +437,8 @@ theorem createsFresh_processMessage_induction [LawfulGasMeter Meter] (n : Nat) :
             CreatesFresh (· = message.currentTarget) state ended.state))
         evm result := by
     intro evm result _ h
-    have r := T.step h
+    have r := T.step_of_approve (fun _ ha => ⟨createsFresh_approveStep ha,
+      (approveStep_eq_ok ha).2.1, (approveStep_eq_ok ha).2.2.1⟩) h
     cases result with
     | next after => exact r
     | child caller message resume =>

@@ -530,6 +530,47 @@ theorem refillStateGas (t : Tracks start meter low high) (amount : Nat) :
   exact ⟨⟨m.refill amount, refill_followsMeter below, rfl⟩, keeps_step keeps refill_keeps, hc, hf,
     hp, he⟩
 
+/-- A refill of the state gas of a slot keeps the relation. -/
+theorem refillSlotStateGas (t : Tracks start meter low high) (address : Address)
+    (key : Base.Bytes32) (amount : Nat) :
+    Tracks start meter (Evm.refillSlotStateGas low address key amount)
+      (Evm.refillSlotStateGas high address key amount) := by
+  obtain ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ := t
+  unfold Evm.refillSlotStateGas
+  simp only [message_withStateGas, substate_withStateGas]
+  cases low.message.txEnv.frame with
+  | none => exact refillStateGas ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ amount
+  | some view =>
+    dsimp only
+    by_cases hz : amount = 0
+    · simp only [hz, ↓reduceIte]
+      exact ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
+    · by_cases ho : (low.substate.frame.owner? address key).getD view.index = view.index
+      · simp only [hz, ho, ↓reduceIte]
+        exact ⟨⟨m.refill amount, refill_followsMeter below, rfl⟩, keeps_step keeps refill_keeps,
+          hc, hf, hp, he⟩
+      · simp only [hz, ho, ↓reduceIte]
+        exact ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
+
+/-- A charge of the state gas of a slot keeps the relation. -/
+theorem chargeSlotStateGas (t : Tracks start meter low high) (address : Address)
+    (key : Base.Bytes32) (amount : Nat) :
+    Sim (Tracks start meter) (Evm.chargeSlotStateGas low address key amount)
+      (Evm.chargeSlotStateGas high address key amount) := by
+  unfold Evm.chargeSlotStateGas
+  refine (chargeStateGas t amount).bind fun l _ t => ?_
+  obtain ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ := t
+  simp only [message_withStateGas, substate_withStateGas]
+  cases l.message.txEnv.frame with
+  | none => exact Sim.pure ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
+  | some view =>
+    dsimp only
+    by_cases hz : amount = 0
+    · simp only [hz, ↓reduceIte]
+      exact Sim.pure ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
+    · simp only [hz, ↓reduceIte]
+      exact Sim.pure ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
+
 /-- A check of the gas left that passes under one counter passes under the state gas meter. -/
 theorem checkGas (t : Tracks start meter low high) (amount : Nat) :
     Sim (fun _ _ => True) (Evm.checkGas low amount) (Evm.checkGas high amount) := by

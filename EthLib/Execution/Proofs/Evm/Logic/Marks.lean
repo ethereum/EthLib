@@ -43,7 +43,8 @@ theorem toDeleteLe_runFrame [LawfulGasMeter Meter] {bound : Nat} {evm after : Ev
     (h : runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) evm within =
       .ok after) :
     ToDeleteLe evm after := by
-  refine stepRules_toDeleteLe.runFrame (fun caller message _ ended ran => ?_) h
+  refine stepRules_toDeleteLe.runFrame_of_approve toDeleteLe_approveStep
+    (fun caller message _ ended ran => ?_) h
   unfold processRunner at ran
   -- This runner runs each message that a step sends, by its call or creation.
   split at ran

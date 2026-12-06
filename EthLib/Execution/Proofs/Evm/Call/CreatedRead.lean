@@ -124,7 +124,8 @@ private theorem processMessage_createdRead [LawfulGasMeter Meter] (n : Nat) :
     ?_ (fun _ _ => rules.sameContext ⟨rfl, rfl, rfl, rfl⟩)
     (fun h _ => rules.static (staticStep_runPrecompile h)) ?_ ?_ n
   · intro evm result _ h
-    have k := rules.step h
+    have k := rules.step_of_approve (fun _ ha => ⟨readsLe_approveStep ha,
+      CreatedRead.of_readsLe (readsLe_approveStep ha) (createdAccounts_approveStep ha)⟩) h
     cases result with
     | next after => exact k
     | child caller message resume =>

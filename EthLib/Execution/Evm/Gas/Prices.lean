@@ -55,8 +55,12 @@ A price that an EIP adds or changes names that EIP:
 - [EIP-8024][eip-8024], DUPN, SWAPN and EXCHANGE
 - [EIP-8037][eip-8037], authorizations, gas limit
 - [EIP-8038][eip-8038], accounts, calls and access lists
+- [EIP-8141][eip-8141], the instructions of frame transactions
+- [EIP-7906][eip-7906], TXTRACE and EVENTDATACOPY
 
-The last six are in Last Call, so their prices may still change.
+The six from EIP-2780 to EIP-8038 are in Last Call, so their prices may still change.
+
+EIP-8141 and EIP-7906 are drafts, so their prices may change too.
 
 The blob prices are with the blob fees.
 
@@ -68,6 +72,8 @@ The blob prices are with the blob fees.
 [eip-8024]: https://eips.ethereum.org/EIPS/eip-8024#specification
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
 [eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters
+[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#introspection
+[eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#gas-cost
 -/
 
 @[expose] public section
@@ -304,6 +310,16 @@ def OPCODE_EXCHANGE : Nat := VERY_LOW
 def OPCODE_TLOAD : Nat := WARM_ACCESS
 /-- The price of TSTORE, from EIP-1153. -/
 def OPCODE_TSTORE : Nat := WARM_ACCESS
+/-- The price of TXPARAM, from EIP-8141. -/
+def OPCODE_TXPARAM : Nat := BASE
+/-- The price of FRAMEDATALOAD, from EIP-8141, that of CALLDATALOAD. -/
+def OPCODE_FRAMEDATALOAD : Nat := VERY_LOW
+/-- The price of FRAMEPARAM, from EIP-8141. -/
+def OPCODE_FRAMEPARAM : Nat := BASE
+/-- The price of SIGPARAM, from EIP-8141. -/
+def OPCODE_SIGPARAM : Nat := BASE
+/-- The price of TXTRACE, from EIP-7906, a warm access. -/
+def OPCODE_TXTRACE : Nat := WARM_ACCESS
 
 /-- The base price of RETURNDATACOPY, `G_verylow` of the set `W_copy`, from EIP-211. -/
 def OPCODE_RETURNDATACOPY_BASE : Nat := VERY_LOW
@@ -313,6 +329,12 @@ def OPCODE_RETURNDATACOPY_PER_WORD : Nat := 3
 def OPCODE_CALLDATACOPY_BASE : Nat := VERY_LOW
 /-- The base price of CODECOPY, `G_verylow` of the set `W_copy`. -/
 def OPCODE_CODECOPY_BASE : Nat := VERY_LOW
+/-- The base price of FRAMEDATACOPY, from EIP-8141, that of CALLDATACOPY. -/
+def OPCODE_FRAMEDATACOPY_BASE : Nat := VERY_LOW
+/-- The base price of SIGDATACOPY, from EIP-8141, that of CALLDATACOPY. -/
+def OPCODE_SIGDATACOPY_BASE : Nat := VERY_LOW
+/-- The base price of EVENTDATACOPY, from EIP-7906, that of CALLDATACOPY. -/
+def OPCODE_EVENTDATACOPY_BASE : Nat := VERY_LOW
 /-- The base price of MCOPY, from EIP-5656. -/
 def OPCODE_MCOPY_BASE : Nat := VERY_LOW
 /-- The base price of MLOAD, in the set `W_verylow`. -/

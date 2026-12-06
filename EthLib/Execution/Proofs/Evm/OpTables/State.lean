@@ -138,8 +138,8 @@ theorem sstoreStep_follows {evm after : Evm fork Meter} (h : sstoreStep evm = .o
     · cases h
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
-    refine (((((m.trans (refillStateGas_moves _ _)).trans (chargeGas_moves h3)).trans
-      (chargeStateGas_moves h4)).weaken (t' := 2) (l' := 0) (p' := Op.constantGas fork .sstore)
+    refine (((((m.trans (refillSlotStateGas_moves _ _ _ _)).trans (chargeGas_moves h3)).trans
+      (chargeSlotStateGas_moves h4)).weaken (t' := 2) (l' := 0) (p' := Op.constantGas fork .sstore)
       (hp := ?_)).follows rfl rfl rfl rfl)
     simp only [Nat.add_zero, Nat.zero_add]
     exact constantGas_sstore_le _ _ _ _ _

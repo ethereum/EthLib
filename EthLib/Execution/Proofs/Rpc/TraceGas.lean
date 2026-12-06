@@ -294,7 +294,7 @@ private theorem runFrameWith_after
       exact after_error config pre rfl
     · simp only [bind, StateT.bind, modify, modifyGet, MonadStateOf.modifyGet,
         StateT.modifyGet, pure, Except.bind, Except.pure] at h
-      have keep := (stepRules_messageCode (fork := fork) (Meter := Nat)).step hs
+      have keep := StepRules.step_keepsMessageCode (Meter := Nat) hs
       have lower := decreases running hs
       have := ih _ lower _ _ _ h
         (before_next config pre keep.1 keep.2 (gasHeld_le_of_measure_lt lower)) rfl
@@ -315,7 +315,7 @@ private theorem runFrameWith_after
         rw [hr] at h
         -- The end of the message adds no entry.
         dsimp only [Tracer.observe, id] at h
-        have keep := ((stepRules_messageCode (fork := fork) (Meter := Nat)).step hs).1.1
+        have keep := (StepRules.step_keepsMessageCode (Meter := Nat) hs).1.1
         rw [(step_child hs).1, keep] at post
         cases hres : resume child with
         | error e =>

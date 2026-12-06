@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Call.Run
 public import EthLib.Base.Proofs.Except
+import EthLib.Execution.Proofs.Evm.Step
 
 /-!
 # Proofs: a frame that ends a call or a creation halts only with an error that does not abort
@@ -105,7 +106,10 @@ local macro "errkept_tac" : tactic => `(tactic| (
     calldataloadStep, copyToMemory, returndatacopyStep, haltWithOutput, returnStep, revertStep,
     blockhashStep, blobhashStep, balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
     accessAddress, accessStorageKey, accountCode, sloadStep, sstoreStep, tloadStep, tstoreStep,
-    logStep, selfdestructStep, finishSelfdestruct, checkGas, bind_assoc, pure_bind] at h
+    logStep, selfdestructStep, finishSelfdestruct, checkGas, txparamStep, framedataloadStep,
+    frameCopy, frameparamStep, sigparamStep,
+    assertView, txtraceStep, eventdatacopyStep, approveStep, available, bind_assoc,
+    pure_bind] at h
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
     | (rcases keepReads_ok h with h | ⟨_, _, rfl⟩)
@@ -171,8 +175,43 @@ private theorem errKept_account {op : Op}
 private theorem errKept_storage {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} (hf : storageStep op = some f)
     {evm after : Evm fork Meter} (h : f evm = .ok after) : ErrKept evm after := by
-  pick_tac storageStep
-  all_goals errkept_tac
+  cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+  case sload => errkept_tac
+  case sstore =>
+    unfold sstoreStep at h
+    split at h
+    · cases h
+    obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨⟨new, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+    dsimp only at h
+    split at h
+    · cases h
+    have er1 : e1.error = evm.error := by
+      obtain ⟨⟨_, _⟩, -, h1⟩ := Base.bind_ok_iff.mp h1
+      cases h1
+      rfl
+    have er2 : e2.error = e1.error := by
+      obtain ⟨⟨_, _⟩, -, h2⟩ := Base.bind_ok_iff.mp h2
+      cases h2
+      rfl
+    rcases keepReads_ok h with h | ⟨e, he, rfl⟩
+    · obtain ⟨m3, h3, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨m4, h4, h⟩ := Base.bind_ok_iff.mp h
+      split at h
+      · cases h
+      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      obtain ⟨mid, st, h5, rfl⟩ := chargeSlotStateGas_eq_ok h4
+      obtain ⟨_, -, h3⟩ := Base.bind_ok_iff.mp h3
+      cases h3
+      obtain ⟨_, -, h5⟩ := Base.bind_ok_iff.mp h5
+      cases h5
+      left
+      show (refillSlotStateGas _ _ _ _).error = evm.error
+      rw [error_refillSlotStateGas]
+      unfold recordStorageRead accessStorageKey
+      split <;> exact er2.trans er1
+    · exact .inr ⟨_, rfl, he⟩
 
 /-- TLOAD and TSTORE keep the error. -/
 private theorem errKept_transient {op : Op}
@@ -206,6 +245,13 @@ private theorem errKept_selfdestruct {op : Op}
   pick_tac selfdestructOpStep
   all_goals errkept_tac
 
+/-- Each instruction of a frame transaction keeps the error, or reverts. -/
+private theorem errKept_frame {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} (hf : frameStep fork op = some f)
+    {evm after : Evm fork Meter} (h : f evm = .ok after) : ErrKept evm after := by
+  pick_tac frameStep
+  all_goals errkept_tac
+
 /-- Each instruction that gives the next frame keeps the error, or halts without abort. -/
 private theorem errKept_instruction {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -228,9 +274,11 @@ private theorem errKept_instruction {op : Op}
   · exact errKept_storage hf h
   rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_transient hf h
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_log hf h
+  rcases orElse_eq_some hrun with hf | hf
   · exact errKept_selfdestruct hf h
+  · exact errKept_frame hf h
 
 /-! ## Calls and creations -/
 

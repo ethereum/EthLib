@@ -477,12 +477,13 @@ theorem sstore_writes (hfork : .berlin ≤ fork) {pc : Nat}
     (S.getStorageOriginal message.currentTarget (U256.toBeBytes key))
     (S.getStorage message.currentTarget (U256.toBeBytes key)) new
     (decide (U256.toBeBytes key ∉ substate.accessedStorageKeys.getD message.currentTarget ∅))
-  obtain ⟨S', hs, ho, -, ha, hc, -, h⟩ := sstore_of_account (code := code) (pc := pc)
+  -- In a frame transaction, the write also records its frame, which keeps the logs.
+  obtain ⟨S', hs, ho, -, ha, hc, -, h⟩ := sstore_of_accountG_frame (code := code) (pc := pc)
     (gas := gas) (rest := rest) (key := key) (new := new) (memory := memory)
     (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic rfl
     (by simp only [GasCosts.CALL_STIPEND]; omega) (by omega) hacc
   refine ⟨S', ⟨fun slot => ?_, fun o k hne => ho o k (.inl hne), ha, hc⟩,
-    Triple.consequence h (fun _ h => h) fun evm h => by
+    Triple.consequence h.toHoare (fun _ h => h) fun evm ⟨_, h⟩ => by
       refine ⟨_, _, ?_, ?_, h⟩
       · omega
       · rfl⟩

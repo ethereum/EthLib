@@ -333,6 +333,15 @@ theorem constantGas_sstore_le_stipend (h : fork ≥ .istanbul) :
   revert h
   cases fork <;> decide
 
+/-- A refill of no state gas for a slot keeps the gas left. -/
+theorem gasLeft_refillSlotStateGas_zero (evm : Evm fork StateGasMeter) (address : Address)
+    (key : Base.Bytes32) :
+    GasMeter.gasLeft (refillSlotStateGas evm address key 0).gas = GasMeter.gasLeft evm.gas := by
+  unfold refillSlotStateGas
+  split
+  · simp only [refillStateGas, gasLeft_refill_zero_stateGas]
+  · simp
+
 /-- SSTORE had the gas left for its price, or halted once it read the slot. -/
 theorem sstoreStep_covers {evm after : Evm fork StateGasMeter} (h : sstoreStep evm = .ok after) :
     Op.constantGas fork .sstore ≤ GasMeter.gasLeft evm.gas ∨
@@ -364,7 +373,7 @@ theorem sstoreStep_covers {evm after : Evm fork StateGasMeter} (h : sstoreStep e
         (U256.toBeBytes word)) new = 0 := by
       -- Before Istanbul, no write refills state gas.
       simp [sstoreStateRefill, sstoreCase, hi]
-    simp only [refillStateGas, hr, gasLeft_refill_zero_stateGas, recordStorageRead,
+    simp only [hr, gasLeft_refillSlotStateGas_zero, recordStorageRead,
       gas_accessStorageKey, g2] at hc
     exact Nat.le_trans (constantGas_sstore_le _ _ _ _ _) hc
   · exact .inr ⟨_, e, he, rfl⟩
@@ -387,6 +396,40 @@ theorem selfdestructStep_covers {evm after : Evm fork StateGasMeter}
     simp only [recordAccountRead, gas_accessAddress, gas_popWord h1, selfdestructCost] at this
     omega
   · exact .inr ⟨_, e, he, rfl⟩
+
+/-- Each instruction of a frame transaction had the gas left for its price. -/
+theorem frameStep_covers {op : Op}
+    {f : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
+    {evm after : Evm fork StateGasMeter} (hf : frameStep fork op = some f)
+    (h : f evm = .ok after) : op.constantGas fork ≤ GasMeter.gasLeft evm.gas := by
+  unfold frameStep at hf
+  split at hf
+  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
+      simp only [Op.constantGas]
+    case approve => exact Nat.zero_le _
+    case txparam =>
+      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, h2, -⟩ := Base.bind_ok_iff.mp h
+      exact pops_covers (gas_popWord h1) h2
+    case framedataload | frameparam | sigparam | txtrace =>
+      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, h3, -⟩ := Base.bind_ok_iff.mp h
+      exact pops_covers ((gas_popWord h2).trans (gas_popWord h1)) h3
+    all_goals
+      first
+        | simp only [frameCopy] at h
+        | simp only [eventdatacopyStep] at h
+      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, h5, -⟩ := Base.bind_ok_iff.mp h
+      have := pops_coversMemory
+        ((((gas_popWord h4).trans (gas_popWord h3)).trans (gas_popWord h2)).trans
+          (gas_popWord h1)) h5
+      omega
+  · cases hf
 
 /-- Each instruction that gives the next frame had the gas left for its price, or halted. -/
 theorem instruction_covers {op : Op}
@@ -427,7 +470,7 @@ theorem instruction_covers {op : Op}
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h3, -⟩ := Base.bind_ok_iff.mp h
       exact pops_covers ((gas_popWord h2).trans (gas_popWord h1)) h3
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · left
     cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
@@ -439,9 +482,11 @@ theorem instruction_covers {op : Op}
     rw [gas_popTopics h3, gas_popWord h2, gas_popWord h1] at this
     simp only [Op.constantGas, logCost] at this ⊢
     omega
+  rcases orElse_eq_some hrun with hf | hf
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     exact selfdestructStep_covers h
+  · exact .inl (frameStep_covers hf h)
 
 /-! ## The calls and the creations -/
 

@@ -466,6 +466,20 @@ private def KeepsAgreement (account : Address → Prop) (slot : Address → Byte
         ∃ a2, run e2 = .ok a2 ∧ FrameAgrees account slot code a1 a2
 
 omit [GasMeter Meter] in
+/-- A step that keeps agreeing frames keeps them outside a frame transaction. -/
+private theorem KeepsAgreement.plain {account : Address → Prop}
+    {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : KeepsAgreement account slot code run) :
+    ∀ e1 e2, e1.message.txEnv.frame = none →
+      FrameAgrees account slot code e1 e2 → CodesIn account code e1.state →
+      account e1.message.currentTarget →
+      (∀ err, run e1 = .error err → err.aborts = false → run e2 = .error err) ∧
+        ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
+          ∃ a2, run e2 = .ok a2 ∧ FrameAgrees account slot code a1 a2 :=
+  fun e1 e2 _ => h e1 e2
+
+omit [GasMeter Meter] in
 private theorem keepsAgreement_of_stateFree {account : Address → Prop}
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} (hfree : StateFree run)
@@ -768,9 +782,9 @@ private theorem extcodecopyStep_keeps :
 /-- The write of SSTORE once it has read its slot: refill, pay, check the frame, write. -/
 private def sstoreWrite (address : Address) (key : Bytes32) (original current new : U256)
     (cold : Bool) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
-  let evm := refillStateGas evm (sstoreStateRefill fork original current new)
+  let evm := refillSlotStateGas evm address key (sstoreStateRefill fork original current new)
   let evm ← chargeGas evm (sstoreCost fork original current new cold)
-  let evm ← chargeStateGas evm (sstoreStateGas fork original current new)
+  let evm ← chargeSlotStateGas evm address key (sstoreStateGas fork original current new)
   if evm.message.isStatic then
     throw .writeInStaticContext
   else
@@ -808,6 +822,46 @@ theorem chargeStateGas_withState (evm : Evm fork Meter) (other : State.Transacti
   simp only [chargeStateGas]
   cases GasMeter.chargeState evm.gas amount <;> rfl
 
+/-- A refill of the state gas of a slot moves a replaced state through unchanged. -/
+private theorem refillSlotStateGas_withState (evm : Evm fork Meter)
+    (other : State.TransactionState) (address : Address) (key : Bytes32) (amount : Nat) :
+    refillSlotStateGas { evm with state := other } address key amount =
+      { refillSlotStateGas evm address key amount with state := other } := by
+  unfold refillSlotStateGas
+  dsimp only
+  cases evm.message.txEnv.frame with
+  | none => rfl
+  | some view =>
+    dsimp only
+    by_cases hz : amount = 0
+    · simp only [hz, ↓reduceIte]
+    · by_cases ho : (evm.substate.frame.owner? address key).getD view.index = view.index
+      · simp only [hz, ho, ↓reduceIte]
+        rfl
+      · simp only [hz, ho, ↓reduceIte]
+
+/-- A charge of the state gas of a slot moves a replaced state through unchanged. -/
+private theorem chargeSlotStateGas_withState (evm : Evm fork Meter)
+    (other : State.TransactionState) (address : Address) (key : Bytes32) (amount : Nat) :
+    chargeSlotStateGas { evm with state := other } address key amount =
+      (fun after => { after with state := other }) <$>
+        chargeSlotStateGas evm address key amount := by
+  unfold chargeSlotStateGas
+  rw [chargeStateGas_withState]
+  cases chargeStateGas evm amount with
+  | error e => rfl
+  | ok mid =>
+    simp only [Functor.map, Except.map, bind, Except.bind]
+    cases mid.message.txEnv.frame with
+    | none => rfl
+    | some view =>
+      dsimp only
+      by_cases hz : amount = 0
+      · simp only [hz, ↓reduceIte]
+        rfl
+      · simp only [hz, ↓reduceIte]
+        rfl
+
 private theorem sstoreWrite_keeps {address : Address} {key : Bytes32} {original current new : U256}
     {cold : Bool} {evm : Evm fork Meter} {other : State.TransactionState}
     (hag : AgreesOn account slot code evm.state other)
@@ -819,19 +873,21 @@ private theorem sstoreWrite_keeps {address : Address} {key : Bytes32} {original 
       ∀ a1, sstoreWrite address key original current new cold evm = .ok a1 →
         ∃ a2, sstoreWrite address key original current new cold { evm with state := other } =
           .ok a2 ∧ FrameAgrees account slot code a1 a2 := by
-  have hrefill : refillStateGas { evm with state := other }
-      (sstoreStateRefill fork original current new) =
-      { refillStateGas evm (sstoreStateRefill fork original current new) with state := other } :=
-    rfl
-  simp only [sstoreWrite, hrefill, chargeGas_withState, chargeStateGas_withState, bind_map_left]
-  rcases h4 : chargeGas (refillStateGas evm (sstoreStateRefill fork original current new))
+  simp only [sstoreWrite, refillSlotStateGas_withState, chargeGas_withState,
+    chargeSlotStateGas_withState, bind_map_left]
+  rcases h4 : chargeGas
+      (refillSlotStateGas evm address key (sstoreStateRefill fork original current new))
       (sstoreCost fork original current new cold) with e | f4
   · exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
-  have s4 : f4.state = evm.state := (chargeGas_sameContext h4).state
+  have s4 : f4.state = evm.state :=
+    (chargeGas_sameContext h4).state.trans (state_refillSlotStateGas _ _ _ _)
   simp only [Base.ok_bind]
-  rcases h5 : chargeStateGas f4 (sstoreStateGas fork original current new) with e | f5
+  rcases h5 : chargeSlotStateGas f4 address key (sstoreStateGas fork original current new) with
+    e | f5
   · exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
-  have s5 : f5.state = evm.state := (chargeStateGas_sameContext h5).state.trans s4
+  have s5 : f5.state = evm.state := by
+    obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h5
+    exact (chargeStateGas_sameContext hc).state.trans s4
   simp only [Base.ok_bind]
   by_cases static : f5.message.isStatic = true
   · simp only [static, ↓reduceIte]
@@ -1174,21 +1230,169 @@ private theorem selfdestructOpStep_keeps {op : Op}
   subst hstep
   exact selfdestructStep_keeps
 
+/-! ## The instructions of a frame transaction -/
+
+omit [GasMeter Meter] in
+private theorem bind_congr_ok {ε α β : Type} {x : Except ε α} {f g : α → Except ε β}
+    (h : ∀ a, x = .ok a → f a = g a) : x >>= f = x >>= g := by
+  cases hx : x with
+  | error e => rfl
+  | ok a => exact h a hx
+
+private theorem txparamStep_stateFree :
+    StateFree (txparamStep (fork := fork) (Meter := Meter)) := by
+  intro evm other
+  simp only [txparamStep]
+  state_free
+
+private theorem twoWordRead_stateFree :
+    StateFree (framedataloadStep (fork := fork) (Meter := Meter)) ∧
+      StateFree (frameparamStep (fork := fork) (Meter := Meter)) ∧
+      StateFree (sigparamStep (fork := fork) (Meter := Meter)) := by
+  refine ⟨fun evm other => ?_, fun evm other => ?_, fun evm other => ?_⟩
+  · simp only [framedataloadStep]
+    state_free
+  · simp only [frameparamStep]
+    state_free
+  · simp only [sigparamStep]
+    state_free
+
+private theorem frameCopy_stateFree (base : Nat) (source : FrameTxEnv → U256 → Option ByteArray) :
+    StateFree (frameCopy (fork := fork) (Meter := Meter) base source) := by
+  intro evm other
+  simp only [frameCopy]
+  state_free
+
+private theorem txtraceStep_plainStateFree :
+    ∀ (evm : Evm fork Meter) (other : State.TransactionState),
+      evm.message.txEnv.frame = none → txtraceStep { evm with state := other } =
+        (fun after => { after with state := other }) <$> txtraceStep evm := by
+  intro evm other plain
+  simp only [txtraceStep, popWord_withState, chargeGas_withState, bind_map_left, map_bind]
+  refine bind_congr_ok fun ⟨_, e1⟩ h1 => ?_
+  refine bind_congr_ok fun ⟨_, e2⟩ h2 => ?_
+  refine bind_congr_ok fun e3 h3 => ?_
+  have m : e3.message = evm.message := (((popWord_sameContext h1).trans
+    (popWord_sameContext h2)).trans (chargeGas_sameContext h3)).message
+  have hv : assertView e3 = .error .unavailable := by
+    simp only [assertView, available, m, plain]
+    rfl
+  have hv' : assertView { e3 with state := other } = .error .unavailable := hv
+  simp only [hv, hv']
+  rfl
+
+private theorem eventdatacopyStep_plainStateFree :
+    ∀ (evm : Evm fork Meter) (other : State.TransactionState),
+      evm.message.txEnv.frame = none → eventdatacopyStep { evm with state := other } =
+        (fun after => { after with state := other }) <$> eventdatacopyStep evm := by
+  intro evm other plain
+  simp only [eventdatacopyStep, popWord_withState, chargeGasAndMemory_withState, bind_map_left,
+    map_bind]
+  refine bind_congr_ok fun ⟨_, e1⟩ h1 => ?_
+  refine bind_congr_ok fun ⟨_, e2⟩ h2 => ?_
+  refine bind_congr_ok fun ⟨_, e3⟩ h3 => ?_
+  refine bind_congr_ok fun ⟨_, e4⟩ h4 => ?_
+  refine bind_congr_ok fun e5 h5 => ?_
+  have m : e5.message = evm.message := (((((popWord_sameContext h1).trans
+    (popWord_sameContext h2)).trans (popWord_sameContext h3)).trans
+    (popWord_sameContext h4)).trans (chargeGasAndMemory_sameContext h5)).message
+  have hv : assertView e5 = .error .unavailable := by
+    simp only [assertView, available, m, plain]
+    rfl
+  have hv' : assertView { e5 with state := other } = .error .unavailable := hv
+  simp only [hv, hv']
+  rfl
+
+private theorem approveStep_plainStateFree :
+    ∀ (evm : Evm fork Meter) (other : State.TransactionState),
+      evm.message.txEnv.frame = none → approveStep { evm with state := other } =
+        (fun after => { after with state := other }) <$> approveStep evm := by
+  intro evm other plain
+  simp only [approveStep, popWord_withState, chargeGasAndMemory_withState, bind_map_left,
+    map_bind]
+  refine bind_congr_ok fun ⟨_, e1⟩ h1 => ?_
+  refine bind_congr_ok fun ⟨_, e2⟩ h2 => ?_
+  refine bind_congr_ok fun ⟨_, e3⟩ h3 => ?_
+  refine bind_congr_ok fun e4 h4 => ?_
+  have m : e4.message = evm.message := ((((popWord_sameContext h1).trans
+    (popWord_sameContext h2)).trans (popWord_sameContext h3)).trans
+    (chargeGasAndMemory_sameContext h4)).message
+  have hv : available e4.message.txEnv.frame = .error .unavailable := by
+    simp only [available, m, plain]
+  simp only [hv]
+  rfl
+
+/-- Outside a frame transaction, each frame transaction instruction fails alike on agreeing frames.
+
+It keeps the state when it succeeds. -/
+private theorem frameStep_keeps {op : Op}
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hstep : frameStep fork op = some run) :
+    ∀ e1 e2, e1.message.txEnv.frame = none →
+      FrameAgrees account slot code e1 e2 → CodesIn account code e1.state →
+      account e1.message.currentTarget →
+      (∀ err, run e1 = .error err → err.aborts = false → run e2 = .error err) ∧
+        ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
+          ∃ a2, run e2 = .ok a2 ∧ FrameAgrees account slot code a1 a2 := by
+  intro e1 e2 plain hrel _ _
+  obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
+  have hfree : run { e1 with state := s } =
+      (fun after => { after with state := s }) <$> run e1 := by
+    unfold frameStep at hstep
+    split at hstep
+    · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+      case approve => exact approveStep_plainStateFree _ _ plain
+      case txparam => exact txparamStep_stateFree _ _
+      case framedataload => exact twoWordRead_stateFree.1 _ _
+      case frameparam => exact twoWordRead_stateFree.2.1 _ _
+      case sigparam => exact twoWordRead_stateFree.2.2 _ _
+      case txtrace => exact txtraceStep_plainStateFree _ _ plain
+      case eventdatacopy => exact eventdatacopyStep_plainStateFree _ _ plain
+      all_goals exact frameCopy_stateFree _ _ _ _
+    · cases hstep
+  have hstate : ∀ a, run e1 = .ok a → a.state = e1.state := by
+    intro a h
+    by_cases hop : op = .approve
+    · subst hop
+      unfold frameStep at hstep
+      split at hstep
+      · simp only [Option.some.injEq] at hstep
+        subst hstep
+        obtain ⟨-, -, -, -, view, hv⟩ := approveStep_eq_ok h
+        rw [plain] at hv
+        cases hv
+      · cases hstep
+    · exact (frameStep_sameContext hstep hop h).state
+  rw [hfree]
+  refine ⟨fun err h _ => by rw [h]; rfl, fun a1 h _ => ⟨_, by rw [h]; rfl, rfl, ?_⟩⟩
+  rw [hstate a1 h]
+  exact hrel.state
+
 private theorem instruction_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hrun : instruction fork op = some run) : KeepsAgreement account slot code run := by
+    (hrun : instruction fork op = some run) :
+    ∀ e1 e2, e1.message.txEnv.frame = none →
+      FrameAgrees account slot code e1 e2 → CodesIn account code e1.state →
+      account e1.message.currentTarget →
+      (∀ err, run e1 = .error err → err.aborts = false → run e2 = .error err) ∧
+        ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
+          ∃ a2, run e2 = .ok a2 ∧ FrameAgrees account slot code a1 a2 := by
   unfold instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
-  · exact keepsAgreement_of_stateFree (stackOnlyStep_stateFree hf)
+  · refine KeepsAgreement.plain ?_
+    exact keepsAgreement_of_stateFree (stackOnlyStep_stateFree hf)
       fun h => (stackOnlyStep_sameContext hf h).state
   rcases orElse_eq_some hrun with hf | hrun
-  · exact keepsAgreement_of_stateFree (controlFlowStep_stateFree hf)
+  · refine KeepsAgreement.plain ?_
+    exact keepsAgreement_of_stateFree (controlFlowStep_stateFree hf)
       fun h => (controlFlowStep_sameContext hf h).state
   rcases orElse_eq_some hrun with hf | hrun
-  · exact keepsAgreement_of_stateFree (memoryDataStep_stateFree hf)
+  · refine KeepsAgreement.plain ?_
+    exact keepsAgreement_of_stateFree (memoryDataStep_stateFree hf)
       fun h => (memoryDataStep_sameContext hf h).state
   rcases orElse_eq_some hrun with hf | hrun
-  · refine keepsAgreement_of_stateFree (returnOpStep_stateFree hf) fun h => ?_
+  · refine KeepsAgreement.plain ?_
+    refine keepsAgreement_of_stateFree (returnOpStep_stateFree hf) fun h => ?_
     cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
     · subst hf
       exact (returnStep_sameContext h).state
@@ -1197,27 +1401,39 @@ private theorem instruction_keeps {op : Op}
         exact (revertStep_sameContext h).state
       · cases hf
   rcases orElse_eq_some hrun with hf | hrun
-  · exact keepsAgreement_of_stateFree (environmentStep_stateFree hf)
+  · refine KeepsAgreement.plain ?_
+    exact keepsAgreement_of_stateFree (environmentStep_stateFree hf)
       fun h => (environmentStep_sameContext hf h).state
   rcases orElse_eq_some hrun with hf | hrun
-  · exact accountStep_keeps hf
+  · exact (accountStep_keeps hf).plain
   rcases orElse_eq_some hrun with hf | hrun
-  · exact storageStep_keeps hf
+  · exact (storageStep_keeps hf).plain
   rcases orElse_eq_some hrun with hf | hrun
-  · exact transientStorageStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hf
-  · refine keepsAgreement_of_stateFree (logOpStep_stateFree hf) fun h => ?_
+  · exact (transientStorageStep_keeps hf).plain
+  rcases orElse_eq_some hrun with hf | hrun
+  · refine KeepsAgreement.plain ?_
+    refine keepsAgreement_of_stateFree (logOpStep_stateFree hf) fun h => ?_
     cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨_, -, -, -, -, hs, -⟩ := logStep_eq_ok h
     exact hs
-  · exact selfdestructOpStep_keeps hf
+  rcases orElse_eq_some hrun with hf | hf
+  · exact (selfdestructOpStep_keeps hf).plain
+  · exact frameStep_keeps hf
 
-/-- Each instruction of the dispatch gives agreeing frames when it starts from agreeing frames. -/
+/-- Each instruction of the dispatch gives agreeing frames when it starts from agreeing frames.
+
+The transaction must not be a frame transaction of EIP-8141.
+
+There TXTRACE and EVENTDATACOPY read the whole state without recording reads.
+
+APPROVE writes it. -/
 theorem instruction_agrees {account : Address → Prop}
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) {e1 e2 : Evm fork Meter}
+    -- APPROVE writes the state in a frame transaction, by EIP-8141.
+    (plain : e1.message.txEnv.frame = none)
     (hrel : FrameAgrees account slot code e1 e2)
     -- Each account of the first set needs its code hash empty, written, or in the code set.
     --
@@ -1230,6 +1446,6 @@ theorem instruction_agrees {account : Address → Prop}
       -- A success needs the reads of the frame it gives in the sets.
       ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
         ∃ a2, run e2 = .ok a2 ∧ FrameAgrees account slot code a1 a2 :=
-  instruction_keeps hrun e1 e2 hrel hcodes hcurrent
+  instruction_keeps hrun e1 e2 plain hrel hcodes hcurrent
 
 end EthLib.Execution.Evm

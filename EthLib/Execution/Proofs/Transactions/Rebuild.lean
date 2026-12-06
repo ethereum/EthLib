@@ -331,13 +331,16 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
 
 Its caller must have a nonce or code.
 
-A call must run at its recipient, as the message of a transaction does. -/
+A call must run at its recipient, as the message of a transaction does.
+
+APPROVE writes the state in a frame transaction, by EIP-8141, so those are left out. -/
 theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     (hfork : .spuriousDragon ≤ fork) {block : BlockState} {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
     (valid : RebuildState block state) (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
+    (plain : message.txEnv.frame = none)
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     RebuildState block output.state := by
@@ -353,6 +356,10 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
   · rw [hprep] at h
     dsimp only at h
     obtain ⟨vfirst, hcf, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget hprep
+    -- The first frame keeps the transaction of the message.
+    have hplain : first.message.txEnv.frame = none := by
+      rw [txEnv_prepareFirstFrame hprep]
+      exact plain
     have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
         (CallOutput.ofFrame evm r t).state = evm.state := by
       intro evm r t
@@ -364,13 +371,14 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
       rw [hframe]
-      exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) (.inr hcf) hrun).1
+      exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) (.inr hcf) hplain
+        hrun).1
     · rename_i target hsome
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
       rw [hframe]
       have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
-      exact (processMessage_rebuildState hfork vfirst (hcode hne) (.inr hcf) hrun).1
+      exact (processMessage_rebuildState hfork vfirst (hcode hne) (.inr hcf) hplain hrun).1
 
 /-! ## The deletions -/
 
@@ -580,11 +588,12 @@ private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencu
   obtain ⟨target, bought, message, out, settled, hrun⟩ := runTransaction_eq_ok h
   -- Buying the gas keeps the rebuild property of the state on its block.
   obtain ⟨vb, hcaller, htarget⟩ := hrun.messageReady code delegations
+  have plain := hrun.plain (allocateGas fork tx included.intrinsicGas).reservoir
   obtain ⟨-, -, -, hOutput, -, hSettle, hDeleted⟩ := hrun
   -- So do its authorizations and its message.
   have vout := processMessageCall_rebuildState (Nat.le_trans (by decide) hfork)
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
-    vb hcaller htarget hOutput
+    vb hcaller htarget plain hOutput
   -- So does the settlement of the gas.
   obtain ⟨vs, -⟩ := settleGas_rebuildState (Nat.le_trans (by decide) hfork) vout hSettle
   refine deleteAccounts_rebuildEnd vs (fun address hmem => ?_) (fun address hmem => ?_)

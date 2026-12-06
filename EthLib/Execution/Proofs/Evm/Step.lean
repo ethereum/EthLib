@@ -173,6 +173,181 @@ theorem chargeStateGas_sameContext {evm after : Evm fork Meter} {amount : Nat}
   cases h
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- A charge of state gas for a slot is a charge of state gas, then new records of the frame. -/
+theorem chargeSlotStateGas_eq_ok {evm after : Evm fork Meter} {address : Base.Address}
+    {key : Base.Bytes32} {amount : Nat}
+    (h : chargeSlotStateGas evm address key amount = .ok after) :
+    ∃ mid st, chargeStateGas evm amount = .ok mid ∧
+      after = { mid with substate := { mid.substate with frame := st } } := by
+  obtain ⟨mid, hc, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · split at h
+    · cases h
+      exact ⟨_, _, hc, rfl⟩
+    · cases h
+      exact ⟨_, _, hc, rfl⟩
+  · cases h
+    exact ⟨_, _, hc, rfl⟩
+
+/-- A refill of state gas for a slot changes only the meter and the records of the frame. -/
+theorem refillSlotStateGas_eq (evm : Evm fork Meter) (address : Base.Address)
+    (key : Base.Bytes32) (amount : Nat) :
+    ∃ gas st, refillSlotStateGas evm address key amount =
+      { evm with gas, substate := { evm.substate with frame := st } } := by
+  unfold refillSlotStateGas
+  split
+  · exact ⟨_, evm.substate.frame, rfl⟩
+  · dsimp only
+    split
+    · exact ⟨evm.gas, evm.substate.frame, rfl⟩
+    · split
+      · exact ⟨_, _, rfl⟩
+      · exact ⟨evm.gas, _, rfl⟩
+
+/-- A refill of state gas for a slot keeps the message. -/
+@[simp] theorem message_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).message =
+      evm.message := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the state. -/
+@[simp] theorem state_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).state =
+      evm.state := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the code. -/
+@[simp] theorem code_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).code =
+      evm.code := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the memory. -/
+@[simp] theorem memory_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).memory =
+      evm.memory := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the stack. -/
+@[simp] theorem stack_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).stack =
+      evm.stack := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the program counter. -/
+@[simp] theorem pc_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).pc =
+      evm.pc := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the valid jump destinations. -/
+@[simp] theorem validJumpDestinations_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).validJumpDestinations =
+      evm.validJumpDestinations := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the running flag. -/
+@[simp] theorem running_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).running =
+      evm.running := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the output. -/
+@[simp] theorem output_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).output =
+      evm.output := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the return data. -/
+@[simp] theorem returnData_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).returnData =
+      evm.returnData := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the error. -/
+@[simp] theorem error_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).error =
+      evm.error := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the accounts to delete. -/
+@[simp] theorem accountsToDelete_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).substate.accountsToDelete =
+      evm.substate.accountsToDelete := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the logs. -/
+@[simp] theorem logs_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).substate.logs =
+      evm.substate.logs := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the simulated logs. -/
+@[simp] theorem simulatedLogs_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).substate.simulatedLogs =
+      evm.substate.simulatedLogs := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the touched accounts. -/
+@[simp] theorem touchedAccounts_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).substate.touchedAccounts =
+      evm.substate.touchedAccounts := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the refund counter. -/
+@[simp] theorem refundCounter_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).substate.refundCounter =
+      evm.substate.refundCounter := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the accessed addresses. -/
+@[simp] theorem accessedAddresses_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).substate.accessedAddresses =
+      evm.substate.accessedAddresses := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
+/-- A refill of state gas for a slot keeps the accessed storage keys. -/
+@[simp] theorem accessedStorageKeys_refillSlotStateGas
+    (evm : Evm fork Meter) (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
+    (refillSlotStateGas evm address key amount).substate.accessedStorageKeys =
+      evm.substate.accessedStorageKeys := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+
 /-- A charge for a price and memory keeps the message, the state, the substate and the code. -/
 theorem chargeGasAndMemory_sameContext {evm after : Evm fork Meter} {cost : Nat}
     {ranges : List (U256 × U256)} (h : chargeGasAndMemory evm cost ranges = .ok after) :

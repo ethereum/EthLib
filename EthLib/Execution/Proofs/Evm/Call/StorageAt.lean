@@ -129,6 +129,37 @@ theorem KeptOrRead.of_keptOrWiped {address : Address} {a b c : TransactionState}
   · exact .inl (h.trans h')
   · exact .inr h'
 
+/-- A successful write of storage reads the account it writes. -/
+theorem mem_accountReads_setStorage {tx tx' : TransactionState} {other : Address} {key : Bytes32}
+    {value : U256} (h : tx.setStorage other key value = .ok tx') : other ∈ tx'.accountReads := by
+  unfold TransactionState.setStorage at h
+  split at h
+  · cases h
+  · cases h
+    exact (TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)
+
+/-- A successful write of storage keeps or wipes the storage of `address`, or reads it. -/
+theorem keptOrRead_setStorage {address : Address} {tx tx' : TransactionState} {other : Address}
+    {key : Bytes32} {value : U256} (h : tx.setStorage other key value = .ok tx') :
+    KeptOrRead address tx tx' := by
+  by_cases hat : address = other
+  · subst hat
+    exact .inr (mem_accountReads_setStorage h)
+  · exact .inl (keptOrWiped_setStorage h hat)
+
+/-- A successful APPROVE keeps every read, and the storage of `address` unless it reads it.
+
+It writes the slots of the nonce manager, and so reads that account, by EIP-8250. -/
+theorem keptOrRead_approveStep {address : Address} {evm after : Evm fork Meter}
+    (h : approveStep evm = .ok after) :
+    evm.state.ReadsLe after.state ∧ KeptOrRead address evm.state after.state :=
+  rel_approveStep (P := fun a b => a.ReadsLe b ∧ KeptOrRead address a b)
+    (fun _ => ⟨.refl _, .inl (.refl _ _)⟩)
+    (fun hab hbc => ⟨hab.1.trans hbc.1, hab.2.trans hbc.2 hbc.1⟩)
+    (fun h => ⟨readsLe_modifyState h, .inl (keptOrWiped_incrementNonce h)⟩)
+    (fun h => ⟨readsLe_modifyState h, .inl (keptOrWiped_setAccountBalance h)⟩)
+    (fun h => ⟨readsLe_setStorage h, keptOrRead_setStorage h⟩) h
+
 /-- What a message keeps: the block, every read, and the storage of `address` unless it reads it.
 
 It keeps them when it starts from a state that has read `address`, if it runs at `address`. -/
@@ -154,8 +185,6 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         ReadRel address message state substate meter ended.val) := by
-  let T := ((stepRules_keptOrWiped (fork := fork) (Meter := Meter) address).and
-    stepRules_readsLe).and stepRules_parent
   -- A frame keeps its message, its block and every read, and the storage unless it reads it.
   let R : Evm fork Meter → Evm fork Meter → Prop := fun a b =>
     b.message = a.message ∧ b.state.parent = a.state.parent ∧ a.state.ReadsLe b.state ∧
@@ -163,17 +192,26 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
   -- A frame at `address` has read it.
   let Inv : Evm fork Meter → Prop := fun e =>
     e.message.currentTarget = address → address ∈ e.state.accountReads
-  have conv : ∀ {a b : Evm fork Meter}, Inv a →
-      ((b.message = a.message ∧ (a.message.currentTarget ≠ address →
-        KeptOrWiped address a.state b.state)) ∧ a.state.ReadsLe b.state) ∧
-        b.state.parent = a.state.parent → R a b := by
-    intro a b hinv h
-    refine ⟨h.1.1.1, h.2, h.1.2, ?_⟩
-    by_cases hat : a.message.currentTarget = address
-    · exact .inr (h.1.2.accountReads _ (hinv hat))
-    · exact .inl (h.1.1.2 hat)
   have static : ∀ {a b : Evm fork Meter}, StaticStep a b → R a b := fun h =>
     ⟨h.message, h.parent, h.tracker.readsLe, .inl (.of_sameOutside h.state List.not_mem_nil)⟩
+  -- Each write of a step keeps `R`: a write of the storage of `address` reads the account.
+  have U : StepRules fork R :=
+    { trans := fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.1.trans hab.2.1,
+        hab.2.2.1.trans hbc.2.2.1, hab.2.2.2.trans hbc.2.2.2 hbc.2.2.1⟩
+      static := static
+      sstore := fun evm _ _ _ h => ⟨rfl, TransactionState.parent_setStorage h,
+        readsLe_setStorage h, keptOrRead_setStorage h⟩
+      tstore := fun evm a k v => ⟨rfl, rfl, stepRules_readsLe.tstore evm a k v,
+        .inl (.of_eq fun _ => rfl)⟩
+      log := fun _ hs _ hm _ => ⟨hm, by rw [hs], by rw [hs]; exact .refl _,
+        by rw [hs]; exact .inl (.refl _ _)⟩
+      incrementNonce := fun _ _ _ h => ⟨rfl, TransactionState.parent_incrementNonce h,
+        readsLe_modifyState h, .inl (keptOrWiped_incrementNonce h)⟩
+      incorporate := fun h => ⟨message_incorporateChild _ _,
+        by rw [state_incorporateChild]; exact h.2.1, by rw [state_incorporateChild]; exact h.2.2.1,
+        by rw [state_incorporateChild]; exact h.2.2.2⟩
+      selfdestruct := fun _ _ h => ⟨message_finishSelfdestruct h, parent_finishSelfdestruct h,
+        readsLe_finishSelfdestruct h, .inl (keptOrWiped_finishSelfdestruct h)⟩ }
   refine processMessage_rel_byKind (R := R) (Inv := Inv) (Mcall := ReadRel address)
     (Mcreate := ReadRel address) (fun evm => static (.refl evm))
     (fun {a b c} hab hbc => ⟨hbc.1.trans hab.1, hbc.2.1.trans hab.2.1, hab.2.2.1.trans hbc.2.2.1,
@@ -185,11 +223,12 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
     (fun h _ => static (staticStep_runPrecompile h))
     (fun {message state entry substate entrySubstate meter ended} hentry hrun hread => ?_)
     (fun {message state prepared substate meter evm after} hp hm hd hread => ?_) n
-  · have k := T.step hstep
+  · have k := U.step_of_approve (fun _ ha => ⟨(approveStep_eq_ok ha).2.1, parent_approveStep ha,
+      keptOrRead_approveStep ha⟩) hstep
     cases result with
-    | next after => exact conv hinv k
+    | next after => exact k
     | child caller message resume =>
-      have kc := conv hinv k.1
+      have kc := k.1
       refine ⟨kc, fun child after hres hc => ?_⟩
       rw [childRelByKind_self] at hc
       -- The message starts from a state that has read the account it runs at.

@@ -268,16 +268,18 @@ theorem instruction_fails {op : Op} {run : Evm fork Meter → Except EvmError (E
       obtain ⟨rfl, rfl⟩ := hw
     · exact tloadStep_fails h
     · exact tstoreStep_fails h
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
     exact logStep_fails h
+  rcases orElse_eq_some hrun with hf | hf
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
     exact selfdestructStep_fails h
+  · exact frameStep_fails hf hw h
 
 end EthLib.Execution.Evm

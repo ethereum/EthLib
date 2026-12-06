@@ -99,6 +99,17 @@ theorem stepRules_hasCodes :
     rw [state_incorporateChild]
     exact h
 
+/-- A successful APPROVE keeps the block and the code of each account available. -/
+theorem hasCodes_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    after.state.parent = evm.state.parent ∧ (HasCodes evm.state → HasCodes after.state) ∧
+      (HasPreCodes evm.state → HasPreCodes after.state) :=
+  ⟨parent_approveStep h,
+    rel_approveStep (P := fun a b => (HasCodes a → HasCodes b) ∧ (HasPreCodes a → HasPreCodes b))
+      (fun _ => ⟨id, id⟩) (fun hab hbc => ⟨fun h => hbc.1 (hab.1 h), fun h => hbc.2 (hab.2 h)⟩)
+      (fun h => ⟨hasCodes_incrementNonce h, hasPreCodes_modifyState h⟩)
+      (fun h => ⟨hasCodes_setAccountBalance h, hasPreCodes_modifyState h⟩)
+      (fun h => ⟨hasCodes_setStorage h, hasPreCodes_setStorage h⟩) h⟩
+
 /-! ## Messages -/
 
 /-- The state that a message enters keeps the code of each account of the state it is sent from.
@@ -174,7 +185,8 @@ theorem processMessage_hasCodes [LawfulGasMeter Meter] (n : Nat) :
         (HasCodes state → HasCodes ended.val.state) ∧
           (HasPreCodes state → HasPreCodes ended.val.state)) := by
   -- Every step keeps the code of each account available, and so does a run of a frame.
-  have keeps := (stepRules_hasCodes (fork := fork) (Meter := Meter)).processMessage
+  have keeps := (stepRules_hasCodes (fork := fork) (Meter := Meter)).processMessage_of_approve
+    hasCodes_approveStep
     (M := fun _ state _ _ ended => ended.state.parent = state.parent ∧
       (HasCodes state → HasCodes ended.state) ∧ (HasPreCodes state → HasPreCodes ended.state))
     (fun {message state _ _ _ _ _} hentry hrun => by

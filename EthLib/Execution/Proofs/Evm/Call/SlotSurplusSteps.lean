@@ -58,11 +58,35 @@ private theorem slotSurplus_eq_of_net {a b : Evm fork StateGasMeter} {refill cha
   rw [Int.mul_sub] at hnet
   omega
 
+/-- Outside a frame transaction, the refill of a slot is a refill of state gas. -/
+private theorem refillSlotStateGas_of_plain {evm : Evm fork StateGasMeter}
+    (plain : evm.message.txEnv.frame = none) (address : Base.Address) (key : Base.Bytes32)
+    (amount : Nat) : refillSlotStateGas evm address key amount = refillStateGas evm amount := by
+  unfold refillSlotStateGas
+  rw [plain]
+
+/-- Outside a frame transaction, the charge of a slot is a charge of state gas. -/
+private theorem chargeSlotStateGas_of_plain {evm : Evm fork StateGasMeter}
+    (plain : evm.message.txEnv.frame = none) (address : Base.Address) (key : Base.Bytes32)
+    (amount : Nat) : chargeSlotStateGas evm address key amount = chargeStateGas evm amount := by
+  unfold chargeSlotStateGas
+  cases hc : chargeStateGas evm amount with
+  | error e => rfl
+  | ok mid =>
+    have hm : mid.message.txEnv.frame = none := by
+      rw [(chargeStateGas_sameContext hc).message]
+      exact plain
+    simp only [bind, Except.bind, hm]
+    rfl
+
 /-- From Glamsterdam, SSTORE pays for its slots.
 
-The frame must run, and its current account must have a nonce or code. -/
+The frame must run, and its current account must have a nonce or code.
+
+The transaction must not be a frame transaction, where a refill may go to an earlier frame. -/
 private theorem paysSlots_sstoreStep (hfork : .glamsterdam ≤ fork)
     {evm after : Evm fork StateGasMeter} (running : evm.running = true)
+    (plain : evm.message.txEnv.frame = none)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : sstoreStep evm = .ok after) : PaysSlots evm after := by
   unfold sstoreStep at h
@@ -84,6 +108,15 @@ private theorem paysSlots_sstoreStep (hfork : .glamsterdam ≤ fork)
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+    have p2 : e2.message.txEnv.frame = none := by
+      rw [c2.message]
+      exact plain
+    rw [refillSlotStateGas_of_plain ?p] at h4
+    case p => exact p2
+    have p4 : e4.message.txEnv.frame = none := by
+      rw [(chargeGas_sameContext h4).message]
+      exact p2
+    rw [chargeSlotStateGas_of_plain p4] at h5
     split at h
     · cases h
     obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
@@ -140,12 +173,56 @@ private theorem paysSlots_selfdestructStep {evm after : Evm fork StateGasMeter}
     simp only [slotSurplus, hslots]
   · exact paysSlots_exceptionalHalt _ _ _
 
+/-- Each instruction of a frame transaction but APPROVE keeps the surplus. -/
+private theorem surplusKept_frameStep {op : Op}
+    {step : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
+    (hf : frameStep fork op = some step) (hop : op ≠ .approve)
+    {evm after : Evm fork StateGasMeter} (h : step evm = .ok after) : SurplusKept evm after := by
+  unfold frameStep at hf
+  split at hf
+  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+    case approve => exact absurd rfl hop
+    case txparam =>
+      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact (((surplusKept_popWord h1).trans (surplusKept_chargeGas h2)).trans
+        (surplusKept_pushWord h3) :)
+    all_goals first
+      | (obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+         cases h
+         exact ((((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
+           (surplusKept_chargeGas h3)).trans (surplusKept_pushWord h4) :))
+      | (obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+         obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+         cases h
+         exact ((((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
+           (surplusKept_popWord h3)).trans ((surplusKept_popWord h4).trans
+           (surplusKept_chargeGasAndMemory h5)) :))
+  · cases hf
+
 /-- From Glamsterdam, each instruction that gives the next frame pays for its slots.
 
-The frame must run, and its current account must have a nonce or code. -/
+The frame must run, and its current account must have a nonce or code.
+
+APPROVE writes the state in a frame transaction, by EIP-8141, so the transaction is not one. -/
 theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
     {run : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
     {evm after : Evm fork StateGasMeter} (running : evm.running = true)
+    (plain : evm.message.txEnv.frame = none)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : PaysSlots evm after := by
   unfold instruction at hrun
@@ -168,13 +245,26 @@ theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
   rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     case sload => exact paysSlots_of_surplusKept running (surplusKept_sloadStep h)
-    case sstore => exact paysSlots_sstoreStep hfork running hcode h
+    case sstore => exact paysSlots_sstoreStep hfork running plain hcode h
   rcases orElse_eq_some hrun with hf | hrun
   · exact paysSlots_of_surplusKept running (surplusKept_transientStorageStep hf h)
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact paysSlots_of_surplusKept running (surplusKept_logOpStep hf h)
+  rcases orElse_eq_some hrun with hf | hf
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     exact paysSlots_selfdestructStep running h
+  -- APPROVE runs only in a frame transaction.
+  by_cases hop : op = .approve
+  · subst hop
+    unfold frameStep at hf
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      obtain ⟨-, -, -, -, view, hv⟩ := approveStep_eq_ok h
+      rw [plain] at hv
+      cases hv
+    · cases hf
+  · exact paysSlots_of_surplusKept running (surplusKept_frameStep hf hop h)
 
 end EthLib.Execution.Evm

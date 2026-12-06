@@ -85,7 +85,12 @@ def addedOpcodes : List (UInt8 × Fork) :=
     -- SLOTNUM, EIP-7843
     (0x4b, .glamsterdam),
     -- DUPN, SWAPN and EXCHANGE, EIP-8024
-    (0xe6, .glamsterdam), (0xe7, .glamsterdam), (0xe8, .glamsterdam)]
+    (0xe6, .glamsterdam), (0xe7, .glamsterdam), (0xe8, .glamsterdam),
+    -- APPROVE and the six introspection instructions, EIP-8141
+    (0xaa, .hegota), (0xb0, .hegota), (0xb1, .hegota), (0xb2, .hegota), (0xb3, .hegota),
+    (0xb4, .hegota), (0xb5, .hegota),
+    -- TXTRACE and EVENTDATACOPY, EIP-7906
+    (0xb6, .hegota), (0xb7, .hegota)]
 
 /-- Each opcode is from the fork that its EIP gives, or from Frontier when it has no such EIP. -/
 theorem since_eq_addedOpcodes (op : Op) :

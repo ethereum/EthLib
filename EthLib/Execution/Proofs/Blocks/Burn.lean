@@ -204,7 +204,7 @@ theorem SystemCallBurns.supply_eq {env : BlockEnvironment fork} {block : BlockSt
     (h : SystemCallBurns env block target data out log) :
     out.state.supply + log.total = (TransactionState.ofBlock block).supply := by
   unfold SystemCallBurns at h
-  split at h <;> exact h.supply
+  split at h <;> exact h.supply rfl
 
 /-- From Glamsterdam, a certified system call burns nothing. -/
 theorem SystemCallBurns.total_eq_zero_of_glamsterdam {env : BlockEnvironment fork}

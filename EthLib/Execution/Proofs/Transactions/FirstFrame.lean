@@ -126,4 +126,18 @@ theorem prepareFirstFrame_call_eq_ok {target : Address} (htarget : message.targe
     cases h
     exact .inr ⟨delegate, meter', code', rfl, hmeter', mapError_ok_iff.mp hcode', rfl⟩
 
+/-- The first frame of a message keeps the transaction of the message. -/
+theorem txEnv_prepareFirstFrame
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    first.message.txEnv = message.txEnv := by
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    rfl
+  | some _ =>
+    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h <;>
+    rfl
+
 end EthLib.Execution.Transactions

@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Evm.Instructions.AccountData
 public import EthLib.Execution.Evm.Instructions.ControlFlow
 public import EthLib.Execution.Evm.Instructions.EnvironmentData
+public import EthLib.Execution.Evm.Instructions.FrameData
 public import EthLib.Execution.Evm.Instructions.LogData
 public import EthLib.Execution.Evm.Instructions.MemoryData
 public import EthLib.Execution.Evm.Instructions.Return
@@ -135,6 +136,31 @@ theorem chargeStateGas_pays [LawfulGasMeter Meter] {evm after : Evm fork Meter} 
 theorem refillStateGas_pays [LawfulGasMeter Meter] (evm : Evm fork Meter) (amount : Nat) :
     Pays 0 evm (refillStateGas evm amount) :=
   ⟨LawfulGasMeter.gasHeld_refill _ _, rfl⟩
+
+/-- A refill of state gas for a slot pays nothing, and raises no gas held. -/
+theorem refillSlotStateGas_pays [LawfulGasMeter Meter] (evm : Evm fork Meter) (address : Address)
+    (key : Bytes32) (amount : Nat) : Pays 0 evm (refillSlotStateGas evm address key amount) := by
+  unfold refillSlotStateGas
+  split
+  · exact refillStateGas_pays _ _
+  · dsimp only
+    split
+    · exact .of_eq rfl rfl
+    · split
+      · exact ⟨LawfulGasMeter.gasHeld_refill _ _, rfl⟩
+      · exact .of_eq rfl rfl
+
+/-- A charge of state gas for a slot pays nothing, and raises no gas held. -/
+theorem chargeSlotStateGas_pays [LawfulGasMeter Meter] {evm after : Evm fork Meter}
+    {address : Address} {key : Bytes32} {amount : Nat}
+    (h : chargeSlotStateGas evm address key amount = .ok after) : Pays 0 evm after := by
+  obtain ⟨mid, hc, h⟩ := Base.bind_ok_iff.mp h
+  have hp := chargeStateGas_pays hc
+  split at h
+  · split at h
+    · cases h; exact hp
+    · cases h; exact ⟨hp.gasHeld, hp.running⟩
+  · cases h; exact hp
 
 /-- A charge of a price and of the growth of memory pays at least the price. -/
 theorem chargeGasAndMemory_pays [LawfulGasMeter Meter] {evm after : Evm fork Meter}
@@ -732,8 +758,8 @@ theorem sstoreStep_measure_lt {evm after : Evm fork Meter} (h : sstoreStep evm =
     cases h
     refine ((((((((popWord_pays h1).trans (popWord_pays h2)).trans
       (accessStorageKey_pays _ _ _)).trans (recordStorageRead_pays _ _ _)).trans
-      (refillStateGas_pays _ _)).trans (chargeGas_pays h3)).trans
-      (chargeStateGas_pays h4)).mono (m := 1) ?_).congr rfl rfl |>.measure_lt running
+      (refillSlotStateGas_pays _ _ _ _)).trans (chargeGas_pays h3)).trans
+      (chargeSlotStateGas_pays h4)).mono (m := 1) ?_).congr rfl rfl |>.measure_lt running
     simp only [Nat.zero_add, Nat.add_zero]
     exact one_le_sstoreCost _ _ _ _ _
   · simp only [id, measure_exceptionalHalt]
@@ -816,5 +842,153 @@ theorem logOpStep_measure_lt {op : Op}
   case log =>
     subst hf
     exact ((logStep_pays h).mono).measure_lt running
+
+/-! ## The instructions of a frame transaction -/
+
+/-- TXPARAM pays its price. -/
+theorem txparamStep_pays {evm after : Evm fork Meter} (h : txparamStep evm = .ok after) :
+    Pays OPCODE_TXPARAM evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact ((((popWord_pays h1).trans (chargeGas_pays h2)).trans (pushWord_pays h3)).mono
+    (m := OPCODE_TXPARAM) (by omega)).congr rfl rfl
+
+/-- FRAMEDATALOAD pays its price. -/
+theorem framedataloadStep_pays {evm after : Evm fork Meter}
+    (h : framedataloadStep evm = .ok after) : Pays OPCODE_FRAMEDATALOAD evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact (((((popWord_pays h1).trans (popWord_pays h2)).trans (chargeGas_pays h3)).trans
+    (pushWord_pays h4)).mono (m := OPCODE_FRAMEDATALOAD) (by omega)).congr rfl rfl
+
+/-- A copy of the bytes of a frame transaction to memory pays at least its base price. -/
+theorem frameCopy_pays {base : Nat} {source : FrameTxEnv → U256 → Option ByteArray}
+    {evm after : Evm fork Meter} (h : frameCopy base source evm = .ok after) :
+    Pays base evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact ((((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
+    (popWord_pays h4)).trans (chargeGasAndMemory_pays h5)).mono (m := base) (by omega)).congr
+    rfl rfl
+
+/-- FRAMEPARAM pays its price. -/
+theorem frameparamStep_pays {evm after : Evm fork Meter} (h : frameparamStep evm = .ok after) :
+    Pays OPCODE_FRAMEPARAM evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact (((((popWord_pays h1).trans (popWord_pays h2)).trans (chargeGas_pays h3)).trans
+    (pushWord_pays h4)).mono (m := OPCODE_FRAMEPARAM) (by omega)).congr rfl rfl
+
+/-- SIGPARAM pays its price. -/
+theorem sigparamStep_pays {evm after : Evm fork Meter} (h : sigparamStep evm = .ok after) :
+    Pays OPCODE_SIGPARAM evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact (((((popWord_pays h1).trans (popWord_pays h2)).trans (chargeGas_pays h3)).trans
+    (pushWord_pays h4)).mono (m := OPCODE_SIGPARAM) (by omega)).congr rfl rfl
+
+/-- TXTRACE pays its price. -/
+theorem txtraceStep_pays {evm after : Evm fork Meter} (h : txtraceStep evm = .ok after) :
+    Pays OPCODE_TXTRACE evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact (((((popWord_pays h1).trans (popWord_pays h2)).trans (chargeGas_pays h3)).trans
+    (pushWord_pays h4)).mono (m := OPCODE_TXTRACE) (by omega)).congr rfl rfl
+
+/-- EVENTDATACOPY pays at least its base price. -/
+theorem eventdatacopyStep_pays {evm after : Evm fork Meter}
+    (h : eventdatacopyStep evm = .ok after) : Pays OPCODE_EVENTDATACOPY_BASE evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact ((((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
+    (popWord_pays h4)).trans (chargeGasAndMemory_pays h5)).mono
+    (m := OPCODE_EVENTDATACOPY_BASE) (by omega)).congr rfl rfl
+
+/-- APPROVE stops the frame, with no more gas, whether it approves or reverts. -/
+theorem approveStep_stops {evm after : Evm fork Meter}
+    (h : approveStep evm = .ok after) :
+    GasMeter.gasHeld after.gas ≤ GasMeter.gasHeld evm.gas ∧ after.running = false := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  have paid := ((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
+    (chargeGasAndMemory_pays h4)).gasHeld
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  simp only [Nat.add_zero] at paid
+  dsimp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+    exact ⟨paid, rfl⟩
+  split at h
+  · cases h
+    exact ⟨paid, rfl⟩
+  split at h
+  · cases h
+    exact ⟨paid, rfl⟩
+  · cases h
+  · cases h
+  · obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact ⟨Nat.le_trans (chargeStateGas_pays h5).gasHeld paid, rfl⟩
+
+/-- Each instruction of a frame transaction lowers the measure. -/
+theorem frameStep_measure_lt {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
+    (hf : frameStep fork op = some f) (h : f evm = .ok after) (running : evm.running = true) :
+    measure after < measure evm := by
+  unfold frameStep at hf
+  split at hf
+  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+    case approve =>
+      obtain ⟨gas, stops⟩ := approveStep_stops h
+      exact measure_lt_of_stop gas stops running
+    case txparam => exact ((txparamStep_pays h).mono).measure_lt running
+    case framedataload => exact ((framedataloadStep_pays h).mono).measure_lt running
+    case frameparam => exact ((frameparamStep_pays h).mono).measure_lt running
+    case sigparam => exact ((sigparamStep_pays h).mono).measure_lt running
+    case txtrace => exact ((txtraceStep_pays h).mono).measure_lt running
+    case eventdatacopy => exact ((eventdatacopyStep_pays h).mono).measure_lt running
+    all_goals exact ((frameCopy_pays h).mono).measure_lt running
+  · cases hf
 
 end EthLib.Execution.Evm

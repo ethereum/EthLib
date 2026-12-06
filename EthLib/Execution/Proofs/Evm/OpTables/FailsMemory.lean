@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.OpTables.Fails
+public import EthLib.Execution.Proofs.Evm.OpTables.Memory
+public import EthLib.Execution.Proofs.Evm.Instructions.FrameData
 
 /-!
 # Proofs: the errors of control flow, memory, the environment and RETURN follow the tables
@@ -260,5 +262,146 @@ theorem environmentStep_fails {op : Op} {f : Evm fork Meter → Except EvmError 
     | exact readNumber_fails h
     | exact blockhashStep_fails h
     | exact blobhashStep_fails h
+
+/-! ## The instructions of a frame transaction -/
+
+omit [GasMeter Meter] [LawfulGasMeter Meter] in
+/-- An unavailable value follows any tables. -/
+theorem FailsByTables.unavailable {t l : Nat} {a : Evm fork Meter} :
+    FailsByTables t l a .unavailable :=
+  .of_halts nofun nofun rfl
+
+/-- TXPARAM fails by its tables. -/
+theorem txparamStep_fails {evm : Evm fork Meter} {e : EvmError}
+    (h : txparamStep evm = .error e) : FailsByTables 1 1 evm e := by
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+  · exact .pop (.refl _) h
+  rcases Base.bind_eq_error h with h | ⟨e2, h2, h⟩
+  · rw [chargeGas_eq_error h]
+    exact .outOfGas
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · rw [available_error h]
+    exact .unavailable
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · rw [available_error h]
+    exact .unavailable
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · exact .push ((popWord_moves h1).trans (chargeGas_moves h2)) h
+  · cases h
+
+/-- Each read of two words fails by its tables. -/
+theorem twoWordRead_fails {evm : Evm fork Meter} {e : EvmError}
+    (h : framedataloadStep evm = .error e ∨ frameparamStep evm = .error e ∨
+      sigparamStep evm = .error e ∨ txtraceStep evm = .error e) :
+    FailsByTables 2 1 evm e := by
+  rcases h with h | h | h | h <;>
+  · rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+    · exact .pop (.refl _) h
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e2⟩, h2, h⟩
+    · exact .pop (popWord_moves h1) h
+    rcases Base.bind_eq_error h with h | ⟨e3, h3, h⟩
+    · rw [chargeGas_eq_error h]
+      exact .outOfGas
+    rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+    · first
+        | rw [available_error h]
+        | rw [assertView_error h]
+      exact .unavailable
+    rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+    · rw [available_error h]
+      exact .unavailable
+    rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+    · exact .push (((popWord_moves h1).trans (popWord_moves h2)).trans (chargeGas_moves h3)) h
+    · cases h
+
+/-- A copy of four words fails by its tables. -/
+theorem fourWordCopy_fails {base : Nat} {source : FrameTxEnv → U256 → Option ByteArray}
+    {evm : Evm fork Meter} {e : EvmError}
+    (h : frameCopy base source evm = .error e ∨ eventdatacopyStep evm = .error e) :
+    FailsByTables 4 0 evm e := by
+  rcases h with h | h <;>
+  · rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+    · exact .pop (.refl _) h
+    have m1 := popWord_moves h1
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e2⟩, h2, h⟩
+    · exact .pop m1 h
+    have m2 := m1.trans (popWord_moves h2)
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e3⟩, h3, h⟩
+    · exact .pop m2 h
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e4⟩, -, h⟩
+    · exact .pop (m2.trans (popWord_moves h3)) h
+    rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+    · rw [chargeGasAndMemory_error h]
+      exact .outOfGas
+    rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+    · first
+        | rw [available_error h]
+        | rw [assertView_error h]
+      exact .unavailable
+    rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+    · rw [available_error h]
+      exact .unavailable
+    · cases h
+
+/-- APPROVE fails by its tables. -/
+theorem approveStep_fails {evm : Evm fork Meter} {e : EvmError}
+    (h : approveStep evm = .error e) : FailsByTables 3 0 evm e := by
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+  · exact .pop (.refl _) h
+  have m1 := popWord_moves h1
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e2⟩, h2, h⟩
+  · exact .pop m1 h
+  have m2 := m1.trans (popWord_moves h2)
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e3⟩, h3, h⟩
+  · exact .pop m2 h
+  have m3 := m2.trans (popWord_moves h3)
+  rcases Base.bind_eq_error h with h | ⟨_, h4, h⟩
+  · rw [chargeGasAndMemory_error h]
+    exact .outOfGas
+  have m4 := m3.trans (chargeGasAndMemory_moves h4)
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · rw [available_error h]
+    exact .unavailable
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · rw [available_error h]
+    exact .unavailable
+  dsimp only at h
+  split at h
+  · cases h
+    exact .writeInStaticContext
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  · cases h
+    exact .outOfGas
+  · cases h
+    exact .of_aborts m4 (Nat.le_refl _) rfl
+  · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+    · rw [chargeStateGas_error h]
+      exact .outOfGas
+    · cases h
+
+/-- Each instruction of a frame transaction fails by its tables. -/
+theorem frameStep_fails {op : Op} {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    {evm : Evm fork Meter} {takes leaves : Nat} {immediate : UInt8} {e : EvmError}
+    (hf : frameStep fork op = some f) (hw : op.stackWords immediate = some (takes, leaves))
+    (h : f evm = .error e) : FailsByTables takes leaves evm e := by
+  unfold frameStep at hf
+  split at hf
+  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
+      simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
+      obtain ⟨rfl, rfl⟩ := hw
+    case approve => exact approveStep_fails h
+    case txparam => exact txparamStep_fails h
+    case framedataload => exact twoWordRead_fails (.inl h)
+    case frameparam => exact twoWordRead_fails (.inr (.inl h))
+    case sigparam => exact twoWordRead_fails (.inr (.inr (.inl h)))
+    case txtrace => exact twoWordRead_fails (.inr (.inr (.inr h)))
+    case eventdatacopy => exact fourWordCopy_fails (base := 0) (source := fun _ _ => none) (.inr h)
+    all_goals exact fourWordCopy_fails (.inl h)
+  · cases hf
 
 end EthLib.Execution.Evm

@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Create
 public import EthLib.Execution.Proofs.Evm.Instructions.AccountData
 public import EthLib.Execution.Proofs.Evm.Instructions.ControlFlow
 public import EthLib.Execution.Proofs.Evm.Instructions.EnvironmentData
+public import EthLib.Execution.Proofs.Evm.Instructions.FrameData
 public import EthLib.Execution.Proofs.Evm.Instructions.LogData
 public import EthLib.Execution.Proofs.Evm.Instructions.MemoryData
 public import EthLib.Execution.Proofs.Evm.Instructions.Return
@@ -61,9 +62,11 @@ theorem size_instruction_mod {op : Op}
   · exact memory_storageStep hf h ▸ hmod
   rcases orElse hrun with hf | hrun
   · exact memory_transientStorageStep hf h ▸ hmod
-  rcases orElse hrun with hf | hf
+  rcases orElse hrun with hf | hrun
   · exact size_logOpStep_mod hf hmod h
+  rcases orElse hrun with hf | hf
   · exact memory_selfdestructOpStep hf h ▸ hmod
+  · exact size_frameStep_mod hf hmod h
 
 /-- Each step keeps the size of memory a multiple of 32.
 

@@ -51,6 +51,13 @@ theorem stepRules_toDeleteLe : StepRules fork (ToDeleteLe (fork := fork) (Meter 
   incrementNonce _ _ _ _ _ hx := hx
   incorporate _ _ hx := mem_accountsToDelete_incorporateChild.mpr (.inl hx)
 
+/-- A successful APPROVE keeps every account to delete. -/
+theorem toDeleteLe_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    ToDeleteLe evm after := by
+  intro x hx
+  rw [(approveStep_writes h).1]
+  exact hx
+
 /-- Every call and creation that returns a frame keeps the accounts to delete of its start.
 
 That holds whether or not the message ends with an error.
@@ -67,7 +74,7 @@ theorem toDeleteLe_processMessage_induction [LawfulGasMeter Meter] (n : Nat) :
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         ∀ address ∈ substate.accountsToDelete,
           address ∈ ended.val.substate.accountsToDelete) :=
-  stepRules_toDeleteLe.processMessage
+  stepRules_toDeleteLe.processMessage_of_approve toDeleteLe_approveStep
     (M := fun _ _ substate _ ended =>
       ∀ address ∈ substate.accountsToDelete, address ∈ ended.substate.accountsToDelete)
     (fun {message state _ substate _ _ ended} hentry hd x hx => by

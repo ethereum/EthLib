@@ -63,12 +63,16 @@ private theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
 
 /-- A message that runs at the address it calls never fails for a storage write with no account.
 
-Nor does a creation. -/
+Nor does a creation.
+
+APPROVE writes the slots of the nonce manager in a frame transaction, by EIP-8250.
+
+So those are left out. -/
 theorem processMessageCall_ne_noAccount [LawfulGasMeter Meter]
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     (target : ∀ to, message.target = some to → to = message.currentTarget)
-    (address : Address) :
+    (plain : message.txEnv.frame = none) (address : Address) :
     processMessageCall (Meter := Meter) chainId message state substate auths paid ≠
       .error (.state (.noAccount address)) := by
   intro h
@@ -83,15 +87,19 @@ theorem processMessageCall_ne_noAccount [LawfulGasMeter Meter]
     · cases h
   · rw [hprep] at h
     dsimp only at h
+    -- The first frame keeps the transaction of the message.
+    have hplain : first.message.txEnv.frame = none := by
+      rw [txEnv_prepareFirstFrame hprep]
+      exact plain
     split at h
     -- A creation needs nothing: its new address gets an account when the creation starts.
     · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processCreateMessage_ne_noAccount address h
+      · exact processCreateMessage_ne_noAccount hplain address h
       · cases h
     · rename_i to hto
       rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
       · rw [target to hto] at hto
-        exact processMessage_ne_noAccount (hosts_prepareFirstFrame hto hprep) address h
+        exact processMessage_ne_noAccount hplain (hosts_prepareFirstFrame hto hprep) address h
       · cases h
 
 /-- A run of a transaction never fails for a write of storage with no account. -/
@@ -131,7 +139,8 @@ private theorem runTransaction_ne_noAccount [LawfulGasMeter Meter]
       simp [hnone] at hto
   rcases Base.bind_eq_error h with h | ⟨output, -, h⟩
   · exact processMessageCall_ne_noAccount (message := { message with
-      reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }) own address h
+      reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }) own
+      (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmsg]) address h
   rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩
   · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
     cases hee

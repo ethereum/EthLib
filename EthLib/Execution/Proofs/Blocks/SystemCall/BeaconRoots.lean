@@ -127,13 +127,14 @@ private theorem set_tail (hfork : .shapella ≤ fork)
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
-  obtain ⟨s', hs', ho', -, ha', hc', -, h'⟩ := sstore_of_account (code := CODE) (pc := 95)
+  -- In a frame transaction, the write also records its frame, which the rest of the run ignores.
+  obtain ⟨s', hs', ho', -, ha', hc', -, h'⟩ := sstore_of_accountG_frame (code := CODE) (pc := 95)
     (gas := gas - 14) (rest := []) (key := add 8191#256 idx) (new := loadWord message.data 0 32)
     (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER]) hstatic rfl (by simp only [CALL_STIPEND]; omega)
     (Nat.le_trans (sstoreTotalCost_le (Nat.le_trans (by decide) hfork) _ _ _ _)
       (by omega)) hacc
-  refine Triple.seq h' ?_
+  refine Triple.seq h'.toHoare (Triple.exists_pre fun _ => ?_)
   refine Spec.consequence (stop (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER])) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, -, hst, -⟩
@@ -174,14 +175,15 @@ theorem spec_set (hfork : .shapella ≤ fork)
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
   have hberlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
-  obtain ⟨s1, hs1, ho1, -, ha1, hc1, -, h1⟩ := sstore_of_account (code := CODE) (pc := 86)
+  -- In a frame transaction, the write also records its frame, which the rest of the run ignores.
+  obtain ⟨s1, hs1, ho1, -, ha1, hc1, -, h1⟩ := sstore_of_accountG_frame (code := CODE) (pc := 86)
     (gas := gas - 37) (rest := [mod message.blockEnv.timestamp 8191#256])
     (key := mod message.blockEnv.timestamp 8191#256) (new := message.blockEnv.timestamp)
     hberlin (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER]) hstatic rfl
     (by simp only [CALL_STIPEND]; omega)
     (Nat.le_trans (sstoreTotalCost_le hberlin _ _ _ _)
       (by omega)) hacc
-  refine Triple.seq h1 ?_
+  refine Triple.seq h1.toHoare (Triple.exists_pre fun _ => ?_)
   refine Spec.consequence (set_tail hfork hstatic (by rw [ha1]; exact hacc)
     (Nat.le_trans (by omega)
       (Nat.sub_le_sub_left (sstoreTotalCost_le hberlin _ _ _ _) _)) _) (fun _ h => h) ?_

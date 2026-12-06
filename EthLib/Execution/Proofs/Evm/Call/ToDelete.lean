@@ -131,6 +131,20 @@ theorem deletesCreated_finishSelfdestruct (hfork : .dencun ≤ fork) {beneficiar
     · exact .inl hx
   · exact .inl hx
 
+/-- A successful APPROVE keeps the created accounts. -/
+theorem createdAccounts_approveStep {evm after : Evm fork Meter}
+    (h : approveStep evm = .ok after) :
+    after.state.createdAccounts = evm.state.createdAccounts :=
+  rel_approveStep (P := fun a b => b.createdAccounts = a.createdAccounts) (fun _ => rfl)
+    (fun hab hbc => hbc.trans hab) (fun h => TransactionState.createdAccounts_modifyState h)
+    (fun h => TransactionState.createdAccounts_modifyState h)
+    TransactionState.createdAccounts_setStorage h
+
+/-- A successful APPROVE keeps the created accounts and the accounts to delete. -/
+theorem deletesCreated_approveStep {evm after : Evm fork Meter}
+    (h : approveStep evm = .ok after) : DeletesCreated evm after :=
+  .of_eq (createdAccounts_approveStep h) (by rw [(approveStep_writes h).1])
+
 /-! ## A step -/
 
 /-- From Cancun, each write of a step keeps the relation. -/
@@ -151,7 +165,7 @@ A message that the step sends must end in a frame related to its caller. -/
 theorem deletesCreated_step (hfork : .dencun ≤ fork) {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : step fork evm = .ok result) :
     result.Keeps DeletesCreated (fun caller _ child => DeletesCreated caller child) evm :=
-  (stepRules_deletesCreated hfork).step h
+  (stepRules_deletesCreated hfork).step_of_approve (fun _ => deletesCreated_approveStep) h
 
 /-! ## Messages -/
 
@@ -252,7 +266,7 @@ theorem deletesCreated_processMessage_induction [LawfulGasMeter Meter] (hfork : 
           ∀ address ∈ ended.val.substate.accountsToDelete,
             address ∈ substate.accountsToDelete ∨
               address ∈ ended.val.state.createdAccounts) :=
-  (stepRules_deletesCreated hfork).processMessage
+  (stepRules_deletesCreated hfork).processMessage_of_approve deletesCreated_approveStep
     (M := fun _ state substate _ ended => CreatedLe state ended.state ∧
       ∀ address ∈ ended.substate.accountsToDelete,
         address ∈ substate.accountsToDelete ∨ address ∈ ended.state.createdAccounts)
@@ -361,7 +375,8 @@ theorem noNewMarks_processMessage_induction [LawfulGasMeter Meter] (hfork : .heg
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         ∀ address ∈ ended.val.substate.accountsToDelete, address ∈ substate.accountsToDelete) :=
-  (stepRules_noNewMarks hfork).processMessage
+  (stepRules_noNewMarks hfork).processMessage_of_approve
+    (fun h x hx => by rwa [(approveStep_writes h).1] at hx)
     (M := fun _ _ substate _ ended =>
       ∀ address ∈ ended.substate.accountsToDelete, address ∈ substate.accountsToDelete)
     (fun {_ state _ substate substate1 _ ended} hentry hd x hx => by

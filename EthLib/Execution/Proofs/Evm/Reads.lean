@@ -4,6 +4,7 @@ public import EthLib.Execution.Evm.Interpreter
 public import EthLib.Execution.Proofs.Evm.Instructions.AccountData
 public import EthLib.Execution.Proofs.Evm.Instructions.ControlFlow
 public import EthLib.Execution.Proofs.Evm.Instructions.EnvironmentData
+public import EthLib.Execution.Proofs.Evm.Instructions.FrameData
 public import EthLib.Execution.Proofs.Evm.Instructions.LogData
 public import EthLib.Execution.Proofs.Evm.Instructions.MemoryData
 public import EthLib.Execution.Proofs.Evm.Instructions.Return
@@ -211,6 +212,7 @@ theorem reads_sstoreStep {evm after : Evm fork Meter} {key new : U256} {rest : L
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨e5', _, h5', rfl⟩ := chargeSlotStateGas_eq_ok h5
     split at h
     · cases h
     obtain ⟨state, hset, h⟩ := Base.bind_ok_iff.mp h
@@ -218,25 +220,26 @@ theorem reads_sstoreStep {evm after : Evm fork Meter} {key new : U256} {rest : L
     have err4 : e4.error = e3.error := by
       obtain ⟨_, -, h4'⟩ := Base.bind_ok_iff.mp h4
       cases h4'
+      exact error_refillSlotStateGas _ _ _ _
+    have err5 : e5'.error = e4.error := by
+      obtain ⟨_, -, h5''⟩ := Base.bind_ok_iff.mp h5'
+      cases h5''
       rfl
-    have err5 : e5.error = e4.error := by
-      obtain ⟨_, -, h5'⟩ := Base.bind_ok_iff.mp h5
-      cases h5'
-      rfl
-    have c5 := (chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5)
-    have hset' : e5.state.setStorage e2.message.currentTarget (U256.toBeBytes key) new =
+    have c5 := (chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5')
+    dsimp only at hset
+    have hset' : e5'.state.setStorage e2.message.currentTarget (U256.toBeBytes key) new =
         .ok state := by
       revert hset
-      cases e5.state.setStorage e2.message.currentTarget (U256.toBeBytes key) new <;>
+      cases e5'.state.setStorage e2.message.currentTarget (U256.toBeBytes key) new <;>
         simp [Except.mapError]
     obtain ⟨ha, hst⟩ := State.TransactionState.reads_setStorage hset'
     refine ⟨?_, .inr ⟨?_, err5.trans (err4.trans s3.2)⟩⟩
     · show state.storageReads = _
-      rw [hst, c5.state]
+      rw [hst, c5.state, state_refillSlotStateGas]
       show (recordStorageRead e3 _ _).state.storageReads = _
       simp [recordStorageRead, State.TransactionState.recordStorageRead, s3.1, c2.message]
     · show state.accountReads = _
-      rw [ha, c5.state]
+      rw [ha, c5.state, state_refillSlotStateGas]
       show (recordStorageRead e3 _ _).state.accountReads.insert _ = _
       simp [recordStorageRead, State.TransactionState.recordStorageRead, s3.1, c2.message]
   · refine ⟨?_, .inl ⟨?_, e, rfl⟩⟩
@@ -345,11 +348,13 @@ theorem accountReads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
 
 The dispatch leaves out the calls and the creations, which read accounts too.
 
-Of its own instructions, the eight that read an account or a storage slot are left out. -/
+Of its own instructions, the eight that read an account or a storage slot are left out.
+
+So is APPROVE, which reads the accounts it writes, by EIP-8141. -/
 theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter} (hrun : instruction fork op = some run)
     (ordinary : op ∉ [.balance, .selfbalance, .extcodesize, .extcodecopy, .extcodehash,
-      .sload, .sstore, .selfdestruct])
+      .sload, .sstore, .selfdestruct, .approve])
     (h : run evm = .ok after) :
     after.state.accountReads = evm.state.accountReads ∧
       after.state.storageReads = evm.state.storageReads := by
@@ -399,12 +404,15 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
         obtain ⟨ha, hst⟩ := State.TransactionState.reads_setTransientStorage e3.state
           e3.message.currentTarget (U256.toBeBytes w) v
         exact ⟨ha.trans (by rw [hs]), hst.trans (by rw [hs])⟩
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨_, -, -, -, -, hs, -⟩ := logStep_eq_ok h
     exact ⟨by rw [hs], by rw [hs]⟩
+  rcases orElse_eq_some hrun with hf | hf
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     exact absurd (by simp) ordinary
+  · have hs := (frameStep_sameContext hf (fun e => ordinary (by simp [e])) h).state
+    exact ⟨by rw [hs], by rw [hs]⟩
 
 end EthLib.Execution.Evm

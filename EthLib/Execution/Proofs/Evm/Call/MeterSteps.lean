@@ -100,6 +100,26 @@ theorem refillStateGas_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (amou
     Q evm.gas (refillStateGas evm amount).gas :=
   rules.refill _ _
 
+/-- A refill of the state gas of a slot keeps the relation. -/
+theorem refillSlotStateGas_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (address : Address)
+    (key : Bytes32) (amount : Nat) : Q evm.gas (refillSlotStateGas evm address key amount).gas := by
+  unfold refillSlotStateGas
+  split
+  · exact rules.refill _ _
+  · dsimp only
+    split
+    · exact rules.refl _
+    · split
+      · exact rules.refill _ _
+      · exact rules.refl _
+
+/-- A charge of the state gas of a slot keeps the relation. -/
+theorem chargeSlotStateGas_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
+    {address : Address} {key : Bytes32} {amount : Nat}
+    (h : chargeSlotStateGas evm address key amount = .ok after) : Q evm.gas after.gas := by
+  obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h
+  exact (rules.chargeStateGas_keeps hc :)
+
 /-- A charge of a price and of the growth of memory keeps the relation. -/
 theorem chargeGasAndMemory_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
     {cost : Nat} {ranges : List (U256 × U256)}
@@ -623,8 +643,16 @@ theorem sstoreStep_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
     · cases h
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
-    exact (rules.trans pre (rules.trans (rules.refill _ _)
-      (rules.trans (rules.chargeGas_keeps h3) (rules.chargeStateGas_keeps h4))) :)
+    have r3 := rules.chargeGas_keeps h3
+    have r4 := rules.chargeSlotStateGas_keeps h4
+    have r2 := rules.refillSlotStateGas_keeps (recordStorageRead
+      (accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes word)).2
+      e2.message.currentTarget (U256.toBeBytes word)) e2.message.currentTarget
+      (U256.toBeBytes word) (sstoreStateRefill fork
+        (e2.state.getStorageOriginal e2.message.currentTarget (U256.toBeBytes word))
+        (e2.state.getStorage e2.message.currentTarget (U256.toBeBytes word)) new)
+    have r := rules.trans r2 (rules.trans r3 r4)
+    exact (rules.trans pre r :)
   · exact (rules.trans pre (rules.exhaust _) :)
 
 /-- SLOAD and SSTORE keep the relation. -/
@@ -731,6 +759,97 @@ theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
         (rules.chargeStateGas_keeps h3)) :)
   · exact (rules.trans pre (rules.exhaust _) :)
 
+/-! ## The instructions of a frame transaction -/
+
+/-- Each read of two words keeps the relation. -/
+theorem twoWordRead_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
+    (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after ∨
+      sigparamStep evm = .ok after ∨ txtraceStep evm = .ok after) :
+    Q evm.gas after.gas := by
+  rcases h with h | h | h | h <;>
+  · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+      (rules.trans (rules.chargeGas_keeps h3) (rules.pushWord_keeps h4))) :)
+
+/-- A copy to memory of four words of operands keeps the relation. -/
+theorem fourWordCopy_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
+    (h : (∃ base source, frameCopy base source evm = .ok after) ∨
+      eventdatacopyStep evm = .ok after) :
+    Q evm.gas after.gas := by
+  rcases h with ⟨_, _, h⟩ | h <;>
+  · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+      (rules.trans (rules.popWord_keeps h3) (rules.trans (rules.popWord_keeps h4)
+        (rules.chargeGasAndMemory_keeps h5)))) :)
+
+/-- APPROVE keeps the relation, whether it approves or reverts. -/
+theorem approveStep_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
+    (h : approveStep evm = .ok after) : Q evm.gas after.gas := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  have pre := rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps h4)))
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+    exact pre
+  split at h
+  · cases h
+    exact pre
+  split at h
+  · cases h
+    exact pre
+  · cases h
+  · cases h
+  · obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    have r5 := rules.chargeStateGas_keeps h5
+    exact (rules.trans pre r5 :)
+
+/-- Each instruction of a frame transaction keeps the relation. -/
+theorem frameStep_keeps (rules : MeterRules Q) {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
+    (hf : frameStep fork op = some f) (h : f evm = .ok after) : Q evm.gas after.gas := by
+  unfold frameStep at hf
+  split at hf
+  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+    case approve => exact rules.approveStep_keeps h
+    case txparam =>
+      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact (rules.trans (rules.popWord_keeps h1)
+        (rules.trans (rules.chargeGas_keeps h2) (rules.pushWord_keeps h3)) :)
+    case framedataload => exact rules.twoWordRead_keeps (.inl h)
+    case frameparam => exact rules.twoWordRead_keeps (.inr (.inl h))
+    case sigparam => exact rules.twoWordRead_keeps (.inr (.inr (.inl h)))
+    case txtrace => exact rules.twoWordRead_keeps (.inr (.inr (.inr h)))
+    case eventdatacopy => exact rules.fourWordCopy_keeps (.inr h)
+    all_goals exact rules.fourWordCopy_keeps (.inl ⟨_, _, h⟩)
+  · cases hf
+
 /-- Each instruction that gives the next frame keeps the relation. -/
 theorem instruction_keeps (rules : MeterRules Q) {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
@@ -752,9 +871,11 @@ theorem instruction_keeps (rules : MeterRules Q) {op : Op}
   · exact rules.storageStep_keeps hf h
   rcases orElse_eq_some hrun with hf | hrun
   · exact rules.transientStorageStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.logOpStep_keeps hf h
+  rcases orElse_eq_some hrun with hf | hf
   · exact rules.selfdestructOpStep_keeps hf h
+  · exact rules.frameStep_keeps hf h
 
 /-! ## The calls and the creations -/
 

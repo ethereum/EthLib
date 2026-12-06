@@ -381,7 +381,8 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
   obtain ⟨out', hout', hsame, hagreeO⟩ := processMessageCall_agrees covers hagreeB
     (by rw [hparent]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin
       (keepsCodeOrigin_buyGas hbought))
-    hrecipient hout hreadsOut
+    hrecipient (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage])
+    hout hreadsOut
   generalize out'.state = s' at hsame hagreeO
   subst hsame
   -- The settlement and the deletions.

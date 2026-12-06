@@ -117,6 +117,15 @@ def opMnemonic (fork : Fork) : Op → String
   | .staticcall => "STATICCALL"
   | .revert => "REVERT"
   | .selfdestruct => "SELFDESTRUCT"
+  | .approve => "APPROVE"
+  | .txparam => "TXPARAM"
+  | .framedataload => "FRAMEDATALOAD"
+  | .framedatacopy => "FRAMEDATACOPY"
+  | .frameparam => "FRAMEPARAM"
+  | .sigparam => "SIGPARAM"
+  | .sigdatacopy => "SIGDATACOPY"
+  | .txtrace => "TXTRACE"
+  | .eventdatacopy => "EVENTDATACOPY"
 
 /-- The name of the opcode `op` read from the byte `byte` at `fork`.
 

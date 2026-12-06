@@ -111,6 +111,7 @@ def stepErrorText : EvmError → String
   | .forkNotYetSpecified _ => "fork not yet specified"
   | .wordOverflow _ => "value above a word"
   | .unknownBlockHash _ => "block hash unknown"
+  | .unavailable => "value unavailable"
 
 /-- Memory as words of 32 bytes, the last one padded with zeros. -/
 def memoryWords (memory : ByteArray) : List Json :=

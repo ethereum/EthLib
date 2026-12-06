@@ -261,6 +261,12 @@ theorem stepRules_keepsCodeOrigin :
   incrementNonce _ _ _ h := .incrementNonce h
   incorporate h := by rw [state_incorporateChild]; exact h
 
+/-- A successful APPROVE keeps the origin of the code hashes. -/
+theorem keepsCodeOrigin_approveStep {evm after : Evm fork Meter}
+    (h : approveStep evm = .ok after) : KeepsCodeOrigin evm.state after.state :=
+  rel_approveStep KeepsCodeOrigin.refl KeepsCodeOrigin.trans KeepsCodeOrigin.incrementNonce
+    KeepsCodeOrigin.setAccountBalance KeepsCodeOrigin.setStorage h
+
 /-! ## Messages -/
 
 /-- The state that a message enters keeps the origin of the code hashes of its sender state. -/
@@ -325,7 +331,7 @@ private theorem keepsCodeOrigin_induction [LawfulGasMeter Meter] (n : Nat) :
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         KeepsCodeOrigin state ended.val.state) :=
-  stepRules_keepsCodeOrigin.processMessage
+  stepRules_keepsCodeOrigin.processMessage_of_approve keepsCodeOrigin_approveStep
     (M := fun _ state _ _ ended => KeepsCodeOrigin state ended.state)
     (fun hentry hrun =>
       keepsCodeOrigin_rollbackOnError ((keepsCodeOrigin_entered hentry).trans hrun))

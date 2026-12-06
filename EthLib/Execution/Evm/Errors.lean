@@ -64,6 +64,10 @@ inductive EvmError where
 
   Only a node that answers a query, with fewer blocks than the chain, stops a run so. -/
   | unknownBlockHash (number : Nat)
+  /-- An instruction reads what this transaction does not have.
+
+  It has no frame transaction, an index is out of range, or the protocol withholds the value. -/
+  | unavailable
   deriving DecidableEq
 
 /-- A constructor of the error, named in full, applied to its arguments. -/
@@ -97,6 +101,7 @@ def EvmError.reprPrec : EvmError → Nat → Std.Format
   | .wordOverflow value, p => evmErrorFormat "wordOverflow" [namedArg "value" value] p
   | .unknownBlockHash number, p =>
     evmErrorFormat "unknownBlockHash" [namedArg "number" number] p
+  | .unavailable, p => evmErrorFormat "unavailable" [] p
 
 instance : Repr EvmError := ⟨EvmError.reprPrec⟩
 

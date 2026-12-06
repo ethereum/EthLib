@@ -76,11 +76,11 @@ theorem keptOrWipedEmpty_systemCall_of_away {env : BlockEnvironment fork}
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
     exact (Transactions.keptOrWipedEmpty_processMessageCall_of_away hcall (awayState hglam) funded
-      creates codeless).1
+      creates codeless rfl).1
   · rename_i hglam
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
     exact (Transactions.keptOrWipedEmpty_processMessageCall_of_away hcall
-      (away (Nat.lt_of_not_le hglam)) funded creates codeless).1
+      (away (Nat.lt_of_not_le hglam)) funded creates codeless rfl).1
 
 end EthLib.Execution.Blocks

@@ -103,13 +103,15 @@ theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
 
 /-- The message of a transaction keeps or lowers the supply, at every fork.
 
-It keeps it from Glamsterdam, and from Cancun when the end state has no created account. -/
+It keeps it from Glamsterdam, and from Cancun when the end state has no created account.
+
+APPROVE lowers the supply in a frame transaction, by EIP-8141, so those are left out. -/
 theorem supplyLe_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
-      .ok output) :
-    SupplyLe fork state output.state := by
+      .ok output)
+    (plain : message.txEnv.frame = none) : SupplyLe fork state output.state := by
   rw [processMessageCall_unfold] at h
   split at h
   · split at h
@@ -119,15 +121,19 @@ theorem supplyLe_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
   rename_i first hfirst
   have start : SupplyLe fork state first.state :=
     SupplyLe.of_eq (supply_prepareFirstFrame hfirst) (createdAccounts_prepareFirstFrame hfirst)
+  -- The first frame keeps the transaction of the message.
+  have hplain : first.message.txEnv.frame = none := by
+    rw [txEnv_prepareFirstFrame hfirst]
+    exact plain
   split at h
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
     rw [state_ofFrame]
-    exact start.trans (supplyLe_processCreateMessage hrun)
+    exact start.trans (supplyLe_processCreateMessage hrun hplain)
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
     rw [state_ofFrame]
-    exact start.trans (supplyLe_processMessage hrun)
+    exact start.trans (supplyLe_processMessage hrun hplain)
 
 end Meter
 
@@ -374,10 +380,10 @@ theorem runTransaction_supply {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
         out.state.supply + burnedFees env tx out.gasUsed =
           (State.TransactionState.ofBlock block).supply) := by
   -- The sender buys the gas: it pays the gas limit at the price per gas, and the fee of its blobs.
-  obtain ⟨target, bought, message, output, settled, -, hbought, -, houtput, -, hs, hd⟩ :=
-    runTransaction_eq_ok h
+  obtain ⟨target, bought, message, output, settled, hrun⟩ := runTransaction_eq_ok h
+  obtain ⟨-, hbought, -, houtput, -, hs, hd⟩ := id hrun
   -- The message then keeps or lowers the supply, since only SELFDESTRUCT can burn ether in it.
-  have hmsg := supplyLe_processMessageCall houtput
+  have hmsg := supplyLe_processMessageCall houtput (hrun.plain _)
   have cset := createdAccounts_settleGas hs
   -- Before Glamsterdam, the deletions at the end remove the balance of each account to delete.
   obtain ⟨hdel, cdel, hdelEq⟩ := supply_deleteAccounts hd

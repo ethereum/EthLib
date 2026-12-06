@@ -88,7 +88,7 @@ theorem readsLe_setCode {tx tx' : TransactionState} {address : Address}
     exact ⟨this.accountReads, this.storageReads⟩
 
 /-- A write of storage keeps every read. -/
-private theorem readsLe_setStorage {tx tx' : TransactionState} {address : Address}
+theorem readsLe_setStorage {tx tx' : TransactionState} {address : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
     tx.ReadsLe tx' := by
   obtain ⟨hacc, hst⟩ := TransactionState.reads_setStorage h
@@ -114,7 +114,7 @@ private theorem readsLe_selfdestructTransfer {tx tx' : TransactionState}
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps every read. -/
-private theorem readsLe_finishSelfdestruct {beneficiary : Address} {refund : Nat}
+theorem readsLe_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     evm.state.ReadsLe after.state := by
   obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
@@ -132,6 +132,12 @@ theorem stepRules_readsLe :
   incrementNonce _ _ _ h := readsLe_modifyState h
   incorporate h := by rw [state_incorporateChild]; exact h
 
+/-- A successful APPROVE keeps every read of its state. -/
+theorem readsLe_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    evm.state.ReadsLe after.state :=
+  rel_approveStep (P := fun a b => a.ReadsLe b) (fun _ => .refl _) (fun hab hbc => hab.trans hbc)
+    (fun h => readsLe_modifyState h) (fun h => readsLe_modifyState h) readsLe_setStorage h
+
 /-- A successful run of a frame keeps every read of its state.
 
 The runner of its messages must keep every read of the frame that sends each message. -/
@@ -141,7 +147,7 @@ theorem readsLe_runFrame [LawfulGasMeter Meter] {bound : Nat}
     {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
     evm.state.ReadsLe after.state :=
-  stepRules_readsLe.runFrame runs h
+  stepRules_readsLe.runFrame_of_approve readsLe_approveStep runs h
 
 /-! ## Messages -/
 
@@ -202,7 +208,7 @@ theorem processMessage_readsLe [LawfulGasMeter Meter] (n : Nat) :
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         state.ReadsLe ended.val.state) :=
-  stepRules_readsLe.processMessage
+  stepRules_readsLe.processMessage_of_approve readsLe_approveStep
     (M := fun _ state _ _ ended => state.ReadsLe ended.state)
     (fun hentry hrun => ((readsLe_entered hentry).trans hrun).trans (readsLe_rollbackOnError _ _))
     (fun hp hm hd => ((readsLe_prepareCreation hp).trans hm).trans (readsLe_depositCode hd))

@@ -136,7 +136,11 @@ theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Addr
         Except.ok.injEq] at h'
       subst h'
       exact ofStatic (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
-    have r := T.step h
+    -- APPROVE keeps the message and the code, and marks nothing for deletion.
+    have r := T.step_of_approve (fun _ ha => ⟨⟨createsFresh_approveStep ha,
+      (approveStep_eq_ok ha).2.1, (approveStep_eq_ok ha).2.2.1⟩,
+      fun hne => (approveStep_eq_ok ha).2.1 ▸ hne,
+      fun _ hx => by rw [(approveStep_writes ha).1]; exact hx⟩) h
     cases result with
     | next after => exact conv r hstop
     | child caller message resume =>

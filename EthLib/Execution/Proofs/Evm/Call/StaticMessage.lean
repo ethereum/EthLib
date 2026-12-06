@@ -67,7 +67,7 @@ omit [GasMeter Meter] in
 theorem StaticFrame.start {state : State.TransactionState} {message : Message fork}
     (h : StaticMessage state message) (substate : Substate) (meter : Meter) :
     StaticFrame (startFrame message state substate meter) :=
-  ⟨h.1, rfl, h.2.2.1⟩
+  ⟨h.1, rfl, h.2.2.1, h.2.2.2.2⟩
 
 omit [GasMeter Meter] in
 /-- A message that a state may send, from a state that differs from it only by reads. -/
@@ -78,8 +78,8 @@ theorem StaticMessage.of_sameOutside {state state' : State.TransactionState}
   have acc : ∀ a, state'.getAccount a = state.getAccount a := fun a => by
     have := (so a (by simp)).1
     simp [State.TransactionState.getAccount, this]
-  obtain ⟨m1, m2, m3, m4⟩ := h
-  refine ⟨m1, m2, fun nonempty => ?_, fun t v => ?_⟩
+  obtain ⟨m1, m2, m3, m4, m5⟩ := h
+  refine ⟨m1, m2, fun nonempty => ?_, fun t v => ?_, m5⟩
   · rw [acc]; exact m3 nonempty
   · obtain ⟨c, hc⟩ := m4 t v
     exact ⟨c, by rw [acc]; exact hc⟩
@@ -193,8 +193,8 @@ omit [GasMeter Meter] in
 theorem StaticMessage.of_touchesOnly {touched : List Address} {before after : TransactionState}
     {message : Message fork} (h : TouchesOnly touched before after)
     (hmsg : StaticMessage before message) : StaticMessage after message := by
-  obtain ⟨m1, m2, m3, m4⟩ := hmsg
-  refine ⟨m1, m2, fun nonempty => ?_, fun t v => ?_⟩
+  obtain ⟨m1, m2, m3, m4, m5⟩ := hmsg
+  refine ⟨m1, m2, fun nonempty => ?_, fun t v => ?_, m5⟩
   · rw [h.getAccount_eq]
     exact m3 nonempty
   · obtain ⟨c, hc⟩ := m4 t v
@@ -389,8 +389,9 @@ omit [GasMeter Meter] in
 /-- A static touch step from a static frame ends in a static frame. -/
 theorem StaticFrame.of_touchStep {touched : List Address} {a b : Evm fork Meter}
     (h : StaticTouchStep touched a b) (f : StaticFrame a) : StaticFrame b := by
-  obtain ⟨hs, hc, hh⟩ := f
-  refine ⟨by rw [h.message]; exact hs, by rw [h.code, h.message]; exact hc, ?_⟩
+  obtain ⟨hs, hc, hh, hp⟩ := f
+  refine ⟨by rw [h.message]; exact hs, by rw [h.code, h.message]; exact hc, ?_,
+    by rw [h.message]; exact hp⟩
   intro nonempty
   rw [h.message] at nonempty ⊢
   rw [h.state.getAccount_eq]
@@ -455,7 +456,8 @@ The frame must hold code at its own account.
 The callee must hold code at the account called when it has code. -/
 theorem staticTouchResult_finishCall {kind : CallKind} {call : CallOperands} {callee : Callee}
     {subCall newAccount expandBy : Nat} {evm : Evm fork Meter} {result : StepResult fork Meter}
-    (static : evm.message.isStatic = true) (hv : kind.sendsValue = false → call.value = 0)
+    (static : evm.message.isStatic = true) (plain : evm.message.txEnv.frame = none)
+    (hv : kind.sendsValue = false → call.value = 0)
     (self : (evm.state.getAccount evm.message.currentTarget).codeHash ≠ EMPTY_CODE_HASH)
     (hcallee : callee.code.size ≠ 0 →
       (evm.state.getAccount call.address).codeHash ≠ EMPTY_CODE_HASH)
@@ -483,7 +485,7 @@ theorem staticTouchResult_finishCall {kind : CallKind} {call : CallOperands} {ca
     have hcall : kind = .call → call.value = 0 := by
       intro hk
       exact Decidable.byContradiction fun hne => hnot ⟨hk, static, hne⟩
-    refine ⟨?_, rfl, ?_, ?_⟩
+    refine ⟨?_, rfl, ?_, ?_, plain⟩
     · simp only [isStatic_callMessage, Bool.or_eq_true, beq_iff_eq]
       exact Or.inr static
     · intro nonempty
@@ -502,6 +504,7 @@ theorem staticTouchResult_finishCall {kind : CallKind} {call : CallOperands} {ca
 /-- Each call in a static frame gives a step that keeps state, or a static touch child. -/
 theorem staticTouchResult_callStep {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (static : evm.message.isStatic = true)
+    (plain : evm.message.txEnv.frame = none)
     (self : (evm.state.getAccount evm.message.currentTarget).codeHash ≠ EMPTY_CODE_HASH)
     (h : callStep kind evm = .ok result) : StaticTouchResult evm result := by
   rw [callStep_eq] at h
@@ -522,7 +525,8 @@ theorem staticTouchResult_callStep {kind : CallKind} {evm : Evm fork Meter}
     · obtain ⟨⟨subCall, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
       have s5 : StaticStep evm e5 := s4.trans (staticStep_payCall h5)
       refine StaticTouchResult.lift s5
-        (staticTouchResult_finishCall (by rw [s5.message]; exact static) hv ?_ ?_ h)
+        (staticTouchResult_finishCall (by rw [s5.message]; exact static)
+          (by rw [s5.message]; exact plain) hv ?_ ?_ h)
       · rw [getAccount_of_staticStep s5, s5.message]
         exact self
       · intro nonempty
@@ -537,7 +541,7 @@ theorem staticTouchResult_callStep {kind : CallKind} {evm : Evm fork Meter}
 theorem staticTouchResult_messageInstruction {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hrun : messageInstruction fork op = some run)
-    (static : evm.message.isStatic = true)
+    (static : evm.message.isStatic = true) (plain : evm.message.txEnv.frame = none)
     (self : (evm.state.getAccount evm.message.currentTarget).codeHash ≠ EMPTY_CODE_HASH)
     (h : run evm = .ok result) : StaticTouchResult evm result := by
   unfold messageInstruction at hrun
@@ -548,11 +552,11 @@ theorem staticTouchResult_messageInstruction {op : Op}
     cases op <;> simp only [callInstruction, callInstructionFor,
       Option.some.injEq, reduceCtorEq] at hc
     all_goals first
-      | (subst hc; exact staticTouchResult_callStep static self h)
+      | (subst hc; exact staticTouchResult_callStep static plain self h)
       | (split at hc
          · simp only [Option.some.injEq] at hc
            subst hc
-           exact staticTouchResult_callStep static self h
+           exact staticTouchResult_callStep static plain self h
          · cases hc)
   | none =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
@@ -568,7 +572,8 @@ theorem staticTouchResult_messageInstruction {op : Op}
 /-- A step of a static frame gives a static step, or a static touch child. -/
 theorem staticTouchResult_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (static : evm.message.isStatic = true) (hcode : evm.code = evm.message.code)
-    (hhold : StaticCode evm.state evm.message) (h : step fork evm = .ok result) :
+    (hhold : StaticCode evm.state evm.message) (plain : evm.message.txEnv.frame = none)
+    (h : step fork evm = .ok result) :
     StaticTouchResult evm result := by
   unfold step stepWith at h
   dsimp (config := { zeta := false }) only [id] at h
@@ -584,10 +589,10 @@ theorem staticTouchResult_step {evm : Evm fork Meter} {result : StepResult fork 
         | ok after =>
           simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
           subst h
-          exact staticStep_instruction_of_isStatic hop static hr
+          exact staticStep_instruction_of_isStatic hop static plain hr
       · split at h
         · rename_i hcall
-          refine staticTouchResult_messageInstruction hcall static (hhold ?_) h
+          refine staticTouchResult_messageInstruction hcall static plain (hhold ?_) h
           rw [← hcode]
           omega
         · cases h
@@ -706,7 +711,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
           first
           | (have ht := ‹message.shouldTransferValue = true ∧ message.value ≠ 0›
              have hm' := Base.mapError_ok_iff.mp hm
-             obtain ⟨hcaller, hcode⟩ := hmsg0.2.2.2 ht.1 ht.2
+             obtain ⟨hcaller, hcode⟩ := hmsg0.2.2.2.1 ht.1 ht.2
              rw [hcaller] at hm'
              have so := TransactionState.sameOutside_moveEther_self hcode hm'
              have kto := TouchesOnly.of_sameOutside so
@@ -727,9 +732,9 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
             obtain ⟨t2, ht2⟩ := staticTouchStep_runFrame
               (hf := StaticFrame.start hmsg1 _ _) (h := hrun)
               (fun {evm' after'} hf' hstep =>
-                staticTouchResult_step hf'.1 hf'.2.1 hf'.2.2 hstep)
+                staticTouchResult_step hf'.1 hf'.2.1 hf'.2.2.1 hf'.2.2.2 hstep)
               (fun {evm' caller' message' resume'} hf' hstep =>
-                staticTouchResult_step hf'.1 hf'.2.1 hf'.2.2 hstep)
+                staticTouchResult_step hf'.1 hf'.2.1 hf'.2.2.1 hf'.2.2.2 hstep)
               (by
                 intro caller' message' lt c used _ hm hrun'
                 split at hrun'

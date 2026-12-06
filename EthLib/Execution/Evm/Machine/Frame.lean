@@ -306,9 +306,11 @@ structure Substate where
   accessedAddresses : Std.ExtTreeSet Address
   /-- The storage keys that the transaction accessed, at each address. -/
   accessedStorageKeys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)
+  /-- What a frame transaction of EIP-8141 changes beside the state, empty for any other. -/
+  frame : FrameTxState := {}
 
 /-- The substate with no account, no log, no refund and no access. -/
-def Substate.empty : Substate := ⟨∅, #[], #[], ∅, 0, ∅, ∅⟩
+def Substate.empty : Substate := ⟨∅, #[], #[], ∅, 0, ∅, ∅, {}⟩
 
 /-- The state of one frame of execution at fork `fork`, with a gas meter of type `Meter`. -/
 structure Evm (fork : Fork) (Meter : Type) where
@@ -366,5 +368,43 @@ def refillStateGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork
   --
   -- Before, there is no state gas, and nothing changes.
   { evm with gas := GasMeter.refill evm.gas amount }
+
+/-- The frame after a refill of `amount` state gas for a slot that SSTORE puts back to zero.
+
+In a frame transaction, the refill goes to the frame that paid the charge.
+
+When that is an earlier frame, it comes off the receipt of that frame, and not into the pool. -/
+def refillSlotStateGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
+    (address : Address) (key : Bytes32) (amount : Nat) : Evm fork Meter :=
+  match evm.message.txEnv.frame with
+  | none => refillStateGas evm amount
+  | some view =>
+    if amount = 0 then evm
+    else
+      -- EIP-8141, State-gas attribution and refills: the owner of the outstanding charge.
+      --
+      -- Every refill has a recorded charge, so the default never applies.
+      let st := evm.substate.frame
+      let owner := (st.owner? address key).getD view.index
+      let st := st.eraseOwner address key
+      -- The owner is the frame that runs: the refill goes back into its pool.
+      if owner = view.index then
+        { refillStateGas evm amount with substate := { evm.substate with frame := st } }
+      -- Else it comes off the receipt of the owner.
+      else { evm with substate := { evm.substate with frame := st.addRefund owner amount } }
+
+/-- The frame after a charge of `amount` state gas for a slot that SSTORE creates, or out of gas.
+
+In a frame transaction, the frame that runs becomes the owner of the charge. -/
+def chargeSlotStateGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
+    (address : Address) (key : Bytes32) (amount : Nat) : Except EvmError (Evm fork Meter) := do
+  let evm ← chargeStateGas evm amount
+  match evm.message.txEnv.frame with
+  | some view =>
+    -- EIP-8141: the frame that pays a slot's charge is recorded as its owner.
+    if amount = 0 then return evm
+    else return { evm with substate :=
+      { evm.substate with frame := evm.substate.frame.setOwner address key view.index } }
+  | none => return evm
 
 end EthLib.Execution.Evm

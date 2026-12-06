@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.OpTables.Follows
 public import EthLib.Execution.Proofs.Evm.Machine.Stack
+public import EthLib.Execution.Proofs.Evm.Step
 
 /-!
 # Proofs: the words, the gas and the code of the parts of an instruction
@@ -182,6 +183,20 @@ theorem chargeStateGas_moves {evm after : Evm fork Meter} {amount : Nat}
 theorem refillStateGas_moves (evm : Evm fork Meter) (amount : Nat) :
     Moves 0 0 0 evm (refillStateGas evm amount) :=
   .of_pays (refillStateGas_pays evm amount) (Nat.zero_le _) rfl rfl rfl
+
+/-- A refill of state gas for a slot pays nothing. -/
+theorem refillSlotStateGas_moves (evm : Evm fork Meter) (address : Address) (key : Bytes32)
+    (amount : Nat) : Moves 0 0 0 evm (refillSlotStateGas evm address key amount) :=
+  .of_pays (refillSlotStateGas_pays evm address key amount) (Nat.zero_le _)
+    (by rw [stack_refillSlotStateGas]) (code_refillSlotStateGas _ _ _ _)
+    (validJumpDestinations_refillSlotStateGas _ _ _ _)
+
+/-- A charge of state gas for a slot pays nothing. -/
+theorem chargeSlotStateGas_moves {evm after : Evm fork Meter} {address : Address}
+    {key : Bytes32} {amount : Nat} (h : chargeSlotStateGas evm address key amount = .ok after) :
+    Moves 0 0 0 evm after := by
+  obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h
+  exact (chargeStateGas_moves hc).keep rfl rfl rfl rfl
 
 /-- A frame that passes on its reservoir pays nothing. -/
 theorem drain_moves (evm : Evm fork Meter) :

@@ -39,6 +39,11 @@ def BurnStart.state : BurnStart fork Meter → TransactionState
   | .frame evm | .body evm => evm.state
   | .call _ state _ _ | .create _ state _ _ => state
 
+/-- The message of the start of the run. -/
+def BurnStart.message : BurnStart fork Meter → Message fork
+  | .frame evm | .body evm => evm.message
+  | .call message _ _ _ | .create message _ _ _ => message
+
 /-- The start of a message that a caller sends: a call when it has a target, else a creation.
 
 It starts from the state of the caller, a child of its substate and a new meter. -/
@@ -48,6 +53,12 @@ def BurnStart.child (caller : Evm fork Meter) (message : Message fork) : BurnSta
       (GasMeter.start message.gas message.reservoir)
   | none => .create message caller.state caller.substate.child
       (GasMeter.start message.gas message.reservoir)
+
+/-- A message starts with the message that the caller sends. -/
+theorem BurnStart.message_child (caller : Evm fork Meter) (message : Message fork) :
+    (BurnStart.child caller message).message = message := by
+  unfold BurnStart.child
+  split <;> rfl
 
 /-- A message starts with the state of the caller that sends it. -/
 theorem BurnStart.state_child (caller : Evm fork Meter) (message : Message fork) :
@@ -224,32 +235,48 @@ theorem RunBurns.reaches_of_call {message : Message fork} {state : TransactionSt
     | skipPrecompile _ _ selected' _ => simp [startFrame, selected] at selected'
     | precompile selected' _ _ => simp [startFrame, selected] at selected'
 
-/-- A certified run ends with the supply of its start, less the total of its log. -/
+/-- A certified run of no frame transaction ends with the start supply, less the total of its log.
+
+APPROVE lowers the supply in a frame transaction, by EIP-8141, so those are left out. -/
 theorem RunBurns.supply {start : BurnStart fork Meter} {ended : Evm fork Meter} {log : BurnLog}
-    (h : RunBurns fork Meter start ended log) :
+    (h : RunBurns fork Meter start ended log) (plain : start.message.txEnv.frame = none) :
     ended.state.supply + log.total = start.state.supply := by
   induction h with
   | stopped => rfl
   | halt => rfl
   | next _ step _ ih =>
-    have := supply_of_step_eq_next step
+    have := supply_of_step_eq_next plain step
+    -- The step keeps the message, so the next frame is of no frame transaction too.
+    have ih := ih (by
+      simp only [BurnStart.message]
+      rw [(StepRules.step_keepsMessageCode step).1]
+      exact plain)
     simp only [BurnLog.total, BurnStart.state] at *
     omega
   | child _ step _ resumed _ ihChild ihTail =>
     have hw := supply_of_step_eq_child step
     have hc := sameContext_of_step_eq_child step resumed
+    -- The message and the caller that resumes have the transaction of the frame.
+    have ihChild := ihChild (by
+      rw [BurnStart.message_child, (env_of_step_eq_child step).2]
+      exact plain)
+    have ihTail := ihTail (by
+      simp only [BurnStart.message]
+      rw [hc.message, message_incorporateChild, (StepRules.step_keepsMessageCode step).1.1]
+      exact plain)
     simp only [BurnStart.state] at ihTail
     rw [hc.state, state_incorporateChild] at ihTail
     rw [BurnStart.state_child] at ihChild
     simp only [BurnLog.total, BurnStart.state] at *
     omega
   | failedResume => rfl
-  | bodyFrame _ _ ih => exact ih
+  | bodyFrame _ _ ih => exact ih plain
   | skipPrecompile => rfl
   | precompile _ _ h =>
     exact TransactionState.supply_eq_of_sameOutside (staticStep_runPrecompile h).state
   | @call message state entry substate entrySubstate meter ended log entered _ hp ih =>
     have entrySupply := supply_entered entered
+    have ih := ih plain
     unfold rollbackOnError
     split
     · simp only [BurnLog.total, BurnStart.state, Nat.add_zero]
@@ -262,6 +289,7 @@ theorem RunBurns.supply {start : BurnStart fork Meter} {ended : Evm fork Meter} 
     exact TransactionState.supply_restoreTxState hp
   | @createKeep message state preparedState substate meter evm after log prepared _ _ kept ih =>
     have startSupply := supply_prepareCreation prepared
+    have ih := ih plain
     rcases kept with kept | coded
     · rw [kept]
       exact ih.trans startSupply
@@ -322,16 +350,17 @@ theorem RunBurns.ended_eq {start : BurnStart fork Meter} {ended ended' : Evm for
       cases deposit'
       rfl
 
-/-- Two certified runs from the same start have the same total.
+/-- Two certified runs of no frame transaction from the same start have the same total.
 
 So the total is a function of the run, whatever the certificate. -/
 theorem RunBurns.total_eq {start : BurnStart fork Meter} {ended ended' : Evm fork Meter}
     {log log' : BurnLog} (h : RunBurns fork Meter start ended log)
-    (h' : RunBurns fork Meter start ended' log') : log'.total = log.total := by
+    (h' : RunBurns fork Meter start ended' log') (plain : start.message.txEnv.frame = none) :
+    log'.total = log.total := by
   have same := h.ended_eq h'
   subst same
-  have := h.supply
-  have := h'.supply
+  have := h.supply plain
+  have := h'.supply plain
   omega
 
 /-- Each burn that a certified log counts is the burn of a step of SELFDESTRUCT that the run takes.

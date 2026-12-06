@@ -20,6 +20,7 @@ public import EthLib.Execution.Proofs.Evm.Step
 public import EthLib.Execution.Proofs.Evm.Instructions.StackOnly
 public import EthLib.Execution.Proofs.Evm.Instructions.MemoryData
 public import EthLib.Execution.Proofs.Evm.Instructions.Return
+public import EthLib.Execution.Proofs.Evm.Instructions.FrameData
 public import EthLib.Execution.Proofs.Evm.Call
 public import EthLib.Execution.Proofs.Evm.Instructions.EnvironmentData
 public import EthLib.Execution.Proofs.Evm.Instructions.AccountData

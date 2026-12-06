@@ -41,9 +41,11 @@ theorem instruction_swapsCode {op : Op} {run : Evm fork Meter → Except EvmErro
   · exact storageStep_swapsCode hf
   rcases orElse_eq_some hrun with hf | hrun
   · exact transientStorageStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact logOpStep_swapsCode hf
+  rcases orElse_eq_some hrun with hf | hf
   · exact selfdestructOpStep_swapsCode hf
+  · exact frameStep_swapsCode hf
 
 omit [GasMeter Meter] in
 /-- A run that swaps the code, run on its own code, keeps the code of each frame it gives. -/

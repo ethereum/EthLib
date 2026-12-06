@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Instructions.AccountData
 public import EthLib.Execution.Proofs.Evm.Instructions.ControlFlow
 public import EthLib.Execution.Proofs.Evm.Instructions.EnvironmentData
+public import EthLib.Execution.Proofs.Evm.Instructions.FrameData
 public import EthLib.Execution.Proofs.Evm.Instructions.LogData
 public import EthLib.Execution.Proofs.Evm.Instructions.MemoryData
 public import EthLib.Execution.Proofs.Evm.Instructions.Return
@@ -273,6 +274,29 @@ theorem staticStep_recordStorageRead (evm : Evm fork Meter) (address : Address) 
     StaticStep evm (recordStorageRead evm address key) :=
   ⟨.recordStorageRead evm.state address key, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
 
+/-- A refill of state gas for a slot is a static step: it changes the meter and the records. -/
+theorem staticStep_refillSlotStateGas (evm : Evm fork Meter) (address : Address) (key : Bytes32)
+    (amount : Nat) : StaticStep evm (refillSlotStateGas evm address key amount) := by
+  obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
+  rw [h]
+  exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, ⟨fun _ h => h, fun _ _ h => h⟩, rfl⟩
+
+/-- A charge of state gas for a slot is a static step: it changes the meter and the records. -/
+theorem staticStep_chargeSlotStateGas {evm after : Evm fork Meter} {address : Address}
+    {key : Bytes32} {amount : Nat} (h : chargeSlotStateGas evm address key amount = .ok after) :
+    StaticStep evm after := by
+  obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h
+  have c := chargeStateGas_sameContext hc
+  have hs := c.substate
+  refine ⟨?_, c.message, c.code, (congrArg Substate.touchedAccounts hs :),
+    (congrArg Substate.accountsToDelete hs :), (congrArg Substate.logs hs :),
+    (congrArg Substate.simulatedLogs hs :),
+    ⟨fun _ h => by rw [← hs] at h; exact h, fun _ _ h => by rw [← hs] at h; exact h⟩,
+    (congrArg Substate.refundCounter hs :)⟩
+  show evm.state.ReadsMore _
+  rw [show (_ : Evm fork Meter).state = _ from c.state]
+  exact .refl _
+
 omit [GasMeter Meter] in
 /-- An access to an address is a static step. -/
 theorem staticStep_accessAddress (evm : Evm fork Meter) (address : Address) :
@@ -411,9 +435,9 @@ theorem staticStep_sstoreStep_of_isStatic {evm after : Evm fork Meter}
       obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
       have m5 : e5.message = evm.message := by
-        obtain ⟨_, -, h5⟩ := Base.bind_ok_iff.mp h5
-        cases h5
-        rw [(chargeGas_sameContext h4).message, hacc]
+        obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h5
+        rw [(chargeStateGas_sameContext hc).message, (chargeGas_sameContext h4).message,
+          message_refillSlotStateGas, hacc]
         exact m2
       simp [m5, static, throw, throwThe, MonadExceptOf.throw] at h
     · exact ((c2.trans (staticStep_accessStorageKey e2 _ _)).trans
@@ -538,12 +562,16 @@ theorem staticStep_logOpStep_of_isStatic {op : Op}
   subst hstep
   exact absurd h (logStep_ne_ok_of_isStatic static)
 
-/-- Each instruction that gives the next frame is a static step in a static frame. -/
+/-- Each instruction that gives the next frame is a static step in a static frame.
+
+The transaction must not be a frame transaction.
+
+There APPROVE writes the state in a static frame, as EIP-8141 allows in a VERIFY frame. -/
 theorem staticStep_instruction_of_isStatic {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (static : evm.message.isStatic = true)
-    (h : run evm = .ok after) : StaticStep evm after := by
-  -- The instructions that give the next frame fall in ten groups, tried in turn.
+    (plain : evm.message.txEnv.frame = none) (h : run evm = .ok after) : StaticStep evm after := by
+  -- The instructions that give the next frame fall in eleven groups, tried in turn.
   unfold instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
   · exact StaticStep.of_sameContext (stackOnlyStep_sameContext hf h)
@@ -561,8 +589,20 @@ theorem staticStep_instruction_of_isStatic {op : Op}
   · exact staticStep_storageStep_of_isStatic hf static h
   rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_transientStorageStep_of_isStatic hf static h
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_logOpStep_of_isStatic hf static h
+  rcases orElse_eq_some hrun with hf | hf
   · exact staticStep_selfdestructOpStep_of_isStatic hf static h
+  · by_cases hop : op = .approve
+    · -- APPROVE runs only in a frame transaction.
+      subst hop
+      simp only [frameStep] at hf
+      split at hf
+      · cases hf
+        obtain ⟨-, -, -, -, view, hv⟩ := approveStep_eq_ok h
+        rw [plain] at hv
+        cases hv
+      · cases hf
+    · exact StaticStep.of_sameContext (frameStep_sameContext hf hop h)
 
 end EthLib.Execution.Evm

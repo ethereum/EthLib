@@ -172,6 +172,18 @@ def wp (fork : Fork) (runChild : MessageRunner fork Meter bound) (op : Op)
   | .tstore => .dencun ≤ fork ∧ Ends evm Q (tstoreStep evm)
   | .log n => Ends evm Q (logStep n.val evm)
   | .selfdestruct => Ends evm Q (selfdestructStep fork evm)
+  -- The opcodes of a frame transaction, from Hegotá.
+  | .approve => .hegota ≤ fork ∧ Ends evm Q (approveStep evm)
+  | .txparam => .hegota ≤ fork ∧ Ends evm Q (txparamStep evm)
+  | .framedataload => .hegota ≤ fork ∧ Ends evm Q (framedataloadStep evm)
+  | .framedatacopy =>
+    .hegota ≤ fork ∧ Ends evm Q (frameCopy OPCODE_FRAMEDATACOPY_BASE FrameTxEnv.frameData evm)
+  | .frameparam => .hegota ≤ fork ∧ Ends evm Q (frameparamStep evm)
+  | .sigparam => .hegota ≤ fork ∧ Ends evm Q (sigparamStep evm)
+  | .sigdatacopy =>
+    .hegota ≤ fork ∧ Ends evm Q (frameCopy OPCODE_SIGDATACOPY_BASE FrameTxEnv.signatureData evm)
+  | .txtrace => .hegota ≤ fork ∧ Ends evm Q (txtraceStep evm)
+  | .eventdatacopy => .hegota ≤ fork ∧ Ends evm Q (eventdatacopyStep evm)
   -- The opcodes that send a message: the runner ends it, then the frame resumes.
   | .call => EndsBy runChild evm Q (callStep .call evm)
   | .callcode => EndsBy runChild evm Q (callStep .callcode evm)
@@ -215,7 +227,7 @@ theorem wp_iff_endsBy {runChild : MessageRunner fork Meter bound} {evm : Evm for
   cases op <;>
     simp only [wp, instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, messageInstruction, callInstruction, callInstructionFor,
+      selfdestructOpStep, frameStep, messageInstruction, callInstruction, callInstructionFor,
       createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse, endsBy_map_next] <;>
     first
     | rfl
@@ -227,6 +239,7 @@ theorem wp_iff_endsBy {runChild : MessageRunner fork Meter bound} {evm : Evm for
     | (by_cases hf : Fork.paris ≤ fork <;> simp [hf]; done)
     | (by_cases hf : Fork.dencun ≤ fork <;> simp [hf]; done)
     | (by_cases hf : Fork.glamsterdam ≤ fork <;> simp [hf]; done)
+    | (by_cases hf : Fork.hegota ≤ fork <;> simp [hf]; done)
 
 /-- The weakest precondition of the step of a frame, at every fork, for the postcondition `Q`.
 

@@ -5,7 +5,7 @@ public import EthLib.Base.Fork
 /-!
 # `Evm.Op`
 
-The opcodes of the EVM, from Frontier to Glamsterdam.
+The opcodes of the EVM, from Frontier to Hegotá.
 
 Each opcode is one byte of code, and a fork can add opcodes.
 
@@ -120,6 +120,24 @@ inductive Op where
   | staticcall
   | revert
   | selfdestruct
+  /-- APPROVE, which approves execution or payment of a frame transaction, by EIP-8141. -/
+  | approve
+  /-- TXPARAM, which pushes a value of the frame transaction, by EIP-8141. -/
+  | txparam
+  /-- FRAMEDATALOAD, which pushes a word of the data of a frame, by EIP-8141. -/
+  | framedataload
+  /-- FRAMEDATACOPY, which copies the data of a frame to memory, by EIP-8141. -/
+  | framedatacopy
+  /-- FRAMEPARAM, which pushes a value of a frame, by EIP-8141. -/
+  | frameparam
+  /-- SIGPARAM, which pushes a value of a signature entry, by EIP-8141. -/
+  | sigparam
+  /-- SIGDATACOPY, which copies the bytes of an arbitrary signature to memory, by EIP-8141. -/
+  | sigdatacopy
+  /-- TXTRACE, which pushes a value of the net change of the transaction, by EIP-7906. -/
+  | txtrace
+  /-- EVENTDATACOPY, which copies the data of an event of the transaction to memory, by EIP-7906. -/
+  | eventdatacopy
   deriving DecidableEq, Repr
 
 namespace Op
@@ -220,6 +238,17 @@ def toByte : Op → UInt8
   | .staticcall => 0xfa
   | .revert => 0xfd
   | .selfdestruct => 0xff
+  -- EIP-8141 gives the bytes of APPROVE and of the introspection instructions.
+  | .approve => 0xaa
+  | .txparam => 0xb0
+  | .framedataload => 0xb1
+  | .framedatacopy => 0xb2
+  | .frameparam => 0xb3
+  | .sigparam => 0xb4
+  | .sigdatacopy => 0xb5
+  -- EIP-7906 gives the bytes of TXTRACE and EVENTDATACOPY.
+  | .txtrace => 0xb6
+  | .eventdatacopy => 0xb7
 
 /-- The fork that adds an opcode. -/
 def since : Op → Fork
@@ -245,6 +274,11 @@ def since : Op → Fork
   | .clz => .fusaka
   -- EIP-7843 adds SLOTNUM, and EIP-8024 DUPN, SWAPN and EXCHANGE, at Glamsterdam.
   | .slotnum | .dupn | .swapn | .exchange => .glamsterdam
+  -- EIP-8141 adds APPROVE and the introspection of frame transactions at Hegotá.
+  | .approve | .txparam | .framedataload | .framedatacopy | .frameparam | .sigparam
+  | .sigdatacopy => .hegota
+  -- EIP-7906 adds TXTRACE and EVENTDATACOPY at Hegotá.
+  | .txtrace | .eventdatacopy => .hegota
   -- Every other opcode dates from Frontier, PREVRANDAO under the name DIFFICULTY until Paris.
   | _ => .frontier
 
@@ -344,6 +378,17 @@ def decode (byte : UInt8) : Option Op :=
     | 0xfa => some .staticcall
     | 0xfd => some .revert
     | 0xff => some .selfdestruct
+    -- EIP-8141.
+    | 0xaa => some .approve
+    | 0xb0 => some .txparam
+    | 0xb1 => some .framedataload
+    | 0xb2 => some .framedatacopy
+    | 0xb3 => some .frameparam
+    | 0xb4 => some .sigparam
+    | 0xb5 => some .sigdatacopy
+    -- EIP-7906.
+    | 0xb6 => some .txtrace
+    | 0xb7 => some .eventdatacopy
     -- Any other byte, INVALID at `0xfe` among them, has `delta_w = ∅`, so `Z` of §9.4.2 holds.
     | _ => none
 
@@ -353,7 +398,7 @@ def ofByte (fork : Fork) (byte : UInt8) : Option Op :=
   --
   -- Before that fork, the byte is no instruction.
   --
-  -- No fork up to Glamsterdam removes an opcode or gives a byte to another opcode.
+  -- No fork up to Hegotá removes an opcode or gives a byte to another opcode.
   (decode byte).filter fun op => op.since ≤ fork
 
 end Op

@@ -5,6 +5,7 @@ public import EthLib.Base.Fork
 public import EthLib.Base.Hash32
 public import EthLib.Base.U256
 public import EthLib.Cryptography.Kzg.Types
+public import EthLib.Execution.Evm.FrameContext
 public import EthLib.Execution.Fees.BlobBaseFee
 
 /-!
@@ -114,5 +115,7 @@ structure TransactionEnvironment (fork : Fork) where
 
   A simulation can move a precompile to another address. -/
   precompiles : Address → Option Address := some
+  /-- The frame that runs, for a frame transaction of EIP-8141, or none for any other. -/
+  frame : Option FrameView := none
 
 end EthLib.Execution.Evm

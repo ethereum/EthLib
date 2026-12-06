@@ -125,6 +125,50 @@ private theorem refillStateGas_prepend (evm : Evm fork Meter) (amount : Nat) :
     refillStateGas (evm.prependSimulatedLogs logs) amount =
       (refillStateGas evm amount).prependSimulatedLogs logs := rfl
 
+/-- A refill of the state gas of a slot keeps the logs in front. -/
+private theorem refillSlotStateGas_prepend (evm : Evm fork Meter) (address : Address)
+    (key : Bytes32) (amount : Nat) :
+    refillSlotStateGas (evm.prependSimulatedLogs logs) address key amount =
+      (refillSlotStateGas evm address key amount).prependSimulatedLogs logs := by
+  unfold refillSlotStateGas Evm.prependSimulatedLogs
+  dsimp only
+  cases evm.message.txEnv.frame with
+  | none => rfl
+  | some view =>
+    dsimp only
+    by_cases hz : amount = 0
+    · simp only [hz, ↓reduceIte]
+    · by_cases ho : (evm.substate.frame.owner? address key).getD view.index = view.index
+      · simp only [hz, ho, ↓reduceIte]
+        rfl
+      · simp only [hz, ho, ↓reduceIte]
+
+/-- A charge of the state gas of a slot keeps the logs in front. -/
+private theorem chargeSlotStateGas_prepend (evm : Evm fork Meter) (address : Address)
+    (key : Bytes32) (amount : Nat) :
+    chargeSlotStateGas (evm.prependSimulatedLogs logs) address key amount =
+      (·.prependSimulatedLogs logs) <$> chargeSlotStateGas evm address key amount := by
+  unfold chargeSlotStateGas
+  rw [chargeStateGas_prepend]
+  cases chargeStateGas evm amount with
+  | error e => rfl
+  | ok mid =>
+    simp only [Functor.map, Except.map, bind, Except.bind, Evm.prependSimulatedLogs]
+    cases mid.message.txEnv.frame with
+    | none => rfl
+    | some view =>
+      dsimp only
+      by_cases hz : amount = 0
+      · simp only [hz, ↓reduceIte]
+        rfl
+      · simp only [hz, ↓reduceIte]
+        rfl
+
+omit [GasMeter Meter] in
+/-- The view of an assertion frame reads the same. -/
+private theorem assertView_prepend (evm : Evm fork Meter) :
+    assertView (evm.prependSimulatedLogs logs) = assertView evm := rfl
+
 omit [GasMeter Meter] in
 /-- A move of the program counter keeps the logs in front. -/
 private theorem advance_prepend (evm : Evm fork Meter) (n : Nat) :
@@ -156,8 +200,9 @@ private theorem prepend_proj (evm : Evm fork Meter) :
     (evm.prependSimulatedLogs logs).substate.refundCounter = evm.substate.refundCounter ∧
     (evm.prependSimulatedLogs logs).substate.accessedAddresses = evm.substate.accessedAddresses ∧
     (evm.prependSimulatedLogs logs).substate.accessedStorageKeys =
-      evm.substate.accessedStorageKeys :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      evm.substate.accessedStorageKeys ∧
+    (evm.prependSimulatedLogs logs).substate.frame = evm.substate.frame :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 omit [GasMeter Meter] in
 /-- The simulated logs start with the logs put in front. -/
@@ -235,7 +280,8 @@ macro_rules
     `(tactic| (simp only [popWord_prepend, pushWord_prepend, chargeGas_prepend,
                  chargeStateGas_prepend, chargeGasAndMemory_prepend, popTopics_prepend,
                  accessAddress_prepend, accessStorageKey_prepend, recordAccountRead_prepend,
-                 recordStorageRead_prepend, refillStateGas_prepend, advance_prepend,
+                 recordStorageRead_prepend, refillStateGas_prepend, refillSlotStateGas_prepend,
+                 chargeSlotStateGas_prepend, assertView_prepend, advance_prepend,
                  exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend, prepend_proj,
                  prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
                  pushSimulatedTransferLog_append, bind_map_left, map_bind, map_pure, bind_assoc,
@@ -247,7 +293,8 @@ macro_rules
                  | simp only [popWord_prepend, pushWord_prepend, chargeGas_prepend,
                    chargeStateGas_prepend, chargeGasAndMemory_prepend, popTopics_prepend,
                    accessAddress_prepend, accessStorageKey_prepend, recordAccountRead_prepend,
-                   recordStorageRead_prepend, refillStateGas_prepend, advance_prepend,
+                   recordStorageRead_prepend, refillStateGas_prepend, refillSlotStateGas_prepend,
+                 chargeSlotStateGas_prepend, assertView_prepend, advance_prepend,
                    exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend, prepend_proj,
                    prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
                    pushSimulatedTransferLog_append, bind_map_left, map_bind, map_pure, bind_assoc,
@@ -569,6 +616,11 @@ private theorem sstoreStep_keeps : Keeps (sstoreStep (fork := fork) (Meter := Me
   intro logs evm
   simp only [sstoreStep]
   prepend_free
+  all_goals refine congrArg (Bind.bind _) (funext fun a => ?_)
+  all_goals split
+  all_goals first
+    | rfl
+    | (cases a.state.setStorage _ _ _ <;> rfl)
 
 /-- Each instruction of storage keeps the logs in front. -/
 private theorem storageStep_keeps {op : Op}
@@ -625,6 +677,19 @@ private theorem selfdestructOpStep_keeps {op : Op}
   subst hstep
   exact selfdestructStep_keeps
 
+/-- Each instruction of a frame transaction keeps the logs in front. -/
+private theorem frameStep_keeps {op : Op}
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hstep : frameStep fork op = some run) : Keeps run := by
+  unfold frameStep at hstep
+  split at hstep
+  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
+      intro logs evm <;>
+      simp only [approveStep, txparamStep, framedataloadStep, frameCopy, frameparamStep,
+        sigparamStep, txtraceStep, eventdatacopyStep] <;>
+      prepend_free
+  · cases hstep
+
 /-- Each instruction keeps the logs in front. -/
 private theorem instruction_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -646,9 +711,11 @@ private theorem instruction_keeps {op : Op}
   · exact storageStep_keeps hf
   rcases orElse_eq_some hrun with hf | hrun
   · exact transientStorageStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact logOpStep_keeps hf
+  rcases orElse_eq_some hrun with hf | hf
   · exact selfdestructOpStep_keeps hf
+  · exact frameStep_keeps hf
 
 /-! ## Calls and creations keep the logs in front -/
 
@@ -901,11 +968,13 @@ private theorem startFrame_mk (logs : Array Blocks.Log) (message : Message fork)
     (state : TransactionState) (accountsToDelete : Std.ExtTreeSet Address)
     (logs' rest : Array Blocks.Log) (touched : Std.ExtTreeSet Address) (refund : Int)
     (addresses : Std.ExtTreeSet Address)
-    (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) (meter : Meter) :
+    (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) (frame : FrameTxState)
+    (meter : Meter) :
     startFrame message state
-        (Substate.mk accountsToDelete logs' (logs ++ rest) touched refund addresses keys) meter =
+        (Substate.mk accountsToDelete logs' (logs ++ rest) touched refund addresses keys frame)
+        meter =
       (startFrame message state
-        (Substate.mk accountsToDelete logs' rest touched refund addresses keys)
+        (Substate.mk accountsToDelete logs' rest touched refund addresses keys frame)
         meter).prependSimulatedLogs logs := rfl
 
 /-- A map of ended frames commutes with putting the logs in front when each frame does. -/

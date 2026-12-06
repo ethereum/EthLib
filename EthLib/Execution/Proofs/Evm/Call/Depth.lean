@@ -206,7 +206,7 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
       simp only [bind, StateT.bind, modify, modifyGet, MonadStateOf.modifyGet,
         StateT.modifyGet, pure, Except.bind, Except.pure] at run
       -- The next frame keeps the message.
-      have kept : after.message = evm.message := (stepRules_messageCode.step hs).1
+      have kept : after.message = evm.message := (StepRules.step_keepsMessageCode hs).1
       exact ih _ (step_decreases fork running hs) _ _ (kept ▸ hbound) (kept ▸ holds)
         (keeps _ _ _ holds held start) run rfl
     · rename_i caller message resume
@@ -235,7 +235,7 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
         -- The caller resumes with its own message, which is the message of the frame.
         have kept : after.message = evm.message := by
           rw [(sameContext_of_step_eq_child hs hres).message, message_incorporateChild]
-          exact (stepRules_messageCode.step hs).1.1
+          exact (StepRules.step_keepsMessageCode hs).1.1
         exact ih _ ((step_decreases fork running hs).2 child _ used hres) _ _ (kept ▸ hbound)
           (kept ▸ holds) back run rfl
   · simp only [running] at hm

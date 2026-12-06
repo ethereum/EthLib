@@ -50,7 +50,9 @@ def Substate.child (substate : Substate) : Substate :=
   { Substate.empty with
     accountsToDelete := substate.accountsToDelete
     accessedAddresses := substate.accessedAddresses
-    accessedStorageKeys := substate.accessedStorageKeys }
+    accessedStorageKeys := substate.accessedStorageKeys
+    -- EIP-8141: the approval context and the records of a frame transaction pass to the child.
+    frame := substate.frame }
 
 /-- The frame of a message at its start, with the state, the substate and the meter it starts from.
 

@@ -166,12 +166,15 @@ It is static, and runs code of a callee.
 
 Its code runs at an account that holds code.
 
-A value that it sends goes to its own sender, whose account holds code. -/
+A value that it sends goes to its own sender, whose account holds code.
+
+Its transaction is no frame transaction, where APPROVE writes in a static frame by EIP-8141. -/
 def StaticMessage (state : State.TransactionState) (message : Message fork) : Prop :=
   message.isStatic = true ∧ message.target.isSome = true ∧ StaticCode state message ∧
     (message.shouldTransferValue = true → message.value ≠ 0 →
       message.caller = message.currentTarget ∧
-        (state.getAccount message.currentTarget).codeHash ≠ EMPTY_CODE_HASH)
+        (state.getAccount message.currentTarget).codeHash ≠ EMPTY_CODE_HASH) ∧
+    message.txEnv.frame = none
 
 omit [GasMeter Meter] in
 /-- A static step keeps every account. -/
@@ -192,16 +195,20 @@ theorem createStep_ne_ok_of_isStatic {create2 : Bool} {evm : Evm fork Meter}
 
 The frame has the code of its message.
 
-That code runs at an account that holds code, when it has code. -/
+That code runs at an account that holds code, when it has code.
+
+Its transaction is no frame transaction, where APPROVE writes in a static frame by EIP-8141. -/
 def StaticFrame (evm : Evm fork Meter) : Prop :=
-  evm.message.isStatic = true ∧ evm.code = evm.message.code ∧ StaticCode evm.state evm.message
+  evm.message.isStatic = true ∧ evm.code = evm.message.code ∧ StaticCode evm.state evm.message ∧
+    evm.message.txEnv.frame = none
 
 omit [GasMeter Meter] in
 /-- A static step from a static frame ends in a static frame. -/
 theorem StaticFrame.of_staticStep {a b : Evm fork Meter} (h : StaticStep a b)
     (f : StaticFrame a) : StaticFrame b := by
-  obtain ⟨hs, hc, hh⟩ := f
-  refine ⟨by rw [h.message]; exact hs, by rw [h.code, h.message]; exact hc, ?_⟩
+  obtain ⟨hs, hc, hh, hp⟩ := f
+  refine ⟨by rw [h.message]; exact hs, by rw [h.code, h.message]; exact hc, ?_,
+    by rw [h.message]; exact hp⟩
   intro nonempty
   rw [h.message] at nonempty ⊢
   rw [getAccount_of_staticStep h]

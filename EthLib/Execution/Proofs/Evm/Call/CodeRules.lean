@@ -119,6 +119,14 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop) :
   incrementNonce _ _ _ h := .of_codeWrites (codeWrites_modifyState h)
   incorporate h := by rw [state_incorporateChild]; exact h
 
+/-- A successful APPROVE writes no code, so it keeps the rules of the written codes. -/
+theorem keepsCodeRules_approveStep {evm after : Evm fork Meter}
+    (h : approveStep evm = .ok after) : KeepsCodeRules P evm.state after.state :=
+  rel_approveStep (P := KeepsCodeRules P) (fun _ => .refl _) KeepsCodeRules.trans
+    (fun h => .of_codeWrites (codeWrites_modifyState h))
+    (fun h => .of_codeWrites (codeWrites_modifyState h))
+    (fun h => .of_codeWrites (codeWrites_setStorage h)) h
+
 /-! ## Messages -/
 
 /-- The state that a message enters has the written codes of its sender state. -/
@@ -223,7 +231,8 @@ private theorem keepsCodeRules_induction [LawfulGasMeter Meter] (n : Nat) :
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         KeepsCodeRules (CodeRules fork) state ended.val.state) :=
-  (stepRules_keepsCodeRules (CodeRules fork)).processMessage
+  (stepRules_keepsCodeRules (CodeRules fork)).processMessage_of_approve
+    keepsCodeRules_approveStep
     (M := fun _ state _ _ ended => KeepsCodeRules (CodeRules fork) state ended.state)
     (fun hentry hrun => keepsCodeRules_rollbackOnError
       ((KeepsCodeRules.of_codeWrites (codeWrites_entered hentry)).trans hrun))

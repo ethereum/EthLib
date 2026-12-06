@@ -75,41 +75,6 @@ theorem createStep_child_depth {create2 : Bool} {evm caller : Evm fork Meter}
     · obtain ⟨_, -, hc⟩ := Base.bind_ok_iff.mp h; cases hc
   · cases hc
 
-omit [LawfulGasMeter Meter] in
-/-- A step that sends a message runs a call instruction or a creation on its frame. -/
-private theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Message fork}
-    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : step fork evm = .ok (.child caller message resume)) :
-    (∃ kind, callStep kind evm = .ok (.child caller message resume)) ∨
-      ∃ create2, createStep create2 evm = .ok (.child caller message resume) := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
-      · split at h
-        · rename_i hrun
-          unfold Evm.messageInstruction at hrun
-          rcases orElse_eq_some hrun with hc | hc
-          · cases ‹Op› <;> simp only [callInstruction, callInstructionFor,
-            Option.some.injEq, reduceCtorEq] at hc
-            all_goals (try split at hc) <;>
-              (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;> (try subst hc)
-            all_goals first
-              | cases hc
-              | exact .inl ⟨_, h⟩
-          · cases ‹Op› <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
-            all_goals (try split at hc) <;>
-              (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;> (try subst hc)
-            all_goals first
-              | cases hc
-              | exact .inr ⟨_, h⟩
-        · cases h
-  · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
-
 /-- A message of all but one 64th of what is left after a price of at least 100 fits the bound.
 
 A stipend fits too when the price is at least 9100. -/
@@ -343,7 +308,7 @@ theorem depth_of_step_eq_child {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) :
     message.depth = evm.message.depth + 1 := by
-  rw [← (stepRules_messageCode.step h).1.1]
+  rw [← (StepRules.step_keepsMessageCode h).1.1]
   rcases step_eq_child_cases h with ⟨_, h⟩ | ⟨_, h⟩
   · exact callStep_child_depth h
   · exact createStep_child_depth h

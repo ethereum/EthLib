@@ -444,9 +444,12 @@ theorem paysSlots_messageInstruction (hfork : .glamsterdam ≤ fork) {op : Op}
 
 /-- From Glamsterdam, each step of a running frame pays for its slots, given what its messages pay.
 
-When its code is not empty, its current account must have a nonce or code. -/
+When its code is not empty, its current account must have a nonce or code.
+
+APPROVE writes the state in a frame transaction, by EIP-8141, so the transaction is not one. -/
 theorem paysSlots_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter} (running : evm.running = true)
+    (plain : evm.message.txEnv.frame = none)
     (hcode : evm.code.size ≠ 0 → HasNonceOrCode evm.state evm.message.currentTarget)
     (h : step fork evm = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
@@ -462,7 +465,7 @@ theorem paysSlots_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasM
       · -- An instruction that gives the next frame pays by its own rule.
         rename_i run hop
         obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact paysSlots_instruction hfork running (hcode (by omega)) hop hr
+        exact paysSlots_instruction hfork running plain (hcode (by omega)) hop hr
       · split at h
         · -- A call or a creation pays, given what its message pays.
           rename_i run hcall

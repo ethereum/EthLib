@@ -43,10 +43,10 @@ theorem RunBurns.accessesLe {start : BurnStart fork Meter} {ended : Evm fork Met
   induction h with
   | stopped => exact .refl _
   | halt => exact .refl _
-  | next _ step _ ih => exact (stepRules_accessesLe.step step).trans ih
+  | next _ step _ ih => exact (accessesLe_step step).trans ih
   | child _ step _ resumed _ ihRun ihTail =>
     -- The caller takes in the frame that ends the message, which holds the caller's accesses.
-    exact ((stepRules_accessesLe.step step).2 _ _ resumed
+    exact ((accessesLe_step step).2 _ _ resumed
       ((BurnStart.accessesLe_child _ _).trans ihRun)).trans ihTail
   | failedResume => exact .refl _
   | bodyFrame _ _ ih => exact ih
@@ -68,11 +68,11 @@ theorem RunReaches.accessesLe {start : BurnStart fork Meter} {reached : Evm fork
     (h : RunReaches fork Meter start reached) : start.substate.AccessesLe reached.substate := by
   induction h with
   | here => exact .refl _
-  | next _ step _ ih => exact (stepRules_accessesLe.step step).trans ih
+  | next _ step _ ih => exact (accessesLe_step step).trans ih
   | childRun _ step _ ih =>
-    exact (stepRules_accessesLe.step step).1.trans ((BurnStart.accessesLe_child _ _).trans ih)
+    exact (accessesLe_step step).1.trans ((BurnStart.accessesLe_child _ _).trans ih)
   | childTail _ step run resumed _ ih =>
-    exact ((stepRules_accessesLe.step step).2 _ _ resumed
+    exact ((accessesLe_step step).2 _ _ resumed
       ((BurnStart.accessesLe_child _ _).trans run.accessesLe)).trans ih
   | body _ _ ih => exact ih
   | call entered _ ih => exact (accessesLe_entered entered).trans ih

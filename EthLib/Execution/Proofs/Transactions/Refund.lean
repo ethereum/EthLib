@@ -148,6 +148,8 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     -- The substate starts with a counter of at least zero.
     (hsub : 0 ≤ substate.refundCounter)
+    -- APPROVE raises a nonce in a frame transaction, by EIP-8141, so those are left out.
+    (plain : message.txEnv.frame = none)
     (hfirst : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first)
     -- Each wipe in the state of the first frame hid only zero words of the block state.
@@ -174,6 +176,10 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
   -- From Istanbul, the first frame has no cleared slot, and the counter pays for those it adds.
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) (Nat.not_lt.mp hfork)
   obtain ⟨vfirst, -, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget hfirst
+  -- The first frame keeps the transaction of the message.
+  have hplain : first.message.txEnv.frame = none := by
+    rw [txEnv_prepareFirstFrame hfirst]
+    exact plain
   have hzero : clearedRefund fork first.state = 0 := by
     unfold clearedRefund
     rw [nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame hfirst)]
@@ -181,14 +187,14 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
   have hclear : ∀ (s : TransactionState), 0 ≤ clearedRefund fork s := fun s =>
     Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
   refine ⟨fun ended hne h hok => ?_, fun ended hnone h hok => ?_⟩
-  · have := processMessage_clearedRefund_le hsd (hcode hne) h hok
+  · have := processMessage_clearedRefund_le hsd hplain (hcode hne) h hok
     have := hclear ended.val.state
     omega
   · -- A creation goes to an address with no nonce or code.
     have hnc : ¬HasNonceOrCode first.state first.message.currentTarget := by
       obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp (hdep hnone)
       exact fun h => h.elim (fun h1 => by omega) (fun h2 => h2 hc)
-    have := processCreateMessage_clearedRefund_le hsd hnc h hok
+    have := processCreateMessage_clearedRefund_le hsd hplain hnc h hok
     have := hclear ended.val.state
     omega
 
@@ -204,6 +210,8 @@ theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : B
     (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (hsub : 0 ≤ substate.refundCounter)
+    -- APPROVE raises a nonce in a frame transaction, by EIP-8141, so those are left out.
+    (plain : message.txEnv.frame = none)
     (hfirst : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     (∀ ended, message.target ≠ none →
@@ -214,7 +222,8 @@ theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : B
       processCreateMessage fork first.message first.state first.substate first.meter
         first.held = .ok ended →
       ended.val.error = none → 0 ≤ ended.val.substate.refundCounter) :=
-  prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub hfirst
+  prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub plain
+    hfirst
     ((prepareFirstFrame_rebuildState valid hcaller htarget hfirst).1.wipesHideZeros empty)
 
 /-- The message of a transaction that succeeds settles the refund of its frame, with no clamp.
@@ -232,6 +241,8 @@ theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMete
     (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (hsub : 0 ≤ substate.refundCounter)
+    -- APPROVE raises a nonce in a frame transaction, by EIP-8141, so those are left out.
+    (plain : message.txEnv.frame = none)
     -- Each wipe in the state of the first frame hid only zero words of the block state.
     (hwipe : ∀ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths
       paid = .ok first → WipesHideZeros block first.state)
@@ -264,7 +275,8 @@ theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMete
   rw [hfirst] at h
   dsimp only at h
   obtain ⟨hcall, hcreate⟩ :=
-    prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub hfirst
+    prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub plain
+      hfirst
       (hwipe first hfirst)
   -- A frame that succeeds passes on its counter, which is not negative.
   have hframe : ∀ (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address),
@@ -309,6 +321,8 @@ theorem processMessageCall_refundCounter_nonneg [LawfulGasMeter Meter] {block : 
     (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (hsub : 0 ≤ substate.refundCounter)
+    -- APPROVE raises a nonce in a frame transaction, by EIP-8141, so those are left out.
+    (plain : message.txEnv.frame = none)
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
     (hok : output.error = none) :
@@ -325,7 +339,7 @@ theorem processMessageCall_refundCounter_nonneg [LawfulGasMeter Meter] {block : 
       (output.refund : Int) =
         (if message.target = none then 0 else first.refund) + ended.val.substate.refundCounter ∧
       0 ≤ ended.val.substate.refundCounter :=
-  processMessageCall_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub
+  processMessageCall_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub plain
     (fun _ hfirst =>
       (prepareFirstFrame_rebuildState valid hcaller htarget hfirst).1.wipesHideZeros empty)
     h hok
@@ -472,7 +486,8 @@ theorem TransactionRun.refundCounter_nonneg [LawfulGasMeter Meter] {env : BlockE
       0 ≤ ended.val.substate.refundCounter := by
   obtain ⟨vb, hw, hcaller, htarget, hsub⟩ := h.refundReady code delegations
   exact processMessageCall_refundCounter_nonneg_of_wipesHideZeros vb hw hcaller htarget
-    (Int.le_of_eq hsub.symm) (fun _ hfirst => h.wipesHideZeros code delegations empty hfirst)
+    (Int.le_of_eq hsub.symm) (h.plain _)
+    (fun _ hfirst => h.wipesHideZeros code delegations empty hfirst)
     h.2.2.2.1 hok
 
 end EthLib.Execution.Transactions

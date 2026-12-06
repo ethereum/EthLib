@@ -142,14 +142,15 @@ theorem specG_set (hfork : .shapella ≤ fork)
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
   have hberlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
-  obtain ⟨s1, hs1, ho1, -, ha1, hc1, -, h1⟩ := sstore_of_accountG (code := CODE) (pc := 81)
+  -- In a frame transaction, the write records its frame, which the rest of the run ignores.
+  obtain ⟨s1, hs1, ho1, -, ha1, hc1, -, h1⟩ := sstore_of_accountG_frame (code := CODE) (pc := 81)
     (gas := gas - 43) (rest := []) (key := setKey message.blockEnv.number)
     (new := loadWord message.data 0 32)
     hberlin (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER]) hstatic rfl
     (by simp only [CALL_STIPEND]; omega)
     (Nat.le_trans (sstoreTotalCost_le hberlin _ _ _ _)
       (by omega)) hacc
-  refine Triple.seq h1 ?_
+  refine Triple.seq h1 (Triple.exists_pre fun _ => ?_)
   refine SpecG.consequence (stopG (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER])) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, -, hst, -⟩

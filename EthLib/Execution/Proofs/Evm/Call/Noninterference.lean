@@ -1000,11 +1000,16 @@ theorem messageInstruction_agrees {account : Address → Prop}
            exact createStep_sim hrel hcurrent _
          · cases hrun)
 
-/-- Each step gives agreeing results when it starts from agreeing frames.
+/-- Each step of a frame of no frame transaction gives agreeing results from agreeing frames.
 
-It covers every opcode: those of the instruction table, the calls and the creations. -/
+It covers every opcode: those of the instruction table, the calls and the creations.
+
+APPROVE reads accounts outside the agreement in a frame transaction, by EIP-8141.
+
+So those are left out. -/
 theorem step_agrees {account : Address → Prop}
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop} {e1 e2 : Evm fork Meter}
+    (plain : e1.message.txEnv.frame = none)
     (hrel : FrameAgrees account slot code e1 e2)
     (hcodes : CodesIn account code e1.state)
     (hcurrent : account e1.message.currentTarget) :
@@ -1024,7 +1029,7 @@ theorem step_agrees {account : Address → Prop}
       cases hi : instruction (Meter := Meter) fork op with
       | some run =>
         dsimp only
-        obtain ⟨herr, hok⟩ := instruction_agrees hi hrel hcodes hcurrent
+        obtain ⟨herr, hok⟩ := instruction_agrees hi plain hrel hcodes hcurrent
         refine ⟨fun err h nab => ?_, fun r1 h reads => ?_⟩
         · cases hr : run e1 with
           | error e =>

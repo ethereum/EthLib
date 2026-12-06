@@ -53,8 +53,9 @@ theorem sstoreStep_bridge : Bridge (fork := fork) 1 sstoreStep sstoreStep := by
   simp only [GasMeter.gasLeft, gas_withStateGas, stipend, high, ↓reduceIte]
   by_cases hb : fork ≥ .berlin <;> simp only [accessStorageKey, hb, ↓reduceIte] <;>
   · refine Tracks.keepReadsKept (by keep) ?_
-    refine (Tracks.chargeGas (Tracks.refillStateGas (by keep) _) _).bindKept fun _ _ t => ?_
-    refine (t.chargeStateGas _).bindKept fun _ _ t => ?_
+    refine (Tracks.chargeGas (Tracks.refillSlotStateGas (by keep) _ _ _) _).bindKept
+      fun _ _ t => ?_
+    refine (t.chargeSlotStateGas _ _ _).bindKept fun _ _ t => ?_
     split_tracks t
     simp only [message_withStateGas]
     refine (Sim.ite (fun _ => Sim.error (R := Lands start startMeter (start.pc + 1)))

@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Logic.MeterStorage
 public import EthLib.Execution.Proofs.Evm.Logic.MeterCall
 public import EthLib.Base.Proofs.Except
+import EthLib.Execution.Proofs.Evm.Instructions.FrameData
 
 /-!
 # Proofs: contract runs under the state gas meter
@@ -41,6 +42,8 @@ def meterSupported : Op → Bool
   --
   -- A call is supported: in a run of steps without a message, it sends none or halts.
   | .create | .create2 => false
+  -- TXPARAM and APPROVE read or charge the state gas pool of EIP-8141, which the counter lacks.
+  | .txparam | .approve => false
   | _ => true
 
 /-- The kind of a call opcode, or none for any other opcode. -/
@@ -62,7 +65,7 @@ theorem step_of_callKindOf {Meter : Type} [GasMeter Meter] {evm : Evm fork Meter
     exact step_of_messageInstruction inside decoded
       (by simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
         environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-        selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse])
+        selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse])
       (by simp [messageInstruction, callInstruction, callInstructionFor, HOrElse.hOrElse,
         OrElse.orElse, Option.orElse, since])
 
@@ -110,7 +113,8 @@ theorem immediateByte_range_of_ok {op : Op} {run : Evm fork Nat → Except EvmEr
   rcases reads with rfl | rfl | rfl <;> by_cases glam : Fork.glamsterdam ≤ fork <;>
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, glam] at dispatch
+      selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse,
+      glam] at dispatch
   all_goals
     subst dispatch
     obtain ⟨charged, paid, rest⟩ := EthLib.Base.bind_ok_iff.mp ok
@@ -130,8 +134,148 @@ theorem instruction_isSome_of_meterSupported {op : Op}
     simp only [Op.since] at since
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, since]
+      selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, since]
   all_goals by_cases paris : Fork.paris ≤ fork <;> simp [paris]
+
+/-! ## The reads of a frame transaction -/
+
+set_option hygiene false in
+/-- Close a relation of two frames whose fields agree, from the relation that holds before. -/
+local macro "keep" : tactic =>
+  `(tactic| exact ⟨⟨meter, below, rfl⟩, keeps, hc, hf, hp, he⟩)
+
+set_option hygiene false in
+/-- Take the relation of two frames apart, so the second is the first with a state gas meter. -/
+local macro "split_tracks" t:term : tactic =>
+  `(tactic| obtain ⟨⟨meter, below, rfl⟩, keeps, hc, hf, hp, he⟩ := $t)
+
+/-- A value of the transaction reads alike, and fails with no revert. -/
+private theorem available_sim {α : Type} (x : Option α) :
+    Sim (· = ·) (available x) (available x) :=
+  Sim.refl (by cases x <;> simp [available])
+
+/-- The view of an assertion frame reads alike under each meter. -/
+private theorem assertView_sim (evm : Evm fork Nat) (meter : StateGasMeter) :
+    Sim (· = ·) (assertView evm) (assertView (withStateGas evm meter)) :=
+  Sim.refl fun h => by cases assertView_error h
+
+/-- FRAMEDATALOAD runs alike under the state gas meter. -/
+private theorem framedataloadStep_bridge :
+    Bridge (fork := fork) 1 framedataloadStep framedataloadStep :=
+  .of_sim fun _ _ below => by
+  unfold framedataloadStep
+  refine (Tracks.init below).popWord.bind ?_
+  rintro ⟨x, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨y, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine (t.chargeGas _).bind fun _ _ t => ?_
+  split_tracks t
+  simp only [message_withStateGas]
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  refine (Tracks.pushWord (by keep) _).bind fun _ _ t => ?_
+  exact Sim.pure (t.advance 1)
+
+/-- FRAMEPARAM runs alike under the state gas meter. -/
+private theorem frameparamStep_bridge :
+    Bridge (fork := fork) 1 frameparamStep frameparamStep :=
+  .of_sim fun _ _ below => by
+  unfold frameparamStep
+  refine (Tracks.init below).popWord.bind ?_
+  rintro ⟨x, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨y, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine (t.chargeGas _).bind fun _ _ t => ?_
+  split_tracks t
+  simp only [message_withStateGas, substate_withStateGas]
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  refine (Tracks.pushWord (by keep) _).bind fun _ _ t => ?_
+  exact Sim.pure (t.advance 1)
+
+/-- SIGPARAM runs alike under the state gas meter. -/
+private theorem sigparamStep_bridge : Bridge (fork := fork) 1 sigparamStep sigparamStep :=
+  .of_sim fun _ _ below => by
+  unfold sigparamStep
+  refine (Tracks.init below).popWord.bind ?_
+  rintro ⟨x, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨y, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine (t.chargeGas _).bind fun _ _ t => ?_
+  split_tracks t
+  simp only [message_withStateGas]
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  refine (Tracks.pushWord (by keep) _).bind fun _ _ t => ?_
+  exact Sim.pure (t.advance 1)
+
+/-- TXTRACE runs alike under the state gas meter. -/
+private theorem txtraceStep_bridge : Bridge (fork := fork) 1 txtraceStep txtraceStep :=
+  .of_sim fun _ _ below => by
+  unfold txtraceStep
+  refine (Tracks.init below).popWord.bind ?_
+  rintro ⟨x, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨y, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine (t.chargeGas _).bind fun _ _ t => ?_
+  split_tracks t
+  refine (assertView_sim _ _).bind ?_
+  rintro _ _ rfl
+  simp only [state_withStateGas, substate_withStateGas]
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  refine (Tracks.pushWord (by keep) _).bind fun _ _ t => ?_
+  exact Sim.pure (t.advance 1)
+
+/-- A copy of the bytes of a frame transaction runs alike under the state gas meter. -/
+private theorem frameCopy_bridge (base : Nat) (source : FrameTxEnv → U256 → Option ByteArray) :
+    Bridge (fork := fork) 1 (frameCopy base source) (frameCopy base source) :=
+  .of_sim fun _ _ below => by
+  unfold frameCopy
+  refine (Tracks.init below).popWord.bind ?_
+  rintro ⟨x, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨y, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨z, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨w, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine (t.chargeGasAndMemory _ _).bind fun _ _ t => ?_
+  split_tracks t
+  simp only [message_withStateGas]
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  exact Sim.pure (Tracks.advance (by keep) 1)
+
+/-- EVENTDATACOPY runs alike under the state gas meter. -/
+private theorem eventdatacopyStep_bridge :
+    Bridge (fork := fork) 1 eventdatacopyStep eventdatacopyStep :=
+  .of_sim fun _ _ below => by
+  unfold eventdatacopyStep
+  refine (Tracks.init below).popWord.bind ?_
+  rintro ⟨x, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨y, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨z, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨w, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine (t.chargeGasAndMemory _ _).bind fun _ _ t => ?_
+  split_tracks t
+  refine (assertView_sim _ _).bind ?_
+  rintro _ _ rfl
+  simp only [state_withStateGas]
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  exact Sim.pure (Tracks.advance (by keep) 1)
 
 /-- Two optional instructions that are both absent, or both present and a bridge. -/
 def Bridges (width : Nat) :
@@ -258,6 +402,18 @@ private theorem selfdestructOpStep_bridges {op : Op} (supported : meterSupported
     | trivial
     | with_reducible exact selfdestructStep_bridge
 
+private theorem frameStep_bridges {op : Op} (supported : meterSupported op = true) :
+    Bridges (opWidth op) (frameStep fork op) (frameStep fork op) := by
+  table_bridges frameStep
+  all_goals first
+    | trivial
+    | with_reducible exact framedataloadStep_bridge
+    | with_reducible exact frameparamStep_bridge
+    | with_reducible exact sigparamStep_bridge
+    | with_reducible exact txtraceStep_bridge
+    | with_reducible exact eventdatacopyStep_bridge
+    | with_reducible exact frameCopy_bridge _ _
+
 /-- A supported instruction under one counter is the same instruction under the state gas meter. -/
 theorem instruction_bridge {op : Op} {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
     (supported : meterSupported op = true) (dispatch : instruction fork op = some run) :
@@ -268,7 +424,8 @@ theorem instruction_bridge {op : Op} {run : Evm fork Nat → Except EvmError (Ev
       (environmentStep_bridges supported).orElse <| (accountStep_bridges supported).orElse <|
       (storageStep_bridges supported).orElse <|
       (transientStorageStep_bridges supported).orElse <|
-      (logOpStep_bridges supported).orElse (selfdestructOpStep_bridges supported)
+      (logOpStep_bridges supported).orElse <|
+      (selfdestructOpStep_bridges supported).orElse (frameStep_bridges supported)
   rw [dispatch] at h
   cases high : instruction (Meter := StateGasMeter) fork op with
   | none => rw [high] at h; exact h.elim

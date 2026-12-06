@@ -47,6 +47,12 @@ theorem stepRules_keepsNonceOrCode :
   incrementNonce _ _ _ h := keepsNonceOrCode_incrementNonce h
   incorporate h := by rw [state_incorporateChild]; exact h
 
+/-- A successful APPROVE keeps each nonce or code: it raises one nonce and sets one balance. -/
+theorem keepsNonceOrCode_approveStep {evm after : Evm fork Meter}
+    (h : approveStep evm = .ok after) : KeepsNonceOrCode evm.state after.state :=
+  rel_approveStep KeepsNonceOrCode.refl KeepsNonceOrCode.trans keepsNonceOrCode_incrementNonce
+    keepsNonceOrCode_setAccountBalance keepsNonceOrCode_setStorage h
+
 /-! ## Messages -/
 
 /-- From Spurious Dragon, a deposit of code keeps each nonce or code of the state before a creation.
@@ -147,7 +153,9 @@ theorem keepsNonceOrCodeFrame_step {evm : Evm fork Meter} {result : StepResult f
     (h : step fork evm = .ok result) :
     StepResult.Keeps KeepsNonceOrCodeFrame
       (ChildRelByKind KeepsNonceOrCodeCall KeepsNonceOrCodeCreate) evm result := by
-  have r := stepRules_keepsNonceOrCodeFrame.step h
+  have r := stepRules_keepsNonceOrCodeFrame.step_of_approve (fun _ ha =>
+    ⟨⟨keepsNonceOrCode_approveStep ha, parent_approveStep ha⟩, (approveStep_eq_ok ha).2.1,
+      (approveStep_eq_ok ha).2.2.1⟩) h
   cases result with
   | next after => exact r
   | child caller message resume =>

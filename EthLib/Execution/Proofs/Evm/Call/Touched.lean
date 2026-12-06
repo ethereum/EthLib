@@ -82,7 +82,8 @@ theorem touchedAccounts_processMessage_induction [LawfulGasMeter Meter] (hfork :
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         TouchedSubset ended.val.substate.touchedAccounts substate.touchedAccounts) :=
-  (stepRules_touchedLe hfork).processMessage
+  (stepRules_touchedLe hfork).processMessage_of_approve
+    (fun h x hx => by rwa [(approveStep_writes h).1] at hx)
     (M := fun _ _ substate _ ended =>
       TouchedSubset ended.substate.touchedAccounts substate.touchedAccounts)
     (fun {_ state _ _ _ _ ended} hentry hrun x hx => by

@@ -60,6 +60,21 @@ theorem accessesLe_entered {message : Message fork} {state entry : TransactionSt
   · exact .refl _
   · exact ⟨fun _ h => h, fun _ _ h => h⟩
 
+/-- A successful APPROVE keeps every access of the substate. -/
+theorem accessesLe_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    evm.substate.AccessesLe after.substate := by
+  rw [(approveStep_writes h).1]
+  exact ⟨fun _ h => h, fun _ _ h => h⟩
+
+/-- Every successful step of every frame keeps every access of the substate.
+
+A message that the step sends must end with every access of its caller. -/
+theorem accessesLe_step {evm : Evm fork Meter} {result : StepResult fork Meter}
+    (h : step fork evm = .ok result) :
+    result.Keeps (fun a b => a.substate.AccessesLe b.substate)
+      (fun caller _ child => caller.substate.AccessesLe child.substate) evm :=
+  stepRules_accessesLe.step_of_approve (fun _ => accessesLe_approveStep) h
+
 /-- A rollback keeps every access of the frame that it undoes. -/
 theorem accessesLe_rollbackOnError (snapshot : TransactionState) (evm : Evm fork Meter) :
     evm.substate.AccessesLe (rollbackOnError snapshot evm).substate := by
@@ -80,7 +95,7 @@ theorem processMessage_accessesLe [LawfulGasMeter Meter] (n : Nat) :
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         substate.AccessesLe ended.val.substate) :=
-  stepRules_accessesLe.processMessage
+  stepRules_accessesLe.processMessage_of_approve accessesLe_approveStep
     (M := fun _ _ substate _ ended => substate.AccessesLe ended.substate)
     (fun hentry hrun =>
       ((accessesLe_entered hentry).trans hrun).trans (accessesLe_rollbackOnError _ _))

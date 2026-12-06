@@ -148,22 +148,17 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
 
 /-! ## Runs -/
 
-/-- The message of the frame that a run from `start` begins with. -/
-def BurnStart.message : BurnStart fork Meter → Message fork
-  | .frame evm | .body evm => evm.message
-  | .call message _ _ _ | .create message _ _ _ => message
-
 /-- A certified run ends in a frame with the message it starts with. -/
 theorem RunBurns.message_eq {start : BurnStart fork Meter} {ended : Evm fork Meter}
     {log : BurnLog} (h : RunBurns fork Meter start ended log) : ended.message = start.message := by
   induction h with
   | stopped | skipPrecompile => rfl
   | halt | failedResume => exact (staticStep_exceptionalHalt _ _).message
-  | next _ hstep _ ih => exact ih.trans (stepRules_messageCode.step hstep).1
+  | next _ hstep _ ih => exact ih.trans (StepRules.step_keepsMessageCode hstep).1
   | child _ hstep _ resumed _ _ ihTail =>
     -- The caller of the message has the message of the frame that sends it.
     exact ihTail.trans ((sameContext_of_step_eq_child hstep resumed).message.trans
-      ((message_incorporateChild _ _).trans (stepRules_messageCode.step hstep).1.1))
+      ((message_incorporateChild _ _).trans (StepRules.step_keepsMessageCode hstep).1.1))
   | bodyFrame _ _ ih => exact ih
   | precompile _ _ hrun => exact (staticStep_runPrecompile hrun).message
   | call _ _ _ ih => exact (message_rollbackOnError _ _).trans ih
@@ -191,10 +186,14 @@ An account empty at the end was empty at the start.
 
 The run does not mark the account for deletion, if it was not marked at the start.
 
-A move of value from `address` at the start must find a nonce, and a creation no code address. -/
+A move of value from `address` at the start must find a nonce, and a creation no code address.
+
+APPROVE writes the slots of the nonce manager in a frame transaction, by EIP-8250.
+
+So those are left out. -/
 theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fork Meter}
     {log : BurnLog} (h : RunBurns fork Meter start ended log) (away : RunsAway address start)
-    (funded : start.Funded address) :
+    (funded : start.Funded address) (plain : start.message.txEnv.frame = none) :
     KeptOrWipedEmpty address start.state ended.state ∧
       (address ∉ start.substate.accountsToDelete →
         address ∉ ended.substate.accountsToDelete) := by
@@ -210,12 +209,15 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
   | precompile _ _ hrun => exact ofStatic (staticStep_runPrecompile hrun)
   | next running hstep _ ih =>
     have hne := away _ (.here _)
-    have k := T.step hstep
-    have ht := ih (fun r hr => away r (.next running hstep hr)) trivial
+    have k := T.step plain hstep
+    have ht := ih (fun r hr => away r (.next running hstep hr)) trivial (by
+      simp only [BurnStart.message]
+      rw [(StepRules.step_keepsMessageCode hstep).1]
+      exact plain)
     exact ⟨(k.1.2 hne).trans ht.1, fun hx => ht.2 (k.2.2 hne hx)⟩
   | @child evm caller child after _ message _ _ _ running hstep _ resumed _ ihRun ihTail =>
     have hne := away _ (.here _)
-    have kc := (T.step hstep).1
+    have kc := (T.step plain hstep).1
     -- A child that moves value moves it from the frame, which is not at `address`.
     have hfund : SenderHasNonce address message caller.state := fun ht _ hc =>
       absurd (hc.symm.trans (step_eq_child_caller hstep ht)).symm hne
@@ -225,7 +227,10 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
       · exact hfund
       · rename_i hnone
         exact ⟨hfund, step_eq_child_codeAddress hstep hnone⟩
-    have hrun := ihRun (fun r hr => away r (.childRun running hstep hr)) childFunded
+    -- The message and the caller that resumes have the transaction of the frame.
+    have hrun := ihRun (fun r hr => away r (.childRun running hstep hr)) childFunded (by
+      rw [BurnStart.message_child, (env_of_step_eq_child hstep).2]
+      exact plain)
     rw [BurnStart.state_child] at hrun
     have hsub : (BurnStart.child caller message).substate.accountsToDelete =
         caller.substate.accountsToDelete := by
@@ -235,13 +240,17 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     -- The caller resumes in the state of the child.
     have same := sameContext_of_step_eq_child hstep resumed
     have htail := ihTail (fun r hr => away r (.childTail running hstep ‹_› resumed hr)) trivial
+      (by
+        simp only [BurnStart.message]
+        rw [same.message, message_incorporateChild, (StepRules.step_keepsMessageCode hstep).1.1]
+        exact plain)
     simp only [BurnStart.state, BurnStart.substate] at htail ⊢
     rw [same.state, state_incorporateChild, same.substate] at htail
     exact ⟨(kc.1.2 hne).trans (hrun.1.trans htail.1), fun hx =>
       htail.2 (unmarked_incorporateChild (kc.2.2 hne hx) (hrun.2 (kc.2.2 hne hx)))⟩
-  | bodyFrame selected _ ih => exact ih (fun r hr => away r (.body selected hr)) trivial
+  | bodyFrame selected _ ih => exact ih (fun r hr => away r (.body selected hr)) trivial plain
   | @call message state entry substate entrySubstate meter ended log entered _ parent ih =>
-    have hrun := ih (fun r hr => away r (.call entered hr)) trivial
+    have hrun := ih (fun r hr => away r (.call entered hr)) trivial plain
     simp only [BurnStart.state, BurnStart.substate, startFrame] at hrun ⊢
     have hentry := keptOrWipedEmpty_entered entered funded
     have hsub : entrySubstate.accountsToDelete = substate.accountsToDelete := by
@@ -258,9 +267,9 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
       rolled parent ih =>
     obtain ⟨frame, hm, hreach⟩ := run.reaches_initFrame preparation funded.2
     have htarget : message.currentTarget ≠ address := hm ▸ away frame hreach
-    have hrun := ih (fun r hr => away r (.create preparation hr)) fun ht hv hc => by
+    have hrun := ih (fun r hr => away r (.create preparation hr)) (fun ht hv hc => by
       rw [(sameOutside_prepareCreation preparation).getAccount_eq (by simpa using Ne.symm htarget)]
-      exact funded.1 ht hv hc
+      exact funded.1 ht hv hc) plain
     simp only [BurnStart.state, BurnStart.substate] at hrun ⊢
     rw [rolled, (createdAccounts_depositCode deposit).2]
     exact ⟨.of_sameOutside (sameOutside_restoreTxState parent) List.not_mem_nil, hrun.2⟩
@@ -268,9 +277,9 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
       kept ih =>
     obtain ⟨frame, hm, hreach⟩ := run.reaches_initFrame preparation funded.2
     have htarget : message.currentTarget ≠ address := hm ▸ away frame hreach
-    have hrun := ih (fun r hr => away r (.create preparation hr)) fun ht hv hc => by
+    have hrun := ih (fun r hr => away r (.create preparation hr)) (fun ht hv hc => by
       rw [(sameOutside_prepareCreation preparation).getAccount_eq (by simpa using Ne.symm htarget)]
-      exact funded.1 ht hv hc
+      exact funded.1 ht hv hc) plain
     simp only [BurnStart.state, BurnStart.substate] at hrun ⊢
     rw [(createdAccounts_depositCode deposit).2]
     refine ⟨(KeptOrWipedEmpty.of_sameOutside (sameOutside_prepareCreation preparation)
@@ -291,18 +300,21 @@ variable [LawfulGasMeter Meter]
 A move of value from `address` must start where the account has a nonce.
 
 An account empty at the end was empty at the start, and the call marks it only if it was marked.
--/
+
+APPROVE writes the slots of the nonce manager in a frame transaction, by EIP-8250.
+
+So those are left out. -/
 theorem keptOrWipedEmpty_processMessage_of_away {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processMessage fork message state substate meter held = .ok ended)
     (away : RunsAway address (.call message state substate meter))
-    (funded : SenderHasNonce address message state) :
+    (funded : SenderHasNonce address message state) (plain : message.txEnv.frame = none) :
     KeptOrWipedEmpty address state ended.val.state ∧
       (address ∉ substate.accountsToDelete → address ∉ ended.val.substate.accountsToDelete) := by
   obtain ⟨log, run⟩ := (processMessage_runBurns message.gas).1 message state substate meter held
     rfl ended h
-  exact run.keptOrWipedEmpty away funded
+  exact run.keptOrWipedEmpty away funded plain
 
 /-- A creation that reaches no frame at `address` keeps its storage, or wipes an empty account.
 
@@ -311,17 +323,21 @@ A move of value from `address` must start where the account has a nonce.
 The creation must run the code of no account.
 
 An account empty at the end was empty at the start, and the creation marks it only if it was.
--/
+
+APPROVE writes the slots of the nonce manager in a frame transaction, by EIP-8250.
+
+So those are left out. -/
 theorem keptOrWipedEmpty_processCreateMessage_of_away {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (away : RunsAway address (.create message state substate meter))
-    (funded : SenderHasNonce address message state) (creates : message.codeAddress = none) :
+    (funded : SenderHasNonce address message state) (creates : message.codeAddress = none)
+    (plain : message.txEnv.frame = none) :
     KeptOrWipedEmpty address state ended.val.state ∧
       (address ∉ substate.accountsToDelete → address ∉ ended.val.substate.accountsToDelete) := by
   obtain ⟨log, run⟩ := (processMessage_runBurns message.gas).2 message state substate meter held
     rfl ended h
-  exact run.keptOrWipedEmpty away ⟨funded, creates⟩
+  exact run.keptOrWipedEmpty away ⟨funded, creates⟩ plain
 
 end EthLib.Execution.Evm
