@@ -87,6 +87,8 @@ On 2026-11-03 EIP-8015 was a Draft that EIP-8081 only considers for Hegotá.
 
 PQ removes the sync aggregate, the changes of credentials and the payload votes, as [EIP-8530] asks.
 
+It also removes the voluntary exits, which become requests of the execution layer.
+
 It adds one STARK proof of the signatures of all the attestations of the block, which carry none.
 
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844#consensus-layer-validation
@@ -110,8 +112,8 @@ structure BeaconBlockBody (preset : Preset) (fork : Fork) where
   attestations : Attestations preset fork
   /-- Before Heze: the deposits. -/
   deposits : Until .hegota fork (Deposits preset fork)
-  /-- The voluntary exits. -/
-  voluntaryExits : VoluntaryExits preset fork
+  /-- Before PQ: the voluntary exits. -/
+  voluntaryExits : Until .pq fork (VoluntaryExits preset fork)
   /-- From Altair to Heze: the signature of the sync committee on the parent block. -/
   syncAggregate : During .altair .pq fork (SyncAggregate preset)
   /-- From Bellatrix to Fulu: the execution payload. -/
@@ -137,7 +139,7 @@ namespace BeaconBlockBody
 def names (fork : Fork) : List String :=
   ["randao_reveal"] ++ untilNames .hegota fork ["eth1_data"] ++
   ["graffiti", "proposer_slashings", "attester_slashings", "attestations"] ++
-  untilNames .hegota fork ["deposits"] ++ ["voluntary_exits"] ++
+  untilNames .hegota fork ["deposits"] ++ untilNames .pq fork ["voluntary_exits"] ++
   duringNames .altair .pq fork ["sync_aggregate"] ++
   duringNames .bellatrix .glamsterdam fork ["execution_payload"] ++
   duringNames .shapella .pq fork ["bls_to_execution_changes"] ++
@@ -151,12 +153,14 @@ def names (fork : Fork) : List String :=
 
 From Heze the places of the vote on the deposit contract and of the deposits stay empty.
 
-From PQ so do those of the sync aggregate, the changes of credentials and the payload votes.
+From PQ so do four more places.
+
+They are those of the voluntary exits, the sync aggregate, the changes of credentials and the votes.
 
 The proof of PQ takes place 13. -/
 def activeFields (fork : Fork) : List Bool :=
   if .pq ≤ fork then
-    [true, false, true, true, true, true, false, true, false, false, true, false, true, true]
+    [true, false, true, true, true, true, false, false, false, false, true, false, true, true]
   else if .hegota ≤ fork then
     [true, false, true, true, true, true, false, true, true, true, true, true, true]
   else List.replicate 13 true
@@ -175,6 +179,11 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconBlockBody preset fork)
         deposits, voluntaryExits, syncAggregate, executionPayload, blsToExecutionChanges,
         blobKzgCommitments, executionRequests, signedExecutionPayloadBid, payloadAttestations,
         parentExecutionRequests, proof⟩)
+
+/-- The voluntary exits of a body, and none at a fork without them. -/
+def exits (body : BeaconBlockBody preset fork) : Array SignedVoluntaryExit :=
+  -- Before PQ the body holds them.
+  if before : fork < .pq then (body.voluntaryExits before).data else #[]
 
 /-- The changes of withdrawal credentials of a body, and none at a fork without them. -/
 def credentialChanges (body : BeaconBlockBody preset fork) : Array SignedBLSToExecutionChange :=

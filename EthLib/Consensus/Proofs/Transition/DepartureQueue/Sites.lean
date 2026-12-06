@@ -1177,7 +1177,7 @@ private def blockConsolidationSites {fork : Fork} (config : Config) (checks : Si
     let state ← block.body.attestations.data.foldlM
       (processAttestation config checks · parentSlot ·) state
     let state ← deposits.foldlM (processDeposit config checks before) state
-    let state ← block.body.voluntaryExits.data.foldlM (processVoluntaryExit config checks) state
+    let state ← block.body.exits.foldlM (processVoluntaryExit config checks) state
     let state ← processBlsToExecutionChanges config checks state block.body
     let requests := block.body.executionRequests electra
     let state ← requests.deposits.data.foldlM (processDepositRequest · electra.1 ·) state
@@ -1205,7 +1205,7 @@ private theorem blockConsolidationSites_ok {fork : Fork}
       (processAttestation config checks · s.latestBlockHeader.slot ·) slashed = .ok attested)
     (depositedOk : (block.body.deposits before).data.toList.foldlM
       (processDeposit config checks before) attested = .ok deposited)
-    (exitedOk : block.body.voluntaryExits.data.toList.foldlM
+    (exitedOk : block.body.exits.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
     (changedOk : processBlsToExecutionChanges config checks exited block.body = .ok changed)
     (requestedOk : (block.body.executionRequests ⟨electra, early⟩).deposits.data.toList.foldlM
@@ -1635,7 +1635,7 @@ theorem Step.consolidationSites_of_request {fork : Fork} (electra : .pectra ≤ 
       (processAttestation config checks · s.latestBlockHeader.slot ·) attested = .ok voted)
     (depositedOk : (signed.message.body.deposits before).data.foldlM
       (processDeposit config checks before) voted = .ok deposited)
-    (exitedOk : signed.message.body.voluntaryExits.data.foldlM
+    (exitedOk : signed.message.body.exits.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
     (changedOk : processBlsToExecutionChanges config checks exited signed.message.body =
       .ok changed)

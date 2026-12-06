@@ -1976,7 +1976,7 @@ theorem processOperations_depositsExitsChanges_of
     {deposited exited : BeaconState preset fork}
     (depositedOk : (body.deposits before).data.toList.foldlM
       (processDeposit config checks before) state = .ok deposited)
-    (exitedOk : body.voluntaryExits.data.toList.foldlM
+    (exitedOk : body.exits.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
     (changedOk : processBlsToExecutionChanges config checks exited body = .ok after) :
     R state after :=
@@ -2000,7 +2000,7 @@ theorem processOperations_preGloas_folds (early : fork < .glamsterdam)
         slashings = .ok attested ∧
       (body.deposits before).data.toList.foldlM (processDeposit config checks before) attested =
         .ok deposited ∧
-      body.voluntaryExits.data.toList.foldlM (processVoluntaryExit config checks) deposited =
+      body.exits.toList.foldlM (processVoluntaryExit config checks) deposited =
         .ok exited ∧
       processBlsToExecutionChanges config checks exited body = .ok changed ∧
       (if electra : .pectra ≤ fork then

@@ -54,7 +54,7 @@ def emptyBody (before : fork < .altair) : BeaconBlockBody preset fork where
   attesterSlashings := ⟨#[], fun _ => by simp⟩
   attestations := ⟨#[], fun _ => by simp⟩
   deposits := fun _ => ⟨#[], fun _ => by simp⟩
-  voluntaryExits := ⟨#[], fun _ => by simp⟩
+  voluntaryExits := fun _ => ⟨#[], fun _ => by simp⟩
   syncAggregate := fun during => (not_since_of_before_altair before (by decide) during.1).elim
   executionPayload := fun during =>
     (not_since_of_before_altair before (by decide) during.1).elim

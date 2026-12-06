@@ -977,7 +977,7 @@ private theorem moves_operations (rates : Rates preset config)
         a = .ok b) : Moves config start ceiling 0 a b :=
     Moves.foldlM (fun _ _ _ ok => (Plain.attestation ok).moves) ok
   have exits {a b : BeaconState preset fork}
-      (ok : body.voluntaryExits.data.toList.foldlM (processVoluntaryExit config checks) a =
+      (ok : body.exits.toList.foldlM (processVoluntaryExit config checks) a =
         .ok b) : Moves config start ceiling 0 a b :=
     Moves.foldlM (fun _ _ _ ok => moves_exit rates (processVoluntaryExit_initiates ok)) ok
   have change {a b : BeaconState preset fork} {signed : SignedBLSToExecutionChange}

@@ -204,7 +204,7 @@ def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
   let pre ← (block.body.deposits before).data.toList.foldlM (fun pre dep =>
     recordBalance .deposits (fun _ => pure (if fork < .pectra then dep.data.amount.toNat else 0, 0))
       (processDeposit config checks before · dep) pre) pre
-  let pre ← carryBalance (fun s => block.body.voluntaryExits.data.foldlM
+  let pre ← carryBalance (fun s => block.body.exits.foldlM
     (processVoluntaryExit config checks) s) pre
   let pre ← carryBalance (processBlsToExecutionChanges config checks · block.body) pre
   let pre ← if electra : .pectra ≤ fork then do
@@ -285,7 +285,7 @@ def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork) (early
     recordBalance .rewards (fun site => do
       return (← attestationCredit config site att s.latestBlockHeader.slot, 0))
       (processAttestation config checks · s.latestBlockHeader.slot att) pre) pre
-  let pre ← carryBalance (fun s => block.body.voluntaryExits.data.foldlM
+  let pre ← carryBalance (fun s => block.body.exits.foldlM
     (processVoluntaryExit config checks) s) pre
   let pre ← carryBalance (processBlsToExecutionChanges config checks · block.body) pre
   let pre ← carryBalance (fun s => block.body.payloadVotes.foldlM
@@ -911,7 +911,7 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
   have eth1Replay := carryBalance_result (action := (processEth1Data before · block.body))
     eth1Ok executionEvents
   have exitReplay := carryBalance_result
-    (action := fun site => block.body.voluntaryExits.data.foldlM
+    (action := fun site => block.body.exits.foldlM
       (processVoluntaryExit config checks) site)
     (by simpa only [← Array.foldlM_toList] using exitedOk) depositEvents
   have changeReplay := carryBalance_result
@@ -1052,7 +1052,7 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
       exact ⟨(credit, 0), by rw [computed]; rfl⟩) _ events)
     _ attestedSlashes attested attestedOk slashedEvents
   have exitReplay := carryBalance_result
-    (action := fun site => block.body.voluntaryExits.data.foldlM
+    (action := fun site => block.body.exits.foldlM
       (processVoluntaryExit config checks) site)
     (by simpa only [← Array.foldlM_toList] using exitedOk) attestedEvents
   -- The changes of credentials are one fold over the block.

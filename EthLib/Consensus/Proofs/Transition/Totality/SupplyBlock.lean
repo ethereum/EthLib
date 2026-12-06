@@ -2165,7 +2165,7 @@ def RequestsStart (config : Config) (checks : SignatureChecks) (body : BeaconBlo
       slashingsDone = .ok attested ∧
     (body.deposits before).data.toList.foldlM (processDeposit config checks before) attested =
       .ok deposited ∧
-    body.voluntaryExits.data.toList.foldlM (processVoluntaryExit config checks) deposited =
+    body.exits.toList.foldlM (processVoluntaryExit config checks) deposited =
       .ok exited ∧
     processBlsToExecutionChanges config checks exited body = .ok changed
 

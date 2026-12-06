@@ -66,7 +66,8 @@ def BeaconBlockBody.blind (body : BeaconBlockBody preset fork) (range : HasBuild
   let header ← (body.executionPayload range).header
   -- The fields of the body in their order, with that header in place of the payload.
   return ⟨body.randaoReveal, body.eth1Data, body.graffiti, body.proposerSlashings,
-    body.attesterSlashings, body.attestations, body.deposits, body.voluntaryExits,
+    body.attesterSlashings, body.attestations, body.deposits,
+    body.voluntaryExits (HasBuilderApi.lt_pq range),
     fun altair => body.syncAggregate ⟨altair, HasBuilderApi.lt_pq range⟩, fun _ => header,
     fun capella => body.blsToExecutionChanges ⟨capella, HasBuilderApi.lt_pq range⟩,
     body.blobKzgCommitments, body.executionRequests⟩
@@ -104,7 +105,7 @@ def BlindedBeaconBlockBody.unblind (body : BlindedBeaconBlockBody preset fork)
     if header = body.executionPayloadHeader range then
       -- The payload takes the place of that header, and every other field is copied as it is.
       .ok ⟨body.randaoReveal, body.eth1Data, body.graffiti, body.proposerSlashings,
-        body.attesterSlashings, body.attestations, body.deposits, body.voluntaryExits,
+        body.attesterSlashings, body.attestations, body.deposits, fun _ => body.voluntaryExits,
         fun during => body.syncAggregate during.1, fun _ => payload,
         fun during => body.blsToExecutionChanges during.1,
         body.blobKzgCommitments, body.executionRequests,

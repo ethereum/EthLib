@@ -325,10 +325,12 @@ theorem BeaconBlockBody.values_executionPayload (capella : .shapella ≤ fork)
 
 It is field 10, and field 8 from Heze, where the deposits and the eth1 data are gone.
 
-From PQ it is field 6, where the sync aggregate and the changes of credentials are gone too. -/
+From PQ it is field 5.
+
+There the voluntary exits, the sync aggregate and the changes of credentials are gone too. -/
 theorem BeaconBlockBody.idxOf?_signedBid (gloas : .glamsterdam ≤ fork) :
     (BeaconBlockBody.names fork).idxOf? "signed_execution_payload_bid" =
-      some (if .pq ≤ fork then 6 else if .hegota ≤ fork then 8 else 10) := by
+      some (if .pq ≤ fork then 5 else if .hegota ≤ fork then 8 else 10) := by
   cases fork <;> first | exact absurd gloas (by decide) | decide
 
 /-- From Gloas, the signed bid of a body is node 357 of its tree.
@@ -341,10 +343,10 @@ theorem BeaconBlockBody.resolveStep_signedBid (gloas : .glamsterdam ≤ fork) :
   have shaped : ∃ active names fields position,
       SszType.desc (BeaconBlockBody preset fork) = .progressiveContainer active names fields ∧
       names.idxOf? "signed_execution_payload_bid" =
-        some (if .pq ≤ fork then 6 else if .hegota ≤ fork then 8 else 10) ∧
-      fields[if .pq ≤ fork then 6 else if .hegota ≤ fork then 8 else 10]? =
+        some (if .pq ≤ fork then 5 else if .hegota ≤ fork then 8 else 10) ∧
+      fields[if .pq ≤ fork then 5 else if .hegota ≤ fork then 8 else 10]? =
         some (SszType.desc (SignedExecutionPayloadBid preset fork)) ∧
-      layoutPosition active (if .pq ≤ fork then 6 else if .hegota ≤ fork then 8 else 10) =
+      layoutPosition active (if .pq ≤ fork then 5 else if .hegota ≤ fork then 8 else 10) =
         .ok position ∧
       progressiveChunkGindex position = 357 := by
     cases fork

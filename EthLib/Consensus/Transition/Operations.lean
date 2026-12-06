@@ -793,7 +793,7 @@ def processOperationsGloas (config : Config) (checks : SignatureChecks)
       ensure ((body.deposits before).data.size = 0)
         (.wrongDepositCount (body.deposits before).data.size 0)
     else pure ())
-  -- From PQ the block holds no change of credentials and no payload vote.
+  -- From PQ the block holds no voluntary exit, no change of credentials and no payload vote.
   --
   -- Their limits and their steps then have nothing to check.
   let payloadAttestations := body.payloadVotes
@@ -801,7 +801,7 @@ def processOperationsGloas (config : Config) (checks : SignatureChecks)
   checkCount body.proposerSlashings.data.size preset.MAX_PROPOSER_SLASHINGS
   checkCount body.attesterSlashings.data.size preset.MAX_ATTESTER_SLASHINGS_ELECTRA
   checkCount body.attestations.data.size (parameters preset fork).MAX_ATTESTATIONS
-  checkCount body.voluntaryExits.data.size preset.MAX_VOLUNTARY_EXITS
+  checkCount body.exits.size preset.MAX_VOLUNTARY_EXITS
   checkCount body.credentialChanges.size preset.MAX_BLS_TO_EXECUTION_CHANGES
   checkCount payloadAttestations.size preset.MAX_PAYLOAD_ATTESTATIONS
   -- The proposer slashings, the attester slashings, then the attestations.
@@ -812,7 +812,7 @@ def processOperationsGloas (config : Config) (checks : SignatureChecks)
   -- From PQ the proof of the block shows the signatures of all its attestations.
   if pq : .pq ≤ fork then processStark config checks state body pq
   -- The voluntary exits and the changes of credentials follow, and the payload attestations last.
-  let state ← body.voluntaryExits.data.foldlM (processVoluntaryExit config checks) state
+  let state ← body.exits.foldlM (processVoluntaryExit config checks) state
   let state ← processBlsToExecutionChanges config checks state body
   payloadAttestations.foldlM (processPayloadAttestation config checks · gloas ·) state
 
@@ -835,7 +835,7 @@ def processOperations (config : Config) (checks : SignatureChecks)
     let state ←
       body.attestations.data.foldlM (processAttestation config checks · parentSlot ·) state
     let state ← deposits.foldlM (processDeposit config checks before) state
-    let state ← body.voluntaryExits.data.foldlM (processVoluntaryExit config checks) state
+    let state ← body.exits.foldlM (processVoluntaryExit config checks) state
     -- From Capella the changes of BLS credentials follow.
     let state ← processBlsToExecutionChanges config checks state body
     -- From Electra the requests of the execution layer run last.

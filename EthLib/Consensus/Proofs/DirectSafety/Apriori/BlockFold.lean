@@ -766,7 +766,7 @@ theorem blockReplay_proved :
     (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton_self _))))))))).1
   have syncBound := (bounded _ (List.mem_append_right _ (List.mem_singleton_self _))).1
-  have exitsList : signed.message.body.voluntaryExits.data.toList.foldlM
+  have exitsList : signed.message.body.exits.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited := by
     simpa only [Array.foldlM_toList] using exitedOk
   have requestsList :

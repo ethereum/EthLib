@@ -2225,6 +2225,15 @@ touched pectra EthLib.Consensus.BeaconBlockBody.credentialChanges
 touched fusaka EthLib.Consensus.BeaconBlockBody.credentialChanges
 touched glamsterdam EthLib.Consensus.BeaconBlockBody.credentialChanges
 touched hegota EthLib.Consensus.BeaconBlockBody.credentialChanges
+touched phase0 EthLib.Consensus.BeaconBlockBody.exits
+touched altair EthLib.Consensus.BeaconBlockBody.exits
+touched bellatrix EthLib.Consensus.BeaconBlockBody.exits
+touched shapella EthLib.Consensus.BeaconBlockBody.exits
+touched dencun EthLib.Consensus.BeaconBlockBody.exits
+touched pectra EthLib.Consensus.BeaconBlockBody.exits
+touched fusaka EthLib.Consensus.BeaconBlockBody.exits
+touched glamsterdam EthLib.Consensus.BeaconBlockBody.exits
+touched hegota EthLib.Consensus.BeaconBlockBody.exits
 touched phase0 EthLib.Consensus.BeaconBlockBody.names
 touched altair EthLib.Consensus.BeaconBlockBody.names
 touched bellatrix EthLib.Consensus.BeaconBlockBody.names

@@ -60,7 +60,7 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
   deposits : ∀ before : fork < .hegota,
     expectedDepositCount state before = .ok (block.body.deposits before).data.size
   /-- It carries no voluntary exit. -/
-  voluntaryExits : block.body.voluntaryExits.data = #[]
+  voluntaryExits : block.body.exits = #[]
   /-- From Capella to Heze it carries no change of withdrawal credentials. -/
   changes : ∀ capella : .shapella ≤ fork ∧ fork < .pq,
     (block.body.blsToExecutionChanges capella).data = #[]

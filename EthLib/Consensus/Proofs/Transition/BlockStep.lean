@@ -154,7 +154,7 @@ theorem preRequests {body : BeaconBlockBody preset fork} {parentSlot : Slot}
       (processAttestation config checks · parentSlot ·) slashings = .ok attested)
     (depositedOk : (body.deposits before).data.toList.foldlM
       (processDeposit config checks before) attested = .ok deposited)
-    (exitedOk : body.voluntaryExits.data.toList.foldlM
+    (exitedOk : body.exits.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
     (changedOk : processBlsToExecutionChanges config checks exited body = .ok after) :
     R state after := by

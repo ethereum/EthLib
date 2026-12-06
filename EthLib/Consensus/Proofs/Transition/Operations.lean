@@ -1940,7 +1940,7 @@ structure OperationsGloasRun (config : Config) (checks : SignatureChecks)
   attestationsBounded :
     body.attestations.data.size ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat
   /-- The block holds at most the limit of voluntary exits. -/
-  voluntaryExitsBounded : body.voluntaryExits.data.size ≤ preset.MAX_VOLUNTARY_EXITS.toNat
+  voluntaryExitsBounded : body.exits.size ≤ preset.MAX_VOLUNTARY_EXITS.toNat
   /-- The block holds at most the limit of changes of BLS credentials. -/
   blsToExecutionChangesBounded :
     body.credentialChanges.size ≤ preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat
@@ -1958,7 +1958,7 @@ structure OperationsGloasRun (config : Config) (checks : SignatureChecks)
   /-- From PQ the proof of the block proves the signatures of its attestations. -/
   starkOk : ∀ pq : .pq ≤ fork, processStark config checks attested body pq = .ok ()
   /-- The voluntary exits run in order. -/
-  exitedOk : body.voluntaryExits.data.toList.foldlM
+  exitedOk : body.exits.toList.foldlM
     (processVoluntaryExit config checks) attested = .ok exited
   /-- The changes of BLS credentials run in order. -/
   changedOk : body.credentialChanges.toList.foldlM

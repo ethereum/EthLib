@@ -889,7 +889,7 @@ private theorem credited_operationsPrefix {body : BeaconBlockBody preset fork} {
       (processAttestation config checks · parent ·) attested = .ok voted)
     (depositsOk : (body.deposits before).data.toList.foldlM
       (processDeposit config checks before) voted = .ok deposited)
-    (exitsOk : body.voluntaryExits.data.toList.foldlM
+    (exitsOk : body.exits.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
     (changesOk : processBlsToExecutionChanges config checks exited body = .ok changed) :
     ∃ p c sl o sh keys deposit, Credited s changed p c sl ∅ o sh keys deposit ∧
@@ -1001,7 +1001,7 @@ theorem compoundingKept_beforeConsolidations {body : BeaconBlockBody preset fork
       (processAttestation config checks · parent ·) attested = .ok voted)
     (depositedOk : (body.deposits before).data.toList.foldlM
       (processDeposit config checks before) voted = .ok deposited)
-    (exitedOk : body.voluntaryExits.data.toList.foldlM
+    (exitedOk : body.exits.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
     (changedOk : processBlsToExecutionChanges config checks exited body = .ok changed)
     (requestedOk : (body.executionRequests ⟨electra, early⟩).deposits.data.toList.foldlM

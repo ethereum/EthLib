@@ -2103,6 +2103,9 @@ Not yet released.
   - The law `setValidatorAt` of `EpochBaseLaws` takes `Validator.SameKeys fork`, the same 48-byte key and a write that keeps `KeysAt`, in place of the same BLS key.
     `frame_setValidatorAt_of_whole`, `frame_setValidator_of_whole`, `frame_setValidator`, `EpochBaseLaws.setValidator`, `EpochBaseLaws.setValidator_of_sameBalance` and `EpochBaseLaws.setValidatorAt_of_sameBalance` take that the write keeps `KeysAt` as a last argument, `keysKept`, which a tactic proves by default.
   - From PQ the block signature check reads only the leanXMSS key of the proposer (`verifyBlockSignature_of_pq_le`), and the header signature check does not read the BLS key (`checkHeaderSignature_of_pq_le`).
+- In Lean, from PQ a block body has no voluntary exits, which become requests of the execution layer.
+  - `BeaconBlockBody.voluntaryExits` is `Until .pq fork (VoluntaryExits preset fork)`, and place 7 of the PQ layout stays empty; `BeaconBlockBody.exits` reads them, and none from PQ.
+  - The operations of a block, the gossip limits and the theorems read `body.exits` in place of `body.voluntaryExits.data`.
 - In Lean, from PQ an attestation carries no signature, and a block carries one STARK proof of the signatures of all its attestations, as EIP-8530 specifies.
   - `Attestation` holds `signature : Until .pq fork BLSSignature`, with a gap at its third place from PQ (`Attestation.activeFields` takes the fork).
     `IndexedAttestation` holds `signature : Until .pq fork BLSSignature` and `proof : Since .pq fork (AttestationProof preset)`, at the fourth place of a layout with a gap at the third from PQ.

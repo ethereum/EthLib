@@ -57,7 +57,7 @@ theorem BeaconBlockBody.names_nodup : (BeaconBlockBody.names fork).Nodup := by
   refine all.sublist ?_
   unfold BeaconBlockBody.names
   exact (((((((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
-    (List.Sublist.refl _)).append (untilNames_sublist _)).append (List.Sublist.refl _)).append
+    (List.Sublist.refl _)).append (untilNames_sublist _)).append (untilNames_sublist _)).append
     (duringNames_sublist _)).append (duringNames_sublist _)).append (duringNames_sublist _)).append
     (duringNames_sublist _)).append (duringNames_sublist _)).append (sinceNames_sublist _)).append
     (duringNames_sublist _)).append (sinceNames_sublist _)).append (sinceNames_sublist _)
@@ -87,14 +87,15 @@ theorem BeaconBlockBody.names_hegota :
         "signed_execution_payload_bid", "payload_attestations", "parent_execution_requests"] := by
   decide
 
-/-- At PQ, the sync aggregate, the changes of credentials and the payload votes leave the body.
+/-- At PQ, four fields leave the body.
+
+They are the voluntary exits, the sync aggregate, the changes of credentials and the payload votes.
 
 The proof of the signatures of the attestations joins it last. -/
 theorem BeaconBlockBody.names_pq :
     BeaconBlockBody.names .pq =
       ["randao_reveal", "graffiti", "proposer_slashings", "attester_slashings", "attestations",
-        "voluntary_exits", "signed_execution_payload_bid", "parent_execution_requests",
-        "proof"] := by
+        "signed_execution_payload_bid", "parent_execution_requests", "proof"] := by
   decide
 
 /-- The place of a named field in the tree of a progressive container, if it has that field.
@@ -133,18 +134,21 @@ theorem BeaconBlockBody.fieldPlace_pq :
           (BeaconBlockBody.names .glamsterdam) name := by
   decide
 
-/-- At Gloas, three fields sit at places 8, 9 and 11, counted from 0.
+/-- At Gloas, four fields sit at places 7, 8, 9 and 11, counted from 0.
 
-They are the sync aggregate, the changes of credentials and the payload votes.
+They are the voluntary exits, the sync aggregate, the changes of credentials and the payload votes.
 
 Those places are gaps of the PQ layout. -/
 theorem BeaconBlockBody.fieldPlace_removed_pq :
     fieldPlace (BeaconBlockBody.activeFields .glamsterdam) (BeaconBlockBody.names .glamsterdam)
-        "sync_aggregate" = some 8 ∧
+        "voluntary_exits" = some 7 ∧
+      fieldPlace (BeaconBlockBody.activeFields .glamsterdam)
+        (BeaconBlockBody.names .glamsterdam) "sync_aggregate" = some 8 ∧
       fieldPlace (BeaconBlockBody.activeFields .glamsterdam)
         (BeaconBlockBody.names .glamsterdam) "bls_to_execution_changes" = some 9 ∧
       fieldPlace (BeaconBlockBody.activeFields .glamsterdam)
         (BeaconBlockBody.names .glamsterdam) "payload_attestations" = some 11 ∧
+      (BeaconBlockBody.activeFields .pq)[7]? = some false ∧
       (BeaconBlockBody.activeFields .pq)[8]? = some false ∧
       (BeaconBlockBody.activeFields .pq)[9]? = some false ∧
       (BeaconBlockBody.activeFields .pq)[11]? = some false := by
