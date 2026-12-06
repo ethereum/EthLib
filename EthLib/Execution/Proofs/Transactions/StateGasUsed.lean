@@ -241,13 +241,14 @@ theorem processMessageCall_stateGasUsed_nonneg
     rename_i htgt
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    exact finish _ _ _ (processCreateMessage_messagePays hfork hplain (hcur ▸ hcreate htgt)
-      hrun)
+    exact finish _ _ _ (processCreateMessage_messagePays hfork (hcur ▸ hcreate htgt)
+      (senderStorageReady_of_plain hplain _) hrun)
   · -- A call runs the code of its recipient, the address it runs at.
     rename_i target htgt
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    refine finish _ _ _ (processMessage_messagePays hfork hplain (fun hsz => ?_) hrun)
+    refine finish _ _ _ (processMessage_messagePays hfork (fun hsz => ?_)
+      (senderStorageReady_of_plain hplain _) hrun)
     rw [hcur, ← recipient target htgt]
     exact hcall target htgt hsz
 
