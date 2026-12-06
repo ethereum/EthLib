@@ -72,6 +72,71 @@ theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
     Hosts fork first.message first.state :=
   fun size => settled_of_getAccount (.inr (codeHash_prepareFirstFrame target h size))
 
+/-- An authorization that sets the code of its authority keeps every settled account.
+
+The authority ends with a nonce, whatever code it held. -/
+private theorem settledLe_delegate {state state' : TransactionState} {authority : Address}
+    {auth : Authorization} {refund : Nat}
+    (h : delegate fork state authority auth = .ok (state', refund)) :
+    SettledLe fork state state' := by
+  obtain ⟨coded, hcode, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨bumped, hnonce, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  intro other hs
+  by_cases hne : other = authority
+  · -- The raise of the nonce comes last, so the authority has a nonce.
+    subst hne
+    obtain ⟨hself, -⟩ := State.TransactionState.getAccount_incrementNonce hnonce
+    exact settled_of_getAccount (.inl (by rw [hself]; exact Nat.succ_ne_zero _))
+  · obtain ⟨-, hother⟩ := State.TransactionState.getAccount_setCode hcode
+    obtain ⟨account, ha, hp⟩ := hs
+    exact settledLe_incrementNonce hnonce other ⟨account, (hother other hne).trans ha, hp⟩
+
+/-- One authorization keeps every settled account. -/
+private theorem settledLe_applyAuthorization {chainId : Nat} {done done' : Delegations Meter}
+    {auth : Authorization} (h : applyAuthorization fork chainId done auth = .ok done') :
+    SettledLe fork done.state done'.state := by
+  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
+    ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
+  · exact .refl _
+  · exact .of_getAccountOptional fun _ => rfl
+  · obtain ⟨hstate, -, -⟩ := state_payAuthorization hpay
+    rw [hstate] at hdelegate
+    -- The read of the authority changes no account.
+    exact (SettledLe.of_getAccountOptional (tx' := done.state.recordAccountRead authority)
+      fun _ => rfl).trans (settledLe_delegate hdelegate)
+
+/-- The first frame of a message keeps every settled account.
+
+Its authorizations raise the nonce of each authority, and its reads change no account. -/
+theorem settledLe_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    SettledLe fork state first.state := by
+  cases htgt : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    exact .of_getAccountOptional fun _ => rfl
+  | some target =>
+    obtain ⟨done, hdone, s1, _, code, hs1, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htgt h
+    have hdone' : SettledLe fork state done.state :=
+      Base.foldlM_ok_rel (fun a b : Delegations Meter => SettledLe fork a.state b.state)
+        (fun _ => .refl _) (fun one two => one.trans two)
+        (fun _ _ _ h => settledLe_applyAuthorization h) (b := ⟨state, _, 0, _, paid, ∅⟩) hdone
+    -- The reads of the recipient and of the delegate change no account.
+    have hread : ∀ s : TransactionState, ∀ address, SettledLe fork s (s.recordAccountRead address) :=
+      fun _ _ => .of_getAccountOptional fun _ => rfl
+    have h1 : SettledLe fork state s1 := by
+      rw [hs1]
+      split
+      · exact hdone'.trans (hread _ _)
+      · exact hdone'
+    rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, -, -, -, rfl⟩
+    · exact h1.trans (hread _ _)
+    · exact (h1.trans (hread _ _)).trans (hread _ _)
+
 /-- A message that runs at the address it calls never fails for a storage write with no account.
 
 Nor does a creation.
@@ -116,6 +181,22 @@ theorem processMessageCall_ne_noAccount [LawfulGasMeter Meter]
         exact processMessage_ne_noAccount hready (hosts_prepareFirstFrame hto hprep)
           address h
       · cases h
+
+/-- A message that runs at the address it calls never fails for a storage write with no account.
+
+Nor does a creation.
+
+With nonce keys, the state it starts from must find the nonce manager settled. -/
+theorem processMessageCall_ne_noAccount_of_hosted [LawfulGasMeter Meter]
+    {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    (target : ∀ to, message.target = some to → to = message.currentTarget)
+    (hosted : ApproveHosted fork message.txEnv state) (address : Address) :
+    processMessageCall (Meter := Meter) chainId message state substate auths paid ≠
+      .error (.state (.noAccount address)) :=
+  -- The first frame keeps every settled account, so it keeps the condition.
+  processMessageCall_ne_noAccount target
+    (fun _ h => hosted.mono (settledLe_prepareFirstFrame h)) address
 
 /-- A run of a transaction never fails for a write of storage with no account. -/
 private theorem runTransaction_ne_noAccount [LawfulGasMeter Meter]
