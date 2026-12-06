@@ -134,7 +134,8 @@ private theorem set_tail (hfork : .shapella ≤ fork)
     (by evm_code [CODE, CODE_NUMBER]) hstatic rfl (by simp only [CALL_STIPEND]; omega)
     (Nat.le_trans (sstoreTotalCost_le (Nat.le_trans (by decide) hfork) _ _ _ _)
       (by omega)) hacc
-  refine Triple.seq h'.toHoare (Triple.exists_pre fun _ => ?_)
+  refine Triple.seq h'.toHoare (Triple.exists_pre fun _ =>
+    Triple.pure_pre fun _ => Triple.pure_pre fun _ => ?_)
   refine Spec.consequence (stop (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER])) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, -, hst, -⟩
@@ -183,7 +184,8 @@ theorem spec_set (hfork : .shapella ≤ fork)
     (by simp only [CALL_STIPEND]; omega)
     (Nat.le_trans (sstoreTotalCost_le hberlin _ _ _ _)
       (by omega)) hacc
-  refine Triple.seq h1.toHoare (Triple.exists_pre fun _ => ?_)
+  refine Triple.seq h1.toHoare (Triple.exists_pre fun _ =>
+    Triple.pure_pre fun _ => Triple.pure_pre fun _ => ?_)
   refine Spec.consequence (set_tail hfork hstatic (by rw [ha1]; exact hacc)
     (Nat.le_trans (by omega)
       (Nat.sub_le_sub_left (sstoreTotalCost_le hberlin _ _ _ _) _)) _) (fun _ h => h) ?_

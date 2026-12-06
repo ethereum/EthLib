@@ -53,13 +53,17 @@ def RunsAway (address : Address) (start : BurnStart fork Meter) : Prop :=
 
 /-- The keyed nonces of the frame transaction of `txEnv`, if any, live at another account.
 
-An approval with payment writes them at the nonce manager, by EIP-8250. -/
+An approval with payment writes them at the nonce manager, by EIP-8250.
+
+A transaction approves payment once, so a run that starts with a payer writes none of them.
+
+That case is left out on purpose, to keep the hypothesis on the transaction alone. -/
 def KeyedNoncesElsewhere (address : Address) (txEnv : TransactionEnvironment fork) : Prop :=
   ∀ view, txEnv.frame = some view →
     view.env.tx.nonceKeys = [] ∨ address ≠ FrameTransactions.NONCE_MANAGER
 
 omit [GasMeter Meter] in
-/-- A message of no frame transaction writes no keyed nonce. -/
+/-- Outside a frame transaction, the keyed nonces are elsewhere. -/
 theorem KeyedNoncesElsewhere.of_none {txEnv : TransactionEnvironment fork}
     (h : txEnv.frame = none) : KeyedNoncesElsewhere address txEnv := by
   intro view hv

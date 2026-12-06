@@ -483,7 +483,7 @@ theorem sstore_writes (hfork : .berlin ≤ fork) {pc : Nat}
     (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic rfl
     (by simp only [GasCosts.CALL_STIPEND]; omega) (by omega) hacc
   refine ⟨S', ⟨fun slot => ?_, fun o k hne => ho o k (.inl hne), ha, hc⟩,
-    Triple.consequence h.toHoare (fun _ h => h) fun evm ⟨_, h⟩ => by
+    Triple.consequence h.toHoare (fun _ h => h) fun evm ⟨_, _, _, h⟩ => by
       refine ⟨_, _, ?_, ?_, h⟩
       · omega
       · rfl⟩

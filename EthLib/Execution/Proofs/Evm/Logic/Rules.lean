@@ -1584,7 +1584,9 @@ theorem sstoreStep_eq (hfork : .berlin ≤ fork)
 
 /-- The step of SSTORE from Berlin, with one counter of gas, in any transaction.
 
-It is the step of a transaction that is no frame transaction, with another record of its frame.
+It is the step outside a frame transaction, but leaves open the record of the frame transaction.
+
+That record keeps the payer and the approval of the sender.
 
 In a frame transaction, the charge and refill of a slot record their frame, by EIP-8141. -/
 theorem sstoreStep_eq_frame (hfork : .berlin ≤ fork)
@@ -1599,6 +1601,9 @@ theorem sstoreStep_eq_frame (hfork : .berlin ≤ fork)
     (hset : (evm.state.recordStorageRead evm.message.currentTarget (U256.toBeBytes key)).setStorage
       evm.message.currentTarget (U256.toBeBytes key) new = .ok state') :
     ∃ after frame, sstoreStep evm = .ok after ∧
+      -- The record keeps the payer and the approval of the sender.
+      frame.payer = evm.substate.frame.payer ∧
+      frame.senderApproved = evm.substate.frame.senderApproved ∧
       after.code = evm.code ∧ after.validJumpDestinations = evm.validJumpDestinations ∧
       after.message = evm.message ∧ after.pc = evm.pc + 1 ∧ after.stack.val = rest ∧
       after.memory = evm.memory ∧
@@ -1619,8 +1624,8 @@ theorem sstoreStep_eq_frame (hfork : .berlin ≤ fork)
       after.returnData = evm.returnData := by
   cases hframe : evm.message.txEnv.frame with
   | none =>
-    obtain ⟨after, h⟩ := sstoreStep_eq hfork hst hstatic (.inr hframe) hstipend hgas hset
-    exact ⟨after, evm.substate.frame, h⟩
+    obtain ⟨after, h, rest⟩ := sstoreStep_eq hfork hst hstatic (.inr hframe) hstipend hgas hset
+    exact ⟨after, evm.substate.frame, h, rfl, rfl, rest⟩
   | some view =>
     have hist : Fork.istanbul ≤ fork := Nat.le_trans (by decide) hfork
     rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
@@ -1652,7 +1657,8 @@ theorem sstoreStep_eq_frame (hfork : .berlin ≤ fork)
       by_cases h3 : sstoreStateGas fork
         (state.getStorageOriginal message.currentTarget key.toBeBytes)
         (state.getStorage message.currentTarget key.toBeBytes) new = 0 <;>
-      simp [h1, h2, h3, hframe, Nat.not_lt.mpr he, Nat.not_lt.mpr hs, hstatic, hset, Nat.sub_sub]
+      simp [h1, h2, h3, hframe, Nat.not_lt.mpr he, Nat.not_lt.mpr hs, hstatic, hset, Nat.sub_sub,
+        FrameTxState.setOwner, FrameTxState.eraseOwner, FrameTxState.addRefund]
 
 /-- From Berlin, with one counter of gas, SSTORE writes a word to a slot of the current account.
 
@@ -1706,7 +1712,9 @@ theorem sstoreG (hfork : .berlin ≤ fork) {key new : U256}
 
 /-- From Berlin, with one counter of gas, SSTORE writes a word to a slot of the current account.
 
-This holds in any transaction, with another record of its frame.
+This holds in any transaction, and leaves open the record of the frame transaction.
+
+That record keeps the payer and the approval of the sender.
 
 It holds over the steps from frames that are monotone in gas. -/
 theorem sstoreG_frame (hfork : .berlin ≤ fork) {key new : U256}
@@ -1728,28 +1736,30 @@ theorem sstoreG_frame (hfork : .berlin ≤ fork) {key new : U256}
     (hset : (state.recordStorageRead message.currentTarget (U256.toBeBytes key)).setStorage
       message.currentTarget (U256.toBeBytes key) new = .ok state') :
     HoareG fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
-      fun evm => ∃ frame, At code message (pc + 1) rest memory
-        (gas - sstoreTotalCost fork
-          (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-          (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
-        state'
-        { substate with
-          accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
-            ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
-              (U256.toBeBytes key))
-          -- It adds the refund of the write.
-          refundCounter := substate.refundCounter + sstoreRefund fork
+      fun evm => ∃ frame, frame.payer = substate.frame.payer ∧
+        frame.senderApproved = substate.frame.senderApproved ∧
+        At code message (pc + 1) rest memory
+          (gas - sstoreTotalCost fork
             (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-            (state.getStorage message.currentTarget (U256.toBeBytes key)) new
-          -- A frame transaction records the frame of the slot charge, by EIP-8141.
-          frame } returnData evm := by
+            (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
+          state'
+          { substate with
+            accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
+              ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
+                (U256.toBeBytes key))
+            -- It adds the refund of the write.
+            refundCounter := substate.refundCounter + sstoreRefund fork
+              (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+              (state.getStorage message.currentTarget (U256.toBeBytes key)) new
+            -- A frame transaction records the frame of the slot charge, by EIP-8141.
+            frame } returnData evm := by
   apply At.ruleG hlt hbyte (ofByte_of_decode (op := .sstore) rfl (Fork.frontier_le _))
     instruction_sstore runMono_sstore
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   subst hm hg hs hss hcold
-  obtain ⟨after, frame, h, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ :=
+  obtain ⟨after, frame, h, hp, ha, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ :=
     sstoreStep_eq_frame hfork hst hstatic hstipend hgas hset
-  exact ⟨after, h, frame, by rw [a1, hcode], by rw [a2, hj], a3, by rw [a4, hpc], a5,
+  exact ⟨after, h, frame, hp, ha, by rw [a1, hcode], by rw [a2, hj], a3, by rw [a4, hpc], a5,
     by rw [a6, hmem], a7, by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11,
     by rw [a12, hrd]⟩
 
@@ -1796,7 +1806,9 @@ theorem sstore (hfork : .berlin ≤ fork) {key new : U256}
 
 /-- From Berlin, with one counter of gas, SSTORE writes a word to a slot of the current account.
 
-This holds in any transaction, with another record of its frame. -/
+This holds in any transaction, and leaves open the record of the frame transaction.
+
+That record keeps the payer and the approval of the sender. -/
 theorem sstore_frame (hfork : .berlin ≤ fork) {key new : U256}
     {rest : List U256} {cold : Bool} {state' : State.TransactionState}
     -- The frame is not static, so it may change the state.
@@ -1816,21 +1828,23 @@ theorem sstore_frame (hfork : .berlin ≤ fork) {key new : U256}
     (hset : (state.recordStorageRead message.currentTarget (U256.toBeBytes key)).setStorage
       message.currentTarget (U256.toBeBytes key) new = .ok state') :
     Hoare fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
-      fun evm => ∃ frame, At code message (pc + 1) rest memory
-        (gas - sstoreTotalCost fork
-          (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-          (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
-        state'
-        { substate with
-          accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
-            ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
-              (U256.toBeBytes key))
-          -- It adds the refund of the write.
-          refundCounter := substate.refundCounter + sstoreRefund fork
+      fun evm => ∃ frame, frame.payer = substate.frame.payer ∧
+        frame.senderApproved = substate.frame.senderApproved ∧
+        At code message (pc + 1) rest memory
+          (gas - sstoreTotalCost fork
             (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-            (state.getStorage message.currentTarget (U256.toBeBytes key)) new
-          -- A frame transaction records the frame of the slot charge, by EIP-8141.
-          frame } returnData evm :=
+            (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
+          state'
+          { substate with
+            accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
+              ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
+                (U256.toBeBytes key))
+            -- It adds the refund of the write.
+            refundCounter := substate.refundCounter + sstoreRefund fork
+              (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+              (state.getStorage message.currentTarget (U256.toBeBytes key)) new
+            -- A frame transaction records the frame of the slot charge, by EIP-8141.
+            frame } returnData evm :=
   (sstoreG_frame hfork hlt hbyte hstatic hcold hstipend hgas hset).toHoare
 
 /-- From Berlin, with one counter of gas, SSTORE to a slot of the current account, which exists.
@@ -1903,7 +1917,9 @@ theorem sstore_of_accountG (hfork : .berlin ≤ fork)
 
 This holds in any transaction.
 
-It is as for a transaction that is no frame transaction, with another record of its frame.
+It is as outside a frame transaction, but leaves open the record of the frame transaction.
+
+That record keeps the payer and the approval of the sender.
 
 It holds over the steps from frames that are monotone in gas. -/
 theorem sstore_of_accountG_frame (hfork : .berlin ≤ fork)
@@ -1928,19 +1944,21 @@ theorem sstore_of_accountG_frame (hfork : .berlin ≤ fork)
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) ∧
       state'.parent = state.parent ∧
       HoareG fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
-        fun evm => ∃ frame, At code message (pc + 1) rest memory
-          (gas - sstoreTotalCost fork
-            (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-            (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
-          state'
-          { substate with
-            accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
-              ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
-                (U256.toBeBytes key))
-            refundCounter := substate.refundCounter + sstoreRefund fork
+        fun evm => ∃ frame, frame.payer = substate.frame.payer ∧
+          frame.senderApproved = substate.frame.senderApproved ∧
+          At code message (pc + 1) rest memory
+            (gas - sstoreTotalCost fork
               (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-              (state.getStorage message.currentTarget (U256.toBeBytes key)) new
-            frame } returnData evm := by
+              (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
+            state'
+            { substate with
+              accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
+                ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
+                  (U256.toBeBytes key))
+              refundCounter := substate.refundCounter + sstoreRefund fork
+                (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+                (state.getStorage message.currentTarget (U256.toBeBytes key)) new
+              frame } returnData evm := by
   -- Recording the read keeps the account, so the write succeeds.
   obtain ⟨state', hset⟩ := State.TransactionState.exists_setStorage (U256.toBeBytes key) new
     (tx := state.recordStorageRead message.currentTarget (U256.toBeBytes key))
@@ -2011,7 +2029,9 @@ theorem sstore_of_account (hfork : .berlin ≤ fork)
 
 /-- From Berlin, with one counter of gas, SSTORE to a slot of the current account, which exists.
 
-This holds in any transaction, with another record of its frame.
+This holds in any transaction, and leaves open the record of the frame transaction.
+
+That record keeps the payer and the approval of the sender.
 
 The rest is as for SSTORE: a frame that may change the state, more than 2300 gas, and the charge. -/
 theorem sstore_of_account_frame (hfork : .berlin ≤ fork)
@@ -2036,19 +2056,21 @@ theorem sstore_of_account_frame (hfork : .berlin ≤ fork)
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) ∧
       state'.parent = state.parent ∧
       Hoare fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
-        fun evm => ∃ frame, At code message (pc + 1) rest memory
-          (gas - sstoreTotalCost fork
-            (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-            (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
-          state'
-          { substate with
-            accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
-              ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
-                (U256.toBeBytes key))
-            refundCounter := substate.refundCounter + sstoreRefund fork
+        fun evm => ∃ frame, frame.payer = substate.frame.payer ∧
+          frame.senderApproved = substate.frame.senderApproved ∧
+          At code message (pc + 1) rest memory
+            (gas - sstoreTotalCost fork
               (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-              (state.getStorage message.currentTarget (U256.toBeBytes key)) new
-            frame } returnData evm := by
+              (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
+            state'
+            { substate with
+              accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
+                ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
+                  (U256.toBeBytes key))
+              refundCounter := substate.refundCounter + sstoreRefund fork
+                (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+                (state.getStorage message.currentTarget (U256.toBeBytes key)) new
+              frame } returnData evm := by
   obtain ⟨state', h1, h2, h3, h4, h5, h6, h⟩ :=
     sstore_of_accountG_frame hfork hlt hbyte hstatic hcold hstipend hgas hacc
   exact ⟨state', h1, h2, h3, h4, h5, h6, h.toHoare⟩

@@ -150,7 +150,8 @@ theorem specG_set (hfork : .shapella ≤ fork)
     (by simp only [CALL_STIPEND]; omega)
     (Nat.le_trans (sstoreTotalCost_le hberlin _ _ _ _)
       (by omega)) hacc
-  refine Triple.seq h1 (Triple.exists_pre fun _ => ?_)
+  refine Triple.seq h1 (Triple.exists_pre fun _ =>
+    Triple.pure_pre fun _ => Triple.pure_pre fun _ => ?_)
   refine SpecG.consequence (stopG (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER])) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, -, hst, -⟩

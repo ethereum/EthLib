@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, SSTORE has a rule in any transaction with and without the gas monotonicity, and in the form that finds the new state (`Evm/Logic/Rules.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
-  `sstoreG_frame`, `sstore_frame` and `sstore_of_account_frame` join `sstoreStep_eq_frame` and `sstore_of_accountG_frame`: they drop the hypothesis that the fork is before Glamsterdam or the transaction is no frame transaction, and leave the record of the frame in the substate open.
+  `sstoreG_frame`, `sstore_frame` and `sstore_of_account_frame` join `sstoreStep_eq_frame` and `sstore_of_accountG_frame`: they drop the hypothesis that the fork is before Glamsterdam or the transaction is no frame transaction, and leave open the record of the frame transaction in the substate, but for its payer and the approval of the sender, which they keep.
   The forms without the suffix keep that hypothesis: from Glamsterdam, a slot charge of state gas in a frame transaction records the frame of the slot, by EIP-8141, so their exact substate fails there.
 
 - In Lean, `pq_le_of_usePreregistration_eq_none` (`Consensus/Proofs/Transition/Preregistrations.lean`) shows that a preregistration can reject a deposit request only from PQ.
@@ -2183,10 +2183,13 @@ Not yet released.
   `prepareFirstFrame_refundCounter_nonneg` and `runStack_refundCounter_nonneg` drop `plain`: on a rebuildable block state, `RebuildState.senderClearsReady` gives the condition.
   `processMessageCall_refundCounter_nonneg` and its form with wipes keep `plain`, since `processMessageCall` runs the message of a regular transaction.
 
+- In Lean, the SSTORE rules in any transaction give that the record of the frame transaction keeps the payer and the approval of the sender (`Evm/Logic/Rules.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
+  `sstoreStep_eq_frame` adds both equations after the step, and `sstore_of_accountG_frame` adds them before the frame after the write, which callers now skip with `Triple.pure_pre`.
+
 - In Lean, a run that reaches no frame at an address keeps or wipes its storage in a frame transaction too (`Evm/Call/StorageAway.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
   `RunBurns.keptOrWipedEmpty`, `keptOrWipedEmpty_processMessage_of_away`, `keptOrWipedEmpty_processCreateMessage_of_away` and `Transactions.keptOrWipedEmpty_processMessageCall_of_away` take `keys : KeyedNoncesElsewhere address message.txEnv` in place of `plain : message.txEnv.frame = none`.
   The new `KeyedNoncesElsewhere` says that a frame transaction with nonce keys does not have `address` as its nonce manager: an approval with payment writes the slots of the nonce manager by EIP-8250, though no frame runs there.
-  The payer of an approval is the frame that runs, which is not at `address`, and the nonce of the sender only grows.
+  The payer of an approval is the account of the frame that runs, which is not `address`, and the nonce of the sender only grows.
   `KeyedNoncesElsewhere.of_none plain` gives the old hypothesis; the new `keptOrWipedEmpty_consumeNonceSet`, `keptOrWipedEmpty_attemptApproval` and `keptOrWipedEmpty_approveStep` carry the approval.
 
 - In Lean, the accountable-safety theorems of fork choice no longer take that the fork of the store is before PQ (`ForkChoice/CheckpointAncestry.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
