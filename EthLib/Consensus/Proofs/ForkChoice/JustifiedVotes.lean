@@ -551,19 +551,29 @@ private theorem Store.ForwardReachableWith.target_run {store : Store preset fork
         keysKept_processSlots restOk⟩
     · exact ⟨parent, rfl, toAdvanced⟩
 
-/-- The least inclusion delay of an attestation is at least one slot.
+/-- The least inclusion delay of an attestation is at least one slot, before PQ and from PQ.
 
 So an attestation in a block is of an earlier slot than the block. -/
 structure Preset.InclusionDelayPositive (preset : Preset) : Prop where
   delay : 1 ≤ preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat
+  delayPq : 1 ≤ preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat
+
+/-- At each fork the least inclusion delay is at least one slot. -/
+theorem Preset.InclusionDelayPositive.atFork {preset : Preset}
+    (positive : preset.InclusionDelayPositive) (fork : Fork) :
+    1 ≤ (minAttestationInclusionDelay preset fork).toNat := by
+  unfold minAttestationInclusionDelay
+  split
+  · exact positive.delayPq
+  · exact positive.delay
 
 /-- The mainnet inclusion delay is positive. -/
 theorem Preset.inclusionDelayPositive_mainnet : Preset.mainnet.InclusionDelayPositive := by
-  constructor; decide
+  constructor <;> decide
 
 /-- The minimal inclusion delay is positive. -/
 theorem Preset.inclusionDelayPositive_minimal : Preset.minimal.InclusionDelayPositive := by
-  constructor; decide
+  constructor <;> decide
 
 end EthLib.Consensus
 
@@ -636,7 +646,7 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
     rw [firstNat, epochEq]
     simp only [computeEpochAtSlot, UInt64.toNat_div]
     exact Nat.div_mul_le_self _ _
-  have delayNat := delay.delay
+  have delayNat := delay.atFork fork
   have before : first < block.slot := UInt64.lt_iff_toNat_lt.mpr (by
     rw [← blockSlot]
     omega)

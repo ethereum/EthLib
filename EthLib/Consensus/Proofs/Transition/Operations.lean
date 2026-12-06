@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.Transition.BuilderRequests
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
 public import EthLib.Consensus.Transition.Operations
 import EthLib.Consensus.Proofs.PayloadTimeliness
+import EthLib.Consensus.Proofs.Participation
 
 /-!
 # Proofs: the operations of a block
@@ -631,7 +632,7 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
           attestation.data.target.epoch = getCurrentEpoch state) ∧
         attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
         -- It is included at least the least inclusion delay after its slot.
-        attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
+        attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
           state.slot.toNat ∧
         -- It meets the inclusion deadline, and its bits fit its committees.
         checkInclusionDeadline state attestation.data.slot = .ok () ∧
@@ -694,7 +695,7 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
       updated, numerator, proposer, raised, earnedOk, indexedOk, validOk, totalOk, attestersOk,
       folded, proposerOk, raisedOk, final⟩
     -- The earliest slot of inclusion is at most the slot of the state, so it fits in 64 bits.
-    have fits : attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat <
+    have fits : attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat <
         2 ^ 64 := Nat.lt_of_le_of_lt early state.slot.toNat_lt
     refine ⟨(), recent, (), slotEpoch, _, ⟨fits, toNat_add_of_lt fits⟩, (), ?_, (), deadline, (),
       committees, earned, earnedOk, indexed, indexedOk, true, validOk, (), rfl, total, totalOk,
@@ -720,7 +721,7 @@ theorem processAttestationAltair_reads {attestation : Attestation preset fork}
     ((attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
-      attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
+      attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
         state.slot.toNat ∧
       checkInclusionDeadline state attestation.data.slot = .ok () ∧
       checkAttestationCommittees config state attestation = .ok ()) ∧
@@ -809,6 +810,8 @@ theorem processAttestationAltair_reads_of_lt_gloas {attestation : Attestation pr
   have notGloas : ¬.glamsterdam ≤ fork := Nat.not_le_of_lt early
   rw [dite_eq_right notGloas] at final
   subst final
+  -- Before Gloas, and so before PQ, the least inclusion delay is `MIN_ATTESTATION_INCLUSION_DELAY`.
+  rw [minAttestationInclusionDelay_of_lt_pq (Nat.lt_trans early (by decide))] at checked
   exact ⟨checked, earned, indexed, total, attesters, updated, numerator, proposer, earnedOk,
     indexedOk, validOk, totalOk, attestersOk, folded, proposerOk, raisedOk⟩
 

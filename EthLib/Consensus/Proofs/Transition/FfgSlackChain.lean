@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.FfgRoots
+import EthLib.Consensus.Proofs.Participation
 
 /-!
 # Proofs: a chain of beacon states keeps its justified checkpoints slack-justified
@@ -174,13 +175,16 @@ private theorem processAttestation_window {fork : Fork}
     (attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
-      attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
+      attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
         state.slot.toNat := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
     obtain ⟨⟨recent, epoch, early, -⟩, -⟩ := computed
     exact ⟨recent, epoch, early⟩
   · obtain ⟨recent, epoch, early, -⟩ := processAttestation_checks (Nat.lt_of_not_le altair) computed
+    -- Before Altair, and so before PQ, the least delay is `MIN_ATTESTATION_INCLUSION_DELAY`.
+    rw [minAttestationInclusionDelay_of_lt_pq
+      (Nat.lt_trans (Nat.lt_of_not_le altair) (by decide))]
     exact ⟨recent, epoch, early⟩
 
 /-- A block checks each of its attestations, and accepts it.
@@ -215,7 +219,7 @@ theorem processBlock_attestation_checked
         attestation.data.target.epoch = getCurrentEpoch state) ∧
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
       -- The attestation was included at least the least inclusion delay after its slot.
-      attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
+      attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
         state.slot.toNat := by
   obtain ⟨input, proposersDone, slashingsDone, _, started, proposers, slashings, folded, -⟩ :=
     processBlock_folds computed

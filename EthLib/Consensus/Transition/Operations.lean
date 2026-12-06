@@ -273,9 +273,9 @@ def processAttestationAltair (config : Config) (checks : SignatureChecks)
     -- It is the epoch of the slot of the attestation.
     ensure (data.target.epoch = computeEpochAtSlot preset data.slot)
       (.attestationTargetNotSlotEpoch data.target.epoch (computeEpochAtSlot preset data.slot))
-    -- The attestation is included at least `MIN_ATTESTATION_INCLUSION_DELAY` slots after its slot.
+    -- The attestation is included at least the least delay of the fork after its slot.
     let earliest ←
-      liftAccessor (liftArith (addChecked data.slot preset.MIN_ATTESTATION_INCLUSION_DELAY))
+      liftAccessor (liftArith (addChecked data.slot (minAttestationInclusionDelay preset fork)))
     ensure (earliest ≤ state.slot) (.attestationTooEarly data.slot state.slot)
     -- Before Deneb, at most one epoch after it.
     checkInclusionDeadline state data.slot

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.TargetFlags
+import EthLib.Consensus.Proofs.Participation
 public import EthLib.Consensus.Proofs.Transition.Totality.Rewards
 import EthLib.Consensus.Proofs.Transition.BlockRewards
 
@@ -393,7 +394,9 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
   refine ⟨raised, ?_, ?_⟩
   -- The rest of the step reads the state and adds rewards with checked arithmetic.
   · exact processAttestationAltair_eq_ok_iff.mpr
-      ⟨⟨recent, slotEpoch, early, deadlineOk, committees⟩, earned, indexed, total, attesters,
+      ⟨⟨recent, slotEpoch, by
+          rw [minAttestationInclusionDelay_of_lt_pq (Nat.lt_trans beforeGloas (by decide))]
+          exact early, deadlineOk, committees⟩, earned, indexed, total, attesters,
         updated, numerator, proposerIndex, raised, earnedOk, indexedOk, validOk, totalOk,
         attestersOk, folded, proposerOk, raisedOk, by rw [dite_eq_right notGloas]⟩
   intro named namedOk matching attester member

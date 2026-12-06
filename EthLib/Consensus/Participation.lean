@@ -222,6 +222,13 @@ def payloadMatches (state : BeaconState preset fork) (gloas : .glamsterdam ≤ f
     | throw (.bitOutOfRange position)
   return data.index == if available then 1 else 0
 
+/-- The least inclusion delay of an attestation at a fork, from PQ the one that [EIP-8530] adds.
+
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-inclusion-delay -/
+def minAttestationInclusionDelay (preset : Preset) (fork : Base.Fork) : Slot :=
+  if .pq ≤ fork then preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ
+  else preset.MIN_ATTESTATION_INCLUSION_DELAY
+
 /-- From Altair: the flags that an attestation earns, from the source, target and head it votes for.
 
 A wrong source is an error, and so is a nonzero index for a vote at its own slot from Gloas. -/
@@ -256,12 +263,8 @@ def getAttestationParticipationFlagIndices (state : BeaconState preset fork)
       -- From Deneb any delay counts, as EIP-7045 specifies.
       (if matchingTarget && (.dencun ≤ fork || inclusionDelay ≤ preset.SLOTS_PER_EPOCH) then
         [TIMELY_TARGET_FLAG_INDEX] else []) ++
-      -- A timely head: a matching head at the least delay, `MIN_ATTESTATION_INCLUSION_DELAY`.
-      --
-      -- From PQ that least delay is `MIN_ATTESTATION_INCLUSION_DELAY_PQ`.
-      (if matchingHead && inclusionDelay == (if .pq ≤ fork then
-          preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ
-        else preset.MIN_ATTESTATION_INCLUSION_DELAY) then
+      -- A timely head: a matching head at the least delay of the fork.
+      (if matchingHead && inclusionDelay == minAttestationInclusionDelay preset fork then
         [TIMELY_HEAD_FLAG_INDEX] else [])
   else throw (.wrongSource data.source.epoch data.source.root justified.epoch justified.root)
 

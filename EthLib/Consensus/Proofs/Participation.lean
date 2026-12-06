@@ -199,4 +199,15 @@ theorem getBaseReward_congr {f h : Base.Fork} {a : BeaconState preset f}
     simp only [found, Option.map_some, Option.map_none, reduceCtorEq, Option.some.injEq] at same
   simp only [bind, Except.bind, same, altair]
 
+/-- Before PQ the least inclusion delay is `MIN_ATTESTATION_INCLUSION_DELAY`. -/
+theorem minAttestationInclusionDelay_of_lt_pq (before : fork < .pq) :
+    minAttestationInclusionDelay preset fork = preset.MIN_ATTESTATION_INCLUSION_DELAY := by
+  have notPq : ¬ Fork.pq ≤ fork := Nat.not_le_of_lt before
+  simp only [minAttestationInclusionDelay, notPq, ↓reduceIte]
+
+/-- From PQ the least inclusion delay is `MIN_ATTESTATION_INCLUSION_DELAY_PQ`. -/
+theorem minAttestationInclusionDelay_of_pq_le (pq : .pq ≤ fork) :
+    minAttestationInclusionDelay preset fork = preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ := by
+  simp only [minAttestationInclusionDelay, pq, ↓reduceIte]
+
 end EthLib.Consensus

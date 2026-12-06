@@ -2084,6 +2084,11 @@ Not yet released.
   - The window of aggregation committees is computed on the new state; the preregistrations start empty.
   - `carryBid` carries a bid to a later fork, and `upgradeBidToHeze` is now that function at Heze.
 
+- In Lean, from PQ an attestation is included at least `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots after its slot, as EIP-8530 specifies.
+  `minAttestationInclusionDelay preset fork` is the least delay of the fork, which both this check and the timely head flag read.
+  `processAttestationAltair_eq_ok_iff`, `processAttestationAltair_reads` and `processBlock_attestation_checked` state the check with it; `minAttestationInclusionDelay_of_lt_pq` and `minAttestationInclusionDelay_of_pq_le` reduce it.
+  `Preset.InclusionDelayPositive` gains the field `delayPq`, so `Preset.InclusionDelayPositive.atFork` bounds the least delay of each fork below by one slot.
+
 - In Lean, the beacon state at PQ has the layout of PQ that EIP-8530 and EIP-8205 change: the sync committees and the PQ data of Heze stop before PQ, and three fields start at PQ.
   - `currentSyncCommittee` and `nextSyncCommittee` are now fields from Altair to Heze, so their accessors take `.altair ≤ fork ∧ fork < .pq`.
     `validatorPqRegistrations` and `builderPqRegistrations` are now fields of Heze only.
