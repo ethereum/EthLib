@@ -397,7 +397,9 @@ theorem mem_nonceOrCodeClearedSlots_of_incrementNonce {tx tx' : TransactionState
   simp only [ho, false_and, ↓reduceIte] at hzero
   exact ⟨hc, horig, hzero⟩
 
-/-- APPROVE counts no new cleared slot, other than a stuck slot of the sender. -/
+/-- APPROVE counts no new cleared slot, other than a stuck slot of the sender.
+
+The fork is Hegotá or later: before it, APPROVE is no instruction and no slot is stuck. -/
 theorem nonceOrCodeClearedSlots_approveStep_subset (hfork : .hegota ≤ fork)
     {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     nonceOrCodeClearedSlots after.state ⊆
@@ -524,13 +526,14 @@ The clears counted are those that a write can fill, in the transaction `txEnv`.
 
 When it succeeds, its counter rose by at least their refund.
 
-When it fails, its state holds no more of that refund than `state`. -/
+When it fails, its state has the cleared slots of `state`, and keeps each stuck slot of it. -/
 def RefundEnds (txEnv : TransactionEnvironment fork) (state : TransactionState)
     (substate : Substate) (ended : Evm fork Meter) : Prop :=
   (ended.error = none →
     fillableRefund fork txEnv ended.state - fillableRefund fork txEnv state ≤
       ended.substate.refundCounter - substate.refundCounter) ∧
-  (ended.error ≠ none → fillableRefund fork txEnv ended.state ≤ fillableRefund fork txEnv state)
+  (ended.error ≠ none → nonceOrCodeClearedSlots ended.state = nonceOrCodeClearedSlots state ∧
+    stuckSlots fork txEnv state ⊆ stuckSlots fork txEnv ended.state)
 
 /-- A caller that takes in a message keeps its surplus, when the message pays for its clears. -/
 theorem refundSurplus_incorporateChild {caller child : Evm fork Meter}
@@ -547,7 +550,8 @@ theorem refundSurplus_incorporateChild {caller child : Evm fork Meter}
     omega
   · -- A child that fails adds no refund, and leaves no more fillable refund.
     rename_i hfail
-    have := hr.2 fun he => hfail (Option.isNone_iff_eq_none.mpr he)
+    obtain ⟨hslots, hstuck⟩ := hr.2 fun he => hfail (Option.isNone_iff_eq_none.mpr he)
+    have := fillableRefund_le ((Finset.subset_of_eq hslots).trans Finset.subset_union_left) hstuck
     dsimp only
     omega
 
@@ -588,18 +592,16 @@ def CreateRefund (message : Message fork) (state : TransactionState) (substate :
     (meter : Meter) (ended : Evm fork Meter) : Prop :=
   ¬HasNonceOrCode state message.currentTarget → ChildCreateRefund message state substate meter ended
 
-/-- A frame related to an earlier one keeps each nonce or code, and holds at least its surplus.
-
-From Hegotá, it creates only fresh accounts, when the earlier frame runs code only at code.
-
-Running code only at code means at an account that holds code or was created.
-
-The surplus is asked only of a frame that runs code only at an account with a nonce or code.
-
-From Hegotá, that frame must also run code only at code. -/
+/-- A related frame keeps each nonce or code, and holds at least the surplus of the earlier one. -/
 abbrev RefundFrame (a b : Evm fork Meter) : Prop :=
   KeepsPlain a b ∧
+    -- From Hegotá, it creates only fresh accounts.
+    --
+    -- That is asked when the earlier frame runs code only at an account with code or created.
     (.hegota ≤ fork → CodeAtCodeOrCreated a → CreatesFresh (fun _ => False) a.state b.state) ∧
+    -- The surplus is asked when the earlier frame runs code only at a nonce or code.
+    --
+    -- From Hegotá, that frame must also run code only at an account with code or created.
     (CodeAtNonceOrCode a → (.hegota ≤ fork → CodeAtCodeOrCreated a) →
       refundSurplus a ≤ refundSurplus b)
 
@@ -905,10 +907,8 @@ theorem callRefund_rollbackOnError {message : Message fork}
       simp [he]
     unfold rollbackOnError
     simp only [Option.isSome_iff_ne_none.mpr herr', ↓reduceIte]
-    exact fillableRefund_le
-      ((Finset.subset_of_eq (nonceOrCodeSlots_restoreTxState slotsOf_clearedSlots hpar cplain.1
-        cplain.2)).trans Finset.subset_union_left)
-      (stuckSlots_restoreTxState hpar cplain.2)
+    exact ⟨nonceOrCodeSlots_restoreTxState slotsOf_clearedSlots hpar cplain.1 cplain.2,
+      stuckSlots_restoreTxState hpar cplain.2⟩
 
 /-- The frame that ends a creation, after the deposit of code.
 
@@ -990,10 +990,8 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
     · rw [hs]
       exact cevm.of_created rfl
     · rw [hs]
-      exact fillableRefund_le
-        ((Finset.subset_of_eq (nonceOrCodeSlots_restoreTxState slotsOf_clearedSlots pevm cevm.1
-          cevm.2)).trans Finset.subset_union_left)
-        (stuckSlots_restoreTxState pevm cevm.2)
+      exact ⟨nonceOrCodeSlots_restoreTxState slotsOf_clearedSlots pevm cevm.1 cevm.2,
+        stuckSlots_restoreTxState pevm cevm.2⟩
   · have hrefund := hends.1 hevm
     -- The code goes to the address, which keeps its nonce and is not a plain sender.
     have hafter : fillableRefund fork message.txEnv after.state ≤

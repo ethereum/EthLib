@@ -174,7 +174,7 @@ theorem RunBurns.ends_byKind {R : Evm fork Meter → Evm fork Meter → Prop}
   | createRollback preparation _ deposit _ _ ih | createKeep preparation _ deposit _ ih =>
     exact create preparation ih deposit
 
-/-- Where a run starts, from Hegotá, it runs code only at an account with code or created.
+/-- Where a run starts, it runs code only at an account that holds code or was created.
 
 A creation always does: its preparation records its address as created. -/
 def BurnStart.RunsAtCodeOrCreated : BurnStart fork Meter → Prop
