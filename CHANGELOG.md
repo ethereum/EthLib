@@ -2171,6 +2171,14 @@ Not yet released.
   `RunBurns.total_eq` and `MessageCallBurns.total_eq` drop the hypothesis: from Glamsterdam both totals are 0, and before Hegotá both are the drop of the supply.
   The rules of steps add `instruction_of_approveSince`, `step_of_approveSince`, `runFrame_of_approveSinceOn`, `processMessage_of_approveSinceOn` and `processMessage_of_incorporateSince`, whose callback for APPROVE may assume that the fork is Hegotá or later; `NoPaymentFrame` states `NoPayment` on the frame view alone, as the predicates `Q` of the rules read it.
 
+- In Lean, the refund bounds of a message no longer leave out frame transactions (`Evm/Call/Refund.lean`, `Transactions/Refund.lean`, `Transactions/RefundStack.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
+  `refundFrame_step`, `processMessage_clearedRefund_le`, `processCreateMessage_clearedRefund_le`, `RunBurns.refund` and `RunStack.surplus_le` take `hready : SenderClearsReady txEnv state` in place of `plain : txEnv.frame = none`; `SenderClearsReady.of_none plain state` gives it for a message of no frame transaction.
+  The new condition holds when the frame may not approve payment, when the transaction has nonce keys, or when the sender has a nonce or code or held only zero words before the transaction.
+  Without it, an approval with payment raises the nonce of a sender whose slot a deletion cleared with no refund, and that slot then counts in the refund.
+  `prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros` and `runStack_refundCounter_nonneg_of_wipesHideZeros` take `hready` on the state of the first frame, as their last hypothesis, in place of `plain`.
+  `prepareFirstFrame_refundCounter_nonneg` and `runStack_refundCounter_nonneg` drop `plain`: on a rebuildable block state, `RebuildState.senderClearsReady` gives the condition.
+  `processMessageCall_refundCounter_nonneg` and its form with wipes keep `plain`, since `processMessageCall` runs the message of a regular transaction.
+
 - In Lean, the accountable-safety theorems of fork choice no longer take that the fork of the store is before PQ (`ForkChoice/CheckpointAncestry.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
   `Store.ForwardReachableWith.pubkeysDistinct_of_blockState` and `Store.ForwardReachableWith.countedRun_enoughStake` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` in place of `beforePq : fork < .pq`.
   `Store.Reachable.finalized_ancestor_or_accountable`, `Store.Reachable.finalized_prefix_or_accountable`, `Store.Reachable.justified_eq_or_accountable`, `Execution.finalized_read_or_accountable`, `Execution.finalized_prefix_or_accountable`, `Execution.justified_eq_or_accountable` and `Execution.held_finalized_read_or_accountable` drop `beforePq` and take no `keys`: like direct accountable safety, they add the alternative `LegacyKeyCollision pre.legacyKeys` as their last disjunct.
