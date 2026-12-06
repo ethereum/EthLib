@@ -639,13 +639,17 @@ theorem staticStep_logOpStep_of_isStatic {op : Op}
 
 /-- Each instruction that gives the next frame is a static step in a static frame.
 
-The transaction must not be a frame transaction.
+The frame of the transaction, if any, must not approve payment.
 
-There APPROVE writes the state in a static frame, as EIP-8141 allows in a VERIFY frame. -/
+A VERIFY frame is static, and its APPROVE with payment writes the state, by EIP-8141.
+
+It consumes the nonce of the sender and debits the payer.
+
+An approval without payment writes neither, so this hypothesis is the narrowest. -/
 theorem staticStep_instruction_of_isStatic {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (static : evm.message.isStatic = true)
-    (plain : evm.message.txEnv.frame = none) (h : run evm = .ok after) : StaticStep evm after := by
+    (hp : NoPayment evm.message.txEnv) (h : run evm = .ok after) : StaticStep evm after := by
   -- The instructions that give the next frame fall in twelve groups, tried in turn.
   unfold instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
@@ -670,14 +674,12 @@ theorem staticStep_instruction_of_isStatic {op : Op}
   · exact staticStep_selfdestructOpStep_of_isStatic hf static h
   rcases orElse_eq_some hrun with hf | hf
   · by_cases hop : op = .approve
-    · -- APPROVE runs only in a frame transaction.
+    · -- APPROVE without payment keeps the state.
       subst hop
       simp only [frameStep] at hf
       split at hf
       · cases hf
-        obtain ⟨-, -, -, -, view, hv⟩ := approveStep_eq_ok h
-        rw [plain] at hv
-        cases hv
+        exact staticStep_approveStep_of_noPayment hp h
       · cases hf
     · exact StaticStep.of_sameContext (frameStep_sameContext hf hop h)
   · -- SETCODEFROM fails in a static frame.
