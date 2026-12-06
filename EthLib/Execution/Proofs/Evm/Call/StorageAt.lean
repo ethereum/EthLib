@@ -86,7 +86,7 @@ theorem stepRules_keptOrWiped (address : Address) :
     (hab.2 hne).trans (hbc.2 (by rw [hab.1]; exact hne))⟩
   static h := ⟨h.message, fun _ => .of_sameOutside h.state List.not_mem_nil⟩
   -- SSTORE writes the storage of the account of the frame, which is another one.
-  sstore _ _ _ _ h := ⟨rfl, fun hne => keptOrWiped_setStorage h (Ne.symm hne)⟩
+  sstore _ _ _ _ h _ := ⟨rfl, fun hne => keptOrWiped_setStorage h (Ne.symm hne)⟩
   tstore _ _ _ _ := ⟨rfl, fun _ => .of_eq fun _ => rfl⟩
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, fun _ => keptOrWiped_finishSelfdestruct h⟩
@@ -200,7 +200,7 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
     { trans := fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.1.trans hab.2.1,
         hab.2.2.1.trans hbc.2.2.1, hab.2.2.2.trans hbc.2.2.2 hbc.2.2.1⟩
       static := static
-      sstore := fun evm _ _ _ h => ⟨rfl, TransactionState.parent_setStorage h,
+      sstore := fun evm _ _ _ h _ => ⟨rfl, TransactionState.parent_setStorage h,
         readsLe_setStorage h, keptOrRead_setStorage h⟩
       tstore := fun evm a k v => ⟨rfl, rfl, stepRules_readsLe.tstore evm a k v,
         .inl (.of_eq fun _ => rfl)⟩

@@ -378,10 +378,11 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
     rw [hto] at htarget
     exact (Except.ok.inj htarget)
   have ⟨hparent, hcreated⟩ := parent_buyGas hbought
+  have hnone : message.txEnv.frame = none := by rw [txEnv_transactionMessage hmessage]
   obtain ⟨out', hout', hsame, hagreeO⟩ := processMessageCall_agrees covers hagreeB
     (by rw [hparent]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin
       (keepsCodeOrigin_buyGas hbought))
-    hrecipient (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage])
+    hrecipient (.of_none hnone) (fun ha => absurd ha (not_assertFrame_of_none hnone))
     hout hreadsOut
   generalize out'.state = s' at hsame hagreeO
   subst hsame

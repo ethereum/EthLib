@@ -123,8 +123,8 @@ theorem systemCall_agrees {env : BlockEnvironment fork} {block other : BlockStat
     cases h
     -- A system call runs one message with no authorization, so the result for a message applies.
     obtain ⟨o', ho', hsame, hag⟩ := Transactions.processMessageCall_agrees covers
-      (AgreesOn.ofBlock hagree) rfl (CodeOrigin.ofBlock block) (fun _ ht => by cases ht; rfl) rfl
-      ho hreads
+      (AgreesOn.ofBlock hagree) rfl (CodeOrigin.ofBlock block) (fun _ ht => by cases ht; rfl)
+      (.of_none rfl) (fun ha => absurd ha (not_assertFrame_of_none rfl)) ho hreads
     generalize o'.state = s' at hsame hag
     subst hsame
     exact ⟨_, by rw [ho']; rfl, rfl, hag⟩

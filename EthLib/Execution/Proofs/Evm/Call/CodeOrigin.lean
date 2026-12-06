@@ -402,7 +402,7 @@ theorem stepRules_keepsCodeOrigin :
     StepRules fork (fun a b : Evm fork Meter => KeepsCodeOrigin fork a.state b.state) where
   trans := KeepsCodeOrigin.trans
   static h := .of_readsMore h.tracker
-  sstore _ _ _ _ h := .setStorage h
+  sstore _ _ _ _ h _ := .setStorage h
   tstore _ _ _ _ :=
     ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
       .of_same fun _ => rfl⟩

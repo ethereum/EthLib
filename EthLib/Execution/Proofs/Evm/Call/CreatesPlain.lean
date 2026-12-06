@@ -83,8 +83,8 @@ theorem stepRules_keepsPlain : StepRules fork (KeepsPlain (fork := fork) (Meter 
   trans hab hbc := ⟨stepRules_keepsNonceOrCodeFrame.trans hab.1 hbc.1,
     CreatesPlain.trans hab.1.1.1 hab.2 hbc.2⟩
   static h := ⟨stepRules_keepsNonceOrCodeFrame.static h, createsPlain_of_eq h.created⟩
-  sstore evm key value state h :=
-    ⟨stepRules_keepsNonceOrCodeFrame.sstore evm key value state h,
+  sstore evm key value state h hr :=
+    ⟨stepRules_keepsNonceOrCodeFrame.sstore evm key value state h hr,
       createsPlain_of_eq (TransactionState.createdAccounts_setStorage h)⟩
   tstore evm address key value :=
     ⟨stepRules_keepsNonceOrCodeFrame.tstore evm address key value, createsPlain_of_eq rfl⟩

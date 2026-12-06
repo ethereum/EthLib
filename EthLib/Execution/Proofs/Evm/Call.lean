@@ -7,6 +7,7 @@ public import EthLib.Execution.Proofs.Evm.Call.BurnRun
 public import EthLib.Execution.Proofs.Evm.Call.Charges
 public import EthLib.Execution.Proofs.Evm.Call.ChildGas
 public import EthLib.Execution.Proofs.Evm.Call.CodeOrigin
+public import EthLib.Execution.Proofs.Evm.Call.WritesRead
 public import EthLib.Execution.Proofs.Evm.Call.CodeRules
 public import EthLib.Execution.Proofs.Evm.Call.Codes
 public import EthLib.Execution.Proofs.Evm.Call.ContractAddress

@@ -152,7 +152,7 @@ theorem stepRules_deletesCreated (hfork : .dencun ≤ fork) :
     StepRules fork (DeletesCreated (fork := fork) (Meter := Meter)) where
   trans := DeletesCreated.trans
   static := .of_staticStep
-  sstore _ _ _ _ h := .of_eq (TransactionState.createdAccounts_setStorage h) rfl
+  sstore _ _ _ _ h _ := .of_eq (TransactionState.createdAccounts_setStorage h) rfl
   tstore _ _ _ _ := .of_eq rfl rfl
   log _ hs hsub _ _ := .of_eq (by rw [hs]) (by rw [hsub])
   selfdestruct _ _ h := deletesCreated_finishSelfdestruct hfork h
@@ -357,7 +357,7 @@ theorem stepRules_noNewMarks (hfork : .hegota ≤ fork) :
     StepRules fork (NoNewMarks (fork := fork) (Meter := Meter)) where
   trans hab hbc x hx := hab x (hbc x hx)
   static h x hx := h.toDelete ▸ hx
-  sstore _ _ _ _ _ x hx := hx
+  sstore _ _ _ _ _ _ x hx := hx
   tstore _ _ _ _ x hx := hx
   log _ _ hsub _ _ x hx := by rw [hsub] at hx; exact hx
   selfdestruct _ _ h x hx := (finishSelfdestruct_keeps_of_hegota hfork h) ▸ hx

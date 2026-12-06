@@ -1000,16 +1000,19 @@ theorem messageInstruction_agrees {account : Address → Prop}
            exact createStep_sim hrel hcurrent _
          · cases hrun)
 
-/-- Each step of a frame of no frame transaction gives agreeing results from agreeing frames.
+/-- Each step gives agreeing results from agreeing frames.
 
 It covers every opcode: those of the instruction table, the calls and the creations.
 
-APPROVE reads accounts outside the agreement in a frame transaction, by EIP-8141.
+In a frame transaction, APPROVE reads the sender and its nonce domain, by EIP-8141 and EIP-8250.
 
-So those are left out. -/
+In an assertion frame, TXTRACE reads the value before the transaction of each write, by EIP-7906.
+
+So the sets must hold those. -/
 theorem step_agrees {account : Address → Prop}
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop} {e1 e2 : Evm fork Meter}
-    (plain : e1.message.txEnv.frame = none)
+    (hframe : FrameReadsIn account slot e1.message.txEnv)
+    (hwrites : AssertFrame e1.message.txEnv → .hegota ≤ fork → WritesIn account slot e1.state)
     (hrel : FrameAgrees account slot code e1 e2)
     (hcodes : CodesIn account code e1.state)
     (hcurrent : account e1.message.currentTarget) :
@@ -1029,7 +1032,7 @@ theorem step_agrees {account : Address → Prop}
       cases hi : instruction (Meter := Meter) fork op with
       | some run =>
         dsimp only
-        obtain ⟨herr, hok⟩ := instruction_agrees hi plain hrel hcodes hcurrent
+        obtain ⟨herr, hok⟩ := instruction_agrees hi hframe hwrites hrel hcodes hcurrent
         refine ⟨fun err h nab => ?_, fun r1 h reads => ?_⟩
         · cases hr : run e1 with
           | error e =>

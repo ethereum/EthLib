@@ -136,7 +136,7 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
     (hab.2 hne).trans (hbc.2 (by rw [hab.1]; exact hne))⟩
   static h := ⟨h.message, fun _ => .of_sameOutside h.state List.not_mem_nil⟩
   -- SSTORE writes the storage of the account of the frame, which is another one.
-  sstore _ _ _ _ h := ⟨rfl, fun hne =>
+  sstore _ _ _ _ h _ := ⟨rfl, fun hne =>
     .of_sameOutside (sameOutside_setStorage h) (by simpa using Ne.symm hne)⟩
   tstore _ _ _ _ := ⟨rfl, fun _ => .of_eq rfl fun _ => rfl⟩
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩

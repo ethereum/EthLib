@@ -146,9 +146,9 @@ theorem frameStepRules_escrow (cost : Nat) :
   trans hab hbc := ⟨hbc.1.trans hab.1, hbc.2.trans hab.2⟩
   static h := ⟨by rw [TransactionState.supply_eq_of_sameOutside h.state, escrowOf_congr h.payer],
     h.parent⟩
-  sstore evm key value state h :=
-    ⟨by rw [ordinaryStepRules_supply.sstore evm key value state h]; rfl,
-      stepRules_parent.sstore evm key value state h⟩
+  sstore evm key value state h hr :=
+    ⟨by rw [ordinaryStepRules_supply.sstore evm key value state h hr]; rfl,
+      stepRules_parent.sstore evm key value state h hr⟩
   tstore evm address key value :=
     ⟨by rw [ordinaryStepRules_supply.tstore evm address key value]; rfl,
       stepRules_parent.tstore evm address key value⟩

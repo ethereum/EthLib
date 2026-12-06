@@ -45,9 +45,12 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
 
   The word is in the storage of the account of the frame, the only storage that SSTORE writes.
 
-  The refund comes from the original, the current and the new word of the slot. -/
+  The refund comes from the original, the current and the new word of the slot.
+
+  SSTORE has read the slot before it writes it, so the read is recorded. -/
   sstore : ∀ (evm : Evm fork Meter) (key : Bytes32) (value : U256) (state : TransactionState),
     evm.state.setStorage evm.message.currentTarget key value = .ok state →
+    key ∈ evm.state.storageReads.getD evm.message.currentTarget ∅ →
     R evm (advance { evm with
       state, substate := { evm.substate with refundCounter := (evm.substate.refundCounter +
         sstoreRefund fork (evm.state.getStorageOriginal evm.message.currentTarget key)
@@ -122,7 +125,7 @@ theorem stepRules_messageCode :
     StepRules fork (fun a b : Evm fork Meter => b.message = a.message ∧ b.code = a.code) where
   trans hab hbc := ⟨hbc.1.trans hab.1, hbc.2.trans hab.2⟩
   static h := ⟨h.message, h.code⟩
-  sstore _ _ _ _ _ := ⟨rfl, rfl⟩
+  sstore _ _ _ _ _ _ := ⟨rfl, rfl⟩
   tstore _ _ _ _ := ⟨rfl, rfl⟩
   log _ _ _ hm hc := ⟨hm, hc⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, code_finishSelfdestruct h⟩
@@ -181,8 +184,18 @@ theorem sstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
         cases h
         have hm : e2.message.currentTarget = e5.message.currentTarget := m5.message.symm ▸ rfl
         rw [hm] at hst
+        -- The read of the slot comes before the write, and the steps between keep it.
+        have mr : StaticStep (recordStorageRead (accessStorageKey e2 e2.message.currentTarget
+            (U256.toBeBytes k)).2 e2.message.currentTarget (U256.toBeBytes k)) e5 :=
+          ((staticStep_refillSlotStateGas _ _ _ _).trans
+            (.of_sameContext (chargeGas_sameContext h4))).trans (staticStep_chargeSlotStateGas h5)
+        have hread : U256.toBeBytes k ∈
+            e5.state.storageReads.getD e5.message.currentTarget ∅ := by
+          rw [← hm]
+          refine mr.tracker.storageReads _ _ ?_
+          simp [Evm.recordStorageRead, State.TransactionState.recordStorageRead]
         -- The steps between the read of the slot and the write add only reads.
-        have hw := rules.sstore _ _ _ _ (Base.mapError_ok_iff.mp hst)
+        have hw := rules.sstore _ _ _ _ (Base.mapError_ok_iff.mp hst) hread
         rw [m5.tracker.getStorage, m5.tracker.getStorageOriginal, ← hm] at hw
         exact rules.trans (rules.static (c2.trans m5)) hw
     · exact rules.static ((c2.trans ha).trans (staticStep_exceptionalHalt _ _))
@@ -668,8 +681,8 @@ theorem and {S : Evm fork Meter → Evm fork Meter → Prop} (r : StepRules fork
     (s : StepRules fork S) : StepRules fork (fun a b => R a b ∧ S a b) where
   trans hab hbc := ⟨r.trans hab.1 hbc.1, s.trans hab.2 hbc.2⟩
   static h := ⟨r.static h, s.static h⟩
-  sstore evm key value state h :=
-    ⟨r.sstore evm key value state h, s.sstore evm key value state h⟩
+  sstore evm key value state h hr :=
+    ⟨r.sstore evm key value state h hr, s.sstore evm key value state h hr⟩
   tstore evm address key value := ⟨r.tstore evm address key value, s.tstore evm address key value⟩
   log log hs hsub hm hc := ⟨r.log log hs hsub hm hc, s.log log hs hsub hm hc⟩
   selfdestruct beneficiary refund h :=

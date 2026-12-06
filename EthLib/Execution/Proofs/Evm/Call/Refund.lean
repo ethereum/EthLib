@@ -104,7 +104,7 @@ theorem frameStepRules_refundKept :
     ⟨hc', h1.trans h2⟩
   static h := .of_eq (stepRules_keepsPlain.static h) h.refund
     (nonceOrCodeSlots_of_readsMore slotsOf_clearedSlots h.tracker)
-  sstore evm key value state h := .of_keepsPlain (stepRules_keepsPlain.sstore evm key value state h)
+  sstore evm key value state h hr := .of_keepsPlain (stepRules_keepsPlain.sstore evm key value state h hr)
     fun hc => by
       -- The cleared slots change at the written slot only, as the refund of the write covers.
       have hcard := card_nonceOrCodeSlots_setStorage slotsOf_clearedSlots hc h
@@ -576,7 +576,7 @@ private theorem frameStepRules_counterLe (hfork : fork < .istanbul) :
     FrameStepRules fork (CounterLe (fork := fork) (Meter := Meter)) where
   trans hab hbc := Int.le_trans hab hbc
   static h := Int.le_of_eq h.refund.symm
-  sstore _ _ _ _ _ := Int.le_add_of_nonneg_right (sstoreRefund_nonneg hfork _ _ _)
+  sstore _ _ _ _ _ _ := Int.le_add_of_nonneg_right (sstoreRefund_nonneg hfork _ _ _)
   tstore _ _ _ _ := Int.le_refl _
   log _ _ hsub _ _ := by rw [CounterLe, hsub]
   incrementNonce _ _ _ _ := Int.le_refl _
