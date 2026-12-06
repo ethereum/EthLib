@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/PayloadTimeliness.lean` shows that when a balance-weighted selection succeeds, a selection of fewer validators from the same state, candidates, seed and shuffle flag draws its first ones: `balanceWeightedSearch_take` and `computeBalanceWeightedSelection_take`.
+
 - In Lean, `isValidIndexedAttestation_total` (`Consensus/Proofs/Transition/AttesterSlashingEpoch.lean`) states that an indexed attestation whose indices each name a validator is checked without error, at every fork and for every target epoch.
   `indicesWellShaped` names the shape that the check asks of the indices, and `isValidIndexedAttestation_of_indicesWellShaped_eq_false` states that indices of another shape make it false.
   `validateAttesterSlashingCheapFirst` (`Consensus/Proofs/Gossip/AttesterSlashingOrder.lean`) runs the ranges, the index shape and the slashable validator of the attester slashing topic before either validity check.
