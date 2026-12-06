@@ -32,7 +32,9 @@ open EthLib.Execution.Transactions
 
 /-- A block state that can be rebuilt, where no account with nonce 0 holds a delegation.
 
-Each code read has its hash, and no account with nonce 0 and no code holds storage. -/
+Each code read has its hash, and no account with nonce 0 and no code holds storage.
+
+From Hegotá, the state also stores the code of each account with nonce 0. -/
 def RebuildableBlock (fork : Fork) (block : BlockState) : Prop :=
   Rebuildable block ∧ DelegationsHaveNonce fork (.ofBlock block)
 
@@ -47,6 +49,8 @@ SETCODEFROM, by [EIP-8298][eip8298], makes this needed: it can give an account w
 a code, and an authorization would then store the indicator under the hash of that account.
 
 It binds nothing before Hegotá.
+
+It is an assumption on Keccak-256: it fails only for an explicit collision.
 
 [eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#setcodefrom
 -/
@@ -175,13 +179,13 @@ From Hegotá, no code that a transaction finds may collide with an indicator tha
 Mainnet breaks its hypothesis with 28 accounts of nonce 0 and no code that hold storage. -/
 theorem stateTransition_rebuild_of_rebuildableBlock {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    -- The state before the block must be rebuildable.
-    --
-    -- No account with nonce 0 there holds a delegation indicator.
     (hFork : .glamsterdam ≤ fork)
     (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     -- From Hegotá, no code that a transaction finds collides with an indicator it lists.
     (apart : IndicatorsApartIn chain block)
+    -- The state before the block must be rebuildable.
+    --
+    -- No account with nonce 0 there holds a delegation indicator.
     (hstart : RebuildableBlock fork ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     -- The block has fewer than 2^32 - 1 transactions.
     (hlength : block.transactions.length < 2 ^ 32 - 1)

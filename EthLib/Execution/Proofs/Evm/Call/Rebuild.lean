@@ -115,6 +115,16 @@ theorem DelegationHashesHaveNonce.codes {tx : TransactionState} (h : DelegationH
       cases hv
     · exact absurd (code _ bytes hread) (h address bytes hn he hv)
 
+
+/-- At the first block of Hegotá, the invariant on code hashes gives the one on stored code.
+
+The state must store the code of every account, and each code must have its hash. -/
+theorem DelegationCodesHaveNonce.of_hashes {tx : TransactionState}
+    (h : DelegationHashesHaveNonce tx)
+    (code : ∀ hash bytes, tx.getCode hash = .ok bytes → keccak256 bytes = hash)
+    (has : ∀ address, ∃ bytes, tx.getCode (tx.getAccount address).codeHash = .ok bytes) :
+    DelegationCodesHaveNonce tx :=
+  fun address hn => let ⟨c, hc⟩ := has address; ⟨c, hc, h.codes code address c hn hc⟩
 /-- At every fork, no account with nonce 0 holds an indicator, when each code has its hash. -/
 theorem DelegationsHaveNonce.codes {tx : TransactionState} (h : DelegationsHaveNonce fork tx)
     (code : ∀ hash bytes, tx.getCode hash = .ok bytes → keccak256 bytes = hash) :

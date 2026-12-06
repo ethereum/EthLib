@@ -130,6 +130,8 @@ block wrote, so they are finitely many.
 
 SETCODEFROM, by [EIP-8298][eip8298], makes this needed from Hegotá.
 
+It is an assumption on Keccak-256: it fails only for an explicit collision.
+
 It can give an account with nonce 0 such a code, and an authorization would then store the
 indicator under the hash of that account.
 
