@@ -46,7 +46,6 @@ Not yet released.
   `Run.pqRegistrationsDistinct` carries `PqRegistrationsDistinct` along a run: `Frame` has a new field `pqRegistrationsDistinct`, kept by the registration requests, by the removal of a registration at a validator exit, a consolidation or a builder exit (`initiateBuilderExit_pqRegistrationsDistinct` for the last), and by the upgrade to Heze, which starts both lists empty (`upgradeNext_pqRegistrationsDistinct`).
   `validatorPqData_getElem?_eq_some` names the registration that gives an index its PQ data, whose key is the legacy key of no validator, and `Run.legacyKeys_eq_nil` shows that a run ending before PQ derives no legacy key.
   `signedConflict_of_accountable` and `accountableKeys_subset_signedConflictKeys` hold at every fork when a run that reaches PQ has the upgrade in the shared prefix (`PqInSharedPrefix`), with the three leanXMSS soundness assumptions and the new alternative `LegacyKeyCollision shared.legacyKeys`; their former forms, for runs that end before PQ, are `signedConflict_of_accountable_of_lt_pq` and `accountableKeys_subset_signedConflictKeys_of_lt_pq`.
-  The stake bounds `accountable_safety_signed` and `accountable_safety_signed_third` still take that both runs end before PQ, since direct accountable safety (`accountable_safety`) does.
 
 - In Lean, `validatorPqData_getElem?` (`Consensus/Proofs/Transition/UpgradePq/Validators.lean`) gives the PQ data that each validator index takes at the upgrade to PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   It is the data of the last registration for that index whose key is not the legacy key of a validator of the Heze state.
@@ -2163,6 +2162,19 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, direct accountable safety holds for runs that reach PQ, when the PQ upgrade lies in the shared prefix ([#5580](https://github.com/ethereum/EthLib/issues/5580)).
+  `accountable_safety` and `accountable_safety_third` take `upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x` in place of `earlyA` and `earlyB`.
+  They add the alternative `LegacyKeyCollision shared.legacyKeys`: two keys of the shared prefix derive one legacy key at the upgrade to PQ, a collision of Keccak-256.
+  `accountable_safety_signed` and `accountable_safety_signed_third` hold at every fork in the same way: in place of `earlyA` and `earlyB` they take `upgraded` and the three leanXMSS soundness assumptions of `accountableKeys_subset_signedConflictKeys`, and they add the same alternative.
+  The new `accountable_safety_of_lt_pq` and `accountable_safety_third_of_lt_pq` keep the old statements of the unsigned theorems, and `accountable_safety_signed_of_lt_pq` and `accountable_safety_signed_third_of_lt_pq` keep theirs.
+  `accountable_safety_at_calls`, `accountable_safety_at_calls_reference`, `accountable_safety_justified`, `accountable_safety_justified_terminal`, `accountable_justified_unique` and `accountable_justified_unique_terminal` take, in place of `earlyA` and `earlyB`, that neither tail crosses into PQ (`PqUncrossed x.fork a.fork` and `PqUncrossed x.fork b.fork`) and that the legacy keys of the shared prefix do not collide.
+  The upgrade rewrites every key, so a vote must be read on the side of the upgrade of the quorum that counts it.
+  So `conflicting_fields_quorums` and `view_conflicting_fields_quorums` take that each run is settled on one side of PQ from the finalized epoch, through the new `PqSettledFrom`, and `view_same_epoch`, `quorum_attestations` and `view_quorum_attestations` take it from an epoch at most the target.
+  `quorum_count`, `view_quorum_count`, `quorum_voters_recent` and `view_voters_recent` take that the legacy keys of the run do not collide, in place of `early`.
+  The new `DirectSafety/Settled.lean` holds `PqSettledFrom` with `PqSettledFrom.of_lt_pq`, `PqSettledFrom.mono` and `PqSettledFrom.of_append`, `settled_vote_key`, `Run.fork_eq_of_slot_le`, `Step.vote_epoch_le`, `PqInSharedPrefix.pqUncrossed`, `Run.legacyKeys_append`, `Run.legacyKeys_eq_nil_of_pq_le`, `Run.legacyKeys_eq_nil_of_uncrossed`, `Run.not_legacyKeyCollision_of_lt_pq`, `Run.not_legacyKeyCollision_prefix`, `Run.not_legacyKeyCollision_append` and `Run.pubkeysDistinct_of_keys`.
+  `PqInSharedPrefix`, `PqInSharedPrefix.le_fork` and `pqInSharedPrefix_of_lt_pq` move there from `Indices.lean` and `SignedSafety.lean`.
+  `vote_key_of_uncrossed` (`DirectSafety/Identity.lean`) and `EpochCall.pubkeysDistinct_of_keys` (`DirectSafety/Fields.lean`) are new.
 
 - In Lean, `RunBounded.of_upgradeNext` and `RunBounded.of_processUpgrades` hold across the upgrade to PQ, and drop their arguments `early` and `within`.
   The upgrade to PQ sets the exit epoch of a validator without a PQ registration to the fork epoch at the latest, which the exit ceiling covers by the condition on the current epoch that the upgrade to Electra already needs.

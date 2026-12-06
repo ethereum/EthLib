@@ -71,7 +71,7 @@ theorem source_safety {g x a b : ForkedBeaconState preset}
   obtain ⟨eventsB, replayedB, driftB⟩ := derivedDrift_le_sources shared right genesis delay
     parameters twoSlots caps aligned earlyB _ startEpoch
   refine ⟨eventsA, eventsB, replayedA, replayedB, ?_⟩
-  rcases accountable_safety shared left right parameters genesis
+  rcases accountable_safety_of_lt_pq shared left right parameters genesis
     (Nat.lt_trans earlyA (by decide)) (Nat.lt_trans earlyB (by decide)) enoughA enoughB ordered
     conflict with bound | hashes
   · exact .inl (bound.trans (Nat.add_le_add_left

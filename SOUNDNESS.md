@@ -6459,7 +6459,13 @@ The horizon is the finalized epoch of `b` for `accountable_safety`, which `order
 It is `j.epoch` for `accountable_safety_at_calls`, `accountable_safety_justified`, `accountable_safety_justified_terminal` and `accountable_justified_unique`.
 A call in epoch `high + 1` can count votes targeting epoch `high`, so the floor covers that call too.
 The terminal form also needs that floor at the last state of each view that takes a step.
-The theorems take no bound on the fork, so a run may cross every upgrade that the transition of this revision defines, from a genesis before Altair.
+A run may cross every upgrade before PQ that the transition of this revision defines, from a genesis before Altair.
+The upgrade to PQ rewrites the key field of every validator, so a key names one validator only on one side of it.
+So when a run reaches PQ, `accountable_safety` and its forms assume that the last common state `x` is at PQ or later (`PqInSharedPrefix`, `DirectSafety/Settled.lean`).
+They then add the alternative that two keys of the shared prefix derive one legacy key at the upgrade, a collision of Keccak-256 (`LegacyKeyCollision`, `Consensus/Proofs/Transition/ValidatorKeysPq.lean`).
+`accountable_safety_of_lt_pq` and `accountable_safety_third_of_lt_pq` are the forms for runs that end before PQ, without that alternative.
+A quorum counts a vote under the key of its own state, so the step that cast the vote must be on the same side of PQ.
+Each step from the first slot of the earlier finalized epoch is then on the side of PQ of the end of its run (`PqSettledFrom`), since with the upgrade in the shared prefix the tails do not cross it, and a vote for a later target is cast in a block at or after that slot.
 `verifiedConflict_of_accountable` gives, for each accountable key, two checks of its conflicting messages.
 Each is a call of `isValidIndexedAttestation` or `checkHeaderSignature` that a block of a run executed, and that accepted.
 It assumes nothing about the signature checks, so it does not say who signed.
@@ -6479,13 +6485,13 @@ The definition accepts the version of any fork of the config, including one that
 The two signed roots of a pair differ, so the two signatures are two.
 Otherwise `SigningEvidence` holds: two inputs of the SHA-256 node hash with one digest, among the messages of the signing roots that the checks of the runs compute (`signingMessages`, `attestationSignings`, `headerSignings`).
 `computeSigningRoot_ne_or_collision` (`Consensus/Proofs/Signing.lean`) shows that two different objects of one type whose counts fit their 256-bit words, as attestation data and headers do, have different signing roots, or such a collision, in any domains; `signingValues_of_computeSigningRoot_eq` (`Consensus/Proofs/Signing.lean`) reads equal signing roots as one root of two signing values.
-The theorems then conclude the bound, or `HashEvidence`, or `SigningEvidence`; neither alternative assumes that the hash is injective.
+The theorems then conclude the bound, or `HashEvidence`, or `SigningEvidence`, or, when a run reaches PQ, `LegacyKeyCollision`; no alternative assumes that a hash is injective.
 `accountable_safety_signed` restates `accountable_safety` for the unslashed active keys at `x` that signed such a pair (`signedConflictKeys`).
 `accountableKeys_subset_signedConflictKeys` shows that they include the accountable keys.
 Under the same hypotheses, three times their stake plus twice the larger drift covers the unslashed active stake at `x`, or the hashes show evidence, or the signing roots of the checks collide (`SigningEvidence`).
 `accountable_safety_signed_third` adds stable unslashed active keys on both tails, and then those keys hold at least one third of that stake, or the hashes or the signing roots show evidence.
 From PQ the header evidence of a key is two leanXMSS signatures by one leanXMSS key, under `xmssSigned`.
-The keys of these theorems are BLS keys, which the registry holds as zero from PQ, so they name validators only before PQ; naming them by index or by both keys is left to a later change.
+From PQ the key field of a validator holds the request form of its leanXMSS key, and a vote from PQ counts as a leanXMSS signature by the validator with that key at `x` (`VoteSignedIn`, `DirectSafety/SignedSafety.lean`).
 The pairs may be headers, so the bound also counts keys whose only fault is a double proposal, which Casper FFG does not punish.
 These theorems alone do not show that a block of either run could include a slashing built from those signatures.
 An aggregate checked on one run may not verify against the registry of the other, the validator may already be withdrawable, and a domain may be older than the previous fork.
@@ -10027,9 +10033,11 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   For the relation of real signatures, these say that none of those calls accepted a forgery.
   That relation relates a key held by the adversary to every message the adversary chose to sign with it.
   From PQ those header checks are leanXMSS checks under the leanXMSS key of the proposer, as EIP-8530 specifies.
-  The theorems take that both runs end before PQ, since from PQ attestations and their slashings carry no BLS signature.
-  So the runs make no leanXMSS header call, and the theorems hold for any relation `xmssSigned` on leanXMSS keys (`xmssVerifySoundOn_of_lt_pq`, `Consensus/Proofs/DirectSafety/Signatures.lean`).
-  For runs from PQ, the leanXMSS header checks would need an assumption of their own (`XMSSChecks.VerifySoundOn` on `xmssVerifyCalls`, `Consensus/Proofs/Xmss.lean`); the checks of the BLS scheme meet it (`XMSSChecks.rejectAll_verifySoundOn`), and the checks that accept every signature fail it (`XMSSChecks.not_verifySoundOn_acceptAll`).
+  From PQ attestations and their slashings carry no BLS signature, so for runs that reach PQ the theorems take three leanXMSS assumptions under one relation `xmssSigned`.
+  The accepted proof checks of blocks accept only if every key of each statement signed its message (`XMSSChecks.AggregateSoundOn` on `starkCalls`, `Consensus/Proofs/DirectSafety/StarkSite.lean`).
+  The accepted proof checks of attester slashings do the same (`XMSSChecks.AggregateSoundOn` on `xmssAggregateCalls`), and the accepted leanXMSS header checks accept only if the key signed the header (`XMSSChecks.VerifySoundOn` on `xmssVerifyCalls`, `Consensus/Proofs/Xmss.lean`).
+  For runs that end before PQ the runs make none of those calls, so the assumptions hold for any relation (`xmssSoundOn_of_lt_pq`, `Consensus/Proofs/DirectSafety/SignedSafety.lean`).
+  The checks of the BLS scheme meet the header assumption (`XMSSChecks.rejectAll_verifySoundOn`), and the checks that accept every signature fail it (`XMSSChecks.not_verifySoundOn_acceptAll`).
   `Security.byteForgeAdvantage_le_coCdhAdvantage_of_byteHashCallBound` (`Cryptography/Proofs/Bls/Security/Refinement.lean`) bounds a forger of one signature of one honest key on EthLib's bytes, under chosen messages, in the random oracle model.
   Its bound is `q` times the advantage of a named co-Diffie-Hellman solver, where `q` counts hash calls.
   `DirectSafety.twoRunsForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedForgery.lean`) extends it to `n` honest keys and to the BLS header calls of two runs, those before PQ.

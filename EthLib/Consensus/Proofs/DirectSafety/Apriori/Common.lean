@@ -65,7 +65,7 @@ theorem composition_conditional_of_call_ledger
         start guard
       have second := derived g x b shared right genesis parameters caps aligned twoSlots earlyB _
         start guard
-      rcases accountable_safety shared left right parameters genesis
+      rcases accountable_safety_of_lt_pq shared left right parameters genesis
           (Nat.lt_trans earlyA (by decide)) (Nat.lt_trans earlyB (by decide)) enoughA enoughB
           ordered conflict with bound | hashes
       · exact .inl (bound.trans (Nat.add_le_add_left
@@ -264,7 +264,9 @@ theorem cachedAbsence_proved :
 theorem reducedTransfer_proved :
     ReducedTransferProducer (preset := preset) (config := config) (checks := checks) := by
   intro g x a b shared left right parameters genesis earlyA earlyB enoughA enoughB ordered conflict
-  rcases accountable_safety_at_calls_reference shared left right parameters genesis earlyA earlyB
+  rcases accountable_safety_at_calls_reference shared left right parameters genesis (.inl earlyA)
+      (.inl earlyB) (shared.not_legacyKeyCollision_of_lt_pq
+        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) earlyA))
       b.state.finalizedCheckpoint enoughA enoughB (.inr (.inr rfl)) ordered conflict
       (fun e f => unslashedKeys x.state \ exitedBefore x (min e f))
       (fun _ _ => Finset.sdiff_subset) with

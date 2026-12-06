@@ -29,26 +29,6 @@ open Base Cryptography.Bls
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- The PQ upgrade lies in the shared prefix: its last common state is at PQ or later.
-
-The upgrade writes the leanXMSS key of each validator from its registration on its own chain.
-
-If the branches split before PQ, each writes these keys from its own registrations.
-
-One index can then hold a different leanXMSS key on each branch, so its identity depends on the
-branch.
-
-This is a hypothesis about the two branches, not a fact that is proved. -/
-def PqInSharedPrefix (x : ForkedBeaconState preset) : Prop :=
-  .pq ≤ x.fork
-
-/-- With the PQ upgrade in the shared prefix, every step of a tail starts at PQ or later. -/
-theorem PqInSharedPrefix.le_fork {x a u v : ForkedBeaconState preset}
-    (upgraded : PqInSharedPrefix x) (tail : Run config checks x a)
-    {step : Step config checks u v} (member : tail.Contains step) : .pq ≤ u.fork := by
-  obtain ⟨pre, -, -⟩ := tail.contains_split step member
-  exact Nat.le_trans upgraded (fork_le_of_chainSteps pre.chainSteps)
-
 /-- With the PQ upgrade in the shared prefix, a tail keeps the leanXMSS key of each validator.
 
 The validators are those of `x`, and the runs start at a genesis built from deposits. -/

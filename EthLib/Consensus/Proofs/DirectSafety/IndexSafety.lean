@@ -81,8 +81,8 @@ theorem accountable_safety_indices {g x a b : ForkedBeaconState preset}
   have unique := shared.pubkeysDistinct genesis
     (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) earlyA)
   rw [← stake_unslashedKeys unique, ← stake_accountableKeys shared left right earlyA earlyB unique]
-  exact accountable_safety shared left right parameters genesis earlyA earlyB enoughA enoughB
-    ordered conflict
+  exact accountable_safety_of_lt_pq shared left right parameters genesis earlyA earlyB enoughA
+    enoughB ordered conflict
 
 /-- Direct accountable safety in its one-third form, counted by index.
 
@@ -115,8 +115,8 @@ theorem accountable_safety_third_indices {g x a b : ForkedBeaconState preset}
   have unique := shared.pubkeysDistinct genesis
     (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) earlyA)
   rw [← stake_unslashedKeys unique, ← stake_accountableKeys shared left right earlyA earlyB unique]
-  exact accountable_safety_third shared left right parameters genesis earlyA earlyB enoughA
-    enoughB ordered conflict stableA stableB
+  exact accountable_safety_third_of_lt_pq shared left right parameters genesis earlyA earlyB
+    enoughA enoughB ordered conflict stableA stableB
 
 /-- Direct accountable safety for the signers of conflicting objects, counted by index.
 
@@ -125,7 +125,9 @@ twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-The hypotheses are those of the signed form keyed by BLS key; both runs end before PQ. -/
+The hypotheses are those of the signed form keyed by BLS key before PQ.
+
+Both runs end before PQ, where its leanXMSS assumptions hold. -/
 theorem accountable_safety_signed_indices {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
@@ -151,8 +153,13 @@ theorem accountable_safety_signed_indices {g x a b : ForkedBeaconState preset}
   have unique := shared.pubkeysDistinct genesis
     (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforeA)
   rw [← stake_unslashedKeys unique, ← stake_signedConflictKeys unique]
-  exact accountable_safety_signed shared left right parameters genesis enoughA enoughB ordered
-    conflict beforeA beforeB aggregate single
+  obtain ⟨stark, proofs, xmssSingle⟩ :=
+    xmssSoundOn_of_lt_pq shared left right beforeA beforeB xmssSigned
+  exact (accountable_safety_signed shared left right parameters genesis enoughA enoughB ordered
+    conflict (pqInSharedPrefix_of_lt_pq beforeA beforeB) aggregate single stark proofs
+    xmssSingle).imp_right fun rest => rest.imp_right fun rest => rest.resolve_right
+      (shared.not_legacyKeyCollision_of_lt_pq
+        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforeA))
 
 /-- Direct accountable safety for the signers of conflicting objects, one-third form, by index.
 
@@ -160,8 +167,9 @@ The signing indices hold at least a third of the unslashed active stake at `x`.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-The hypotheses are those of the signed one-third form keyed by BLS key; both runs end before PQ.
--/
+The hypotheses are those of the signed one-third form keyed by BLS key before PQ.
+
+Both runs end before PQ, where its leanXMSS assumptions hold. -/
 theorem accountable_safety_signed_third_indices {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
@@ -193,7 +201,12 @@ theorem accountable_safety_signed_third_indices {g x a b : ForkedBeaconState pre
   have unique := shared.pubkeysDistinct genesis
     (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforeA)
   rw [← stake_unslashedKeys unique, ← stake_signedConflictKeys unique]
-  exact accountable_safety_signed_third shared left right parameters genesis enoughA enoughB
-    ordered conflict beforeA beforeB aggregate single stableA stableB
+  obtain ⟨stark, proofs, xmssSingle⟩ :=
+    xmssSoundOn_of_lt_pq shared left right beforeA beforeB xmssSigned
+  exact (accountable_safety_signed_third shared left right parameters genesis enoughA enoughB
+    ordered conflict (pqInSharedPrefix_of_lt_pq beforeA beforeB) aggregate single stark proofs
+    xmssSingle stableA stableB).imp_right fun rest => rest.imp_right fun rest => rest.resolve_right
+      (shared.not_legacyKeyCollision_of_lt_pq
+        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforeA))
 
 end EthLib.Consensus.DirectSafety

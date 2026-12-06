@@ -699,7 +699,8 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
       simpa only [DirectSafety.Conflict, UInt64.min_def, ite_eq_left ordered] using paths
     exact .inr ⟨stateA, left, va, ⟨rootA, heldA⟩, fieldA.symm,
       DirectSafety.accountable_safety_justified_terminal pre left right va vb parameters genesis
-        beforePq beforePq j
+        (.inl beforePq) (.inl beforePq) (pre.not_legacyKeyCollision_of_lt_pq
+          (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforePq)) j
         (enough (.inl heldA) left) (enough (.inr heldB) right) terminalA terminalB (.inr fieldB)
         (fieldA ▸ ordered) conflict⟩
 
@@ -1220,7 +1221,9 @@ theorem Store.Reachable.justified_eq_or_accountable {config : Config}
     rw [getCurrentEpoch_toNat] at epochLt
     exact Nat.le_of_lt ((Nat.div_lt_iff_lt_mul positive).mp epochLt)
   rcases DirectSafety.accountable_justified_unique_terminal pre left right va vb parameters
-      genesis beforePq beforePq first second (enough (.inl heldA) left) (enough (.inr heldB) right)
+      genesis (.inl beforePq) (.inl beforePq) (pre.not_legacyKeyCollision_of_lt_pq
+        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforePq)) first second
+      (enough (.inl heldA) left) (enough (.inr heldB) right)
       terminalA terminalB (.inr fieldA) (.inr fieldB) epoch starts with
     same | bound
   · exact .inl same
