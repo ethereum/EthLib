@@ -16,9 +16,14 @@ Each frame keeps the rebuild property, and so does each restored state.
 
 The fees at the end only add ether.
 
+Keyed nonces write the storage of the nonce manager, by [EIP-8250][eip-8250].
+
+An approval of EIP-8141 triggers those writes.
+
 Source: [EIP-8141][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#behavior
+[eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-state
 -/
 
 @[expose] public section
@@ -89,20 +94,20 @@ theorem checkFrameInclusion_rebuildState {chainId : UInt64} {env : BlockEnvironm
 
 /-! ## One frame -/
 
-/-- An approval keeps the rebuild property, when the nonce manager is ready.
+/-- An approval keeps the rebuild property, when keyed nonces find the nonce manager ready.
 
-It consumes the nonce domain and sets the balance of the payer, by EIP-8141 and EIP-8250. -/
+It consumes the nonce domain by EIP-8250, then sets the balance of the payer by EIP-8141. -/
 theorem _root_.EthLib.Execution.Evm.RebuildState.attemptApproval {block : BlockState}
     {state state' : TransactionState} {view : FrameView} {pool pool' : Nat}
     {st st' : FrameTxState} {scope : Nat} (valid : RebuildState fork block state)
-    (nm : NonceManagerReady block)
+    (nm : view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     RebuildState fork block state' := by
   rcases attemptApproval_approved h with rfl | ⟨mid, target, value, hcons, hb, -, -⟩
   · exact valid
-  -- The nonce manager had a nonce or code in the block, so it has one in the state.
-  have hnm : HasNonceOrCode state NONCE_MANAGER :=
-    Classical.byContradiction fun hnot => (valid.plain _ hnot).1 nm
+  -- Keyed nonces need a nonce or code at the nonce manager in the block, so in the state too.
+  have hnm : view.env.tx.nonceKeys = [] ∨ HasNonceOrCode state NONCE_MANAGER :=
+    nm.imp_right fun nm => Classical.byContradiction fun hnot => (valid.plain _ hnot).1 nm
   exact ((valid.consumeNonceSet hnm hcons).setAccountBalance hb).1
 
 /-- The default code of a `VERIFY` frame approves only by an approval. -/
@@ -122,12 +127,12 @@ theorem defaultVerifyCode_approved {state state' : TransactionState} {view : Fra
 
 /-- From Spurious Dragon, one frame keeps the rebuild property of the loop state.
 
-The nonce manager must have a nonce or code in the block state. -/
+Keyed nonces need a nonce or code at the nonce manager. -/
 theorem executeFrame_rebuildState (hfork : .spuriousDragon ≤ fork) {block : BlockState}
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address} {index : Nat} {frame : Frame} {run : FrameRun}
     {outcome : FrameOutcome} (valid : RebuildState fork block run.state)
-    (nm : NonceManagerReady block)
+    (nm : env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome) :
     RebuildState fork block outcome.run.state := by
   unfold executeFrame at h
@@ -171,8 +176,8 @@ theorem executeFrame_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bl
     -- The message of a frame is a call with no authorization, which runs at its target.
     obtain ⟨vfirst, -, -, hcode⟩ := prepareFirstFrame_rebuildState_of_caller
       (fun _ _ hmem => absurd hmem List.not_mem_nil) v2 (fun _ ht => Option.some.inj ht) hprep
-    have vrun := (processMessage_rebuildState hfork vfirst (hcode (Option.some_ne_none _)) (.inr nm)
-      hrun).1
+    have vrun := (processMessage_rebuildState hfork vfirst (hcode (Option.some_ne_none _))
+      (fun _ hv => by rw [txEnv_prepareFirstFrame hprep] at hv; cases hv; exact nm) hrun).1
     split at h <;>
     · cases h
       exact vrun
@@ -193,10 +198,11 @@ def FrameLoopRebuild (fork : Fork) (block : BlockState) (loop : FrameLoop) : Pro
 
 /-- From Spurious Dragon, the frames from any index on keep the rebuild property of the loop.
 
-The nonce manager must have a nonce or code in the block state. -/
+Keyed nonces need a nonce or code at the nonce manager. -/
 theorem runFrames_rebuildState (hfork : .spuriousDragon ≤ fork) {block : BlockState}
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
-    {precompiles : Address → Option Address} (nm : NonceManagerReady block) :
+    {precompiles : Address → Option Address}
+    (nm : env.tx.nonceKeys = [] ∨ NonceManagerReady block) :
     ∀ (frames : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
       FrameLoopRebuild fork block loop →
       runFrames fork blockEnv env gasPrice precompiles frames index loop = .ok run →
@@ -273,12 +279,13 @@ theorem runFrames_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Block
 
 /-- From Spurious Dragon, the frames and the fees of a frame transaction keep the rebuild property.
 
-The nonce manager must have a nonce or code in the block state, since APPROVE writes its slots. -/
+Keyed nonces need a nonce or code at the nonce manager, since an approval writes their slots. -/
 theorem processFrameTransaction_rebuildState (hfork : .spuriousDragon ≤ fork)
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {block : BlockState} {out : FrameTxOutput}
-    (valid : RebuildState fork block state) (nm : NonceManagerReady block)
+    (valid : RebuildState fork block state)
+    (nm : env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
     RebuildState fork block out.state := by

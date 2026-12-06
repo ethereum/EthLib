@@ -471,7 +471,7 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
 
 A call must run at its recipient, as the message of a transaction does.
 
-In a frame transaction, the nonce manager must have a nonce or code in the block state.
+In a frame transaction, keyed nonces need a nonce or code at the nonce manager.
 
 From Hegotá, no code that the state returns may collide with an indicator of the list. -/
 theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
@@ -482,7 +482,8 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     (apart : .hegota ≤ fork → IndicatorsApart auths state)
     (valid : RebuildState fork block state)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
-    (approve : message.txEnv.frame = none ∨ NonceManagerReady block)
+    (approve : ∀ view, message.txEnv.frame = some view →
+      view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     RebuildState fork block output.state := by
@@ -500,7 +501,8 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     obtain ⟨vfirst, -, hdep, hcode⟩ :=
       prepareFirstFrame_rebuildState_of_caller apart valid htarget hprep
     -- The first frame keeps the transaction of the message.
-    have happrove : first.message.txEnv.frame = none ∨ NonceManagerReady block := by
+    have happrove : ∀ view, first.message.txEnv.frame = some view →
+        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block := by
       rw [txEnv_prepareFirstFrame hprep]
       exact approve
     have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
@@ -765,7 +767,7 @@ private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencu
   have vout := processMessageCall_rebuildState (Nat.le_trans (by decide) hfork)
     (fun hfork => (apart hfork).buyGas hBought)
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
-    vb htarget (.inl plain) hOutput
+    vb htarget (fun _ hv => by simp_all) hOutput
   -- So does the settlement of the gas.
   obtain ⟨vs, -⟩ := settleGas_rebuildState (Nat.le_trans (by decide) hfork) vout hSettle
   refine deleteAccounts_rebuildEnd vs (fun address hmem => ?_) (fun address hmem => ?_)

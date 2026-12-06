@@ -321,10 +321,13 @@ theorem rel_of_approved {P : TransactionState → TransactionState → Prop}
 
 /-- APPROVE changes only the records of the frame transaction in the substate.
 
-It keeps the state, or writes it by an approval from the state of the frame. -/
-theorem approveStep_writes {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+It keeps the state, or writes it by an approval from the state of the frame.
+
+That approval reads the frame view of the message. -/
+theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     after.substate = { evm.substate with frame := after.substate.frame } ∧
       (after.state = evm.state ∨ ∃ view pool scope pool',
+        evm.message.txEnv.frame = some view ∧
         attemptApproval fork evm.state view pool evm.substate.frame scope =
           .approved after.state pool' after.substate.frame) := by
   obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -355,7 +358,18 @@ theorem approveStep_writes {evm after : Evm fork Meter} (h : approveStep evm = .
     cases h5
     cases h
     rw [c.state, c.substate] at happ
-    exact ⟨by simp only [c.substate], .inr ⟨view, _, _, _, happ⟩⟩
+    exact ⟨by simp only [c.substate], .inr ⟨view, _, _, _, c.message ▸ available_eq_ok hv, happ⟩⟩
+
+/-- APPROVE changes only the records of the frame transaction in the substate.
+
+It keeps the state, or writes it by an approval from the state of the frame. -/
+theorem approveStep_writes {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    after.substate = { evm.substate with frame := after.substate.frame } ∧
+      (after.state = evm.state ∨ ∃ view pool scope pool',
+        attemptApproval fork evm.state view pool evm.substate.frame scope =
+          .approved after.state pool' after.substate.frame) := by
+  obtain ⟨hs, hw⟩ := approveStep_writes_view h
+  exact ⟨hs, hw.imp_right fun ⟨view, pool, scope, pool', _, ha⟩ => ⟨view, pool, scope, pool', ha⟩⟩
 
 /-- APPROVE relates the states.
 

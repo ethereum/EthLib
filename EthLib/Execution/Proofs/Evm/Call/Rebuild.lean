@@ -202,9 +202,13 @@ structure RebuildState (fork : Fork) (block : BlockState) (tx : TransactionState
 
 /-- The nonce manager of EIP-8250 has a nonce or code in the block state.
 
-APPROVE writes its keyed-nonce slots outside its code, by EIP-8141.
+[EIP-8250][eip-8250] asks that the state hold it with a nonzero nonce and its code.
 
-An account there with only a balance would then hold storage with nonce 0 and no code. -/
+Keyed nonces write its slots outside its code, on an approval of EIP-8141.
+
+An account there with only a balance would then hold storage with nonce 0 and no code.
+
+[eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-state -/
 def NonceManagerReady (block : BlockState) : Prop :=
   HasNonceOrCode (TransactionState.ofBlock block) FrameTransactions.NONCE_MANAGER
 
@@ -781,13 +785,15 @@ theorem RebuildState.selfdestructTransfer {block : BlockState} {tx tx' : Transac
 With keys, it writes the storage of the nonce manager, which must have a nonce or code. -/
 theorem RebuildState.consumeNonceSet {block : BlockState} {tx tx' : TransactionState}
     {frameTx : FrameTransactions.FrameTransaction} (valid : RebuildState fork block tx)
-    (ready : HasNonceOrCode tx FrameTransactions.NONCE_MANAGER)
+    (ready : frameTx.nonceKeys = [] ∨ HasNonceOrCode tx FrameTransactions.NONCE_MANAGER)
     (h : FrameTransactions.consumeNonceSet fork tx frameTx = .ok tx') :
     RebuildState fork block tx' := by
   unfold FrameTransactions.consumeNonceSet at h
   split at h
   · exact (valid.incrementNonce h).1
-  · -- Each key writes one slot of the nonce manager, which keeps its nonce or code.
+  · rename_i hkeys
+    replace ready := ready.resolve_left fun hnil => hkeys (by rw [hnil]; rfl)
+    -- Each key writes one slot of the nonce manager, which keeps its nonce or code.
     dsimp only at h
     generalize frameTx.nonceKeys = keys at h
     induction keys generalizing tx with
@@ -1340,34 +1346,34 @@ private theorem rebuildStep_setcodefromStep {block : BlockState} {evm after : Ev
       exact (p4.trans (.of_sameContext (pushWord_sameContext h6))).advance
   · exact pre.trans (rebuildStep_exceptionalHalt _ _)
 
-/-- APPROVE keeps the rebuild property, if the nonce manager is ready in a frame transaction.
+/-- APPROVE keeps the rebuild property, if keyed nonces find the nonce manager ready.
 
-It consumes the nonce domain and sets the balance of the payer, by EIP-8141 and EIP-8250. -/
+It consumes the nonce domain by EIP-8250, then sets the balance of the payer by EIP-8141. -/
 private theorem rebuildStep_approveStep {block : BlockState} {evm after : Evm fork Meter}
-    (approve : evm.message.txEnv.frame = none ∨ NonceManagerReady block)
+    (approve : ∀ view, evm.message.txEnv.frame = some view →
+        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : approveStep evm = .ok after) : RebuildStep block evm after := by
-  obtain ⟨-, hm, hc, -, view, hview⟩ := approveStep_eq_ok h
+  obtain ⟨-, hm, hc, -, -⟩ := approveStep_eq_ok h
   refine ⟨fun valid => ?_, hm, hc⟩
-  -- APPROVE succeeds only in a frame transaction.
-  have ready : NonceManagerReady block := approve.resolve_left fun hnone => by
-    rw [hnone] at hview
-    cases hview
-  rcases (approveStep_writes h).2 with hs | ⟨view, _, _, _, ha⟩
+  rcases (approveStep_writes_view h).2 with hs | ⟨view, _, _, _, hview, ha⟩
   · rw [hs]
     exact valid
   rcases attemptApproval_approved ha with hs | ⟨mid, target, value, hcons, hb, -, -⟩
   · rw [hs]
     exact valid
-  -- The nonce manager had a nonce or code in the block, so it has one in the state.
-  have hnm : HasNonceOrCode evm.state FrameTransactions.NONCE_MANAGER :=
-    Classical.byContradiction fun hnot => (valid.plain _ hnot).1 ready
+  -- Keyed nonces need a nonce or code at the nonce manager in the block, so in the state too.
+  have hnm : view.env.tx.nonceKeys = [] ∨
+      HasNonceOrCode evm.state FrameTransactions.NONCE_MANAGER :=
+    (approve view hview).imp_right fun ready =>
+      Classical.byContradiction fun hnot => (valid.plain _ hnot).1 ready
   exact ((valid.consumeNonceSet hnm hcons).setAccountBalance hb).1
 
 private theorem rebuildStep_instruction {block : BlockState} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hsince : op.since ≤ fork)
     (hnc : RebuildState fork block evm.state → HasNonceOrCode evm.state evm.message.currentTarget)
-    (approve : evm.message.txEnv.frame = none ∨ NonceManagerReady block)
+    (approve : ∀ view, evm.message.txEnv.frame = some view →
+        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) :
     RebuildStep block evm after := by
   unfold Evm.instruction at hrun
@@ -1615,7 +1621,8 @@ private theorem rebuildStep_step {block : BlockState} {evm : Evm fork Meter}
     {result : StepResult fork Meter}
     (hinv : evm.code.size ≠ 0 → RebuildState fork block evm.state →
       HasNonceOrCode evm.state evm.message.currentTarget)
-    (approve : evm.message.txEnv.frame = none ∨ NonceManagerReady block)
+    (approve : ∀ view, evm.message.txEnv.frame = some view →
+        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : step fork evm = .ok result) :
     result.Keeps (RebuildStep block) (RebuildChild block) evm ∧
       (∀ caller message resume, result = .child caller message resume →
@@ -1817,15 +1824,18 @@ private abbrev RebuildCreate (block : BlockState) (message : Message fork)
 A message that the step sends must keep them too. -/
 private theorem rebuild_step_child {block : BlockState} {evm : Evm fork Meter}
     {result : StepResult fork Meter}
-    (approve : evm.message.txEnv.frame = none ∨ NonceManagerReady block)
+    (approve : ∀ view, evm.message.txEnv.frame = some view →
+        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : step fork evm = .ok result) :
     StepResult.Keeps (RebuildFrame block)
       (ChildRelByKind
         (fun message state substate meter ended =>
-          (message.txEnv.frame = none ∨ NonceManagerReady block) →
+          (∀ view, message.txEnv.frame = some view →
+              view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
           RebuildCall block message state substate meter ended)
         (fun message state substate meter ended =>
-          (message.txEnv.frame = none ∨ NonceManagerReady block) →
+          (∀ view, message.txEnv.frame = some view →
+              view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
           RebuildCreate block message state substate meter ended)) evm result := by
   have kstep := keepsNonceOrCodeFrame_step h
   -- The rebuild half of the step, from a frame with the invariant.
@@ -1838,7 +1848,8 @@ private theorem rebuild_step_child {block : BlockState} {evm : Evm fork Meter}
   | next after => exact ⟨kstep, fun ia => (rstep ia).1.1 ia.1⟩
   | child caller message resume =>
     -- The message has the environment of the frame, so the same condition holds for it.
-    have happrove : message.txEnv.frame = none ∨ NonceManagerReady block := by
+    have happrove : ∀ view, message.txEnv.frame = some view →
+        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block := by
       rw [(env_of_step_eq_child h).2]
       exact approve
     refine ⟨⟨kstep.1, fun ia => (rstep ia).1.1.1 ia.1⟩, fun child after resumed hchild' => ?_⟩
@@ -1876,26 +1887,33 @@ theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- In a frame transaction, APPROVE writes the storage of the nonce manager, by EIP-8141.
+        -- Keyed nonces write the storage of the nonce manager, by EIP-8250.
         --
-        -- So there the nonce manager must have a nonce or code in the block state.
-        (message.txEnv.frame = none ∨ NonceManagerReady block) →
+        -- An approval of EIP-8141 triggers those writes.
+        --
+        -- So keyed nonces need a nonce or code at the nonce manager in the block state.
+        (∀ view, message.txEnv.frame = some view →
+            view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
         CallRebuild block message state substate meter ended.val) ∧
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        (message.txEnv.frame = none ∨ NonceManagerReady block) →
+        (∀ view, message.txEnv.frame = some view →
+            view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
         CreateRebuild block message state substate meter ended.val) := by
   -- Each nonce or code that a step or a message keeps comes from the proof that messages keep them.
   have T := stepRules_keepsNonceOrCodeFrame (fork := fork) (Meter := Meter)
   -- Every frame of the run, and every message it sends, has the same transaction environment.
   have both := processMessage_rel_byKind (R := RebuildFrame block)
-    (Inv := fun evm => evm.message.txEnv.frame = none ∨ NonceManagerReady block)
+    (Inv := fun evm => ∀ view, evm.message.txEnv.frame = some view →
+        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (Mcall := fun message state substate meter ended =>
-      (message.txEnv.frame = none ∨ NonceManagerReady block) →
+      (∀ view, message.txEnv.frame = some view →
+          view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
       RebuildCall block message state substate meter ended)
     (Mcreate := fun message state substate meter ended =>
-      (message.txEnv.frame = none ∨ NonceManagerReady block) →
+      (∀ view, message.txEnv.frame = some view →
+          view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
       RebuildCreate block message state substate meter ended)
     (fun evm => ⟨T.refl evm, fun ia => ia.1⟩) RebuildFrame.trans
     (fun ha hab => by rw [hab.1.2.1]; exact ha)
@@ -1940,7 +1958,7 @@ It lowers no nonce, and keeps a nonce or code wherever there was one.
 
 Its code must run only at a target with a nonce or code.
 
-In a frame transaction, the nonce manager must have a nonce or code in the block state. -/
+In a frame transaction, keyed nonces need a nonce or code at the nonce manager. -/
 theorem processMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
     {block : BlockState} {message : Message fork}
     {state : TransactionState} {substate : Substate}
@@ -1948,7 +1966,8 @@ theorem processMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuriousDra
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (valid : RebuildState fork block state)
     (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
-    (approve : message.txEnv.frame = none ∨ NonceManagerReady block)
+    (approve : ∀ view, message.txEnv.frame = some view →
+        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : processMessage fork message state substate meter held = .ok ended) :
     RebuildState fork block ended.val.state ∧ KeepsNonceOrCode state ended.val.state :=
   ((processMessage_rebuildState_induction hfork message.gas).1 message state substate meter
@@ -1961,7 +1980,7 @@ It lowers no nonce, and keeps a nonce or code wherever there was one.
 
 Its target must be deployable: nonce 0, no code and no storage.
 
-In a frame transaction, the nonce manager must have a nonce or code in the block state. -/
+In a frame transaction, keyed nonces need a nonce or code at the nonce manager. -/
 theorem processCreateMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
     {block : BlockState} {message : Message fork}
     {state : TransactionState} {substate : Substate}
@@ -1969,7 +1988,8 @@ theorem processCreateMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuri
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (valid : RebuildState fork block state)
     (hdeploy : state.accountDeployable message.currentTarget = true)
-    (approve : message.txEnv.frame = none ∨ NonceManagerReady block)
+    (approve : ∀ view, message.txEnv.frame = some view →
+        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
     RebuildState fork block ended.val.state ∧ KeepsNonceOrCode state ended.val.state :=
   (processMessage_rebuildState_induction hfork message.gas).2 message state substate meter
