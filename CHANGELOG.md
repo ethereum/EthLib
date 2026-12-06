@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, SSTORE has a rule in any transaction with and without the gas monotonicity, and in the form that finds the new state (`Evm/Logic/Rules.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
+  `sstoreG_frame`, `sstore_frame` and `sstore_of_account_frame` join `sstoreStep_eq_frame` and `sstore_of_accountG_frame`: they drop the hypothesis that the fork is before Glamsterdam or the transaction is no frame transaction, and leave the record of the frame in the substate open.
+  The forms without the suffix keep that hypothesis: from Glamsterdam, a slot charge of state gas in a frame transaction records the frame of the slot, by EIP-8141, so their exact substate fails there.
+
 - In Lean, `pq_le_of_usePreregistration_eq_none` (`Consensus/Proofs/Transition/Preregistrations.lean`) shows that a preregistration can reject a deposit request only from PQ.
 
 - In Lean, `Consensus/Proofs/Transition/ExitStep.lean` shows the facts about exits, withdrawals and slashings that every step keeps at every fork, across the upgrade to PQ.

@@ -1489,7 +1489,11 @@ theorem chargeSlotStateGas_zero (evm : Evm fork Nat) (address : Address) (key : 
 
 /-- The step of SSTORE from Berlin, with one counter of gas.
 
-It pops a key and a word, marks the slot of the current account accessed, and records its read. -/
+It pops a key and a word, marks the slot of the current account accessed, and records its read.
+
+From Glamsterdam, a frame transaction falls outside this exact substate.
+
+There a slot charge of state gas records the frame of the slot, by EIP-8141. -/
 theorem sstoreStep_eq (hfork : .berlin ≤ fork)
     {evm : Evm fork Nat} {key new : U256} {rest : List U256} {state' : State.TransactionState}
     -- The frame is not static, so it may change the state.
@@ -1652,7 +1656,11 @@ theorem sstoreStep_eq_frame (hfork : .berlin ≤ fork)
 
 /-- From Berlin, with one counter of gas, SSTORE writes a word to a slot of the current account.
 
-It holds over the steps from frames that are monotone in gas. -/
+It holds over the steps from frames that are monotone in gas.
+
+From Glamsterdam, a frame transaction falls outside this exact substate.
+
+There a slot charge of state gas records the frame of the slot, by EIP-8141. -/
 theorem sstoreG (hfork : .berlin ≤ fork) {key new : U256}
     {rest : List U256} {cold : Bool} {state' : State.TransactionState}
     -- The frame is not static, so it may change the state.
@@ -1696,7 +1704,60 @@ theorem sstoreG (hfork : .berlin ≤ fork) {key new : U256}
   exact ⟨after, h, by rw [a1, hcode], by rw [a2, hj], a3, by rw [a4, hpc], a5, by rw [a6, hmem],
     a7, by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11, by rw [a12, hrd]⟩
 
-/-- From Berlin, with one counter of gas, SSTORE writes a word to a slot of the current account. -/
+/-- From Berlin, with one counter of gas, SSTORE writes a word to a slot of the current account.
+
+This holds in any transaction, with another record of its frame.
+
+It holds over the steps from frames that are monotone in gas. -/
+theorem sstoreG_frame (hfork : .berlin ≤ fork) {key new : U256}
+    {rest : List U256} {cold : Bool} {state' : State.TransactionState}
+    -- The frame is not static, so it may change the state.
+    (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
+    -- The slot is cold when the transaction has not accessed it yet, by EIP-2929.
+    (hcold : decide (U256.toBeBytes key ∉
+      substate.accessedStorageKeys.getD message.currentTarget ∅) = cold)
+    -- The frame holds more than the stipend of 2300 gas, by EIP-2200.
+    (hstipend : CALL_STIPEND < gas)
+    -- The frame pays execution gas and state gas.
+    --
+    -- Before Glamsterdam, the state gas is zero.
+    (hgas : sstoreTotalCost fork
+      (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+      (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold ≤ gas)
+    -- The write needs the account of the current address, and gives the state `state'`.
+    (hset : (state.recordStorageRead message.currentTarget (U256.toBeBytes key)).setStorage
+      message.currentTarget (U256.toBeBytes key) new = .ok state') :
+    HoareG fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
+      fun evm => ∃ frame, At code message (pc + 1) rest memory
+        (gas - sstoreTotalCost fork
+          (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+          (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
+        state'
+        { substate with
+          accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
+            ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
+              (U256.toBeBytes key))
+          -- It adds the refund of the write.
+          refundCounter := substate.refundCounter + sstoreRefund fork
+            (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+            (state.getStorage message.currentTarget (U256.toBeBytes key)) new
+          -- A frame transaction records the frame of the slot charge, by EIP-8141.
+          frame } returnData evm := by
+  apply At.ruleG hlt hbyte (ofByte_of_decode (op := .sstore) rfl (Fork.frontier_le _))
+    instruction_sstore runMono_sstore
+  rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
+  subst hm hg hs hss hcold
+  obtain ⟨after, frame, h, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ :=
+    sstoreStep_eq_frame hfork hst hstatic hstipend hgas hset
+  exact ⟨after, h, frame, by rw [a1, hcode], by rw [a2, hj], a3, by rw [a4, hpc], a5,
+    by rw [a6, hmem], a7, by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11,
+    by rw [a12, hrd]⟩
+
+/-- From Berlin, with one counter of gas, SSTORE writes a word to a slot of the current account.
+
+From Glamsterdam, a frame transaction falls outside this exact substate.
+
+There a slot charge of state gas records the frame of the slot, by EIP-8141. -/
 theorem sstore (hfork : .berlin ≤ fork) {key new : U256}
     {rest : List U256} {cold : Bool} {state' : State.TransactionState}
     -- The frame is not static, so it may change the state.
@@ -1733,11 +1794,54 @@ theorem sstore (hfork : .berlin ≤ fork) {key new : U256}
             (state.getStorage message.currentTarget (U256.toBeBytes key)) new } returnData) :=
   (sstoreG hfork hlt hbyte hstatic plain hcold hstipend hgas hset).toHoare
 
+/-- From Berlin, with one counter of gas, SSTORE writes a word to a slot of the current account.
+
+This holds in any transaction, with another record of its frame. -/
+theorem sstore_frame (hfork : .berlin ≤ fork) {key new : U256}
+    {rest : List U256} {cold : Bool} {state' : State.TransactionState}
+    -- The frame is not static, so it may change the state.
+    (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
+    -- The slot is cold when the transaction has not accessed it yet, by EIP-2929.
+    (hcold : decide (U256.toBeBytes key ∉
+      substate.accessedStorageKeys.getD message.currentTarget ∅) = cold)
+    -- The frame holds more than the stipend of 2300 gas, by EIP-2200.
+    (hstipend : CALL_STIPEND < gas)
+    -- The frame pays execution gas and state gas.
+    --
+    -- Before Glamsterdam, the state gas is zero.
+    (hgas : sstoreTotalCost fork
+      (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+      (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold ≤ gas)
+    -- The write needs the account of the current address, and gives the state `state'`.
+    (hset : (state.recordStorageRead message.currentTarget (U256.toBeBytes key)).setStorage
+      message.currentTarget (U256.toBeBytes key) new = .ok state') :
+    Hoare fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
+      fun evm => ∃ frame, At code message (pc + 1) rest memory
+        (gas - sstoreTotalCost fork
+          (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+          (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
+        state'
+        { substate with
+          accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
+            ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
+              (U256.toBeBytes key))
+          -- It adds the refund of the write.
+          refundCounter := substate.refundCounter + sstoreRefund fork
+            (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+            (state.getStorage message.currentTarget (U256.toBeBytes key)) new
+          -- A frame transaction records the frame of the slot charge, by EIP-8141.
+          frame } returnData evm :=
+  (sstoreG_frame hfork hlt hbyte hstatic hcold hstipend hgas hset).toHoare
+
 /-- From Berlin, with one counter of gas, SSTORE to a slot of the current account, which exists.
 
 The rest is as for SSTORE: a frame that may change the state, more than 2300 gas, and the charge.
 
-It holds over the steps from frames that are monotone in gas. -/
+It holds over the steps from frames that are monotone in gas.
+
+From Glamsterdam, a frame transaction falls outside this exact substate.
+
+There a slot charge of state gas records the frame of the slot, by EIP-8141. -/
 theorem sstore_of_accountG (hfork : .berlin ≤ fork)
     {key new : U256} {rest : List U256} {cold : Bool}
     (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
@@ -1844,7 +1948,8 @@ theorem sstore_of_accountG_frame (hfork : .berlin ≤ fork)
       (U256.toBeBytes key) default).1]; exact hacc)
   refine ⟨state', State.TransactionState.getStorage_setStorage_self hset, fun other slot hne => ?_,
     ?_, fun other => ?_, fun codeHash => ?_,
-    by rw [State.TransactionState.parent_setStorage hset]; rfl, ?_⟩
+    by rw [State.TransactionState.parent_setStorage hset]; rfl,
+    sstoreG_frame hfork hlt hbyte hstatic hcold hstipend hgas hset⟩
   · rw [State.TransactionState.getStorage_setStorage_of_ne hset hne]
     exact (State.TransactionState.recordStorageRead_reads state _ other _ slot default).2.1
   · rw [State.TransactionState.getStorageOriginal_setStorage hset]
@@ -1856,19 +1961,14 @@ theorem sstore_of_accountG_frame (hfork : .berlin ≤ fork)
   · rw [State.TransactionState.getCode_setStorage hset]
     exact (State.TransactionState.recordStorageRead_reads state _ message.currentTarget _
       (U256.toBeBytes key) codeHash).2.2.2.1
-  apply At.ruleG hlt hbyte (ofByte_of_decode (op := .sstore) rfl (Fork.frontier_le _))
-    instruction_sstore runMono_sstore
-  rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
-  subst hm hg hs hss hcold
-  obtain ⟨after, frame, h, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ :=
-    sstoreStep_eq_frame hfork hst hstatic hstipend hgas hset
-  exact ⟨after, h, frame, by rw [a1, hcode], by rw [a2, hj], a3, by rw [a4, hpc], a5,
-    by rw [a6, hmem], a7, by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11,
-    by rw [a12, hrd]⟩
 
 /-- From Berlin, with one counter of gas, SSTORE to a slot of the current account, which exists.
 
-The rest is as for SSTORE: a frame that may change the state, more than 2300 gas, and the charge. -/
+The rest is as for SSTORE: a frame that may change the state, more than 2300 gas, and the charge.
+
+From Glamsterdam, a frame transaction falls outside this exact substate.
+
+There a slot charge of state gas records the frame of the slot, by EIP-8141. -/
 theorem sstore_of_account (hfork : .berlin ≤ fork)
     {key new : U256} {rest : List U256} {cold : Bool}
     (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
@@ -1907,6 +2007,50 @@ theorem sstore_of_account (hfork : .berlin ≤ fork)
               (state.getStorage message.currentTarget (U256.toBeBytes key)) new } returnData) := by
   obtain ⟨state', h1, h2, h3, h4, h5, h6, h⟩ :=
     sstore_of_accountG hfork hlt hbyte hstatic plain hcold hstipend hgas hacc
+  exact ⟨state', h1, h2, h3, h4, h5, h6, h.toHoare⟩
+
+/-- From Berlin, with one counter of gas, SSTORE to a slot of the current account, which exists.
+
+This holds in any transaction, with another record of its frame.
+
+The rest is as for SSTORE: a frame that may change the state, more than 2300 gas, and the charge. -/
+theorem sstore_of_account_frame (hfork : .berlin ≤ fork)
+    {key new : U256} {rest : List U256} {cold : Bool}
+    (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
+    (hcold : decide (U256.toBeBytes key ∉
+      substate.accessedStorageKeys.getD message.currentTarget ∅) = cold)
+    (hstipend : CALL_STIPEND < gas)
+    (hgas : sstoreTotalCost fork
+      (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+      (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold ≤ gas)
+    (hacc : (state.getAccountOptional message.currentTarget).isSome = true) :
+    ∃ state' : State.TransactionState,
+      -- The write then gives a state that holds `new` in the slot.
+      state'.getStorage message.currentTarget (U256.toBeBytes key) = new ∧
+      -- That state keeps every other slot of every address.
+      (∀ other slot, other ≠ message.currentTarget ∨ slot ≠ U256.toBeBytes key →
+        state'.getStorage other slot = state.getStorage other slot) ∧
+      -- It also keeps the words before the transaction, the accounts, the codes and the block.
+      state'.getStorageOriginal = state.getStorageOriginal ∧
+      (∀ other, state'.getAccountOptional other = state.getAccountOptional other) ∧
+      (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) ∧
+      state'.parent = state.parent ∧
+      Hoare fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
+        fun evm => ∃ frame, At code message (pc + 1) rest memory
+          (gas - sstoreTotalCost fork
+            (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+            (state.getStorage message.currentTarget (U256.toBeBytes key)) new cold)
+          state'
+          { substate with
+            accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
+              ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
+                (U256.toBeBytes key))
+            refundCounter := substate.refundCounter + sstoreRefund fork
+              (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+              (state.getStorage message.currentTarget (U256.toBeBytes key)) new
+            frame } returnData evm := by
+  obtain ⟨state', h1, h2, h3, h4, h5, h6, h⟩ :=
+    sstore_of_accountG_frame hfork hlt hbyte hstatic hcold hstipend hgas hacc
   exact ⟨state', h1, h2, h3, h4, h5, h6, h.toHoare⟩
 
 /-- Recording the access of a slot twice records it once. -/
