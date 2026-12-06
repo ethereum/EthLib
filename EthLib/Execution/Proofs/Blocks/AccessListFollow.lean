@@ -457,20 +457,23 @@ private theorem accountWrites_point {β : Type} {tx : TransactionState}
     {b b₂ b₃ : AccessListBuilder} (hP₂ : b₂.index = b.index ∧ b₂.start = b.start)
     (h₃ : tx.accountWrites.toList.foldlM (fun c x => c.recordAccountWrite tx x.1 x.2) b₂ =
       .ok b₃)
-    (get : AccountRecord → Std.ExtTreeMap UInt32 β) (V : Address → Option Account → Option β)
+    (get : AccountRecord → Std.ExtTreeMap UInt32 β)
+    (V : Address → Option Account → Option β → Option β)
     (hat : ∀ (c c' : AccessListBuilder) (a : Address) (w : Option Account),
       c.index = b.index → c.start = b.start →
       c.recordAccountWrite tx a w = .ok c' → ∀ j,
         (c'.accounts[a]?.bind fun r => (get r)[j]?) =
-          if j = b.index then V a w else c.accounts[a]?.bind fun r => (get r)[j]?)
+          if j = b.index then V a w (c.accounts[a]?.bind fun r => (get r)[j]?)
+          else c.accounts[a]?.bind fun r => (get r)[j]?)
     (a : Address) (j : UInt32) :
     (b₃.accounts[a]?.bind fun r => (get r)[j]?) =
       match tx.accountWrites[a]? with
-      | some w => if j = b.index then V a w else b₂.accounts[a]?.bind fun r => (get r)[j]?
+      | some w => if j = b.index then V a w (b₂.accounts[a]?.bind fun r => (get r)[j]?)
+        else b₂.accounts[a]?.bind fun r => (get r)[j]?
       | none => b₂.accounts[a]?.bind fun r => (get r)[j]? := by
   have point := foldlM_ok_pointwise (fun c => c.index = b.index ∧ c.start = b.start)
     (fun c => c.accounts[a]?.bind fun r => (get r)[j]?) Prod.fst a
-    (fun x old => if j = b.index then V a x.2 else old)
+    (fun x old => if j = b.index then V a x.2 old else old)
     (Std.ExtTreeMap.map_fst_toList_eq_keys (t := tx.accountWrites) ▸ tx.accountWrites.nodup_keys)
     (fun _ _ c c' hc h => ⟨(recordAccountWrite_index h).1.trans hc.1,
       (recordAccountWrite_index h).2.trans hc.2⟩)
@@ -582,13 +585,15 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
   -- A field of an account follows the block, given what the account writes record for it.
   have hfield : ∀ {β γ : Type} [DecidableEq γ] (view : β → γ)
       (get : AccountRecord → Std.ExtTreeMap UInt32 β) (F : Account → γ)
-      (V : Address → Option Account → Option β) (a : Address) (old : γ),
+      (V : Address → Option Account → Option β → Option β) (a : Address) (old : γ),
       get {} = ∅ → (∀ r s c, get { r with storageChanges := s, storageReads := c } = get r) →
       (∀ (c c' : AccessListBuilder) (a : Address) (w : Option Account), c.index = b.index →
         c.start = b.start → c.recordAccountWrite tx a w = .ok c' →
         ∀ j, (c'.accounts[a]?.bind fun r => (get r)[j]?) =
-          if j = b.index then V a w else c.accounts[a]?.bind fun r => (get r)[j]?) →
-      (∀ w, tx.accountWrites[a]? = some w → (V a w).map view =
+          if j = b.index then V a w (c.accounts[a]?.bind fun r => (get r)[j]?)
+          else c.accounts[a]?.bind fun r => (get r)[j]?) →
+      (∀ w, tx.accountWrites[a]? = some w →
+        (V a w (((b.accounts[a]?.map get).getD ∅)[b.index]?)).map view =
         if F (b.startAccount a) ≠ F (w.getD EMPTY_ACCOUNT) then some (F (w.getD EMPTY_ACCOUNT))
         else none) →
       FieldTracks view ((b.accounts[a]?.map get).getD ∅) b.index old (F (b.startAccount a))
@@ -613,14 +618,14 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
       rw [getAccount_incorporate_some hw]
       refine ht.write _ (fun j hj => ?_) ?_
       · simp only [hdata, hpoint j, hw, hold, hj, ↓reduceIte]
-      · simp only [hdata, hpoint b.index, hw, ↓reduceIte]
+      · simp only [hdata, hpoint b.index, hw, ↓reduceIte, hold]
         exact hV w hw
   refine ⟨fun a => ?_, fun a => ?_, fun a => ?_, fun a k => ?_,
     h.apart.recordTransaction hrecord⟩
   · -- The balance.
     simp only [hidx.1, startAccount, hidx.2]
     refine hfield id (·.balanceChanges) (·.balance)
-      (fun a w => if (b.startAccount a).balance ≠ (w.getD EMPTY_ACCOUNT).balance then
+      (fun a w _ => if (b.startAccount a).balance ≠ (w.getD EMPTY_ACCOUNT).balance then
         some (w.getD EMPTY_ACCOUNT).balance else none) a _ rfl (fun _ _ _ => rfl)
       (fun c c' a w hi hs h j => ?_) (fun _ _ => by simp) (h.balance a)
     simp only [recordAccountWrite_balance_at h j, hi]
@@ -629,7 +634,7 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
   · -- The nonce.
     simp only [hidx.1, startAccount, hidx.2]
     refine hfield id (·.nonceChanges) (·.nonce)
-      (fun a w => if (b.startAccount a).nonce ≠ (w.getD EMPTY_ACCOUNT).nonce then
+      (fun a w _ => if (b.startAccount a).nonce ≠ (w.getD EMPTY_ACCOUNT).nonce then
         some (w.getD EMPTY_ACCOUNT).nonce else none) a _ rfl (fun _ _ _ => rfl)
       (fun c c' a w hi hs h j => ?_) (fun _ _ => by simp) (h.nonce a)
     simp only [recordAccountWrite_nonce_at h j, hi]
@@ -638,10 +643,15 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
   · -- The code, by its hash.
     simp only [hidx.1, startAccount, hidx.2]
     refine hfield id codeHashOf (·.codeHash)
-      (fun a w => if (b.startAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash then
-        (if a ∈ tx.adoptedCode then some (w.getD EMPTY_ACCOUNT).codeHash
-          else ((tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption.map (β := Hash32)
-            keccak256))
+      (fun a w old =>
+        -- A call that left the code hash as it found it keeps the change of an earlier call.
+        if (b.startAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash ∧
+            ((TransactionState.ofBlock tx.parent).getAccount a).codeHash =
+              (w.getD EMPTY_ACCOUNT).codeHash then old
+        else if (b.startAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash then
+          (if a ∈ tx.adoptedCode then some (w.getD EMPTY_ACCOUNT).codeHash
+            else ((tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption.map (β := Hash32)
+              keccak256))
         else none) a _ codeHashOf_empty
       (fun _ _ _ => rfl) (fun c c' a w hi hs h j => ?_) (fun w hw => ?_) (h.code a)
     · rw [bind_codeHashOf, bind_codeHashOf, recordAccountWrite_code_at h j,
@@ -649,19 +659,39 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
       unfold startAccount
       rw [hs]
       by_cases hj : j = b.index
-      · simp only [hj, ↓reduceIte]
-        by_cases hc : ((TransactionState.ofBlock b.start).getAccount a).codeHash =
-            (w.getD EMPTY_ACCOUNT).codeHash
-        · simp only [hc, ne_eq, not_true_eq_false, false_and, ↓reduceIte]
-          rfl
-        · by_cases ha : a ∈ tx.adoptedCode
-          · simp only [hc, ha, ne_eq, not_false_eq_true, not_true_eq_false, and_false, and_self,
-              ↓reduceIte]
+      · simp only [hj, true_and, ↓reduceIte]
+        by_cases hr : ((TransactionState.ofBlock b.start).getAccount a).codeHash ≠
+            (w.getD EMPTY_ACCOUNT).codeHash ∧
+            ((TransactionState.ofBlock tx.parent).getAccount a).codeHash =
+              (w.getD EMPTY_ACCOUNT).codeHash
+        · simp only [ne_eq, hr.1, hr.2, not_false_eq_true, and_self, not_true_eq_false, ↓reduceIte]
+        · simp only [hr, not_false_eq_true, ↓reduceIte]
+          by_cases hc : ((TransactionState.ofBlock b.start).getAccount a).codeHash =
+              (w.getD EMPTY_ACCOUNT).codeHash
+          · simp only [hc, ne_eq, not_true_eq_false, false_and, ↓reduceIte]
             rfl
-          · simp only [hc, ha, ne_eq, not_false_eq_true, and_self, ↓reduceIte, and_false]
-            cases (tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption <;> rfl
-      · simp only [hj, ↓reduceIte]
-    · by_cases hc : (b.startAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash
+          · by_cases ha : a ∈ tx.adoptedCode
+            · simp only [hc, ha, ne_eq, not_false_eq_true, not_true_eq_false, and_false, and_self,
+                ↓reduceIte]
+              rfl
+            · simp only [hc, ha, ne_eq, not_false_eq_true, and_self, ↓reduceIte, and_false]
+              cases (tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption <;> rfl
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false fun h' => hj h'.1),
+          ite_eq_right_of_eq_false _ _ (eq_false fun h' => hj h'.1),
+          ite_eq_right_of_eq_false _ _ (eq_false hj)]
+    · by_cases hr : (b.startAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash ∧
+          ((TransactionState.ofBlock tx.parent).getAccount a).codeHash =
+            (w.getD EMPTY_ACCOUNT).codeHash
+      · -- An earlier call at the position set the code hash that this call left.
+        --
+        -- The builder recorded it then, as the block state that this call ran on.
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hr)]
+        have hch := (h.code a).changed (by rw [← hfollow.parent, hr.2]; exact Ne.symm hr.1)
+        rw [← hfollow.parent, hr.2] at hch
+        simp only [hr.1, ne_eq, not_false_eq_true, ↓reduceIte]
+        exact hch
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hr)]
+      by_cases hc : (b.startAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash
       · by_cases ha : a ∈ tx.adoptedCode
         · simp [hc, ha]
         -- The write ran, so it found the code, whose hash is the new code hash.
@@ -672,7 +702,7 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
         have hc' := foldlM_ok_invariant _ (fun _ _ _ => accountWrite_index) hP₂ hc₁
         simp only [hx] at hstep
         obtain ⟨code, hcode⟩ := recordAccountWrite_getCode hstep
-          (by simpa only [startAccount, hc'.2] using hc) ha
+          (by simpa only [startAccount, hc'.2] using hc) (fun he => hr ⟨hc, he⟩) ha
         have hcode' : tx.getCode (w.getD EMPTY_ACCOUNT).codeHash = .ok code := hcode
         rw [ite_eq_left_of_eq_true _ _ (eq_true hc), ite_eq_left_of_eq_true _ _ (eq_true hc),
           ite_eq_right_of_eq_false _ _ (eq_false ha), hcode']

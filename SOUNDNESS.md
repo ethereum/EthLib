@@ -2032,7 +2032,10 @@ These rules hold beyond one deposit, at each fork where they apply.
 A call or a creation writes only code that meets the code-size cap of its fork and, from London, the `0xEF` rule (`keepsCodeRules_processMessage`, `Proofs/Evm/Call/CodeRules.lean`).
 A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator of EIP-7702 (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
-From Hegotá, SETCODEFROM (EIP-8298) may instead give the account the code of an account before the block, which the theorem names as a second case.
+From Hegotá, SETCODEFROM of EIP-8298 adds one case: the account takes the code hash of an account from before the block.
+That hash is not the hash of the empty code, and the code under it does not start with `0xEF`, which is what SETCODEFROM checks of its source.
+The origin of each code hash records the fork and the source (`HashFrom`), and each adopted hash carries what SETCODEFROM checked (`AdoptedFrom`, `Proofs/Evm/Call/CodeOrigin.lean`).
+Before Hegotá the statement is unchanged.
 An account changes its code when it is new or when its code hash changes; a code that the state held before the block, such as one of the genesis, is out of scope.
 `Logic.processCreateMessage_eq_ok` proves that a creation with no value and no precompile ends as its init code ends, then deposits.
 `Logic.meets_of_spec_create` proves that the runner of the interpreter meets `CreatesAs` for a specification of the init code.
@@ -2468,12 +2471,22 @@ The theorem over chains, `BlockChain.Reaches.goodAt`, takes it for each block th
 `HistoryStorage.ring_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) applies it to the history storage contract of EIP-2935: from Cancun to BPO5, every slot at or above 8191 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
 It covers no fork from Glamsterdam, whose gas meter needs its own proof about the code.
 
-The rebuild of the state from a block access list makes a second assumption of this kind.
-Its invariant says that no account with nonce 0 has the code hash of a delegation indicator of EIP-7702 (`DelegationsHaveNonce`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
+The rebuild of the state from a block access list rests on a second invariant: no account with nonce 0 holds a delegation indicator of EIP-7702 (`DelegationsHaveNonce`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
+Before Hegotá it is stated on code hashes: no account with nonce 0 has the hash of an indicator (`DelegationHashesHaveNonce`).
+An authorization stores its indicator under that hash, so a statement on the stored code alone would not survive it.
+Execution keeps the statement on hashes, since an authorization raises the nonce of its authority and a creation raises the nonce of its address before it deposits code.
 From Hegotá, SETCODEFROM of EIP-8298 gives the running account the code hash of a source whose code does not start with 0xef, and that account may have nonce 0, as a contract from before Spurious Dragon does.
-Keeping the invariant then needs that no indicator, which starts with 0xef, has the Keccak-256 hash of such a code.
-`DelegationHashesApart` states that assumption, and fails only for an explicit collision of Keccak-256.
-SETCODEFROM makes it necessary: `processMessage_rebuildState`, `processTransaction_rebuildEnd`, `systemCall_rebuildState`, `exists_rebuildReady_systemCall`, `keepsFollowable_rebuildReady` and the four `stateTransition_rebuild_*` theorems of `Execution/Proofs/Blocks/BodyFollow.lean` take it as a hypothesis.
+Another code with that hash may be an indicator, so the statement on hashes would then need an assumption on Keccak-256 about every code that the run stores.
+From Hegotá the invariant speaks of the stored code instead (`DelegationCodesHaveNonce`): each account with nonce 0 holds, under its code hash, a stored code that is no indicator.
+SETCODEFROM keeps it, because the adopted code does not start with 0xef, and so does a deposit, because from London deployed code does not start with 0xef.
+An authorization stores its indicator under the hash of the indicator, which an account with nonce 0 may hold after SETCODEFROM.
+It keeps the invariant when the code stored under that hash is the indicator itself, so a different code there would be a collision of Keccak-256.
+So from Hegotá the theorems that apply authorizations assume that no code that the state returns at the hash of a listed indicator collides with it (`IndicatorsApart`, `Execution/Proofs/Transactions/Rebuild.lean`).
+SETCODEFROM makes this hypothesis necessary.
+For a block, `IndicatorsApartIn` (`Execution/Proofs/Blocks/BodyFollow.lean`) asks it of each transaction, from the block state before that transaction.
+It ranges over finitely many codes: those of the state before the block and those that the block wrote, at the hashes of the indicators that the transactions list.
+Like `NoCollision`, it fails only for an explicit collision, and it binds nothing before Hegotá.
+The invariant is a hypothesis on the state before the block, and execution keeps it with no further assumption before Hegotá.
 
 ### SHA-256 precompile
 
@@ -10085,7 +10098,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
 
 When the message of a transaction succeeds, the refund counter that it settles is at least zero, so taking its natural number never changes it (`TransactionRun.refundCounter_nonneg`, `Execution/Proofs/Transactions/Refund.lean`).
 The theorem assumes three facts of the block state.
-Each code matches its hash, and every delegation indicator comes with a nonce (`DelegationsHaveNonce`).
+Each code matches its hash, and no account with nonce 0 holds a delegation indicator (`DelegationsHaveNonce`).
 No empty account, with nonce 0, no code and balance 0, holds a nonzero word of storage (`EmptyAccountsHoldNoStorage`).
 The 28 mainnet accounts of EIP-8253 hold storage with nonce 0 and no code, but each holds a balance, so mainnet meets the third fact.
 The proof shows that each storage that the first frame wipes held only zeros, or is at an empty account (`TransactionRun.wipes`).
@@ -10093,6 +10106,7 @@ The third fact is needed: from Prague, an authorization that clears the code of 
 A later write to a slot of that account then takes back a refund that no clear paid, and the counter can end below zero.
 EthLib then passes on nothing of the counter, while execution-specs raises an error ([execution-specs#4095](https://github.com/ethereum/execution-specs/issues/4095)).
 The hypothesis on delegations excludes the account that holds a delegation at nonce 0, the case of [execution-specs#4093](https://github.com/ethereum/execution-specs/issues/4093).
+From Hegotá these theorems also take `IndicatorsApart` of the block state, since the hypothesis on delegations survives an authorization there only with it.
 The forms named `_of_wipesHideZeros` keep the wipes of the first frame as an assumption on the run (`WipesHideZeros`).
 
 ## Gap B: does the code that runs match the definitions?

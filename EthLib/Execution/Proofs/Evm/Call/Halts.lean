@@ -585,7 +585,8 @@ private theorem noAbort_depositCode [LawfulGasMeter Meter] {snapshot : Transacti
     exact start
   -- From Hegotá, adopted code is kept with the frame as it ended.
   split at h
-  · cases h
+  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
     exact start
   split at h
   · cases h

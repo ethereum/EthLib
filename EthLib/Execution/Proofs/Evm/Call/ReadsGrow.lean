@@ -138,7 +138,7 @@ theorem stepRules_readsLe :
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := readsLe_finishSelfdestruct h
   incrementNonce _ _ _ h := readsLe_modifyState h
-  adoptCode _ _ _ _ _ h := readsLe_adoptCode h
+  adoptCode _ _ _ _ _ _ h := readsLe_adoptCode h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps every read of its state. -/

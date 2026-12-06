@@ -142,7 +142,7 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, keptOrWipedEmpty_finishSelfdestruct h⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWipedEmpty_incrementNonce h⟩
-  adoptCode _ _ _ hv _ h := ⟨rfl, fun _ => keptOrWipedEmpty_adoptCode (validSource_eq_true hv).1 h⟩
+  adoptCode _ _ _ _ hv _ h := ⟨rfl, fun _ => keptOrWipedEmpty_adoptCode (validSource_eq_true hv).1 h⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
     exact h.2 hne⟩

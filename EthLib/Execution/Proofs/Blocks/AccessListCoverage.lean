@@ -172,6 +172,9 @@ theorem recordAccountWrite_extends {b b' : AccessListBuilder} {tx : TransactionS
       b.Extends (c.setField address changed value field update) :=
     fun hchanges hreads hc => hc.trans (setField_extends _ _ _ _ _ _ hchanges hreads)
   split at h
+  · cases h
+    exact keep (fun _ _ => rfl) (fun _ _ => rfl) (keep (fun _ _ => rfl) (fun _ _ => rfl) hid)
+  split at h
   all_goals
     obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h

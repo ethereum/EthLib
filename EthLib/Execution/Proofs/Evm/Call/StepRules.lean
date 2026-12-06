@@ -70,8 +70,9 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
     evm.state.incrementNonce fork evm.message.currentTarget = .ok state → R evm { evm with state }
   /-- The adoption of the code hash of a valid source by the frame's account keeps the relation.
 
-  From Hegotá, SETCODEFROM makes this write. -/
-  adoptCode : ∀ (evm : Evm fork Meter) (source : Address) (state : TransactionState),
+  From Hegotá, SETCODEFROM makes this write, and no earlier fork has it. -/
+  adoptCode : .hegota ≤ fork →
+    ∀ (evm : Evm fork Meter) (source : Address) (state : TransactionState),
     validSource evm source = .ok true → source ∈ evm.state.accountReads →
     evm.state.adoptCode fork evm.message.currentTarget (evm.state.getAccount source).codeHash =
       .ok state → R evm { evm with state }
@@ -125,7 +126,7 @@ theorem stepRules_messageCode :
   log _ _ _ hm hc := ⟨hm, hc⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, code_finishSelfdestruct h⟩
   incrementNonce _ _ _ _ := ⟨rfl, rfl⟩
-  adoptCode _ _ _ _ _ _ := ⟨rfl, rfl⟩
+  adoptCode _ _ _ _ _ _ _ := ⟨rfl, rfl⟩
   incorporate _ := ⟨message_incorporateChild _ _, code_incorporateChild _ _⟩
 
 /-- APPROVE never succeeds in a frame of no frame transaction. -/
@@ -197,9 +198,9 @@ theorem tstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
     exact rules.trans (rules.sameContext ((popWord_sameContext h1).trans
       ((popWord_sameContext h2).trans (chargeGas_sameContext h3)))) (rules.tstore _ _ _ _)
 
-/-- A successful SETCODEFROM keeps the relation. -/
+/-- A successful SETCODEFROM, which exists from Hegotá, keeps the relation. -/
 theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
-    (h : Evm.setcodefromStep fork evm = .ok after) : R evm after := by
+    (hfork : .hegota ≤ fork) (h : Evm.setcodefromStep fork evm = .ok after) : R evm after := by
   unfold Evm.setcodefromStep at h
   -- A static frame and the frame of a system contract halt.
   by_cases hs : evm.message.isStatic = true
@@ -250,7 +251,7 @@ theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Me
             (.of_sameContext (chargeGas_sameContext h8))
         have m58 : StaticStep (recordAccountRead e5 e5.message.currentTarget) e8 :=
           .of_sameContext (chargeGas_sameContext h8)
-        refine rules.trans (rules.static c8) (rules.adoptCode e8 (toAddressMasked w) st ?_ ?_ ?_)
+        refine rules.trans (rules.static c8) (rules.adoptCode hfork e8 (toAddressMasked w) st ?_ ?_ ?_)
         · rw [validSource_of_readsMore m8.tracker]
           exact hv
         · -- The source was read before the charges.
@@ -268,12 +269,12 @@ theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Me
 
 /-- Each successful instruction that gives the next frame keeps the relation.
 
-Its opcode must not be SELFDESTRUCT.
+Its opcode must be one of the fork, and not SELFDESTRUCT.
 
 A successful APPROVE from the frame must keep the relation: it writes the state, by EIP-8141. -/
 theorem instruction_of_approve (rules : FrameStepRules fork R) {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
-    (ordinary : op ≠ .selfdestruct)
+    (hsince : op.since ≤ fork) (ordinary : op ≠ .selfdestruct)
     (approve : ∀ after, approveStep evm = .ok after → R evm after)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : R evm after := by
   unfold Evm.instruction at hrun
@@ -317,18 +318,19 @@ theorem instruction_of_approve (rules : FrameStepRules fork R) {op : Op}
     · exact rules.sameContext (frameStep_sameContext hf hop h)
   · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    exact rules.setcodefromStep h
+    exact rules.setcodefromStep hsince h
 
 /-- Each successful instruction that gives the next frame keeps the relation.
 
-Its opcode must not be SELFDESTRUCT.
+Its opcode must be one of the fork, and not SELFDESTRUCT.
 
 The transaction must not be a frame transaction, where APPROVE writes the state by EIP-8141. -/
 theorem instruction (rules : FrameStepRules fork R) {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
-    (ordinary : op ≠ .selfdestruct) (plain : evm.message.txEnv.frame = none)
+    (hsince : op.since ≤ fork) (ordinary : op ≠ .selfdestruct)
+    (plain : evm.message.txEnv.frame = none)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : R evm after :=
-  rules.instruction_of_approve ordinary
+  rules.instruction_of_approve hsince ordinary
     (fun _ ha => (approveStep_ne_ok_of_plain plain ha).elim) hrun h
 
 /-! ## The calls and the creations -/
@@ -568,7 +570,10 @@ theorem step_of_approve (rules : FrameStepRules fork R)
             subst hop
             exact .inl ⟨⟨within, decoded⟩, after, rfl, hr⟩
           · refine .inr ⟨fun ⟨_, hd⟩ => hsd (Option.some.inj (decoded.symm.trans hd)), ?_⟩
-            exact rules.instruction_of_approve hsd approve hop hr
+            have hsince : op.since ≤ fork := by
+              simp only [Op.ofByte, Option.filter_eq_some_iff] at decoded
+              simpa using decoded.2
+            exact rules.instruction_of_approve hsince hsd approve hop hr
       · rename_i hnone
         split at h
         · rename_i hcall
@@ -670,8 +675,8 @@ theorem and {S : Evm fork Meter → Evm fork Meter → Prop} (r : StepRules fork
     ⟨r.selfdestruct beneficiary refund h, s.selfdestruct beneficiary refund h⟩
   incrementNonce evm state hn h :=
     ⟨r.incrementNonce evm state hn h, s.incrementNonce evm state hn h⟩
-  adoptCode evm source state hv hr h :=
-    ⟨r.adoptCode evm source state hv hr h, s.adoptCode evm source state hv hr h⟩
+  adoptCode hf evm source state hv hr h :=
+    ⟨r.adoptCode hf evm source state hv hr h, s.adoptCode hf evm source state hv hr h⟩
   incorporate h := ⟨r.incorporate h.1, s.incorporate h.2⟩
 
 /-- A successful SELFDESTRUCT keeps the relation. -/

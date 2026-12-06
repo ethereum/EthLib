@@ -235,7 +235,7 @@ theorem stepRules_settledLe :
   log _ hs _ _ _ := by rw [hs]; exact SettledLe.refl _
   selfdestruct _ _ h := settledLe_finishSelfdestruct h
   incrementNonce _ _ _ h := settledLe_incrementNonce h
-  adoptCode _ _ _ hv _ h := settledLe_adoptCode (validSource_eq_true hv).1 h
+  adoptCode _ _ _ _ hv _ h := settledLe_adoptCode (validSource_eq_true hv).1 h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps every settled account. -/

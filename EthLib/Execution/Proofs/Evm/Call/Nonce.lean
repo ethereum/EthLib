@@ -196,7 +196,7 @@ theorem stepRules_nonceLe :
   selfdestruct _ _ h := nonceLe_finishSelfdestruct h
   -- A creation raises the nonce of the creator.
   incrementNonce _ _ _ h := nonceLe_incrementNonce h
-  adoptCode _ _ _ _ _ h := nonceLe_adoptCode h
+  adoptCode _ _ _ _ _ _ h := nonceLe_adoptCode h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps or raises every nonce: it consumes the nonce of the sender. -/

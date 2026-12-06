@@ -388,7 +388,8 @@ theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     {callers : List (Evm fork Meter)} {reached : Evm fork Meter}
     -- The state has the rebuild property and no write of storage.
-    (valid : RebuildState block state) (hw : NoStorageWrite state)
+    (apart : .hegota ≤ fork → IndicatorsApart auths state)
+    (valid : RebuildState fork block state) (hw : NoStorageWrite state)
     -- The caller has a nonce or code, and a call runs at its recipient.
     (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
@@ -421,7 +422,8 @@ theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
     exact hsub'.trans this
   -- From Istanbul, the first frame has no cleared slot, and the stack keeps its surplus.
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) (Nat.not_lt.mp hfork)
-  obtain ⟨vfirst, -, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget h
+  obtain ⟨vfirst, -, hdep, hcode⟩ :=
+    prepareFirstFrame_rebuildState apart valid hcaller htarget h
   have hzero : clearedRefund fork first.state = 0 := by
     unfold clearedRefund
     rw [nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame h)]
@@ -458,7 +460,8 @@ theorem runStack_refundCounter_nonneg [LawfulGasMeter Meter] {block : State.Bloc
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     {callers : List (Evm fork Meter)} {reached : Evm fork Meter}
-    (valid : RebuildState block state) (empty : Rebuildable block) (hw : NoStorageWrite state)
+    (apart : .hegota ≤ fork → IndicatorsApart auths state)
+    (valid : RebuildState fork block state) (empty : Rebuildable block) (hw : NoStorageWrite state)
     (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (hsub : 0 ≤ substate.refundCounter)
@@ -468,8 +471,9 @@ theorem runStack_refundCounter_nonneg [LawfulGasMeter Meter] {block : State.Bloc
       else .call first.message first.state first.substate first.meter) callers reached)
     (plain : message.txEnv.frame = none) :
     0 ≤ counterSum callers + reached.substate.refundCounter :=
-  runStack_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub h
-    ((prepareFirstFrame_rebuildState valid hcaller htarget h).1.wipesHideZeros empty) reach plain
+  runStack_refundCounter_nonneg_of_wipesHideZeros apart valid hw hcaller htarget hsub h
+    ((prepareFirstFrame_rebuildState apart valid hcaller htarget h).1.wipesHideZeros empty) reach
+    plain
 
 /-- The counters of the live frames sum to at least zero, after each step of a run's message.
 
@@ -483,7 +487,9 @@ theorem TransactionRun.runStack_refundCounter_nonneg [LawfulGasMeter Meter]
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
-    (delegations : DelegationsHaveNonce (.ofBlock block))
+    (delegations : DelegationsHaveNonce fork (.ofBlock block))
+    -- From Hegotá, no code there collides with an indicator of the transaction.
+    (apart : .hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock block))
     -- No account with nonce 0, no code and balance 0 holds storage there.
     (empty : EmptyAccountsHoldNoStorage block)
     (h : TransactionRun Meter env block included tx out target bought message output settled)
@@ -498,7 +504,7 @@ theorem TransactionRun.runStack_refundCounter_nonneg [LawfulGasMeter Meter]
   obtain ⟨vb, hw, hcaller, htarget, hsub⟩ := h.refundReady code delegations
   exact runStack_refundCounter_nonneg_of_wipesHideZeros
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
-    vb hw hcaller htarget (Int.le_of_eq hsub.symm) hfirst
-    (h.wipesHideZeros code delegations empty hfirst) reach (h.plain _)
+    (fun hf => (apart hf).buyGas h.2.1) vb hw hcaller htarget (Int.le_of_eq hsub.symm) hfirst
+    (h.wipesHideZeros code delegations apart empty hfirst) reach (h.plain _)
 
 end EthLib.Execution.Transactions

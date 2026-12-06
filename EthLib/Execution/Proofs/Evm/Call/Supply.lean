@@ -321,7 +321,7 @@ theorem stepRules_supplyLe :
     SupplyLe.of_eq (TransactionState.supply_incrementNonce h)
       (TransactionState.createdAccounts_modifyState h)
   -- The adoption of a code hash keeps the supply.
-  adoptCode _ _ _ _ _ h :=
+  adoptCode _ _ _ _ _ _ h :=
     SupplyLe.of_eq (TransactionState.supply_adoptCode h)
       (TransactionState.createdAccounts_adoptCode h)
   incorporate h := by rw [state_incorporateChild]; exact h
@@ -335,7 +335,7 @@ theorem ordinaryStepRules_supply :
   tstore _ _ _ _ := rfl
   log _ hs _ _ _ := by rw [hs]
   incrementNonce _ _ _ h := TransactionState.supply_incrementNonce h
-  adoptCode _ _ _ _ _ h := TransactionState.supply_adoptCode h
+  adoptCode _ _ _ _ _ _ h := TransactionState.supply_adoptCode h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A consumption of the nonce domain keeps every balance. -/
@@ -383,7 +383,7 @@ theorem stepRules_supply_le :
   log log hs hsub hm hc := (stepRules_supplyLe.log log hs hsub hm hc).1
   selfdestruct beneficiary refund h := (stepRules_supplyLe.selfdestruct beneficiary refund h).1
   incrementNonce evm state hn h := (stepRules_supplyLe.incrementNonce evm state hn h).1
-  adoptCode evm source state hv hr h := (stepRules_supplyLe.adoptCode evm source state hv hr h).1
+  adoptCode hf evm source state hv hr h := (stepRules_supplyLe.adoptCode hf evm source state hv hr h).1
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-! ## Messages -/

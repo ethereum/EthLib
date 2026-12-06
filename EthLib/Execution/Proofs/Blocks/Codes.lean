@@ -77,7 +77,9 @@ private theorem recordAccountWrite_ok (b : AccessListBuilder) {tx : TransactionS
   rw [account] at hcode
   unfold AccessListBuilder.recordAccountWrite
   dsimp only
-  split <;> simp [hcode, bind, Except.bind, pure, Except.pure]
+  split
+  · exact ⟨_, rfl⟩
+  · split <;> simp [hcode, bind, Except.bind, pure, Except.pure]
 
 /-- A call that holds every code joins the body. -/
 theorem BodyState.join_ok_of_hasCodes (body : BodyState) {tx : TransactionState}

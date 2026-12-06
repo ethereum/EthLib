@@ -315,7 +315,7 @@ theorem stepRules_keepsAt (hyp : CodeHyp code) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact keepsAt_selfdestructTransfer hyp hst⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keepsAt_incrementNonce hyp h⟩
-  adoptCode _ _ _ _ _ h := ⟨rfl, fun hne => keepsAt_adoptCode h (Ne.symm hne)⟩
+  adoptCode _ _ _ _ _ _ h := ⟨rfl, fun hne => keepsAt_adoptCode h (Ne.symm hne)⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
     exact h.2 hne⟩
@@ -539,7 +539,7 @@ theorem goodAt_runFrame (hyp : CodeHyp code) {bound : Nat}
       tstore := fun e a k v => conv (T.tstore e a k v)
       log := fun l hs hsub hm hc => conv (T.log l hs hsub hm hc)
       incrementNonce := fun e st hn h => conv (T.incrementNonce e st hn h)
-      adoptCode := fun e src st hv hr h => conv (T.adoptCode e src st hv hr h)
+      adoptCode := fun hf e src st hv hr h => conv (T.adoptCode hf e src st hv hr h)
       incorporate := fun h => ⟨message_incorporateChild _ _, fun hs hne g => by
         rw [state_incorporateChild]
         exact h.2 hs hne g⟩

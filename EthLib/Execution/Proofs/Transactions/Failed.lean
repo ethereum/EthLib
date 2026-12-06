@@ -160,7 +160,8 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   rename_i hok
   -- From Hegotá, an init code that adopted code ends with no error.
   split at hdeposit
-  · cases hdeposit
+  · obtain ⟨_, -, hdeposit⟩ := Base.bind_ok_iff.mp hdeposit
+    cases hdeposit
     exact absurd herr hok
   split at hdeposit
   · cases hdeposit

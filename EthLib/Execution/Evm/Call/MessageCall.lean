@@ -399,6 +399,8 @@ A creation whose init code succeeds pays for the output and deploys it as code.
 
 From Hegotá, a creation whose init code adopted code by SETCODEFROM keeps it, and deploys nothing.
 
+Its output is then the adopted code, which the creation reports as the code it deploys.
+
 When it cannot, it fails with no gas left, and from Byzantium with no output. -/
 def depositCode (fork : Fork) (snapshot : TransactionState) (evm : Evm fork Meter) :
     Except EvmError (Evm fork Meter) :=
@@ -406,10 +408,13 @@ def depositCode (fork : Fork) (snapshot : TransactionState) (evm : Evm fork Mete
   if evm.error.isSome then .ok { evm with state := evm.state.restoreTxState snapshot }
   -- EIP-8298, from Hegotá: an account whose init code adopted code keeps that code.
   --
-  -- The output is then neither checked nor charged nor deployed.
+  -- The return data of the init code is treated as empty: neither checked nor charged nor deployed.
   else if fork ≥ .hegota ∧
-      (evm.state.getAccount evm.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH then
-    .ok evm
+      (evm.state.getAccount evm.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH then do
+    -- The creation reports the code behind the adopted code hash as the code it deploys.
+    let code ← (evm.state.getCode
+      (evm.state.getAccount evm.message.currentTarget).codeHash).mapError .state
+    return { evm with output := code }
   else
     -- The code is the output of the init code.
     let code := evm.output
@@ -460,7 +465,8 @@ theorem gasHeld_depositCode_le [LawfulGasMeter Meter] {snapshot : TransactionSta
     exact Nat.le_refl _
   -- From Hegotá, an account that adopted code keeps the frame of its init code.
   split at h
-  · cases h
+  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
     exact Nat.le_refl _
   split at h
   · cases h

@@ -171,7 +171,7 @@ theorem stepRules_noncesFit :
   selfdestruct _ _ h := NoncesFit.of_nonceLe (nonceLe_finishSelfdestruct_rev h)
   -- CREATE and CREATE2 raise the nonce of the creator only when it is below the bound.
   incrementNonce _ _ hn h hfit := noncesFit_incrementNonce hfit hn h
-  adoptCode _ _ _ _ _ h := NoncesFit.of_nonceLe (nonceLe_adoptCode_rev h)
+  adoptCode _ _ _ _ _ _ h := NoncesFit.of_nonceLe (nonceLe_adoptCode_rev h)
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- The address of a creation that a launch sends has nonce at most 1 in its caller. -/

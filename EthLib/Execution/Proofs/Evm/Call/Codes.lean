@@ -97,7 +97,7 @@ theorem stepRules_hasCodes :
   incrementNonce _ _ _ h := ⟨TransactionState.parent_incrementNonce h,
     hasCodes_incrementNonce h, hasPreCodes_modifyState h⟩
   -- An adoption points an account to the code of a valid source, which the state holds.
-  adoptCode _ _ _ hv _ h := ⟨TransactionState.parent_adoptCode h,
+  adoptCode _ _ _ _ hv _ h := ⟨TransactionState.parent_adoptCode h,
     fun available => hasCodes_adoptCode h available (by
       obtain ⟨-, -, code, hcode, -⟩ := validSource_eq_true hv
       exact ⟨code, hcode⟩), hasPreCodes_adoptCode h⟩

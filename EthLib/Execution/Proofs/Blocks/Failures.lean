@@ -562,6 +562,8 @@ theorem BodyState.join_ne_error (body : BodyState) {tx : TransactionState} {e : 
     unfold AccessListBuilder.recordAccountWrite at h
     dsimp only at h
     split at h
+    · cases h
+    split at h
     · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
       · exact code _ h
       · cases h

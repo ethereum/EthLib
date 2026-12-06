@@ -30,13 +30,13 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-- A record of an account read keeps the origin of the code hashes. -/
 private theorem keepsCodeOrigin_recordAccountRead (tx : TransactionState) (address : Address) :
-    KeepsCodeOrigin tx (tx.recordAccountRead address) :=
+    KeepsCodeOrigin fork tx (tx.recordAccountRead address) :=
   .of_readsMore (.recordAccountRead tx address)
 
 /-- Buying gas keeps the origin of the code hashes, since it raises a nonce and takes a fee. -/
 theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}
     {state state' : TransactionState} {sender : Address} {tx : Transaction}
-    (h : buyGas env state sender tx = .ok state') : KeepsCodeOrigin state state' := by
+    (h : buyGas env state sender tx = .ok state') : KeepsCodeOrigin fork state state' := by
   unfold buyGas at h
   rw [paidBaseFee_empty] at h
   obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp h
@@ -51,7 +51,7 @@ theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}
 theorem keepsCodeOrigin_delegate {state state' : TransactionState}
     {authority : Address} {auth : Authorization} {refund : Nat}
     (h : delegate fork state authority auth = .ok (state', refund)) :
-    KeepsCodeOrigin state state' := by
+    KeepsCodeOrigin fork state state' := by
   obtain ⟨coded, hcode, h⟩ := bind_ok_iff.mp h
   obtain ⟨bumped, hnonce, h⟩ := bind_ok_iff.mp h
   cases h
@@ -64,7 +64,7 @@ theorem keepsCodeOrigin_delegate {state state' : TransactionState}
 theorem keepsCodeOrigin_applyAuthorization {chainId : Nat}
     {done done' : Delegations Meter} {auth : Authorization}
     (h : applyAuthorization fork chainId done auth = .ok done') :
-    KeepsCodeOrigin done.state done'.state := by
+    KeepsCodeOrigin fork done.state done'.state := by
   rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
     ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
   · exact .refl _
@@ -78,8 +78,8 @@ theorem keepsCodeOrigin_applyAuthorization {chainId : Nat}
 private theorem keepsCodeOrigin_foldlM_applyAuthorization {chainId : Nat} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      KeepsCodeOrigin start.state done.state :=
-  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter => KeepsCodeOrigin a.state b.state)
+      KeepsCodeOrigin fork start.state done.state :=
+  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter => KeepsCodeOrigin fork a.state b.state)
     (fun _ => .refl _) KeepsCodeOrigin.trans (fun _ _ _ h => keepsCodeOrigin_applyAuthorization h)
 
 /-- The authorizations of a transaction keep the origin of the code hashes. -/
@@ -87,7 +87,7 @@ theorem keepsCodeOrigin_applyAuthorizations {chainId : Nat}
     {state : TransactionState} {accessed : Std.ExtTreeSet Address} {meter : Meter}
     {paid : Std.ExtTreeSet Address} {auths : List Authorization} {done : Delegations Meter}
     (h : applyAuthorizations fork chainId state accessed meter paid auths = .ok done) :
-    KeepsCodeOrigin state done.state :=
+    KeepsCodeOrigin fork state done.state :=
   keepsCodeOrigin_foldlM_applyAuthorization h
 
 /-- Preparing the first frame of a message keeps the origin of the code hashes. -/
@@ -96,7 +96,7 @@ theorem keepsCodeOrigin_prepareFirstFrame {chainId : Nat}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    KeepsCodeOrigin state first.state := by
+    KeepsCodeOrigin fork state first.state := by
   cases htarget : message.target with
   | none =>
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
@@ -104,12 +104,12 @@ theorem keepsCodeOrigin_prepareFirstFrame {chainId : Nat}
   | some target =>
     obtain ⟨done, hdone, s1, _, _, hs1, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
     have vdone := keepsCodeOrigin_applyAuthorizations hdone
-    have v1 : KeepsCodeOrigin state s1 := by
+    have v1 : KeepsCodeOrigin fork state s1 := by
       rw [hs1]
       split
       · exact vdone.trans (keepsCodeOrigin_recordAccountRead _ _)
       · exact vdone
-    have v2 : KeepsCodeOrigin state (s1.recordAccountRead target) :=
+    have v2 : KeepsCodeOrigin fork state (s1.recordAccountRead target) :=
       v1.trans (keepsCodeOrigin_recordAccountRead _ _)
     rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
     · exact v2

@@ -90,7 +90,7 @@ def WipesHideZeros (block : BlockState) (tx : TransactionState) : Prop :=
 
 /-- On a rebuildable block state, each wipe of a state with the rebuild property hid zeros. -/
 theorem _root_.EthLib.Execution.Evm.RebuildEnd.wipesHideZeros {block : BlockState}
-    {tx : TransactionState} (valid : RebuildEnd block tx) (empty : Rebuildable block) :
+    {tx : TransactionState} (valid : RebuildEnd fork block tx) (empty : Rebuildable block) :
     WipesHideZeros block tx :=
   -- A wipe is at an account with no nonce or code in the block, which holds no storage there.
   fun other hmem => empty.storage other (not_hasNonceOrCode_iff.mp (valid.clears other hmem)).1
@@ -102,7 +102,8 @@ Each of its wipes must have hidden only zero words of the block state.
 
 A word that was not zero before the transaction comes from the block, and no wipe hid it. -/
 theorem clearedSlots_eq_empty {block : BlockState} {tx : TransactionState}
-    (valid : RebuildState block tx) (hwipe : WipesHideZeros block tx) (hw : NoStorageWrite tx) :
+    (valid : RebuildState fork block tx) (hwipe : WipesHideZeros block tx)
+    (hw : NoStorageWrite tx) :
     tx.clearedSlots = ∅ := by
   ext ⟨address, key⟩
   simp only [TransactionState.mem_clearedSlots, Finset.notMem_empty, iff_false, not_and]
@@ -126,7 +127,8 @@ theorem clearedSlots_eq_empty {block : BlockState} {tx : TransactionState}
 
 Each of its wipes must have hidden only zero words of the block state. -/
 theorem nonceOrCodeClearedSlots_eq_empty {block : BlockState} {tx : TransactionState}
-    (valid : RebuildState block tx) (hwipe : WipesHideZeros block tx) (hw : NoStorageWrite tx) :
+    (valid : RebuildState fork block tx) (hwipe : WipesHideZeros block tx)
+    (hw : NoStorageWrite tx) :
     nonceOrCodeClearedSlots tx = ∅ := by
   unfold nonceOrCodeClearedSlots nonceOrCodeSlots
   rw [clearedSlots_eq_empty valid hwipe hw]
@@ -142,7 +144,8 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     {first : FirstFrame fork Meter}
     -- The state that the message starts from has the rebuild property and no write of storage.
-    (valid : RebuildState block state) (hw : NoStorageWrite state)
+    (apart : .hegota ≤ fork → IndicatorsApart auths state)
+    (valid : RebuildState fork block state) (hw : NoStorageWrite state)
     -- The caller has a nonce or code, and a call runs at its recipient.
     (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
@@ -175,7 +178,8 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
         hsub'.trans (processCreateMessage_refundCounter_le_of_lt_istanbul hfork h hok)⟩
   -- From Istanbul, the first frame has no cleared slot, and the counter pays for those it adds.
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) (Nat.not_lt.mp hfork)
-  obtain ⟨vfirst, -, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget hfirst
+  obtain ⟨vfirst, -, hdep, hcode⟩ :=
+    prepareFirstFrame_rebuildState apart valid hcaller htarget hfirst
   -- The first frame keeps the transaction of the message.
   have hplain : first.message.txEnv.frame = none := by
     rw [txEnv_prepareFirstFrame hfirst]
@@ -206,7 +210,8 @@ Mainnet meets that hypothesis only once a fork applies EIP-8253, for its 28 acco
 theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : BlockState}
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
-    (valid : RebuildState block state) (empty : Rebuildable block) (hw : NoStorageWrite state)
+    (apart : .hegota ≤ fork → IndicatorsApart auths state)
+    (valid : RebuildState fork block state) (empty : Rebuildable block) (hw : NoStorageWrite state)
     (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (hsub : 0 ≤ substate.refundCounter)
@@ -222,9 +227,9 @@ theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : B
       processCreateMessage fork first.message first.state first.substate first.meter
         first.held = .ok ended →
       ended.val.error = none → 0 ≤ ended.val.substate.refundCounter) :=
-  prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub plain
-    hfirst
-    ((prepareFirstFrame_rebuildState valid hcaller htarget hfirst).1.wipesHideZeros empty)
+  prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros apart valid hw hcaller htarget hsub
+    plain hfirst
+    ((prepareFirstFrame_rebuildState apart valid hcaller htarget hfirst).1.wipesHideZeros empty)
 
 /-- The message of a transaction that succeeds settles the refund of its frame, with no clamp.
 
@@ -237,7 +242,8 @@ theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMete
     {block : BlockState} {chainId : Nat} {message : Message fork} {state : TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     {output : CallOutput}
-    (valid : RebuildState block state) (hw : NoStorageWrite state)
+    (apart : .hegota ≤ fork → IndicatorsApart auths state)
+    (valid : RebuildState fork block state) (hw : NoStorageWrite state)
     (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (hsub : 0 ≤ substate.refundCounter)
@@ -275,9 +281,8 @@ theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMete
   rw [hfirst] at h
   dsimp only at h
   obtain ⟨hcall, hcreate⟩ :=
-    prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub plain
-      hfirst
-      (hwipe first hfirst)
+    prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros apart valid hw hcaller htarget hsub
+      plain hfirst (hwipe first hfirst)
   -- A frame that succeeds passes on its counter, which is not negative.
   have hframe : ∀ (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address),
       (CallOutput.ofFrame evm refund touched).error = none →
@@ -317,7 +322,8 @@ Mainnet meets that hypothesis only once a fork applies EIP-8253, for its 28 acco
 theorem processMessageCall_refundCounter_nonneg [LawfulGasMeter Meter] {block : BlockState}
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
-    (valid : RebuildState block state) (empty : Rebuildable block) (hw : NoStorageWrite state)
+    (apart : .hegota ≤ fork → IndicatorsApart auths state)
+    (valid : RebuildState fork block state) (empty : Rebuildable block) (hw : NoStorageWrite state)
     (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (hsub : 0 ≤ substate.refundCounter)
@@ -339,9 +345,10 @@ theorem processMessageCall_refundCounter_nonneg [LawfulGasMeter Meter] {block : 
       (output.refund : Int) =
         (if message.target = none then 0 else first.refund) + ended.val.substate.refundCounter ∧
       0 ≤ ended.val.substate.refundCounter :=
-  processMessageCall_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub plain
+  processMessageCall_refundCounter_nonneg_of_wipesHideZeros apart valid hw hcaller htarget hsub
+    plain
     (fun _ hfirst =>
-      (prepareFirstFrame_rebuildState valid hcaller htarget hfirst).1.wipesHideZeros empty)
+      (prepareFirstFrame_rebuildState apart valid hcaller htarget hfirst).1.wipesHideZeros empty)
     h hok
 
 /-- The state of a transaction after it buys its gas is ready for its message.
@@ -353,9 +360,9 @@ theorem buyGas_refundReady {env : BlockEnvironment fork} {block : BlockState}
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
-    (delegations : DelegationsHaveNonce (.ofBlock block))
+    (delegations : DelegationsHaveNonce fork (.ofBlock block))
     (h : buyGas env (.ofBlock block) sender tx = .ok bought) :
-    RebuildState block bought ∧ NoStorageWrite bought ∧ HasNonceOrCode bought sender := by
+    RebuildState fork block bought ∧ NoStorageWrite bought ∧ HasNonceOrCode bought sender := by
   obtain ⟨vb, -, hnonce⟩ := buyGas_rebuildState (RebuildState.ofBlock code delegations) h
   exact ⟨vb, (noStorageWrite_ofBlock block).buyGas h, .inl hnonce⟩
 
@@ -372,9 +379,9 @@ theorem TransactionRun.refundReady [LawfulGasMeter Meter] {env : BlockEnvironmen
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
-    (delegations : DelegationsHaveNonce (.ofBlock block))
+    (delegations : DelegationsHaveNonce fork (.ofBlock block))
     (h : TransactionRun Meter env block included tx out target bought message output settled) :
-    RebuildState block bought ∧ NoStorageWrite bought ∧ HasNonceOrCode bought message.caller ∧
+    RebuildState fork block bought ∧ NoStorageWrite bought ∧ HasNonceOrCode bought message.caller ∧
       (∀ t, message.target = some t → message.currentTarget = t) ∧
       (startSubstate fork env.coinbase included.sender target tx).refundCounter = 0 := by
   obtain ⟨vb, hcaller, htarget⟩ := h.messageReady code delegations
@@ -409,7 +416,9 @@ theorem TransactionRun.wipes [LawfulGasMeter Meter] {env : BlockEnvironment fork
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
-    (delegations : DelegationsHaveNonce (.ofBlock block))
+    (delegations : DelegationsHaveNonce fork (.ofBlock block))
+    -- From Hegotá, no code there collides with an indicator of the list.
+    (apart : .hegota ≤ fork → IndicatorsApart auths (.ofBlock block))
     (h : TransactionRun Meter env block included tx out target bought message output settled)
     (hfirst : prepareFirstFrame (Meter := Meter) chainId { message with reservoir } bought
       substate auths paid = .ok first)
@@ -418,8 +427,8 @@ theorem TransactionRun.wipes [LawfulGasMeter Meter] {env : BlockEnvironment fork
       TransactionState.EmptyAt address (.ofBlock block) := by
   obtain ⟨vb, hcaller, htarget⟩ := h.messageReady code delegations
   -- The account has no code in the block state, since the state of the frame wipes it.
-  have hnc := (prepareFirstFrame_rebuildState (message := { message with reservoir }) vb hcaller
-    htarget hfirst).1.clears address hmem
+  have hnc := (prepareFirstFrame_rebuildState (message := { message with reservoir })
+    (fun hf => (apart hf).buyGas h.2.1) vb hcaller htarget hfirst).1.clears address hmem
   obtain ⟨kb, -, hcode⟩ := keptOrWipedEmpty_buyGas (address := address) h.2.1
   have codeless : CodelessAtZero address bought auths := fun _ _ _ _ =>
     hcode.trans (not_hasNonceOrCode_iff.mp hnc).2
@@ -444,14 +453,16 @@ theorem TransactionRun.wipesHideZeros [LawfulGasMeter Meter] {env : BlockEnviron
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
-    (delegations : DelegationsHaveNonce (.ofBlock block))
+    (delegations : DelegationsHaveNonce fork (.ofBlock block))
+    -- From Hegotá, no code there collides with an indicator of the list.
+    (apart : .hegota ≤ fork → IndicatorsApart auths (.ofBlock block))
     -- No account with nonce 0, no code and balance 0 holds storage there.
     (empty : EmptyAccountsHoldNoStorage block)
     (h : TransactionRun Meter env block included tx out target bought message output settled)
     (hfirst : prepareFirstFrame (Meter := Meter) chainId { message with reservoir } bought
       substate auths paid = .ok first) :
     WipesHideZeros block first.state :=
-  fun _ hmem => (h.wipes code delegations hfirst hmem).elim id (empty _)
+  fun _ hmem => (h.wipes code delegations apart hfirst hmem).elim id (empty _)
 
 /-- The message of a run that succeeds settles the counter of the frame that ends it, at least 0.
 
@@ -464,7 +475,9 @@ theorem TransactionRun.refundCounter_nonneg [LawfulGasMeter Meter] {env : BlockE
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
-    (delegations : DelegationsHaveNonce (.ofBlock block))
+    (delegations : DelegationsHaveNonce fork (.ofBlock block))
+    -- From Hegotá, no code there collides with an indicator of the transaction.
+    (apart : .hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock block))
     -- No account with nonce 0, no code and balance 0 holds storage there.
     (empty : EmptyAccountsHoldNoStorage block)
     (h : TransactionRun Meter env block included tx out target bought message output settled)
@@ -485,9 +498,10 @@ theorem TransactionRun.refundCounter_nonneg [LawfulGasMeter Meter] {env : BlockE
         (if message.target = none then 0 else first.refund) + ended.val.substate.refundCounter ∧
       0 ≤ ended.val.substate.refundCounter := by
   obtain ⟨vb, hw, hcaller, htarget, hsub⟩ := h.refundReady code delegations
-  exact processMessageCall_refundCounter_nonneg_of_wipesHideZeros vb hw hcaller htarget
-    (Int.le_of_eq hsub.symm) (h.plain _)
-    (fun _ hfirst => h.wipesHideZeros code delegations empty hfirst)
+  exact processMessageCall_refundCounter_nonneg_of_wipesHideZeros
+    (fun hf => (apart hf).buyGas h.2.1) vb hw
+    hcaller htarget (Int.le_of_eq hsub.symm) (h.plain _)
+    (fun _ hfirst => h.wipesHideZeros code delegations apart empty hfirst)
     h.2.2.2.1 hok
 
 end EthLib.Execution.Transactions

@@ -363,6 +363,24 @@ theorem aborts_of_process_eq_error [LawfulGasMeter Meter] (n : Nat) :
 
 /-! ## The deposit of code -/
 
+/-- From Hegotá, the deposit after an init code that adopted code keeps its frame.
+
+Its output becomes the adopted code, read under the code hash of the new account.
+
+The return data of the init code is treated as empty, by EIP-8298. -/
+theorem depositCode_of_adopted {snapshot : TransactionState} {evm : Evm fork Meter}
+    (herr : evm.error = none) (hfork : .hegota ≤ fork)
+    (hadopted : (evm.state.getAccount evm.message.currentTarget).codeHash ≠
+      State.EMPTY_CODE_HASH) :
+    depositCode fork snapshot evm =
+      (fun code => { evm with output := code }) <$>
+        (evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash).mapError
+          .state := by
+  unfold depositCode
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [herr])),
+    ite_eq_left_of_eq_true _ _ (eq_true ⟨hfork, hadopted⟩)]
+  cases evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash <;> rfl
+
 /-- A successful deposit of code keeps the substate and the memory of the frame of the init code.
 
 Its state is the snapshot restored, the state of that frame, or that state with the code set.
@@ -380,7 +398,8 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
     exact ⟨rfl, rfl, .inl rfl⟩
   -- From Hegotá, an account that adopted code keeps the state of its init code.
   split at h
-  · cases h
+  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
     exact ⟨rfl, rfl, .inr (.inl rfl)⟩
   split at h
   · cases h

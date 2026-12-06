@@ -29,9 +29,9 @@ open EthLib.Execution.State
 variable {fork : Fork}
 
 private theorem creditEther_rebuildState {block : BlockState} {state state' : TransactionState}
-    {address : Address} {amount : Nat} (valid : RebuildState block state)
+    {address : Address} {amount : Nat} (valid : RebuildState fork block state)
     (h : creditEther fork state address amount = .ok state') :
-    RebuildState block state' ∧ KeepsNonceOrCode state state' := by
+    RebuildState fork block state' ∧ KeepsNonceOrCode state state' := by
   unfold creditEther at h
   split at h
   · exact valid.createEther h
@@ -40,8 +40,8 @@ private theorem creditEther_rebuildState {block : BlockState} {state state' : Tr
 /-- Buying gas keeps the rebuild property and leaves the sender with a nonce. -/
 theorem buyGas_rebuildState {block : BlockState} {state state' : TransactionState}
     {env : BlockEnvironment fork} {sender : Address} {tx : Transaction}
-    (valid : RebuildState block state) (h : buyGas env state sender tx = .ok state') :
-    RebuildState block state' ∧ KeepsNonceOrCode state state' ∧
+    (valid : RebuildState fork block state) (h : buyGas env state sender tx = .ok state') :
+    RebuildState fork block state' ∧ KeepsNonceOrCode state state' ∧
       -- The sender keeps a nonce even when it spends its whole balance on gas.
       1 ≤ (state'.getAccount sender).nonce := by
   have raised := (buyGas_sender rfl h).2.2
@@ -65,9 +65,9 @@ theorem buyGas_rebuildState {block : BlockState} {state state' : TransactionStat
 theorem settleGas_rebuildState (paris : .paris ≤ fork) {block : BlockState}
     {state state' : TransactionState} {env : BlockEnvironment fork} {sender : Address}
     {tx : Transaction} {gasLeft refundCounter used : Nat}
-    (valid : RebuildState block state)
+    (valid : RebuildState fork block state)
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
-    RebuildState block state' ∧ KeepsNonceOrCode state state' := by
+    RebuildState fork block state' ∧ KeepsNonceOrCode state state' := by
   unfold settleGas at h
   rw [paidBaseFee_empty] at h
   obtain ⟨refunded, refund, h⟩ := bind_ok_iff.mp h

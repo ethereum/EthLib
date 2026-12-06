@@ -32,9 +32,9 @@ theorem withdrawalState_rebuildState {fork : Fork} {block : BlockState}
     {withdrawals : List Withdrawal} {tx : TransactionState}
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
-    (delegations : DelegationsHaveNonce (.ofBlock block))
-    (h : withdrawalState fork block withdrawals = .ok tx) : RebuildState block tx :=
-  foldlM_ok_invariant (RebuildState block)
+    (delegations : DelegationsHaveNonce fork (.ofBlock block))
+    (h : withdrawalState fork block withdrawals = .ok tx) : RebuildState fork block tx :=
+  foldlM_ok_invariant (RebuildState fork block)
     (fun _ _ _ previous step => (previous.createEther step).1)
     (RebuildState.ofBlock code delegations) h
 

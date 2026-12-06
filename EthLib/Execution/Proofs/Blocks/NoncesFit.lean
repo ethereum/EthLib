@@ -232,10 +232,14 @@ The list holds a nonce in 64 bits, and the bound before and after the block make
 From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} {P : BlockState → Prop} {W : Address → Prop}
+    {T : BlockState → Transaction → Prop}
     (hFork : .glamsterdam ≤ fork)
     (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
-      KeepsFollowable (blockEnvironment chain.config hashes block.header chain.parentFork) P W)
+      KeepsFollowable (blockEnvironment chain.config hashes block.header chain.parentFork) P W T)
+    (htx : ∀ hashes, recentHashes chain.recent = .ok hashes →
+      TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork) block
+        ⟨chain.state, ∅, ∅, ∅, ∅⟩ T)
     (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩) (hlength : block.transactions.length < 2 ^ 32 - 1)
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header
@@ -255,7 +259,7 @@ theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork T
           UInt64.toNat (output.body.builder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
   let ⟨hashes, output, hHashes, hOutput, hHash, hall⟩ :=
-    stateTransition_rebuild hFork regular hkeep hstart hlength hwipes h
+    stateTransition_rebuild hFork regular hkeep htx hstart hlength hwipes h
   ⟨hashes, output, hHashes, hOutput, hHash, fun address =>
     (toNat_ofNat_nonce (stateTransition_noncesFit regular hfit h) address).trans
       (congrArg UInt64.toNat (hall address).2.1)⟩

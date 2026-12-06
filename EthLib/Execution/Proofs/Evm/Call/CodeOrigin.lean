@@ -35,16 +35,47 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## A relation of states -/
 
-/-- A code hash in `tx'` that is empty, written, or in `tx` at the account or at one `tx'` read. -/
-def HashFrom (tx tx' : TransactionState) (address : Address) (codeHash : Hash32) : Prop :=
+/-- A code hash in `tx'` that is empty, written, or in `tx` at the account or at one `tx'` read.
+
+The hash of another account comes only from SETCODEFROM, so only from Hegotá. -/
+def HashFrom (fork : Fork) (tx tx' : TransactionState) (address : Address) (codeHash : Hash32) :
+    Prop :=
   codeHash = EMPTY_CODE_HASH ∨ codeHash ∈ tx'.codeWrites ∨
     codeHash = (tx.getAccount address).codeHash ∨
-    ∃ source ∈ tx'.accountReads, codeHash = (tx.getAccount source).codeHash
+    .hegota ≤ fork ∧ ∃ source ∈ tx'.accountReads, codeHash = (tx.getAccount source).codeHash
+
+/-- Each code hash of `tx'` that changed from `tx`, to one neither written nor empty, names code
+that does not start with 0xef.
+
+From Hegotá, SETCODEFROM makes such a change, and its source must hold such code, by EIP-8298. -/
+def AdoptedFrom (tx tx' : TransactionState) : Prop :=
+  ∀ address, (tx'.getAccount address).codeHash ∉ tx'.codeWrites →
+    (tx'.getAccount address).codeHash ≠ (tx.getAccount address).codeHash →
+    (tx'.getAccount address).codeHash ≠ EMPTY_CODE_HASH →
+    ∀ code, tx'.getCode (tx'.getAccount address).codeHash = .ok code → code[0]? ≠ some 0xef
+
+/-- A state whose code hashes are those of another adopts nothing from it. -/
+theorem AdoptedFrom.of_same {tx tx' : TransactionState}
+    (h : ∀ address, (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash) :
+    AdoptedFrom tx tx' :=
+  fun address _ hne => absurd (h address) hne
+
+/-- A code read at a hash that the second state did not write is the code of the first. -/
+theorem getCode_eq_of_not_mem {tx tx' : TransactionState} (hp : tx'.parent = tx.parent)
+    (hw : ∀ codeHash, codeHash ∈ tx.codeWrites → codeHash ∈ tx'.codeWrites) {codeHash : Hash32}
+    (hn : codeHash ∉ tx'.codeWrites) : tx'.getCode codeHash = tx.getCode codeHash := by
+  have h' : tx'.codeWrites[codeHash]? = none :=
+    Option.not_isSome_iff_eq_none.mp fun h => hn (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr h)
+  have h : tx.codeWrites[codeHash]? = none :=
+    Option.not_isSome_iff_eq_none.mp fun h =>
+      hn (hw _ (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr h))
+  unfold TransactionState.getCode
+  rw [h, h', hp]
 
 /-- The second state has the block, the reads and every written code of the first.
 
 The code hash of each account of the second comes from the first. -/
-structure KeepsCodeOrigin (tx tx' : TransactionState) : Prop where
+structure KeepsCodeOrigin (fork : Fork) (tx tx' : TransactionState) : Prop where
   /-- Every read of the first state is a read of the second. -/
   readsLe : tx.ReadsLe tx'
   /-- The block stays. -/
@@ -52,73 +83,83 @@ structure KeepsCodeOrigin (tx tx' : TransactionState) : Prop where
   /-- Every written code stays. -/
   codeWrites : ∀ codeHash, codeHash ∈ tx.codeWrites → codeHash ∈ tx'.codeWrites
   /-- Each code hash comes from the first state. -/
-  codeHash : ∀ address, HashFrom tx tx' address (tx'.getAccount address).codeHash
+  codeHash : ∀ address, HashFrom fork tx tx' address (tx'.getAccount address).codeHash
+  /-- Each adopted code hash names code that does not start with 0xef. -/
+  adopted : AdoptedFrom tx tx'
 
 /-- Each account has no code, a written code, or a block code hash of it or of a read account. -/
-def CodeOrigin (block : BlockState) (tx : TransactionState) : Prop :=
-  ∀ address, HashFrom (.ofBlock block) tx address (tx.getAccount address).codeHash
+def CodeOrigin (fork : Fork) (block : BlockState) (tx : TransactionState) : Prop :=
+  ∀ address, HashFrom fork (.ofBlock block) tx address (tx.getAccount address).codeHash
 
 /-- A hash from one state stays from it once the second state reads and writes more. -/
 theorem HashFrom.mono {a b c : TransactionState} {address : Address} {codeHash : Hash32}
-    (h : HashFrom a b address codeHash) (hr : b.ReadsLe c)
+    (h : HashFrom fork a b address codeHash) (hr : b.ReadsLe c)
     (hw : ∀ codeHash, codeHash ∈ b.codeWrites → codeHash ∈ c.codeWrites) :
-    HashFrom a c address codeHash := by
-  rcases h with he | hw' | heq | ⟨source, hs, heq⟩
+    HashFrom fork a c address codeHash := by
+  rcases h with he | hw' | heq | ⟨hfk, source, hs, heq⟩
   · exact .inl he
   · exact .inr (.inl (hw _ hw'))
   · exact .inr (.inr (.inl heq))
-  · exact .inr (.inr (.inr ⟨source, hr.accountReads _ hs, heq⟩))
+  · exact .inr (.inr (.inr ⟨hfk, source, hr.accountReads _ hs, heq⟩))
 
 /-- A hash of the second state from the first comes from any state that the first comes from. -/
 theorem HashFrom.trans {a b c : TransactionState} {address : Address} {codeHash : Hash32}
-    (hab : ∀ address, HashFrom a b address (b.getAccount address).codeHash)
+    (hab : ∀ address, HashFrom fork a b address (b.getAccount address).codeHash)
     (hbr : b.ReadsLe c)
     (hbw : ∀ codeHash, codeHash ∈ b.codeWrites → codeHash ∈ c.codeWrites)
-    (h : HashFrom b c address codeHash) : HashFrom a c address codeHash := by
-  rcases h with he | hw | heq | ⟨source, hs, heq⟩
+    (h : HashFrom fork b c address codeHash) : HashFrom fork a c address codeHash := by
+  rcases h with he | hw | heq | ⟨hfk, source, hs, heq⟩
   · exact .inl he
   · exact .inr (.inl hw)
   · rw [heq]
     exact (hab address).mono hbr hbw
   · rw [heq]
-    rcases (hab source).mono hbr hbw with he | hw | heq' | ⟨source', hs', heq'⟩
+    rcases (hab source).mono hbr hbw with he | hw | heq' | ⟨hfk', source', hs', heq'⟩
     · exact .inl he
     · exact .inr (.inl hw)
-    · exact .inr (.inr (.inr ⟨source, hs, heq'⟩))
-    · exact .inr (.inr (.inr ⟨source', hs', heq'⟩))
+    · exact .inr (.inr (.inr ⟨hfk, source, hs, heq'⟩))
+    · exact .inr (.inr (.inr ⟨hfk', source', hs', heq'⟩))
 
 /-- A state keeps the origin of its own code hashes. -/
-theorem KeepsCodeOrigin.refl (tx : TransactionState) : KeepsCodeOrigin tx tx :=
-  ⟨.refl tx, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl))⟩
+theorem KeepsCodeOrigin.refl (tx : TransactionState) : KeepsCodeOrigin fork tx tx :=
+  ⟨.refl tx, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl⟩
 
 /-- Two states in a row that each keep the origin of the code hashes keep it together. -/
-theorem KeepsCodeOrigin.trans {a b c : TransactionState} (hab : KeepsCodeOrigin a b)
-    (hbc : KeepsCodeOrigin b c) : KeepsCodeOrigin a c :=
+theorem KeepsCodeOrigin.trans {a b c : TransactionState} (hab : KeepsCodeOrigin fork a b)
+    (hbc : KeepsCodeOrigin fork b c) : KeepsCodeOrigin fork a c :=
   ⟨hab.readsLe.trans hbc.readsLe, hbc.parent.trans hab.parent,
     fun h hh => hbc.codeWrites h (hab.codeWrites h hh),
-    fun x => (hbc.codeHash x).trans hab.codeHash hbc.readsLe hbc.codeWrites⟩
+    fun x => (hbc.codeHash x).trans hab.codeHash hbc.readsLe hbc.codeWrites,
+    fun x hnw hne hempty code hread => by
+      by_cases hb : (c.getAccount x).codeHash = (b.getAccount x).codeHash
+      -- A hash kept from the middle state names the code that it named there.
+      · rw [getCode_eq_of_not_mem hbc.parent hbc.codeWrites hnw] at hread
+        rw [hb] at hnw hne hempty hread
+        exact hab.adopted x (fun hm => hnw (hbc.codeWrites _ hm)) hne hempty code hread
+      · exact hbc.adopted x hnw hb hempty code hread⟩
 
 /-- A state with the same writes and more reads keeps the origin of the code hashes. -/
 theorem KeepsCodeOrigin.of_readsMore {tx tx' : TransactionState} (h : tx.ReadsMore tx') :
-    KeepsCodeOrigin tx tx' := by
+    KeepsCodeOrigin fork tx tx' := by
   have hw := h.rest
-  refine ⟨h.readsLe, by rw [hw]; rfl, fun _ hc => by rw [hw]; exact hc, fun x => ?_⟩
+  refine ⟨h.readsLe, by rw [hw]; rfl, fun _ hc => by rw [hw]; exact hc, fun x => ?_,
+    .of_same fun x => by rw [hw]; rfl⟩
   refine .inr (.inr (.inl ?_))
   rw [hw]
   rfl
 
 /-- The fresh state of a block has the code hashes of that block. -/
-theorem CodeOrigin.ofBlock (block : BlockState) : CodeOrigin block (.ofBlock block) :=
+theorem CodeOrigin.ofBlock (block : BlockState) : CodeOrigin fork block (.ofBlock block) :=
   fun _ => .inr (.inr (.inl rfl))
 
 /-- A later state that keeps the origin of the code hashes inherits it from an earlier state. -/
 theorem CodeOrigin.of_keepsCodeOrigin {block : BlockState} {tx tx' : TransactionState}
-    (hinv : CodeOrigin block tx) (hk : KeepsCodeOrigin tx tx') : CodeOrigin block tx' :=
+    (hinv : CodeOrigin fork block tx) (hk : KeepsCodeOrigin fork tx tx') : CodeOrigin fork block tx' :=
   fun x => (hk.codeHash x).trans hinv hk.readsLe hk.codeWrites
 
 /-- A state with more reads and the same writes keeps the origin of the code hashes. -/
 theorem CodeOrigin.of_readsMore {block : BlockState} {tx tx' : TransactionState}
-    (hinv : CodeOrigin block tx) (h : tx.ReadsMore tx') : CodeOrigin block tx' :=
+    (hinv : CodeOrigin fork block tx) (h : tx.ReadsMore tx') : CodeOrigin fork block tx' :=
   hinv.of_keepsCodeOrigin (.of_readsMore h)
 
 /-! ## Writes of a state -/
@@ -179,22 +220,37 @@ theorem KeepsCodeOrigin.modifyState {tx tx' : TransactionState} {address : Addre
     (hf : ∀ updated, f (tx.getAccount address) = .ok updated →
       updated.codeHash = EMPTY_CODE_HASH ∨ updated.codeHash ∈ tx.codeWrites ∨
         updated.codeHash = (tx.getAccount address).codeHash ∨
-        ∃ source ∈ tx.accountReads, updated.codeHash = (tx.getAccount source).codeHash)
-    (h : tx.modifyState fork address f = .ok tx') : KeepsCodeOrigin tx tx' := by
+        .hegota ≤ fork ∧
+          ∃ source ∈ tx.accountReads, updated.codeHash = (tx.getAccount source).codeHash)
+    -- A new hash that is neither written nor empty names code that does not start with 0xef.
+    (hgood : ∀ updated, f (tx.getAccount address) = .ok updated →
+      updated.codeHash ∉ tx.codeWrites → updated.codeHash ≠ (tx.getAccount address).codeHash →
+      updated.codeHash ≠ EMPTY_CODE_HASH →
+      ∀ code, tx.getCode updated.codeHash = .ok code → code[0]? ≠ some 0xef)
+    (h : tx.modifyState fork address f = .ok tx') : KeepsCodeOrigin fork tx tx' := by
   obtain ⟨updated, hupd, hself, hother⟩ := TransactionState.modifyState_eq_ok h
   have hw := codeWrites_modifyState h
   refine ⟨readsLe_modifyState h, TransactionState.parent_modifyState h, fun _ hc => hw ▸ hc,
-    fun x => ?_⟩
+    fun x => ?_, fun x hnw hne hempty code hread => ?_⟩
+  rotate_left
+  · rw [TransactionState.getCode_modifyState h] at hread
+    rw [hw] at hnw
+    by_cases hx : x = address
+    · subst hx
+      rw [hself] at hnw hne hempty hread
+      exact hgood updated hupd hnw hne hempty code hread
+    · rw [hother x hx] at hne
+      exact absurd rfl hne
   unfold HashFrom
   rw [hw]
   by_cases hx : x = address
   · subst hx
     rw [hself]
-    rcases hf updated hupd with he | hw' | heq | ⟨source, hs, heq⟩
+    rcases hf updated hupd with he | hw' | heq | ⟨hfk, source, hs, heq⟩
     · exact .inl he
     · exact .inr (.inl hw')
     · exact .inr (.inr (.inl heq))
-    · exact .inr (.inr (.inr ⟨source, (readsLe_modifyState h).accountReads _ hs, heq⟩))
+    · exact .inr (.inr (.inr ⟨hfk, source, (readsLe_modifyState h).accountReads _ hs, heq⟩))
   · rw [hother x hx]
     exact .inr (.inr (.inl rfl))
 
@@ -202,8 +258,9 @@ theorem KeepsCodeOrigin.modifyState {tx tx' : TransactionState} {address : Addre
 theorem KeepsCodeOrigin.modifyState_of_keeps {tx tx' : TransactionState}
     {address : Address} {f : Account → Except StateError Account}
     (hf : ∀ account updated, f account = .ok updated → updated.codeHash = account.codeHash)
-    (h : tx.modifyState fork address f = .ok tx') : KeepsCodeOrigin tx tx' :=
-  .modifyState (fun _ hupd => .inr (.inr (.inl (hf _ _ hupd)))) h
+    (h : tx.modifyState fork address f = .ok tx') : KeepsCodeOrigin fork tx tx' :=
+  .modifyState (fun _ hupd => .inr (.inr (.inl (hf _ _ hupd))))
+    (fun _ hupd _ hne => absurd (hf _ _ hupd) hne) h
 
 /-- A credit keeps the code hash of an account. -/
 theorem codeHash_credit {address : Address} {amount : U256} {account updated : Account}
@@ -214,7 +271,7 @@ theorem codeHash_credit {address : Address} {amount : U256} {account updated : A
 /-- A move of ether keeps the origin of the code hashes. -/
 theorem KeepsCodeOrigin.moveEther {tx tx' : TransactionState}
     {sender recipient : Address} {amount : U256}
-    (h : tx.moveEther fork sender recipient amount = .ok tx') : KeepsCodeOrigin tx tx' := by
+    (h : tx.moveEther fork sender recipient amount = .ok tx') : KeepsCodeOrigin fork tx tx' := by
   unfold TransactionState.moveEther at h
   obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
   exact (KeepsCodeOrigin.modifyState_of_keeps (fun _ _ hf => by
@@ -224,19 +281,19 @@ theorem KeepsCodeOrigin.moveEther {tx tx' : TransactionState}
 /-- A write of a balance keeps the origin of the code hashes. -/
 private theorem KeepsCodeOrigin.setAccountBalance {tx tx' : TransactionState}
     {address : Address} {amount : U256}
-    (h : tx.setAccountBalance fork address amount = .ok tx') : KeepsCodeOrigin tx tx' :=
+    (h : tx.setAccountBalance fork address amount = .ok tx') : KeepsCodeOrigin fork tx tx' :=
   .modifyState_of_keeps (fun _ _ hf => by cases hf; rfl) h
 
 /-- A rise of a nonce keeps the origin of the code hashes. -/
 theorem KeepsCodeOrigin.incrementNonce {tx tx' : TransactionState} {address : Address}
-    (h : tx.incrementNonce fork address = .ok tx') : KeepsCodeOrigin tx tx' :=
+    (h : tx.incrementNonce fork address = .ok tx') : KeepsCodeOrigin fork tx tx' :=
   .modifyState_of_keeps (fun _ _ hf => by cases hf; rfl) h
 
 /-- A successful move of the balance of a self-destructing account keeps the origin. -/
 private theorem KeepsCodeOrigin.selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
-    KeepsCodeOrigin tx tx' := by
+    KeepsCodeOrigin fork tx tx' := by
   unfold Evm.selfdestructTransfer at h
   split at h
   · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -251,9 +308,12 @@ private theorem KeepsCodeOrigin.selfdestructTransfer {tx tx' : TransactionState}
 /-- A write of storage keeps the origin of the code hashes. -/
 private theorem KeepsCodeOrigin.setStorage {tx tx' : TransactionState} {address : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
-    KeepsCodeOrigin tx tx' := by
+    KeepsCodeOrigin fork tx tx' := by
+  have hsame : ∀ x, (tx'.getAccount x).codeHash = (tx.getAccount x).codeHash := fun x => by
+    unfold TransactionState.getAccount
+    rw [TransactionState.getAccountOptional_setStorage h]
   refine ⟨readsLe_setStorage h, TransactionState.parent_setStorage h, fun _ hc => ?_,
-    fun x => .inr (.inr (.inl ?_))⟩
+    fun x => .inr (.inr (.inl ?_)), .of_same hsame⟩
   · unfold TransactionState.setStorage at h
     split at h
     · cases h
@@ -267,59 +327,69 @@ private theorem KeepsCodeOrigin.setStorage {tx tx' : TransactionState} {address 
 It first records the code, unless the code is empty. -/
 theorem KeepsCodeOrigin.setCode {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') :
-    KeepsCodeOrigin tx tx' := by
+    KeepsCodeOrigin fork tx tx' := by
   dsimp only [TransactionState.setCode] at h
   split at h
-  · exact .modifyState (fun _ hupd => by cases hupd; exact .inl (by assumption)) h
-  · have hk := KeepsCodeOrigin.modifyState (h := h) fun _ hupd => by
+  · exact .modifyState (fun _ hupd => by cases hupd; exact .inl (by assumption))
+      (fun _ hupd _ _ hempty => by cases hupd; exact absurd (by assumption) hempty) h
+  · have hk := KeepsCodeOrigin.modifyState (h := h) (fun _ hupd => by
       cases hupd
-      exact .inr (.inl Std.ExtTreeMap.mem_insert_self)
+      exact .inr (.inl Std.ExtTreeMap.mem_insert_self))
+      (fun _ hupd hnw => by cases hupd; exact absurd Std.ExtTreeMap.mem_insert_self hnw)
     refine KeepsCodeOrigin.trans ?_ hk
     exact ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ hx => Std.ExtTreeMap.mem_insert.mpr (.inr hx),
-      fun _ => .inr (.inr (.inl rfl))⟩
+      fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl⟩
 
 /-- An adoption of the code hash of an account read before keeps the origin of the code hashes. -/
 theorem KeepsCodeOrigin.adoptCode {tx tx' : TransactionState} {address source : Address}
+    (hfork : .hegota ≤ fork)
+    -- The source holds code that does not start with 0xef.
+    (hcode : ∀ code, tx.getCode (tx.getAccount source).codeHash = .ok code →
+      code[0]? ≠ some 0xef)
     (hr : source ∈ tx.accountReads)
     (h : tx.adoptCode fork address (tx.getAccount source).codeHash = .ok tx') :
-    KeepsCodeOrigin tx tx' := by
+    KeepsCodeOrigin fork tx tx' := by
   obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
-  have hk := KeepsCodeOrigin.modifyState (h := hmid) fun _ hupd => by
+  have hk := KeepsCodeOrigin.modifyState (h := hmid) (fun _ hupd => by
     cases hupd
-    exact .inr (.inr (.inr ⟨source, hr, rfl⟩))
+    exact .inr (.inr (.inr ⟨hfork, source, hr, rfl⟩)))
+    (fun _ hupd _ _ _ => by cases hupd; exact hcode)
   -- The record of the adopting address changes no account, read or written code.
   exact hk.trans
-    ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl))⟩
+    ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
+      .of_same fun _ => rfl⟩
 
 /-- A rollback to a snapshot on the same block keeps the snapshot's origin of the code hashes. -/
 private theorem KeepsCodeOrigin.restoreTxState {tx snapshot : TransactionState}
     (hr : snapshot.ReadsLe tx) (hp : tx.parent = snapshot.parent) :
-    KeepsCodeOrigin snapshot (tx.restoreTxState snapshot) := by
+    KeepsCodeOrigin fork snapshot (tx.restoreTxState snapshot) := by
   -- The written codes never shrink, since a rollback restores those of its snapshot.
   have hs := sameWrites_restoreTxState tx snapshot
   -- The reads of the rollback are those of the frame that it undoes.
   refine ⟨⟨hr.accountReads, hr.storageReads⟩, hp, fun _ hc => hs.codeWrites ▸ hc,
-    fun x => .inr (.inr (.inl ?_))⟩
+    fun x => .inr (.inr (.inl ?_)), .of_same fun x => by rw [hs.getAccount hp x]⟩
   rw [hs.getAccount hp x]
 
 /-- A touch of an account keeps the origin of the code hashes. -/
 private theorem KeepsCodeOrigin.touchAccount (tx : TransactionState) (address : Address) :
-    KeepsCodeOrigin tx (tx.touchAccount address) := by
+    KeepsCodeOrigin fork tx (tx.touchAccount address) := by
   have hw := codeWrites_touchAccount tx address
   obtain ⟨hacc, hst⟩ := TransactionState.reads_touchAccount tx address
-  refine ⟨⟨fun x hx => hacc ▸ hx, fun x k hk => hst ▸ hk⟩,
+  have hsame : ∀ x, ((tx.touchAccount address).getAccount x).codeHash =
+      (tx.getAccount x).codeHash := fun x => by
+    by_cases hne : x = address
+    · subst hne
+      rw [TransactionState.getAccount_touchAccount_self]
+    · rw [TransactionState.getAccount_touchAccount hne]
+  exact ⟨⟨fun x hx => hacc ▸ hx, fun x k hk => hst ▸ hk⟩,
     TransactionState.parent_touchAccount tx address, fun _ hc => hw ▸ hc,
-    fun x => .inr (.inr (.inl ?_))⟩
-  by_cases hne : x = address
-  · subst hne
-    rw [TransactionState.getAccount_touchAccount_self]
-  · rw [TransactionState.getAccount_touchAccount hne]
+    fun x => .inr (.inr (.inl (hsame x))), .of_same hsame⟩
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps the origin of the code hashes. -/
 private theorem keepsCodeOrigin_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
-    KeepsCodeOrigin evm.state after.state := by
+    KeepsCodeOrigin fork evm.state after.state := by
   obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
   exact .selfdestructTransfer hst
 
@@ -329,21 +399,25 @@ private theorem keepsCodeOrigin_finishSelfdestruct {beneficiary : Address} {refu
 
 A step changes no code hash, except SETCODEFROM, which adopts the hash of an account it read. -/
 theorem stepRules_keepsCodeOrigin :
-    StepRules fork (fun a b : Evm fork Meter => KeepsCodeOrigin a.state b.state) where
+    StepRules fork (fun a b : Evm fork Meter => KeepsCodeOrigin fork a.state b.state) where
   trans := KeepsCodeOrigin.trans
   static h := .of_readsMore h.tracker
   sstore _ _ _ _ h := .setStorage h
   tstore _ _ _ _ :=
-    ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl))⟩
+    ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
+      .of_same fun _ => rfl⟩
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := keepsCodeOrigin_finishSelfdestruct h
   incrementNonce _ _ _ h := .incrementNonce h
-  adoptCode _ _ _ _ hr h := .adoptCode hr h
+  adoptCode hf _ _ _ hv hr h := .adoptCode hf (fun code hread => by
+    obtain ⟨-, -, stored, hstored, hef⟩ := validSource_eq_true hv
+    rw [hstored, Except.ok.injEq] at hread
+    exact hread ▸ hef) hr h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps the origin of the code hashes. -/
 theorem keepsCodeOrigin_approveStep {evm after : Evm fork Meter}
-    (h : approveStep evm = .ok after) : KeepsCodeOrigin evm.state after.state :=
+    (h : approveStep evm = .ok after) : KeepsCodeOrigin fork evm.state after.state :=
   rel_approveStep KeepsCodeOrigin.refl KeepsCodeOrigin.trans KeepsCodeOrigin.incrementNonce
     KeepsCodeOrigin.setAccountBalance KeepsCodeOrigin.setStorage h
 
@@ -353,8 +427,8 @@ theorem keepsCodeOrigin_approveStep {evm after : Evm fork Meter}
 theorem keepsCodeOrigin_entered {message : Message fork}
     {state entry : TransactionState} {substate entrySubstate : Substate}
     (hentry : Entered fork message state substate entry entrySubstate) :
-    KeepsCodeOrigin state entry := by
-  have hstart : KeepsCodeOrigin state (startState fork message state) := by
+    KeepsCodeOrigin fork state entry := by
+  have hstart : KeepsCodeOrigin fork state (startState fork message state) := by
     unfold startState
     split
     · exact .touchAccount state message.currentTarget
@@ -365,8 +439,8 @@ theorem keepsCodeOrigin_entered {message : Message fork}
 
 /-- A rollback on error keeps the origin of the code hashes, when the frame keeps it. -/
 private theorem keepsCodeOrigin_rollbackOnError {snapshot : TransactionState}
-    {ended : Evm fork Meter} (hk : KeepsCodeOrigin snapshot ended.state) :
-    KeepsCodeOrigin snapshot (rollbackOnError snapshot ended).state := by
+    {ended : Evm fork Meter} (hk : KeepsCodeOrigin fork snapshot ended.state) :
+    KeepsCodeOrigin fork snapshot (rollbackOnError snapshot ended).state := by
   unfold rollbackOnError
   split
   -- A rollback restores a snapshot with the same block.
@@ -376,11 +450,11 @@ private theorem keepsCodeOrigin_rollbackOnError {snapshot : TransactionState}
 /-- A preparation of a creation keeps the origin of the code hashes. -/
 theorem keepsCodeOrigin_prepareCreation {state prepared : TransactionState}
     {address : Address} (hp : prepareCreation fork state address = .ok prepared) :
-    KeepsCodeOrigin state prepared := by
+    KeepsCodeOrigin fork state prepared := by
   have hwipe :
-      KeepsCodeOrigin state ((state.destroyStorage address).markAccountCreated address) :=
+      KeepsCodeOrigin fork state ((state.destroyStorage address).markAccountCreated address) :=
     ⟨⟨fun _ h => h, fun _ _ h => TransactionState.mem_storageReads_destroyStorage_of_mem h⟩, rfl,
-      fun _ hc => hc, fun _ => .inr (.inr (.inl rfl))⟩
+      fun _ hc => hc, fun _ => .inr (.inr (.inl rfl)), .of_same fun _ => rfl⟩
   unfold prepareCreation at hp
   split at hp
   · exact hwipe.trans (.incrementNonce (Base.mapError_ok_iff.mp hp))
@@ -391,8 +465,8 @@ theorem keepsCodeOrigin_prepareCreation {state prepared : TransactionState}
 private theorem keepsCodeOrigin_depositCode {state prepared : TransactionState}
     {address : Address} {evm after : Evm fork Meter}
     (hp : prepareCreation fork state address = .ok prepared)
-    (hk : KeepsCodeOrigin prepared evm.state) (hd : depositCode fork state evm = .ok after) :
-    KeepsCodeOrigin state after.state := by
+    (hk : KeepsCodeOrigin fork prepared evm.state) (hd : depositCode fork state evm = .ok after) :
+    KeepsCodeOrigin fork state after.state := by
   have hprep := keepsCodeOrigin_prepareCreation hp
   rcases (depositCode_cases hd).2.2 with hs | hs | hs
   · rw [hs]
@@ -407,13 +481,13 @@ private theorem keepsCodeOrigin_induction [LawfulGasMeter Meter] (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        KeepsCodeOrigin state ended.val.state) ∧
+        KeepsCodeOrigin fork state ended.val.state) ∧
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        KeepsCodeOrigin state ended.val.state) :=
+        KeepsCodeOrigin fork state ended.val.state) :=
   stepRules_keepsCodeOrigin.processMessage_of_approve keepsCodeOrigin_approveStep
-    (M := fun _ state _ _ ended => KeepsCodeOrigin state ended.state)
+    (M := fun _ state _ _ ended => KeepsCodeOrigin fork state ended.state)
     (fun hentry hrun =>
       keepsCodeOrigin_rollbackOnError ((keepsCodeOrigin_entered hentry).trans hrun))
     (fun hp hm hd => keepsCodeOrigin_depositCode hp hm hd)
@@ -425,7 +499,7 @@ theorem keepsCodeOrigin_processMessage [LawfulGasMeter Meter] {message : Message
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (h : processMessage fork message state substate meter held = .ok ended) :
-    KeepsCodeOrigin state ended.val.state :=
+    KeepsCodeOrigin fork state ended.val.state :=
   (keepsCodeOrigin_induction message.gas).1 message state substate meter held rfl ended h
 
 /-- A creation that returns a frame keeps the origin of the code hashes of its start state. -/
@@ -434,7 +508,7 @@ theorem keepsCodeOrigin_processCreateMessage [LawfulGasMeter Meter] {message : M
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
-    KeepsCodeOrigin state ended.val.state :=
+    KeepsCodeOrigin fork state ended.val.state :=
   (keepsCodeOrigin_induction message.gas).2 message state substate meter held rfl ended h
 
 end EthLib.Execution.Evm

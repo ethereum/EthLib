@@ -165,7 +165,7 @@ theorem stepRules_noNewCode :
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, (noNewCode_finishSelfdestruct h).but _⟩
   incrementNonce _ _ _ h :=
     ⟨rfl, (noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h).but _⟩
-  adoptCode _ _ _ hv _ h := ⟨rfl, noNewCodeBut_adoptCode (validSource_eq_true hv).1 h⟩
+  adoptCode _ _ _ _ hv _ h := ⟨rfl, noNewCodeBut_adoptCode (validSource_eq_true hv).1 h⟩
   incorporate h := ⟨message_incorporateChild _ _, by rw [state_incorporateChild]; exact h.2⟩
 
 /-! ## The relation -/
@@ -310,7 +310,7 @@ theorem stepRules_createsFresh :
     selfdestruct := fun beneficiary refund h => conv (T.selfdestruct beneficiary refund h)
     incrementNonce := fun evm state hn h =>
       conv (T.incrementNonce evm state hn h)
-    adoptCode := fun evm source state hv hr h => conv (T.adoptCode evm source state hv hr h)
+    adoptCode := fun hf evm source state hv hr h => conv (T.adoptCode hf evm source state hv hr h)
     incorporate := fun h =>
       ⟨message_incorporateChild _ _, by rw [state_incorporateChild]; exact h.2⟩ }
 

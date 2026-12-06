@@ -338,7 +338,7 @@ section Kept
 
 /-- The second frame keeps the reads and the origin of the code hashes. -/
 private def Kept (a b : Evm fork Meter) : Prop :=
-  a.state.ReadsLe b.state ∧ KeepsCodeOrigin a.state b.state
+  a.state.ReadsLe b.state ∧ KeepsCodeOrigin fork a.state b.state
 
 /-- Each write of a step keeps the reads and the origin of the code hashes. -/
 private theorem stepRules_kept : StepRules fork (Kept (fork := fork) (Meter := Meter)) :=
@@ -420,9 +420,9 @@ theorem ReadsIn.of_readsLe {tx tx' : TransactionState} (h : tx.ReadsLe tx')
 An adopted hash is that of an account the state read, so the reads must be in the sets. -/
 private theorem codesIn_of_codeOrigin {block : BlockState}
     (covers : CoversBlock block account code) {tx : TransactionState}
-    (h : CodeOrigin block tx) (hreads : ∀ a, a ∈ tx.accountReads → account a) :
+    (h : CodeOrigin fork block tx) (hreads : ∀ a, a ∈ tx.accountReads → account a) :
     CodesIn account code tx := fun a ha => by
-  rcases h a with he | hw | heq | ⟨source, hs, heq⟩
+  rcases h a with he | hw | heq | ⟨-, source, hs, heq⟩
   · exact .inl he
   · exact .inr (.inl hw)
   · rw [heq]
@@ -477,10 +477,13 @@ private theorem prepareCreation_agrees {state other : TransactionState}
   · exact (hw.incrementNonce fork (.inr ha)).mapError _
   · exact hw
 
-/-- The deposits of code from agreeing frames agree, when the new address is in the sets. -/
+/-- The deposits of code from agreeing frames agree, when the new address is in the sets.
+
+An adopted code hash of the new address must be in the sets too, since the deposit reads its code. -/
 private theorem depositCode_agrees {state other : TransactionState}
     (hs : SameTracker state other) {a b after : Evm fork Meter}
     (h : FrameAgrees account slot code a b) (ha : account a.message.currentTarget)
+    (hcodes : CodesIn account code a.state)
     (hd : depositCode fork state a = .ok after) :
     ∃ after', depositCode fork other b = .ok after' ∧
       FrameAgrees account slot code after after' := by
@@ -499,11 +502,19 @@ private theorem depositCode_agrees {state other : TransactionState}
   -- An account whose init code adopted code keeps the state, by EIP-8298.
   split at hd
   · rename_i hadopt
+    obtain ⟨c, hc, hd⟩ := Base.bind_ok_iff.mp hd
     cases hd
     rw [ite_eq_left_of_eq_true _ _ (eq_true (show fork ≥ .hegota ∧
       (s.getAccount a.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH by
         rw [hacc]; exact hadopt))]
-    exact ⟨_, rfl, h⟩
+    -- Both read the adopted code under one hash in the sets.
+    have hsame : s.getCode (s.getAccount a.message.currentTarget).codeHash =
+        a.state.getCode (a.state.getAccount a.message.currentTarget).codeHash := by
+      rw [hacc]
+      exact hst.getCode_eq (hcodes _ ha)
+    refine ⟨{ a with state := s, output := c }, ?_, rfl, hst⟩
+    rw [hsame, hc]
+    rfl
   rename_i hadopt
   rw [ite_eq_right_of_eq_false _ _ (eq_false (show ¬(fork ≥ .hegota ∧
     (s.getAccount a.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH) by
@@ -545,7 +556,7 @@ private theorem depositCode_agrees {state other : TransactionState}
 
 /-- A frame with code hashes from the block or writes, and its account read. -/
 private def Fit (block : BlockState) (evm : Evm fork Meter) : Prop :=
-  CodeOrigin block evm.state ∧ evm.message.currentTarget ∈ evm.state.accountReads
+  CodeOrigin fork block evm.state ∧ evm.message.currentTarget ∈ evm.state.accountReads
 
 omit [GasMeter Meter] in
 /-- A step that keeps what a run keeps, and the message, keeps a fit frame fit. -/
@@ -633,7 +644,7 @@ private theorem runFrame_agrees [LawfulGasMeter Meter] {block : BlockState}
       runChild)
     (sim : ∀ c1 c2 message lt ended, message.txEnv.frame = none →
       FrameAgrees account slot code c1 c2 →
-      CodeOrigin block c1.state → message.currentTarget ∈ c1.state.accountReads →
+      CodeOrigin fork block c1.state → message.currentTarget ∈ c1.state.accountReads →
       runChild c1 message lt = .ok ended →
       ReadsIn account slot ended.val.state →
       ∃ ended', runChild c2 message lt = .ok ended' ∧
@@ -1008,7 +1019,7 @@ private theorem runPrecompile_none_withState {address : Nat} {g : Evm fork Meter
 From Hegotá, ECRECOVER reads the code of the account that signed, and records the read. -/
 private theorem runPrecompile_agrees {block : BlockState} (covers : CoversBlock block account code)
     {address : Nat} {g1 g2 : Evm fork Meter} (hrel : FrameAgrees account slot code g1 g2)
-    (horigin : CodeOrigin block g1.state) {after : Evm fork Meter}
+    (horigin : CodeOrigin fork block g1.state) {after : Evm fork Meter}
     (h : runPrecompile fork address g1 = .ok (some after))
     (hreads : ∀ a, a ∈ after.state.accountReads → account a) :
     ∃ after', runPrecompile fork address g2 = .ok (some after') ∧
@@ -1071,7 +1082,7 @@ private theorem runBody_agrees [LawfulGasMeter Meter] {block : BlockState}
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
     (plain : message.txEnv.frame = none)
     (sim : ∀ c1 c2 m lt ended, m.txEnv.frame = none → FrameAgrees account slot code c1 c2 →
-      CodeOrigin block c1.state → m.currentTarget ∈ c1.state.accountReads →
+      CodeOrigin fork block c1.state → m.currentTarget ∈ c1.state.accountReads →
       runner (Meter := Meter) fork message.gas c1 m lt = .ok ended →
       ReadsIn account slot ended.val.state →
       ∃ ended', runner (Meter := Meter) fork message.gas c2 m lt = .ok ended' ∧
@@ -1151,7 +1162,7 @@ private theorem agrees_induction [LawfulGasMeter Meter] {block : BlockState}
     (∀ (message : Message fork) (state other : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       message.txEnv.frame = none →
-      AgreesOn account slot code state other → CodeOrigin block state →
+      AgreesOn account slot code state other → CodeOrigin fork block state →
       message.currentTarget ∈ state.accountReads →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
       ReadsIn account slot ended.val.state →
@@ -1160,7 +1171,7 @@ private theorem agrees_induction [LawfulGasMeter Meter] {block : BlockState}
     (∀ (message : Message fork) (state other : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       message.txEnv.frame = none →
-      AgreesOn account slot code state other → CodeOrigin block state →
+      AgreesOn account slot code state other → CodeOrigin fork block state →
       message.currentTarget ∈ state.accountReads →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
       ReadsIn account slot ended.val.state →
@@ -1172,7 +1183,7 @@ private theorem agrees_induction [LawfulGasMeter Meter] {block : BlockState}
       ∀ (message : Message fork) (state other : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       message.txEnv.frame = none →
-      AgreesOn account slot code state other → CodeOrigin block state →
+      AgreesOn account slot code state other → CodeOrigin fork block state →
       message.currentTarget ∈ state.accountReads →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
       ReadsIn account slot ended.val.state →
@@ -1193,7 +1204,7 @@ private theorem agrees_induction [LawfulGasMeter Meter] {block : BlockState}
       have hentered := entered_of_enterState substate hent
       have sim : ∀ c1 c2 m lt ended, m.txEnv.frame = none →
           FrameAgrees account slot code c1 c2 →
-          CodeOrigin block c1.state → m.currentTarget ∈ c1.state.accountReads →
+          CodeOrigin fork block c1.state → m.currentTarget ∈ c1.state.accountReads →
       runner (Meter := Meter) fork message.gas c1 m lt = .ok ended →
           ReadsIn account slot ended.val.state →
           ∃ ended', runner (Meter := Meter) fork message.gas c2 m lt = .ok ended' ∧
@@ -1242,8 +1253,14 @@ private theorem agrees_induction [LawfulGasMeter Meter] {block : BlockState}
         hn plain rel (horigin.of_keepsCodeOrigin (keepsCodeOrigin_prepareCreation hp))
         ((readsLe_prepareCreation hp).accountReads _ hcurrent) ⟨evm, used⟩ hrun
         (.of_readsLe (readsLe_depositCode hd) hreads)
+      -- The code hashes of the frame come from the block or its writes, and its reads are covered.
+      have horigin' : CodeOrigin fork block evm.state :=
+        (horigin.of_keepsCodeOrigin (keepsCodeOrigin_prepareCreation hp)).of_keepsCodeOrigin
+          (keepsCodeOrigin_processMessage hrun)
+      have hcodes := codesIn_of_codeOrigin covers horigin' fun a ha =>
+        hreads.account a ((readsLe_depositCode hd).accountReads a ha)
       obtain ⟨after', hd', hfa'⟩ := depositCode_agrees hagree.tracker hfa
-        (by rw [hmsg]; exact hacc) hd
+        (by rw [hmsg]; exact hacc) hcodes hd
       refine exists_bind_ok rfl (exists_bind_ok hrun' ?_)
       dsimp only
       split
@@ -1274,7 +1291,7 @@ theorem processMessage_agrees [LawfulGasMeter Meter] {block : BlockState}
     {state other : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} (plain : message.txEnv.frame = none)
     (hagree : AgreesOn account slot code state other)
-    (horigin : CodeOrigin block state)
+    (horigin : CodeOrigin fork block state)
     (hcurrent : message.currentTarget ∈ state.accountReads)
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     -- A first run that fails with an error that aborts the execution is not covered.
@@ -1302,7 +1319,7 @@ theorem processCreateMessage_agrees [LawfulGasMeter Meter] {block : BlockState}
     {state other : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} (plain : message.txEnv.frame = none)
     (hagree : AgreesOn account slot code state other)
-    (horigin : CodeOrigin block state)
+    (horigin : CodeOrigin fork block state)
     (hcurrent : message.currentTarget ∈ state.accountReads)
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     -- A first run that fails with an error that aborts the execution is not covered.

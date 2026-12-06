@@ -332,12 +332,12 @@ theorem stateGasUsed_chargeCodeDeposit (h : fork ≥ .glamsterdam) {meter after 
 
 /-- From Glamsterdam, a creation that deploys its code deploys at most 65536 bytes.
 
-From Hegotá, a creation whose init code adopted code by SETCODEFROM deploys none, by EIP-8298. -/
+From Hegotá, a creation whose new account adopted code by SETCODEFROM deploys none, by EIP-8298. -/
 theorem depositCode_size_le (h : fork ≥ .glamsterdam) {snapshot : TransactionState}
     {evm after : Evm fork Meter} (hd : depositCode fork snapshot evm = .ok after)
     (ok : after.error = none) :
     evm.output.size ≤ 65536 ∨ (fork ≥ .hegota ∧
-      (evm.state.getAccount evm.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH) := by
+      (after.state.getAccount after.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH) := by
   have hm : maxCodeSize fork = some 65536 := by simp only [maxCodeSize, gasSchedule, h, ite_true]
   unfold depositCode at hd
   dsimp only at hd
@@ -347,6 +347,8 @@ theorem depositCode_size_le (h : fork ≥ .glamsterdam) {snapshot : TransactionS
     simp_all
   split at hd
   · rename_i adopted
+    obtain ⟨_, -, hd⟩ := Base.bind_ok_iff.mp hd
+    cases hd
     exact .inr adopted
   left
   split at hd

@@ -157,7 +157,7 @@ theorem stepRules_deletesCreated (hfork : .dencun ≤ fork) :
   log _ hs hsub _ _ := .of_eq (by rw [hs]) (by rw [hsub])
   selfdestruct _ _ h := deletesCreated_finishSelfdestruct hfork h
   incrementNonce _ _ _ h := .of_eq (TransactionState.createdAccounts_modifyState h) rfl
-  adoptCode _ _ _ _ _ h := .of_eq (TransactionState.createdAccounts_adoptCode h) rfl
+  adoptCode _ _ _ _ _ _ h := .of_eq (TransactionState.createdAccounts_adoptCode h) rfl
   incorporate h := deletesCreated_incorporateChild h
 
 /-- From Cancun, every successful step of every frame keeps the relation.
@@ -217,7 +217,8 @@ theorem message_depositCode {snapshot : TransactionState} {evm after : Evm fork 
   · cases h
     rfl
   split at h
-  · cases h
+  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
     rfl
   split at h
   · cases h
@@ -361,7 +362,7 @@ theorem stepRules_noNewMarks (hfork : .hegota ≤ fork) :
   log _ _ hsub _ _ x hx := by rw [hsub] at hx; exact hx
   selfdestruct _ _ h x hx := (finishSelfdestruct_keeps_of_hegota hfork h) ▸ hx
   incrementNonce _ _ _ _ x hx := hx
-  adoptCode _ _ _ _ _ _ x hx := hx
+  adoptCode _ _ _ _ _ _ _ x hx := hx
   incorporate h x hx := by
     rcases mem_accountsToDelete_incorporateChild.mp hx with hx | ⟨-, hx⟩
     · exact hx

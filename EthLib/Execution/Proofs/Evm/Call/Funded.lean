@@ -364,6 +364,11 @@ theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter] (n :
         | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
            · exact mapError_ne_of_isOk (State.TransactionState.setCode_isOk _ _ _ _) _ hs
            · cases hs)
+        | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
+           · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error_iff.mp hs
+             cases hee
+             cases State.TransactionState.error_getCode he
+           · cases hs)
     · cases h
 
 /-- A call whose caller holds its value never fails for a balance below an amount. -/

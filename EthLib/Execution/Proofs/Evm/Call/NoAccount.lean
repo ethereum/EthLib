@@ -286,6 +286,11 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
         | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
            · exact mapError_ne_of_isOk (State.TransactionState.setCode_isOk _ _ _ _) _ hs
            · cases hs)
+        | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
+           · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error_iff.mp hs
+             cases hee
+             cases State.TransactionState.error_getCode he
+           · cases hs)
     · cases h
 
 /-- A call of no frame transaction with code only at a settled address never fails for no account.

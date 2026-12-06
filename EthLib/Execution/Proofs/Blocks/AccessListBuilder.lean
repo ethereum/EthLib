@@ -288,6 +288,9 @@ theorem mem_recordAccountWrite {b b' : AccessListBuilder} {tx : State.Transactio
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
+  · cases h
+    exact keep _ _ _ _ _ (keep _ _ _ _ _ (by simp [record]))
+  split at h
   all_goals
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
@@ -310,6 +313,13 @@ theorem recordAccountWrite_balance_at {b b' : AccessListBuilder} {tx : State.Tra
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
+  · cases h
+    rw [setField_other (get := fun r => r.balanceChanges) (hget := by intros; rfl) (hempty := rfl),
+      setField_at (hfield := by intros; rfl) (hempty := rfl),
+      record_id_at (get := fun r => r.balanceChanges) (hempty := rfl)]
+    simp only [decide_eq_true_eq]
+    rfl
+  split at h
   all_goals
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
@@ -329,6 +339,10 @@ theorem recordAccountWrite_index {b b' : AccessListBuilder} {tx : State.Transact
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
+  · cases h
+    exact ⟨(setField_index _ _ _ _ _ _).1.trans (setField_index _ _ _ _ _ _).1,
+      (setField_index _ _ _ _ _ _).2.trans (setField_index _ _ _ _ _ _).2⟩
+  split at h
   all_goals
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
@@ -346,6 +360,9 @@ theorem recordAccountWrite_ne {b b' : AccessListBuilder} {tx : State.Transaction
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
+  · cases h
+    rw [setField_ne _ _ _ _ _ hne, setField_ne _ _ _ _ _ hne, record_ne _ _ hne]
+  split at h
   all_goals
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
@@ -361,6 +378,13 @@ theorem recordAccountWrite_slot {b b' : AccessListBuilder} {tx : State.Transacti
       b.accounts[other]?.bind fun r => (r.storageChanges.getD key ∅)[index]? := by
   unfold recordAccountWrite at h
   dsimp only at h
+  split at h
+  · cases h
+    rw [setField_other (get := fun r => r.storageChanges.getD key ∅) (hget := by intros; rfl)
+        (hempty := rfl),
+      setField_other (get := fun r => r.storageChanges.getD key ∅) (hget := by intros; rfl)
+        (hempty := rfl),
+      record_id_at (get := fun r => r.storageChanges.getD key ∅) (hempty := rfl)]
   split at h
   all_goals
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
@@ -391,6 +415,14 @@ theorem recordAccountWrite_nonce_at {b b' : AccessListBuilder} {tx : State.Trans
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
+  · cases h
+    rw [setField_at (hfield := by intros; rfl) (hempty := rfl),
+      setField_other (get := fun r => r.nonceChanges) (hget := by intros; rfl) (hempty := rfl),
+      record_id_at (get := fun r => r.nonceChanges) (hempty := rfl),
+      (setField_index _ _ _ _ _ _).1]
+    simp only [decide_eq_true_eq]
+    rfl
+  split at h
   all_goals
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
@@ -409,18 +441,41 @@ From Hegotá, code that SETCODEFROM adopted in the transaction is recorded by it
 
 A write that leaves it as the position found it leaves no change there.
 
+A write that leaves it as the call found it, after an earlier call at the position changed it,
+keeps the change of that earlier call.
+
 Every other position keeps its change. -/
 theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.TransactionState}
     {address : Address} {written : Option State.Account}
     (h : b.recordAccountWrite tx address written = .ok b') (index : UInt32) :
     (b'.accounts[address]?.bind fun r : AccountRecord => r.codeChanges[index]?) =
-      if index = b.index then
+      if index = b.index ∧
+          ¬((b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash ∧
+            ((State.TransactionState.ofBlock tx.parent).getAccount address).codeHash =
+              (written.getD State.EMPTY_ACCOUNT).codeHash) then
         (if (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash ∧
             address ∉ tx.adoptedCode then
           (tx.getCode (written.getD State.EMPTY_ACCOUNT).codeHash).toOption else none)
       else b.accounts[address]?.bind fun r : AccountRecord => r.codeChanges[index]? := by
   unfold recordAccountWrite at h
   dsimp only at h
+  split at h
+  · rename_i hr
+    cases h
+    rw [setField_other (get := fun r => r.codeChanges) (hget := by intros; rfl) (hempty := rfl),
+      setField_other (get := fun r => r.codeChanges) (hget := by intros; rfl) (hempty := rfl),
+      record_id_at (get := fun r => r.codeChanges) (hempty := rfl)]
+    have hr' := hr
+    simp only [show (b.record address id).startAccount address = b.startAccount address from rfl]
+      at hr'
+    rw [ite_eq_right_of_eq_false _ _ (eq_false fun hc => hc.2 hr')]
+  rename_i hr
+  have hr2 : (index = b.index ∧
+      ¬((b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash ∧
+        ((State.TransactionState.ofBlock tx.parent).getAccount address).codeHash =
+          (written.getD State.EMPTY_ACCOUNT).codeHash)) ↔ index = b.index :=
+    ⟨And.left, fun hi => ⟨hi, hr⟩⟩
+  simp only [hr2]
   split at h
   all_goals
     obtain ⟨code, hcode, h⟩ := Base.bind_ok_iff.mp h
@@ -440,18 +495,43 @@ theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.Transa
 
 From Hegotá, that is the hash of code set last by SETCODEFROM in the transaction.
 
+A write that leaves it as the call found it, after an earlier call at the position changed it,
+keeps the change of that earlier call.
+
 Every other position keeps its change. -/
 theorem recordAccountWrite_adopted_at {b b' : AccessListBuilder} {tx : State.TransactionState}
     {address : Address} {written : Option State.Account}
     (h : b.recordAccountWrite tx address written = .ok b') (index : UInt32) :
     (b'.accounts[address]?.bind fun r : AccountRecord => r.adoptedCodeChanges[index]?) =
-      if index = b.index then
+      if index = b.index ∧
+          ¬((b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash ∧
+            ((State.TransactionState.ofBlock tx.parent).getAccount address).codeHash =
+              (written.getD State.EMPTY_ACCOUNT).codeHash) then
         (if (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash ∧
             address ∈ tx.adoptedCode then
           some (written.getD State.EMPTY_ACCOUNT).codeHash else none)
       else b.accounts[address]?.bind fun r : AccountRecord => r.adoptedCodeChanges[index]? := by
   unfold recordAccountWrite at h
   dsimp only at h
+  split at h
+  · rename_i hr
+    cases h
+    rw [setField_other (get := fun r => r.adoptedCodeChanges) (hget := by intros; rfl)
+        (hempty := rfl),
+      setField_other (get := fun r => r.adoptedCodeChanges) (hget := by intros; rfl)
+        (hempty := rfl),
+      record_id_at (get := fun r => r.adoptedCodeChanges) (hempty := rfl)]
+    have hr' := hr
+    simp only [show (b.record address id).startAccount address = b.startAccount address from rfl]
+      at hr'
+    rw [ite_eq_right_of_eq_false _ _ (eq_false fun hc => hc.2 hr')]
+  rename_i hr
+  have hr2 : (index = b.index ∧
+      ¬((b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash ∧
+        ((State.TransactionState.ofBlock tx.parent).getAccount address).codeHash =
+          (written.getD State.EMPTY_ACCOUNT).codeHash)) ↔ index = b.index :=
+    ⟨And.left, fun hi => ⟨hi, hr⟩⟩
+  simp only [hr2]
   split at h
   all_goals
     obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
@@ -470,15 +550,21 @@ theorem recordAccountWrite_adopted_at {b b' : AccessListBuilder} {tx : State.Tra
       show (b.record address id).startAccount address = b.startAccount address from rfl,
       decide_eq_true_eq]
 
-/-- An account write whose code hash changed, by code it did not adopt, found the new code. -/
+/-- An account write whose code hash changed, by code it did not adopt, found the new code.
+
+That holds unless the call left the code hash as it found it. -/
 theorem recordAccountWrite_getCode {b b' : AccessListBuilder} {tx : State.TransactionState}
     {address : Address} {written : Option State.Account}
     (h : b.recordAccountWrite tx address written = .ok b')
     (hne : (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash)
+    (hnr : ((State.TransactionState.ofBlock tx.parent).getAccount address).codeHash ≠
+      (written.getD State.EMPTY_ACCOUNT).codeHash)
     (hna : address ∉ tx.adoptedCode) :
     ∃ code, tx.getCode (written.getD State.EMPTY_ACCOUNT).codeHash = .ok code := by
   unfold recordAccountWrite at h
   dsimp only at h
+  split at h
+  · exact absurd ‹_ ∧ _›.2 hnr
   split at h
   · obtain ⟨code, hcode, -⟩ := Base.bind_ok_iff.mp h
     exact ⟨code, hcode⟩

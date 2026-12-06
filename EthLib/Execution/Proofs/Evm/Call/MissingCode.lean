@@ -759,9 +759,11 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
       · exact hasCodes_incrementNonce (Base.mapError_ok_iff.mp hprep) marked
       · cases hprep
         exact marked
-    rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
+    rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, hrun, h⟩
     · exact NoMiss.ne (call message prepared substate meter held hn ready) c hm
-    split at h
+    -- The init code keeps every code, so the code that it adopted is there.
+    have hcodes : HasCodes evm.state := hasCodes_processMessage hrun ready
+    dsimp only at h
     split at h
     · rename_i hdep
       cases h
@@ -772,6 +774,11 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
         | (cases hdep; done)
         | exact NoMiss.ne (ErrorsMeet.bind (NoMiss.mapError_state (setCode_ne_missingCode _ _ _))
             (fun _ _ => ErrorsMeet.pure _)) c hdep
+        | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
+           · obtain ⟨code, hc⟩ := hcodes evm.message.currentTarget
+             rw [hc] at hs
+             cases hs
+           · cases hs)
     · cases h
 
 /-- A call from a state that holds the code of every account never aborts for a missing code. -/
