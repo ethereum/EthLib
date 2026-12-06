@@ -125,7 +125,17 @@ Pull requests read the cache but never publish one.
 
 The library and the exports import no module of Mathlib, VCVio or their dependencies.
 So the jobs that build only the library and the exports do not fetch the Mathlib cache: the `spec-exports` job and the workflow `vectors-slow`.
-They run `lake env true`, which clones the packages that Lake needs to load the workspace.
+They run `lake env true`, which loads the workspace.
+
+Before Lake can build anything, it clones the packages of the manifest and compiles their Lake configurations into `.lake/config`.
+Both depend only on the toolchain and the manifest, so CI caches the package sources and `.lake/config`.
+Its key holds the operating system, the architecture, the toolchain and the dependency manifest.
+Before it saves, the job removes the `.lake` directory inside each package, which holds that package's builds.
+The Mathlib and dependency caches hold those.
+The `spec-exports` job saves it on the first successful push to `master` after the manifest changes.
+Each job of `ci`, `replay` and `vectors-slow` that runs Lake restores it.
+When it hits, Lake clones nothing.
+It compiles again only a configuration whose file changed since the save, such as EthLib's own `lakefile.lean`.
 
 A new push to a pull request cancels the run still in progress on that pull request.
 On `master`, the run in progress finishes, and the latest push waits until it ends.
@@ -137,7 +147,8 @@ Each successful push to `master` saves this cache under a new key, and a run res
 So a module of these packages that EthLib starts to import is cached after the next push to `master`.
 Lake compares content hashes, so it rebuilds a restored module whose inputs differ.
 
-The manual workflow's `clean_build` input skips both restores, so the run builds EthLib and these packages from scratch.
+The manual workflow's `clean_build` input skips these restores, and that of the package sources.
+The run then clones the packages, and builds EthLib and these packages from scratch.
 
 The cache saves the most time when a change rebuilds only the proofs that it affects.
 `EthLib` does not set `precompileModules`, so a proof that imports the specification waits only for the `.olean` files of its imports.

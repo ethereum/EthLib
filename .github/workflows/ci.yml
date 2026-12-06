@@ -51,6 +51,19 @@ jobs:
           echo "BUILD_TIMING_RESULTS=$RUNNER_TEMP/ethlib-spec-timing/results.jsonl" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_LOG_DIR=$RUNNER_TEMP/ethlib-spec-timing" >> "$GITHUB_ENV"
 
+      # Before any build, Lake clones the packages of the manifest and compiles their Lake configurations.
+      # Both depend only on the toolchain and the manifest, so they have a cache of their own.
+      # It leaves out the builds inside the packages, which the Mathlib and dependency caches hold.
+      - name: restore the package sources
+        id: packages
+        if: inputs.clean_build != true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            .lake/config
+          key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+
       - name: restore EthLib spec build
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -68,7 +81,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       # The library and the exports import no module of Mathlib or of the other packages.
-      # So this step only clones the packages, which Lake needs to load the workspace.
+      # So this step only loads the workspace, and clones the packages when their cache missed.
       - name: fetch the dependencies
         run: lake env true
 
@@ -116,6 +129,22 @@ jobs:
         with:
           path: .lake/build
           key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # A package's `.lake` directory holds its builds, which the Mathlib and dependency caches hold.
+      # A cache path cannot leave out a directory inside `.lake/packages`, so the job removes them before it saves.
+      - name: leave the package builds out of the package sources
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.packages.outputs.cache-hit != 'true'
+        run: rm -rf .lake/packages/*/.lake
+
+      # The key holds no commit, so only the first master run after a manifest change saves it.
+      - name: save the package sources
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            .lake/config
+          key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
       - name: build timing report
         if: ${{ always() && env.BUILD_TIMING_RESULTS != '' }}
@@ -178,6 +207,16 @@ jobs:
         run: |
           bash scripts/install_elan.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # The package sources and their compiled Lake configurations, which `spec-exports` saves.
+      - name: restore the package sources
+        if: inputs.clean_build != true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            .lake/config
+          key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
       - name: fetch the Mathlib cache
         run: lake exe cache get
@@ -286,6 +325,16 @@ jobs:
         run: |
           bash scripts/install_elan.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # The package sources and their compiled Lake configurations, which `spec-exports` saves.
+      - name: restore the package sources
+        if: inputs.clean_build != true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            .lake/config
+          key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
       - name: fetch the Mathlib cache
         run: lake exe cache get
