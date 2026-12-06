@@ -7,6 +7,8 @@ public import EthLib.Execution.Exports.State
 public import EthLib.Cryptography.Exports.Kzg
 public import EthLib.Execution.Network.Pool
 public import EthLib.Execution.Rpc.Eip3155
+public import EthLib.Execution.Transactions.FrameInclusion
+public import EthLib.Execution.Transactions.FrameProcess
 public import EthLib.Execution.Transactions.Inclusion
 public import EthLib.Execution.Transactions.Network
 public import EthLib.Execution.Transactions.Process
@@ -77,23 +79,40 @@ def recoverSenderExport (fork bytes : ByteArray) : Result ByteArray := do
 
 From Glamsterdam it reads the sender, so the signature must name one.
 
+A frame transaction names its sender, and its intrinsic gas does not read it.
+
 Before Glamsterdam the sender changes nothing, so any address stands in for it. -/
 @[export eth_tx_intrinsic_gas]
 def intrinsicGasExport (fork bytes : ByteArray) : Result UInt64 := do
   -- The intrinsic gas holds up to Hegotá.
   let (fork, tx) ← decodeAt .hegota fork bytes
-  let sender ← if fork ≥ .glamsterdam then toResult none (recoverSender fork tx) else pure default
-  gasToUInt64 (intrinsicGas fork sender tx)
+  match tx with
+  -- EIP-8141: a frame transaction prices its frames, its signature entries and its nonce fields.
+  | .frame tx =>
+    let gas ← toResult none ((frameIntrinsicGas fork tx).mapError TransactionError.encoding)
+    gasToUInt64 gas.execution
+  | tx =>
+    let sender ← if fork ≥ .glamsterdam then toResult none (recoverSender fork tx) else pure default
+    gasToUInt64 (intrinsicGas fork sender tx)
 
 /-- Check a transaction alone on the chain `chainId`, for its sender and its intrinsic gas.
+
+A frame transaction passes the static rules of EIP-8141 instead of a signature check.
 
 The intrinsic gas must be below 2^64. -/
 def checkOf (args : String × UInt64 × ByteArray) : Result (Address × UInt64) := do
   let (fork, chainId, bytes) := args
   -- The check holds up to Hegotá.
   let (fork, tx) ← decodeAt .hegota fork.toUTF8 bytes
-  let (sender, gas) ← toResult none (checkTransaction fork chainId tx)
-  return (sender, ← gasToUInt64 gas)
+  match tx with
+  -- EIP-8141: a frame transaction names its sender, and passes the chain and the static rules.
+  | .frame tx =>
+    let validation ← toResult none
+      ((checkFrameTransaction fork chainId tx).mapError TransactionError.frame)
+    return (tx.sender, ← gasToUInt64 validation.intrinsic.execution)
+  | tx =>
+    let (sender, gas) ← toResult none (checkTransaction fork chainId tx)
+    return (sender, ← gasToUInt64 gas)
 
 /-- Check a transaction alone on the chain `chainId`.
 
@@ -274,8 +293,58 @@ def stateEntryItem (state : State.State) (address : Address) (account : State.Ac
 
 /-- What a run leaves, and the accounts of the state after it.
 
-They are the state root, the hash of the encoding of the logs, the gas used and the success. -/
-abbrev RunResult := ByteArray × Hash32 × Nat × Bool × List StateEntry
+They are the state root, the hash of the encoding of the logs and the gas used.
+
+Then come the success, which a frame transaction does not have, and the bytes of the receipt. -/
+abbrev RunResult := ByteArray × Hash32 × Nat × Option Bool × ByteArray × List StateEntry
+
+/-- What the run of one transaction leaves, before the export reads it. -/
+structure RunOutput (fork : Fork) where
+  /-- The block state, with the writes of the transaction. -/
+  block : State.BlockState
+  /-- The logs of the transaction, oldest first. -/
+  logs : List Blocks.Log
+  /-- The gas that the transaction used, which its receipt counts. -/
+  gasUsed : Nat
+  /-- Whether its message succeeded, or none for a frame transaction, whose frames each have one. -/
+  succeeded : Option Bool
+  /-- The receipt, from the state root of the block after it. -/
+  receipt : Hash32 → Blocks.Receipt fork
+
+/-- Run a transaction with one call, the first of a block, on the block state `block`. -/
+def runOne {fork : Fork} (chainId : UInt64) (env : Evm.BlockEnvironment fork)
+    (block : State.BlockState) (tx : Transaction) : Result (RunOutput fork) := do
+  -- A transaction that may not enter the block fails with the code of its inclusion error.
+  let inc ← toResult none (checkInclusion chainId env ⟨0, 0, 0⟩ (.ofBlock block) tx)
+  -- An error that aborts the run has the code of its state error, or 0.
+  let out ← toResult none (processTransaction env block inc tx)
+  -- Before Byzantium, the receipt holds the state root after the transaction.
+  return { block := out.block, logs := out.logs.toList, gasUsed := out.gasUsed
+           succeeded := some out.error.isNone
+           receipt := fun root => Blocks.makeReceipt
+             (Blocks.Outcome.make fork out.error.isNone fun _ => root) out.gasUsed out.logs.toList }
+
+/-- Run a frame transaction, the first of a block, on the block state `block`.
+
+It runs as a block runs it, by the rules of EIP-8141. -/
+def runFrame {fork : Fork} (chainId : UInt64) (env : Evm.BlockEnvironment fork)
+    (block : State.BlockState) (tx : FrameTransactions.FrameTransaction) :
+    Result (RunOutput fork) := do
+  -- A transaction that may not enter the block fails with the code of its inclusion error.
+  let inc ← toResult none (checkFrameInclusion chainId env ⟨0, 0, 0⟩ (.ofBlock block) tx)
+  -- Its frames run, then it settles its gas and pays its fees.
+  let out ← match processFrameTransaction fork env inc.validation (inc.env tx) inc.fees
+      (baseFeeOf env) (blobGasPriceOf env) inc.state with
+    | .ok out => pure out
+    -- A transaction that is invalid once its frames run fails as the block check fails.
+    | .error (.invalid reason) =>
+      toResult none (.error (.transaction (.frameExecution reason)) : Except InclusionError _)
+    -- An error that aborts the run has the code of its state error, or 0.
+    | .error (.aborted e) => toResult none (.error e : Except Evm.EvmError _)
+  -- The receipt counts the gas that the payer paid, and names the payer.
+  return { block := out.state.incorporateTxIntoBlock.parent, logs := out.logs
+           gasUsed := out.settlement.gasUsed, succeeded := none
+           receipt := fun _ => .frame inc.since out.settlement.gasUsed out.payer out.receipts }
 
 /-- Run one transaction on a state, in a block with no transaction before.
 
@@ -288,19 +357,21 @@ def runOf (args : String × UInt64 × ByteArray × ByteArray × ByteArray) : Res
   let env ← toResult none ((decode env >>= ofEnvironmentItem fork chainId).mapError
     fun e => UnreadArgument.mk s!"block environment rejected: {rlpMessage e}")
   let block : State.BlockState := ⟨pre, ∅, ∅, ∅, ∅⟩
-  -- A transaction that may not enter the block fails with the code of its inclusion error.
-  let inc ← toResult none
-    (checkInclusion chainId env ⟨0, 0, 0⟩ (.ofBlock block) tx)
-  -- An error that aborts the run has the code of its state error, or 0.
-  let out ← toResult none (processTransaction env block inc tx)
+  -- EIP-8141: a frame transaction runs by its own rules, as in a block.
+  let out ← match tx with
+    | .frame tx => runFrame chainId env block tx
+    | tx => runOne chainId env block tx
   let post := out.block.applyChanges
-  let root ← State.Exports.rootOf post
-  let logs ← toResult none ((encode (Codec.toItem out.logs.toList)).mapError
+  let root ← State.Exports.rootHashOf post
+  let logs ← toResult none ((encode (Codec.toItem out.logs)).mapError
     fun e => UnreadArgument.mk s!"logs: {rlpMessage e}")
+  let receipt ← toResult none ((Blocks.encodeReceipt tx.type (out.receipt root)).mapError
+    fun e => UnreadArgument.mk s!"receipt: {rlpMessage e}")
   -- An account whose code the state after the run lacks fails with the code of its state error.
   let accounts ← toResult none (post.accounts.toList.mapM fun (address, account) =>
     stateEntry post address account)
-  return (root, Cryptography.Hash.Keccak.keccak256 logs, out.gasUsed, out.error.isNone, accounts)
+  return (⟨root.toArray⟩, Cryptography.Hash.Keccak.keccak256 logs, out.gasUsed, out.succeeded,
+    receipt, accounts)
 
 /-- Run one transaction on a state, in a block with no transaction before.
 
@@ -314,7 +385,11 @@ An error that aborts the run has the code of its state error, or 0.
 
 It returns the state root, the hash of the encoding of the logs, the gas used and the success.
 
-Last come the accounts of the state after it, each with its code and its storage.
+A frame transaction has no success, since each of its frames has a status.
+
+Then come the bytes of the receipt, and the accounts of the state after it.
+
+Each account comes with its code and its storage.
 
 The state after it has no beneficiary reward, since a block pays that. -/
 @[export eth_tx_run]

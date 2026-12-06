@@ -11,6 +11,9 @@ TOO_SHORT = f"decoding: inputTooShort {N} {N}"
 # The first fork of each transaction type of EIP-2718.
 FIRST_FORK_OF_TYPE = {0: "frontier", 1: "berlin", 2: "london", 3: "dencun", 4: "pectra"}
 
+# The type of the frame transaction of EIP-8141, from Hegotá.
+FRAME_TX_TYPE = 6
+
 # The forks in activation order.
 FORKS = [
     "frontier",

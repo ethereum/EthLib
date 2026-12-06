@@ -1006,3 +1006,21 @@ source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Sh
 class = "sources-disagree"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_London]"'
 upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "tests-bogota-devnet"
+case = "tests/bogota/eip8250_keyed_nonces/test_keyed_nonces.py::test_gas_limit_cap_counts_keyed_nonce_access_transaction[fork_Bogota-transaction_test-at_cap-standard]"
+reason = "The fixture gives an intrinsic gas without the charge of the nonce keys; EthLib adds 12100 gas for each of the 16 keys and 256 gas for the nonce fields as call data, 193856 gas in all"
+source = "EIP-8250 at 247fb3ff, Intrinsic gas: frame_tx_intrinsic_gas adds nonce_calldata_cost and keyed_nonce_access_cost. execution-specs a74f8e6df prices the transaction this way in forks/bogota/transactions/frame_transaction.py line 983, but the filler of the transaction tests, packages/testing/src/execution_testing/specs/transaction.py line 69, calls the calculator without the nonce keys and the sequence"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_devnets.py::test_case[tests-bogota-devnet:tests/bogota/eip8250_keyed_nonces/test_keyed_nonces.py::test_gas_limit_cap_counts_keyed_nonce_access_transaction[fork_Bogota-transaction_test-at_cap-standard]]"'
+upstream = "As of 2026-12-06, no report upstream"
+
+[[disagreement]]
+suite = "tests-bogota-devnet"
+case = "tests/bogota/eip8250_keyed_nonces/test_keyed_nonces.py::test_gas_limit_cap_counts_keyed_nonce_access_transaction[fork_Bogota-transaction_test-at_cap-floor]"
+reason = "The fixture gives an intrinsic gas without the charge of the nonce keys; EthLib adds 12100 gas for each of the 16 keys and 256 gas for the nonce fields as call data, 193856 gas in all"
+source = "EIP-8250 at 247fb3ff, Intrinsic gas: frame_tx_intrinsic_gas adds nonce_calldata_cost and keyed_nonce_access_cost. execution-specs a74f8e6df prices the transaction this way in forks/bogota/transactions/frame_transaction.py line 983, but the filler of the transaction tests, packages/testing/src/execution_testing/specs/transaction.py line 69, calls the calculator without the nonce keys and the sequence"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_devnets.py::test_case[tests-bogota-devnet:tests/bogota/eip8250_keyed_nonces/test_keyed_nonces.py::test_gas_limit_cap_counts_keyed_nonce_access_transaction[fork_Bogota-transaction_test-at_cap-floor]]"'
+upstream = "As of 2026-12-06, no report upstream"

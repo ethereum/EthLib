@@ -2110,7 +2110,7 @@ def tx_settle(fork: str, tx: bytes, base_fee: int, gas_left: int, refund_counter
     """Settle the gas of a transaction that passes the gas, nonce and fee rules."""
     ...
 
-def tx_run(fork: str, chain_id: int, tx: bytes, state: bytes, env: bytes, /) -> tuple[bytes, bytes, int, bool, list[tuple[bytes, int, int, bytes, list[tuple[bytes, int]]]]]:
+def tx_run(fork: str, chain_id: int, tx: bytes, state: bytes, env: bytes, /) -> tuple[bytes, bytes, int, bool | None, bytes, list[tuple[bytes, int, int, bytes, list[tuple[bytes, int]]]]]:
     """Run one transaction on a state, in a block with no transaction before."""
     ...
 

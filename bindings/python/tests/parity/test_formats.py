@@ -3,6 +3,7 @@
 import pytest
 
 from ethlib import JsonValue
+from raising import raises
 
 from . import runners
 from .catalogue import BOGOTA_DEVNET, EXCLUDED_FORMATS, HEZE_DEVNET, Case, in_scope
@@ -77,7 +78,7 @@ def test_bogota_networks_run_only_on_the_bogota_devnet(
 
 def test_bogota_of_a_suite_without_a_plan_fails():
     # A new suite with Bogota networks needs a plan of its own, not the plan of another devnet.
-    with pytest.raises(KeyError, match=r"\A'execution-spec-tests'\Z"):
+    with raises(KeyError, "'execution-spec-tests'"):
         runners.plan(Case("execution-spec-tests", "", "Bogota", "state_test", "id", "x.json"))
 
 

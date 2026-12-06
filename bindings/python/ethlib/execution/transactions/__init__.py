@@ -113,7 +113,10 @@ class Run(NamedTuple):
     state_root: bytes
     logs_hash: bytes
     gas_used: int
-    succeeded: bool
+    # A frame transaction has no success, since each of its frames has a status.
+    succeeded: bool | None
+    # The receipt is its typed encoding, as a block holds it.
+    receipt: bytes
     # Each account is its address, nonce, balance and code, then its storage slots with values.
     accounts: list[tuple[bytes, int, int, bytes, list[tuple[bytes, int]]]]
 

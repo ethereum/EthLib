@@ -39,7 +39,7 @@ from json_values import (
 )
 from raising import raises_shape
 from rlp_items import as_int, as_list
-from transactions.expected_errors import expected_template
+from transactions.expected_errors import FRAME_TX_TYPE, expected_template, kind_of
 from transactions.test_inclusion_archive import names_in_block
 from transactions.test_transactions import CHAIN_ID, FORK_OF_NETWORK
 from yaml_values import load as load_yaml
@@ -124,7 +124,17 @@ def _transaction(root: Path, case: Case) -> None:
     tx = _hex(as_str(fixture, "txbytes"))
     outcome = as_object(fixture, "result", case.fork)
     fork = _NETWORK_FORK[case.fork]
-    if "exception" in outcome:
+    if "exception" in outcome and kind_of(tx) == FRAME_TX_TYPE:
+        # The static rules of EIP-8141 have no field layout to derive one message from.
+        # So the error names one of the exceptions, as the checks against the block do.
+        with pytest.raises(ValueError) as error:
+            transactions.check(fork, CHAIN_ID, tx)
+        expected = as_str(outcome, "exception").split("|")
+        assert any(names_in_block(e, str(error.value)) for e in expected), (
+            expected,
+            str(error.value),
+        )
+    elif "exception" in outcome:
         intrinsic = int(as_str(outcome.get("intrinsicGas", "0x0")), 16) or None
         template = expected_template(as_str(outcome, "exception"), fork, tx, CHAIN_ID, intrinsic)
         with raises_shape(ValueError, template):
@@ -266,7 +276,7 @@ def state_test_input(
 
 
 def check_state_test_receipt(
-    post: dict[str, JsonValue], logs_hash: bytes, gas_used: int, succeeded: bool
+    post: dict[str, JsonValue], logs_hash: bytes, gas_used: int, succeeded: bool | None
 ) -> None:
     """Check the logs and any gas and success fields pinned by a state test."""
     assert logs_hash == _hex(as_str(post, "logs")), "logs hash differs"
@@ -296,6 +306,8 @@ def _state_test(root: Path, case: Case) -> None:
         got, expected = _accounts(run.accounts), _expected_accounts(as_object(post, "state"))
         raise AssertionError(_state_diff(got, expected))
     check_state_test_receipt(post, run.logs_hash, run.gas_used, run.succeeded)
+    if pinned := as_str(as_object(post.get("receipt", {})).get("rlp", "")):
+        assert run.receipt == _hex(pinned), "receipt bytes differ"
 
 
 # The forks of a network of the blockchain tests, in order, and how each activates.

@@ -90,10 +90,14 @@ def ofInput (input : ByteArray) : Except StateInputError State := do
   let entries ← (items.mapM ofEntryItem).mapError .badAccount
   ofEntries entries
 
+/-- The state root of a state, with Keccak-256, or the code and message of its error. -/
+def rootHashOf (state : State) : Result Hash32 :=
+  toResult none ((stateRoot Cryptography.Hash.Keccak.keccak256 state).mapError
+    StateInputError.noRoot)
+
 /-- The 32-byte state root of a state, with Keccak-256, or the code and message of its error. -/
 def rootOf (state : State) : Result ByteArray := do
-  return ⟨(← toResult none ((stateRoot Cryptography.Hash.Keccak.keccak256 state).mapError
-    StateInputError.noRoot)).toArray⟩
+  return ⟨(← rootHashOf state).toArray⟩
 
 /-- The 32-byte state root, with Keccak-256, of the state that `input` encodes. -/
 @[export eth_state_root]

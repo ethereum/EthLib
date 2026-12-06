@@ -16334,7 +16334,7 @@
       {"constructor": "frameTransaction", "code": 22}]}],
    "error_class": "TransactionError",
    "docstring":
-   "The intrinsic gas of a transaction, without the call data floor.\n\nFrom Glamsterdam it reads the sender, so the signature must name one.\n\nBefore Glamsterdam the sender changes nothing, so any address stands in for it."},
+   "The intrinsic gas of a transaction, without the call data floor.\n\nFrom Glamsterdam it reads the sender, so the signature must name one.\n\nA frame transaction names its sender, and its intrinsic gas does not read it.\n\nBefore Glamsterdam the sender changes nothing, so any address stands in for it."},
   {"summary": "Check a transaction alone on the chain `chainId`.",
    "signature": "(fork: str, chain_id: int, tx: bytes) -> tuple[bytes, int]",
    "sequence_reader": null,
@@ -16452,7 +16452,7 @@
   {"summary":
    "Run one transaction on a state, in a block with no transaction before.",
    "signature":
-   "(fork: str, chain_id: int, tx: bytes, state: bytes, env: bytes) -> tuple[bytes, bytes, int, bool, list[tuple[bytes, int, int, bytes, list[tuple[bytes, int]]]]]",
+   "(fork: str, chain_id: int, tx: bytes, state: bytes, env: bytes) -> tuple[bytes, bytes, int, bool | None, bytes, list[tuple[bytes, int, int, bytes, list[tuple[bytes, int]]]]]",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Transactions.Exports.runExport",
    "method": "tx_run",
@@ -16477,7 +16477,7 @@
       {"constructor": "balanceOverflow", "code": 104}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Run one transaction on a state, in a block with no transaction before.\n\nThe arguments are the name of the fork, the chain ID, the transaction, the state and the block.\n\nThe state takes the form of the state root export, and the block is a list of ten items.\n\nA transaction that may not enter the block fails with the code of its inclusion error.\n\nAn error that aborts the run has the code of its state error, or 0.\n\nIt returns the state root, the hash of the encoding of the logs, the gas used and the success.\n\nLast come the accounts of the state after it, each with its code and its storage.\n\nThe state after it has no beneficiary reward, since a block pays that."},
+   "Run one transaction on a state, in a block with no transaction before.\n\nThe arguments are the name of the fork, the chain ID, the transaction, the state and the block.\n\nThe state takes the form of the state root export, and the block is a list of ten items.\n\nA transaction that may not enter the block fails with the code of its inclusion error.\n\nAn error that aborts the run has the code of its state error, or 0.\n\nIt returns the state root, the hash of the encoding of the logs, the gas used and the success.\n\nA frame transaction has no success, since each of its frames has a status.\n\nThen come the bytes of the receipt, and the accounts of the state after it.\n\nEach account comes with its code and its storage.\n\nThe state after it has no beneficiary reward, since a block pays that."},
   {"summary":
    "The trace of one transaction in the lines of EIP-3155: one per step, then the summary.",
    "signature":

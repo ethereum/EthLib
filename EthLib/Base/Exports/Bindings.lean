@@ -2472,7 +2472,7 @@ def bindings : List Binding := [
     [`EthLib.Execution.Transactions.TransactionError], some "TransactionError"⟩,
   ⟨"tx_run", `EthLib.Execution.Transactions.Exports.runExport,
     "(fork: str, chain_id: int, tx: bytes, state: bytes, env: bytes) -> " ++
-      "tuple[bytes, bytes, int, bool, list[tuple[bytes, int, int, bytes, " ++
+      "tuple[bytes, bytes, int, bool | None, bytes, list[tuple[bytes, int, int, bytes, " ++
       "list[tuple[bytes, int]]]]]",
     [`EthLib.Execution.Transactions.InclusionError, `EthLib.Execution.State.StateError],
     some "TransactionError"⟩,
