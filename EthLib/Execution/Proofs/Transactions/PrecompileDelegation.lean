@@ -1,6 +1,7 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Logic.Call
+public import EthLib.Execution.Proofs.Evm.Call.MessageCall
+public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Proofs.Transactions.FirstFrame
 public import EthLib.Execution.Proofs.Transactions.Unfold
 
@@ -58,10 +59,8 @@ theorem processMessageCall_of_delegatedPrecompile {target delegate precompile : 
     rw [processMessageCall_unfold, hfirst] at h
     simp only [htarget] at h
     obtain ⟨⟨evm, within⟩, hrun, h⟩ := bind_ok_iff.mp h
-    obtain ⟨herror, houtput, -⟩ := Evm.Logic.processMessage_of_disablePrecompiles
-      (address := precompile.toU256.toNat)
-      (by simp only [precompileAddress, FirstFrame.ofMeter, Option.bind_some, hmap, hpre,
-        ↓reduceIte]) rfl hrun
+    obtain ⟨herror, houtput, -⟩ := Evm.processMessage_of_disablePrecompiles
+      (by exact precompileAddress_of_precompiles rfl hmap hpre) (by rfl) hrun
     have herror : evm.error = none := herror
     have houtput : evm.output = .empty := houtput
     cases h

@@ -2262,15 +2262,15 @@ Instead of failing, the step may halt the frame with an error.
 Each holds for every kind of call with the one-counter meter: the first two from Berlin, the third from Pectra.
 
 A delegation to a precompile address runs no code, by [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator).
-`Logic.processMessage_of_disablePrecompiles` (`Logic/Call.lean`) proves it for one message.
-A message to a precompile address with precompiles off ends with no error, no output and all of its gas, whatever its code.
-`Logic.processMessage_callMessage_of_delegated` proves it for the message of a call that follows a delegation.
-`processMessageCall_of_delegatedPrecompile` (`Proofs/Transactions/PrecompileDelegation.lean`) proves it for the first frame of a transaction whose recipient delegates, from Pectra.
+`processMessage_of_disablePrecompiles` (`Proofs/Evm/Call/MessageCall.lean`) proves it for one message.
+A message to a precompile address with precompiles off ends with no error, no output and the gas meter it starts with, whatever its code.
+`processMessage_callMessage_of_delegatedPrecompile` (`Proofs/Evm/Call/Instructions.lean`) proves it for the message of a call that follows a delegation.
+`processMessageCall_of_delegatedPrecompile` (`Proofs/Transactions/PrecompileDelegation.lean`) proves it, from Pectra, for a call transaction whose recipient delegates: it ends with no error and no output.
 The precompile is the one that the transaction maps the address to.
-So in a simulated block, an address that a move or a code override takes out of the map runs its code, as any delegate does.
-The code that the state holds at a precompile address never runs through a delegation, even when it is not empty.
+In a simulated block, a delegation to an address that a move or a code override takes out of the map runs the code at that address, as any delegation does.
+While the transaction maps the address to a precompile, the code that the state holds there never runs through a delegation, even when it is not empty.
 So code that an earlier simulated block set there stays in the state, and a delegation to it in a later block still runs nothing.
-A value that the message carries still moves, and a move that fails gives no frame, so the theorems say nothing of it.
+The value that the message carries is still transferred, and a transfer that fails ends the run with an error, so the theorems say nothing of it.
 Before Pectra no code names a delegate.
 
 Every message that a step of a call or a creation sends is within the depth limit of 1024 (`depth_le_of_step_eq_child`, `Proofs/Evm/Call/Depth.lean`).

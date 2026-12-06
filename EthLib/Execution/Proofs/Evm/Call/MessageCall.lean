@@ -394,4 +394,31 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
   cases h
   exact ⟨rfl, rfl, .inr (.inr (Base.mapError_ok_iff.mp hst))⟩
 
+/-- A code address that the transaction maps to a precompile of the fork names that precompile. -/
+theorem precompileAddress_of_precompiles {message : Message fork} {code precompile : Address}
+    (hcode : message.codeAddress = some code)
+    (hmap : message.txEnv.precompiles code = some precompile)
+    (hpre : Precompiles.isPrecompile fork precompile.toU256.toNat = true) :
+    precompileAddress fork message = some precompile.toU256.toNat := by
+  simp only [precompileAddress, hcode, Option.bind_some, hmap, hpre, ↓reduceIte]
+
+/-- A message to a precompile with precompiles off ends with no error, no output and its meter. -/
+theorem processMessage_of_disablePrecompiles [LawfulGasMeter Meter] {message : Message fork}
+    {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }} {address : Nat}
+    (hpre : precompileAddress fork message = some address)
+    (hoff : message.disablePrecompiles = true)
+    (h : processMessage fork message state substate meter held = .ok ended) :
+    ended.val.error = none ∧ ended.val.output = .empty ∧ ended.val.gas = meter := by
+  rw [processMessage_unfold] at h
+  unfold startState at h
+  obtain ⟨ended0, hdo, rfl⟩ := Base.map_ok_iff.mp h
+  split at hdo <;> (dsimp only at hdo; split at hdo)
+  all_goals
+    obtain ⟨state1, -, hdo⟩ := Base.bind_ok_iff.mp hdo
+    simp only [hpre] at hdo
+    cases hdo
+    simp [rollbackOnError, startFrame]
+
 end EthLib.Execution.Evm

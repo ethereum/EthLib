@@ -132,8 +132,8 @@ def test_precompile_code(overrides: Mapping[str, Any], data: list[str]) -> None:
     assert _return_data(overrides, [IDENTITY, MOVED]) == data
 
 
-# An account that delegates to the SHA-256 precompile, and an account whose code calls it.
-# That code returns the data of its call.
+# An account that delegates to the SHA-256 precompile, and a proxy whose code calls that account.
+# The proxy returns what its call returns.
 SHA256: Final = f"0x{2:040x}"
 DELEGATOR: Final = f"0x{0xC3:040x}"
 PROXY: Final = f"0x{0xC4:040x}"
@@ -143,7 +143,7 @@ SHA256_1234: Final = f"0x{hashlib.sha256(bytes.fromhex('1234')).hexdigest()}"
 
 
 def _delegation_data(overrides: list[Mapping[str, Any]]) -> list[list[str]]:
-    """The data of calls to the delegator, to the proxy and to SHA-256 in each block.
+    """The return data of calls to the delegator, to the proxy and to SHA-256 in each block.
 
     The first block also sets the delegation of the delegator and the code of the proxy.
     """
@@ -174,7 +174,7 @@ DELEGATION_TO_PRECOMPILE = [
 def test_delegation_to_precompile(
     overrides: list[Mapping[str, Any]], data: list[list[str]]
 ) -> None:
-    """A delegation to a precompile address runs its code, or empty code when no code replaces it.
+    """A delegation to a precompile runs the code that replaces it in its block, else empty code.
 
     This holds for the first frame and for an inner CALL, also when an earlier block set the code.
     """

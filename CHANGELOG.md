@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `EthLib.Execution.Evm.Logic.processMessage_of_disablePrecompiles` (`Execution/Proofs/Evm/Logic/Call.lean`) states that a message to a precompile address with precompiles off ends with no error, no output and the gas it started with, whatever code it carries.
+- In Lean, `EthLib.Execution.Evm.processMessage_of_disablePrecompiles` (`Execution/Proofs/Evm/Call/MessageCall.lean`) states that a message to a precompile address with precompiles off ends with no error, no output and the gas meter it started with, whatever code it carries.
   So a delegation of [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator) to a precompile address runs empty code, even when the state holds code at that address.
-  `Logic.processMessage_callMessage_of_delegated` states it for the message of a call whose callee delegates to an address that the transaction maps to a precompile.
+  `precompileAddress_of_precompiles` (same file) names the precompile that the transaction maps a code address to.
+  `processMessage_callMessage_of_delegatedPrecompile` (`Execution/Proofs/Evm/Call/Instructions.lean`) states it for the message of a call whose callee delegates to an address that the transaction maps to a precompile.
   `processMessageCall_of_delegatedPrecompile` (`Execution/Proofs/Transactions/PrecompileDelegation.lean`) states it from Pectra for a call transaction whose recipient delegates to such an address: it ends with no error and no output.
 
 - In Lean, `BuilderConfigSetting.resolve_eq_ok` (`Consensus/Proofs/KeymanagerApi/BuilderConfig.lean`) states each term of a builder configuration that the Keymanager API resolves, as [`builder_entry.yaml`](https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml) defines it.
