@@ -929,7 +929,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
 
 /-- The upgrades due at a slot keep activity up to the fixed epoch of the state before them.
 
-They must not cross into PQ, whose upgrade exits each unregistered validator at the fork epoch.
+They must not cross into PQ, whose upgrade exits each unregistered validator by the fork epoch.
 -/
 private theorem processUpgrades_activeKept {forked after : ForkedBeaconState preset}
     (computed : processUpgrades config checks forked = .ok after)

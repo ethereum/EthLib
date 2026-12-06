@@ -1069,7 +1069,7 @@ private theorem Run.activationExitDelay {first last : ForkedBeaconState preset}
 
 /-- Every validator in a run from genesis to a state before PQ activates no later than it exits.
 
-The upgrade to PQ exits each validator without a PQ registration at the fork epoch, even one
+The upgrade to PQ exits each validator without a PQ registration by the fork epoch, even one
 not yet activated. -/
 theorem Run.activationExitOrder {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
@@ -1081,8 +1081,9 @@ theorem Run.activationExitOrder {first last : ForkedBeaconState preset}
 
 The gap is one epoch and the seed lookahead.
 
-The upgrade to PQ exits each validator without a PQ registration at the fork epoch, even one
-not yet activated. -/
+The upgrade to PQ exits each validator without a PQ registration by the fork epoch.
+
+One activated fewer than `1 + MAX_SEED_LOOKAHEAD` epochs before, or not yet, loses the gap. -/
 theorem Run.exit_activation_gap {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (genesis : Genesis (config := config) (checks := checks) first) (early : last.fork < .pq) :
@@ -1094,10 +1095,12 @@ theorem Run.exit_activation_gap {first last : ForkedBeaconState preset}
 
 /-- Each assigned exit reached from genesis before PQ waits the withdrawal delay.
 
-The upgrade to PQ exits an unregistered validator that is not slashed at the fork epoch.
+The upgrade to PQ lowers to the fork epoch the exit of an unregistered validator that exits later.
 
-It can withdraw `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` epochs later, which may be
-shorter than the withdrawal delay. -/
+Unless it is slashed, it caps its withdrawable epoch at the fork epoch plus
+`UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY`.
+
+The bound fails when the config sets that delay below `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`. -/
 theorem Run.exit_withdrawable_delay {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (genesis : Genesis (config := config) (checks := checks) first) (early : last.fork < .pq) :
@@ -1140,7 +1143,7 @@ theorem Run.exitWithdrawableOrder {first last : ForkedBeaconState preset}
 
 /-- Before PQ, from genesis, a validator with an assigned exit has reached its activation.
 
-The upgrade to PQ exits each validator without a PQ registration at the fork epoch, even one
+The upgrade to PQ exits each validator without a PQ registration by the fork epoch, even one
 not yet activated. -/
 theorem Run.exit_activated {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
