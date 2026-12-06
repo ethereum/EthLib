@@ -214,8 +214,8 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix_with {checks : S
     notAnchor notAnchorBlock
   rw [parentRoot, baseFound, Option.some.injEq] at parentFound
   subst parentFound
-  obtain ⟨advanced, slotsOk, _, _, _, _⟩ := stateTransition_ok transition
-  obtain ⟨boundary, prefixOk, _⟩ := processSlots_split below (message ▸ above) slotsOk
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  obtain ⟨boundary, prefixOk, _⟩ := processSlots_split below (message ▸ above) run.advancedOk
   refine ⟨boundary, ?_, trans
     (fromPrefix prefixOk (message ▸ UInt64.le_of_lt above) transition)
     (reachable.relation_of_getAncestor_with R refl trans edge' anchorSlot

@@ -265,8 +265,8 @@ private theorem Store.Reachable.exists_run_of_blockState {config : Config}
   obtain ⟨parentBlock, parentFound, -⟩ := linked.stateAfter _ _ parentHeld
   have lower := linked.parentsBelow _ _ _ found parentFound
   obtain ⟨tailP, extraP, headersP, lastP⟩ := previous
-  obtain ⟨_, _, _, _, blockOk, _⟩ := stateTransition_ok transitioned
-  obtain ⟨bodyRoot, bodyHashed, -⟩ := latestBlockHeader_processBlock blockOk
+  obtain ⟨run, -⟩ := stateTransition_steps transitioned
+  obtain ⟨bodyRoot, bodyHashed, -⟩ := latestBlockHeader_processBlock run.processedOk
   obtain ⟨tail, headersT, -⟩ :=
     exists_run_of_stateTransition pre tailP transitioned fun next scheduled =>
       early next scheduled held

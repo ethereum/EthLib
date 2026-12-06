@@ -119,9 +119,11 @@ private theorem getBlockRootAtSlot_stateTransition {signed : SignedBeaconBlock p
       (state.slot ≤ slot ∧ (root = signed.message.parentRoot ∨
         (hashTreeRoot state = .ok (Vector.replicate 32 0) ∧
           hashTreeRoot state.latestBlockHeader = .ok root))) := by
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok computed
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  have blockOk := run.processedOk
   rw [getBlockRootAtSlot_congr (processBlock_slot blockOk) (processBlock_blockRoots blockOk)]
     at read
+  have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨-, -, slotsOk⟩ := slotsOk
   -- The first slot after a block fills the state root of the header of that block.

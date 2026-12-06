@@ -467,10 +467,11 @@ theorem JustifiedEarly.of_stateTransition {engine : ExecutionEngine preset fork}
     (early : JustifiedEarly state)
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     JustifiedEarly after := by
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok computed
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, -, slotsOk⟩ := slotsOk
-  exact (early.of_advanceSlots slotsOk).of_frame (frame_processBlock blockOk)
+  exact (early.of_advanceSlots slotsOk).of_frame (frame_processBlock run.processedOk)
 
 /-- A block that the transition accepts keeps the previous justified epoch below the previous one.
 
@@ -485,10 +486,11 @@ theorem JustifiedSeparated.of_stateTransition {engine : ExecutionEngine preset f
     (separated : JustifiedSeparated state)
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     JustifiedSeparated after := by
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok computed
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, -, slotsOk⟩ := slotsOk
   exact (JustifiedSeparated.of_advanceSlots holds early separated slotsOk).of_frame
-    (frame_processBlock blockOk)
+    (frame_processBlock run.processedOk)
 
 end EthLib.Consensus

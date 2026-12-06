@@ -594,13 +594,14 @@ theorem pendingAtOwnEpoch_stateTransition {anchorEpoch : Epoch} {config : Config
     (holds : PendingAtOwnEpoch anchorEpoch state) (sound : Invariant state)
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     PendingAtOwnEpoch anchorEpoch after := by
-  obtain ⟨advanced, slotsOk, _, _, blockOk, _⟩ := stateTransition_ok computed
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, _, advancing⟩ := slotsOk
   exact pendingAtOwnEpoch_block ((advanceSlots_invariant_of
     (fun s t => PendingAtOwnEpoch anchorEpoch s → PendingAtOwnEpoch anchorEpoch t) (fun _ kept =>
         kept)
     (fun _ one two kept => two (one kept)) (fun _ ok kept => pendingAtOwnEpoch_advanceSlot kept ok)
-    sound advancing).2.2 holds) blockOk
+    sound advancing).2.2 holds) run.processedOk
 
 end EthLib.Consensus

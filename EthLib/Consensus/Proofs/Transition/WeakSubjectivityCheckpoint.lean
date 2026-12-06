@@ -32,10 +32,10 @@ theorem checkpointBlockRoot_of_stateTransition {pre post : BeaconState preset fo
     (computed : stateTransition config checks engine pre signed true = .ok post)
     (started : computeStartSlotAtEpoch preset epoch = .ok signed.message.slot) :
     checkpointBlockRoot post epoch = (SszType.hashTreeRoot signed.message).mapError .ssz := by
-  obtain ⟨advanced, -, -, -, processed, rooted⟩ := stateTransition_ok computed
-  obtain ⟨bodyRoot, bodyRooted, header⟩ := latestBlockHeader_processBlock processed
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  obtain ⟨bodyRoot, bodyRooted, header⟩ := latestBlockHeader_processBlock run.processedOk
   have atSlot := (stateTransition_slot computed).2
-  exact checkpointBlockRoot_of_block (atSlot ▸ started) (rooted rfl) bodyRooted header
+  exact checkpointBlockRoot_of_block (atSlot ▸ started) (run.rootOk rfl) bodyRooted header
 
 /-- A state at an empty first slot of an epoch gives the root of the last block before it.
 
@@ -52,10 +52,10 @@ theorem checkpointBlockRoot_of_processSlots {pre post wsState : BeaconState pres
     (advanced : processSlots config slotChecks post slot = .ok wsState)
     (started : computeStartSlotAtEpoch preset epoch = .ok slot) :
     checkpointBlockRoot wsState epoch = (SszType.hashTreeRoot signed.message).mapError .ssz := by
-  obtain ⟨_, -, -, -, processed, rooted⟩ := stateTransition_ok computed
-  obtain ⟨bodyRoot, bodyRooted, header⟩ := latestBlockHeader_processBlock processed
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  obtain ⟨bodyRoot, bodyRooted, header⟩ := latestBlockHeader_processBlock run.processedOk
   -- The empty slots fill the state root of the header of the block, once.
-  have filled := processSlots_latestBlockHeader_of_zero (by rw [header]) (rooted rfl) nonzero
+  have filled := processSlots_latestBlockHeader_of_zero (by rw [header]) (run.rootOk rfl) nonzero
     advanced
   rw [header] at filled
   have atSlot := (processSlots_slot advanced).2

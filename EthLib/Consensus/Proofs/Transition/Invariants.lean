@@ -3300,9 +3300,9 @@ theorem stateTransition_invariant
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool} (holds : Invariant state)
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     Invariant after ∧ state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch := by
-  obtain ⟨advanced, slotsOk, _, _, blockOk, _⟩ := stateTransition_ok computed
-  obtain ⟨advancedHolds, finalized⟩ := processSlots_invariant holds slotsOk
-  have frame := frame_processBlock blockOk
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  obtain ⟨advancedHolds, finalized⟩ := processSlots_invariant holds run.advancedOk
+  have frame := frame_processBlock run.processedOk
   refine ⟨frame.invariant advancedHolds, ?_⟩
   rw [frame.finalized]
   exact finalized
