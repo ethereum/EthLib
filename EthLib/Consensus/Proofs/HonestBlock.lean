@@ -429,8 +429,10 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
   obtain ⟨proposer, found, pubkey, notSlashed⟩ := owned
   -- The steps before the operations pass, and keep what the attestations and deposits read.
   obtain ⟨input, computed, proposerI, kept, indexI, eth1I, pendingI, scoresI⟩ :=
-    stateBeforeOperations_honestBlock_deposits beforeGloas apart honestBlock
-      ⟨proposer, found, pubkey, notSlashed⟩ fresh votesRoom periodFits executes
+    stateBeforeOperations_honestBlock_deposits apart honestBlock
+      ⟨proposer, found, pubkey, notSlashed⟩ fresh votesRoom periodFits
+      (fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas)) (fun _ => executes)
+      (fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas))
   have holdsI := kept.budget _ _ holds
   have slotI := kept.slot
   have validatorsI := kept.validators
