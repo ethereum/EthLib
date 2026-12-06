@@ -146,11 +146,12 @@ instance : SszType ValidatorIdentityResponse :=
 
 instance : ApiSpelling ValidatorIdentityResponse := .unmarked
 
-/-- The JSON of an entry of the validators answer, with the status as the API names it. -/
-def ValidatorResponse.toJson (entry : ValidatorResponse) : Except Err Json := do
+/-- The JSON of an entry of the validators answer at a fork, with the status as the API names it. -/
+def ValidatorResponse.toJson (fork : Fork) (entry : ValidatorResponse) : Except Err Json := do
+  -- The record of the validator takes the layout of the fork.
   return Json.mkObj [("index", .str (toString entry.index.toNat)),
     ("balance", .str (toString entry.balance.toNat)), ("status", .str entry.status.name),
-    ("validator", ← toApiJson entry.validator)]
+    ("validator", ← @toApiJson _ (Validator.sszAt fork) _ entry.validator)]
 
 /-! ## Answers -/
 
@@ -246,7 +247,7 @@ def validatorsResponse (state : BeaconState preset fork) (ids : List ValidatorId
     (filter : StatusFilter) : Except ErrorMessage ApiEnvelope := do
   -- An entry with no JSON gives code 500.
   let entries ← (stateValidators state ids filter).mapM fun entry =>
-    entry.toJson.mapError fun _ => internalError "no JSON of an entry"
+    (entry.toJson fork).mapError fun _ => internalError "no JSON of an entry"
   -- The validators endpoint: the data is the array of the entries, with no version.
   return { data := .arr entries.toArray }
 

@@ -54,7 +54,7 @@ def registryQuery {preset : Preset} {fork : Fork} (state : BeaconState preset fo
       let [text] := ids | rejectArgument none "the query validator takes exactly one identifier"
       let id ← toResult none (BeaconApi.parseValidatorId text)
       let entry ← toResult none (BeaconApi.stateValidator state id)
-      let data ← toResult none (entry.toJson.mapError fun fault =>
+      let data ← toResult none ((entry.toJson fork).mapError fun fault =>
         BeaconApi.internalError (reprStr fault))
       return { data }
   | "validator_balances" =>

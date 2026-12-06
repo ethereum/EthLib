@@ -217,13 +217,19 @@ instance {switch fork : Fork} {α : Type} {codec : SszType α} [LawfulSszProject
   root_eq := RootedForkList.root_eq
   encode_eq l := LawfulSszProjection.encode_eq (α := ForkList switch fork α limit) l.toForkList
 
+/-- A rooted list whose elements each read back from their values reads back. -/
+theorem RootedForkList.ofValue_toValue_of {switch fork : Fork} {α : Type} {codec : SszType α}
+    {limit : Nat} {l : RootedForkList switch fork α limit}
+    (back : ∀ a ∈ l.data, ofValue (toValue a) = .ok a) : ofValue (toValue l) = .ok l := by
+  change ofForkList <$>
+    (ofValue (toValue l.toForkList) : Except Err (ForkList switch fork α limit)) = .ok l
+  rw [ForkList.ofValue_toValue_of back]
+  exact congrArg Except.ok (RootedForkList.ext (RootedForkList.data_ofForkList _))
+
 /-- A rooted list is lawful when its elements are. -/
 instance {switch fork : Fork} {α : Type} {codec : SszType α} [LawfulSszType α] {limit : Nat} :
     LawfulSszType (RootedForkList switch fork α limit) :=
-  .ofProjection fun l => by
-    change ofForkList <$>
-      (ofValue (toValue l.toForkList) : Except Err (ForkList switch fork α limit)) = .ok l
-    rw [LawfulSszType.ofValue_toValue]
-    exact congrArg Except.ok (RootedForkList.ext (RootedForkList.data_ofForkList _))
+  .ofProjection fun _ =>
+    RootedForkList.ofValue_toValue_of fun a _ => LawfulSszType.ofValue_toValue a
 
 end EthLib.Serialization.Ssz

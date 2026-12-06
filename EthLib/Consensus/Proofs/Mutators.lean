@@ -938,7 +938,7 @@ theorem queueExcessActiveBalance_steps {state after : BeaconState preset fork}
     simp only [pure, Except.pure, Except.ok.injEq] at computed
     subst computed
     -- Without an excess nothing else is read, so any record, queue and state stand for them.
-    exact ⟨⟨balance, balanceOk, ⟨default, default, 0, false, 0, 0, 0, 0⟩,
+    exact ⟨⟨balance, balanceOk, ⟨default, default, 0, false, 0, 0, 0, 0, default, default⟩,
       fun above => absurd above notAbove, state.pendingDeposits electra,
       fun above => absurd above notAbove, state, fun above => absurd above notAbove⟩,
       by simp only [QueueExcessActiveBalanceRun.result, notAbove, ↓reduceIte]⟩

@@ -315,12 +315,17 @@ instance {α β : Type} [SszType α] [LawfulSszProjection α] [SszFields β]
             · cases others : ofValues (β := β) values <;> simp [others, conv]
     | [], _, count, _ => simp [descs] at count
 
+/-- A field and the fields after it read back from their values when each of them does. -/
+theorem SszFields.ofValues_toValues_prod {α β : Type} [SszType α] [SszFields β] {a : α} {b : β}
+    (head : ofValue (toValue a) = .ok a) (tail : ofValues (toValues b) = .ok b) :
+    ofValues (toValues (a, b)) = .ok (a, b) := by
+  simp [toValues, ofValues, head, tail, bind, Except.bind, pure, Except.pure]
+
 /-- A lawful field before lawful fields makes lawful fields. -/
 instance {α β : Type} [SszType α] [LawfulSszType α] [SszFields β] [LawfulSszFields β] :
     LawfulSszFields (α × β) :=
-  .ofProjection fun pair => by
-    simp [toValues, ofValues, LawfulSszType.ofValue_toValue, LawfulSszFields.ofValues_toValues,
-      bind, Except.bind, pure, Except.pure]
+  .ofProjection fun _ => SszFields.ofValues_toValues_prod (LawfulSszType.ofValue_toValue _)
+    (LawfulSszFields.ofValues_toValues _)
 
 /-- Fields of well-formed types, each admitting its value, all have roots. -/
 theorem fieldRoots_total : ∀ {fields : List (Desc × Value)},

@@ -1033,7 +1033,7 @@ theorem ChainHolds.of_advanceSlotAcross {start : RunStart} {step : BlockStep}
 
 /-- One slot of a chain succeeds, with the upgrades due at the slot it reaches. -/
 theorem ChainHolds.advanceSlotAcross_exists_ok
-    [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
+    [∀ fork, Serialization.Ssz.LawfulSszProjection (BeaconState preset fork)]
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]

@@ -206,9 +206,10 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
 
 -- The fields of every fork make a tuple of forty-nine, beyond the default size of the search.
+-- Each layout of the registry omits some fields of a validator, so the state is only a projection.
 set_option synthInstance.maxSize 512 in
-instance : LawfulSszType (BeaconState preset fork) :=
-  .forkContainer
+instance : LawfulSszProjection (BeaconState preset fork) :=
+  LawfulSszProjection.forkContainer
     (fun gloas => by
       have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) gloas
       have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) gloas
@@ -232,6 +233,29 @@ instance : LawfulSszType (BeaconState preset fork) :=
           bellatrix, capella, electra, fulu, gloas, heze, not_lt_of_switch, lt_of_not_switch],
      by simp [BeaconState.names],
      BeaconState.names_nodup⟩
-    (fun _ => rfl) (fun _ => rfl)
+    (fun _ => rfl)
+
+-- The fields after the registry make a tuple beyond the default size of the search.
+set_option synthInstance.maxSize 512 in
+/-- A state reads back from its value when each validator is zero in the fields its fork omits. -/
+theorem BeaconState.ofValue_toValue_of_keys {state : BeaconState preset fork}
+    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) :
+    SszType.ofValue (SszType.toValue state) = .ok state := by
+  have registry : SszType.ofValue (SszType.toValue state.validators) = .ok state.validators :=
+    RootedForkList.ofValue_toValue_of fun validator member =>
+      Validator.ofValue_toValue_sszAt (keys validator member)
+  refine SszType.forkContainer_ofValue_toValue ?_ rfl
+  -- Each field before the registry reads back on its own, and the fields after it are lawful.
+  repeat first
+    | exact SszFields.ofValues_toValues_prod registry (LawfulSszFields.ofValues_toValues _)
+    | refine SszFields.ofValues_toValues_prod (LawfulSszType.ofValue_toValue _) ?_
+    | refine ofValues_toValues_presentFieldsProd _ (fun _ => LawfulSszType.ofValue_toValue _) ?_
+
+/-- The bytes of a state decode to it when each validator is zero in the fields its fork omits. -/
+theorem BeaconState.deserialize_serialize_of_keys {state : BeaconState preset fork}
+    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) {data : ByteArray}
+    (wrote : SszType.serialize state = .ok data) :
+    SszType.deserialize (BeaconState preset fork) data = .ok state :=
+  SszType.deserialize_serialize_of (BeaconState.ofValue_toValue_of_keys keys) wrote
 
 end EthLib.Consensus

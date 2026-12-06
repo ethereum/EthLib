@@ -173,19 +173,28 @@ theorem lawful_presentFieldsProd_projection (p : Prop) [Decidable p] (α β : Ty
         subst read
         simp [toValues, present, LawfulSszFieldsProjection.toValues_of_ofValues tail]
 
+/-- A field present when `p` holds, then the fields after it, read back when each of them does. -/
+theorem ofValues_toValues_presentFieldsProd (p : Prop) [Decidable p] {α β : Type} [SszType α]
+    [SszFields β] {a : p → α} {b : β}
+    (head : ∀ present : p, ofValue (toValue (a present)) = .ok (a present))
+    (tail : ofValues (toValues b) = .ok b) :
+    @ofValues _ (presentFieldsProd p α β) (@toValues _ (presentFieldsProd p α β) (a, b)) =
+      .ok (a, b) := by
+  letI := presentFieldsProd p α β
+  by_cases present : p
+  · simp [toValues, ofValues, present, head present, tail, bind, Except.bind, pure, Except.pure]
+  · simp only [toValues, ofValues, present, dite_false, tail, bind, Except.bind, pure,
+      Except.pure]
+    exact congrArg Except.ok (Prod.ext (funext fun h => absurd h present) rfl)
+
 /-- A field present when `p` holds, in front of lawful fields, is lawful. -/
 theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszType α]
     [LawfulSszType α] [SszFields β] [LawfulSszFields β] :
     @LawfulSszFields ((p → α) × β) (presentFieldsProd p α β) := by
   letI := presentFieldsProd p α β
   haveI := lawful_presentFieldsProd_projection p α β
-  refine .ofProjection fun pair => ?_
-  by_cases present : p
-  · simp [toValues, ofValues, present, LawfulSszType.ofValue_toValue,
-      LawfulSszFields.ofValues_toValues, bind, Except.bind, pure, Except.pure]
-  · simp only [toValues, ofValues, present, dite_false,
-      LawfulSszFields.ofValues_toValues, bind, Except.bind, pure, Except.pure]
-    exact congrArg Except.ok (Prod.ext (funext fun h => absurd h present) rfl)
+  exact .ofProjection fun _ => ofValues_toValues_presentFieldsProd p
+    (fun _ => LawfulSszType.ofValue_toValue _) (LawfulSszFields.ofValues_toValues _)
 
 /-- A field present when `p` holds, as the last field of a container, is a projection. -/
 theorem lawful_presentFields_projection (p : Prop) [Decidable p] (α : Type) [SszType α]

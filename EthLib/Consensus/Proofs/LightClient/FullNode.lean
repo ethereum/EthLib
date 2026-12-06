@@ -34,7 +34,7 @@ The node is read at a generalized index of at least two, and the root is the roo
 
 The check of a normalized branch accepts the branch at that index and against that root. -/
 theorem computeMerkleProof_isValidNormalizedMerkleBranch {α : Type} [SszType α]
-    [LawfulSszType α] (value : α) {gindex : Nat} (named : 2 ≤ gindex) {leaf : Bytes32}
+    [LawfulSszProjection α] (value : α) {gindex : Nat} (named : 2 ≤ gindex) {leaf : Bytes32}
     (read : nodeRoot (SszType.desc α) (SszType.toValue value) gindex = .ok ⟨leaf.toArray⟩) :
     ∃ root branch, SszType.hashTreeRoot value = .ok root ∧
       computeMerkleProof value gindex = .ok branch ∧

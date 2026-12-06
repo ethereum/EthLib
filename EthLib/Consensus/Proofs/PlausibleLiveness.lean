@@ -67,7 +67,7 @@ The run gathers the votes of all slots of the epoch but the last.
 
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 private theorem exists_epochStage
-    [∀ fork, LawfulSszType (BeaconState preset fork)]
+    [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
     (parameters : DirectSafety.Parameters preset) (roots : preset.RootsReachPreviousEpoch)
@@ -171,7 +171,7 @@ Its votes are votes of honest validators, and no honest validator becomes slasha
 
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem plausible_liveness_beacon
-    [∀ fork, LawfulSszType (BeaconState preset fork)]
+    [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)

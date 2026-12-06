@@ -61,8 +61,9 @@ Before Gloas the step succeeds without a next slot.
 
 The hypothesis is kept at every fork, so that a run of slots can supply it.
 
-The SSZ type of the state is assumed lawful, which holds when its fixed lengths are positive. -/
-theorem processSlot_total [LawfulSszType (BeaconState preset fork)]
+The SSZ type of the state is assumed a lawful projection, which holds when its fixed lengths
+are positive. -/
+theorem processSlot_total [LawfulSszProjection (BeaconState preset fork)]
     -- The circular buffers of roots must have a positive length.
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat] (fits : state.slot.toNat + 1 < 2 ^ 64) :
     ∃ after, processSlot state = .ok after := by
@@ -180,9 +181,10 @@ theorem processHistoricalSummariesUpdate_total (capella : .shapella ≤ fork)
 
 The epoch transition runs on the state with the roots of the slot cached.
 
-The SSZ type of the state is assumed lawful, and the buffers of roots have a positive length. -/
+The SSZ type of the state is assumed a lawful projection, and the buffers of roots have a
+positive length. -/
 theorem advanceSlot_exists_ok {config : Config} {checks : SignatureChecks}
-    [LawfulSszType (BeaconState preset fork)] [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
+    [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
     (fits : state.slot.toNat + 1 < 2 ^ 64)
     (epoch : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot state = .ok cached →
@@ -212,7 +214,8 @@ Each state that the run reaches before its end must have a next slot.
 
 At the end of an epoch, the epoch transition must succeed on that state with its roots cached. -/
 theorem advanceSlots_exists_ok {config : Config} {checks : SignatureChecks}
-    [LawfulSszType (BeaconState preset fork)] [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat] :
+    [LawfulSszProjection (BeaconState preset fork)]
+    [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat] :
     ∀ {count : Nat} {state : BeaconState preset fork},
       (∀ steps < count, ∀ reached, advanceSlots config checks steps state = .ok reached →
         reached.slot.toNat + 1 < 2 ^ 64 ∧
@@ -234,7 +237,7 @@ theorem advanceSlots_exists_ok {config : Config} {checks : SignatureChecks}
 
 The conditions are those of a run of as many slots as the later slot is ahead of the state. -/
 theorem processSlots_exists_ok {config : Config} {checks : SignatureChecks}
-    [LawfulSszType (BeaconState preset fork)] [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
+    [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
     {slot : Slot} (later : state.slot < slot)
     (allowed : ∀ steps < slot.toNat - state.slot.toNat, ∀ reached,
       advanceSlots config checks steps state = .ok reached →

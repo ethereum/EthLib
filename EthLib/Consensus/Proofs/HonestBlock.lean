@@ -980,8 +980,9 @@ The block then passes the step of a run, which checks the signature and the stat
 
 The proposer must hold the public key of the secret key that signs.
 
-The encoding of a beacon state must be lawful, so that the state after the block has a root. -/
-theorem applySignedBlock_of_processBlock [LawfulSszType (BeaconState preset fork)]
+The encoding of a beacon state must be a lawful projection, so that the state after it has a
+root. -/
+theorem applySignedBlock_of_processBlock [LawfulSszProjection (BeaconState preset fork)]
     {state after : BeaconState preset fork} {key : Signatures.SecretKey}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
     (slot : block.slot = state.slot)

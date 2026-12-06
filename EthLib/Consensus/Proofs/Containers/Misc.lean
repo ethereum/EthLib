@@ -35,7 +35,49 @@ instance : LawfulSszType ForkVersions := .container (by decide) (fun _ => rfl) (
 
 instance : LawfulSszType Checkpoint := .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulSszType Validator := .container (by decide) (fun _ => rfl) (fun _ => rfl)
+-- The laws of a leanXMSS key live here, since the proofs of its module import leanVM.
+
+/-- A leanXMSS key encodes, decodes and roots as its bytes. -/
+instance : LawfulSszType XMSSPubkey :=
+  .wrapper XMSSPubkey.mk XMSSPubkey.bytes (fun _ => rfl) (fun _ => rfl)
+
+namespace Validator
+
+/-- In the layout of Phase 0, a validator is a lawful projection that omits its PQ fields. -/
+theorem lawful_sszPhase0 : @LawfulSszProjection Validator sszPhase0 :=
+  LawfulSszProjection.container (by decide) (fun _ => rfl)
+
+/-- In the layout of PQ, a validator is a lawful projection that omits its BLS key. -/
+theorem lawful_sszPq : @LawfulSszProjection Validator sszPq :=
+  LawfulSszProjection.container (by decide) (fun _ => rfl)
+
+/-- At every fork, the layout of a validator in the registry is a lawful projection. -/
+instance lawful_sszAt {fork : Base.Fork} : @LawfulSszProjection Validator (sszAt fork) := by
+  by_cases pq : Base.Fork.pq ≤ fork
+  · rw [show sszAt fork = sszPq from ite_eq_left pq]
+    exact lawful_sszPq
+  · rw [show sszAt fork = sszPhase0 from ite_eq_right pq]
+    exact lawful_sszPhase0
+
+/-- A validator whose omitted fields are zero reads back from its value in its fork's layout. -/
+theorem ofValue_toValue_sszAt {fork : Base.Fork} {validator : Validator}
+    (keys : validator.KeysAt fork) :
+    @SszType.ofValue _ (sszAt fork) (@SszType.toValue _ (sszAt fork) validator) =
+      .ok validator := by
+  unfold KeysAt at keys
+  by_cases pq : Base.Fork.pq ≤ fork
+  · rw [show sszAt fork = sszPq from ite_eq_left pq]
+    rw [ite_eq_left pq] at keys
+    cases validator
+    simp_all [SszType.toValue, SszType.ofValue, LawfulSszFields.ofValues_toValues, Functor.map,
+      Except.map]
+  · rw [show sszAt fork = sszPhase0 from ite_eq_right pq]
+    rw [ite_eq_right pq] at keys
+    cases validator
+    simp_all [SszType.toValue, SszType.ofValue, LawfulSszFields.ofValues_toValues, Functor.map,
+      Except.map]
+
+end Validator
 
 instance : LawfulSszType AttestationData := .container (by decide) (fun _ => rfl) (fun _ => rfl)
 

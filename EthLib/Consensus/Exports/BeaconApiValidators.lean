@@ -28,7 +28,9 @@ open EthLib.Exports (Result PyValue pyExport rejectArgument toResult)
 /-- The status of a validator with a balance at an epoch, with the name of its group. -/
 def apiValidatorStatusOf (args : PyValue × UInt64 × UInt64) : Result (String × String) := do
   let (validator, balance, epoch) := args
-  let validator ← toResult "document rejected" (BeaconApi.ofApiJson Validator validator.toJson)
+  -- The status reads no key, so the record is read in the layout of Phase 0, with the BLS key.
+  let validator ← toResult "document rejected"
+    (@BeaconApi.ofApiJson Validator Validator.sszPhase0 _ validator.toJson)
   let status := BeaconApi.validatorStatus validator balance epoch
   return (status.name, status.coarse.name)
 

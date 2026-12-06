@@ -2047,6 +2047,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Validator` gains the PQ fields `xmssPubkey` and `vrfRoot`, and the fork chooses the layout of each validator in the registry, as EIP-8530 specifies.
+  Before PQ the registry encodes the eight fields of Phase 0 with the BLS key; from PQ it encodes the nine fields of the PQ `Validator` of consensus-specs `pq`, with the leanXMSS key in the place of `pubkey` and under its name, and `vrf_root` second.
+  - `Validator.sszPhase0`, `Validator.sszPq` and `Validator.sszAt fork` are the two layouts and the choice; `Validators preset fork` names `Validator.sszAt fork` as its codec.
+    `Validator` no longer has a global `SszType` instance, so every encoding names its layout.
+    `ValidatorResponse.toJson` takes the fork and writes the record in its layout; the validator status export reads its record in the layout of Phase 0, since the status reads no key.
+  - `Validator.KeysAt fork` says that the keys the layout omits are zero: the BLS key from PQ, the leanXMSS key and the VRF root before.
+    A validator that meets it reads back from its value (`Validator.ofValue_toValue_sszAt`).
+  - `LawfulSszType Validator` and `LawfulSszType (BeaconState preset fork)` no longer hold, since a value may hold keys that its layout omits: they are now `LawfulSszProjection`.
+    `BeaconState.ofValue_toValue_of_keys` and `BeaconState.deserialize_serialize_of_keys` read a state back when each validator meets `KeysAt`.
+    Theorems that assumed `LawfulSszType (BeaconState preset fork)` now assume `LawfulSszProjection (BeaconState preset fork)`, which holds at every fork; they used only its root and admissibility laws.
+  - `ForkList.ofValue_toValue_of` and `RootedForkList.ofValue_toValue_of` read a list back when each element does, and `carryRooted` rebuilds the tree with the codec of the later fork.
+  - A `Validator` literal must give the two PQ fields; `getValidatorFromDeposit` gives them zero, since EthLib does not yet model the deposits of EIP-8530.
+  - `setOrAppendRooted` and its three theorems take the element codec as an implicit argument, and `carryRooted` and `zeroPerValidator` take a `RootedForkListWith`.
+    `ofElements_map_of_mem`, `SszFields.ofValues_toValues_prod`, `ofValues_toValues_presentFieldsProd` and `SszType.forkContainer_ofValue_toValue` are the read-back lemmas the lawful instances now share.
+
 - In Lean and Python, Heze gains the containers and the state fields of EIP-8483, the registration of post-quantum (PQ) data.
   This change adds the data only: the rules that process the requests come in a later change.
   - The containers `ValidatorPQRegistrationRequest`, `ValidatorPQRegistration`, `BuilderPQRegistrationRequest` and `BuilderPQRegistration` are new from Heze, with their progressive lists.

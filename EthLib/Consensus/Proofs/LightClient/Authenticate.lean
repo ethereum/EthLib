@@ -32,7 +32,7 @@ open Base Serialization.Ssz
 The node is read at the index of the branch, and the branch that the full node builds proves it.
 
 Otherwise the search over the two climbs names two different 64-byte messages with one hash. -/
-theorem isValidNormalizedMerkleBranch_value {α : Type} [SszType α] [LawfulSszType α]
+theorem isValidNormalizedMerkleBranch_value {α : Type} [SszType α] [LawfulSszProjection α]
     {leaf node root : Bytes32} {branch : List Bytes32} {gindex : Nat} (named : 2 ≤ gindex)
     (valid : isValidNormalizedMerkleBranch leaf branch gindex root = .ok true) (value : α)
     (rooted : SszType.hashTreeRoot value = .ok root)
@@ -219,7 +219,7 @@ theorem validateLightClientUpdate_finalized {config : Config} {checks : Signatur
     {currentSlot : Slot} {genesisValidatorsRoot : Root}
     (accepted : validateLightClientUpdate config checks store update currentSlot
       genesisValidatorsRoot = .ok ())
-    (finality : update.isFinalityUpdate = true) {α : Type} [SszType α] [LawfulSszType α]
+    (finality : update.isFinalityUpdate = true) {α : Type} [SszType α] [LawfulSszProjection α]
     -- Take any value whose root is the attested state root, such as the beacon state of that block.
     (state : α) (rooted : SszType.hashTreeRoot state = .ok update.attestedHeader.beacon.stateRoot) :
     ∃ gindex leaf, finalizedRootGindexAtSlot (preset := preset) (fork := fork) config
@@ -256,7 +256,7 @@ theorem validateLightClientUpdate_nextSyncCommittee {config : Config}
     (accepted : validateLightClientUpdate config checks store update currentSlot
       genesisValidatorsRoot = .ok ())
     -- This holds for an update that carries a committee branch.
-    (committee : update.isSyncCommitteeUpdate = true) {α : Type} [SszType α] [LawfulSszType α]
+    (committee : update.isSyncCommitteeUpdate = true) {α : Type} [SszType α] [LawfulSszProjection α]
     -- Take any value whose root is the attested state root, such as the beacon state of that block.
     (state : α) (rooted : SszType.hashTreeRoot state = .ok update.attestedHeader.beacon.stateRoot) :
     ∃ gindex leaf, nextSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
@@ -334,7 +334,7 @@ theorem validateLightClientUpdate_finalizedCheckpoint {config : Config}
       genesisValidatorsRoot = .ok ())
     (finality : update.isFinalityUpdate = true) {stateFork : Fork}
     -- Take a beacon state of a fork from Altair whose root is the attested state root.
-    [LawfulSszType (BeaconState preset stateFork)] (altair : .altair ≤ stateFork)
+    [LawfulSszProjection (BeaconState preset stateFork)] (altair : .altair ≤ stateFork)
     (state : BeaconState preset stateFork)
     (rooted : SszType.hashTreeRoot state = .ok update.attestedHeader.beacon.stateRoot)
     -- At the attested slot, the client must read the finalized root at the index of that fork.
@@ -375,7 +375,7 @@ theorem validateLightClientUpdate_nextSyncCommittee_state {config : Config}
       genesisValidatorsRoot = .ok ())
     -- This holds for an update that carries a committee branch.
     (committee : update.isSyncCommitteeUpdate = true) {stateFork : Fork}
-    [LawfulSszType (BeaconState preset stateFork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [LawfulSszProjection (BeaconState preset stateFork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
     -- Take a beacon state of a fork from Altair whose root is the attested state root.
     (altair : .altair ≤ stateFork) (state : BeaconState preset stateFork)
     (rooted : SszType.hashTreeRoot state = .ok update.attestedHeader.beacon.stateRoot)
@@ -410,7 +410,7 @@ theorem initializeLightClientStore_currentSyncCommittee {config : Config}
     {trustedBlockRoot : Root} {bootstrap : LightClientBootstrap preset fork}
     {store : LightClientStore preset fork}
     (computed : initializeLightClientStore config trustedBlockRoot bootstrap = .ok store)
-    {stateFork : Fork} [LawfulSszType (BeaconState preset stateFork)]
+    {stateFork : Fork} [LawfulSszProjection (BeaconState preset stateFork)]
     -- Take a beacon state of a fork from Altair whose root is the bootstrap header's state root.
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (altair : .altair ≤ stateFork)
     (state : BeaconState preset stateFork)

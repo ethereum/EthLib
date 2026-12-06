@@ -127,13 +127,20 @@ instance [LawfulSszProjection α] : LawfulSszProjection (ForkList switch fork α
     · simp only [encode, fixed, Bool.false_eq_true, ite_false]
       rfl
 
+/-- A fork-chosen list whose elements each read back from their values reads back. -/
+theorem ForkList.ofValue_toValue_of {l : ForkList switch fork α limit}
+    (back : ∀ a ∈ l.data, ofValue (toValue a) = .ok a) : ofValue (toValue l) = .ok l := by
+  have read : ofElements (l.data.toList.map toValue) = .ok l.data := by
+    simpa using ofElements_map_of_mem (items := l.data.toList) fun a member =>
+      back a (Array.mem_toList_iff.mp member)
+  simp only [toValue, ofValue, read, bind, Except.bind]
+  rw [dite_eq_left_of_eq_true (eq_true l.bound)]
+  rfl
+
 variable [LawfulSszType α]
 
 instance : LawfulSszType (ForkList switch fork α limit) :=
-  .ofProjection fun l => by
-    simp only [toValue, ofValue, ofElements_map, bind, Except.bind, Array.toArray_toList]
-    rw [dite_eq_left_of_eq_true (eq_true l.bound)]
-    rfl
+  .ofProjection fun _ => ForkList.ofValue_toValue_of fun a _ => LawfulSszType.ofValue_toValue a
 
 /-- The empty list has empty SSZ bytes. -/
 theorem serialize_forkList_empty :
@@ -319,6 +326,26 @@ theorem LawfulSszProjection.forkContainer {σ β : Type} [SszFields β]
         .container names fields build := by simp [SszType.forkContainer, from_]
     rw [chosen]
     exact LawfulSszProjection.container named right
+
+/-- A fork-chosen container reads back a value whose fields read back and build it again. -/
+theorem SszType.forkContainer_ofValue_toValue {σ β : Type} [SszFields β] {active : List Bool}
+    {names : List String} {fields : σ → β} {build : β → σ} {s : σ}
+    (read : SszFields.ofValues (SszFields.toValues (fields s)) = .ok (fields s))
+    (left : build (fields s) = s) :
+    @SszType.ofValue σ (SszType.forkContainer switch fork active names fields build)
+      (@SszType.toValue σ (SszType.forkContainer switch fork active names fields build) s) =
+      .ok s := by
+  by_cases from_ : switch ≤ fork
+  · rw [show SszType.forkContainer switch fork active names fields build =
+        .progressiveContainer active names fields build by simp [SszType.forkContainer, from_]]
+    show build <$> SszFields.ofValues (SszFields.toValues (fields s)) = .ok s
+    rw [read]
+    exact congrArg Except.ok left
+  · rw [show SszType.forkContainer switch fork active names fields build =
+        .container names fields build by simp [SszType.forkContainer, from_]]
+    show build <$> SszFields.ofValues (SszFields.toValues (fields s)) = .ok s
+    rw [read]
+    exact congrArg Except.ok left
 
 /-- A fork-chosen container is lawful when its kind at the fork is.
 

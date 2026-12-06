@@ -77,7 +77,8 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "ForkData", _, _ => some ⟨ForkData⟩
   | "SigningData", _, _ => some ⟨SigningData⟩
   | "Checkpoint", _, _ => some ⟨Checkpoint⟩
-  | "Validator", _, _ => some ⟨Validator⟩
+  -- A validator takes the layout of the fork.
+  | "Validator", _, fork => some { type := Validator, codec := Validator.sszAt fork }
   | "AttestationData", _, _ => some ⟨AttestationData⟩
   -- Altair replaces the pending attestations of a state by participation flags.
   | "PendingAttestation", preset, fork =>

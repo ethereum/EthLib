@@ -209,7 +209,7 @@ private theorem committees_exists_ok {state : BeaconState preset fork} {slot : S
 /-- A block of an honest proposer whose steps pass is signed into an honest step of a run.
 
 Each vote that it carries must be an honest vote, and it must gather the votes of the gap. -/
-private theorem exists_signed_of_processBlock [LawfulSszType (BeaconState preset fork)]
+private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState preset fork)]
     {gap : Nat} {state after : BeaconState preset fork} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork}
@@ -255,7 +255,7 @@ The least inclusion delay is at most one slot.
 
 The largest number of committees per slot is positive.
 
-The encodings of a block body and of a state are lawful.
+The encoding of a block body is lawful, and that of a state is a lawful projection.
 
 Then a block of the proposer passes the step of a run, with the signature and state-root checks.
 
@@ -263,7 +263,7 @@ It is a step of an honest continuation, and it gathers the votes of the gap.
 
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset fork)]
-    [LawfulSszType (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
     (valid : config.CommitteeCountsValid preset)
     {budget scoreBound gap : Nat}
     (altair : .altair ≤ fork) (beforeGloas : fork < .glamsterdam)

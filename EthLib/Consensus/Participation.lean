@@ -82,7 +82,7 @@ def setOrAppendList {switch : Base.Fork} {α : Type} {limit : Nat}
 /-- From Altair: a rooted list with the entry at an index set, or added at its end.
 
 The rules and the errors are those of a plain list, and the tree is rehashed along one path. -/
-def setOrAppendRooted {switch : Base.Fork} {α : Type} [SszType α] {limit : Nat}
+def setOrAppendRooted {switch : Base.Fork} {α : Type} {codec : SszType α} {limit : Nat}
     (list : RootedForkList switch fork α limit) (index : UInt64) (value : α) :
     Except AccessorError (RootedForkList switch fork α limit) :=
   -- An index equal to the length appends, within the limit of the list.

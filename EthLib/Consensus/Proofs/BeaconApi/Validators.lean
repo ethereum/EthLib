@@ -92,7 +92,7 @@ theorem validatorStatus_order_needed :
     ∃ (validator : Validator) (epoch : Epoch),
       ValidatorStatus.pendingQueued.Holds validator 32 epoch ∧
         ValidatorStatus.exitedUnslashed.Holds validator 32 epoch := by
-  refine ⟨Validator.mk default default 0 false 9 10 5 300, 7, ?_, ?_⟩
+  refine ⟨Validator.mk default default 0 false 9 10 5 300 default default, 7, ?_, ?_⟩
   · simp only [ValidatorStatus.Holds, FAR_FUTURE_EPOCH]
     decide
   · simp only [ValidatorStatus.Holds]
@@ -103,7 +103,7 @@ theorem validatorStatus_exit_order_needed :
     ∃ (validator : Validator) (epoch : Epoch),
       ValidatorStatus.activeExiting.Holds validator 32 epoch ∧
         ValidatorStatus.withdrawalPossible.Holds validator 32 epoch := by
-  refine ⟨Validator.mk default default 0 false 1 1 5 3, 4, ?_, ?_⟩
+  refine ⟨Validator.mk default default 0 false 1 1 5 3 default default, 4, ?_, ?_⟩
   · simp only [ValidatorStatus.Holds, FAR_FUTURE_EPOCH]
     decide
   · simp only [ValidatorStatus.Holds]

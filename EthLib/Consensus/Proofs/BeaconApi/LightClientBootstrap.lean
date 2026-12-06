@@ -241,12 +241,14 @@ theorem blockToLightClientHeader_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
 
 /-- A state gives the bootstrap of a block when it passes the checks of the bootstrap on that block.
 
-It needs the state type to be lawful, and the sizes of the preset in the block to be nonzero. -/
+It needs the state type to be a lawful projection, and the sizes of the preset in the block
+to be nonzero. -/
 theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
-    [LawfulSszType (BeaconState preset fork)] {config : Config} {state : BeaconState preset fork}
+    [LawfulSszProjection (BeaconState preset fork)] {config : Config}
+    {state : BeaconState preset fork}
     {block : SignedBeaconBlock preset fork} {header : BeaconBlockHeader}
     -- It needs the fork to be from Altair.
     (altair : .altair ≤ fork)
@@ -294,12 +296,13 @@ The store holds the block under its root, and the post state under the same root
 
 The block gives the root of that state, as the store checks when it takes the block.
 
-The state type is lawful, and the sizes of the preset that the block and state hold are nonzero. -/
+The state type is a lawful projection, and the sizes of the preset in the block and state are
+nonzero. -/
 theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
-    [LawfulSszType (BeaconState preset fork)] {config : Config}
+    [LawfulSszProjection (BeaconState preset fork)] {config : Config}
     {store : Store preset fork} {root : Root} {block : BeaconBlock preset fork}
     {state : BeaconState preset fork} {bootstrap : LightClientBootstrap preset fork}
     (held : store.blocks[root]? = some block) (heldState : store.blockStates[root]? = some state)

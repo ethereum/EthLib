@@ -39,12 +39,12 @@ It needs the schedule to put the forks from Capella to Heze in order.
 
 It needs the sizes of the preset that the block and the state hold to be nonzero.
 
-It needs the state type to be lawful. -/
+It needs the state type to be a lawful projection. -/
 theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
-    [LawfulSszType (BeaconState preset fork)]
+    [LawfulSszProjection (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     {bootstrap : LightClientBootstrap preset fork}
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
@@ -73,7 +73,8 @@ theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
 
 /-- A reachable store serves the bootstrap of a root whose block and post state it holds.
 
-It needs the state type to be lawful, and the sizes of the preset in the block to be nonzero.
+It needs the state type to be a lawful projection, and the sizes of the preset in the block
+to be nonzero.
 
 It holds for a store of any fork from Altair.
 
@@ -82,7 +83,7 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
-    [LawfulSszType (BeaconState preset fork)]
+    [LawfulSszProjection (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor state sits at the slot of the anchor block.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -131,12 +132,13 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
 
 That case is a block whose fork is not the fork that the schedule gives at its slot.
 
-It needs the state type to be lawful, and the sizes of the preset in the block to be nonzero. -/
+It needs the state type to be a lawful projection, and the sizes of the preset in the block
+to be nonzero. -/
 theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
-    [LawfulSszType (BeaconState preset fork)]
+    [LawfulSszProjection (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor state sits at the slot of the anchor block.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -184,12 +186,12 @@ That light client trusts the block of the bootstrap.
 
 It needs the sizes of the preset that the block and the state hold to be nonzero.
 
-It needs the state type to be lawful. -/
+It needs the state type to be a lawful projection. -/
 theorem bootstrapFor_valid_of_onInvalidPayload [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
-    [LawfulSszType (BeaconState preset fork)]
+    [LawfulSszProjection (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {invalid : BeaconBlock preset fork} {latestValidHash : Option Hash32}
     {after : Store preset fork}

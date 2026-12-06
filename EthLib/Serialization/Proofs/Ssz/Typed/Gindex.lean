@@ -40,7 +40,7 @@ theorem getBranchIndices_ok {gindex : Nat} (named : 2 ≤ gindex) :
 
 namespace SszType
 
-variable {α : Type} [SszType α] [LawfulSszType α]
+variable {α : Type} [SszType α] [LawfulSszProjection α]
 
 /--
 A branch built for a readable node of a value is valid against the root of the value.
@@ -55,7 +55,7 @@ theorem buildProof_isValidMerkleBranch (a : α) {gindex : Nat} (named : 2 ≤ gi
         true := by
   obtain ⟨indices, indexed⟩ := getBranchIndices_ok named
   obtain ⟨root, nodes, rooted, built, verified⟩ := buildProof_fits_verifies (desc α) (toValue a)
-    LawfulSszType.wellFormed (LawfulSszType.fits a) gindex _ read indices indexed
+    LawfulSszProjection.wellFormed (LawfulSszProjection.fits a) gindex _ read indices indexed
   obtain ⟨_, widths, rebuilt⟩ := (verifyMerkleProof_eq_true_iff ..).mp verified
   -- The branch nodes and the root are 32 bytes wide, so they are vectors.
   obtain ⟨branch, rfl⟩ := exists_map_toArray widths

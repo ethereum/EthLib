@@ -17,7 +17,7 @@ The node at each index is the root of its field.
 
 So the length of each branch is the depth of the node that it proves.
 
-Instance search finds the state type lawful in the mainnet and the minimal presets.
+Instance search finds the state type a lawful projection in the mainnet and the minimal presets.
 -/
 
 @[expose] public section
@@ -114,9 +114,9 @@ theorem lightClientGindices_eq (altair : .altair ≤ fork) :
 
 The next committee branch of an update opens this node against the attested state root.
 
-It holds for every state of a lawful type with a nonempty committee. -/
+It holds for every state whose type is a lawful projection, with a nonempty committee. -/
 theorem BeaconState.nodeRoot_nextSyncCommittee
-    [LawfulSszType (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
     (altair : .altair ≤ fork) (state : BeaconState preset fork) {root : Bytes32}
     (rooted : SszType.hashTreeRoot (state.nextSyncCommittee altair) = .ok root) :
     nodeRoot (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
@@ -131,20 +131,20 @@ theorem BeaconState.nodeRoot_nextSyncCommittee
     -- The kind of the container is read off its shape first, so no legality check is evaluated.
     all_goals first
       | show PathSelects (.container _ _) _ _ _
-        exact PathSelects.containerField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl rfl inner
+        exact PathSelects.containerField (LawfulSszProjection.wellFormed (α := type_of% state))
+          (LawfulSszProjection.fits state) rfl rfl rfl inner
       | show PathSelects (.progressiveContainer _ _ _) _ _ _
-        exact PathSelects.progressiveField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl rfl inner
+        exact PathSelects.progressiveField (LawfulSszProjection.wellFormed (α := type_of% state))
+          (LawfulSszProjection.fits state) rfl rfl rfl inner
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).2.2
 
 /-- At every fork from Altair, the current committee node is the root of the current committee.
 
 The branch of a bootstrap opens this node against the state root of its beacon header.
 
-It holds for every state of a lawful type with a nonempty committee. -/
+It holds for every state whose type is a lawful projection, with a nonempty committee. -/
 theorem BeaconState.nodeRoot_currentSyncCommittee
-    [LawfulSszType (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
     (altair : .altair ≤ fork) (state : BeaconState preset fork) {root : Bytes32}
     (rooted : SszType.hashTreeRoot (state.currentSyncCommittee altair) = .ok root) :
     nodeRoot (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
@@ -159,20 +159,20 @@ theorem BeaconState.nodeRoot_currentSyncCommittee
     -- The kind of the container is read off its shape first, so no legality check is evaluated.
     all_goals first
       | show PathSelects (.container _ _) _ _ _
-        exact PathSelects.containerField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl rfl inner
+        exact PathSelects.containerField (LawfulSszProjection.wellFormed (α := type_of% state))
+          (LawfulSszProjection.fits state) rfl rfl rfl inner
       | show PathSelects (.progressiveContainer _ _ _) _ _ _
-        exact PathSelects.progressiveField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl rfl inner
+        exact PathSelects.progressiveField (LawfulSszProjection.wellFormed (α := type_of% state))
+          (LawfulSszProjection.fits state) rfl rfl rfl inner
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).2.1
 
 /-- At every fork from Altair, the finality node is the finalized root of the state.
 
 The finality branch of an update opens this node against the attested state root.
 
-It holds for every state of a lawful type. -/
+It holds for every state whose type is a lawful projection. -/
 theorem BeaconState.nodeRoot_finalizedCheckpoint_root
-    [LawfulSszType (BeaconState preset fork)]
+    [LawfulSszProjection (BeaconState preset fork)]
     (altair : .altair ≤ fork) (state : BeaconState preset fork) :
     nodeRoot (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
       (finalizedRootGindex fork) = .ok ⟨state.finalizedCheckpoint.root.toArray⟩ := by
@@ -192,11 +192,11 @@ theorem BeaconState.nodeRoot_finalizedCheckpoint_root
     -- The kind of the container is read off its shape first, so no legality check is evaluated.
     all_goals first
       | show PathSelects (.container _ _) _ _ _
-        exact PathSelects.containerField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl rfl checkpoint
+        exact PathSelects.containerField (LawfulSszProjection.wellFormed (α := type_of% state))
+          (LawfulSszProjection.fits state) rfl rfl rfl checkpoint
       | show PathSelects (.progressiveContainer _ _ _) _ _ _
-        exact PathSelects.progressiveField (LawfulSszType.wellFormed (α := type_of% state))
-          (LawfulSszType.fits state) rfl rfl rfl checkpoint
+        exact PathSelects.progressiveField (LawfulSszProjection.wellFormed (α := type_of% state))
+          (LawfulSszProjection.fits state) rfl rfl rfl checkpoint
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).1
 
 /-- From Capella to the forks before Gloas, the execution payload is field 9 of a body. -/
