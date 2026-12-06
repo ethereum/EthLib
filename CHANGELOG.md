@@ -2060,6 +2060,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Invariant` gains the field `keysOfFork`: each validator holds zero in the fields that the layout of its fork omits (`KeysOfFork`).
+  So each state of a run from genesis meets the hypothesis of `BeaconState.ofValue_toValue_of_keys` (`reachable_keysOfFork`).
+  - `Frame` gains the field `keysOfFork`, a law that holds only before PQ, since from PQ a deposit still writes a BLS key.
+    `UpgradeFrame` gains a field of the same name, and `processEpoch_keysOfFork` carries it through an epoch transition.
+  - The law `setValidatorAt` of `EpochBaseLaws` takes `Validator.SameKeys`, the same BLS key, leanXMSS key and VRF root, in place of the same BLS key.
+    `frame_setValidatorAt_of_whole`, `frame_setValidator_of_whole`, `frame_setValidator`, `EpochBaseLaws.setValidator`, `EpochBaseLaws.setValidator_of_sameBalance` and `EpochBaseLaws.setValidatorAt_of_sameBalance` take the equality of the leanXMSS keys and of the VRF roots as a last argument, `⟨rfl, rfl⟩` by default.
+  - From PQ the block signature check reads only the leanXMSS key of the proposer (`verifyBlockSignature_of_pq_le`), and the header signature check does not read the BLS key (`checkHeaderSignature_of_pq_le`).
+
 - In Lean, from PQ the signed beacon block and the signed block header carry a leanXMSS signature in place of the BLS one, as EIP-8530 specifies.
   - `SignedBeaconBlock` and `SignedBeaconBlockHeader fork` hold `signature : Until .pq fork BLSSignature` and `xmssSignature : Since .pq fork XMSSSignature`, under the one SSZ name `signature`; `SszFields.descs_signed_length` counts their fields.
     `ProposerSlashing` and `HeaderResponse` take the fork, and `SignedBeaconBlockHeader`, `ProposerSlashing` and `HeaderResponse` no longer derive `Repr`.

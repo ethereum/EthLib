@@ -383,6 +383,31 @@ theorem checkHeaderSignature_ok {config : Config} {checks : SignatureChecks}
   obtain ⟨domain, domainOk, signingRoot, rootOk, verified⟩ := computed
   exact ⟨domain, signingRoot, domainOk, rootOk, verified⟩
 
+/-- From PQ a header signature check does not read the BLS key it is given. -/
+theorem checkHeaderSignature_of_pq_le {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} (pq : .pq ≤ fork) (pubkey other : BLSPubkey)
+    (xmssPubkey : XMSSPubkey) (signed : SignedBeaconBlockHeader fork) :
+    checkHeaderSignature config checks state pubkey xmssPubkey signed =
+      checkHeaderSignature config checks state other xmssPubkey signed := by
+  have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
+  simp only [checkHeaderSignature, SignatureChecks.verifyAt, notBefore, ↓reduceDIte]
+
+/-- From PQ the block signature check reads the leanXMSS key of the proposer, and no other key.
+
+The answer is the leanXMSS check of the signing root under that key. -/
+theorem verifyBlockSignature_of_pq_le {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} (pq : .pq ≤ fork) {signed : SignedBeaconBlock preset fork}
+    {proposer : Validator}
+    (found : getValidator state signed.message.proposerIndex = .ok proposer) :
+    verifyBlockSignature config checks state signed = (do
+      let domain ← liftAccessor (getDomain config state DOMAIN_BEACON_PROPOSER)
+      let signingRoot ← liftSsz (computeSigningRoot signed.message domain)
+      return checks.xmss.verify proposer.xmssPubkey signingRoot (signed.xmssSignature pq)) := by
+  have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
+  simp only [verifyBlockSignature, found, liftAccessor, SignatureChecks.verifyAt, notBefore,
+    ↓reduceDIte]
+  rfl
+
 /-- The values that a successful proposer slashing computes, each with its fact, in order. -/
 structure ProposerSlashingRun (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (slashing : ProposerSlashing fork) where

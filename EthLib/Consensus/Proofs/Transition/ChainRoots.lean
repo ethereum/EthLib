@@ -514,6 +514,12 @@ theorem reachable_balancesMatch {g x : ForkedBeaconState preset}
     BalancesMatch x.state :=
   (run.invariant genesis.invariant).balancesMatch
 
+/-- A state reached from genesis holds zero in the keys that the layout of its fork omits. -/
+theorem reachable_keysOfFork {g x : ForkedBeaconState preset}
+    (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g) :
+    KeysOfFork x.state :=
+  (run.invariant genesis.invariant).keysOfFork
+
 /-- From Capella, a state reached from genesis starts its next sweep of withdrawals at a validator.
 
 The registry of the state must hold a validator. -/

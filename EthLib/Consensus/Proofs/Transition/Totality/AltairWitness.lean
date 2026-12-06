@@ -177,7 +177,11 @@ theorem runHolds_altairWitnessState :
         ⟨witness_quiet.2.2 altair, witness_quiet.1.2 altair⟩ }
   · refine ⟨?_, ?_, ?_, ?_, ?_, fun capella => (notCapella capella).elim,
       fun gloas => absurd gloas (by decide), fun electra => (notElectra electra).elim,
-      by unfold BeaconState.RegistryIndexable; rw [witness_validators]; decide, by decide⟩
+      by unfold BeaconState.RegistryIndexable; rw [witness_validators]; decide,
+      fun validator member => by
+        rw [witness_validators, Array.mem_singleton] at member
+        subst member
+        exact ⟨rfl, rfl⟩, by decide⟩
     · unfold BalancesMatch
       rw [witness_balances, witness_validators]
       rfl

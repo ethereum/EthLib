@@ -92,6 +92,8 @@ structure UpgradeFrame (config : Config) {fork post : Fork} (pre : BeaconState p
   partialWithdrawalsInside : PartialWithdrawalsInside pre → PartialWithdrawalsInside after
   -- When each position of the registry fits a 64-bit index before it, each does after it.
   registryIndexable : pre.RegistryIndexable → after.RegistryIndexable
+  -- When each validator holds zero in the keys its layout omits before it, each does after it.
+  keysOfFork : KeysOfFork pre → KeysOfFork after
 
 /-- An upgrade that carries the registry and both lists of flags as the same sequences.
 
@@ -178,6 +180,14 @@ theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset for
     unfold BeaconState.RegistryIndexable at holds ⊢
     rw [validators]
     exact holds
+  -- Both forks are before PQ, so both layouts omit the same keys.
+  keysOfFork holds validator member := by
+    rw [validators] at member
+    have fits := holds validator member
+    have notPq : ¬ Fork.pq ≤ post := Nat.not_le_of_lt beforePq
+    have notPq' : ¬ Fork.pq ≤ fork := fun pq => notPq (Nat.le_trans pq forward)
+    simp only [Validator.KeysAt, notPq, notPq', ↓reduceIte] at fits ⊢
+    exact fits
 
 /-- An upgrade frame followed by a block frame of the new fork is an upgrade frame.
 
@@ -210,6 +220,7 @@ theorem UpgradeFrame.trans_blockFrame {fork post : Fork} {pre : BeaconState pres
   builderSweepStartInside := two.builderSweepStartInside ∘ one.builderSweepStartInside
   partialWithdrawalsInside := two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside
   registryIndexable := two.registryIndexable ∘ one.registryIndexable
+  keysOfFork := two.keysOfFork one.beforePq ∘ one.keysOfFork
   beforePq := one.beforePq
 
 /-- An upgrade frame carries the invariant from the state before to the state after. -/
@@ -233,6 +244,7 @@ theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork
   builderSweepStartInside := frame.builderSweepStartInside holds.builderSweepStartInside
   partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
   registryIndexable := frame.registryIndexable holds.registryIndexable
+  keysOfFork := frame.keysOfFork holds.keysOfFork
   beforePq := frame.beforePq
 
 /-! ## The upgrades -/

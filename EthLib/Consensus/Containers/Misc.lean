@@ -62,7 +62,7 @@ instance : SszType Checkpoint :=
   .container ["epoch", "root"] (fun c => (c.epoch, c.root))
     (fun (epoch, root) => ⟨epoch, root⟩)
 
-/-- A validator; the fork picks its layout, and the fields that layout omits are zero. -/
+/-- A validator; the fork picks its layout, which omits some fields: see `KeysAt` below. -/
 structure Validator where
   /-- Before PQ: the BLS public key that signs for the validator. -/
   pubkey : BLSPubkey
