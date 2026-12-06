@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/Xmss.lean` places each field of leanVM's leanXMSS key and signature at its offset in the bytes of the beacon chain, through leanVM's proofs of its codecs ([#5591](https://github.com/ethereum/EthLib/issues/5591)).
+  The root is bytes 0 to 15 of a key and the public parameter bytes 16 to 31, little-endian.
+  A signature holds the leaf index in bytes 0 to 3, the randomizer in bytes 4 to 19, the 64 chain values from byte 20, then the 32 path nodes from byte 1044.
+  The `getElem?_*_toLeanVM` theorems give each byte as 8 bits of its field, so a change of byte order or of the order of the digests breaks them.
+  `XMSSPubkey.toBytes_fields_toLeanVM` and `XMSSSignature.toBytes_fields_toLeanVM` show that leanVM's encoder writes the fields back as the same bytes.
+  `XMSSPubkey.fields_toLeanVM_bijective` and `XMSSSignature.fields_toLeanVM_bijective` show that each value of the fields is read from exactly one key or signature.
+  The proof library now requires leanVM's `formal/lean_xmss` package at the pin of its statement package, and imports only its module of the codecs.
+
 - In Lean, the condition that keyed nonces find the nonce manager settled can be taken on the start state of a message (`Transactions/NoAccount.lean`, [#5612](https://github.com/ethereum/EthLib/issues/5612)).
   `settledLe_prepareFirstFrame` shows that the first frame keeps every settled account, and `processMessageCall_ne_noAccount_of_hosted` takes `hosted : ApproveHosted fork message.txEnv state`.
 

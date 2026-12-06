@@ -55,6 +55,20 @@ require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
 require statement from git "https://github.com/leanEthereum/leanVM" @
   "7784c66c30b7dd8e06423058190a7cb4f73511ef" / "formal/Statement"
 
+-- leanVM's proofs of leanXMSS, for its proofs that the byte codecs are inverses only.
+--
+-- Only a module of the properties may import it, and only its module of the codecs.
+--
+-- It requires `statement` and `common` by paths inside its own clone of leanVM.
+--
+-- Through `statement`, it also requires `fast_fields` by a path.
+--
+-- Lake keeps one copy of each package, which may come from either clone.
+--
+-- So the two pins must stay equal.
+require «lean-xmss-security» from git "https://github.com/leanEthereum/leanVM" @
+  "7784c66c30b7dd8e06423058190a7cb4f73511ef" / "formal/lean_xmss"
+
 @[default_target]
 lean_lib «EthLib» where
   -- Lean v4.36.0, Source Files and Modules, section 5.4.
