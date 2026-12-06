@@ -2121,6 +2121,7 @@ Not yet released.
   At a slot that does not end an epoch, the epoch step keeps the state with the slot cached.
   `AdvanceSlotRun.result` is the state after the epoch step, at the next slot.
   `AdvanceSlotRun.next_toNat` states that the next slot is the slot of the state plus one.
+  `AdvanceSlotRun.liftedNextOk` states that the addition, with its errors lifted to those of the transition, gives the next slot.
   `advanceSlot_steps` gives a run, and `advanceSlot_eq_result` takes a given run and states that the slot step succeeds and returns `run.result`.
   75 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `advanceSlot_ok` apart by position, at 75 call sites.
   25 more proofs outside it unfolded the step and read its body, at 25 call sites.
