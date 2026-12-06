@@ -146,7 +146,8 @@ private theorem Valid.link {v : ChainView} {checkSeal : Bool} (hv : v.Valid chec
     v.canonical[i + 1].block.header.number = v.canonical[i].block.header.number + 1 ∧
       v.canonical[i].block.header.hash = .ok v.canonical[i + 1].block.header.parentHash := by
   obtain ⟨hst, -⟩ := hv.follows i hi
-  obtain ⟨parent, hlast, hn, hh⟩ := checkBlock_link (stateTransition_eq_ok hst).2.2.1
+  obtain ⟨run, -⟩ := stateTransition_steps hst
+  obtain ⟨parent, hlast, hn, hh⟩ := checkBlock_link run.checksOk
   rw [chainAt_getLast] at hlast
   cases hlast
   exact ⟨hn, hh⟩

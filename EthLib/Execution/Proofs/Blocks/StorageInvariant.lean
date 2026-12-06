@@ -283,7 +283,12 @@ theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transact
     (apart : BlockApart code chain block)
     (good : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) := by
-  obtain ⟨-, -, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, hhashes, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
+  -- The state after the block is the state that the output of its body gives.
+  dsimp only [StateTransitionRun.result, BodyResult.post]
+  -- The steps below give the output of the body a short name.
+  generalize run.body.output = output at hbody ⊢
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ :=
     goodAt_applyBody hyp hfork frames framesState hbody (apart hashes hhashes) good
   have hacc := State.BlockState.getAccount_applyChanges output.block address

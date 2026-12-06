@@ -151,10 +151,12 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
       post.supply + headerBurnedWei (blockEnvironment chain.config hashes block.header)
           block.header ≤ chain.state.supply + createdWei block := by
   obtain ⟨hashes, output, hHashes, hOutput, hle⟩ := stateTransition_supply_le h
-  obtain ⟨-, -, -, hashes', output', _, hHashes', hOutput', -, hChecks, -⟩ :=
-    stateTransition_eq_ok h
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨hashes', hHashes', hOutput', -⟩ := runBody_eq_ok.mp run.bodyOk
   cases Except.ok.inj (hHashes'.symm.trans hHashes)
-  cases Except.ok.inj (hOutput'.symm.trans hOutput)
+  -- The transition ran the same body, so its output checks hold of the same output.
+  have hChecks := run.outputChecksOk
+  rw [Except.ok.inj (hOutput'.symm.trans hOutput)] at hChecks
   refine ⟨hashes, hHashes, ?_⟩
   suffices burned : burnedWei (blockEnvironment chain.config hashes block.header)
       output.toBodyOutput = headerBurnedWei (blockEnvironment chain.config hashes block.header)

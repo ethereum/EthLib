@@ -381,8 +381,10 @@ theorem stateTransition_body {chain : BlockChain} {block : Block fork Transactio
     ∃ env output, applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       ∀ address, (TransactionState.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩).getAccount address =
         (TransactionState.ofBlock output.block).getAccount address := by
-  obtain ⟨-, -, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
-  exact ⟨_, output, hbody, State.BlockState.getAccount_applyChanges output.block⟩
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨_, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
+  exact ⟨_, run.body.output, hbody,
+    State.BlockState.getAccount_applyChanges run.body.output.block⟩
 
 /-- A run of blocks from a chain.
 

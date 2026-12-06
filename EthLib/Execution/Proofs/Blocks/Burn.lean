@@ -611,12 +611,14 @@ theorem stateTransition_supply_eq {chain : BlockChain} {block : Block fork Trans
       -- The created wei counts withdrawals from Shapella, and block and ommer rewards before Paris.
       post.supply + burnedWei (blockEnvironment chain.config hashes block.header)
           output.toBodyOutput + losses.total = chain.state.supply + createdWei block := by
-  obtain ⟨-, -, hcheck, hashes, output, _, hhashes, houtput, -, -, hpost⟩ :=
-    stateTransition_eq_ok h
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, hhashes, houtput, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨losses, certificate⟩ := applyBody_bodyBurns houtput
-  refine ⟨hashes, output, losses, hhashes, houtput, certificate, ?_⟩
-  rw [hpost, ← TransactionState.supply_ofBlock, ← TransactionState.supply_ofPreState]
+  refine ⟨hashes, run.body.output, losses, hhashes, houtput, certificate, ?_⟩
+  -- The state after the block is the state that the output of its body gives.
+  dsimp only [StateTransitionRun.result, BodyResult.post]
+  rw [← TransactionState.supply_ofBlock, ← TransactionState.supply_ofPreState]
   exact certificate.supply_eq fun hparis =>
-    (validateOmmers_spec (checkBlock_validateOmmers hparis hcheck)).2.1
+    (validateOmmers_spec (checkBlock_validateOmmers hparis run.checksOk)).2.1
 
 end EthLib.Execution.Blocks
