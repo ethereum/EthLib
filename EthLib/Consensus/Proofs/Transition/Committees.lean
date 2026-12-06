@@ -776,21 +776,10 @@ theorem pendingFrame_processDeposit (before : fork < .altair) {deposit : Deposit
     subst recorded
     exact Keeps.of_eq rfl rfl rfl rfl rfl
   have parts : Keeps middle after := by
-    unfold applyPendingDeposit at applied
-    split at applied
-    · split at applied
-      · cases applied
-        exact Keeps.refl _
-      simp only [bind_ok_iff] at applied
-      obtain ⟨_, _, applied⟩ := applied
-      split at applied
-      · exact keeps_addValidatorToRegistry before applied
-      · simp only [pure, Except.pure, Except.ok.injEq] at applied
-        subst applied
-        exact Keeps.refl _
-    · simp only [liftAccessor_ok, bind_ok_iff] at applied
-      obtain ⟨_, _, applied⟩ := applied
-      exact keeps_increaseBalance applied
+    rcases applyPendingDeposit_cases applied with rfl | ⟨_, raised⟩ | ⟨_, added⟩
+    · exact Keeps.refl _
+    · exact keeps_increaseBalance raised
+    · exact keeps_addValidatorToRegistry before added
   exact PendingFrame.of_keeps frame (kept.trans parts)
 
 private theorem pendingFrame_processVoluntaryExit {signed : SignedVoluntaryExit}

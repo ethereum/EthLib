@@ -834,6 +834,19 @@ theorem sameSizes_processAttestation {attestation : Attestation preset fork}
 
 /-! ## Deposits -/
 
+/-- A successful deposit to a key that validators have raises the balance of the first of them.
+
+It adds the amount of the deposit at the index of that position, which is below `2^64`. -/
+theorem applyPendingDeposit_known_increase {deposit : PendingDeposit} {position : Nat}
+    (known : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) = some position)
+    (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    ∃ index : ValidatorIndex, index.toNat = position ∧
+      increaseBalance state index deposit.amount = .ok after := by
+  simp only [applyPendingDeposit, known, liftAccessor_ok, bind_ok_iff, liftArith,
+    mapError_ok_iff] at computed
+  obtain ⟨index, converted, raised⟩ := computed
+  exact ⟨index, (ofNatChecked_ok_iff.mp converted).2, raised⟩
+
 /-- A deposit credited to a key that a validator has adds the amount to its balance.
 
 The sum of the balances grows by the amount, and the registry stays. -/
@@ -842,9 +855,8 @@ theorem applyPendingDeposit_known {deposit : PendingDeposit} {index : Nat}
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
     balanceSum after = balanceSum state + deposit.amount.toNat ∧
       after.validators = state.validators := by
-  simp only [applyPendingDeposit, known, liftAccessor_ok, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  exact ⟨balanceSum_increaseBalance computed, increaseBalance_validators computed⟩
+  obtain ⟨_, -, raised⟩ := applyPendingDeposit_known_increase known computed
+  exact ⟨balanceSum_increaseBalance raised, increaseBalance_validators raised⟩
 
 /-- Before Electra, a deposit to a key that a validator has adds the amount to its balance.
 
@@ -1349,6 +1361,29 @@ theorem applyPendingDeposit_new_valid {deposit : PendingDeposit}
   simp only [applyPendingDeposit, new, notBls, ↓reduceIte, bind, Except.bind, valid] at computed
   exact addValidatorToRegistry_push computed holds
 
+/-- A successful deposit to a key that no validator has changes nothing, or adds a validator.
+
+It adds one at the end of the registry only when the deposit check accepts the deposit. -/
+theorem applyPendingDeposit_new_cases {deposit : PendingDeposit}
+    (new : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) = none)
+    (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    after = state ∨
+      isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
+          deposit.amount deposit.signature = .ok true ∧
+        addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials
+          deposit.amount = .ok after := by
+  simp only [applyPendingDeposit, new] at computed
+  split at computed
+  · cases computed
+    exact .inl rfl
+  simp only [bind_ok_iff] at computed
+  obtain ⟨verdict, accepted, computed⟩ := computed
+  split at computed
+  · rename_i valid
+    exact .inr ⟨by rw [accepted, valid], computed⟩
+  · cases computed
+    exact .inl rfl
+
 /-- A pending deposit changes nothing, raises a balance, or adds a fresh key. -/
 theorem applyPendingDeposit_cases {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
@@ -1366,24 +1401,17 @@ theorem applyPendingDeposit_cases {deposit : PendingDeposit}
           deposit.amount deposit.signature = .ok true) ∧
       addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount =
         .ok after) := by
-  unfold applyPendingDeposit at computed
-  split at computed
-  · rename_i absent
-    split at computed
-    · cases computed
-      exact .inl rfl
-    simp only [bind_ok_iff] at computed
-    obtain ⟨verdict, accepted, computed⟩ := computed
-    split at computed
-    · rename_i valid
-      refine .inr (.inr ⟨⟨?_, by rw [accepted, valid]⟩, computed⟩)
-      simp only [Array.findIdx?_eq_none_iff, beq_eq_false_iff_ne] at absent
-      simpa [validatorKeys, List.mem_map] using absent
-    · cases computed
-      exact .inl rfl
-  · simp only [liftAccessor_ok, bind_ok_iff, liftArith, mapError_ok_iff] at computed
-    obtain ⟨index, _, computed⟩ := computed
-    exact .inr (.inl ⟨index, computed⟩)
+  cases found : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) with
+  | none =>
+    rcases applyPendingDeposit_new_cases found computed with rfl | ⟨valid, added⟩
+    · exact .inl rfl
+    -- No validator has the key, since the search for it finds none.
+    refine .inr (.inr ⟨⟨?_, valid⟩, added⟩)
+    simp only [Array.findIdx?_eq_none_iff, beq_eq_false_iff_ne] at found
+    simpa [validatorKeys, List.mem_map] using found
+  | some _ =>
+    obtain ⟨index, -, raised⟩ := applyPendingDeposit_known_increase found computed
+    exact .inr (.inl ⟨index, raised⟩)
 
 /-- A block deposit changes nothing, queues a pending deposit, or applies at once.
 
@@ -1452,19 +1480,14 @@ theorem applyPendingDeposit_known_balances {deposit : PendingDeposit} {index : N
       after.balances.data[index]? = some raised ∧
         raised.toNat = balance.toNat + deposit.amount.toNat) ∧
       ∀ i, i ≠ index → after.balances.data[i]? = state.balances.data[i]? := by
-  simp only [applyPendingDeposit, known, liftAccessor_ok, increaseBalance, bind_ok_iff, liftArith,
-    mapError_ok_iff, ofNatChecked_ok_iff, addChecked_ok_iff] at computed
-  obtain ⟨validatorIndex, ⟨_, same⟩, balance, found, raised, ⟨_, summed⟩, set⟩ := computed
-  obtain ⟨inside, rfl⟩ := setBalance_ok set
-  unfold getBalance at found
-  split at found
-  · rename_i read
-    cases found
-    rw [same] at read inside
-    refine ⟨⟨_, raised, read, ?_, summed⟩, fun i other => ?_⟩
-    · simp [BeaconState.putBalance, same, inside]
-    · simp [BeaconState.putBalance, same, Ne.symm other]
-  · cases found
+  obtain ⟨validatorIndex, rfl, raised⟩ := applyPendingDeposit_known_increase known computed
+  obtain ⟨inside, fits, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
+  refine ⟨⟨_, state.balances.data[validatorIndex.toNat] + deposit.amount,
+    Array.getElem?_eq_getElem inside, ?_, ?_⟩, fun i other => ?_⟩
+  · simp [BeaconState.putBalance, inside]
+  -- The sum is below `2^64`, so the raise adds the amount on natural numbers.
+  · rw [UInt64.toNat_add, Nat.mod_eq_of_lt fits]
+  · simp [BeaconState.putBalance, Ne.symm other]
 
 /-- Applying deposits in order adds the amounts of some of them to the balances.
 

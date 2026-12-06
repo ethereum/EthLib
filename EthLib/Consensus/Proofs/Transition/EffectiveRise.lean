@@ -160,10 +160,7 @@ private theorem appliedDeposits_balances {f : Fork} {s : BeaconState preset f} :
       | some k =>
         obtain ⟨⟨balance, raised, before, after, value⟩, others⟩ :=
           applyPendingDeposit_known_balances known step
-        have validators : u1.validators = u.validators := by
-          simp only [applyPendingDeposit, known, liftAccessor_ok, bind_ok_iff] at step
-          obtain ⟨_, _, raised⟩ := step
-          exact increaseBalance_validators raised
+        have validators : u1.validators = u.validators := (applyPendingDeposit_known known step).2
         refine ⟨⟨by rw [validators]; exact grows, fun j lt => by rw [validators]; exact same j lt⟩,
           ?_⟩
         by_cases here : k = i
@@ -175,30 +172,19 @@ private theorem appliedDeposits_balances {f : Fork} {s : BeaconState preset f} :
             simp [actualBalanceAt, others i (Ne.symm here)]
           omega
       | none =>
-        unfold applyPendingDeposit at step
-        split at step
-        · split at step
-          · cases step
-            exact ⟨⟨grows, same⟩, Nat.le_add_right _ _⟩
-          simp only [bind_ok_iff] at step
-          obtain ⟨_, _, step⟩ := step
-          split at step
-          · obtain ⟨validators, balances⟩ := addValidatorToRegistry_push step matched
-            have small : i < u.balances.data.size := by
-              have := matched; unfold BalancesMatch at this; omega
-            refine ⟨⟨by rw [validators, Array.size_push]; omega, fun j lt => ?_⟩, ?_⟩
-            · rw [validators, Array.getElem?_push]
-              split
-              · omega
-              · exact same j lt
-            · simp only [actualBalanceAt, balances, Array.getElem?_push, Nat.ne_of_lt small,
-                ↓reduceIte]
-              exact Nat.le_add_right _ _
-          · cases step
-            exact ⟨⟨grows, same⟩, Nat.le_add_right _ _⟩
-        · rename_i position found
-          rw [known] at found
-          cases found
+        rcases applyPendingDeposit_new_cases known step with rfl | ⟨-, added⟩
+        · exact ⟨⟨grows, same⟩, Nat.le_add_right _ _⟩
+        · obtain ⟨validators, balances⟩ := addValidatorToRegistry_push added matched
+          have small : i < u.balances.data.size := by
+            have := matched; unfold BalancesMatch at this; omega
+          refine ⟨⟨by rw [validators, Array.size_push]; omega, fun j lt => ?_⟩, ?_⟩
+          · rw [validators, Array.getElem?_push]
+            split
+            · omega
+            · exact same j lt
+          · simp only [actualBalanceAt, balances, Array.getElem?_push, Nat.ne_of_lt small,
+              ↓reduceIte]
+            exact Nat.le_add_right _ _
     have later := appliedDeposits_balances rest u1 w matched1 one.1.1 one.1.2 ok i inside
     have two := one.2
     simp only [List.filter_cons]

@@ -518,23 +518,16 @@ private theorem credited_applyPendingDeposit {config : Config} {checks : Signatu
     (found : state.validators.data[index]? = some validator) :
     Credited (deposit.pubkey ≠ validator.pubkey) index state after := by
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  unfold applyPendingDeposit at computed
-  split at computed
-  · split at computed
-    · cases computed
-      exact Credited.refl index _
-    simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    split at computed
-    · exact credited_addValidatorToRegistry altair computed inside
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ Credited.refl index _
-  · rename_i position located
-    simp only [liftAccessor_ok, bind_ok_iff, liftArith, mapError_ok_iff] at computed
-    obtain ⟨target, converted, raised⟩ := computed
+  cases located : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) with
+  | none =>
+    rcases applyPendingDeposit_new_cases located computed with rfl | ⟨-, added⟩
+    · exact Credited.refl index _
+    · exact credited_addValidatorToRegistry altair added inside
+  | some position =>
+    obtain ⟨target, positioned, raised⟩ := applyPendingDeposit_known_increase located computed
     obtain ⟨there, keyed⟩ := Array.findIdx?_eq_some_iff_getElem.mp located
     have apart (other : deposit.pubkey ≠ validator.pubkey) : target.toNat ≠ index := by
-      rw [(Uint64.ofNatChecked_ok_iff.mp converted).2]
+      rw [positioned]
       rintro rfl
       rw [Array.getElem?_eq_getElem there, Option.some.injEq] at found
       subst found
