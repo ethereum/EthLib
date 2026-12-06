@@ -8,9 +8,11 @@ public import EthLib.Consensus.Transition.UpgradePq
 
 The builder withdrawals and payment slots of the PQ state that the upgrade of a Heze state returns.
 
-[EIP-8530] states the rule for an unsettled payment of a builder that did not register.
+[EIP-8530] states the rule for a pending payment of a builder that did not register.
 
 It is settled at the fork if it reached the payment quorum, and dropped otherwise.
+
+A builder whose only registration is of its legacy key counts as one that did not register.
 
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
 -/
@@ -22,6 +24,20 @@ namespace EthLib.Consensus
 open Base Cryptography.Bls
 
 variable {preset : Preset}
+
+/-- Whether a payment slot settles at the upgrade to PQ, given the registered keys and the quorum.
+
+It settles if it holds a bid, its builder is not registered, and its weight reaches the quorum.
+
+A slot whose builder index is out of range does not settle.
+
+After a successful upgrade, no slot that holds a bid has such an index. -/
+def settlesAtPq (pre : BeaconState preset .hegota) (registered : Array BLSPubkey) (quorum : Gwei)
+    (payment : BuilderPendingPayment) : Bool :=
+  payment.withdrawal.amount != (0 : Gwei) &&
+    match getBuilder pre (by decide) payment.withdrawal.builderIndex with
+    | .ok builder => !registered.contains builder.pubkey && decide (quorum ≤ payment.weight)
+    | .error _ => false
 
 /-- The fold over the payment slots appends, in order, the withdrawal of each payment that settles.
 
@@ -35,11 +51,8 @@ private theorem foldlM_builderPendingWithdrawals {pre : BeaconState preset .hego
           if !registered.contains builder.pubkey && quorum ≤ payment.weight then
             return withdrawals.push payment.withdrawal
           return withdrawals) init = .ok out →
-      out.toList = init.toList ++ (payments.filter fun (payment : BuilderPendingPayment) =>
-        payment.withdrawal.amount != (0 : Gwei) &&
-          match getBuilder pre (by decide) payment.withdrawal.builderIndex with
-          | .ok builder => !registered.contains builder.pubkey && decide (quorum ≤ payment.weight)
-          | .error _ => false).map (·.withdrawal)
+      out.toList = init.toList ++
+        (payments.filter (settlesAtPq pre registered quorum)).map (·.withdrawal)
   | [], init, out, computed => by
     simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at computed
     simp [computed]
@@ -53,7 +66,7 @@ private theorem foldlM_builderPendingWithdrawals {pre : BeaconState preset .hego
     · simp only [empty, beq_self_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at step
       subst step
       rw [rest, List.filter_cons]
-      simp [empty]
+      simp [settlesAtPq, empty]
     · simp only [beq_iff_eq, empty, ↓reduceIte] at step
       cases read : getBuilder pre (by decide) payment.withdrawal.builderIndex with
       | error e => simp [read, liftAccessor, Except.mapError] at step
@@ -66,7 +79,7 @@ private theorem foldlM_builderPendingWithdrawals {pre : BeaconState preset .hego
             decide_eq_true_eq] at settled
           rw [rest, List.filter_cons]
           have fresh : builder.pubkey ∉ registered := by simpa using settled.1
-          simp [empty, read, settled, fresh]
+          simp [settlesAtPq, empty, read, settled, fresh]
         · simp only [settled, Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
             Except.ok.injEq] at step
           subst step
@@ -75,11 +88,11 @@ private theorem foldlM_builderPendingWithdrawals {pre : BeaconState preset .hego
           by_cases inRegistered : registered.contains builder.pubkey
           · rw [rest, List.filter_cons]
             have member : builder.pubkey ∈ registered := by simpa using inRegistered
-            simp [read, member]
+            simp [settlesAtPq, read, member]
           · rw [rest, List.filter_cons]
             have fresh : builder.pubkey ∉ registered := by simpa using inRegistered
             have below := settled (by simpa using inRegistered)
-            simp [read, fresh, below]
+            simp [settlesAtPq, read, fresh, below]
 
 /-- The withdrawals of a successful step: the existing ones, then each payment that settles. -/
 private theorem computeBuilderPendingWithdrawals_eq {pre : BeaconState preset .hegota}
@@ -87,14 +100,8 @@ private theorem computeBuilderPendingWithdrawals_eq {pre : BeaconState preset .h
     ∃ quorum, getBuilderPaymentQuorumThreshold pre = .ok quorum ∧
       out.data.toList = (pre.builderPendingWithdrawals (by decide)).data.toList ++
         ((pre.builderPendingPayments (by decide)).elements.toList.filter
-          fun (payment : BuilderPendingPayment) =>
-            payment.withdrawal.amount != (0 : Gwei) &&
-              match getBuilder pre (by decide) payment.withdrawal.builderIndex with
-              | .ok builder =>
-                !((getBuilderPqRegistrations pre).map (·.builderPubkey)).contains
-                    builder.pubkey &&
-                  decide (quorum ≤ payment.weight)
-              | .error _ => false).map (·.withdrawal) := by
+          (settlesAtPq pre ((getBuilderPqRegistrations pre).map (·.builderPubkey)) quorum)).map
+          (·.withdrawal) := by
   unfold computeBuilderPendingWithdrawals at computed
   simp only [bind, Except.bind] at computed
   split at computed
@@ -197,14 +204,8 @@ theorem upgradeToPq_builderPendingWithdrawals {config : Config} {pre : BeaconSta
       (post.builderPendingWithdrawals (by decide)).data.toList =
         (pre.builderPendingWithdrawals (by decide)).data.toList ++
           ((pre.builderPendingPayments (by decide)).elements.toList.filter
-            fun (payment : BuilderPendingPayment) =>
-              payment.withdrawal.amount != (0 : Gwei) &&
-                match getBuilder pre (by decide) payment.withdrawal.builderIndex with
-                | .ok builder =>
-                  !((getBuilderPqRegistrations pre).map (·.builderPubkey)).contains
-                      builder.pubkey &&
-                    decide (quorum ≤ payment.weight)
-                | .error _ => false).map (·.withdrawal) := by
+            (settlesAtPq pre ((getBuilderPqRegistrations pre).map (·.builderPubkey)) quorum)).map
+            (·.withdrawal) := by
   obtain ⟨_, withdrawals, _, computed, _, stored⟩ := upgradeToPq_builderPieces upgraded
   rw [stored]
   exact computeBuilderPendingWithdrawals_eq computed
