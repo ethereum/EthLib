@@ -65,7 +65,7 @@ theorem refl (rules : ChargeRules R) (evm : Evm fork Meter) : R evm evm :=
 
 /-- A related step followed by a step that keeps the context, the meter and the error is related.
 
-That second step may change only the stack, memory, the program counter, the output and the halt. -/
+That second step keeps the message, the state, the substate, the code, the meter and the error. -/
 theorem post (rules : ChargeRules R) {a b c : Evm fork Meter} (hab : R a b)
     (same : SameContext b c := by exact ⟨rfl, rfl, rfl, rfl⟩) (gas : c.gas = b.gas := by rfl)
     (error : c.error = b.error := by rfl) : R a c :=

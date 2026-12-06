@@ -17,7 +17,7 @@ The instructions that charge only execution gas follow from the rules for such c
 
 The meter operations are a charge, a refill, a halt, a revert, a drain, a credit and an absorb.
 
-Each section below covers the instructions that one module of the interpreter defines.
+Each section below covers instructions that change the meter other than by such a charge.
 -/
 
 @[expose] public section

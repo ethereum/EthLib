@@ -610,6 +610,15 @@ theorem staticStep_returnOpStep {op : Op}
     · cases hstep; exact StaticStep.of_sameContext (revertStep_sameContext h)
     · cases hstep
 
+/-- APPROVE is a static step in a frame that may not approve payment. -/
+theorem staticStep_approveStep_of_noPayment {evm after : Evm fork Meter}
+    (hp : NoPayment evm.message.txEnv) (h : approveStep evm = .ok after) :
+    StaticStep evm after := by
+  obtain ⟨hst, hpay, hsub⟩ := approveStep_of_noPayment hp h
+  obtain ⟨-, hm, hc, -⟩ := approveStep_eq_ok h
+  refine ⟨by rw [hst]; exact .refl _, hm, hc, ?_, ?_, ?_, ?_, ?_, ?_, hpay⟩ <;> rw [hsub]
+  exact ⟨fun _ h => h, fun _ _ h => h⟩
+
 /-- The instruction of SELFDESTRUCT is a static step in a static frame. -/
 theorem staticStep_selfdestructOpStep_of_isStatic {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}

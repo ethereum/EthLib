@@ -458,6 +458,84 @@ theorem rel_approveStep {P : TransactionState → TransactionState → Prop}
     exact refl _
   · exact rel_of_approved refl trans nonce balance store ha
 
+/-- The frame of the message, if any, may not approve payment.
+
+An approval with payment is the only one that writes the state, by EIP-8141.
+
+A message of no frame transaction has it, and so does each frame without the flag. -/
+def NoPayment (txEnv : TransactionEnvironment fork) : Prop :=
+  ∀ view, txEnv.frame = some view → ∀ frame, view.frame? = some frame →
+    frame.flags.approvePayment = false
+
+omit [GasMeter Meter] in
+/-- A message of no frame transaction approves no payment. -/
+theorem NoPayment.of_none {txEnv : TransactionEnvironment fork} (h : txEnv.frame = none) :
+    NoPayment txEnv := by
+  intro view hv
+  rw [h] at hv
+  cases hv
+
+omit [GasMeter Meter] in
+/-- An approval of a frame that may not approve payment keeps the state, the pool and the payer. -/
+theorem attemptApproval_of_noPayment {state state' : TransactionState} {view : FrameView}
+    {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
+    (hp : ∀ frame, view.frame? = some frame → frame.flags.approvePayment = false)
+    (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
+    state' = state ∧ pool' = pool ∧ st'.payer = st.payer := by
+  rcases attemptApproval_pool h with hk | ⟨_, _, _, -, -, -, -, hnone, hsome⟩
+  · exact hk
+  -- Only an approval with payment sets the payer, and the frame may not approve it.
+  exfalso
+  unfold attemptApproval at h
+  simp only [Id.run] at h
+  repeat' split at h
+  all_goals first
+    | (simp only [pure, reduceCtorEq] at h; done)
+    | (simp only [pure, ApprovalOutcome.approved.injEq] at h
+       obtain ⟨rfl, rfl, rfl⟩ := h
+       simp_all)
+
+/-- APPROVE in a frame that may not approve payment keeps the state and the payer.
+
+It changes only the records of the frame transaction in the substate. -/
+theorem approveStep_of_noPayment {evm after : Evm fork Meter}
+    (hp : NoPayment evm.message.txEnv) (h : approveStep evm = .ok after) :
+    after.state = evm.state ∧ after.substate.frame.payer = evm.substate.frame.payer ∧
+      after.substate = { evm.substate with frame := after.substate.frame } := by
+  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+  have c := (((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
+    (popWord_sameContext h3)).trans (chargeGasAndMemory_sameContext h4)
+  obtain ⟨view, hv, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  have hview : evm.message.txEnv.frame = some view := c.message ▸ available_eq_ok hv
+  -- A refusal and a revert keep the state and the substate.
+  split at h
+  · cases h
+  split at h
+  · cases h
+    exact ⟨c.state, by rw [c.substate], by simp only [c.substate]⟩
+  split at h
+  · cases h
+    exact ⟨c.state, by rw [c.substate], by simp only [c.substate]⟩
+  split at h
+  · cases h
+    exact ⟨c.state, by rw [c.substate], by simp only [c.substate]⟩
+  · cases h
+  · cases h
+  · rename_i happ
+    obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, -, h5⟩ := Base.bind_ok_iff.mp h5
+    cases h5
+    cases h
+    rw [c.state, c.substate] at happ
+    -- An approval without payment keeps the state and the payer.
+    obtain ⟨hst, -, hpay⟩ := attemptApproval_of_noPayment (hp view hview) happ
+    exact ⟨hst, hpay, by simp only [c.substate]⟩
+
 /-! ## The size of memory -/
 
 omit [GasMeter Meter] in
