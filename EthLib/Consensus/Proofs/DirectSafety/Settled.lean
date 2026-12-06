@@ -225,7 +225,8 @@ theorem _root_.EthLib.Consensus.Run.not_legacyKeyCollision_append
 
 /-- The keys of the registry at the end of a run from genesis are distinct.
 
-No two keys of the run may derive one legacy key at the upgrade to PQ. -/
+It assumes that no two different keys of the run derive one legacy key at the upgrade to PQ,
+which would be a collision of Keccak-256. -/
 theorem _root_.EthLib.Consensus.Run.pubkeysDistinct_of_keys {g a : ForkedBeaconState preset}
     (run : Run config checks g a) (genesis : Genesis config checks g)
     (keys : ¬ LegacyKeyCollision run.legacyKeys) : PubkeysDistinct a.state :=

@@ -70,14 +70,15 @@ private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeac
   · -- A pull-up: the terminal floor, with distinct keys.
     have floor := terminal w honest k bound root counted held upper later
     rw [stake_activeKeys_eq (reached.pubkeysDistinct_of_blockState (UInt64.le_of_eq anchorSlot)
-      (absent w honest k bound) early pre genesis beforePq held)] at floor
+      (absent w honest k bound) early pre genesis
+        (pre.not_legacyKeyCollision_of_lt_pq beforePq) held)] at floor
     exact floor
   -- An epoch step on the way to a held child counts in an epoch call of the run to that child.
   --
   -- There the run floor bounds it.
   · -- An epoch step: the run floor at the epoch call.
     exact reached.countedRun_enoughStake (UInt64.le_of_eq anchorSlot) (absent w honest k bound)
-      early pre beforePq
+      early pre (pre.not_legacyKeyCollision_of_lt_pq beforePq)
         (enough w honest k bound) genesis held childFound parent before path boundary
       countedOk later upper
 

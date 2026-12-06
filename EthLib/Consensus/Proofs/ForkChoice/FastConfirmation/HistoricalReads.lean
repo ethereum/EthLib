@@ -82,7 +82,8 @@ public theorem Execution.finalizedFamily_or_historical_evidence {anchor : Store 
           .ok ((e.world i).state w).finalizedCheckpoint.root) ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   exact e.finalized_prefix_or_accountable
-      (beforePq := beforePq) anchorStore anchored parameters genesis pre
+      (keys := pre.not_legacyKeyCollision_of_lt_pq beforePq) anchorStore anchored parameters
+      genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honest inTime) absent
     (fun w member k time =>
       (e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots bounded w member k
@@ -121,7 +122,8 @@ public theorem Execution.selectedCheckpointsAgree_or_evidence {anchor : Store pr
     selectedSecond, epoch, inHorizon, different⟩ := agree
   have nonzero := e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA
   rcases e.justified_eq_or_accountable
-      (beforePq := beforePq) anchorStore anchored parameters genesis pre
+      (keys := pre.not_legacyKeyCollision_of_lt_pq beforePq) anchorStore anchored parameters
+      genesis pre
       anchorSlot nonzero absent early enough terminal honestA honestB timeA timeB selectedFirst
       selectedSecond epoch inHorizon with same | evidence
   · exact absurd same different
@@ -197,7 +199,8 @@ public theorem Execution.heldFinality_or_evidence {anchor : Store preset fork}
         (UInt64.le_of_eq anchorSlot) epochOk r st held)
         (bounded b honestB j _ timeB epochOk))
   have result := e.held_finalized_read_or_accountable
-      (beforePq := beforePq) anchorStore anchored parameters genesis pre
+      (keys := pre.not_legacyKeyCollision_of_lt_pq beforePq) anchorStore anchored parameters
+      genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA)
     absent early enough terminal honestA honestB timeA timeB held after ordered inHorizon
   exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, result.resolve_left failed⟩
@@ -260,7 +263,8 @@ public theorem Execution.crossStoreFinality_or_evidence {anchor : Store preset f
     · exact within.1
     · exact within.2
   have result := e.finalized_read_or_accountable
-      (beforePq := beforePq) anchorStore anchored parameters genesis pre
+      (keys := pre.not_legacyKeyCollision_of_lt_pq beforePq) anchorStore anchored parameters
+      genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA)
     absent early enough terminal honestA honestB timeA timeB selected inHorizon ordered
   exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, second, selected,

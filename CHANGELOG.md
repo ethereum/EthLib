@@ -2163,6 +2163,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the accountable-safety theorems of fork choice no longer take that the fork of the store is before PQ (`ForkChoice/CheckpointAncestry.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
+  `Store.ForwardReachableWith.pubkeysDistinct_of_blockState`, `Store.ForwardReachableWith.countedRun_enoughStake`, `Store.Reachable.finalized_ancestor_or_accountable`, `Store.Reachable.finalized_prefix_or_accountable`, `Store.Reachable.justified_eq_or_accountable`, `Execution.finalized_read_or_accountable`, `Execution.finalized_prefix_or_accountable`, `Execution.justified_eq_or_accountable` and `Execution.held_finalized_read_or_accountable` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` in place of `beforePq : fork < .pq`.
+  All their states are in the fork of the store, so no run from the anchor to a held state crosses into PQ, and only a collision of legacy keys in the run to the anchor, a collision of Keccak-256, could break distinct keys.
+  Where the old argument `beforePq` came before `pre`, `keys` now comes after it; `pre.not_legacyKeyCollision_of_lt_pq beforePq` gives it before PQ.
+  The fast-confirmation theorems built on them still take `beforePq`.
+
 - In Lean, direct accountable safety holds for runs that reach PQ, when the PQ upgrade lies in the shared prefix ([#5580](https://github.com/ethereum/EthLib/issues/5580)).
   `accountable_safety` and `accountable_safety_third` take `upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x` in place of `earlyA` and `earlyB`.
   They add the alternative `LegacyKeyCollision shared.legacyKeys`: two keys of the shared prefix derive one legacy key at the upgrade to PQ, a collision of Keccak-256.
