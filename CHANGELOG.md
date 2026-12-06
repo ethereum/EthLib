@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `upgradeToPq_builders` (`Consensus/Proofs/Transition/UpgradePq/Builders.lean`) states the builder registry after a successful upgrade to PQ under EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  The registry keeps its length, and each builder keeps its position and every field but its key and, without an eligible registration, its withdrawable epoch.
+  A registration is eligible unless its data is the legacy key of a builder of the state.
+  A builder with an eligible registration takes the key of its last one.
+  A builder without an eligible registration takes the key derived from its BLS key.
+  Its withdrawable epoch is then capped at the current epoch of the state being upgraded.
+
 - In Lean, `Consensus/Proofs/Transition/ValidatorKeysPq.lean` shows that no two validators share a key along a run from genesis at every fork, across the upgrade to PQ.
   `Run.pubkeysDistinct_or_legacyKeyCollision` gives distinct keys at the last state of a run, or a `LegacyKeyCollision` among `Run.legacyKeys`, the BLS keys from which the upgrade to PQ derives legacy leanXMSS keys: two different keys with one Keccak-256 legacy key.
   `upgradeToPq_pubkeysDistinct` is the upgrade step: Heze rejects a registration of a PQ key already registered, and the upgrade drops a registration of the legacy key of a validator, so a registered key, a legacy key and another registered key never meet.
