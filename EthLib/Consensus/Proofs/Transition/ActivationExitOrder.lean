@@ -19,7 +19,7 @@ An exit is only assigned to a validator whose activation epoch has passed.
 
 An activation is only assigned to a validator whose exit is not yet assigned.
 
-An activation is only assigned to a validator that is eligible by the finalized epoch.
+At every fork, an activation is only assigned to a validator eligible by the finalized epoch.
 -/
 
 @[expose] public section
@@ -112,18 +112,22 @@ private abbrev EligibleStep (bound : Epoch) (old v : Validator) : Prop :=
 
 Each holds after it whenever it held before, and the step never lowers the finalized epoch.
 
+It keeps the eligibility and never lowers the finalized epoch at every fork; the rest needs a guard.
+
+The guard is false at PQ, where a validator without a PQ registration exits at the fork.
+
 The activated validators need the gap before the step.
 
 An activation is only assigned to a validator whose exit is not yet assigned. -/
-private structure Kept (config : Config) {f g : Fork} (s : BeaconState preset f)
+private structure Kept (full : Prop) (config : Config) {f g : Fork} (s : BeaconState preset f)
     (t : BeaconState preset g) : Prop where
-  order : ActivationExitOrder s → ActivationExitOrder t
-  delay : ExitDelay config s → ExitDelay config t
-  gap : ExitGap s → ExitGap t
+  order : full → ActivationExitOrder s → ActivationExitOrder t
+  delay : full → ExitDelay config s → ExitDelay config t
+  gap : full → ExitGap s → ExitGap t
   fin : s.finalizedCheckpoint.epoch ≤ t.finalizedCheckpoint.epoch
   eligible : Eligible s → Eligible t
-  upper : ExitUpper config s → ExitUpper config t
-  activated : ExitGap s → Activated s → Activated t
+  upper : full → ExitUpper config s → ExitUpper config t
+  activated : full → ExitGap s → Activated s → Activated t
 
 private theorem eligibleStep_queue {bound : Epoch} {old : Validator} (epoch : Epoch)
     (queued : old.activationEligibilityEpoch = FAR_FUTURE_EPOCH) :
@@ -151,36 +155,39 @@ private theorem addValidator_keeps {pubkey : BLSPubkey} {withdrawalCredentials :
 
 namespace Kept
 
-private theorem refl (s : BeaconState preset fork) : Kept config s s :=
-  ⟨id, id, id, UInt64.le_refl _, id, id, fun _ h => h⟩
+variable {full : Prop}
+
+private theorem refl (s : BeaconState preset fork) : Kept full config s s :=
+  ⟨fun _ => id, fun _ => id, fun _ => id, UInt64.le_refl _, id, fun _ => id, fun _ _ h => h⟩
 
 private theorem trans {f g h : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
-    {u : BeaconState preset h} (one : Kept config s t) (two : Kept config t u) :
-    Kept config s u := ⟨two.1 ∘ one.1, two.2 ∘ one.2, two.3 ∘ one.3,
-      UInt64.le_trans one.fin two.fin, two.eligible ∘ one.eligible, two.upper ∘ one.upper,
-      fun g h => two.activated (one.gap g) (one.activated g h)⟩
+    {u : BeaconState preset h} (one : Kept full config s t) (two : Kept full config t u) :
+    Kept full config s u := ⟨fun f => two.1 f ∘ one.1 f, fun f => two.2 f ∘ one.2 f,
+      fun f => two.3 f ∘ one.3 f, UInt64.le_trans one.fin two.fin, two.eligible ∘ one.eligible,
+      fun f => two.upper f ∘ one.upper f,
+      fun f g h => two.activated f (one.gap f g) (one.activated f g h)⟩
 
 private theorem of_data_le {g : Fork} {t : BeaconState preset g}
     (same : t.validators.data = state.validators.data)
     (finalized : state.finalizedCheckpoint.epoch ≤ t.finalizedCheckpoint.epoch)
-    (epoch : getCurrentEpoch state ≤ getCurrentEpoch t) : Kept config state t :=
-  ⟨fun h v member => h v (same ▸ member), fun h v member => h v (same ▸ member),
-    fun h v member => h v (same ▸ member), finalized,
+    (epoch : getCurrentEpoch state ≤ getCurrentEpoch t) : Kept full config state t :=
+  ⟨fun _ h v member => h v (same ▸ member), fun _ h v member => h v (same ▸ member),
+    fun _ h v member => h v (same ▸ member), finalized,
     fun h v member assigned => UInt64.le_trans (h v (same ▸ member) assigned) finalized,
-    fun h v member => h v (same ▸ member),
-    fun _ h v member assigned => UInt64.le_trans (h v (same ▸ member) assigned) epoch⟩
+    fun _ h v member => h v (same ▸ member),
+    fun _ _ h v member assigned => UInt64.le_trans (h v (same ▸ member) assigned) epoch⟩
 
 private theorem of_data {g : Fork} {t : BeaconState preset g}
     (same : t.validators.data = state.validators.data := by rfl)
     (finalized : t.finalizedCheckpoint = state.finalizedCheckpoint := by rfl)
-    (slot : t.slot = state.slot := by rfl) : Kept config state t :=
+    (slot : t.slot = state.slot := by rfl) : Kept full config state t :=
   of_data_le same (by rw [finalized]; exact UInt64.le_refl _)
     (by simp only [getCurrentEpoch, slot]; exact UInt64.le_refl _)
 
 private theorem foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
-    (keeps : ∀ s a t, step s a = .ok t → Kept config s t) {xs : List α}
-    (ok : xs.foldlM step state = .ok after) : Kept config state after :=
-  foldlM_ok_rel (Kept config) refl trans keeps ok
+    (keeps : ∀ s a t, step s a = .ok t → Kept full config s t) {xs : List α}
+    (ok : xs.foldlM step state = .ok after) : Kept full config state after :=
+  foldlM_ok_rel (Kept full config) refl trans keeps ok
 
 private theorem setValidatorAt {i : Nat} {old v : Validator}
     (found : getValidatorAt state i = .ok old)
@@ -192,12 +199,12 @@ private theorem setValidatorAt {i : Nat} {old v : Validator}
     (uppers : Upper config old → Upper config v := by unfold Upper; exact id)
     (reaches : Gap preset old → Reached (getCurrentEpoch state) old →
       Reached (getCurrentEpoch state) v := by unfold Reached; exact fun _ => id) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
   have oldEq : state.validators.data[i] = old := by simpa [getValidatorAt, inside] using found
   have mem := oldEq ▸ Array.getElem_mem inside
-  refine ⟨fun h w member => ?_, fun h w member => ?_, fun h w member => ?_, UInt64.le_refl _,
-    fun h w member => ?_, fun h w member => ?_, fun g h w member => ?_⟩ <;>
+  refine ⟨fun _ h w member => ?_, fun _ h w member => ?_, fun _ h w member => ?_,
+    UInt64.le_refl _, fun h w member => ?_, fun _ h w member => ?_, fun _ g h w member => ?_⟩ <;>
     simp only [BeaconState.putValidator, RootedForkList.data_set] at member <;>
     rcases Array.mem_or_eq_of_mem_set member with member | rfl
   · exact h w member
@@ -223,46 +230,50 @@ private theorem setValidator {i : ValidatorIndex} {old v : Validator}
     (uppers : Upper config old → Upper config v := by unfold Upper; exact id)
     (reaches : Gap preset old → Reached (getCurrentEpoch state) old →
       Reached (getCurrentEpoch state) v := by unfold Reached; exact fun _ => id) :
-    Kept config state after :=
+    Kept full config state after :=
   setValidatorAt (by rwa [← getValidator_eq_getValidatorAt])
     (by rwa [← setValidator_eq_setValidatorAt]) keeps delays gaps eligibles uppers reaches
 
+/-- A new validator without an activation keeps the eligibility at every fork.
+
+Under the guard it has no exit and no withdrawable epoch either, and keeps the rest. -/
 private theorem append {v : Validator}
     (added : after.validators.data = state.validators.data.push v)
-    (pending : v.exitEpoch = FAR_FUTURE_EPOCH) (unassigned : v.activationEpoch = FAR_FUTURE_EPOCH)
+    (pending : full → v.exitEpoch = FAR_FUTURE_EPOCH)
+    (unassigned : v.activationEpoch = FAR_FUTURE_EPOCH)
     (finalized : after.finalizedCheckpoint = state.finalizedCheckpoint)
     (slot : after.slot = state.slot)
-    (unwithdrawable : v.withdrawableEpoch = FAR_FUTURE_EPOCH := by rfl) :
-    Kept config state after := by
-  refine ⟨fun h w member => ?_, fun h w member => ?_, fun h w member => ?_,
-    by rw [finalized]; exact UInt64.le_refl _, fun h w member => ?_, fun h w member => ?_,
-    fun _ h w member => ?_⟩ <;>
+    (unwithdrawable : full → v.withdrawableEpoch = FAR_FUTURE_EPOCH := by exact fun _ => rfl) :
+    Kept full config state after := by
+  refine ⟨fun f h w member => ?_, fun f h w member => ?_, fun f h w member => ?_,
+    by rw [finalized]; exact UInt64.le_refl _, fun h w member => ?_, fun f h w member => ?_,
+    fun f _ h w member => ?_⟩ <;>
     rw [added] at member <;> rcases Array.mem_push.mp member with member | rfl
   · exact h w member
-  · rw [pending]; exact far_max _
+  · rw [pending f]; exact far_max _
   · exact h w member
-  · exact fun assigned => absurd pending assigned
+  · exact fun assigned => absurd (pending f) assigned
   · exact h w member
-  · exact fun assigned => absurd pending assigned
+  · exact fun assigned => absurd (pending f) assigned
   · rw [finalized]; exact h w member
   · exact fun assigned => absurd unassigned assigned
   · exact h w member
-  · exact ⟨fun _ => unwithdrawable, fun _ assigned => absurd pending assigned⟩
+  · exact ⟨fun _ => unwithdrawable f, fun _ assigned => absurd (pending f) assigned⟩
   · have : getCurrentEpoch after = getCurrentEpoch state := by simp only [getCurrentEpoch, slot]
     rw [this]; exact h w member
-  · exact fun assigned => absurd pending assigned
+  · exact fun assigned => absurd (pending f) assigned
 
 private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
     (found : getValidator state i = .ok v)
     (assigned : v.activationEpoch ≤ getCurrentEpoch state)
     (ok : Consensus.initiateValidatorExit config state i = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨old, read, unchanged | ⟨_, queued, _, exited, queue, delayed, set⟩⟩ :=
     initiateValidatorExit_ok ok
   · rw [unchanged.2]; exact refl _
   · have equal := Except.ok.inj (read.symm.trans found)
     have same := (exitQueue_validators_removed queue).1
-    have removed : Kept config state (removeValidatorPqRegistration state i) :=
+    have removed : Kept full config state (removeValidatorPqRegistration state i) :=
       of_data (state := state)
     exact removed.trans <| (of_data (congrArg (·.data) same) (frame_exitQueue queue).finalized
       (frame_exitQueue queue).slot).trans <|
@@ -306,13 +317,13 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
 
 private theorem increaseBalance {i : ValidatorIndex} {amount : Gwei}
     (ok : Consensus.increaseBalance state i amount = .ok after) :
-    Kept config state after :=
+    Kept full config state after :=
   of_data (congrArg (·.data) (increaseBalance_validators ok)) (frame_increaseBalance ok).finalized
     (frame_increaseBalance ok).slot
 
 private theorem decreaseBalance {i : ValidatorIndex} {amount : Gwei}
     (ok : Consensus.decreaseBalance state i amount = .ok after) :
-    Kept config state after :=
+    Kept full config state after :=
   of_data (congrArg (·.data) (decreaseBalance_validators ok)) (frame_decreaseBalance ok).finalized
     (frame_decreaseBalance ok).slot
 
@@ -321,9 +332,9 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
     (found : getValidator state i = .ok v)
     (assigned : v.activationEpoch ≤ getCurrentEpoch state)
     (ok : Consensus.slashValidator config state i whistleblower = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨run, rfl⟩ := slashValidator_ok ok
-  have first := (initiateValidatorExit found assigned run.exitedOk).trans
+  have first := (initiateValidatorExit (full := full) found assigned run.exitedOk).trans
     (setValidator (config := config) run.validatorOk run.markedOk (fun h => h) (fun h assigned => by
       -- Slashing only raises the withdrawable epoch.
       refine Nat.le_trans (h assigned) (UInt64.le_iff_toNat_le.mp ?_)
@@ -339,7 +350,7 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
         · rfl,
         -- The slashed validator is out of reach of the bound.
         fun unslashed => by simp at unslashed⟩))
-  have second := (of_data (config := config) (state := run.marked)
+  have second := (of_data (full := full) (config := config) (state := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans
     ((decreaseBalance run.loweredOk).trans
       ((increaseBalance run.raisedOk).trans (increaseBalance run.lastOk)))
@@ -349,14 +360,14 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
 
 private theorem processProposerSlashing {slashing : ProposerSlashing _}
     (ok : Consensus.processProposerSlashing config checks state slashing = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨run, -⟩ := processProposerSlashing_steps ok
   exact slashValidator run.proposerOk (activationLe_of_slashable run.slashable)
     (slashValidator_of_processProposerSlashing ok)
 
 private theorem slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (ok : Consensus.slashIfSlashable config step index = .ok next) :
-    Kept config step.1 next.1 := by
+    Kept full config step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
   refine run.result_of slashedAny (refl _) fun _ slashable slashed => ?_
@@ -366,52 +377,54 @@ private theorem slashIfSlashable {step next : BeaconState preset fork × Bool}
 
 private theorem processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (ok : Consensus.processAttesterSlashing config checks state slashing = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  exact foldlM_ok_invariant (fun step => Kept config state step.1)
+  exact foldlM_ok_invariant (fun step => Kept full config state step.1)
     (fun _ _ _ before ok => before.trans (slashIfSlashable ok))
-    (show Kept config state (state, false).1 from refl state) folded
+    (show Kept full config state (state, false).1 from refl state) folded
 
 private theorem processVoluntaryExit {signed : SignedVoluntaryExit}
     (ok : Consensus.processVoluntaryExit config checks state signed = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   unfold Consensus.processVoluntaryExit at ok
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at ok
   obtain ⟨v, found, _, active, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := ok
   exact initiateValidatorExit found (activationLe_of_active active) exited
 
-private theorem applyPendingDeposit {deposit : PendingDeposit} (early : fork < .pq)
+/-- A pending deposit keeps the eligibility at every fork, and the rest under a guard before PQ. -/
+private theorem applyPendingDeposit {deposit : PendingDeposit} (early : full → fork < .pq)
     (ok : Consensus.applyPendingDeposit config checks state deposit = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   rcases applyPendingDeposit_cases ok with rfl | ⟨_, ok⟩ | ⟨_, ok⟩
   · exact refl _
   · exact increaseBalance ok
-  · -- Before PQ the new validator neither activates nor exits.
-    rw [depositExtras_of_lt_pq early] at ok
-    exact append (addValidatorToRegistry_validators_eq_push ok) rfl rfl
+  · -- The new validator never activates; before PQ it does not exit either.
+    exact append (addValidatorToRegistry_validators_eq_push ok)
+      (fun f => by simp only [getValidatorFromDeposit, depositExtras_of_lt_pq (early f)]; rfl) rfl
       (addValidator_keeps ok).2 (addValidator_keeps ok).1
+      (fun f => by simp only [getValidatorFromDeposit, depositExtras_of_lt_pq (early f)]; rfl)
 
 private theorem applyDeposit {pubkey : BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     {signature : BLSSignature}
     (ok : Consensus.applyDeposit config checks state pubkey credentials amount signature =
-      .ok after) : Kept config state after := by
+      .ok after) : Kept full config state after := by
   rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨before, ok⟩
   · exact refl _
   · exact of_data
-  · exact (append (addValidatorToRegistry_validators_eq_push added) rfl rfl
+  · exact (append (addValidatorToRegistry_validators_eq_push added) (fun _ => rfl) rfl
       (addValidator_keeps added).2 (addValidator_keeps added).1).trans of_data
-  · exact applyPendingDeposit (Nat.lt_trans before (by decide)) ok
+  · exact applyPendingDeposit (fun _ => Nat.lt_trans before (by decide)) ok
 
 private theorem processDeposit {before : fork < .hegota} {deposit : Deposit}
     (ok : Consensus.processDeposit config checks before state deposit = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨_, _, next, _, credited⟩ := processDeposit_ok ok
   exact (of_data (state := state)
     (t := { state with eth1DepositIndex := fun _ => next })).trans (applyDeposit credited)
 
 private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (ok : Consensus.processBlsToExecutionChange config checks state signed = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
   have found := run.validatorOk
   have set := run.nextOk
@@ -420,20 +433,20 @@ private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange
 
 private theorem queueExcessActiveBalance {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.queueExcessActiveBalance state electra index = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
   exact of_data
 
 private theorem switchToCompoundingValidator {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.switchToCompoundingValidator state electra index = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
   exact (setValidator (config := config) run.validatorOk run.switchedOk id id id
     (fun held => held)).trans (queueExcessActiveBalance run.queuedOk)
 
 private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
     (ok : Consensus.processWithdrawalRequest config state electra request = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   rcases withdrawalRequest_cases ok with rfl | ⟨_, _, accepted, exited⟩ |
     ⟨_, _, _, requested, withdrawn⟩
   · exact refl _
@@ -449,7 +462,7 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
     (found : state.validators.data[sourceIndex.toNat]? = some source)
     (assigned : source.activationEpoch ≤ getCurrentEpoch state)
     (ok : Consensus.queueConsolidation config state electra sourceIndex source targetIndex =
-      .ok after) : Kept config state after := by
+      .ok after) : Kept full config state after := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
   have churnOk := run.churned
   exact (of_data (config := config) (state := state) (t := run.churn.result.1) rfl).trans <|
@@ -491,7 +504,7 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
 private theorem processConsolidationRequest {electra : .pectra ≤ fork}
     {request : ConsolidationRequest}
     (ok : Consensus.processConsolidationRequest config state electra request = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, switched⟩ |
     ⟨_, _, _, _, accepted, queued⟩
   · exact refl _
@@ -501,14 +514,14 @@ private theorem processConsolidationRequest {electra : .pectra ≤ fork}
 
 private theorem processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : Consensus.processDepositRequest state electra request = .ok after) :
-    Kept config state after :=
+    Kept full config state after :=
   of_data (congrArg (·.data) (processDepositRequest_ok ok).2.1)
     (frame_processDepositRequest ok).finalized (frame_processDepositRequest ok).slot
 
 private theorem processExecutionRequests {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
     (ok : Consensus.processExecutionRequests config state body electra = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   simp only [Consensus.processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at ok
   obtain ⟨_, deposits, _, withdrawals, consolidations⟩ := ok
   exact (foldlM (fun _ _ _ ok => processDepositRequest ok) deposits).trans <|
@@ -518,7 +531,7 @@ private theorem processExecutionRequests {body : BeaconBlockBody preset fork}
 private theorem genesisDeposit {before : fork < .hegota} {leaves : Array DepositData}
     {entry : Deposit × Nat}
     (ok : Consensus.genesisDeposit config checks before leaves state entry = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   simp only [Consensus.genesisDeposit, bind_ok_iff] at ok
   obtain ⟨root, _, deposited⟩ := ok
   exact (of_data (state := state)
@@ -528,7 +541,7 @@ private theorem genesisDeposit {before : fork < .hegota} {leaves : Array Deposit
 
 private theorem activateAtGenesis {index : Nat}
     (ok : Consensus.activateAtGenesis state index = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   simp only [Consensus.activateAtGenesis, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨v, found, _, _, set⟩ := ok
   apply setValidatorAt found set (uppers := by split <;> exact id)
@@ -553,7 +566,7 @@ private theorem activateAtGenesis {index : Nat}
 
 private theorem updateRegistryEntry {index : Nat}
     (ok : Consensus.updateRegistryEntry config state index = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   simp only [Consensus.updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨v, found, queued, queuedOk, marked, markedOk, ok⟩ := ok
   have epochs : queued.activationEpoch = v.activationEpoch ∧ queued.exitEpoch = v.exitEpoch ∧
@@ -574,7 +587,7 @@ private theorem updateRegistryEntry {index : Nat}
       simp only [isEligibleForActivationQueue, Bool.and_eq_true, beq_iff_eq] at queue
       exact eligibleStep_queue _ queue.1
     · cases queuedOk; exact fun held => held
-  have first := setValidatorAt (config := config) found markedOk
+  have first := setValidatorAt (full := full) (config := config) found markedOk
     (by simpa only [epochs.1, epochs.2.1] using id)
     (by simpa only [Delayed, epochs.2.1, epochs.2.2.1] using id)
     (by simpa only [Gap, epochs.1, epochs.2.1] using id) eligibles
@@ -594,7 +607,7 @@ private theorem updateRegistryEntry {index : Nat}
 
 private theorem updateRegistryEntryElectra {epoch : Epoch} {index : Nat}
     (ok : Consensus.updateRegistryEntryElectra config epoch state index = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   simp only [Consensus.updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨v, found, ok⟩ := ok
   split at ok
@@ -633,7 +646,7 @@ private theorem foldActivateValidator :
       (∀ index ∈ indices, ∃ v, getValidator state index = .ok v ∧
         v.activationEpoch = FAR_FUTURE_EPOCH ∧
           v.activationEligibilityEpoch ≤ state.finalizedCheckpoint.epoch) →
-      indices.foldlM activateValidator state = .ok after → Kept config state after
+      indices.foldlM activateValidator state = .ok after → Kept full config state after
   | [], _, _, _, _, ok => by cases ok; exact refl _
   | index :: rest, state, after, unique, eligible, ok => by
     rw [List.foldlM_cons, bind_ok_iff] at ok
@@ -644,7 +657,7 @@ private theorem foldActivateValidator :
     obtain ⟨old, read, _, _, set⟩ := first
     have equal := Except.ok.inj (read.symm.trans found)
     have farOld : old.activationEpoch = FAR_FUTURE_EPOCH := by rw [equal]; exact far
-    have kept := setValidator (config := config) read set (fun h => by
+    have kept := setValidator (full := full) (config := config) read set (fun h => by
       change _ ≤ old.exitEpoch
       rw [exit_pending h farOld]
       exact far_max _) id (fun gap assigned =>
@@ -658,9 +671,9 @@ private theorem foldActivateValidator :
 
 private theorem processRegistryUpdates
     (ok : Consensus.processRegistryUpdates config state = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   by_cases electra : .pectra ≤ fork
-  · exact processRegistryUpdates_invariant_of_electra electra (Kept config state)
+  · exact processRegistryUpdates_invariant_of_electra electra (Kept full config state)
       (fun _ _ _ _ _ before ok => before.trans (updateRegistryEntryElectra ok)) (refl state) ok
   obtain ⟨updated, _, first, _, activated⟩ :=
     processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) ok
@@ -683,9 +696,9 @@ private theorem processRegistryUpdates
     rw [← equal, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' bound]
   simp [getValidator, exact, found]
 
-private theorem processPendingDeposits {electra : .pectra ≤ fork} (early : fork < .pq)
+private theorem processPendingDeposits {electra : .pectra ≤ fork} (early : full → fork < .pq)
     (ok : Consensus.processPendingDeposits config checks state electra = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
   exact (foldlM (fun _ _ _ => applyPendingDeposit early) run.applies).trans of_data
 
@@ -693,7 +706,7 @@ private theorem processPendingDeposits {electra : .pectra ≤ fork} (early : for
 private theorem queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (waiting : ∀ v, getValidator state index = .ok v → v.activationEpoch = FAR_FUTURE_EPOCH)
     (ok : Consensus.queuePreActivation state electra index = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
     Except.ok.injEq] at ok
   obtain ⟨v, found, _, _, _, _, _, set₁, _, set₂, rfl⟩ := ok
@@ -723,7 +736,7 @@ private theorem foldQueuePreActivation {electra : .pectra ≤ fork} :
       (∀ index ∈ indices, ∀ v, getValidator state index = .ok v →
         v.activationEpoch = FAR_FUTURE_EPOCH) →
       indices.foldlM (fun s i => Consensus.queuePreActivation s electra i) state = .ok after →
-      Kept config state after
+      Kept full config state after
   | [], _, _, _, ok => by cases ok; exact refl _
   | index :: rest, state, after, waiting, ok => by
     rw [List.foldlM_cons, bind_ok_iff] at ok
@@ -735,8 +748,8 @@ private theorem foldQueuePreActivation {electra : .pectra ≤ fork} :
 
 private theorem upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (ok : Consensus.upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
-    Kept config pre.state post.val.state := by
+    (ok : Consensus.upgradeNext config checks pre = .ok post) (early : full → post.val.fork < .pq) :
+    Kept full config pre.state post.val.state := by
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
     simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
@@ -751,14 +764,14 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
   · obtain ⟨_, upgraded, rfl⟩ := ok
     simp only [upgradeToElectra, bind_ok_iff] at upgraded
     obtain ⟨_, _, _, _, _, _, _, _, _, queued, compounded⟩ := upgraded
-    have tail := foldlM (config := config) (fun _ _ _ ok => by
+    have tail := foldlM (full := full) (config := config) (fun _ _ _ ok => by
       unfold queueCompoundingExcess at ok
       split at ok
       · split at ok
         · exact queueExcessActiveBalance (liftAccessor_ok.mp ok)
         · cases ok; exact refl _
       · cases ok; exact refl _) compounded
-    have head := foldQueuePreActivation (config := config) (electra := by decide)
+    have head := foldQueuePreActivation (full := full) (config := config) (electra := by decide)
       (fun _ member _ found => by
         obtain ⟨w, read, far⟩ := preActivation_waiting (by decide) member
         simp only [getValidator, read, Except.ok.injEq] at found
@@ -774,13 +787,32 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact of_data (upgradeHezeFields_lists _).1
-  · obtain ⟨_, -, rfl⟩ := ok
-    exact absurd early (Nat.lt_irrefl _)
+  · -- The upgrade to PQ keeps the activation, the eligibility and the finalized checkpoint.
+    obtain ⟨_, upgraded, rfl⟩ := ok
+    have late (f : full) : False := Nat.lt_irrefl _ (early f)
+    have finalized := (upgradeFrame_upgradeToPq upgraded).finalized
+    refine ⟨fun f => (late f).elim, fun f => (late f).elim, fun f => (late f).elim,
+      by rw [finalized]; exact UInt64.le_refl _, fun held v member => ?_,
+      fun f => (late f).elim, fun f => (late f).elim⟩
+    obtain ⟨position, inside, rfl⟩ := Array.mem_iff_getElem.mp member
+    have size := upgradeToPq_validators_size upgraded
+    obtain ⟨migrated, found, moved⟩ :=
+      upgradeToPq_validator upgraded (Array.getElem?_eq_getElem (size ▸ inside))
+    have same := Option.some.inj (found.symm.trans (Array.getElem?_eq_getElem inside))
+    have epochs : migrated.activationEpoch = state.validators.data[position].activationEpoch ∧
+        migrated.activationEligibilityEpoch =
+          state.validators.data[position].activationEligibilityEpoch := by
+      unfold PqMigrated at moved
+      split at moved
+      · subst moved; exact ⟨rfl, rfl⟩
+      · obtain ⟨-, rfl⟩ := moved; exact ⟨rfl, rfl⟩
+    rw [← same, epochs.1, epochs.2, finalized]
+    exact held _ (Array.getElem_mem _)
 
 private theorem processEffectiveBalanceUpdates
     (ok : Consensus.processEffectiveBalanceUpdates state = .ok after) :
-    Kept config state after := by
-  refine Consensus.processEffectiveBalanceUpdates_induction (Kept config state)
+    Kept full config state after := by
+  refine Consensus.processEffectiveBalanceUpdates_induction (Kept full config state)
     (fun _ _ _ before ok => before.trans ?_) (refl state) ok
   simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨_, found, _, _, _, _, set⟩ := ok
@@ -789,8 +821,9 @@ private theorem processEffectiveBalanceUpdates
 /-- Only three epoch stages change the validators, and each of them keeps the order.
 
 Justification is the one stage that can move the finalized epoch, so it is left out. -/
-private theorem edge {stage : EpochStage} (early : fork < .pq) (later : stage ≠ .justification)
-    (edge : EpochStage.Edge config checks stage state after) : Kept config state after := by
+private theorem edge {stage : EpochStage} (early : full → fork < .pq)
+    (later : stage ≠ .justification)
+    (edge : EpochStage.Edge config checks stage state after) : Kept full config state after := by
   have frame := EpochStage.Edge.frame edge later
   cases stage
   case registry => exact processRegistryUpdates edge
@@ -809,16 +842,20 @@ private theorem edge {stage : EpochStage} (early : fork < .pq) (later : stage �
 
 From a valid state it does not lower the finalized epoch. -/
 private theorem justification (valid : Invariant state)
-    (ok : EpochStage.Edge config checks .justification state after) : Kept config state after := by
+    (ok : EpochStage.Edge config checks .justification state after) :
+    Kept full config state after := by
   obtain ⟨_, finalized, _, _, validators, _⟩ :=
     processJustificationAndFinalization_invariant valid.ordered valid.settled ok
   exact of_data_le (congrArg (·.data) validators) finalized
     (by simp only [getCurrentEpoch, processJustificationAndFinalization_slot ok]
         exact UInt64.le_refl _)
 
-/-- An epoch before PQ keeps the order from a valid state: justification first, then the rest. -/
-private theorem processEpoch (valid : Invariant state) (early : fork < .pq)
-    (ok : Consensus.processEpoch config checks state = .ok after) : Kept config state after := by
+/-- An epoch keeps the order from a valid state: justification first, then the rest.
+
+It keeps the eligibility at every fork, and the rest under a guard before PQ. -/
+private theorem processEpoch (valid : Invariant state) (early : full → fork < .pq)
+    (ok : Consensus.processEpoch config checks state = .ok after) :
+    Kept full config state after := by
   have trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.justification :: EpochStage.epochStages.tail) state after :=
     EpochTrace.run_ok_iff.mp ((processEpoch_eq_run config checks state).symm.trans ok)
@@ -832,18 +869,20 @@ private theorem processEpoch (valid : Invariant state) (early : fork < .pq)
           EpochStage.tailStages] at member
       all_goals nofun
     refine (justification valid (EpochStage.action_cases.mp first)).trans ?_
-    refine rest.transport (Kept config) refl (fun a b => a.trans b) fun k member _ _ computed => ?_
+    refine rest.transport (Kept full config) refl (fun a b => a.trans b)
+      fun k member _ _ computed => ?_
     exact edge early (later k member) (EpochStage.action_cases.mp computed)
 
-private theorem advanceSlot (valid : Invariant state) (early : fork < .pq)
+private theorem advanceSlot (valid : Invariant state) (early : full → fork < .pq)
     (ok : Consensus.advanceSlot config checks state = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   have frame := frame_processSlot cachedOk
-  have first : Kept config state cached := of_data (by rw [cachedEq]) frame.finalized frame.slot
+  have first : Kept full config state cached :=
+    of_data (by rw [cachedEq]) frame.finalized frame.slot
   -- The epoch step keeps the invariant and the slot; the last step moves the slot on by one.
-  obtain ⟨second, kept⟩ : Kept config cached epoched ∧ epoched.slot = state.slot := by
+  obtain ⟨second, kept⟩ : Kept full config cached epoched ∧ epoched.slot = state.slot := by
     obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
     · obtain ⟨_, justifiedOk, later⟩ := processEpoch_frame epochedOk
       refine ⟨processEpoch (frame.invariant valid) early epochedOk, ?_⟩
@@ -855,17 +894,17 @@ private theorem advanceSlot (valid : Invariant state) (early : fork < .pq)
       exact Nat.div_le_div_right (by simp only [kept]; omega))))
 
 private theorem blockHeader {block : BeaconBlock preset fork}
-    (ok : processBlockHeader state block = .ok after) : Kept config state after := by
+    (ok : processBlockHeader state block = .ok after) : Kept full config state after := by
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
   exact of_data
 
 private theorem randao {body : BeaconBlockBody preset fork}
-    (ok : processRandao config checks state body = .ok after) : Kept config state after := by
+    (ok : processRandao config checks state body = .ok after) : Kept full config state after := by
   obtain ⟨_, rfl⟩ := processRandao_eq ok
   exact of_data
 
 private theorem eth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}
-    (ok : processEth1Data before state body = .ok after) : Kept config state after := by
+    (ok : processEth1Data before state body = .ok after) : Kept full config state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
   exact of_data (by rw [← rest]) (by rw [← rest]) (by rw [← rest])
 
@@ -874,14 +913,14 @@ private theorem eth1Data {before : fork < .hegota} {body : BeaconBlockBody prese
 Each step that keeps the validators keeps the order, and so does each validator write. -/
 private theorem processBlock {block : BeaconBlock preset fork}
     (ok : Consensus.processBlock config checks engine state block = .ok after) :
-    Kept config state after := by
+    Kept full config state after := by
   have keep {a b : BeaconState preset fork} (frame : BlockFrame a b)
-      (same : b.validators = a.validators) : Kept config a b :=
+      (same : b.validators = a.validators) : Kept full config a b :=
     of_data (congrArg (·.data) same) frame.finalized frame.slot
   obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head : Kept config state input :=
-    OperationsInput.step_of (Kept config) refl (fun one two => one.trans two)
-      (fun _ paid => processParentExecutionPayload_step_of (Kept config) refl
+  have head : Kept full config state input :=
+    OperationsInput.step_of (Kept full config) refl (fun one two => one.trans two)
+      (fun _ paid => processParentExecutionPayload_step_of (Kept full config) refl
         (fun one two => one.trans two)
         keep processWithdrawalRequest processConsolidationRequest paid)
       blockHeader
@@ -890,9 +929,9 @@ private theorem processBlock {block : BeaconBlock preset fork}
         (frame_processBlockExecution executed).slot)
       randao (fun _ voted => eth1Data voted) started
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
-    processOperations_folds_of (Kept config) refl (fun one two => one.trans two) processDeposit
+    processOperations_folds_of (Kept full config) refl (fun one two => one.trans two) processDeposit
       processVoluntaryExit processBlsToExecutionChange processExecutionRequests operated
-  have tail : Kept config last after := by
+  have tail : Kept full config last after := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact of_data
@@ -917,45 +956,48 @@ private theorem genesis {g : ForkedBeaconState preset}
   obtain ⟨hash, time, deposits, _, ok⟩ := genesis
   obtain ⟨genesisTime, root, deposited, activated, finalRoot, depositedOk, activatedOk,
     equal⟩ := initializeBeaconStateFromEth1_ok ok
-  have first := Kept.foldlM (config := config) (fun _ _ _ ok => Kept.genesisDeposit ok) depositedOk
-  have second := Kept.foldlM (config := config) (fun _ _ _ ok => Kept.activateAtGenesis ok)
-    activatedOk
+  have first := Kept.foldlM (full := True) (config := config)
+    (fun _ _ _ ok => Kept.genesisDeposit ok) depositedOk
+  have second := Kept.foldlM (full := True) (config := config)
+    (fun _ _ _ ok => Kept.activateAtGenesis ok) activatedOk
   rw [equal]
   -- The empty state before the deposits has no validator.
-  exact ⟨(first.trans second).3 (by intro v member; simp [emptyGenesisState] at member),
-    (first.trans second).1 (by intro v member; simp [emptyGenesisState] at member),
-    (first.trans second).2 (by intro v member; simp [emptyGenesisState] at member),
+  exact ⟨(first.trans second).3 trivial (by intro v member; simp [emptyGenesisState] at member),
+    (first.trans second).1 trivial (by intro v member; simp [emptyGenesisState] at member),
+    (first.trans second).2 trivial (by intro v member; simp [emptyGenesisState] at member),
     (first.trans second).eligible (by intro v member; simp [emptyGenesisState] at member),
-    (first.trans second).upper (by intro v member; simp [emptyGenesisState] at member),
-    (first.trans second).activated (by intro v member; simp [emptyGenesisState] at member)
+    (first.trans second).upper trivial (by intro v member; simp [emptyGenesisState] at member),
+    (first.trans second).activated trivial
+      (by intro v member; simp [emptyGenesisState] at member)
       (by intro v member; simp [emptyGenesisState] at member)⟩
+
+/-- A chain step keeps the eligibility at every fork, and the rest when it ends before PQ. -/
+private theorem chainStep_kept {first last : ForkedBeaconState preset}
+    (valid : Invariant first.state) (step : ChainStep config checks first last) :
+    Kept (last.fork < .pq) config first.state last.state := by
+  have forward := step.fork_le
+  cases step with
+  | slot ok =>
+    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+    have slot := Kept.advanceSlot (full := last.fork < .pq) valid
+      (fun early => Nat.lt_of_le_of_lt forward early) slotOk
+    -- Each upgrade starts before the next one, so a guard on the last fork reaches back to it.
+    exact processUpgrades_induction
+      (property := fun post => (last.fork < .pq → post.fork < .pq) →
+        Kept (last.fork < .pq) config first.state post.state)
+      (fun {_ post} before ok later =>
+        (before fun f => Nat.lt_trans post.property (later f)).trans (Kept.upgradeNext ok later))
+      (fun _ => slot) upgrades id
+  | block engine signed validate ok => exact Kept.processBlock (applySignedBlock_ok ok).2.1
 
 private theorem chainStep {first last : ForkedBeaconState preset}
     (valid : Invariant first.state) (holds : Holds config first.state)
     (step : ChainStep config checks first last) (early : last.fork < .pq) :
     Holds config last.state := by
-  have first_early := Nat.lt_of_le_of_lt step.fork_le early
-  cases step with
-  | slot ok =>
-    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    have slot := Kept.advanceSlot valid first_early slotOk
-    exact processUpgrades_induction_within
-      (property := fun post => Holds config post.state)
-      (fun before ok later => ⟨(Kept.upgradeNext ok later).3 before.1,
-        (Kept.upgradeNext ok later).1 before.2.1,
-        (Kept.upgradeNext ok later).2 before.2.2.1,
-        (Kept.upgradeNext ok later).eligible before.2.2.2.1,
-        (Kept.upgradeNext ok later).upper before.2.2.2.2.1,
-        (Kept.upgradeNext ok later).activated before.1 before.2.2.2.2.2⟩)
-      (show Holds config (⟨first.fork, advanced⟩ : ForkedBeaconState preset).state from
-        ⟨slot.3 holds.1, slot.1 holds.2.1, slot.2 holds.2.2.1, slot.eligible holds.2.2.2.1,
-          slot.upper holds.2.2.2.2.1, slot.activated holds.1 holds.2.2.2.2.2⟩)
-      upgrades (.inl early)
-  | block engine signed validate ok =>
-    have block := Kept.processBlock (applySignedBlock_ok ok).2.1
-    exact ⟨block.3 holds.1, block.1 holds.2.1, block.2 holds.2.2.1,
-      block.eligible holds.2.2.2.1, block.upper holds.2.2.2.2.1,
-      block.activated holds.1 holds.2.2.2.2.2⟩
+  have kept := chainStep_kept valid step
+  exact ⟨kept.3 early holds.1, kept.1 early holds.2.1, kept.2 early holds.2.2.1,
+    kept.eligible holds.2.2.2.1, kept.upper early holds.2.2.2.2.1,
+    kept.activated early holds.1 holds.2.2.2.2.2⟩
 
 /-- Every epoch stage keeps the order. -/
 theorem _root_.EthLib.Consensus.EpochStage.Edge.activationExitOrder {k : EpochStage}
@@ -966,7 +1008,7 @@ theorem _root_.EthLib.Consensus.EpochStage.Edge.activationExitOrder {k : EpochSt
   · subst justification
     intro v member
     exact holds v ((congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩)) ▸ member)
-  · exact (Kept.edge early justification edge).1 holds
+  · exact (Kept.edge (full := True) (fun _ => early) justification edge).1 trivial holds
 
 /-- An epoch stage preserves the withdrawal delay of every assigned exit. -/
 theorem _root_.EthLib.Consensus.EpochStage.Edge.exit_withdrawable_delay {k : EpochStage}
@@ -989,13 +1031,14 @@ theorem _root_.EthLib.Consensus.EpochStage.Edge.exit_withdrawable_delay {k : Epo
   · subst justification
     exact before v ((congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩)) ▸
       Array.mem_of_getElem? found)
-  · exact (Kept.edge early justification edge).2 before v (Array.mem_of_getElem? found)
+  · exact (Kept.edge (full := True) (fun _ => early) justification edge).2 trivial before v
+      (Array.mem_of_getElem? found)
 
 theorem applyPendingDeposit {deposit : PendingDeposit} (early : fork < .pq)
     (holds : ActivationExitOrder state)
     (ok : Consensus.applyPendingDeposit config checks state deposit = .ok after) :
     ActivationExitOrder after :=
-  (Kept.applyPendingDeposit early ok).1 holds
+  (Kept.applyPendingDeposit (full := True) (fun _ => early) ok).1 trivial holds
 
 end ActivationExitOrder
 
@@ -1082,14 +1125,20 @@ theorem Run.exit_activated {first last : ForkedBeaconState preset}
   intro i v found
   exact (run.activationExitDelay genesis early).2.2.2.2.2 v (Array.mem_of_getElem? found)
 
-/-- Before PQ, from genesis, an assigned activation was eligible by the finalized epoch. -/
+/-- From genesis, at every fork, an assigned activation was eligible by the finalized epoch. -/
 theorem Run.eligibility_le_finalized {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
-    (genesis : Genesis (config := config) (checks := checks) first) (early : last.fork < .pq) :
+    (genesis : Genesis (config := config) (checks := checks) first) :
     ∀ (i : Nat) (v : Validator), last.state.validators.data[i]? = some v →
       v.activationEpoch ≠ FAR_FUTURE_EPOCH →
         v.activationEligibilityEpoch ≤ last.state.finalizedCheckpoint.epoch := by
-  intro i v found
-  exact (run.activationExitDelay genesis early).2.2.2.1 v (Array.mem_of_getElem? found)
+  suffices eligible : ActivationExitOrder.Eligible last.state from
+    fun i v found => eligible v (Array.mem_of_getElem? found)
+  have valid := Genesis.invariant genesis
+  induction run with
+  | nil => exact (ActivationExitOrder.genesis genesis).2.2.2.1
+  | snoc pre step ih =>
+    -- Each step keeps the eligibility, the upgrade to PQ too.
+    exact (ActivationExitOrder.chainStep_kept (pre.invariant valid) step.chainStep).eligible ih
 
 end EthLib.Consensus

@@ -2236,9 +2236,9 @@ Not yet released.
   - `RunHolds` and `ChainHolds` gain the field `beforePq`: the upgrades keep it while the run ends before the PQ fork epoch.
     `RunBounded.of_processEpoch`, `RunBounded.of_processEpoch_of_run` and `processEpoch_exists_ok_of_run` take that the fork is before PQ.
   - `Run.syncCommittee_activation_bounded`, `Run.syncCommittee_activation_assigned` and `Run.syncCommittee_keys` take that the fork of the last state is from Altair to Heze, in place of from Altair.
-  - `Run.activationExitOrder`, `Run.exit_activation_gap`, `Run.exit_withdrawable_delay`, `Run.withdrawable_eq_exit_delay`, `Run.exit_activated`, `Run.eligibility_le_finalized`, `BeaconApi.validatorStatus_unique_of_run` and `BeaconApi.stateValidators_status_unique_of_run` take that the last state is before PQ, since at the upgrade to PQ a validator without a PQ registration exits.
+  - `Run.activationExitOrder`, `Run.exit_activation_gap`, `Run.exit_withdrawable_delay`, `Run.withdrawable_eq_exit_delay`, `Run.exit_activated`, `BeaconApi.validatorStatus_unique_of_run` and `BeaconApi.stateValidators_status_unique_of_run` take that the last state is before PQ, since at the upgrade to PQ a validator without a PQ registration exits.
     Its withdrawal delay is then the delay for unregistered validators, which a configuration may set below the withdrawal delay.
-    `Run.eligibility_le_finalized` takes it too, since its proof goes through the epoch transition before PQ.
+    `Run.eligibility_le_finalized` no longer takes that the last state is before PQ.
     `Run.exitWithdrawableOrder` still holds at every fork.
   - `effectiveRise_le`, `quorumDrift_le_quorumReserve`, `Execution.quorumDriftWithin`, `Execution.callInvariant_of_run` and `Execution.confirmedRoot_covers` take that the fork is before PQ (`PinDrift.Internal.Setting.beforePq` gives it in the setting of the pin).
   - The theorems of direct safety with signatures take that both runs end before PQ, since from PQ attestations and their slashings carry no BLS signature: `signedConflict_of_accountable`, `accountableKeys_subset_signedConflictKeys`, `accountable_safety_signed` and `accountable_safety_signed_third`.
