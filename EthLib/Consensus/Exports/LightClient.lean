@@ -238,16 +238,19 @@ The update of the earlier fork is first upgraded to the later fork. -/
 @[export eth_consensus_is_better_update]
 def isBetterUpdateExport (args : PyValue) : Result PyValue := pyExport isBetterUpdateOf args
 
-/-- The genesis block of a state, given as bytes, with a signature of zero bytes.
+/-- The genesis block of a state, given as bytes, with a signature of all zero bytes.
 
-No proposer signs the genesis block, so its signature is 96 zero bytes. -/
+No proposer signs the genesis block, so its signature is all zero bytes.
+
+The signature is BLS before PQ, and leanXMSS from PQ. -/
 @[export eth_consensus_genesis_block]
 def genesisBlockExport (name fork state : ByteArray) : Result ByteArray := do
   let (preset, fork) ← lightClientPresetAndFork name fork
   let state ← decodeAs (BeaconState preset fork) state
   let root ← toResult "root rejected" (SszType.hashTreeRoot state)
   let block ← toResult "default rejected" (BeaconBlock.genesis preset fork root)
-  let signed : SignedBeaconBlock preset fork := ⟨block, Vector.replicate _ 0⟩
+  let signed : SignedBeaconBlock preset fork :=
+    ⟨block, fun _ => Vector.replicate _ 0, fun _ => Vector.replicate _ 0⟩
   toResult "value rejected" (SszType.serialize signed)
 
 /-- The bootstrap that a full node serves for a block, from the block and its post state. -/

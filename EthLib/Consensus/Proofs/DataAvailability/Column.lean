@@ -389,7 +389,7 @@ open Cryptography.Kzg in
 
 It needs a fork before Gloas, where the sidecars carry the commitments. -/
 theorem getDataColumnSidecars_length_of_lt_glamsterdam {preset : Preset} {fork : Fork}
-    {header : Until .glamsterdam fork SignedBeaconBlockHeader}
+    {header : Until .glamsterdam fork (SignedBeaconBlockHeader fork)}
     {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
     {branch : Until .glamsterdam fork
       (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat)}
@@ -417,7 +417,7 @@ Every entry carries the given header, commitments, branch, slot and root.
 
 It holds for any rows, at every preset and every fork. -/
 theorem getDataColumnSidecars_spec {preset : Preset} {fork : Fork}
-    {header : Until .glamsterdam fork SignedBeaconBlockHeader}
+    {header : Until .glamsterdam fork (SignedBeaconBlockHeader fork)}
     {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
     {branch : Until .glamsterdam fork
       (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat)}
@@ -957,7 +957,7 @@ theorem verifyDataColumnSidecarKzgProofs_of_size_ne {preset : Preset} {fork : Fo
 
 /-- The column builder succeeds on full rows, with one row per commitment before Gloas. -/
 theorem getDataColumnSidecars_exists_ok {preset : Preset} {fork : Fork}
-    {header : Until .glamsterdam fork SignedBeaconBlockHeader}
+    {header : Until .glamsterdam fork (SignedBeaconBlockHeader fork)}
     {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
     {branch : Until .glamsterdam fork
       (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat)}
@@ -1028,7 +1028,7 @@ theorem getDataColumnSidecars_exists_ok {preset : Preset} {fork : Fork}
 Before Gloas, there must also be one blob per commitment. -/
 theorem getDataColumnSidecars_exists_ok_of_computed {preset : Preset} {fork : Fork}
     {setup : TrustedSetup}
-    {header : Until .glamsterdam fork SignedBeaconBlockHeader}
+    {header : Until .glamsterdam fork (SignedBeaconBlockHeader fork)}
     {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
     {branch : Until .glamsterdam fork
       (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat)}
@@ -1058,7 +1058,7 @@ The commitments come from the same blobs, in order: carried before Gloas, in the
 theorem verifyDataColumnSidecarKzgProofs_of_getDataColumnSidecars {preset : Preset} {fork : Fork}
     {setup : TrustedSetup}
     {τ : Cryptography.Bls.Fr} (wellFormed : setup.WellFormed τ)
-    {header : Until .glamsterdam fork SignedBeaconBlockHeader}
+    {header : Until .glamsterdam fork (SignedBeaconBlockHeader fork)}
     {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
     {branch : Until .glamsterdam fork
       (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat)}

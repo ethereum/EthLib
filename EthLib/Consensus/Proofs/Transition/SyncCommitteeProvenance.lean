@@ -167,7 +167,7 @@ private theorem processWithdrawals {capella : .shapella ≤ fork}
     SameSyncCommittees state after :=
   processWithdrawals_of SameSyncCommittees (.refl _) (fun _ => applyExpectedWithdrawals) ok
 
-private theorem processProposerSlashing {slashing : ProposerSlashing}
+private theorem processProposerSlashing {slashing : ProposerSlashing _}
     (ok : Consensus.processProposerSlashing config checks state slashing = .ok after) :
     SameSyncCommittees state after := by
   have slashed := slashValidator_of_processProposerSlashing ok

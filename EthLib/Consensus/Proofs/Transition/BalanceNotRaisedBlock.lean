@@ -703,7 +703,7 @@ private theorem kept_slashValidator {slashedIndex proposer : ValidatorIndex}
     (frame_slashValidator computed).pubkeysPrefix⟩
 
 /-- A proposer slashing raises no balance other than the proposer's. -/
-private theorem kept_processProposerSlashing {slashing : ProposerSlashing}
+private theorem kept_processProposerSlashing {slashing : ProposerSlashing _}
     {proposer : ValidatorIndex}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (computed : processProposerSlashing config checks state slashing = .ok after)
@@ -929,7 +929,7 @@ private theorem kept_processOperations {body : BeaconBlockBody preset fork} {par
   have reads {u : BeaconState preset fork} (held : Kept index state u) :
       getBeaconProposerIndex u = .ok proposer :=
     (Steady.proposer apart held.2.1).trans read
-  have proposers {u v : BeaconState preset fork} {slashings : List ProposerSlashing}
+  have proposers {u v : BeaconState preset fork} {slashings : List (ProposerSlashing fork)}
       (held : Kept index state u)
       (ok : slashings.foldlM (processProposerSlashing config checks) u = .ok v) :
       Kept index state v :=
@@ -1401,7 +1401,7 @@ theorem balance_lt_size_processBlock
 /-! ## The inactivity scores -/
 
 /-- A proposer slashing keeps the fields. -/
-private theorem fixed_processProposerSlashing {slashing : ProposerSlashing}
+private theorem fixed_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     FixedZ state after := by
   have slashed := slashValidator_of_processProposerSlashing computed
@@ -1514,7 +1514,7 @@ theorem scoreKept_processBlock {block : BeaconBlock preset fork}
 /-! ## The proposer through the steps of a block -/
 
 /-- A proposer slashing keeps what the proposer of the slot reads. -/
-private theorem steady_processProposerSlashing {slashing : ProposerSlashing}
+private theorem steady_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     Steady state after := by
   have slashed := slashValidator_of_processProposerSlashing computed
@@ -1607,7 +1607,7 @@ theorem operationsInput_proposer
 /-- A proposer slashing raises no balance other than the proposer's, and keeps the proposer.
 
 The mixes must span more than the seed lookahead plus two epochs. -/
-theorem processProposerSlashing_balanceDown {slashing : ProposerSlashing}
+theorem processProposerSlashing_balanceDown {slashing : ProposerSlashing _}
     {proposer : ValidatorIndex}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (computed : processProposerSlashing config checks state slashing = .ok after)

@@ -268,6 +268,7 @@ instance : LawfulSszType (BeaconBlock preset fork) :=
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
 instance : LawfulSszType (SignedBeaconBlock preset fork) :=
-  .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
+  .container ⟨by rw [SszFields.descs_signed_length]; rfl, by simp, by decide⟩ (fun _ => rfl)
+    (fun _ => rfl)
 
 end EthLib.Consensus

@@ -64,7 +64,8 @@ def bootstrapFor (config : Config) (store : Store preset fork) (root : Root) :
       -- It reads only the message of the block, so the signature is left at zero.
       --
       -- The source: a bootstrap that cannot be produced gives code 404.
-      (createLightClientBootstrap config state ⟨block, Vector.replicate 96 0⟩).mapError
+      (createLightClientBootstrap config state
+          ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩).mapError
         fun _ => noBootstrap root
   -- A block or a post state that the store lacks gives code 404 too.
   | _, _ => .error (noBootstrap root)

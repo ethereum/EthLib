@@ -53,7 +53,7 @@ def poolResponseOf {preset : Preset} {fork : Fork} (endpoint : String) (items : 
     let pool ← items.mapM (decodeInput (AttesterSlashing preset fork))
     toResult none (BeaconApi.poolAttesterSlashingsResponse pool)
   | "proposer_slashings" =>
-    let pool ← items.mapM (decodeInput ProposerSlashing)
+    let pool ← items.mapM (decodeInput (ProposerSlashing fork))
     toResult none (BeaconApi.poolProposerSlashingsResponse pool)
   | "voluntary_exits" =>
     let pool ← items.mapM (decodeInput SignedVoluntaryExit)

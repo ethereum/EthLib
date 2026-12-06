@@ -386,7 +386,7 @@ private theorem Kept.processBlock {engine : ExecutionEngine preset fork}
         exact .of_validators)
   -- The operations keep the relation, apart from the deposits and the requests.
   have operations : Kept config checks inputs input last := by
-    have proposer {s t : BeaconState preset fork} {slashing : ProposerSlashing}
+    have proposer {s t : BeaconState preset fork} {slashing : ProposerSlashing _}
         (ok : processProposerSlashing config checks s slashing = .ok t) :
         Frame s t ∧ LoadKept s t :=
       ⟨(frame_processProposerSlashing ok).toFrame, loadKept_processProposerSlashing ok⟩

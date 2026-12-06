@@ -123,7 +123,8 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
         state.latestBlockHeader.bodyRoot := by
     rw [← slotHeld, ← proposerHeld, ← parentHeld]
   obtain ⟨bootstrap, created⟩ := createLightClientBootstrap_exists
-    (block := ⟨block, Vector.replicate 96 0⟩) altair fromAltair (atBlock.trans slotHeld.symm)
+    (block := ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩)
+    altair fromAltair (atBlock.trans slotHeld.symm)
     headed (same ▸ BeaconBlock.hashTreeRoot_header bodyHeld) layout
   refine ⟨bootstrap, ?_⟩
   simp [bootstrapFor, held, heldState, scheduled, created, Except.mapError]

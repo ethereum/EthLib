@@ -7,6 +7,7 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.Basic
 public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
 public import EthLib.Serialization.Proofs.Ssz.Typed.Container
 public import EthLib.Serialization.Proofs.Ssz.Typed.Rooted
+public import EthLib.Serialization.Proofs.Ssz.Typed.Since
 public import EthLib.Serialization.Proofs.Ssz.Codec.BindingDomain
 
 /-!
@@ -97,12 +98,24 @@ instance : LawfulSszType DepositData := .container (by decide) (fun _ => rfl) (f
 instance : LawfulSszType BeaconBlockHeader :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulSszType SignedBeaconBlockHeader :=
-  .container (by decide) (fun _ => rfl) (fun _ => rfl)
+/-- A message and the two signature fields of a signed container give two SSZ fields. -/
+theorem SszFields.descs_signed_length (fork : Base.Fork) {α : Type} [SszType α] :
+    (SszFields.descs (α × Base.Until .pq fork Cryptography.Bls.BLSSignature ×
+      Base.Since .pq fork XMSSSignature)).length = 2 := by
+  by_cases before : fork < .pq
+  · have absent : ¬Base.Fork.pq ≤ fork := Nat.not_le.mpr before
+    simp [SszFields.descs, before, absent]
+  · have present : Base.Fork.pq ≤ fork := Nat.le_of_not_lt before
+    simp [SszFields.descs, before, present]
+
+instance {fork : Base.Fork} : LawfulSszType (SignedBeaconBlockHeader fork) :=
+  .container ⟨by rw [SszFields.descs_signed_length]; rfl, by simp, by decide⟩ (fun _ => rfl)
+    (fun _ => rfl)
 
 instance : LawfulSszType Eth1Block := .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulSszType ProposerSlashing := .container (by decide) (fun _ => rfl) (fun _ => rfl)
+instance {fork : Base.Fork} : LawfulSszType (ProposerSlashing fork) :=
+  .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
 instance : LawfulSszType Deposit := .container (by decide) (fun _ => rfl) (fun _ => rfl)
 

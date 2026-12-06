@@ -134,7 +134,10 @@ def SignedBlindedBeaconBlock.unblind (signed : SignedBlindedBeaconBlock preset f
   -- Block proposal, step 4: the full block, from the payload that the builder reveals.
   --
   -- It keeps the signature of the blinded block, since the two blocks have the same root.
-  return ⟨← signed.message.unblind range payload, signed.signature⟩
+  --
+  -- The fork is before PQ, so the signature is BLS, and the block has no leanXMSS signature.
+  return ⟨← signed.message.unblind range payload, fun _ => signed.signature,
+    fun later => absurd later (Nat.not_le.mpr range.lt_pq)⟩
 
 /-- The domain type of the messages of the Builder API, an application domain.
 

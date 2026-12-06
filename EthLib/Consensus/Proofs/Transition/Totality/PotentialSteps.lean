@@ -564,7 +564,7 @@ theorem PotentialRise.of_epoch {epoch amount : Nat} {a b : BeaconState preset fo
 
 /-- A proposer slashing moves the share of its proposer to the slashed balances. -/
 theorem potentialRise_proposerSlashing {epoch : Nat} {a b : BeaconState preset fork}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : processProposerSlashing config checks a slashing = .ok b) :
     PotentialRise epoch 0 a b := by

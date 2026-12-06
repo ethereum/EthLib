@@ -578,7 +578,7 @@ theorem effectiveKept_requests {f : Fork} {s t : BeaconState preset f}
       (registryLifecycle_processConsolidationRequest ok).size_le⟩) ok).1
 
 theorem effectiveKept_proposerSlashing {f : Fork} {s t : BeaconState preset f}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t) : EffectiveKept s t := by
   have slashed := slashValidator_of_processProposerSlashing ok
   exact effectiveKept_slash slashed

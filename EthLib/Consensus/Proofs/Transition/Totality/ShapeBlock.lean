@@ -153,7 +153,7 @@ private theorem Kept.slash {i : ValidatorIndex} {whistleblower : Option Validato
   rw [run.result_writes]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem Kept.proposerSlashing {slashing : ProposerSlashing}
+private theorem Kept.proposerSlashing {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t) : Kept s t := by
   have slashed := slashValidator_of_processProposerSlashing ok
   exact Kept.slash slashed

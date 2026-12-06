@@ -50,6 +50,9 @@ instance : SszType XMSSPubkey := .wrapper XMSSPubkey.mk XMSSPubkey.bytes
 Every string of this length reads as a signature, at the leaf index that it carries. -/
 abbrev XMSSSignature := Vector UInt8 XMSS_SIGNATURE_SIZE.toNat
 
+/-- A leanXMSS signature has a nonzero number of bytes, which the laws of a byte vector need. -/
+instance : NeZero XMSS_SIGNATURE_SIZE.toNat := ⟨by decide⟩
+
 /-- A STARK proof of the leanXMSS signatures of attestations, as its bytes. -/
 abbrev AttestationProof (preset : Preset) := SszList UInt8 preset.MAX_STARK_PROOF_SIZE.toNat
 

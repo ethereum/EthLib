@@ -381,7 +381,7 @@ theorem payloadInputs_processWithdrawals {capella : .shapella ≤ fork}
 
 /-! ## The operations of a block -/
 
-theorem payloadInputs_processProposerSlashing {slashing : ProposerSlashing}
+theorem payloadInputs_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     PayloadInputs state after := by
   have slashed := slashValidator_of_processProposerSlashing computed

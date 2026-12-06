@@ -101,7 +101,7 @@ private theorem loadKept_slashValidator {slashedIndex : ValidatorIndex}
   exact LoadKept.of_validators
 
 /-- A proposer slashing keeps the count. -/
-theorem loadKept_processProposerSlashing {slashing : ProposerSlashing}
+theorem loadKept_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     LoadKept state after := by
   have slashed := slashValidator_of_processProposerSlashing computed

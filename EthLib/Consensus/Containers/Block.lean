@@ -40,7 +40,7 @@ open Base Cryptography.Bls Cryptography.Kzg Serialization.Ssz
 
 /-- The proposer slashings of a block. -/
 abbrev ProposerSlashings (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork ProposerSlashing preset.MAX_PROPOSER_SLASHINGS.toNat
+  ForkList .glamsterdam fork (ProposerSlashing fork) preset.MAX_PROPOSER_SLASHINGS.toNat
 
 /-- The attester slashings of a block. -/
 abbrev AttesterSlashings (preset : Preset) (fork : Fork) :=
@@ -213,15 +213,25 @@ def BeaconBlock.genesis (preset : Preset) (fork : Fork) (stateRoot : Root) :
   let body ← SszType.ofValue (← (SszType.desc (BeaconBlockBody preset fork)).default)
   return { slot := 0, proposerIndex := 0, parentRoot := Vector.replicate 32 0, stateRoot, body }
 
-/-- A beacon block with the signature of its proposer. -/
+/-- A beacon block with the signature of its proposer.
+
+The signature is BLS before PQ, and leanXMSS from PQ, as [EIP-8530][eip-8530] specifies.
+
+EthLib follows the consensus specification, whose check accepts a signature at any leaf.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
+-/
 structure SignedBeaconBlock (preset : Preset) (fork : Fork) where
   /-- The block. -/
   message : BeaconBlock preset fork
-  /-- The signature of the block by its proposer. -/
-  signature : BLSSignature
+  /-- Before PQ: the BLS signature of the block by its proposer. -/
+  signature : Until .pq fork BLSSignature
+  /-- From PQ: the leanXMSS signature of the block by its proposer. -/
+  xmssSignature : Since .pq fork XMSSSignature
 
 instance {preset : Preset} {fork : Fork} : SszType (SignedBeaconBlock preset fork) :=
-  .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+  .container ["message", "signature"]
+    (fun s => (s.message, s.signature, s.xmssSignature))
+    (fun (message, signature, xmssSignature) => ⟨message, signature, xmssSignature⟩)
 
 end EthLib.Consensus

@@ -273,7 +273,8 @@ theorem backfillBlock_ok {blockFork : Base.Fork} {config : Config} {checks : Sig
           (config.computeForkVersion (computeEpochAtSlot preset signed.message.slot))
           anchorState.genesisValidatorsRoot = .ok domain ∧
         computeSigningRoot signed.message domain = .ok signingRoot ∧
-        checks.verify proposer.pubkey (packBytes signingRoot) signed.signature = true) := by
+        checks.verifyAt proposer.pubkey proposer.xmssPubkey signingRoot signed.signature
+          signed.xmssSignature = true) := by
   unfold backfillBlock at computed
   cases rooted : ResponseBlock.ofSigned signed with
   | error e => simp [rooted, Except.mapError, bind, Except.bind] at computed

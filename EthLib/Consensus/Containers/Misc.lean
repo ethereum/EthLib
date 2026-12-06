@@ -9,6 +9,7 @@ public import EthLib.Serialization.Ssz.Typed.Basic
 public import EthLib.Serialization.Ssz.Typed.Collections
 public import EthLib.Serialization.Ssz.Typed.Container
 public import EthLib.Serialization.Ssz.Typed.Rooted
+public import EthLib.Serialization.Ssz.Typed.Since
 
 /-!
 # `Consensus.Containers.Misc`
@@ -262,17 +263,50 @@ instance : SszType BeaconBlockHeader :=
     (fun (slot, proposerIndex, parentRoot, stateRoot, bodyRoot) =>
       ⟨slot, proposerIndex, parentRoot, stateRoot, bodyRoot⟩)
 
-/-- A block header with the signature of its proposer. -/
-structure SignedBeaconBlockHeader where
+/-- A block header with the signature of its proposer.
+
+The signature is BLS before PQ, and leanXMSS from PQ, as [EIP-8530][eip-8530] specifies.
+
+EthLib follows the consensus specification, whose check accepts a signature at any leaf.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
+-/
+structure SignedBeaconBlockHeader (fork : Fork) where
   /-- The header. -/
   message : BeaconBlockHeader
-  /-- The signature of the header by its proposer. -/
-  signature : BLSSignature
-  deriving DecidableEq, Repr
+  /-- Before PQ: the BLS signature of the header by its proposer. -/
+  signature : Until .pq fork BLSSignature
+  /-- From PQ: the leanXMSS signature of the header by its proposer. -/
+  xmssSignature : Since .pq fork XMSSSignature
+  deriving DecidableEq
 
-instance : SszType SignedBeaconBlockHeader :=
-  .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+instance {fork : Fork} : SszType (SignedBeaconBlockHeader fork) :=
+  .container ["message", "signature"]
+    (fun s => (s.message, s.signature, s.xmssSignature))
+    (fun (message, signature, xmssSignature) => ⟨message, signature, xmssSignature⟩)
+
+/-- A signed header of one fork, read at another fork on the same side of PQ.
+
+The two forks have the same signature field, so the header keeps its signature. -/
+def SignedBeaconBlockHeader.congr {a b : Fork} (signed : SignedBeaconBlockHeader a)
+    (same : a < .pq ↔ b < .pq) : SignedBeaconBlockHeader b where
+  message := signed.message
+  signature := signed.signature.congr same
+  xmssSignature := signed.xmssSignature.congr
+    ⟨fun later => Nat.le_of_not_lt fun before => Nat.not_lt.mpr later (same.mpr before),
+      fun later => Nat.le_of_not_lt fun before => Nat.not_lt.mpr later (same.mp before)⟩
+
+/-- Reading a signed header at another fork keeps its header. -/
+@[simp] theorem SignedBeaconBlockHeader.congr_message {a b : Fork}
+    (signed : SignedBeaconBlockHeader a) (same : a < .pq ↔ b < .pq) :
+    (signed.congr same).message = signed.message :=
+  rfl
+
+/-- Reading a signed header at another fork keeps its BLS signature. -/
+@[simp] theorem SignedBeaconBlockHeader.congr_signature {a b : Fork}
+    (signed : SignedBeaconBlockHeader a) (same : a < .pq ↔ b < .pq) (before : b < .pq) :
+    (signed.congr same).signature before = signed.signature (same.mpr before) :=
+  rfl
 
 /-- The fields of an execution block that a proposer reads to vote on the deposit contract.
 

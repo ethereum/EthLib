@@ -404,7 +404,7 @@ private theorem CountedStep.registry {f : Fork} {s t : BeaconState preset f}
     counted).trans (.fold (fun _ _ _ => CountCohortStep.activate bound) activated)
 
 private theorem CountCohortStep.proposerSlashing {f : Fork} {s t : BeaconState preset f}
-    (early : f < .pectra) (bound : Nat) {slashing : ProposerSlashing}
+    (early : f < .pectra) (bound : Nat) {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t)
     (counted : activeCount s ≤ bound) : CountCohortStep config bound s t := by
   have slashed := slashValidator_of_processProposerSlashing ok

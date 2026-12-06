@@ -17,14 +17,14 @@ namespace EthLib.Consensus
 open Base Cryptography.Bls Serialization.Ssz
 
 /-- Evidence that a proposer signed two different headers for one slot. -/
-structure ProposerSlashing where
+structure ProposerSlashing (fork : Fork) where
   /-- The first signed header. -/
-  signedHeader1 : SignedBeaconBlockHeader
+  signedHeader1 : SignedBeaconBlockHeader fork
   /-- The second signed header. -/
-  signedHeader2 : SignedBeaconBlockHeader
-  deriving DecidableEq, Repr
+  signedHeader2 : SignedBeaconBlockHeader fork
+  deriving DecidableEq
 
-instance : SszType ProposerSlashing :=
+instance {fork : Fork} : SszType (ProposerSlashing fork) :=
   .container ["signed_header_1", "signed_header_2"]
     (fun s => (s.signedHeader1, s.signedHeader2))
     (fun (signedHeader1, signedHeader2) => ⟨signedHeader1, signedHeader2⟩)

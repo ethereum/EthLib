@@ -444,7 +444,7 @@ private theorem lives_slashValidator {slashedIndex : ValidatorIndex}
     (registryLifecycle_initiateValidatorExit run.exitedOk) slashed).of_data_right
       (congrArg (·.data) same)
 
-theorem lives_processProposerSlashing {slashing : ProposerSlashing}
+theorem lives_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks s slashing = .ok t) : Lives s t := by
   have slashed := slashValidator_of_processProposerSlashing computed
   exact lives_slashValidator slashed
@@ -986,7 +986,7 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
 The penalty is read at the effective balance of that validator.
 
 The slashing credits the whistleblower reward to the proposer of the slot. -/
-theorem ledger_processProposerSlashing {slashing : ProposerSlashing}
+theorem ledger_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks s slashing = .ok t) :
     ∃ (proposer slashed : ValidatorIndex) (validator : Validator),
       getBeaconProposerIndex s = .ok proposer ∧
@@ -1842,7 +1842,7 @@ private theorem indexKept_slashValidator {slashedIndex : ValidatorIndex}
     (indexKept_increaseBalance run.lastOk).trans cancelled
   rfl
 
-theorem indexKept_processProposerSlashing {slashing : ProposerSlashing}
+theorem indexKept_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks s slashing = .ok t) : IndexKept s t :=
   indexKept_slashValidator (slashValidator_of_processProposerSlashing computed)
 

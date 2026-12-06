@@ -51,7 +51,7 @@ def GossipTopic.messageDesc (preset : Preset) (fork : Fork) : GossipTopic → De
     if .pectra ≤ fork then SszType.desc SingleAttestation
     else SszType.desc (Attestation preset fork)
   | .voluntaryExit => SszType.desc SignedVoluntaryExit
-  | .proposerSlashing => SszType.desc ProposerSlashing
+  | .proposerSlashing => SszType.desc (ProposerSlashing fork)
   | .attesterSlashing => SszType.desc (AttesterSlashing preset fork)
   | .syncCommitteeContributionAndProof => SszType.desc (SignedContributionAndProof preset)
   | .syncCommittee _ => SszType.desc SyncCommitteeMessage

@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.BuilderApi
 public import EthLib.Consensus.Proofs.Constants
 public import EthLib.Consensus.Proofs.Containers.BuilderApi
+public import EthLib.Consensus.Proofs.SignatureChecks
 public import EthLib.Consensus.Proofs.Signing
 public import EthLib.Consensus.Transition.Block
 
@@ -261,7 +262,7 @@ The block it gives blinds back to the blinded block. -/
 theorem SignedBlindedBeaconBlock.unblind_blind {signed : SignedBlindedBeaconBlock preset fork}
     {range : HasBuilderApi fork} {payload : ExecutionPayload preset fork}
     {full : SignedBeaconBlock preset fork} (made : signed.unblind range payload = .ok full) :
-    full.message.blind range = .ok signed.message ∧ full.signature = signed.signature ∧
+    full.message.blind range = .ok signed.message ∧ full.signature range.lt_pq = signed.signature ∧
       full.message.proposerIndex = signed.message.proposerIndex := by
   cases block : signed.message.unblind range payload with
   | error e => simp [SignedBlindedBeaconBlock.unblind, block, bind, Except.bind] at made
@@ -320,7 +321,9 @@ theorem BeaconBlock.computeSigningRoot_blind {block : BeaconBlock preset fork}
 
 The full block must name the proposer of the state, which the blinded check reads from the state.
 
-Both checks then read the same key, the same domain and the same signing root. -/
+Both checks then read the same key, the same domain and the same signing root.
+
+The fork is before PQ, so the full block carries the BLS signature, and no leanXMSS one. -/
 theorem verifyBlindedBlockSignature_blind {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
     {range : HasBuilderApi fork} {blinded : BlindedBeaconBlock preset fork}
@@ -328,9 +331,11 @@ theorem verifyBlindedBlockSignature_blind {config : Config} {checks : SignatureC
     (proposer : getBeaconProposerIndex state = .ok block.proposerIndex)
     (signature : Cryptography.Bls.BLSSignature) :
     verifyBlindedBlockSignature config checks state ⟨blinded, signature⟩ =
-      verifyBlockSignature config checks state ⟨block, signature⟩ := by
+      verifyBlockSignature config checks state
+        ⟨block, fun _ => signature, fun _ => Vector.replicate _ 0⟩ := by
   simp [verifyBlindedBlockSignature, verifyBlockSignature, proposer, liftAccessor,
-    BeaconBlock.computeSigningRoot_blind made, bind, Except.bind, Except.mapError]
+    BeaconBlock.computeSigningRoot_blind made, bind, Except.bind, Except.mapError,
+    SignatureChecks.verifyAt, range.lt_pq]
 
 /-- From Bellatrix to Fulu, the proposer's signature checks the same on the unblinded block.
 
@@ -346,11 +351,17 @@ theorem verifyBlockSignature_unblind {config : Config} {checks : SignatureChecks
       verifyBlindedBlockSignature config checks state signed := by
   obtain ⟨blinds, signature, index⟩ := SignedBlindedBeaconBlock.unblind_blind made
   have same := verifyBlindedBlockSignature_blind (config := config) (checks := checks) blinds
-    (index ▸ proposer) full.signature
-  cases full
-  cases signed
-  simp only at signature
-  subst signature
-  exact same.symm
+    (index ▸ proposer) (full.signature range.lt_pq)
+  -- Before PQ the block holds its BLS signature, and its leanXMSS field holds nothing.
+  have eta : full =
+      ⟨full.message, fun _ => full.signature range.lt_pq, fun _ => Vector.replicate _ 0⟩ := by
+    cases full with
+    | mk message bls xmss =>
+      -- The BLS field is that of the block; the leanXMSS field is absent before PQ.
+      congr 1
+      funext later
+      exact absurd later (Nat.not_le.mpr range.lt_pq)
+  exact (congrArg (verifyBlockSignature config checks state) eta).trans
+    (same.symm.trans (by rw [signature]))
 
 end EthLib.Consensus

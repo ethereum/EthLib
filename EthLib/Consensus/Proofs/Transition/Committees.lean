@@ -708,7 +708,7 @@ private theorem pendingFrame_processRandao {body : BeaconBlockBody preset fork}
   obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact ⟨frame, ActiveKept.of_validators rfl _, mixes, fun _ => rfl, fun _ => rfl⟩
 
-private theorem pendingFrame_processProposerSlashing {slashing : ProposerSlashing}
+private theorem pendingFrame_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     PendingFrame state after := by
   have frame := frame_processProposerSlashing computed

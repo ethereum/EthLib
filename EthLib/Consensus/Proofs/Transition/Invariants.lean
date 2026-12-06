@@ -658,7 +658,7 @@ theorem frame_processEth1Data {before : fork < .hegota} {body : BeaconBlockBody 
   rw [← rest]
   exact BlockFrame.of_validators ⟨rfl, rfl⟩
 
-theorem frame_processProposerSlashing {slashing : ProposerSlashing}
+theorem frame_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     BlockFrame state after := by
   have slashed := slashValidator_of_processProposerSlashing computed
@@ -2049,7 +2049,7 @@ theorem processOperations_cut_of
     (refl : ∀ state, step state state)
     (trans : ∀ {first second third}, step first second → step second third → step first third)
     -- It must hold across the slashings, the attestations, the exits and the credential changes.
-    (proposer : ∀ {state after} {slashing : ProposerSlashing},
+    (proposer : ∀ {state after} {slashing : ProposerSlashing _},
       processProposerSlashing config checks state slashing = .ok after → step state after)
     (attester : ∀ {state after} {slashing : AttesterSlashing preset fork},
       processAttesterSlashing config checks state slashing = .ok after → step state after)
@@ -2102,7 +2102,7 @@ theorem processOperations_split_of
     (step : BeaconState preset fork → BeaconState preset fork → Prop)
     (refl : ∀ state, step state state)
     (trans : ∀ {first second third}, step first second → step second third → step first third)
-    (proposer : ∀ {state after} {slashing : ProposerSlashing},
+    (proposer : ∀ {state after} {slashing : ProposerSlashing _},
       processProposerSlashing config checks state slashing = .ok after → step state after)
     (attester : ∀ {state after} {slashing : AttesterSlashing preset fork},
       processAttesterSlashing config checks state slashing = .ok after → step state after)

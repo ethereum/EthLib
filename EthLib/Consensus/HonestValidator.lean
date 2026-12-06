@@ -348,7 +348,9 @@ def getEpochSignature (config : Config) (state : BeaconState preset fork)
   -- The signature of `e` under the RANDAO domain at `e`.
   signAtEpoch config state DOMAIN_RANDAO epoch epoch key
 
-/-- The signature of a block by its proposer, in the epoch of its slot. -/
+/-- Before PQ: the signature of a block by its proposer, in the epoch of its slot.
+
+From PQ a block carries a leanXMSS signature, which a BLS key does not make. -/
 def getBlockSignature (config : Config) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) (key : Signatures.SecretKey) :
     Except ValidatorDutyError BLSSignature :=

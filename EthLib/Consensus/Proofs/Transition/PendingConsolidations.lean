@@ -173,7 +173,7 @@ private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorInde
   rw [run.result_writes]
   rfl
 
-private theorem proposer {slashing : ProposerSlashing}
+private theorem proposer {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks state slashing = .ok after) :
     QueueKept state after := by
   have slashed := slashValidator_of_processProposerSlashing ok
@@ -328,7 +328,7 @@ namespace SamePendingQueue
 
 theorem refl (s : BeaconState preset fork) : SamePendingQueue s s := rfl
 
-theorem proposer {slashing : ProposerSlashing}
+theorem proposer {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks state slashing = .ok after) :
     SamePendingQueue state after :=
   (QueueKept.proposer ok).queue
@@ -821,7 +821,7 @@ private theorem pendingDeposits {electra : .pectra ≤ fork}
     run.applies :)
 
 /-- A proposer slashing moves the withdrawable epoch only of the validator it slashes. -/
-private theorem proposer {slashing : ProposerSlashing}
+private theorem proposer {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks state slashing = .ok after) :
     WithdrawalKept state after := by
   have slashed := slashValidator_of_processProposerSlashing ok
@@ -2091,7 +2091,7 @@ section AppendSteps
 
 variable {f : Fork} {s t : BeaconState preset f}
 
-private theorem appendStep_processProposerSlashing {slashing : ProposerSlashing}
+private theorem appendStep_processProposerSlashing {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t) : AppendStep s t :=
   AppendStep.of_same (frame_processProposerSlashing ok).toFrame
     (registryLifecycle_processProposerSlashing ok) (fun _ => SamePendingQueue.proposer ok)

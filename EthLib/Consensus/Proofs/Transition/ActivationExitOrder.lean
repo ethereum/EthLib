@@ -346,7 +346,7 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
   rw [run.result_writes]
   exact of_data
 
-private theorem processProposerSlashing {slashing : ProposerSlashing}
+private theorem processProposerSlashing {slashing : ProposerSlashing _}
     (ok : Consensus.processProposerSlashing config checks state slashing = .ok after) :
     Kept config state after := by
   obtain ⟨run, -⟩ := processProposerSlashing_steps ok

@@ -171,4 +171,37 @@ theorem XMSSChecks.not_aggregateSoundOn_acceptAll (signed : XMSSPubkey → Bytes
     unsigned (sound #[⟨#[key], message⟩] .empty trivial rfl ⟨#[key], message⟩ (by simp) key
       (by simp))
 
+/-! ## The assumption on the check of signatures -/
+
+/-- The assumption on the check of one leanXMSS signature, for a given set of calls only.
+
+If a call of the set accepts, its key signed its message.
+
+The relation must exclude forgeries, such as a log of the messages that a signing oracle signed.
+
+A relation that some signature verifies holds for every accepted call, so it says nothing.
+
+An empty set of calls makes it hold for any check, so a use names the calls that a run made. -/
+def XMSSChecks.VerifySoundOn (checks : XMSSChecks)
+    -- Each call holds the key, the message and the signature.
+    (calls : XMSSPubkey × Bytes32 × XMSSSignature → Prop)
+    (signed : XMSSPubkey → Bytes32 → Prop) : Prop :=
+  ∀ key message signature, calls (key, message, signature) →
+    checks.verify key message signature = true → signed key message
+
+/-- The assumption has content: the checks that accept every signature fail it.
+
+The set holds one call, and its key did not sign its message under the relation. -/
+theorem XMSSChecks.not_verifySoundOn_acceptAll (signed : XMSSPubkey → Bytes32 → Prop)
+    (key : XMSSPubkey) (message : Bytes32) (signature : XMSSSignature)
+    (unsigned : ¬signed key message) :
+    ¬XMSSChecks.acceptAll.VerifySoundOn (· = (key, message, signature)) signed :=
+  fun sound => unsigned (sound key message signature rfl rfl)
+
+/-- The checks that reject every signature meet the assumption, for any calls and relation. -/
+theorem XMSSChecks.rejectAll_verifySoundOn
+    (calls : XMSSPubkey × Bytes32 × XMSSSignature → Prop)
+    (signed : XMSSPubkey → Bytes32 → Prop) : XMSSChecks.rejectAll.VerifySoundOn calls signed :=
+  fun _ _ _ _ accepted => absurd accepted Bool.false_ne_true
+
 end EthLib.Consensus

@@ -259,8 +259,9 @@ It fails when the transition rejects the block, and when the state after it has 
 def computeNewStateRoot (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) : Except ProposerError Root := do
-  -- The block with an empty signature, 96 zero bytes.
-  let signed : SignedBeaconBlock preset fork := ⟨block, Vector.replicate 96 0⟩
+  -- The block with an empty signature, all zero bytes: BLS before PQ, leanXMSS from PQ.
+  let signed : SignedBeaconBlock preset fork :=
+    ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩
   -- The state transition on it, without the checks of the result.
   let post ← (stateTransition config checks engine state signed false).mapError .transition
   -- The root of the state after it.

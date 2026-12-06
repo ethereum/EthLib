@@ -155,8 +155,9 @@ theorem validateBeaconBlock_eq (gloas : ¬ .glamsterdam ≤ fork)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
-      signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
+      signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
+      signed.xmssSignature = .ok valid)
     (payloadChecks : payloadOutcome config state (Nat.lt_of_not_le gloas) signed.message
       (statuses.get signed.message.parentRoot) = .ok payload)
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
@@ -204,8 +205,9 @@ theorem validateBeaconBlock_ignored (gloas : ¬ .glamsterdam ≤ fork)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
-      signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
+      signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
+      signed.xmssSignature = .ok valid)
     (payloadChecks : payloadOutcome config state (Nat.lt_of_not_le gloas) signed.message
       (statuses.get signed.message.parentRoot) = .ok payload)
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
@@ -234,8 +236,9 @@ theorem validateBeaconBlock_eq_accept (gloas : ¬ .glamsterdam ≤ fork)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
-      signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
+      signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
+      signed.xmssSignature = .ok valid)
     (payloadChecks : payloadOutcome config state (Nat.lt_of_not_le gloas) signed.message
       (statuses.get signed.message.parentRoot) = .ok payload)
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
@@ -293,8 +296,9 @@ theorem validateGloasBeaconBlock_eq
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
-      signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
+      signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
+      signed.xmssSignature = .ok valid)
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (slots : processSlots config checks parentState signed.message.slot = .ok advanced)
@@ -346,8 +350,9 @@ theorem validateGloasBeaconBlock_eq_accept
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
-      signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
+      signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
+      signed.xmssSignature = .ok valid)
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (slots : processSlots config checks parentState signed.message.slot = .ok advanced)

@@ -3117,7 +3117,7 @@ private theorem preKeyCharge_slash {f : Fork} {s t : BeaconState preset f}
   exact down.trans (markedCharge.trans exitedCharge)
 
 private theorem CapStepR.proposerSlashing {f : Fork} {s t : BeaconState preset f}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t) :
     CapStepR config s t ∧ (UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
       (∀ c, PartialsAt c s → PartialsAt c t) ∧
@@ -5384,7 +5384,7 @@ theorem CapStep.withdrawalRequest {f : Fork} {s t : BeaconState preset f}
   exact ⟨step.toCapStep, funded, fun held => (partials False held.at).old, charge⟩
 
 theorem CapStep.proposerSlashing {f : Fork} {s t : BeaconState preset f}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t) :
     CapStep config s t ∧ (UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
       (AssignedPartials s → AssignedPartials t) ∧

@@ -134,8 +134,9 @@ def apiHeaderExport (args : PyValue) : Result PyValue := pyExport apiHeaderOf ar
 def apiHeadersOf (args : StoreCaseArgs (List ByteArray × Option UInt64 × Option Root)) :
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, headers, slot, parentRoot) := args
-  let ⟨_, _, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
-  let headers ← headers.mapM (decodeInput SignedBeaconBlockHeader)
+  let ⟨_, fork, config, store⟩ ←
+    storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  let headers ← headers.mapM (decodeInput (SignedBeaconBlockHeader fork))
   let envelope ← toResult none (BeaconApi.headersResponse config store headers slot parentRoot)
   return PyValue.ofJson envelope.toJson
 

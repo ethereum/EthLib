@@ -699,7 +699,7 @@ private theorem slashingLimits_result {fork : Fork} (s : BeaconState preset fork
   exact ⟨_, validators, computed, rfl⟩
 
 private theorem proposerLimits_result {fork : Fork} {s t : BeaconState preset fork}
-    {sl : ProposerSlashing} (ok : processProposerSlashing config checks s sl = .ok t) :
+    {sl : ProposerSlashing _} (ok : processProposerSlashing config checks s sl = .ok t) :
     ∃ limit, slashingLimits [sl.signedHeader1.message.proposerIndex] s = .ok limit := by
   obtain ⟨run, -⟩ := processProposerSlashing_steps ok
   apply slashingLimits_result
@@ -1490,7 +1490,7 @@ theorem sync_bounds_combined {fork : Fork} {s t : BeaconState preset fork}
 
 /-- A proposer slashing moves balances within the limits of its proposer. -/
 theorem proposer_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
-    (sl : ProposerSlashing) (ok : processProposerSlashing config checks s sl = .ok t) :
+    (sl : ProposerSlashing _) (ok : processProposerSlashing config checks s sl = .ok t) :
     ∃ credit debit,
       slashingLimits [sl.signedHeader1.message.proposerIndex] s = .ok (credit, debit) ∧
       balanceCredits s t ≤ credit ∧ balanceDebits s t ≤ debit := by
@@ -1700,7 +1700,7 @@ private theorem slashingLimits_supported {fork : Fork} {s t : BeaconState preset
 /-- A slashing's credit limit is supported by the indices it newly slashes. -/
 theorem slashingLimits_support {fork : Fork} {s t : BeaconState preset fork}
     {indices : List ValidatorIndex} {credit debit : Nat}
-    (site : (∃ sl : ProposerSlashing, indices = [sl.signedHeader1.message.proposerIndex] ∧
+    (site : (∃ sl : ProposerSlashing _, indices = [sl.signedHeader1.message.proposerIndex] ∧
       processProposerSlashing config checks s sl = .ok t) ∨
       (∃ sl : AttesterSlashing preset fork, indices = slashingIndices sl ∧
         processAttesterSlashing config checks s sl = .ok t))
@@ -1984,7 +1984,7 @@ private theorem recordBalance_matched {fork : Fork} (source : BalanceSource)
 
 /-- A recorded proposer slashing keeps a bounded replay bounded. -/
 private theorem replayBounded_proposer {fork : Fork} {pre post : BalanceReplay preset fork}
-    (sl : ProposerSlashing) (initial : ReplayBounded pre)
+    (sl : ProposerSlashing _) (initial : ReplayBounded pre)
     (ok : recordBalance .slashings (slashingLimits [sl.signedHeader1.message.proposerIndex])
       (processProposerSlashing config checks · sl) pre = .ok post) : ReplayBounded post := by
   apply recordBalance_matched _ _ _ (fun _ _ ok => (frame_processProposerSlashing ok).balancesMatch)

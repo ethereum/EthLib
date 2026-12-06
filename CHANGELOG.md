@@ -2047,6 +2047,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from PQ the signed beacon block and the signed block header carry a leanXMSS signature in place of the BLS one, as EIP-8530 specifies.
+  - `SignedBeaconBlock` and `SignedBeaconBlockHeader fork` hold `signature : Until .pq fork BLSSignature` and `xmssSignature : Since .pq fork XMSSSignature`, under the one SSZ name `signature`; `SszFields.descs_signed_length` counts their fields.
+    `ProposerSlashing` and `HeaderResponse` take the fork, and `SignedBeaconBlockHeader`, `ProposerSlashing` and `HeaderResponse` no longer derive `Repr`.
+    A blob sidecar holds its header at the layout of Deneb; `Until.congr` and `SignedBeaconBlockHeader.congr` read a field or a header at another fork on the same side of PQ.
+  - `SignatureChecks.verifyAt` checks a signature at a fork: the BLS check of the bytes of the root before PQ, the leanXMSS check of the root from PQ (`verifyAt_of_lt_pq`, `verifyAt_of_pq_le`, `verifyAt_of_rejectAll`, `bls_verifyAt_of_pq_le`).
+    `verifyBlockSignature`, `checkHeaderSignature`, the gossip checks of blocks, sidecar headers and proposer slashings (`isValidForkSignatureAtEpoch`, `isValidForkSignatureAtSlot`, `isValidHeaderSignature`) and the backfill check use it; `checkHeaderSignature` and `isValidHeaderSignature` take the leanXMSS key of the proposer too.
+    `isValidHeaderSignature` moved to `Consensus/Gossip/Seen.lean`, and `signingRootAtEpoch` is the signing root that the BLS and the fork forms of the gossip checks share.
+  - `DirectSafety.HeaderCheck` records the leanXMSS key of the proposer; `verifyCalls` holds the BLS header calls before PQ, and `xmssVerifyCalls run` the leanXMSS header calls from PQ.
+    `HeaderCheck.signedIn` concludes per fork: a BLS signature by the key before PQ, a leanXMSS signature by the leanXMSS key from PQ.
+    `SignedConflict` and `signedConflictKeys` take a relation `xmssSigned` on leanXMSS keys, and their header evidence is two BLS signatures by the key or two leanXMSS signatures by one leanXMSS key.
+    `signedConflict_of_accountable`, `accountableKeys_subset_signedConflictKeys`, `accountable_safety_signed` and `accountable_safety_signed_third` take a third assumption, `XMSSChecks.VerifySoundOn` on those leanXMSS calls with `xmssSigned` (`Consensus/Proofs/Xmss.lean`).
+    The checks of the BLS scheme meet it (`XMSSChecks.rejectAll_verifySoundOn`), the checks that accept everything fail it (`XMSSChecks.not_verifySoundOn_acceptAll`), and two runs from a genesis of deposits meet it since the upgrade to PQ throws (`xmssVerifySoundOn_of_genesis`, from `upgradeNext_fork_lt_pq`).
+    `Run.headerCheck_of_proposerSlashing` states the slashing of the check up to a proof that the two forks are equal.
+  - `verifyBlockSignature_of_getBlockSignature` and `applySignedBlock_of_processBlock` hold before PQ, a hypothesis they now carry: their honest proposer signs with BLS, and from PQ `SignatureChecks.bls` rejects every block signature.
+
 - In Lean, `Validator` gains the PQ fields `xmssPubkey` and `vrfRoot`, and the fork chooses the layout of each validator in the registry, as EIP-8530 specifies.
   Before PQ the registry encodes the eight fields of Phase 0 with the BLS key; from PQ it encodes the nine fields of the PQ `Validator` of consensus-specs `pq`, with the leanXMSS key in the place of `pubkey` and under its name, and `vrf_root` second.
   - `Validator.sszPhase0`, `Validator.sszPq` and `Validator.sszAt fork` are the two layouts and the choice; `Validators preset fork` names `Validator.sszAt fork` as its codec.

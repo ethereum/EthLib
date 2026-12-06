@@ -37,17 +37,6 @@ variable {preset : Preset} {fork : Fork}
 
 /-! ## Signatures -/
 
-/-- Whether the proposer key signed a block header, in the epoch of its slot. -/
-def isValidHeaderSignature (config : Config) (checks : SignatureChecks)
-    (state : BeaconState preset fork) (pubkey : BLSPubkey) (signed : SignedBeaconBlockHeader) :
-    Except ForkChoiceError Bool := do
-  -- The domain of `DOMAIN_BEACON_PROPOSER` at the epoch of the slot of the header.
-  let domain ← (getDomain config state DOMAIN_BEACON_PROPOSER
-    (some (computeEpochAtSlot preset signed.message.slot))).mapError .accessor
-  -- The key signed the signing root of the header under that domain.
-  let signingRoot ← (computeSigningRoot signed.message domain).mapError .ssz
-  return checks.verify pubkey (packBytes signingRoot) signed.signature
-
 /-- Whether the validator key signed a voluntary exit, under the domain of exits. -/
 def isValidVoluntaryExitSignature (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (pubkey : BLSPubkey) (signed : SignedVoluntaryExit) :
@@ -140,7 +129,7 @@ def Seen.recordAttesterSlashing (seen : Seen) (slashing : AttesterSlashing prese
 
 /-- The checks of a proposer slashing on its topic. -/
 def validateProposerSlashing (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (slashing : ProposerSlashing) :
+    (store : Store preset fork) (slashing : ProposerSlashing fork) :
     Except ForkChoiceError ValidationResult :=
   let header1 := slashing.signedHeader1.message
   let header2 := slashing.signedHeader2.message
@@ -165,14 +154,16 @@ def validateProposerSlashing (config : Config) (checks : SignatureChecks) (seen 
   (rejectUnless (isSlashableValidator proposer (getCurrentEpoch state))
     "proposer is not slashable").andThenM fun _ => do
   -- REJECT unless the proposer signed the first header.
-  let valid1 ← isValidHeaderSignature config checks state proposer.pubkey slashing.signedHeader1
+  let valid1 ← isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+    slashing.signedHeader1
   (rejectUnless valid1 "invalid proposer slashing signature").andThenM fun _ => do
   -- REJECT unless the proposer signed the second header.
-  let valid2 ← isValidHeaderSignature config checks state proposer.pubkey slashing.signedHeader2
+  let valid2 ← isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+    slashing.signedHeader2
   return rejectUnless valid2 "invalid proposer slashing signature"
 
 /-- The keys after a valid proposer slashing: its proposer. -/
-def Seen.recordProposerSlashing (seen : Seen) (slashing : ProposerSlashing) : Seen :=
+def Seen.recordProposerSlashing (seen : Seen) (slashing : ProposerSlashing fork) : Seen :=
   -- The proposer joins the keys.
   { seen with
     proposerSlashingIndices :=

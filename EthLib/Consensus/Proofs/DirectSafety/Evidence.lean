@@ -45,25 +45,30 @@ def _root_.EthLib.Consensus.Run.SlashingEvidence {g a : ForkedBeaconState preset
 
 /-- Both header checks that a block of the run executed for one of its proposer slashings.
 
-Each check is for `key`, the key of the proposer at the state of the check, and accepted. -/
+Each check is for the proposer at the state of the check, and accepted.
+
+The proposer has the BLS key `key` and a leanXMSS key.
+
+The check reads the BLS key before PQ, and the leanXMSS key from PQ. -/
 structure HeaderCheck {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (key : BLSPubkey) extends CheckSite run where
-  pre : List ProposerSlashing
-  post : List ProposerSlashing
-  slashing : ProposerSlashing
+  pre : List (ProposerSlashing fork)
+  post : List (ProposerSlashing fork)
+  slashing : ProposerSlashing fork
   checked : BeaconState preset fork
   next : BeaconState preset fork
   split : signed.message.body.proposerSlashings.data.toList = pre ++ slashing :: post
   earlier : pre.foldlM (processProposerSlashing config checks) input = .ok checked
   processed : processProposerSlashing config checks checked slashing = .ok next
+  xmssKey : XMSSPubkey
   proposer : ∃ v,
     checked.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? = some v ∧
-      v.pubkey = key
-  first : checkHeaderSignature config checks checked key slashing.signedHeader1 = .ok ()
-  second : checkHeaderSignature config checks checked key slashing.signedHeader2 = .ok ()
+      v.pubkey = key ∧ v.xmssPubkey = xmssKey
+  first : checkHeaderSignature config checks checked key xmssKey slashing.signedHeader1 = .ok ()
+  second : checkHeaderSignature config checks checked key xmssKey slashing.signedHeader2 = .ok ()
 
 /-- Two different headers of one proposer at one slot, as a proposer slashing requires. -/
-def ProposerConflict (slashing : ProposerSlashing) : Prop :=
+def ProposerConflict {fork : Fork} (slashing : ProposerSlashing fork) : Prop :=
   slashing.signedHeader1.message.slot = slashing.signedHeader2.message.slot ∧
     slashing.signedHeader1.message.proposerIndex =
       slashing.signedHeader2.message.proposerIndex ∧
@@ -462,11 +467,12 @@ theorem _root_.EthLib.Consensus.Run.headerCheck_of_proposerSlashing
     {due : upgradeDue config ⟨fork, before⟩ = false}
     {applied : applySignedBlock config checks engine before signed true = .ok after}
     (member : run.Contains (.block engine signed due applied))
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing fork}
     (included : slashing ∈ signed.message.body.proposerSlashings.data.toList) {v : Validator}
     (found : before.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some v) :
-    ∃ c : HeaderCheck run v.pubkey, c.slashing = slashing ∧ ProposerConflict slashing := by
+    ∃ c : HeaderCheck run v.pubkey, ∃ same : c.fork = fork,
+      same ▸ c.slashing = slashing ∧ ProposerConflict c.slashing := by
   obtain ⟨_, processed, _⟩ := applySignedBlock_ok applied
   obtain ⟨input, _, _, _, started, proposers, -⟩ := processBlock_folds processed
   -- The slashing sits at a position of the proposer slashings of the block.
@@ -486,7 +492,8 @@ theorem _root_.EthLib.Consensus.Run.headerCheck_of_proposerSlashing
   have key : steps.proposer.pubkey = v.pubkey := same ▸ currentKey
   rw [key] at oneOk twoOk
   exact ⟨⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩, pre, post,
-    slashing, checked, next, split, earlier, processedP, ⟨current, foundCurrent, currentKey⟩,
-    oneOk, twoOk⟩, rfl, steps.sameSlot, steps.sameProposer, steps.distinct⟩
+    slashing, checked, next, split, earlier, processedP, steps.proposer.xmssPubkey,
+    ⟨current, foundCurrent, currentKey, by rw [same]⟩, oneOk, twoOk⟩, rfl, rfl,
+    steps.sameSlot, steps.sameProposer, steps.distinct⟩
 
 end EthLib.Consensus.DirectSafety

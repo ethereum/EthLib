@@ -8,6 +8,7 @@ public import EthLib.Consensus.ForkChoice.Handlers
 public import EthLib.Consensus.HonestValidator
 public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.Gossip.SyncCommittee
+public import EthLib.Consensus.Proofs.SignatureChecks
 public import EthLib.Consensus.Proofs.Time
 public import EthLib.Consensus.Transition.Block
 public import EthLib.Cryptography.Proofs.Bls.SignaturesCorrect
@@ -73,20 +74,23 @@ theorem isValidSignatureAtEpoch_of_signAtEpoch {α : Type} [SszType α]
     isValidSignatureAtEpoch config .bls state domainType epoch object (Signatures.skToPk key)
       signature = .ok true := by
   obtain ⟨domain, root, domained, rooted, verifies⟩ := signAtEpoch_verifies signed
-  unfold isValidSignatureAtEpoch
+  unfold isValidSignatureAtEpoch signingRootAtEpoch
   simp only [domained, rooted, bind, Except.bind, Except.mapError, pure, Except.pure]
   exact congrArg Except.ok verifies
 
-/-- A block signed by its proposer passes the check of the block's signature.
+/-- Before PQ, a block signed by its proposer passes the check of the block's signature.
 
-The block must be for a slot of the current epoch, and the proposer must have the public key. -/
+The block must be for a slot of the current epoch, and the proposer must have the public key.
+
+From PQ the block signature is leanXMSS, and the BLS checks reject every block. -/
 theorem verifyBlockSignature_of_getBlockSignature {config : Config}
     {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
-    {key : Signatures.SecretKey} {proposer : Validator}
+    {key : Signatures.SecretKey} {proposer : Validator} (before : fork < .pq)
     (registered : getValidator state signed.message.proposerIndex = .ok proposer)
     (owned : proposer.pubkey = Signatures.skToPk key)
     (current : computeEpochAtSlot preset signed.message.slot = getCurrentEpoch state)
-    (signedBy : getBlockSignature config state signed.message key = .ok signed.signature) :
+    (signedBy :
+      getBlockSignature config state signed.message key = .ok (signed.signature before)) :
     verifyBlockSignature config .bls state signed = .ok true := by
   unfold getBlockSignature at signedBy
   rw [current] at signedBy
@@ -95,7 +99,8 @@ theorem verifyBlockSignature_of_getBlockSignature {config : Config}
   -- The domain of the current epoch is the default domain of the state.
   have domainDefault : getDomain config state DOMAIN_BEACON_PROPOSER = .ok domain := domained
   simp only [liftAccessor, liftSsz, registered, domainDefault, rooted, Except.mapError, bind,
-    Except.bind, pure, Except.pure, owned, SignatureChecks.bls, verifies]
+    Except.bind, pure, Except.pure, owned, SignatureChecks.verifyAt_of_lt_pq _ before,
+    SignatureChecks.bls, verifies]
 
 /-- The RANDAO reveal of the proposer passes the RANDAO check of its block.
 

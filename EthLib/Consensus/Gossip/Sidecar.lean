@@ -59,7 +59,7 @@ The noun names the sidecar in the reasons, and the signed noun names its header 
 
 The proofs of the data run after the finalized ancestor and before the expected proposer. -/
 def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : Store preset fork)
-    (noun signedNoun : String) (signed : SignedBeaconBlockHeader) (currentTimeMs : UInt64)
+    (noun signedNoun : String) (signed : SignedBeaconBlockHeader fork) (currentTimeMs : UInt64)
     (proofs : Unit → Except ForkChoiceError ValidationResult) :
     Except ForkChoiceError ValidationResult := do
   -- Let `s` be the slot of the header, and `t` the time in milliseconds.
@@ -87,8 +87,7 @@ def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : 
   | none => return .reject "proposer index out of range"
   | some proposer => do
   -- Reject it unless the proposer signed the header, under the proposer domain at the epoch of `s`.
-  let valid ← isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER header.slot header
-    proposer.pubkey signed.signature
+  let valid ← isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey signed
   (rejectUnless valid s!"invalid proposer signature on {signedNoun}").andThenM fun _ =>
   -- Reject it unless `s` is above the slot of the parent.
   (rejectUnless (parent.slot < header.slot)
@@ -107,6 +106,13 @@ def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : 
   let expected ← expectedProposer config checks parentState header.slot
   return rejectUnless (header.proposerIndex == expected)
     s!"{noun} proposer_index does not match expected proposer"
+
+/-- The signed header of a blob sidecar, read at the fork of the store.
+
+Blob sidecars travel from Deneb to Electra, before PQ, so the header keeps its BLS signature. -/
+def blobSidecarHeader (blobs : .dencun ≤ fork ∧ fork < .fusaka) (sidecar : BlobSidecar preset) :
+    SignedBeaconBlockHeader fork :=
+  sidecar.signedBlockHeader.congr ⟨fun _ => Nat.lt_trans blobs.2 (by decide), fun _ => by decide⟩
 
 /-- The key of a blob sidecar among the keys seen: its slot, its proposer and its index. -/
 def blobSidecarKey (sidecar : BlobSidecar preset) : Slot × ValidatorIndex × BlobIndex :=
@@ -128,7 +134,7 @@ def blobSidecarProofs (setup : TrustedSetup) (fork : Fork) (sidecar : BlobSideca
 
 /-- At Deneb and Electra: the checks of a blob sidecar on a subnet, at a time in milliseconds. -/
 def validateBlobSidecar (config : Config) (checks : SignatureChecks) (setup : TrustedSetup)
-    (seen : Seen) (store : Store preset fork) (_blobs : .dencun ≤ fork ∧ fork < .fusaka)
+    (seen : Seen) (store : Store preset fork) (blobs : .dencun ≤ fork ∧ fork < .fusaka)
     (sidecar : BlobSidecar preset) (currentTimeMs subnetId : UInt64) :
     Except ForkChoiceError ValidationResult :=
   -- Ignore it unless it is the first valid sidecar of its slot, its proposer and its index `i`.
@@ -143,7 +149,7 @@ def validateBlobSidecar (config : Config) (checks : SignatureChecks) (setup : Tr
   (rejectUnless (subnet == subnetId) "blob sidecar is for wrong subnet").andThenM fun _ =>
   -- The checks of its signed header, with its proofs before the expected proposer.
   validateSidecarHeader config checks store "blob sidecar" "blob sidecar block header"
-    sidecar.signedBlockHeader currentTimeMs fun _ => blobSidecarProofs setup fork sidecar
+    (blobSidecarHeader blobs sidecar) currentTimeMs fun _ => blobSidecarProofs setup fork sidecar
 
 /-- The keys after a valid blob sidecar: its slot, its proposer and its index. -/
 def Seen.recordBlobSidecar (seen : Seen) (sidecar : BlobSidecar preset) : Seen :=

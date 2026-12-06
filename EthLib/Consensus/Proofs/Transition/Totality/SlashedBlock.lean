@@ -460,7 +460,7 @@ private theorem Lowers.slash {count : Nat} {a b : BeaconState preset fork} {i : 
   exact potential_slash found fresh ok
 
 private theorem Lowers.proposerSlashing {count : Nat} {a b : BeaconState preset fork}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks a slashing = .ok b) : Lowers count a b := by
   obtain ⟨run, -⟩ := processProposerSlashing_steps ok
   exact Lowers.slash run.proposerOk run.slashable (slashValidator_of_processProposerSlashing ok)
@@ -638,7 +638,7 @@ private theorem Bounded.slash {a b : BeaconState preset fork} {i : ValidatorInde
       (Nat.add_le_add_left ((bounded _).trans (Nat.le_of_eq (Nat.one_mul _).symm)) _)⟩
 
 private theorem Bounded.proposerSlashing {a b : BeaconState preset fork}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks a slashing = .ok b) (bounded : Bounded a) :
     Bounded b ∧ slashedBalanceSum b ≤ slashedBalanceSum a + 1 * preset.largestEffectiveBalance := by
   have slashed := slashValidator_of_processProposerSlashing ok

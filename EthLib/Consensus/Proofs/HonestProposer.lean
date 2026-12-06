@@ -277,8 +277,9 @@ theorem computeNewStateRoot_eq_ok_iff {config : Config} {checks : SignatureCheck
     {engine : ExecutionEngine preset fork} {state : BeaconState preset fork}
     {block : BeaconBlock preset fork} {root : Root} :
     computeNewStateRoot config checks engine state block = .ok root ↔
-      ∃ post, stateTransition config checks engine state ⟨block, Vector.replicate 96 0⟩ false =
-        .ok post ∧ SszType.hashTreeRoot post = .ok root := by
+      ∃ post, stateTransition config checks engine state
+          ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩ false = .ok post ∧
+        SszType.hashTreeRoot post = .ok root := by
   unfold computeNewStateRoot
   simp only [bind_ok_iff, mapError_ok_iff]
 
@@ -300,12 +301,12 @@ theorem stateTransition_of_computeNewStateRoot {config : Config} {checks : Signa
     {engine : ExecutionEngine preset fork} {state : BeaconState preset fork}
     {block : BeaconBlock preset fork} {root : Root}
     (computed : computeNewStateRoot config checks engine state block = .ok root)
-    {signature : BLSSignature}
+    {signature : Until .pq fork BLSSignature} {xmssSignature : Since .pq fork XMSSSignature}
     (signed : ∀ slotted, processSlots config checks state block.slot = .ok slotted →
       verifyBlockSignature config checks slotted
-        ⟨{ block with stateRoot := root }, signature⟩ = .ok true) :
+        ⟨{ block with stateRoot := root }, signature, xmssSignature⟩ = .ok true) :
     ∃ post, stateTransition config checks engine state
-        ⟨{ block with stateRoot := root }, signature⟩ = .ok post ∧
+        ⟨{ block with stateRoot := root }, signature, xmssSignature⟩ = .ok post ∧
       SszType.hashTreeRoot post = .ok root := by
   obtain ⟨post, transitioned, rooted⟩ := computeNewStateRoot_eq_ok_iff.mp computed
   refine ⟨post, ?_, rooted⟩

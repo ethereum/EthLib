@@ -5,7 +5,7 @@ public import EthLib.Consensus.Transition.Basic
 /-!
 # Proofs: assumptions on the signature checks
 
-The transition takes its BLS signature checks as an argument.
+The transition takes its signature checks as an argument: BLS before PQ, leanXMSS from PQ.
 
 A check that accepts says nothing about who signed, unless an assumption links the two.
 
@@ -15,6 +15,8 @@ No signature scheme meets it with certainty, so the theorems take a form of it a
 @[expose] public section
 
 namespace EthLib.Consensus
+
+open Base Serialization.Ssz
 
 /-- The assumption on an aggregate signature check: it accepts only messages that all keys signed.
 
@@ -97,5 +99,42 @@ theorem SignatureChecks.not_verifySoundOn_acceptAll (key : Cryptography.Bls.BLSP
     (message : ByteArray) (signature : Cryptography.Bls.BLSSignature) :
     ¬SignatureChecks.acceptAll.VerifySoundOn (· = (key, message, signature)) fun _ _ => False :=
   fun sound => sound key message signature rfl rfl
+
+/-! ## The check of a signature at a fork -/
+
+/-- Before PQ, the check of a signature at a fork is the BLS check of the bytes of the root. -/
+theorem SignatureChecks.verifyAt_of_lt_pq (checks : SignatureChecks) {fork : Fork}
+    (before : fork < .pq) (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey)
+    (signingRoot : Root) (bls : Until .pq fork Cryptography.Bls.BLSSignature)
+    (xmss : Since .pq fork XMSSSignature) :
+    checks.verifyAt blsKey xmssKey signingRoot bls xmss =
+      checks.verify blsKey (packBytes signingRoot) (bls before) := by
+  simp [SignatureChecks.verifyAt, before]
+
+/-- From PQ, the check of a signature at a fork is the leanXMSS check of the root. -/
+theorem SignatureChecks.verifyAt_of_pq_le (checks : SignatureChecks) {fork : Fork}
+    (later : .pq ≤ fork) (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey)
+    (signingRoot : Root) (bls : Until .pq fork Cryptography.Bls.BLSSignature)
+    (xmss : Since .pq fork XMSSSignature) :
+    checks.verifyAt blsKey xmssKey signingRoot bls xmss =
+      checks.xmss.verify xmssKey signingRoot (xmss later) := by
+  have notBefore : ¬fork < .pq := Nat.not_lt.mpr later
+  simp [SignatureChecks.verifyAt, notBefore]
+
+/-- From PQ, checks whose leanXMSS checks reject everything reject every signature. -/
+theorem SignatureChecks.verifyAt_of_rejectAll {checks : SignatureChecks}
+    (rejects : checks.xmss = .rejectAll) {fork : Fork} (later : .pq ≤ fork)
+    (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
+    (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
+    checks.verifyAt blsKey xmssKey signingRoot bls xmss = false := by
+  rw [checks.verifyAt_of_pq_le later, rejects]
+  rfl
+
+/-- From PQ, the checks of the BLS scheme reject every signature. -/
+theorem SignatureChecks.bls_verifyAt_of_pq_le {fork : Fork} (later : .pq ≤ fork)
+    (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
+    (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
+    SignatureChecks.bls.verifyAt blsKey xmssKey signingRoot bls xmss = false :=
+  SignatureChecks.verifyAt_of_rejectAll rfl later blsKey xmssKey signingRoot bls xmss
 
 end EthLib.Consensus

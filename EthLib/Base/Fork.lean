@@ -297,6 +297,10 @@ Before `f`, the field holds one value of `α`.
 From `f` on, no such proof exists, so the field has one value and holds nothing. -/
 def Until (f fork : Fork) (α : Type) : Type := fork < f → α
 
+/-- A field until fork `f`, read at another fork that has it exactly when the first does. -/
+def Until.congr {f a b : Fork} {α : Type} (h : a < f ↔ b < f) (x : Until f a α) : Until f b α :=
+  fun hb => x (h.mpr hb)
+
 /-- A field that fork `f` adds and a later fork `l` removes, in a type at fork `fork`.
 
 It maps a proof of `f ≤ fork ∧ fork < l` to a value.

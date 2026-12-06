@@ -871,7 +871,7 @@ private theorem moves_slash (rates : Rates preset config) {a b : BeaconState pre
     ((Plain.of_setValidator run.validatorOk run.markedOk rfl rfl).trans tail).moves
 
 private theorem moves_proposerSlashing (rates : Rates preset config)
-    {a b : BeaconState preset fork} {slashing : ProposerSlashing}
+    {a b : BeaconState preset fork} {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks a slashing = .ok b) :
     Moves config start ceiling 0 a b := by
   have slashed := slashValidator_of_processProposerSlashing ok

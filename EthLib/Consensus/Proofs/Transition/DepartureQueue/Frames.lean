@@ -672,7 +672,7 @@ private theorem slashing_consolidationFrame {fork : Fork} {s t : BeaconState pre
 
 private theorem proposerSlashing_consolidationFrame {fork : Fork}
     {s t : BeaconState preset fork} (electra : .pectra ≤ fork)
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t) :
     (departureQueues electra t).2.2 = (departureQueues electra s).2.2 := by
   have slashed := slashValidator_of_processProposerSlashing ok

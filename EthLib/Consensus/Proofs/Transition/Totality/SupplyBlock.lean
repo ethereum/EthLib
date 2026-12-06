@@ -679,7 +679,7 @@ private theorem rise_deposit {s t : BeaconState preset fork} {before : fork < .h
     omega
 
 private theorem rise_proposerSlashing {a b : BeaconState preset fork}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks a slashing = .ok b) : Rise 0 a b := by
   have slashed := slashValidator_of_processProposerSlashing ok
   exact rise_slashValidator slashed
@@ -811,7 +811,7 @@ private theorem flags_slashValidator {a b : BeaconState preset fork} {i : Valida
 
 /-- A proposer slashing keeps both lists of flags. -/
 theorem flags_proposerSlashing {a b : BeaconState preset fork}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks a slashing = .ok b) : ParticipationKept a b := by
   have slashed := slashValidator_of_processProposerSlashing ok
   exact flags_slashValidator slashed

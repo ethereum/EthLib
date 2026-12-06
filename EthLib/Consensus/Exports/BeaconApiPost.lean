@@ -108,7 +108,7 @@ def decodePoolInput {preset : Preset} {fork : Fork} (input : PostInput) :
   | "proposer_slashings" =>
     let [slashing] := items
       | rejectArgument none "the proposer slashing endpoint takes one slashing"
-    return .proposerSlashing (← decodeInput ProposerSlashing slashing)
+    return .proposerSlashing (← decodeInput (ProposerSlashing fork) slashing)
   | "voluntary_exits" =>
     let [signed] := items | rejectArgument none "the voluntary exit endpoint takes one exit"
     return .voluntaryExit (← decodeInput SignedVoluntaryExit signed)

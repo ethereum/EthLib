@@ -112,6 +112,12 @@ The state is the anchor state, which holds the key of the proposer.
 
 The genesis block has no proposer, so its signature is not checked.
 
+The fork of the block chooses the scheme: BLS before PQ, leanXMSS from PQ.
+
+The key is the one that the anchor state holds, so an anchor state at PQ holds zero BLS keys.
+
+So with such an anchor a block before PQ fails, and no rule of the specification covers this.
+
 The result is what a response check reads from the block. -/
 def backfillBlock {blockFork : Base.Fork} (config : Config) (checks : SignatureChecks)
     (anchorState : BeaconState preset fork) (expected : Root) (childSlot : Slot)
@@ -128,7 +134,9 @@ def backfillBlock {blockFork : Base.Fork} (config : Config) (checks : SignatureC
   let domain ← (computeDomain config DOMAIN_BEACON_PROPOSER version
     anchorState.genesisValidatorsRoot).mapError .ssz
   let signingRoot ← (computeSigningRoot signed.message domain).mapError .ssz
-  unless checks.verify proposer.pubkey (packBytes signingRoot) signed.signature do
+  -- The signature is BLS before PQ, and leanXMSS from PQ.
+  unless checks.verifyAt proposer.pubkey proposer.xmssPubkey signingRoot signed.signature
+      signed.xmssSignature do
     throw (.invalidSignature block.root)
   return block
 

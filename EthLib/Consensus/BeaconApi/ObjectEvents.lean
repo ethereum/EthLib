@@ -70,7 +70,7 @@ inductive ObjectEvent (preset : Preset) (fork : Fork) where
   /-- From Capella: a change of credentials that passed gossip. -/
   | blsToExecutionChange (capella : .shapella ≤ fork) (signed : SignedBLSToExecutionChange)
   /-- A proposer slashing that passed gossip. -/
-  | proposerSlashing (slashing : ProposerSlashing)
+  | proposerSlashing (slashing : ProposerSlashing fork)
   /-- An attester slashing that passed gossip. -/
   | attesterSlashing (slashing : AttesterSlashing preset fork)
   /-- From Altair: a sync contribution that passed gossip. -/

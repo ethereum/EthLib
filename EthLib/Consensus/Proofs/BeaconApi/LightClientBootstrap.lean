@@ -324,10 +324,11 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     by_contra other
     simp [other] at served
   rw [ite_eq_right (not_not.mpr scheduled)] at served
-  have created : createLightClientBootstrap config state ⟨block, Vector.replicate 96 0⟩ =
-      .ok bootstrap := by
+  have created : createLightClientBootstrap config state
+      ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩ = .ok bootstrap := by
     revert served
-    cases createLightClientBootstrap config state ⟨block, Vector.replicate 96 0⟩ <;>
+    cases createLightClientBootstrap config state
+        ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩ <;>
       simp [Except.mapError]
   clear served
   unfold createLightClientBootstrap at created

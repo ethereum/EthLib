@@ -82,7 +82,7 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
     toResult none (processBlockHeader state (← decodeInput (BeaconBlock preset fork) operation))
   | "proposer_slashing" => do
     toResult none (processProposerSlashing config checks state
-      (← decodeInput ProposerSlashing operation))
+      (← decodeInput (ProposerSlashing fork) operation))
   | "attester_slashing" => do
     toResult none (processAttesterSlashing config checks state
       (← decodeInput (AttesterSlashing preset fork) operation))

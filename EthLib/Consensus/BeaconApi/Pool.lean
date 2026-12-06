@@ -113,7 +113,7 @@ def poolAttesterSlashingsResponse (pool : List (AttesterSlashing preset fork)) :
   return { version := fork.consensusVersion?, data := ← poolJson pool }
 
 /-- The response of the proposer slashings endpoint: every slashing of the pool, in order. -/
-def poolProposerSlashingsResponse (pool : List ProposerSlashing) :
+def poolProposerSlashingsResponse (pool : List (ProposerSlashing fork)) :
     Except ErrorMessage ApiEnvelope := do
   -- The source: the array of the slashings as data, with no version.
   return { data := ← poolJson pool }

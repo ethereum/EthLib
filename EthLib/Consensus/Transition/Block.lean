@@ -149,21 +149,24 @@ def isValidIndexedAttestation (config : Config) (checks : SignatureChecks)
     return checks.fastAggregateVerify pubkeys (packBytes signingRoot)
       attestation.signature
 
-/-- The check that a signed header is signed by a key, in the epoch of its slot. -/
+/-- The check that a signed header is signed by a signer, in the epoch of its slot.
+
+The signer has a BLS key and a leanXMSS key, and the fork reads one of them. -/
 def checkHeaderSignature (config : Config) (checks : SignatureChecks)
-    (state : BeaconState preset fork) (pubkey : BLSPubkey) (signed : SignedBeaconBlockHeader) :
-    Except TransitionError Unit := do
+    (state : BeaconState preset fork) (pubkey : BLSPubkey) (xmssPubkey : XMSSPubkey)
+    (signed : SignedBeaconBlockHeader fork) : Except TransitionError Unit := do
   -- The domain of proposers at the epoch of the slot of the header.
   let domain ← liftAccessor (getDomain config state DOMAIN_BEACON_PROPOSER
     (some (computeEpochAtSlot preset signed.message.slot)))
-  -- The signature of the header verifies under the key.
+  -- The signature of the header verifies under the key: BLS before PQ, leanXMSS from PQ.
   let signingRoot ← liftSsz (computeSigningRoot signed.message domain)
-  ensure (checks.verify pubkey (packBytes signingRoot) signed.signature = true)
+  ensure (checks.verifyAt pubkey xmssPubkey signingRoot signed.signature signed.xmssSignature =
+      true)
     (.invalidHeaderSignature signed.message.proposerIndex signingRoot)
 
 /-- The state after a proposer slashing. -/
 def processProposerSlashing (config : Config) (checks : SignatureChecks)
-    (state : BeaconState preset fork) (slashing : ProposerSlashing) :
+    (state : BeaconState preset fork) (slashing : ProposerSlashing fork) :
     Except TransitionError (BeaconState preset fork) := do
   let header1 := slashing.signedHeader1.message
   let header2 := slashing.signedHeader2.message
@@ -179,8 +182,10 @@ def processProposerSlashing (config : Config) (checks : SignatureChecks)
   ensure (isSlashableValidator proposer (getCurrentEpoch state) = true)
     (.notSlashable header1.proposerIndex)
   -- The proposer signed both headers.
-  checkHeaderSignature config checks state proposer.pubkey slashing.signedHeader1
-  checkHeaderSignature config checks state proposer.pubkey slashing.signedHeader2
+  checkHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+    slashing.signedHeader1
+  checkHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+    slashing.signedHeader2
   -- The proposer is slashed.
   liftAccessor (slashValidator config state header1.proposerIndex)
 
@@ -230,9 +235,9 @@ def verifyBlockSignature (config : Config) (checks : SignatureChecks)
   -- The key of the proposer that the block names, and the domain of proposers at the current epoch.
   let proposer ← liftAccessor (getValidator state signed.message.proposerIndex)
   let domain ← liftAccessor (getDomain config state DOMAIN_BEACON_PROPOSER)
-  -- The signature of the block verifies under that key.
+  -- The signature of the block verifies under that key: BLS before PQ, leanXMSS from PQ.
   let signingRoot ← liftSsz (computeSigningRoot signed.message domain)
-  return checks.verify proposer.pubkey (packBytes signingRoot)
-    signed.signature
+  return checks.verifyAt proposer.pubkey proposer.xmssPubkey signingRoot signed.signature
+    signed.xmssSignature
 
 end EthLib.Consensus

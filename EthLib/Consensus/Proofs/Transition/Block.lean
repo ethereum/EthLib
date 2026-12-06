@@ -365,15 +365,19 @@ theorem isValidIndexedAttestation_signature {config : Config} {checks : Signatur
 
 /-! ## Proposer slashings -/
 
-/-- A header signature passes when the key signs the header in the epoch of its slot. -/
+/-- A header signature passes when the signer signs the header in the epoch of its slot.
+
+The signature is BLS before PQ, and leanXMSS from PQ. -/
 theorem checkHeaderSignature_ok {config : Config} {checks : SignatureChecks}
-    {state : BeaconState preset fork} {pubkey : BLSPubkey} {signed : SignedBeaconBlockHeader}
-    {u : Unit} (computed : checkHeaderSignature config checks state pubkey signed = .ok u) :
+    {state : BeaconState preset fork} {pubkey : BLSPubkey} {xmssPubkey : XMSSPubkey}
+    {signed : SignedBeaconBlockHeader fork} {u : Unit}
+    (computed : checkHeaderSignature config checks state pubkey xmssPubkey signed = .ok u) :
     ∃ domain signingRoot,
       getDomain config state DOMAIN_BEACON_PROPOSER
           (some (computeEpochAtSlot preset signed.message.slot)) = .ok domain ∧
       computeSigningRoot signed.message domain = .ok signingRoot ∧
-      checks.verify pubkey (packBytes signingRoot) signed.signature = true := by
+      checks.verifyAt pubkey xmssPubkey signingRoot signed.signature signed.xmssSignature =
+        true := by
   simp only [checkHeaderSignature, bind_ok_iff, ensure_ok_iff, liftAccessor_ok,
     liftSsz_ok] at computed
   obtain ⟨domain, domainOk, signingRoot, rootOk, verified⟩ := computed
@@ -381,7 +385,7 @@ theorem checkHeaderSignature_ok {config : Config} {checks : SignatureChecks}
 
 /-- The values that a successful proposer slashing computes, each with its fact, in order. -/
 structure ProposerSlashingRun (config : Config) (checks : SignatureChecks)
-    (state : BeaconState preset fork) (slashing : ProposerSlashing) where
+    (state : BeaconState preset fork) (slashing : ProposerSlashing fork) where
   /-- The record of the proposer of the two headers. -/
   proposer : Validator
   /-- The state after the proposer is slashed. -/
@@ -399,22 +403,24 @@ structure ProposerSlashingRun (config : Config) (checks : SignatureChecks)
   slashable : isSlashableValidator proposer (getCurrentEpoch state) = true
   /-- The proposer signed the first header. -/
   firstSigned :
-    checkHeaderSignature config checks state proposer.pubkey slashing.signedHeader1 = .ok ()
+    checkHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      slashing.signedHeader1 = .ok ()
   /-- The proposer signed the second header. -/
   secondSigned :
-    checkHeaderSignature config checks state proposer.pubkey slashing.signedHeader2 = .ok ()
+    checkHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      slashing.signedHeader2 = .ok ()
   /-- The proposer is slashed. -/
   nextOk : slashValidator config state slashing.signedHeader1.message.proposerIndex = .ok next
 
 /-- The result of a successful proposer slashing. -/
 abbrev ProposerSlashingRun.result {config : Config} {checks : SignatureChecks}
-    {state : BeaconState preset fork} {slashing : ProposerSlashing}
+    {state : BeaconState preset fork} {slashing : ProposerSlashing fork}
     (run : ProposerSlashingRun config checks state slashing) : BeaconState preset fork :=
   run.next
 
 /-- The steps of a successful proposer slashing, in order. -/
 theorem processProposerSlashing_steps {config : Config} {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    {state after : BeaconState preset fork} {slashing : ProposerSlashing fork}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     ∃ run : ProposerSlashingRun config checks state slashing, after = run.result := by
   simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
@@ -424,7 +430,7 @@ theorem processProposerSlashing_steps {config : Config} {checks : SignatureCheck
 
 /-- A valid proposer slashing gives the state that slashing its proposer gives. -/
 theorem slashValidator_of_processProposerSlashing {config : Config} {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    {state after : BeaconState preset fork} {slashing : ProposerSlashing fork}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     slashValidator config state slashing.signedHeader1.message.proposerIndex = .ok after := by
   obtain ⟨run, rfl⟩ := processProposerSlashing_steps computed
@@ -432,14 +438,14 @@ theorem slashValidator_of_processProposerSlashing {config : Config} {checks : Si
 
 /-- A valid proposer slashing slashes its proposer. -/
 theorem processProposerSlashing_slashed {config : Config} {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    {state after : BeaconState preset fork} {slashing : ProposerSlashing fork}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     slashedFlag after slashing.signedHeader1.message.proposerIndex = .ok true := by
   have slashed := slashValidator_of_processProposerSlashing computed
   exact (slashValidator_slashedFlag slashed).1
 
 theorem sameSizes_processProposerSlashing {config : Config} {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    {state after : BeaconState preset fork} {slashing : ProposerSlashing fork}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     SameSizes state after := by
   have slashed := slashValidator_of_processProposerSlashing computed
@@ -447,7 +453,7 @@ theorem sameSizes_processProposerSlashing {config : Config} {checks : SignatureC
 
 /-- A valid proposer slashing changes no slashed flag at a position other than its proposer's. -/
 theorem slashedFlagAt_processProposerSlashing {config : Config} {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    {state after : BeaconState preset fork} {slashing : ProposerSlashing fork}
     (computed : processProposerSlashing config checks state slashing = .ok after) (position : Nat)
     (other : slashing.signedHeader1.message.proposerIndex.toNat ≠ position) :
     slashedFlagAt after position = slashedFlagAt state position := by

@@ -468,7 +468,7 @@ theorem registryLifecycle_processEth1Data {before : fork < .hegota}
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   exact .of_data (by rw [← rest])
 
-theorem registryLifecycle_processProposerSlashing {slashing : ProposerSlashing}
+theorem registryLifecycle_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     RegistryLifecycle state after := by
   have slashed := slashValidator_of_processProposerSlashing computed

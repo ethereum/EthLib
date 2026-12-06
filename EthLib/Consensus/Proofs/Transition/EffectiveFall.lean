@@ -1423,7 +1423,7 @@ private theorem slashValidator_partialsSame {fork : Fork} {s t : BeaconState pre
     (partialsSame_initiateValidatorExit exitedOk electra)
 
 private theorem proposerSlashing_partialsSame {fork : Fork} {s t : BeaconState preset fork}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t) : PartialsSame s t := by
   have slashed := slashValidator_of_processProposerSlashing ok
   exact slashValidator_partialsSame slashed

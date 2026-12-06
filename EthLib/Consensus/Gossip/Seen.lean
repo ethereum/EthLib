@@ -182,15 +182,22 @@ end Store
 
 variable {preset : Preset} {fork : Fork}
 
+/-- The signing root of an object under the domain of a domain type at an epoch, in a state. -/
+def signingRootAtEpoch {α : Type} [Serialization.Ssz.SszType α] (config : Config)
+    (state : BeaconState preset fork) (domainType : DomainType) (epoch : Epoch) (object : α) :
+    Except ForkChoiceError Root := do
+  -- The domain of the domain type at the epoch, in the state.
+  let domain ← (getDomain config state domainType (some epoch)).mapError .accessor
+  -- The signing root of the object under that domain.
+  (computeSigningRoot object domain).mapError .ssz
+
 /-- Whether a key signed an object under a domain type, at an epoch. -/
 def isValidSignatureAtEpoch {α : Type} [Serialization.Ssz.SszType α] (config : Config)
     (checks : SignatureChecks) (state : BeaconState preset fork) (domainType : DomainType)
     (epoch : Epoch) (object : α) (pubkey : Cryptography.Bls.BLSPubkey)
     (signature : Cryptography.Bls.BLSSignature) : Except ForkChoiceError Bool := do
-  -- The domain of the domain type at the epoch, in the state.
-  let domain ← (getDomain config state domainType (some epoch)).mapError .accessor
-  -- The key signed the signing root of the object under that domain.
-  let signingRoot ← (computeSigningRoot object domain).mapError .ssz
+  -- The key signed the signing root of the object under the domain at the epoch.
+  let signingRoot ← signingRootAtEpoch config state domainType epoch object
   return checks.verify pubkey (packBytes signingRoot) signature
 
 /-- Whether a key signed an object under a domain type, at the epoch of a slot. -/
@@ -201,6 +208,39 @@ def isValidSignatureAtSlot {α : Type} [Serialization.Ssz.SszType α] (config : 
   -- The check at the epoch of the slot.
   isValidSignatureAtEpoch config checks state domainType (computeEpochAtSlot preset slot) object
     pubkey signature
+
+/-- Whether a signer signed an object under a domain type, at an epoch.
+
+The signer has a BLS key and a leanXMSS key, and the fork reads one of them. -/
+def isValidForkSignatureAtEpoch {α : Type} [Serialization.Ssz.SszType α] (config : Config)
+    (checks : SignatureChecks) (state : BeaconState preset fork) (domainType : DomainType)
+    (epoch : Epoch) (object : α) (pubkey : Cryptography.Bls.BLSPubkey) (xmssPubkey : XMSSPubkey)
+    (signature : Until .pq fork Cryptography.Bls.BLSSignature)
+    (xmssSignature : Since .pq fork XMSSSignature) : Except ForkChoiceError Bool := do
+  -- The signer signed the signing root of the object under the domain at the epoch.
+  --
+  -- The signature is BLS before PQ, and leanXMSS from PQ.
+  let signingRoot ← signingRootAtEpoch config state domainType epoch object
+  return checks.verifyAt pubkey xmssPubkey signingRoot signature xmssSignature
+
+/-- Whether a signer signed an object under a domain type, at the epoch of a slot. -/
+def isValidForkSignatureAtSlot {α : Type} [Serialization.Ssz.SszType α] (config : Config)
+    (checks : SignatureChecks) (state : BeaconState preset fork) (domainType : DomainType)
+    (slot : Slot) (object : α) (pubkey : Cryptography.Bls.BLSPubkey) (xmssPubkey : XMSSPubkey)
+    (signature : Until .pq fork Cryptography.Bls.BLSSignature)
+    (xmssSignature : Since .pq fork XMSSSignature) : Except ForkChoiceError Bool :=
+  -- The check at the epoch of the slot.
+  isValidForkSignatureAtEpoch config checks state domainType (computeEpochAtSlot preset slot)
+    object pubkey xmssPubkey signature xmssSignature
+
+/-- Whether the proposer signed a block header, in the epoch of its slot. -/
+def isValidHeaderSignature (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (pubkey : Cryptography.Bls.BLSPubkey)
+    (xmssPubkey : XMSSPubkey) (signed : SignedBeaconBlockHeader fork) :
+    Except ForkChoiceError Bool :=
+  -- The proposer domain at the epoch of the slot of the header.
+  isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER signed.message.slot
+    signed.message pubkey xmssPubkey signed.signature signed.xmssSignature
 
 /-- Whether earlier bits cover new bits: one of them sets every bit that the new bits set.
 

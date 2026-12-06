@@ -157,7 +157,7 @@ private theorem cohorts_slash {i : ValidatorIndex}
     (CohortsKept.setValidator run.validatorOk run.markedOk rfl).trans (CohortsKept.trans ?_ tail)
   exact .of_data rfl
 
-private theorem cohorts_proposerSlashing {slashing : ProposerSlashing}
+private theorem cohorts_proposerSlashing {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks state slashing = .ok after) :
     CohortsKept state after := by
   have slashed := slashValidator_of_processProposerSlashing ok

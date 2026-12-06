@@ -377,7 +377,7 @@ private theorem Kept.foldlM {α ε : Type} {step : BeaconState preset fork → �
     (computed : items.foldlM step s = .ok t) : Kept s t :=
   foldlM_ok_rel Kept Kept.refl Kept.trans each computed
 
-private theorem kept_processProposerSlashing {slashing : ProposerSlashing}
+private theorem kept_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks s slashing = .ok t) : Kept s t :=
   ⟨(frame_processProposerSlashing computed).toFrame, payloadInputs_processProposerSlashing computed,
     stepKeeps_processProposerSlashing computed, effectiveKept_proposerSlashing computed,
@@ -693,7 +693,7 @@ private theorem effectiveAt_eq_of_found {validator : Validator}
     effectiveAt ⟨fork, s⟩ i = validator.effectiveBalance.toNat := by
   simp [effectiveAt, found]
 
-private theorem credited_processProposerSlashing {slashing : ProposerSlashing}
+private theorem credited_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks s slashing = .ok t) :
     ∃ p c sl o sh, Credited s t p c sl ∅ o sh ∅ 0 := by
   obtain ⟨proposer, slashed, validator, read, found, unslashed, ⟨later, laterFound, marked⟩,

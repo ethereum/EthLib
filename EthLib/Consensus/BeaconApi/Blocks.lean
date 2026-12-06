@@ -64,8 +64,8 @@ def blockAttestations (block : SignedBeaconBlock preset fork) : Attestations pre
 -/
 def blindedBlock (block : SignedBeaconBlock preset fork) (range : HasBuilderApi fork) :
     Except Err (SignedBlindedBeaconBlock preset fork) := do
-  -- The blinded message, under the signature of the block.
-  return ⟨← block.message.blind range, block.signature⟩
+  -- The blinded message, under the signature of the block, BLS since the fork is before PQ.
+  return ⟨← block.message.blind range, block.signature range.lt_pq⟩
 
 /-- The response of the block endpoint, without the two flags that come from the store. -/
 def blockResponse (block : SignedBeaconBlock preset fork) : Except ErrorMessage ApiEnvelope :=
@@ -129,24 +129,26 @@ def isCanonical (config : Config) (store : Store preset fork) (root : Root) : Bo
   -- A block that the store does not hold, or a store without a head, is not canonical.
   | _, _ => false
 
-/-- One entry of the headers answers: a root, whether its block is canonical, and its header. -/
-structure HeaderResponse where
+/-- One entry of the headers answers: a root, whether its block is canonical, and its header.
+
+The header has the signature layout of a fork: BLS before PQ, leanXMSS from PQ. -/
+structure HeaderResponse (fork : Fork) where
   /-- The root of the block, which is the root of its header. -/
   root : Root
   /-- Whether the block is on the chain of the head. -/
   canonical : Bool
   /-- The header of the block, with the signature of the block. -/
-  header : SignedBeaconBlockHeader
-  deriving DecidableEq, Repr
+  header : SignedBeaconBlockHeader fork
+  deriving DecidableEq
 
 /-- The JSON object of one header answer. -/
-def HeaderResponse.toJson (response : HeaderResponse) : Except ErrorMessage Json := do
+def HeaderResponse.toJson (response : HeaderResponse fork) : Except ErrorMessage Json := do
   return Json.mkObj [("root", .str (toHex ⟨response.root.toArray⟩)),
     ("canonical", .bool response.canonical), ("header", ← apiJsonOr500 response.header)]
 
 /-- The answer for one signed header: its root, and whether its block is canonical. -/
-def headerOf (config : Config) (store : Store preset fork) (header : SignedBeaconBlockHeader) :
-    Except ErrorMessage HeaderResponse := do
+def headerOf (config : Config) (store : Store preset fork)
+    (header : SignedBeaconBlockHeader fork) : Except ErrorMessage (HeaderResponse fork) := do
   -- The root of the header message, which is that of its block; code 500 if it cannot be computed.
   let root ← (SszType.hashTreeRoot header.message).mapError fun _ =>
     internalError "no header root"
@@ -180,18 +182,22 @@ def headersSlot (config : Config) (store : Store preset fork) (slot : Option Slo
     | none => .error (internalError "the store has no head")
 
 /-- The signed headers that match the slot and the parent root, in the order of the input. -/
-def selectHeaders (headers : List SignedBeaconBlockHeader) (slot : Option Slot)
-    (parentRoot : Option Root) : List SignedBeaconBlockHeader :=
+def selectHeaders (headers : List (SignedBeaconBlockHeader fork)) (slot : Option Slot)
+    (parentRoot : Option Root) : List (SignedBeaconBlockHeader fork) :=
   -- A header matches when its slot and its parent root equal the filters that are present.
   headers.filter fun header =>
     slot.all (· == header.message.slot) && parentRoot.all (· == header.message.parentRoot)
 
 /-- The answers of the headers endpoint, from the signed headers of the blocks that the node holds.
 
-The input is the signed headers of the blocks that the node holds, of any fork. -/
+The input is the signed headers of the blocks that the node holds.
+
+They carry the signature layout of the fork of the store: BLS before PQ, leanXMSS from PQ.
+
+So a store at PQ reports no header of a block before PQ, nor the reverse. -/
 def headersOf (config : Config) (store : Store preset fork)
-    (headers : List SignedBeaconBlockHeader) (slot : Option Slot) (parentRoot : Option Root) :
-    Except ErrorMessage (List HeaderResponse) := do
+    (headers : List (SignedBeaconBlockHeader fork)) (slot : Option Slot)
+    (parentRoot : Option Root) : Except ErrorMessage (List (HeaderResponse fork)) := do
   -- The slot filter, with the default of the source.
   let slot ← headersSlot config store slot parentRoot
   -- The answer for each header that matches the filters.
@@ -199,7 +205,8 @@ def headersOf (config : Config) (store : Store preset fork)
 
 /-- The response of the headers endpoint, without the two flags that come from the store. -/
 def headersResponse (config : Config) (store : Store preset fork)
-    (headers : List SignedBeaconBlockHeader) (slot : Option Slot) (parentRoot : Option Root) :
+    (headers : List (SignedBeaconBlockHeader fork)) (slot : Option Slot)
+    (parentRoot : Option Root) :
     Except ErrorMessage ApiEnvelope := do
   let answers ← headersOf config store headers slot parentRoot
   -- The source: the data is the array of the objects of the matching headers.

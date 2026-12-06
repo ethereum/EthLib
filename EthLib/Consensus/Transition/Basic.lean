@@ -435,6 +435,22 @@ def SignatureChecks.acceptAll : SignatureChecks where
   fastAggregateVerify _ _ _ := true
   xmss := .acceptAll
 
+/-- Whether a signer signed a signing root, in the signature scheme of a fork.
+
+Before PQ it is a BLS signature, which the BLS check verifies on the bytes of the root.
+
+From PQ it is a leanXMSS signature, which the leanXMSS check verifies at the leaf it carries.
+
+The signer has a key of each scheme, and the fork reads one of them. -/
+def SignatureChecks.verifyAt (checks : SignatureChecks) {fork : Fork}
+    (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
+    (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
+    Bool :=
+  -- Before PQ: the BLS check of the bytes of the signing root.
+  if before : fork < .pq then checks.verify blsKey (packBytes signingRoot) (bls before)
+  -- From PQ: the leanXMSS check of the signing root.
+  else checks.xmss.verify xmssKey signingRoot (xmss (Nat.le_of_not_lt before))
+
 /-- From Gloas: the check that a list holds no more entries than the most allowed.
 
 From Gloas the lists of blocks and payloads have no type bound, so each step checks its own. -/

@@ -1643,7 +1643,7 @@ def ProposerSlashingReplay : Prop :=
   ∀ (x : ForkedBeaconState preset) (high : Nat) (rounding : Nat → Nat) {fork : Fork}
     (electra : .pectra ≤ fork) (_early : fork < .glamsterdam)
     (_delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    {s t : BeaconState preset fork} (slashing : ProposerSlashing) {credit debit : Nat},
+    {s t : BeaconState preset fork} (slashing : ProposerSlashing _) {credit debit : Nat},
     slashingLimits [slashing.signedHeader1.message.proposerIndex] s = .ok (credit, debit) →
     processProposerSlashing config checks s slashing = .ok t →
     OperationReplay (config := config) (checks := checks) x high rounding electra s t

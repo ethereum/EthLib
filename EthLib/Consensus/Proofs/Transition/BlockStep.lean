@@ -48,7 +48,7 @@ structure BlockPreRequestLaws (config : Config) (checks : SignatureChecks)
     (R : BeaconState preset fork → BeaconState preset fork → Prop) : Prop where
   refl : ∀ s, R s s
   trans : ∀ {s t u}, R s t → R t u → R s u
-  proposerSlashing : ∀ {s t} {slashing : ProposerSlashing},
+  proposerSlashing : ∀ {s t} {slashing : ProposerSlashing _},
     processProposerSlashing config checks s slashing = .ok t → R s t
   attesterSlashing : ∀ {s t} {slashing : AttesterSlashing preset fork},
     processAttesterSlashing config checks s slashing = .ok t → R s t
@@ -76,7 +76,7 @@ private theorem operations_first_folds_of
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
     (refl : ∀ s, R s s)
     (trans : ∀ {s t u}, R s t → R t u → R s u)
-    (proposer : ∀ {s t} {slashing : ProposerSlashing},
+    (proposer : ∀ {s t} {slashing : ProposerSlashing _},
       processProposerSlashing config checks s slashing = .ok t → R s t)
     (attester : ∀ {s t} {slashing : AttesterSlashing preset fork},
       processAttesterSlashing config checks s slashing = .ok t → R s t)
@@ -101,7 +101,7 @@ theorem processOperations_parts_of
     (Prefix Suffix : BeaconState preset fork → BeaconState preset fork → Prop)
     (prefixRefl : ∀ s, Prefix s s)
     (prefixTrans : ∀ {s t u}, Prefix s t → Prefix t u → Prefix s u)
-    (proposer : ∀ {s t} {slashing : ProposerSlashing},
+    (proposer : ∀ {s t} {slashing : ProposerSlashing _},
       processProposerSlashing config checks s slashing = .ok t → Prefix s t)
     (attester : ∀ {s t} {slashing : AttesterSlashing preset fork},
       processAttesterSlashing config checks s slashing = .ok t → Prefix s t)

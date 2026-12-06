@@ -59,7 +59,7 @@ theorem Internal.CapStep.slashed_exit_assigned {f h : Fork} {s : BeaconState pre
 /-- Proposer and attester slashings keep the exit of every slashed validator assigned. -/
 theorem processSlashing_slashed_exit_assigned
     {f : Fork} {s t : BeaconState preset f}
-    (step : (∃ sl : ProposerSlashing,
+    (step : (∃ sl : ProposerSlashing _,
       processProposerSlashing config checks s sl = .ok t) ∨
       (∃ sl : AttesterSlashing preset f,
         processAttesterSlashing config checks s sl = .ok t))

@@ -863,7 +863,7 @@ private inductive intervalLoss_SlashingSite (config : Config) (checks : Signatur
   | delayed {fork : Fork} {s t : BeaconState preset fork}
       (ok : processSlashings s = .ok t) :
       intervalLoss_SlashingSite config checks ⟨fork, s⟩ ⟨fork, t⟩ 0
-  | proposer {fork : Fork} {s t : BeaconState preset fork} {sl : ProposerSlashing}
+  | proposer {fork : Fork} {s t : BeaconState preset fork} {sl : ProposerSlashing _}
       (ok : processProposerSlashing config checks s sl = .ok t) {credit debit : Nat}
       (limits : slashingLimits [sl.signedHeader1.message.proposerIndex] s = .ok (credit, debit)) :
       intervalLoss_SlashingSite config checks ⟨fork, s⟩ ⟨fork, t⟩ credit

@@ -723,8 +723,8 @@ theorem checked_of_slashingEvidence {g a : ForkedBeaconState preset}
   | block engine signed due applied =>
     rcases evidence with ⟨slashing, included, v, found, rfl⟩ |
       ⟨slashing, included, i, named, v, found, rfl⟩
-    · obtain ⟨c, same, conflict⟩ := Run.headerCheck_of_proposerSlashing member included found
-      exact .inr ⟨c, same ▸ conflict⟩
+    · obtain ⟨c, -, -, conflict⟩ := Run.headerCheck_of_proposerSlashing member included found
+      exact .inr ⟨c, conflict⟩
     · obtain ⟨one, two, first, second, conflict⟩ :=
         Run.attestationChecks_of_attesterSlashing member included named found
       exact .inl ⟨one, two, by rw [first, second]; exact conflict⟩

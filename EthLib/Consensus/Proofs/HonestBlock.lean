@@ -972,9 +972,11 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
       (marked data member rooted committeeIndex committee below committeeOk index inside
         honestIndex)⟩
 
-/-- A block at the slot of a state that passes its steps also passes them with both checks.
+/-- Before PQ, a block at the slot of a state that passes its steps passes them with both checks.
 
-The proposer sets its state root to the root of the state after it, then signs it.
+The proposer sets its state root to the root of the state after it, then signs it with BLS.
+
+From PQ the block signature is leanXMSS, and the BLS checks reject every block.
 
 The block then passes the step of a run, which checks the signature and the state root.
 
@@ -985,13 +987,15 @@ root. -/
 theorem applySignedBlock_of_processBlock [LawfulSszProjection (BeaconState preset fork)]
     {state after : BeaconState preset fork} {key : Signatures.SecretKey}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
-    (slot : block.slot = state.slot)
+    (before : fork < .pq) (slot : block.slot = state.slot)
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key)
     (processed : processBlock config .bls engine state block = .ok after) :
     ∃ root signature, hashTreeRoot after = .ok root ∧
       getBlockSignature config state { block with stateRoot := root } key = .ok signature ∧
-      applySignedBlock config .bls engine state ⟨{ block with stateRoot := root }, signature⟩
+      -- The block has the BLS signature; before PQ its leanXMSS field is never read.
+      applySignedBlock config .bls engine state
+        ⟨{ block with stateRoot := root }, fun _ => signature, fun _ => Vector.replicate _ 0⟩
         true = .ok after := by
   obtain ⟨validator, found, pubkey⟩ := owned
   -- The header step computes the root of the body of the block.
@@ -1019,7 +1023,8 @@ theorem applySignedBlock_of_processBlock [LawfulSszProjection (BeaconState prese
     rfl
   -- The proposer verifies the signature, at the epoch of the state.
   have verified := verifyBlockSignature_of_getBlockSignature
-    (signed := ⟨{ block with stateRoot := root }, signature⟩) found pubkey
+    (signed := ⟨{ block with stateRoot := root }, fun _ => signature,
+      fun _ => Vector.replicate _ 0⟩) before found pubkey
     (by rw [slot]; rfl) signatureOk
   -- The block steps never read the state root of the block.
   have same : processBlock config .bls engine state { block with stateRoot := root } =

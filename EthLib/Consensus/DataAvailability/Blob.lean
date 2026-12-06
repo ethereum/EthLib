@@ -38,8 +38,10 @@ structure BlobSidecar (preset : Preset) where
   kzgCommitment : KZGCommitment
   /-- The proof that the blob matches the commitment. -/
   kzgProof : KZGProof
-  /-- The header of the block, signed by its proposer. -/
-  signedBlockHeader : SignedBeaconBlockHeader
+  /-- The header of the block, signed by its proposer.
+
+  Blob sidecars exist only from Deneb to Fulu, before PQ, so the header has a BLS signature. -/
+  signedBlockHeader : SignedBeaconBlockHeader .dencun
   /-- The branch from the commitment up to the root of the body, nearest node first. -/
   kzgCommitmentInclusionProof : Vector Bytes32 preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
   deriving DecidableEq
@@ -111,12 +113,12 @@ def computeMaxRequestBlobSidecars (config : Config) (fork : Fork) : UInt64 :=
 
 /-- The header of a signed block, with the signature of the block. -/
 def SignedBeaconBlock.signedHeader {preset : Preset} {fork : Fork}
-    (signed : SignedBeaconBlock preset fork) : Except Err SignedBeaconBlockHeader := do
+    (signed : SignedBeaconBlock preset fork) : Except Err (SignedBeaconBlockHeader fork) := do
   -- The body gives way to its root.
   let bodyRoot ← SszType.hashTreeRoot signed.message.body
   -- The slot, the proposer index, the parent root and the state root stay, with the signature.
   return ⟨⟨signed.message.slot, signed.message.proposerIndex, signed.message.parentRoot,
-    signed.message.stateRoot, bodyRoot⟩, signed.signature⟩
+    signed.message.stateRoot, bodyRoot⟩, signed.signature, signed.xmssSignature⟩
 
 /-- The inclusion proof of the commitment at an index of a body, nearest node first. -/
 def blobKzgCommitmentInclusionProof {preset : Preset} {fork : Fork}
@@ -138,7 +140,10 @@ def getBlobSidecars {preset : Preset} {fork : Fork} (deneb : .dencun ≤ fork �
     (signed : SignedBeaconBlock preset fork) (blobs : List Blob) (proofs : List KZGProof) :
     Except Err (List (BlobSidecar preset)) := do
   -- The signed header of the block, which every sidecar carries.
-  let header ← signed.signedHeader
+  --
+  -- The fork is before PQ, so the header has the layout of Deneb.
+  let header := (← signed.signedHeader).congr (b := .dencun)
+    ⟨fun _ => by decide, fun _ => Nat.lt_trans deneb.2 (by decide)⟩
   let commitments := (signed.message.body.blobKzgCommitments deneb).data
   -- Blob `i` takes commitment `i` of the body and proof `i`.
   (blobs.zipIdx).mapM fun (blob, index) => do

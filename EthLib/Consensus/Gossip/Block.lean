@@ -200,8 +200,8 @@ def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen 
   | none => return .reject "proposer index out of range"
   | some proposer => do
   -- REJECT unless the proposer signed the block, under `DOMAIN_BEACON_PROPOSER` at its epoch.
-  let valid ← isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER block.slot block
-    proposer.pubkey signed.signature
+  let valid ← isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER block.slot block
+    proposer.pubkey proposer.xmssPubkey signed.signature signed.xmssSignature
   (rejectUnless valid "invalid proposer signature").andThenM fun _ => do
   -- The parent is full when the bid builds on the block hash of the bid of the parent.
   --
@@ -282,8 +282,8 @@ def validateBeaconBlock (config : Config) (checks : SignatureChecks) (seen : See
   | none => return .reject "proposer index out of range"
   | some proposer => do
   -- REJECT unless the proposer signed the block, under `DOMAIN_BEACON_PROPOSER` at its epoch.
-  let valid ← isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER block.slot block
-    proposer.pubkey signed.signature
+  let valid ← isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER block.slot block
+    proposer.pubkey proposer.xmssPubkey signed.signature signed.xmssSignature
   (rejectUnless valid "invalid proposer signature").andThenM fun _ => do
   -- From Bellatrix, the checks of the payload of the block.
   (← payloadOutcome config state before block status).andThenM fun _ =>

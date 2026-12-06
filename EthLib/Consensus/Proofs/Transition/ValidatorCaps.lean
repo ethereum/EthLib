@@ -70,7 +70,7 @@ theorem processEpoch_validatorCap_mono {f : Fork} {s t : BeaconState preset f}
 
 /-- The cap at an existing index cannot decrease in a proposer slashing. -/
 theorem processProposerSlashing_validatorCap_mono {f : Fork} {s t : BeaconState preset f}
-    {slashing : ProposerSlashing}
+    {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧

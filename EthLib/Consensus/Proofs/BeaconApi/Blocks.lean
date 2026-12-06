@@ -36,23 +36,25 @@ open Base Cryptography.Kzg
 
 variable {preset : Preset} {fork : Fork}
 
-/-- The header of a signed block has the root of the block, and carries its signature. -/
+/-- The header of a signed block has the root of the block, and carries its signature.
+
+The signature is BLS before PQ, and leanXMSS from PQ. -/
 theorem signedHeader_root {block : SignedBeaconBlock preset fork}
-    {header : SignedBeaconBlockHeader} (computed : block.signedHeader = .ok header) :
+    {header : SignedBeaconBlockHeader fork} (computed : block.signedHeader = .ok header) :
     Serialization.Ssz.SszType.hashTreeRoot header.message = blockRoot block ∧
-      header.signature = block.signature := by
+      header.signature = block.signature ∧ header.xmssSignature = block.xmssSignature := by
   cases rooted : Serialization.Ssz.SszType.hashTreeRoot block.message.body with
   | error e => simp [SignedBeaconBlock.signedHeader, rooted, bind, Except.bind] at computed
   | ok bodyRoot =>
     simp [SignedBeaconBlock.signedHeader, rooted, bind, Except.bind, pure, Except.pure] at computed
     subst computed
-    exact ⟨BeaconBlock.hashTreeRoot_header rooted, rfl⟩
+    exact ⟨BeaconBlock.hashTreeRoot_header rooted, rfl, rfl⟩
 
 /-- From Bellatrix to Fulu, a signed block always has a blinded form. -/
 theorem blindedBlock_total (block : SignedBeaconBlock preset fork) (range : HasBuilderApi fork) :
     ∃ blinded, blindedBlock block range = .ok blinded := by
   obtain ⟨message, made⟩ := block.message.blind_total range
-  exact ⟨⟨message, block.signature⟩,
+  exact ⟨⟨message, block.signature range.lt_pq⟩,
     by simp [blindedBlock, made, bind, Except.bind, pure, Except.pure]⟩
 
 /-- From Bellatrix to Fulu, the blinded block has the root of its block, and its signature.
@@ -63,7 +65,7 @@ theorem blindedBlock_root [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     {blinded : SignedBlindedBeaconBlock preset fork}
     (computed : blindedBlock block range = .ok blinded) :
     Serialization.Ssz.SszType.hashTreeRoot blinded.message = blockRoot block ∧
-      blinded.signature = block.signature := by
+      blinded.signature = block.signature range.lt_pq := by
   cases made : block.message.blind range with
   | error e => simp [blindedBlock, made, bind, Except.bind] at computed
   | ok body =>
@@ -229,7 +231,7 @@ theorem isCanonical_of_unknown {config : Config} {store : Store preset fork} {ro
 
 /-- The answer for a signed header carries that header, and the root of its message. -/
 theorem headerOf_ok {config : Config} {store : Store preset fork}
-    {header : SignedBeaconBlockHeader} {response : HeaderResponse}
+    {header : SignedBeaconBlockHeader fork} {response : HeaderResponse fork}
     (computed : headerOf config store header = .ok response) :
     response.header = header ∧
       Serialization.Ssz.SszType.hashTreeRoot header.message = .ok response.root ∧
@@ -244,8 +246,8 @@ theorem headerOf_ok {config : Config} {store : Store preset fork}
 
 /-- The header answer of a block has the root of the block. -/
 theorem headerOf_blockRoot {config : Config} {store : Store preset fork}
-    {block : SignedBeaconBlock preset fork} {header : SignedBeaconBlockHeader}
-    {response : HeaderResponse} (signed : block.signedHeader = .ok header)
+    {block : SignedBeaconBlock preset fork} {header : SignedBeaconBlockHeader fork}
+    {response : HeaderResponse fork} (signed : block.signedHeader = .ok header)
     (computed : headerOf config store header = .ok response) :
     blockRoot block = .ok response.root := by
   rw [← (signedHeader_root signed).1]
@@ -254,15 +256,15 @@ theorem headerOf_blockRoot {config : Config} {store : Store preset fork}
 /-- The header answer of the head block says that the block is canonical. -/
 theorem headers_canonical_head {config : Config} {store : Store preset fork} {head : Root}
     {block : BeaconBlock preset fork} (headIs : headRoot config store = some head)
-    (found : store.blocks[head]? = some block) {header : SignedBeaconBlockHeader}
-    {response : HeaderResponse} (computed : headerOf config store header = .ok response)
+    (found : store.blocks[head]? = some block) {header : SignedBeaconBlockHeader fork}
+    {response : HeaderResponse fork} (computed : headerOf config store header = .ok response)
     (rootIs : response.root = head) : response.canonical = true := by
   rw [(headerOf_ok computed).2.2, rootIs]
   exact isCanonical_head headIs found
 
 /-- Each selected header is one of the input, at the requested slot, with the requested parent. -/
-theorem selectHeaders_mem {headers : List SignedBeaconBlockHeader} {slot : Option Slot}
-    {parentRoot : Option Root} {header : SignedBeaconBlockHeader}
+theorem selectHeaders_mem {headers : List (SignedBeaconBlockHeader fork)} {slot : Option Slot}
+    {parentRoot : Option Root} {header : SignedBeaconBlockHeader fork}
     (mem : header ∈ selectHeaders headers slot parentRoot) :
     header ∈ headers ∧ (∀ s ∈ slot, header.message.slot = s) ∧
       ∀ parent ∈ parentRoot, header.message.parentRoot = parent := by
@@ -276,10 +278,10 @@ theorem selectHeaders_mem {headers : List SignedBeaconBlockHeader} {slot : Optio
 
 /-- Each entry of the headers answer is the answer for a held header that matches the filters. -/
 theorem headersOf_mem {config : Config} {store : Store preset fork}
-    {headers : List SignedBeaconBlockHeader} {slot : Option Slot} {parentRoot : Option Root}
-    {answers : List HeaderResponse}
+    {headers : List (SignedBeaconBlockHeader fork)} {slot : Option Slot} {parentRoot : Option Root}
+    {answers : List (HeaderResponse fork)}
     (computed : headersOf config store headers slot parentRoot = .ok answers)
-    {response : HeaderResponse} (mem : response ∈ answers) :
+    {response : HeaderResponse fork} (mem : response ∈ answers) :
     ∃ header ∈ headers, headerOf config store header = .ok response ∧
       (∀ s ∈ slot, header.message.slot = s) ∧
       ∀ parent ∈ parentRoot, header.message.parentRoot = parent := by

@@ -149,7 +149,7 @@ end VoluntaryExit
 
 section ProposerSlashing
 
-variable {slashing : ProposerSlashing} {proposer : Validator} {valid1 valid2 : Bool}
+variable {slashing : ProposerSlashing fork} {proposer : Validator} {valid1 valid2 : Bool}
 
 /-- A slashing of a proposer that has a valid slashing already is ignored. -/
 theorem validateProposerSlashing_of_seen
@@ -170,9 +170,9 @@ This holds once the head state and both signatures are computed. -/
 theorem validateProposerSlashing_eq (head : store.headState config = .ok state)
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
-    (signature1 : isValidHeaderSignature config checks state proposer.pubkey
+    (signature1 : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       slashing.signedHeader1 = .ok valid1)
-    (signature2 : isValidHeaderSignature config checks state proposer.pubkey
+    (signature2 : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       slashing.signedHeader2 = .ok valid2) :
     validateProposerSlashing config checks seen store slashing =
       .ok ((ignoreUnless (!seen.proposerSlashingIndices.contains
@@ -198,9 +198,9 @@ theorem validateProposerSlashing_eq (head : store.headState config = .ok state)
 theorem validateProposerSlashing_eq_accept (head : store.headState config = .ok state)
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
-    (signature1 : isValidHeaderSignature config checks state proposer.pubkey
+    (signature1 : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       slashing.signedHeader1 = .ok valid1)
-    (signature2 : isValidHeaderSignature config checks state proposer.pubkey
+    (signature2 : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       slashing.signedHeader2 = .ok valid2) :
     validateProposerSlashing config checks seen store slashing = .ok accept ↔
       slashing.signedHeader1.message.proposerIndex ∉ seen.proposerSlashingIndices ∧
@@ -221,9 +221,9 @@ Once its inputs are computed, it is ignored exactly when its proposer has a vali
 theorem validateProposerSlashing_ignored (head : store.headState config = .ok state)
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
-    (signature1 : isValidHeaderSignature config checks state proposer.pubkey
+    (signature1 : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       slashing.signedHeader1 = .ok valid1)
-    (signature2 : isValidHeaderSignature config checks state proposer.pubkey
+    (signature2 : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       slashing.signedHeader2 = .ok valid2) :
     (∃ reason, validateProposerSlashing config checks seen store slashing =
         .ok (.ignore reason)) ↔

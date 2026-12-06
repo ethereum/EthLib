@@ -180,7 +180,7 @@ inductive PoolRequest (preset : Preset) (fork : Fork) where
   /-- One attester slashing. -/
   | attesterSlashing (slashing : AttesterSlashing preset fork)
   /-- One proposer slashing. -/
-  | proposerSlashing (slashing : ProposerSlashing)
+  | proposerSlashing (slashing : ProposerSlashing fork)
   /-- One voluntary exit. -/
   | voluntaryExit (signed : SignedVoluntaryExit)
   /-- From Capella: changes of withdrawal credentials. -/

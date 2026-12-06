@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1383 | 14 |
-| altair | 1402 | 14 |
-| bellatrix | 1403 | 14 |
-| shapella | 1414 | 14 |
-| dencun | 1423 | 14 |
-| pectra | 1445 | 14 |
-| fusaka | 1451 | 14 |
-| glamsterdam | 1583 | 16 |
-| hegota | 1564 | 16 |
+| phase0 | 1395 | 14 |
+| altair | 1414 | 14 |
+| bellatrix | 1415 | 14 |
+| shapella | 1426 | 14 |
+| dencun | 1435 | 14 |
+| pectra | 1457 | 14 |
+| fusaka | 1463 | 14 |
+| glamsterdam | 1597 | 16 |
+| hegota | 1583 | 16 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -6444,6 +6444,8 @@ The theorems then conclude the bound, or `HashEvidence`, or `SigningEvidence`; n
 `accountableKeys_subset_signedConflictKeys` shows that they include the accountable keys.
 Under the same hypotheses, three times their stake plus twice the larger drift covers the unslashed active stake at `x`, or the hashes show evidence, or the signing roots of the checks collide (`SigningEvidence`).
 `accountable_safety_signed_third` adds stable unslashed active keys on both tails, and then those keys hold at least one third of that stake, or the hashes or the signing roots show evidence.
+From PQ the header evidence of a key is two leanXMSS signatures by one leanXMSS key, under `xmssSigned`.
+The keys of these theorems are BLS keys, which the registry holds as zero from PQ, so they name validators only before PQ; naming them by index or by both keys is left to a later change.
 The pairs may be headers, so the bound also counts keys whose only fault is a double proposal, which Casper FFG does not punish.
 These theorems alone do not show that a block of either run could include a slashing built from those signatures.
 An aggregate checked on one run may not verify against the registry of the other, the validator may already be withdrawable, and a domain may be older than the previous fork.
@@ -9982,11 +9984,16 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The form over every input would hold, with the BLS checks, only for a relation that relates every valid key to every message (`verify_sign`, `fastAggregateVerify_sign`), so the theorems take the form on one call.
 - Direct accountable safety, signed form: the accepted aggregate checks that blocks of the two runs made accept only if every key of the call signed its message (`SignatureChecks.AggregateSoundOn`, `Consensus/Proofs/SignatureChecks.lean`).
   The accepted header checks of their proposer slashings accept only if the key signed the header (`SignatureChecks.VerifySoundOn`).
+  From PQ those header checks are leanXMSS checks under the leanXMSS key of the proposer, as EIP-8530 specifies.
+  A third assumption says that the accepted leanXMSS header checks of the runs accept only roots that their leanXMSS key signed (`XMSSChecks.VerifySoundOn` on `xmssVerifyCalls`, `Consensus/Proofs/Xmss.lean`), under a relation `xmssSigned` on leanXMSS keys.
+  That relation must exclude forgeries, as a log of a signing oracle does; one that holds when some signature verifies makes the assumption say nothing.
+  EthLib gives no bound for it; the checks that accept every signature fail it (`XMSSChecks.not_verifySoundOn_acceptAll`), and the checks of the BLS scheme reject every leanXMSS signature, so they meet it (`XMSSChecks.rejectAll_verifySoundOn`).
+  The upgrade to PQ is not yet specified and throws, so two runs from a genesis of deposits make no leanXMSS header call and meet it for any checks (`xmssVerifySoundOn_of_genesis`, `Consensus/Proofs/DirectSafety/Signatures.lean`).
   For the relation of real signatures, these say that none of those calls accepted a forgery.
   That relation relates a key held by the adversary to every message the adversary chose to sign with it.
   `Security.byteForgeAdvantage_le_coCdhAdvantage_of_byteHashCallBound` (`Cryptography/Proofs/Bls/Security/Refinement.lean`) bounds a forger of one signature of one honest key on EthLib's bytes, under chosen messages, in the random oracle model.
   Its bound is `q` times the advantage of a named co-Diffie-Hellman solver, where `q` counts hash calls.
-  `DirectSafety.twoRunsForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedForgery.lean`) extends it to `n` honest keys and to the header calls of two runs.
+  `DirectSafety.twoRunsForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedForgery.lean`) extends it to `n` honest keys and to the BLS header calls of two runs, those before PQ.
   A forger picks two runs from one state and one of their header calls.
   It wins when the call names an honest key that never signed its message, and the check accepts the call with the oracle's hash.
   Its bound is `n * q` times the advantage of a named co-Diffie-Hellman solver.

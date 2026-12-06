@@ -64,7 +64,7 @@ structure DataColumnSidecar (preset : Preset) (fork : Fork) where
   /-- The proof of each cell of the column. -/
   kzgProofs : ForkList .glamsterdam fork KZGProof preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
   /-- Before Gloas: the header of the block, signed by its proposer. -/
-  signedBlockHeader : Until .glamsterdam fork SignedBeaconBlockHeader
+  signedBlockHeader : Until .glamsterdam fork (SignedBeaconBlockHeader fork)
   /-- Before Gloas: the branch from the commitments up to the body root, nearest node first. -/
   kzgCommitmentsInclusionProof :
     Until .glamsterdam fork (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat)
@@ -322,7 +322,7 @@ where
 
 /-- The column sidecars of a block, from the cells and the proofs of each of its blobs. -/
 def getDataColumnSidecars (preset : Preset) {fork : Fork}
-    (signedBlockHeader : Until .glamsterdam fork SignedBeaconBlockHeader)
+    (signedBlockHeader : Until .glamsterdam fork (SignedBeaconBlockHeader fork))
     (kzgCommitments : Until .glamsterdam fork (BlobKZGCommitments preset fork))
     (kzgCommitmentsInclusionProof :
       Until .glamsterdam fork (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat))
@@ -417,7 +417,7 @@ structure PartialDataColumnHeader (preset : Preset) (fork : Fork) where
   /-- The commitments to all the blobs of the block. -/
   kzgCommitments : BlobKZGCommitments preset fork
   /-- The header of the block, signed by its proposer. -/
-  signedBlockHeader : SignedBeaconBlockHeader
+  signedBlockHeader : SignedBeaconBlockHeader fork
   /-- The branch from the commitments up to the body root, nearest node first. -/
   kzgCommitmentsInclusionProof : Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat
   deriving DecidableEq

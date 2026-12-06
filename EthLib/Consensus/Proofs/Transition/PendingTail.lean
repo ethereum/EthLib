@@ -131,7 +131,7 @@ private theorem pendingTail_slashValidator {config : Config}
 
 /-- A proposer slashing preserves the pending activation suffix. -/
 private theorem pendingTail_processProposerSlashing {config : Config} {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    {state after : BeaconState preset fork} {slashing : ProposerSlashing _}
     {count : Nat} {epoch : Epoch}
     (run : processProposerSlashing config checks state slashing = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by

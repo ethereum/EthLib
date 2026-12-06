@@ -32,7 +32,7 @@ inductive GossipMessage (preset : Preset) (fork : Fork) where
   /-- An attester slashing. -/
   | attesterSlashing (slashing : AttesterSlashing preset fork)
   /-- A proposer slashing. -/
-  | proposerSlashing (slashing : ProposerSlashing)
+  | proposerSlashing (slashing : ProposerSlashing fork)
   /-- A signed voluntary exit. -/
   | voluntaryExit (signed : SignedVoluntaryExit)
   /-- From Capella: a signed change of withdrawal credentials to an execution address. -/

@@ -203,7 +203,8 @@ def decodeGossipInput {preset : Preset} {fork : Fork} (topic : String) (input : 
   match topic with
   | "attester_slashing" => return .attesterSlashing (← decodeInput (AttesterSlashing preset fork)
     input.data)
-  | "proposer_slashing" => return .proposerSlashing (← decodeInput ProposerSlashing input.data)
+  | "proposer_slashing" => return .proposerSlashing (← decodeInput (ProposerSlashing fork)
+    input.data)
   | "voluntary_exit" => return .voluntaryExit (← decodeInput SignedVoluntaryExit input.data)
   | "bls_to_execution_change" =>
     let signed ← decodeInput SignedBLSToExecutionChange input.data

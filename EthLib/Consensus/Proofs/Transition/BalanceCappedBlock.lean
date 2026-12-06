@@ -252,7 +252,7 @@ private theorem rise_slashValidator {slashedIndex : ValidatorIndex}
     (rise_increaseBalance run.lastOk index).trans cancelled
 
 /-- A proposer slashing of another validator keeps the balance of this one from falling. -/
-private theorem rise_processProposerSlashing {slashing : ProposerSlashing}
+private theorem rise_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks state slashing = .ok after) {index : Nat}
     (other : slashing.signedHeader1.message.proposerIndex.toNat ≠ index) :
     Rise index state after := by
@@ -537,7 +537,7 @@ private theorem still_processDepositRequest {electra : .pectra ≤ fork} {reques
 /-! ## The balance alone -/
 
 /-- A proposer slashing of another validator keeps the balance of this one from falling. -/
-theorem balanceRises_processProposerSlashing {slashing : ProposerSlashing}
+theorem balanceRises_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks state slashing = .ok after) {index : Nat}
     (other : slashing.signedHeader1.message.proposerIndex.toNat ≠ index) :
     BalanceRises index state after :=

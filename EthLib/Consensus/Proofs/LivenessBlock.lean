@@ -206,13 +206,13 @@ private theorem committees_exists_ok {state : BeaconState preset fork} {slot : S
 
 /-! ## The signed block -/
 
-/-- A block of an honest proposer whose steps pass is signed into an honest step of a run.
+/-- Before PQ, an honest proposer's block whose steps pass is signed into an honest step of a run.
 
 Each vote that it carries must be an honest vote, and it must gather the votes of the gap. -/
 private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState preset fork)]
     {gap : Nat} {state after : BeaconState preset fork} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {block : BeaconBlock preset fork}
-    {engine : ExecutionEngine preset fork}
+    {engine : ExecutionEngine preset fork} (before : fork < .pq)
     (honestProposer : block.proposerIndex ∈ honest)
     (honestBlock : HonestBlock config state (key block.proposerIndex) block)
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
@@ -227,7 +227,7 @@ private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState 
       (Step.block engine signed due ok).Honest config honest key ∧
         GathersVotes config honest gap state after := by
   obtain ⟨root, signature, -, -, applied⟩ :=
-    applySignedBlock_of_processBlock honestBlock.slot owned processed
+    applySignedBlock_of_processBlock before honestBlock.slot owned processed
   -- The block steps read no state root, so the signed block is honest too.
   have signedHonest : HonestBlock config state (key block.proposerIndex)
       { block with stateRoot := root } := by
@@ -563,7 +563,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
           (conditions.slotKeys electra slot committees sameEpoch before within listedOk
             someSigner root (voteRoot slot member 0 0 domain root (fun _ => rfl) domained rooted)))
       (by rw [carried]; exact made)
-    refine exists_signed_of_processBlock (by rw [proposerIs]; exact honestProposer) honestBlock'
+    refine exists_signed_of_processBlock (Nat.lt_trans beforeGloas (by decide))
+      (by rw [proposerIs]; exact honestProposer) honestBlock'
       (registered _ (by rw [proposerIs]; exact Finset.mem_insert_self _ _)) notDue processed ?_ ?_
     · -- Each vote of the block is that of an honest member of a committee of the gap.
       rintro ⟨index, data⟩ ⟨attestation, listed, sameData, indices, indicesOk, attesting⟩
@@ -718,7 +719,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
             (voteRoot slot member committeeIndex committeeIndex domain root (fun _ => rfl)
               domained rooted)))
       (by rw [carried]; exact made)
-    refine exists_signed_of_processBlock (by rw [proposerIs]; exact honestProposer) honestBlock'
+    refine exists_signed_of_processBlock (Nat.lt_trans beforeGloas (by decide))
+      (by rw [proposerIs]; exact honestProposer) honestBlock'
       (registered _ (by rw [proposerIs]; exact Finset.mem_insert_self _ _)) notDue processed ?_ ?_
     · -- Each vote of the block is that of an honest member of a committee of the gap.
       rintro ⟨index, data⟩ ⟨attestation, listed, sameData, indices, indicesOk, attesting⟩
