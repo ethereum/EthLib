@@ -1014,7 +1014,7 @@ reason = "The fixture gives an intrinsic gas without the charge of the nonce key
 source = "EIP-8250 at 247fb3ff, Intrinsic gas: frame_tx_intrinsic_gas adds nonce_calldata_cost and keyed_nonce_access_cost. execution-specs a74f8e6df prices the transaction this way in forks/bogota/transactions/frame_transaction.py line 983, but the filler of the transaction tests, packages/testing/src/execution_testing/specs/transaction.py line 69, calls the calculator without the nonce keys and the sequence"
 class = "fixture-defect"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_devnets.py::test_case[tests-bogota-devnet:tests/bogota/eip8250_keyed_nonces/test_keyed_nonces.py::test_gas_limit_cap_counts_keyed_nonce_access_transaction[fork_Bogota-transaction_test-at_cap-standard]]"'
-upstream = "As of 2026-12-06, no report upstream"
+upstream = "As of 2026-12-06, ethereum/execution-specs#4128, which passes the nonce keys and the sequence to the calculator, is open"
 
 [[disagreement]]
 suite = "tests-bogota-devnet"
@@ -1023,4 +1023,4 @@ reason = "The fixture gives an intrinsic gas without the charge of the nonce key
 source = "EIP-8250 at 247fb3ff, Intrinsic gas: frame_tx_intrinsic_gas adds nonce_calldata_cost and keyed_nonce_access_cost. execution-specs a74f8e6df prices the transaction this way in forks/bogota/transactions/frame_transaction.py line 983, but the filler of the transaction tests, packages/testing/src/execution_testing/specs/transaction.py line 69, calls the calculator without the nonce keys and the sequence"
 class = "fixture-defect"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_devnets.py::test_case[tests-bogota-devnet:tests/bogota/eip8250_keyed_nonces/test_keyed_nonces.py::test_gas_limit_cap_counts_keyed_nonce_access_transaction[fork_Bogota-transaction_test-at_cap-floor]]"'
-upstream = "As of 2026-12-06, no report upstream"
+upstream = "As of 2026-12-06, ethereum/execution-specs#4128, which passes the nonce keys and the sequence to the calculator, is open"
