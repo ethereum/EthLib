@@ -15,6 +15,10 @@ Not yet released.
   The theorem assumes no bound on the products of the draw: a successful computation implies one (`drawFits_of_drawAccepts`).
   `prefix_of_drawAggregators` shows that the draws keep the aggregators drawn before first, in their order.
 
+- In Lean, `Consensus.computeDepositPubkey` reads a PQ deposit's 48-byte key field.
+  A field with the XMSS prefix recovers the original key; a legacy field gives the same derived XMSS key as fork migration.
+  `computeLegacyVrfRoot` derives the legacy validator's VRF root with a different domain byte.
+
 - In Lean, `Totality/Departures.lean` counts the validators that leave the active set, and bounds the weight of the flags by that count (part of [#2601](https://github.com/ethereum/EthLib/issues/2601)).
   - `departingAt state epoch` counts the positions active at the epoch before and not at the epoch, and `departedSince state first` sums it over the epochs from a first one to the one before the current epoch.
   - A position leaves at most once: `sum_departingAt_le_size` and `departedSince_add_departingAt_le_size` bound these counts by the registry size.
