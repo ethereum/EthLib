@@ -125,11 +125,12 @@ AT_GLAMSTERDAM = {
 # - the forms of transactions, blocks and receipts
 # - the checks of a header, of a transaction and of a block body
 # - the check of ommers, and the state roots after withdrawals and rewards
+# - the blob schedule, which Hegotá keeps from BPO2
 # - the precompiles
 # - the preset parameters of Heze
 # - the containers that Heze keeps, such as a checkpoint
 #
-# Proof of work and the blob schedule stay rejected at Hegotá.
+# Proof of work stays rejected at Hegotá.
 AT_HEGOTA = {
     "tx_type",
     "tx_hash",
@@ -149,6 +150,8 @@ AT_HEGOTA = {
     "state_withdrawals_root",
     "state_rewards_root",
     "check_body",
+    "base_fee_per_blob_gas",
+    "excess_blob_gas",
     "precompile_run",
     "precompile_price",
     "consensus_parameters",
