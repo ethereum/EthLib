@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.Except
 public import EthLib.Consensus.AggregationCommittee
+public import EthLib.Consensus.Proofs.Accessors.DrawBounds
 public import EthLib.Consensus.Proofs.PayloadTimeliness
 
 /-!
@@ -10,6 +11,8 @@ public import EthLib.Consensus.Proofs.PayloadTimeliness
 An aggregation committee draws only members of its beacon committee, and none of them twice.
 
 It has `AGGREGATORS_PER_COMMITTEE` members, or every member of a smaller beacon committee.
+
+A first member at the cap of the draw is the first aggregator.
 
 The window of aggregation committees: what initializing, reading and moving it computes.
 -/
@@ -179,6 +182,201 @@ theorem size_computeAggregationCommitteeOf {state : BeaconState preset fork} {se
   simp only [computeAggregationCommitteeOf, map_ok_iff] at computed
   obtain ⟨result, drew, rfl⟩ := computed
   simpa using size_drawAggregators distinct drew
+
+/-! ## The first aggregator at the cap of the draw -/
+
+/-- An unshuffled search for one member takes the candidate at position 0 if draw 0 accepts it. -/
+private theorem balanceWeightedSearch_one_of_accepts {indices : Array ValidatorIndex}
+    {balances : Array Gwei} {seed : Bytes32}
+    (accepts : drawAccepts preset fork (drawHash fork seed 0) 0 (balances.getD 0 0) = .ok true) :
+    balanceWeightedSearch preset fork indices balances id seed 1 #[] (Nat.zero_le _) 0
+      ⟨drawHash fork seed 0, rfl⟩ = .ok #v[indices.getD 0 0] := by
+  rw [balanceWeightedSearch]
+  simp only [Array.size_empty, zero_ne_one, ↓reduceDIte, Nat.zero_mod, id, bind, Except.bind,
+    accepts, ↓reduceIte]
+  rw [ite_eq_left (by decide), balanceWeightedSearch]
+  simp
+
+/-- A search of one member that succeeds made draw 0 without an error. -/
+private theorem drawAccepts_ok_of_balanceWeightedSearch_one {indices : Array ValidatorIndex}
+    {balances : Array Gwei} {seed : Bytes32} {out : Vector ValidatorIndex 1}
+    (searched : balanceWeightedSearch preset fork indices balances id seed 1 #[] (Nat.zero_le _) 0
+      ⟨drawHash fork seed 0, rfl⟩ = .ok out) :
+    ∃ accepted, drawAccepts preset fork (drawHash fork seed 0) 0 (balances.getD 0 0) =
+      .ok accepted := by
+  rw [balanceWeightedSearch] at searched
+  simp only [Array.size_empty, zero_ne_one, ↓reduceDIte, Nat.zero_mod, id, bind,
+    Except.bind] at searched
+  split at searched
+  · cases searched
+  · exact ⟨_, by assumption⟩
+
+/-- A draw that accepts or rejects a balance at the cap of the draw shows that its products fit.
+
+Its second product is the balance times `2^16 - 1`, or `2^8 - 1` before Electra. -/
+private theorem drawFits_of_drawAccepts {random : Bytes32} {i : Nat} {e : Gwei} {accepted : Bool}
+    (atCap : e.toNat = drawCap preset fork)
+    (draw : drawAccepts preset fork random i e = .ok accepted) : DrawFits preset fork := by
+  unfold DrawFits
+  unfold drawCap at atCap
+  unfold drawAccepts liftArith at draw
+  by_cases electra : .pectra ≤ fork
+  · rw [ite_eq_left electra] at atCap ⊢
+    rw [ite_eq_left electra] at draw
+    by_contra large
+    -- The balance at the cap times `2^16 - 1` would overflow, so the draw would fail.
+    have over : ¬e.toNat * (2 ^ 16 - 1 : UInt64).toNat < 2 ^ 64 := by
+      rw [atCap, show (2 ^ 16 - 1 : UInt64).toNat = 65535 by decide]
+      omega
+    have bad : mulChecked e (2 ^ 16 - 1) = .error .overflow := by
+      simp only [mulChecked, over, ↓reduceIte]
+    simp only [bind, Except.bind, bad, Except.mapError] at draw
+    split at draw
+    · simp at draw
+    · rename_i result
+      split at result <;> cases result
+  · rw [ite_eq_right electra] at atCap ⊢
+    rw [ite_eq_right electra] at draw
+    by_contra large
+    -- The balance at the cap times `2^8 - 1` would overflow, so the draw would fail.
+    have over : ¬e.toNat * (2 ^ 8 - 1 : UInt64).toNat < 2 ^ 64 := by
+      rw [atCap, show (2 ^ 8 - 1 : UInt64).toNat = 255 by decide]
+      omega
+    have bad : mulChecked e (2 ^ 8 - 1) = .error .overflow := by
+      simp only [mulChecked, over, ↓reduceIte]
+    simp only [bind, Except.bind, bad, Except.mapError] at draw
+    split at draw
+    · simp at draw
+    · rename_i result
+      split at result <;> cases result
+
+/-- An unshuffled selection of one member takes a first candidate at the cap of the draw. -/
+private theorem computeBalanceWeightedSelection_one_of_first_at_cap
+    {state : BeaconState preset fork} {indices : Array ValidatorIndex} {seed : Bytes32}
+    (nonempty : 0 < indices.size) (small : indices.size < 2 ^ 64) (fits : DrawFits preset fork)
+    (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator)
+    (atCap : ∃ validator, getValidator state indices[0] = .ok validator ∧
+      validator.effectiveBalance.toNat = drawCap preset fork) :
+    computeBalanceWeightedSelection state indices seed 1 false = .ok #v[indices[0]] := by
+  obtain ⟨validator, found, cap⟩ := atCap
+  unfold computeBalanceWeightedSelection
+  simp only [show indices.size ≠ 0 by omega, small, ↓reduceIte, bind, Except.bind]
+  split
+  · next err mapped =>
+    refine absurd mapped (array_mapM_ne_error fun x mem => ?_)
+    obtain ⟨v, read⟩ := known x mem
+    exact ⟨_, by rw [read]; rfl⟩
+  rename_i balances mapped
+  obtain ⟨sizeEq, each⟩ := array_mapM_ok mapped
+  -- The balance at position 0 is the effective balance of the first candidate.
+  have first : balances.getD 0 0 = validator.effectiveBalance := by
+    have step := each 0 nonempty (sizeEq ▸ nonempty)
+    rw [found] at step
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (sizeEq ▸ nonempty),
+      Option.getD_some]
+    exact (Except.ok.inj step).symm
+  simp only [Bool.false_eq_true, false_and, ↓reduceIte]
+  obtain ⟨accepted, draw, top⟩ := drawAccepts_ok_of_le fits (drawHash fork seed 0) 0
+    (e := balances.getD 0 0) (by rw [first, cap])
+  rw [top (by rw [first, cap])] at draw
+  refine (balanceWeightedSearch_one_of_accepts (indices := indices) draw).trans ?_
+  simp [Array.getD, nonempty]
+
+/-- With a first candidate at the cap of the draw, the first aggregator is that candidate.
+
+Every copy of it then leaves the candidates. -/
+private theorem drawAggregators_first_at_cap {state : BeaconState preset fork} {seed : Bytes32}
+    {remaining : Nat} {committee : Array ValidatorIndex} (nonempty : 0 < committee.size)
+    (small : committee.size < 2 ^ 64) (fits : DrawFits preset fork)
+    (known : ∀ index ∈ committee, ∃ validator, getValidator state index = .ok validator)
+    (atCap : ∃ validator, getValidator state committee[0] = .ok validator ∧
+      validator.effectiveBalance.toNat = drawCap preset fork) :
+    drawAggregators state seed (remaining + 1) #[] committee =
+      drawAggregators state seed remaining #[committee[0]]
+        (committee.filter (· != committee[0])) := by
+  rw [drawAggregators, ite_eq_right (by omega)]
+  simp only [bind, Except.bind, computeBalanceWeightedSelection_one_of_first_at_cap nonempty small
+    fits known atCap]
+  rfl
+
+/-- The aggregators drawn before stay first, in their order. -/
+private theorem drawAggregators_prefix {state : BeaconState preset fork} {seed : Bytes32} :
+    ∀ {remaining : Nat} {drawn candidates result : Array ValidatorIndex},
+      drawAggregators state seed remaining drawn candidates = .ok result →
+      drawn.toList <+: result.toList
+  | 0, drawn, candidates, result, computed => by
+    simp only [drawAggregators, Except.ok.injEq] at computed
+    rw [computed]
+  | remaining + 1, drawn, candidates, result, computed => by
+    unfold drawAggregators at computed
+    split at computed
+    · cases computed
+      exact List.prefix_refl _
+    simp only [bind, Except.bind] at computed
+    split at computed
+    · cases computed
+    exact (List.prefix_append _ _).trans (by
+      simpa using drawAggregators_prefix computed)
+
+/-- A beacon committee whose first member is at the cap of the draw has it as first aggregator.
+
+The cap is `MAX_EFFECTIVE_BALANCE_ELECTRA` from Electra, not the cap of each withdrawal credential.
+
+The first draw accepts that member for every seed.
+
+It covers only a committee that the computation returns, as asked in [#5566][issue].
+
+[issue]: https://github.com/ethereum/EthLib/issues/5566 -/
+theorem computeAggregationCommitteeOf_first_at_cap {state : BeaconState preset fork}
+    {seed : Bytes32} {committee : Array ValidatorIndex} {aggregators : AggregationCommittee}
+    (nonempty : 0 < committee.size)
+    (atCap : ∃ validator, getValidator state committee[0] = .ok validator ∧
+      validator.effectiveBalance.toNat = drawCap preset fork)
+    (computed : computeAggregationCommitteeOf state seed committee = .ok aggregators) :
+    aggregators.data[0]? = some committee[0] := by
+  simp only [computeAggregationCommitteeOf, map_ok_iff] at computed
+  obtain ⟨result, drew, rfl⟩ := computed
+  have four : AGGREGATORS_PER_COMMITTEE.toNat = 3 + 1 := by decide
+  rw [four] at drew
+  -- The first draw succeeded, so it read every candidate within the 64-bit count.
+  have first := drew
+  rw [drawAggregators, ite_eq_right (by omega)] at first
+  simp only [bind, Except.bind] at first
+  split at first
+  · cases first
+  rename_i pick picked
+  unfold computeBalanceWeightedSelection at picked
+  simp only [show committee.size ≠ 0 by omega, ↓reduceIte, bind, Except.bind] at picked
+  by_cases small : committee.size < 2 ^ 64
+  swap
+  · rw [ite_eq_right (by simpa using small)] at picked
+    simp [throw, throwThe, MonadExceptOf.throw] at picked
+  simp only [small, ↓reduceIte] at picked
+  split at picked
+  · cases picked
+  rename_i balances mapped
+  obtain ⟨sizeEq, each⟩ := array_mapM_ok mapped
+  have known : ∀ index ∈ committee, ∃ validator, getValidator state index = .ok validator := by
+    intro index member
+    obtain ⟨k, kLt, rfl⟩ := Array.getElem_of_mem member
+    have step := each k kLt (sizeEq ▸ kLt)
+    cases read : getValidator state committee[k] with
+    | error e => simp [read] at step
+    | ok v => exact ⟨v, rfl⟩
+  -- Draw 0 compared a balance at the cap, so the products of the draw fit.
+  simp only [Bool.false_eq_true, false_and, ↓reduceIte] at picked
+  obtain ⟨accepted, draw⟩ := drawAccepts_ok_of_balanceWeightedSearch_one picked
+  obtain ⟨validator, found, cap⟩ := atCap
+  have firstBalance : balances.getD 0 0 = validator.effectiveBalance := by
+    have step := each 0 nonempty (sizeEq ▸ nonempty)
+    rw [found] at step
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (sizeEq ▸ nonempty),
+      Option.getD_some]
+    exact (Except.ok.inj step).symm
+  have fits := drawFits_of_drawAccepts (by rw [firstBalance, cap]) draw
+  rw [drawAggregators_first_at_cap nonempty small fits known ⟨validator, found, cap⟩] at drew
+  obtain ⟨rest, split⟩ := drawAggregators_prefix drew
+  simp [← Array.getElem?_toList, ← split]
 
 /-! ## The aggregation committees of a slot -/
 

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `computeAggregationCommitteeOf_first_at_cap` (`Consensus/Proofs/AggregationCommittee.lean`) states the deterministic first draw of an aggregation committee of PQ, EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  When the first member of the beacon committee is at the cap of the draw, a computed aggregation committee has that member first, for every seed.
+  The cap is `MAX_EFFECTIVE_BALANCE_ELECTRA` from Electra, not the cap of each withdrawal credential.
+  It needs no bound on the products of the draw, since the computation succeeded.
+
 - In Lean, `Totality/Departures.lean` counts the validators that leave the active set, and bounds the weight of the flags by that count (part of [#2601](https://github.com/ethereum/EthLib/issues/2601)).
   - `departingAt state epoch` counts the positions active at the epoch before and not at the epoch, and `departedSince state first` sums it over the epochs from a first one to the one before the current epoch.
   - A position leaves at most once: `sum_departingAt_le_size` and `departedSince_add_departingAt_le_size` bound these counts by the registry size.
