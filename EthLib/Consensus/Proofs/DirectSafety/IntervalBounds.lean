@@ -61,7 +61,8 @@ theorem funding_step_of_run {g a b : ForkedBeaconState preset}
   | slot ok =>
     exact funding_slot before delay holds.balancesMatch holds.exitsOrdered
       (reachable.activationExitOrder genesis aEarly)
-      (fun witness => reachable.pendingConsolidation_invariant genesis witness (by omega) aEarly)
+      (fun witness => reachable.pendingConsolidation_invariant genesis witness (by omega)
+        (fun pq => absurd pq (Nat.not_le_of_lt aEarly)))
       ok added addedOk
   | block engine signed due ok =>
     have processed := (applySignedBlock_ok ok).2.1

@@ -1400,7 +1400,7 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
         simpa using retained_slot x aElectra before delay holds.balancesMatch holds.exitsOrdered
           (reached.activationExitOrder genesis (Nat.lt_trans aEarly (by decide)))
           (fun witness => reached.pendingConsolidation_invariant genesis witness (by omega)
-            (Nat.lt_trans aEarly (by decide)))
+            (fun pq => absurd pq (Nat.not_le_of_lt (Nat.lt_trans aEarly (by decide)))))
           (registryGrows_of_chainSteps pre.chainSteps) ok added addedOk
       | @block fork s t engine signed due ok =>
         have processed := (applySignedBlock_ok ok).2.1

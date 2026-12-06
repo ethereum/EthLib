@@ -2616,7 +2616,7 @@ theorem effectiveFall_le
       rw [z'Epoch, zEpochR]; exact next
     have holdsZ : PendingConsolidationInvariant config z.state :=
       fun electra => Run.pendingConsolidation_invariant histZ genesis electra delayPos
-        (by rw [ZT, ← PT]; exact early)
+        (fun pq => absurd pq (Nat.not_le_of_lt (by rw [ZT, ← PT]; exact early)))
     obtain ⟨cached, justified, scored, rewarded, cachedOk, justifiedOk, scoredOk, rewardedOk,
       fallZ⟩ := crossing_fall edge withinZ nextZ bands holdsZ invZ.balancesMatch delayPos
         foundZ activeZ (clearZ valZ foundZ) capZ

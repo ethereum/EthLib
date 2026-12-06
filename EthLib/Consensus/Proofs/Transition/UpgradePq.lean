@@ -194,24 +194,58 @@ theorem PqMigrated.activationEpoch {pre : BeaconState preset .hegota} {index : V
   · obtain ⟨-, rfl⟩ := holds
     rfl
 
+/-- A migrated validator keeps a delay between its exit and its withdrawal.
+
+The delay must be at most the delay for unregistered validators. -/
+theorem PqMigrated.withdrawalDelay {pre : BeaconState preset .hegota}
+    {index : ValidatorIndex} {validator migrated : Validator}
+    (holds : PqMigrated config pre index validator migrated) {delay : Nat}
+    (short : delay ≤ config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (ordered : validator.exitEpoch.toNat + delay ≤ validator.withdrawableEpoch.toNat) :
+    migrated.exitEpoch.toNat + delay ≤ migrated.withdrawableEpoch.toNat := by
+  unfold PqMigrated at holds
+  split at holds
+  · subst holds
+    exact ordered
+  · obtain ⟨fits, rfl⟩ := holds
+    cases slashed : validator.slashed
+    · have sum := toNat_add_of_lt (fits (by simp [slashed]))
+      simp only [Bool.false_eq_true, ↓reduceIte, UInt64.toNat_min, sum]
+      omega
+    · simp only [↓reduceIte, UInt64.toNat_min]
+      omega
+
 /-- A migrated validator withdraws no earlier than it exits, when it did so before. -/
 private theorem PqMigrated.exitsOrdered {pre : BeaconState preset .hegota}
     {index : ValidatorIndex} {validator migrated : Validator}
     (holds : PqMigrated config pre index validator migrated)
     (ordered : validator.exitEpoch ≤ validator.withdrawableEpoch) :
     migrated.exitEpoch ≤ migrated.withdrawableEpoch := by
+  rw [UInt64.le_iff_toNat_le] at ordered ⊢
+  simpa using holds.withdrawalDelay (Nat.zero_le _) (by simpa using ordered)
+
+/-- A migrated validator keeps an exit epoch that was set. -/
+theorem PqMigrated.exitEpoch_ne {pre : BeaconState preset .hegota}
+    {index : ValidatorIndex} {validator migrated : Validator}
+    (holds : PqMigrated config pre index validator migrated)
+    (assigned : validator.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    migrated.exitEpoch ≠ FAR_FUTURE_EPOCH := by
   unfold PqMigrated at holds
   split at holds
   · subst holds
-    exact ordered
-  · obtain ⟨fits, rfl⟩ := holds
-    rw [UInt64.le_iff_toNat_le] at ordered
-    cases slashed : validator.slashed
-    · have sum := toNat_add_of_lt (fits (by simp [slashed]))
-      simp only [Bool.false_eq_true, ↓reduceIte, UInt64.le_iff_toNat_le, UInt64.toNat_min, sum]
+    exact assigned
+  · obtain ⟨-, rfl⟩ := holds
+    intro far
+    change min validator.exitEpoch (getCurrentEpoch pre) = FAR_FUTURE_EPOCH at far
+    -- The lowered exit is at most the old one, so the old one is the largest epoch too.
+    have lower : min validator.exitEpoch (getCurrentEpoch pre) ≤ validator.exitEpoch := by
+      simp only [UInt64.le_iff_toNat_le, UInt64.toNat_min]
       omega
-    · simp only [↓reduceIte, UInt64.le_iff_toNat_le, UInt64.toNat_min]
-      omega
+    rw [far] at lower
+    exact assigned (UInt64.le_antisymm (UInt64.le_iff_toNat_le.mpr (by
+      have := validator.exitEpoch.toNat_lt
+      change validator.exitEpoch.toNat ≤ 2 ^ 64 - 1
+      omega)) lower)
 
 /-- The upgrade to PQ registers the computed validators. -/
 private theorem upgradeToPq_validators {pre : BeaconState preset .hegota}

@@ -2284,7 +2284,9 @@ Not yet released.
 - In Lean, `Run.pendingConsolidations_apart`, `Run.pendingConsolidation_targets` and `Run.pendingConsolidation_sources` hold at every fork, and drop their arguments `delay` and `early`.
   `PendingApart` now also says that each source is in the registry, and the proof of it no longer runs through `PendingConsolidationsOrdered`.
   `Run.pendingConsolidationsOrdered` still needs a run that ends before PQ: the upgrade lowers to the fork epoch the exit of an unregistered source that exits later, so its withdrawable epoch can exceed that exit plus the minimum withdrawal delay.
-  `Run.pendingConsolidation_invariant` keeps that condition too, since its proof goes through the order of the queue.
+  `Run.pendingConsolidation_invariant` holds at every fork, and its proof no longer goes through the order of the queue.
+  Its argument `early` becomes `delays`, which requires `MIN_VALIDATOR_WITHDRAWABILITY_DELAY ≤ UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` once the run reaches PQ.
+  `PqMigrated.withdrawalDelay` says that the upgrade to PQ keeps any delay of at most `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` between exit and withdrawal, and `PqMigrated.exitEpoch_ne` says that an exit epoch that was set stays set.
   `joining_growth_from_admission` drops its argument `delay`.
 
 - In Lean, the lemmas on the departure charges of a run that do not read a charge's epoch hold at every fork, through `Run.loweredLifecycle`, a lifecycle of the registry in which a set exit epoch stays set but may fall.
