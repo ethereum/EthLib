@@ -101,7 +101,9 @@ theorem Store.ForwardReachableWith.held_participation {store : Store preset fork
       transition⟩ := notAnchor same
     rw [sameChecks] at transition
     obtain ⟨lowerSlot, atBlock⟩ := stateTransition_slot transition
-    obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok transition
+    obtain ⟨run, rfl⟩ := stateTransition_steps transition
+    have slotsOk := run.advancedOk
+    have blockOk := run.processedOk
     rw [message] at slotsOk blockOk lowerSlot atBlock
     -- The parent state is earlier, so its participation is backed below the parent.
     obtain ⟨parentFlags, parentPending, parentEarly⟩ :=
@@ -121,10 +123,10 @@ theorem Store.ForwardReachableWith.held_participation {store : Store preset fork
       exact ⟨blockRoot, voter, parent, voterAdvanced, voterFound,
         Store.isAncestor_of_parent found parentKnown parentLower descends, rest⟩
     -- The block's own votes are below its root, as it descends from itself.
-    have own : blockVotes advanced block ⊆
+    have own : blockVotes run.advanced block ⊆
         {vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
           store.votesBelow config checks root := fun vote cast =>
-      .inr ⟨root, block, parentState, advanced, found, Store.isAncestor_self found,
+      .inr ⟨root, block, parentState, run.advanced, found, Store.isAncestor_self found,
         parentFound, slotsOk, cast⟩
     -- The slots up to the block keep the parent's backing.
     obtain ⟨advancedFlags, advancedPending, advancedEarly⟩ := votedParticipation_processSlots
@@ -251,9 +253,10 @@ private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store 
     rw [same] at settled
     exact absurd (UInt64.le_trans settled (getPreviousEpoch_le _)) (UInt64.not_le.mpr after)
   obtain ⟨parent, _, engine, signed, rfl, message, parentFound, transition⟩ := notAnchor anchored
-  obtain ⟨advanced, slotsOk, advancedSlot, -, blockOk, -⟩ := stateTransition_ok transition
+  obtain ⟨run, rfl⟩ := stateTransition_steps transition
   -- The block keeps the checkpoint of the state at its slot.
-  have blockKeeps := (frame_processBlock blockOk).currentJustified
+  have blockKeeps := (frame_processBlock run.processedOk).currentJustified
+  have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨-, -, advancedOk⟩ := slotsOk
   rcases advanceSlots_last_justification _ (done := 0) rfl advancedOk with kept |
@@ -267,7 +270,7 @@ private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store 
   · refine ⟨block.parentRoot, parent, counted, pulled, parentFound,
       .inr ⟨state, root, block, blockFound, rfl, ?_,
         eq_or_processSlots_of_advanceSlots reach, last, countedOk⟩, pulledOk, ?_, ?_⟩
-    · rw [← message, ← advancedSlot]
+    · rw [← message, ← run.advanced_slot]
       exact below
     · rw [pulledSame, ← blockKeeps, same]
     · rw [← same, blockKeeps]
@@ -484,8 +487,9 @@ private theorem keysKept_stateTransition {state after : BeaconState preset fork}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     (computed : stateTransition config checks' engine state signed validateResult = .ok after) :
     KeysKept state after := by
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok computed
-  exact (keysKept_processSlots slotsOk).trans (.of_frame (frame_processBlock blockOk))
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  exact (keysKept_processSlots run.advancedOk).trans
+    (.of_frame (frame_processBlock run.processedOk))
 
 /-- The state of a vote's target runs to the state before a held block that carries the vote.
 
@@ -615,10 +619,13 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
     · simp at initial
   rw [parentHeld, Option.some.injEq] at preHeld
   subst preHeld
-  obtain ⟨advanced', slotsOk', -, -, blockOk, -⟩ := stateTransition_ok transitioned
+  obtain ⟨transitionRun, -⟩ := stateTransition_steps transitioned
+  have slotsOk' := transitionRun.advancedOk
+  have blockOk := transitionRun.processedOk
   rw [message] at slotsOk' blockOk
   rw [slotsOk, Except.ok.injEq] at slotsOk'
-  subst slotsOk'
+  -- The block ran on the state at its slot, which the slots reach.
+  rw [← slotsOk'] at blockOk
   -- The block checked the attestation, in a recent epoch and late enough.
   --
   -- It checked the signature on its own state.

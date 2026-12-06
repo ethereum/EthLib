@@ -87,9 +87,9 @@ theorem stateTransition_currentJustified_mono
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool} (holds : Invariant state)
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     state.currentJustifiedCheckpoint.epoch ≤ after.currentJustifiedCheckpoint.epoch := by
-  obtain ⟨advanced, slotsOk, _, _, blockOk, _⟩ := stateTransition_ok computed
-  rw [(frame_processBlock blockOk).currentJustified]
-  exact processSlots_currentJustified_mono holds slotsOk
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  rw [(frame_processBlock run.processedOk).currentJustified]
+  exact processSlots_currentJustified_mono holds run.advancedOk
 
 end Transition
 
@@ -231,8 +231,9 @@ private theorem stateTransition_keeps {signed : SignedBeaconBlock preset fork}
     (linked : BitLinked a state)
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     FinalBelow a after ∧ BitLinked a after := by
-  obtain ⟨advanced, slotsOk, _, _, blockOk, _⟩ := stateTransition_ok computed
-  have frame := frame_processBlock blockOk
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  have frame := frame_processBlock run.processedOk
+  have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, _, slotsOk⟩ := slotsOk
   obtain ⟨advancedBelow, advancedLinked⟩ := (advanceSlots_invariant_of
@@ -245,7 +246,7 @@ private theorem stateTransition_keeps {signed : SignedBeaconBlock preset fork}
     rw [frame.currentJustified, frame.finalized]
     exact advancedBelow
   · unfold BitLinked
-    have epochEq : getCurrentEpoch after = getCurrentEpoch advanced := by
+    have epochEq : getCurrentEpoch run.result = getCurrentEpoch run.advanced := by
       simp only [getCurrentEpoch, frame.slot]
     rw [epochEq, frame.currentJustified, frame.justificationBits]
     exact advancedLinked

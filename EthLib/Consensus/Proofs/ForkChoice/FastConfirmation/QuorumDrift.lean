@@ -167,13 +167,12 @@ private theorem RunsTo.ofPrefix {first middle second : BeaconState preset fork} 
   have secondSlot := (stateTransition_slot transitioned).2
   refine ⟨by rw [middleSlot, secondSlot]; exact atMost, fun before => ?_⟩
   rw [secondSlot] at before
-  simp only [Consensus.stateTransition, bind_ok_iff] at transitioned
-  obtain ⟨advanced, slotsOk, applied⟩ := transitioned
-  have advancedSlot := (processSlots_slot slotsOk).2
-  have due : upgradeDue config ⟨fork, advanced⟩ = false :=
-    upgradeDue_of_before fun next scheduled => advancedSlot ▸ before next scheduled
+  obtain ⟨run, rfl⟩ := stateTransition_steps transitioned
+  have slotsOk := run.advancedOk
+  have due : upgradeDue config ⟨fork, run.advanced⟩ = false :=
+    upgradeDue_of_before fun next scheduled => run.advanced_slot ▸ before next scheduled
   -- The slots after the prefix, if any, lead to the state the block applies to.
-  obtain ⟨slots⟩ : Nonempty (Run config checks ⟨fork, middle⟩ ⟨fork, advanced⟩) := by
+  obtain ⟨slots⟩ : Nonempty (Run config checks ⟨fork, middle⟩ ⟨fork, run.advanced⟩) := by
     rcases UInt64.lt_or_eq_of_le atMost with lower | same
     · obtain ⟨middle', middleOk, restOk⟩ :=
         processSlots_split (processSlots_slot prefixOk).1 lower slotsOk
@@ -182,7 +181,7 @@ private theorem RunsTo.ofPrefix {first middle second : BeaconState preset fork} 
     · rw [← same] at slotsOk
       rw [Except.ok.inj (slotsOk.symm.trans prefixOk)]
       exact ⟨.nil⟩
-  exact ⟨slots.snoc (.block engine signed due applied)⟩
+  exact ⟨slots.snoc (.block engine signed due run.applied)⟩
 
 variable {store : Store preset fork}
 

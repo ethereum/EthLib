@@ -719,11 +719,11 @@ private theorem pendingTail_stateTransition {config : Config} {checks : Signatur
     (finalized : after.finalizedCheckpoint.epoch ≤ boundary)
     (finite : boundary < FAR_FUTURE_EPOCH) (tail : PendingTail count boundary source) :
     PendingTail count boundary after := by
-  obtain ⟨advanced, slots, _, _, block, _⟩ := stateTransition_ok run
-  have advancedFinalized : advanced.finalizedCheckpoint.epoch ≤ boundary := by
-    simpa only [(frame_processBlock block).finalized] using finalized
-  exact pendingTail_processBlock block finite
-    (pendingTail_processSlots holds slots low advancedFinalized finite tail)
+  obtain ⟨steps, rfl⟩ := stateTransition_steps run
+  have advancedFinalized : steps.advanced.finalizedCheckpoint.epoch ≤ boundary := by
+    simpa only [(frame_processBlock steps.processedOk).finalized] using finalized
+  exact pendingTail_processBlock steps.processedOk finite
+    (pendingTail_processSlots holds steps.advancedOk low advancedFinalized finite tail)
 
 /-- The second state follows the first without moving the current epoch back.
 

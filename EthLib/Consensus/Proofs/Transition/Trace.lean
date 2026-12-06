@@ -422,14 +422,14 @@ theorem run_of_stateTransition {fork : Fork} {state after : BeaconState preset f
         ∃ (stepped : ForkedBeaconState preset)
           (across : advanceSlotAcross config checks ⟨fork, mid⟩ = .ok stepped),
           slots.Contains (.slot across) := by
-  simp only [stateTransition, bind_ok_iff] at transitioned
-  obtain ⟨advanced, slotsOk, applied⟩ := transitioned
-  have advancedSlot := (processSlots_slot slotsOk).2
+  obtain ⟨steps, rfl⟩ := stateTransition_steps transitioned
+  have slotsOk := steps.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, _, run⟩ := slotsOk
-  obtain ⟨slots, walk⟩ := run_of_advanceSlots _ run (by simpa only [advancedSlot] using before)
-  exact ⟨advanced, slots, upgradeDue_of_before fun next scheduled =>
-    advancedSlot ▸ before next scheduled, applied, walk⟩
+  obtain ⟨slots, walk⟩ :=
+    run_of_advanceSlots _ run (by simpa only [steps.advanced_slot] using before)
+  exact ⟨steps.advanced, slots, upgradeDue_of_before fun next scheduled =>
+    steps.advanced_slot ▸ before next scheduled, steps.applied, walk⟩
 
 /-- Each block spends its state's free slot, and each slot step supplies at most one more.
 
