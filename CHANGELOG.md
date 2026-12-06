@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/DirectSafety/Indices.lean` names a validator of accountable safety by its index in the registry of the shared prefix, the first step toward accountable safety at PQ, where the upgrade rewrites each validator key from the registrations of its own chain.
+  `AccountableAt` and `accountableIndices` are the index forms of `Accountable` and `accountableKeys`; an index past the registry of the last common state is never accountable, since each branch appends its own validators.
+  With distinct BLS keys at the last common state, `accountableKeys_eq_image` gives the accountable keys as the keys of the accountable indices, and `stake_accountableKeys` and `stake_unslashedKeys` give equal stakes, weighed by index with `indexWeight`.
+  `PqInSharedPrefix` names the hypothesis that the PQ upgrade lies in the shared prefix, so that the leanXMSS key of an index is the same on both branches.
+
 - In Lean, `Consensus/Proofs/XmssLeaves.lean` shows that the honest duties of a validator never share a leanXMSS leaf.
   `XmssDuty.eq_of_leafIndex_eq` gives that two duties at one leaf are the same duty, when each attestation leaf stays among the leaves of attestations (`XmssDuty.Disjoint`).
   `XmssDuty.exists_leafIndex_of_inRange` gives each duty a leaf after the reserved leaves and inside the tree of 2^32 leaves, for the first 335,540,224 slots and the first 2^29 target epochs.
