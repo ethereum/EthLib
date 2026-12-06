@@ -152,7 +152,9 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
   obtain ⟨hashes, env, output, body, -, -, hHashes, hEnv, hOutput, hBal, -, hStart, -, hTx, -, -⟩ :=
     stateTransition_accessList_covers hFork h
   refine ⟨hashes, env, output, body, hHashes, hEnv, hOutput, hBal, hStart, fun i hi => ?_⟩
-  obtain ⟨before, included, out, hBefore, hIncluded, hRun, hCovers⟩ := hTx regular i hi
+  obtain ⟨before, hBefore, hRunCovered⟩ := hTx i hi
+  obtain ⟨included, out, hIncluded, hRun, hCovers⟩ := hRunCovered.1
+    (regular.imp_right fun hall => hall _ (List.getElem_mem hi))
   refine ⟨before, included, out, hBefore, hIncluded, hRun, fun other hagree => ?_⟩
   have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hFork
   have hSender := hCovers.accountRead _ (sender_mem_processTransaction hParis hRun)

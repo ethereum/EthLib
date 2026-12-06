@@ -2153,6 +2153,14 @@ Not yet released.
   `processEpoch_randaoCut`, `EpochTrace.through_effectiveBalances` and `processEpochAltair_eq_epochBeforePayments_bind` have the expiry stage (new constructor `EpochStage.preregistrationExpiry`, last of `tailStages`), `EpochBaseLaws` a `preregistrations` law, `ExecutionRequests.NoneFrom` and `VoterStep.of_plain` also cover voluntary exit requests, and `RegistryWrites` records the validator preregistrations.
   `Proofs/Transition/RequestKeys.lean` proves that, from PQ, a legacy request key matches no validator and any other key finds the validator whose leanXMSS key is its last 32 bytes, as the legacy-key early return of the rules requires; `parentRequestsRoot_toFork_pq` proves that the requests of a Heze parent, converted to PQ, meet the root of the parent bid.
 
+- In Lean, `ChainView.Valid.exists_blockJson_eq_ok_iff` and `ChainView.Valid.exists_blockJson_of_fusaka_le` (`Rpc/Block.lean`) cover the blocks with frame transactions of EIP-8141 when the transactions are not hydrated, since a frame transaction has a hash.
+  They take `full` before the condition, which now reads `full = true → ...`: only the objects of hydrated frame transactions stay rejected, as their RPC schema is not specified yet.
+
+- In Lean, the block access list of a block covers the run of each of its frame transactions of EIP-8141.
+  `applyTransactions_covers`, `applyBody_covers_transaction` and the transaction clause of `stateTransition_accessList_covers` (`Blocks/AccessListComplete.lean`) no longer ask for blocks with no frame transaction.
+  They state the coverage of the transaction at each index with the new `RunCovered`: through `checkInclusion` and `processTransaction` before Hegotá or for a transaction other than a frame transaction, and through `checkFrameInclusion` and `processFrameTransaction` for a frame transaction.
+  New: `applyFrameTransaction_covers`, `applyBodyTransaction_extends`, `applyBodyTransaction_runCovered` and `RunCovered.mono`.
+
 - In Lean, `stateTransition_eq_error_invalid` (`Blocks/NeverAborts.lean`) now covers the frame transactions of EIP-8141.
   It no longer asks for a block with no frame transaction; from Hegotá, a block with a frame transaction with nonce keys needs the nonce manager of EIP-8250 in the state before it (`nonceManager`, as for `stateTransition_ne_noAccount`).
 

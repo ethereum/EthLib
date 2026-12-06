@@ -248,10 +248,13 @@ private theorem hashes_of_rawBlock {r : BlockRecord} {raw : ByteArray} (h : r.ra
     obtain ⟨bytes, hbytes⟩ := encodeTransaction_of_bodyItem hb he
     exact ⟨_, by simp only [transactionHash, hbytes, bind, Except.bind, pure, Except.pure]; rfl⟩
 
-/-- The writer gives an object when the block has an RLP form and each signature names a sender. -/
+/-- The writer gives an object when the block has an RLP form.
+
+With the objects of its transactions, each signature must also name a sender. -/
 private theorem blockJson_of_rawBlock {r : BlockRecord} (full : Bool) {raw : ByteArray}
     (h : r.rawBlock = .ok raw)
-    (hsender : ∀ tx ∈ r.block.transactions, ∃ sender, recoverSender r.fork tx = .ok sender) :
+    (hsender : full = true →
+      ∀ tx ∈ r.block.transactions, ∃ sender, recoverSender r.fork tx = .ok sender) :
     ∃ j, r.blockJson full = .ok j := by
   obtain ⟨hom, htx⟩ := hashes_of_rawBlock h
   obtain ⟨uncles, hu⟩ := EthLib.Base.mapM_exists_ok (xs := r.block.ommers)
@@ -265,18 +268,18 @@ private theorem blockJson_of_rawBlock {r : BlockRecord} (full : Bool) {raw : Byt
     fun tx hm => by
       obtain ⟨hash, hh⟩ := htx tx hm
       exact ⟨hash, EthLib.Base.mapError_ok_iff.mpr hh⟩
-  obtain ⟨infos, hinfos⟩ := EthLib.Base.mapM_exists_ok
-    (xs := r.block.transactions.zipIdx) (f := fun (tx, index) => r.transactionInfo index tx)
-    fun p hp => by
-      have hm := List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hp)
-      obtain ⟨sender, hs⟩ := hsender p.1 hm
-      obtain ⟨hash, hh⟩ := htx p.1 hm
-      exact ⟨_, BlockRecord.transactionInfo_eq_ok.mpr ⟨sender, hash, hs, hh, rfl⟩⟩
   have hsize : r.size = .ok raw.size := by simp [BlockRecord.size, h, Functor.map, Except.map]
   cases full
   · exact ⟨_, by simp [BlockRecord.blockJson, hsize, hu, BlockRecord.transactionHashes, hhashes,
       bind, Except.bind, Functor.map, Except.map, pure, Except.pure]; rfl⟩
-  · exact ⟨_, by simp [BlockRecord.blockJson, hsize, hu, BlockRecord.transactionInfos, hinfos,
+  · obtain ⟨infos, hinfos⟩ := EthLib.Base.mapM_exists_ok
+      (xs := r.block.transactions.zipIdx) (f := fun (tx, index) => r.transactionInfo index tx)
+      fun p hp => by
+        have hm := List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hp)
+        obtain ⟨sender, hs⟩ := hsender rfl p.1 hm
+        obtain ⟨hash, hh⟩ := htx p.1 hm
+        exact ⟨_, BlockRecord.transactionInfo_eq_ok.mpr ⟨sender, hash, hs, hh, rfl⟩⟩
+    exact ⟨_, by simp [BlockRecord.blockJson, hsize, hu, BlockRecord.transactionInfos, hinfos,
       bind, Except.bind, Functor.map, Except.map, pure, Except.pure]; rfl⟩
 
 namespace ChainView
@@ -301,11 +304,13 @@ The writer gives its object exactly when the block has an RLP form.
 
 This holds whether or not the transactions are hydrated.
 
-From Hegotá, the block must hold no frame transaction, which has no object yet. -/
+With hydrated transactions from Hegotá, the block must hold no frame transaction.
+
+A frame transaction has no object yet, but it has a hash. -/
 theorem Valid.exists_blockJson_eq_ok_iff {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
-    {i : Nat} (hi : i + 1 < v.canonical.length)
-    (regular : v.canonical[i + 1].fork < .hegota ∨
-      ∀ tx ∈ v.canonical[i + 1].block.transactions, tx.isFrame = false) (full : Bool) :
+    {i : Nat} (hi : i + 1 < v.canonical.length) (full : Bool)
+    (regular : full = true → v.canonical[i + 1].fork < .hegota ∨
+      ∀ tx ∈ v.canonical[i + 1].block.transactions, tx.isFrame = false) :
     (∃ j, v.canonical[i + 1].blockJson full = .ok j) ↔
       ∃ raw, v.canonical[i + 1].rawBlock = .ok raw := by
   constructor
@@ -313,8 +318,8 @@ theorem Valid.exists_blockJson_eq_ok_iff {v : ChainView} {checkSeal : Bool} (hv 
     obtain ⟨raw, hraw, -⟩ := size_blockJson hj
     exact ⟨raw, hraw⟩
   · rintro ⟨raw, hraw⟩
-    exact blockJson_of_rawBlock full hraw fun tx htx =>
-      Valid.exists_recoverSender hv hi tx htx (regular.imp_right fun hall => hall tx htx)
+    exact blockJson_of_rawBlock full hraw fun hfull tx htx =>
+      Valid.exists_recoverSender hv hi tx htx ((regular hfull).imp_right fun hall => hall tx htx)
 
 /-- In a valid view, from Fusaka, a canonical block after the lowest has an RLP form.
 
@@ -338,17 +343,19 @@ theorem Valid.exists_rawBlock_of_fusaka_le {v : ChainView} {checkSeal : Bool}
 
 Its size is the length of the RLP form of the block, at most 8 MiB.
 
-From Hegotá, the block must hold no frame transaction, which has no object yet. -/
+With hydrated transactions from Hegotá, the block must hold no frame transaction.
+
+A frame transaction has no object yet, but it has a hash. -/
 theorem Valid.exists_blockJson_of_fusaka_le {v : ChainView} {checkSeal : Bool}
     (hv : v.Valid checkSeal) {i : Nat} (hi : i + 1 < v.canonical.length)
-    (hf : .fusaka ≤ v.canonical[i + 1].fork)
-    (regular : v.canonical[i + 1].fork < .hegota ∨
-      ∀ tx ∈ v.canonical[i + 1].block.transactions, tx.isFrame = false) (full : Bool) :
+    (hf : .fusaka ≤ v.canonical[i + 1].fork) (full : Bool)
+    (regular : full = true → v.canonical[i + 1].fork < .hegota ∨
+      ∀ tx ∈ v.canonical[i + 1].block.transactions, tx.isFrame = false) :
     ∃ j raw, v.canonical[i + 1].blockJson full = .ok j ∧ v.canonical[i + 1].rawBlock = .ok raw ∧
       j.getObjVal? "size" = .ok (quantityJson raw.size) ∧
         raw.size ≤ Blocks.MAX_RLP_BLOCK_SIZE := by
   obtain ⟨raw, hraw, hle⟩ := Valid.exists_rawBlock_of_fusaka_le hv hi hf
-  obtain ⟨j, hj⟩ := (Valid.exists_blockJson_eq_ok_iff hv hi regular full).mpr ⟨raw, hraw⟩
+  obtain ⟨j, hj⟩ := (Valid.exists_blockJson_eq_ok_iff hv hi full regular).mpr ⟨raw, hraw⟩
   obtain ⟨raw', hraw', hs⟩ := size_blockJson hj
   cases hraw.symm.trans hraw'
   exact ⟨j, raw, hj, hraw, hs, hle⟩
