@@ -139,13 +139,19 @@ where
     | _, .fvar v => (forkIndex? env a).map fun i => (v, (· == i))
     | _, _ => none
 
+/-- The bounds of a hypothesis on the forks: one bound, or a conjunction of bounds. -/
+partial def bounds? (env : Environment) (t : Expr) : Option (List (FVarId × (Nat → Bool))) :=
+  match t.getAppFnArgs with
+  | (``And, #[a, b]) => do return (← bounds? env a) ++ (← bounds? env b)
+  | _ => (bound? env t).map ([·])
+
 /-- The beacon forks at which a statement holds, as positions in the fork type.
 
 A statement with fork variables holds where some variable may be, as its bounds allow.
 
 A statement with no fork variable holds at the forks it names, or at every fork if it names none.
 
-A hypothesis on the forks alone that is no such bound makes the window unreadable, `none`. -/
+A hypothesis on the forks alone that is no bound, nor a conjunction of bounds, gives `none`. -/
 def window (env : Environment) (cols : List Nat) (type : Expr) : MetaM (Option (List Nat)) :=
   forallTelescope type fun xs _ => do
     let mut vars : Array FVarId := #[]
@@ -160,8 +166,8 @@ def window (env : Environment) (cols : List Nat) (type : Expr) : MetaM (Option (
       -- A hypothesis on the forks alone mentions a fork variable and no other local.
       unless t.hasAnyFVar vars.contains && !t.hasAnyFVar (!vars.contains ·) && (← isProp t) do
         continue
-      let some b := bound? env t | return none
-      bounds := bounds.push b
+      let some bs := bounds? env t | return none
+      bounds := bounds ++ bs.toArray
     return some <| cols.filter fun c =>
       vars.any fun v => bounds.all fun (u, allows) => u != v || allows c
 

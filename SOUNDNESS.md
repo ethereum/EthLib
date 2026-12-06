@@ -88,11 +88,11 @@ The report itself also prints the number of rules at each fork.
 |------|------|------|
 | phase0 | 1388 | 14 |
 | altair | 1406 | 14 |
-| bellatrix | 1407 | 14 |
-| shapella | 1418 | 14 |
-| dencun | 1427 | 14 |
-| pectra | 1449 | 14 |
-| fusaka | 1455 | 14 |
+| bellatrix | 1417 | 14 |
+| shapella | 1427 | 14 |
+| dencun | 1440 | 14 |
+| pectra | 1464 | 14 |
+| fusaka | 1470 | 14 |
 | glamsterdam | 1584 | 16 |
 | hegota | 1571 | 16 |
 <!-- end generated -->
