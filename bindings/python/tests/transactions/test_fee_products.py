@@ -113,4 +113,4 @@ def test_blob_fee_one_below(fork: str) -> None:
 @pytest.mark.parametrize("fork", FEE_MARKET)
 def test_fee_market_within_balance(fork: str) -> None:
     # The control: the same transaction at a maximum fee of 10 per gas runs.
-    assert _run(fork, _signed(2, _common(10))).succeeded
+    assert _run(fork, _signed(2, _common(10))).succeeded is True
