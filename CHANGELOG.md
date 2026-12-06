@@ -2530,6 +2530,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a rooted vector and a rooted list have an SSZ type only when their element type bounds its counts ([#5559](https://github.com/ethereum/EthLib/issues/5559)).
+  Each count that the element type mixes in must have a declared limit below 2^256.
+  An element whose root is refused could otherwise give a zero leaf, and a root where the SSZ root is refused.
+  - `SszType.CountsBounded α` (`Serialization/Ssz/Typed/Class.lean`) is new: `(desc α).countsBounded = true`.
+    The `SszType` instances of `RootedVector` and `RootedForkList` require it.
+  - The basic types, `Vector UInt8 n`, `Vector α n` of such an `α`, `Validator` and `BuilderPendingPayment` have instances.
+    A caller with another element type adds one, usually `⟨by decide⟩`, or a short proof when the type depends on a preset.
+  - `Desc.countsBounded` and `Desc.allCountsBounded` move from `Serialization/Proofs/Ssz/Codec/RootDomain.lean` to `Serialization/Ssz/Type/Desc.lean`, with the same names and bodies.
+  - `RootedVector.root_eq`, `RootedForkList.root_eq` and the lawful instances of both types take `[CountsBounded α]` instead of `[AlwaysSized α]`.
+    A new instance in `Proofs/Ssz/Typed/Root.lean` derives `AlwaysSized α` from `CountsBounded α`.
+
 - In Lean, `Node.executeOn_forkchoice`, `Node.executeOn_transition`, `Node.executeOn_builds`, `Node.executeOn_config`, `Node.validateChain_transition`, `Node.validateChain_forkchoice` and `Node.validateChain_builds` (`Engine/Proofs/Node.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Use `Node.executeOn_with_blocks` for a run and `Node.validateChain_with_blocks` for a validation, with `congrArg` on the field.
   Each states that the step changes only the known blocks, so it gives every removed equation.

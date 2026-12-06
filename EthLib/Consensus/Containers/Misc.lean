@@ -86,6 +86,9 @@ instance : SszType Validator :=
       ⟨pubkey, withdrawalCredentials, effectiveBalance, slashed, activationEligibilityEpoch,
         activationEpoch, exitEpoch, withdrawableEpoch⟩)
 
+/-- A validator holds no list, so it mixes in no count. -/
+instance : SszType.CountsBounded Validator := ⟨by decide⟩
+
 /-- What an attestation votes for: a head block, and a source and target checkpoint. -/
 structure AttestationData where
   /-- The slot of the attestation. -/

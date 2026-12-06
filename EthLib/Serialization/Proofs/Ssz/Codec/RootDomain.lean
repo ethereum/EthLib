@@ -388,27 +388,6 @@ private theorem layoutChunksAt_children {budget : Nat} {layout : MerkleLayout}
   rename_i roots mapped
   exact Base.mapM_ok_of_mem mapped _ member
 
-mutual
-
-/-- Whether a declared limit below 2^256 bounds every count that a value of the type mixes in. -/
-def Desc.countsBounded : Desc → Bool
-  | .byteList limit | .bitList limit => decide (limit < 2 ^ 256)
-  | .progressiveBitList limit => limit.any (· < 2 ^ 256)
-  | .vector element _ => element.countsBounded
-  | .list element limit => decide (limit < 2 ^ 256) && element.countsBounded
-  | .progressiveList element limit => limit.any (· < 2 ^ 256) && element.countsBounded
-  | .container _ fields | .progressiveContainer _ _ fields => Desc.allCountsBounded fields
-  | .compatibleUnion _ options => Desc.allCountsBounded options
-  -- A boolean, an integer and a fixed byte or bit count mix in no count.
-  | _ => true
-
-/-- Whether every type in a list has its counts bounded. -/
-def Desc.allCountsBounded : List Desc → Bool
-  | [] => true
-  | shape :: rest => shape.countsBounded && Desc.allCountsBounded rest
-
-end
-
 /-- Every type of a list whose counts are bounded has its counts bounded. -/
 theorem Desc.countsBounded_of_mem : ∀ {shapes : List Desc} {shape : Desc},
     Desc.allCountsBounded shapes = true → shape ∈ shapes → shape.countsBounded = true

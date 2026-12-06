@@ -82,6 +82,9 @@ instance : SszType BuilderPendingPayment :=
     (fun p => (p.weight, p.withdrawal, p.proposerIndex))
     (fun (weight, withdrawal, proposerIndex) => ⟨weight, withdrawal, proposerIndex⟩)
 
+/-- A pending payment holds no list, so it mixes in no count. -/
+instance : SszType.CountsBounded BuilderPendingPayment := ⟨by decide⟩
+
 /-- The payment of no bid: every field is zero. -/
 def BuilderPendingPayment.empty : BuilderPendingPayment :=
   ⟨0, ⟨Vector.replicate 20 0, 0, 0⟩, 0⟩
