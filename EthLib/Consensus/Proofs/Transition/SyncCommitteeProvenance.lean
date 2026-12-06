@@ -962,30 +962,32 @@ private theorem advanceSlotStep (ok : Consensus.advanceSlot config checks state 
             ∀ altair : .altair ≤ fork ∧ fork < .pq,
               after.currentSyncCommittee altair = state.nextSyncCommittee altair)) := by
   have later := (runKept_advanceSlot ok).later
-  obtain ⟨next, cached, epoched, nextVal, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have cachedEpoch : getCurrentEpoch cached = getCurrentEpoch state := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have cachedEpoch : getCurrentEpoch run.cached = getCurrentEpoch state := by
     rw [cachedEq]
     rfl
-  have cachedKeeps : KeepsCommittees state cached := by
+  have cachedKeeps : KeepsCommittees state run.cached := by
     rw [cachedEq]
     exact ⟨rfl, rfl⟩
-  have cachedKeys : SyncCommitteeKeys state → SyncCommitteeKeys cached := by rw [cachedEq]; exact id
-  obtain ⟨last, epochOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  have cachedKeys : SyncCommitteeKeys state → SyncCommitteeKeys run.cached := by
+    rw [cachedEq]
+    exact id
+  obtain ⟨last, epochOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
   · have step := processEpochStep epochOk
     have nextEpoch : (getCurrentEpoch
-        ({ epoched with slot := next } : BeaconState preset fork)).toNat =
+        run.result).toNat =
           (getCurrentEpoch state).toNat + 1 := by
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-      exact nextSlot_epoch_of_boundary nextVal last
+      exact nextSlot_epoch_of_boundary run.next_toNat last
     refine ⟨fun holds => ?_, ?_⟩
     · apply (processEpoch (cachedKeys holds) epochOk).transfer
-        (after := { epoched with slot := next }) ⟨rfl, rfl⟩ (List.prefix_refl _) (.of_data rfl) ?_
+        (after := run.result) ⟨rfl, rfl⟩ (List.prefix_refl _) (.of_data rfl) ?_
       simpa only [getCurrentEpoch, step.2.1, cachedEq, UInt64.le_iff_toNat_le] using later
     · have bound := (getCurrentEpoch
-        ({ epoched with slot := next } : BeaconState preset fork)).toNat_lt
-      have plus : getCurrentEpoch cached + 1 =
-          getCurrentEpoch ({ epoched with slot := next } : BeaconState preset fork) := by
+        run.result).toNat_lt
+      have plus : getCurrentEpoch run.cached + 1 =
+          getCurrentEpoch run.result := by
         apply UInt64.toNat_inj.mp
         have cachedNat := congrArg UInt64.toNat cachedEpoch
         rw [toNat_add_of_lt (by simp only [UInt64.toNat_one]; omega), UInt64.toNat_one]
@@ -997,13 +999,15 @@ private theorem advanceSlotStep (ok : Consensus.advanceSlot config checks state 
       · rw [← plus] at boundary
         exact (processEpoch_boundary altair ((epoch_mod_iff _ _).mpr boundary) epochOk).trans
           (congrFun cachedKeeps.2 altair)
-  · have sameEpoch : (getCurrentEpoch
-        ({ epoched with slot := next } : BeaconState preset fork)).toNat =
+  · -- Without the epoch step, the facts on the cached state hold of the state after the epoch step.
+    rw [← same] at cachedKeeps cachedKeys cachedEpoch
+    have sameEpoch : (getCurrentEpoch
+        run.result).toNat =
           (getCurrentEpoch state).toNat := by
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-      exact nextSlot_epoch_of_inside nextVal inside
+      exact nextSlot_epoch_of_inside run.next_toNat inside
     refine ⟨fun holds => ?_, .inl ⟨sameEpoch, cachedKeeps⟩⟩
-    apply (cachedKeys holds).transfer (after := { epoched with slot := next })
+    apply (cachedKeys holds).transfer (after := run.result)
       ⟨rfl, rfl⟩ (List.prefix_refl _) (.of_data rfl) ?_
     rw [sameEpoch, cachedEpoch]
 
@@ -1277,7 +1281,8 @@ theorem Run.syncCommittee_activation_bounded {g x : ForkedBeaconState preset}
           (fun before ok => SyncCommitteeKeys.upgradeNext before ok)
           (SyncCommitteeKeys.advanceSlot ih slotOk) upgrades
       | block engine signed _ ok =>
-        exact SyncCommitteeKeys.processBlock ih (applySignedBlock_ok ok).2.1
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        exact SyncCommitteeKeys.processBlock ih blockRun.processedOk
   exact holds during
 
 /-- From Altair to Heze, every sync committee key in a run from genesis has an activation epoch. -/
@@ -1451,7 +1456,8 @@ private theorem Run.committees_of_periods {x y : ForkedBeaconState preset}
     refine committees_step low ?_ (ih midAltair)
     cases step with
     | block engine signed _ ok =>
-      have processed := (applySignedBlock_ok ok).2.1
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      have processed := run.processedOk
       have same := SameSyncCommittees.processBlock processed
       have slot := (frame_processBlock processed).slot
       refine .inl ⟨?_, ?_, ?_⟩

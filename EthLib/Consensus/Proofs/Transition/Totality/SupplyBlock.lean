@@ -1405,31 +1405,28 @@ private theorem rise_operationsInput {engine : ExecutionEngine preset fork}
     {state input : BeaconState preset fork} {block : BeaconBlock preset fork}
     (started : OperationsInput config checks engine state block input) :
     Rise (parentAmount block.body) state input := by
-  obtain ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk,
-    eth1Ok⟩ := started
+  obtain ⟨run, rfl⟩ := started.exists_run
   -- From Gloas the payload of the parent brings its deposit requests.
-  have paid : Rise (parentAmount block.body) state parented := by
+  have paid : Rise (parentAmount block.body) state run.parented := by
     unfold parentAmount
-    split at paidOk
-    · rename_i gloas
-      simp only [gloas, ↓reduceDIte]
-      exact rise_parentPayload paidOk
-    · rename_i gloas
-      simp only [gloas, ↓reduceDIte]
-      cases paidOk
+    by_cases gloas : .glamsterdam ≤ fork
+    · simp only [gloas, ↓reduceDIte]
+      exact rise_parentPayload (run.parentedOk gloas)
+    · simp only [gloas, ↓reduceDIte]
+      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
       exact Rise.refl _
-  have executed : Rise 0 headed executed := by
-    split at executionOk
-    · exact rise_blockExecution executionOk
-    · cases executionOk
+  have executed : Rise 0 run.headed run.executed := by
+    by_cases bellatrix : .bellatrix ≤ fork
+    · exact rise_blockExecution (run.executedOk bellatrix)
+    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact Rise.refl _
-  have voted : Rise 0 revealed input := by
-    split at eth1Ok
-    · exact (fixed_eth1 eth1Ok).rise
-    · cases eth1Ok
+  have voted : Rise 0 run.revealed run.voted := by
+    by_cases early : fork < .hegota
+    · exact (fixed_eth1 (run.votedOk early)).rise
+    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
       exact Rise.refl _
-  have whole := paid.trans <| (fixed_header headerOk).rise.trans <| executed.trans <|
-    (fixed_randao randaoOk).rise.trans voted
+  have whole := paid.trans <| (fixed_header run.headedOk).rise.trans <| executed.trans <|
+    (fixed_randao run.revealedOk).rise.trans voted
   simpa using whole
 
 /-- The changes of credentials do not raise the supply. -/
@@ -1818,14 +1815,11 @@ private theorem operationsInput_unique {engine : ExecutionEngine preset fork}
     {state one two : BeaconState preset fork} {block : BeaconBlock preset fork}
     (first : OperationsInput config checks engine state block one)
     (second : OperationsInput config checks engine state block two) : one = two := by
-  obtain ⟨_, _, _, _, paid, headed, executed, revealed, voted⟩ := first
-  obtain ⟨_, _, _, _, paid', headed', executed', revealed', voted'⟩ := second
-  cases paid.symm.trans paid'
-  cases headed.symm.trans headed'
-  cases executed.symm.trans executed'
-  cases revealed.symm.trans revealed'
-  cases voted.symm.trans voted'
-  rfl
+  obtain ⟨oneRun, rfl⟩ := first.exists_run
+  obtain ⟨twoRun, rfl⟩ := second.exists_run
+  -- The steps are a function of the state and the block, so both runs give one result.
+  exact Except.ok.inj ((stateBeforeOperations_eq_result oneRun).symm.trans
+    (stateBeforeOperations_eq_result twoRun))
 
 /-- From Altair, the attestations keep the registry and raise the flag sums over it.
 

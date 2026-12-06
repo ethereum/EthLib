@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Types
 public import EthLib.Serialization.Proofs.Ssz.Typed.Basic
+public import EthLib.Serialization.Proofs.Ssz.Typed.Root
 
 /-!
 # `Consensus.Proofs.Types`
@@ -34,6 +35,18 @@ instance : LawfulSszType Cryptography.Kzg.KZGCommitment :=
 instance : LawfulSszType Cryptography.Kzg.KZGProof :=
   .wrapper Cryptography.Kzg.KZGProof.mk Cryptography.Kzg.KZGProof.bytes
     (fun _ => rfl) (fun _ => rfl)
+
+/-- A key, a hash, a commitment or a proof is a fixed number of bytes, so it is always sized. -/
+instance : SszType.AlwaysSized Cryptography.Bls.BLSPubkey := .of_countsBounded rfl
+
+@[inherit_doc instAlwaysSizedBLSPubkey]
+instance : SszType.AlwaysSized Cryptography.Kzg.VersionedHash := .of_countsBounded rfl
+
+@[inherit_doc instAlwaysSizedBLSPubkey]
+instance : SszType.AlwaysSized Cryptography.Kzg.KZGCommitment := .of_countsBounded rfl
+
+@[inherit_doc instAlwaysSizedBLSPubkey]
+instance : SszType.AlwaysSized Cryptography.Kzg.KZGProof := .of_countsBounded rfl
 
 /-- The SSZ values of public keys are the values of their bytes. -/
 theorem map_toValue_blsPubkey (pubkeys : List Cryptography.Bls.BLSPubkey) :

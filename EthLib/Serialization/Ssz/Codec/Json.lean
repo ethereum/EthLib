@@ -183,7 +183,7 @@ def readNat (document : Json) : Except Err Nat :=
   | .str text =>
     let n := Nat.ofDigitChars 10 text.toList 0
     if toString n == text then .ok n else .error .typeMismatch
-  -- EthLib's own leniency: a bare non-negative JSON number of exponent zero, never written.
+  -- The reference also reads a bare JSON integer, and never writes one.
   | .num value =>
     if value.exponent == 0 && value.mantissa ≥ 0 then .ok value.mantissa.toNat
     else .error .typeMismatch

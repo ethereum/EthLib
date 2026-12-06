@@ -4239,12 +4239,15 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
         TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s →
           ScheduledFree t) := by
   have later := (runKept_advanceSlot ok).later
-  obtain ⟨next, cached, advanced, sum, cache, advance, rfl⟩ := advanceSlot_ok ok
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have cache := run.cachedOk
+  have advance := run.epochedOk
+  rw [cachedEq] at cache advance
   have cachedInvariant := (frame_processSlot cache).invariant
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  obtain ⟨boundary, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  obtain ⟨boundary, advance⟩ | ⟨_, unchanged⟩ := epochIfLast_cases advance
   · obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.epoch advance
-    have same : advanced.slot = s.slot := by
+    have same : run.epoched.slot = s.slot := by
       obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame advance
       rw [frame.slot, processJustificationAndFinalization_slot justifiedOk]
     refine ⟨{
@@ -4260,12 +4263,12 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
       targetsAt := ?_ }, ?_, ?_, ?_⟩
     · intro early c held
       refine (step.targetsAt early c held).transfer (.of_data rfl) ?_ (fun _ _ => id)
-      have : getCurrentEpoch advanced = getCurrentEpoch s := by
+      have : getCurrentEpoch run.epoched = getCurrentEpoch s := by
         rw [getCurrentEpoch, getCurrentEpoch, same]
       exact UInt64.le_trans (UInt64.le_of_eq this) later
     · intro c held
       refine (partials c held).transfer (.of_data rfl) ?_ (fun _ _ => id)
-      have : getCurrentEpoch advanced = getCurrentEpoch s := by
+      have : getCurrentEpoch run.epoched = getCurrentEpoch s := by
         rw [getCurrentEpoch, getCurrentEpoch, same]
       exact UInt64.le_trans (UInt64.le_of_eq this) later
     · intro early activation aligned caps matched targets held
@@ -4274,10 +4277,11 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
     · intro early valid finite activation aligned caps targets unassigned held
       have reserve := scheduled early (cachedInvariant valid) finite activation aligned caps
         targets unassigned held
-      have epochs := nextSlot_epoch_of_boundary sum boundary
+      have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
       exact reserve.reframe (by simpa only [getCurrentEpoch_toNat] using Nat.le_of_eq epochs.symm)
         (by simp only [getCurrentEpoch_toNat, same]; omega) rfl rfl
-  · exact ⟨{
+  · rw [AdvanceSlotRun.result, unchanged]
+    exact ⟨{
       capped := id
       monotone := fun _ v found => ⟨v, found, UInt64.le_refl _⟩
       forward := later
@@ -4769,7 +4773,8 @@ private theorem CapStep.step {s t : ForkedBeaconState preset}
     CapStepR config s.state t.state ∧ (∀ c, PartialsAt c s.state → PartialsAt c t.state) := by
   cases step with
   | block engine signed due ok =>
-    have block := CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have block := CapStepR.block caps.compounding blockRun.processedOk
     exact ⟨block.1, block.2.1 early⟩
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -4793,7 +4798,8 @@ private theorem CapStepR.run_all {s t : ForkedBeaconState preset}
     refine (ih before).trans ?_
     cases step with
     | block engine signed due ok =>
-      exact (CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1).1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      exact (CapStepR.block caps.compounding blockRun.processedOk).1
     | slot ok =>
       obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
       exact (CapStepR.slot slotOk).1.trans (CapStep.upgrades caps upgrades stepWithin).1
@@ -4858,7 +4864,8 @@ private theorem CapStep.run_of {g s t : ForkedBeaconState preset}
     · intro held
       cases step with
       | block _ _ _ ok =>
-        exact (frame_processBlock (applySignedBlock_ok ok).2.1).invariant
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        exact (frame_processBlock blockRun.processedOk).invariant
           (invariant held)
       | slot ok => exact (advanceSlotAcross_invariant (invariant held) ok).1
     · intro genesis aligned finite
@@ -4873,7 +4880,8 @@ private theorem CapStep.run_of {g s t : ForkedBeaconState preset}
       have assigned := (assigned False initialPartials.at).old
       cases step with
       | block engine signed due ok =>
-        exact (CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1).2.2.1 early
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        exact (CapStepR.block caps.compounding blockRun.processedOk).2.2.1 early
           ((shared.append pre).activationExitOrder genesis (Nat.lt_trans early (by decide)))
           valid.exitsOrdered assigned
           finiteBefore capped
@@ -4937,7 +4945,8 @@ private theorem run_scheduled_walk {g x : ForkedBeaconState preset}
       obtain ⟨partials, targets⟩ := genesis_reached_queues True genesis
       cases step with
       | block engine signed due ok =>
-        exact (CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1).2.2.2.2
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        exact (CapStepR.block caps.compounding blockRun.processedOk).2.2.2.2
           before (pre.activationExitOrder genesis (Nat.lt_trans before (by decide)))
           valid.exitsOrdered (assigned True partials)
           capped valid.balancesMatch
@@ -5162,27 +5171,30 @@ private theorem preKeyCharge_slot {f : Fork} {s t : BeaconState preset f}
           (s.depositBalanceToConsume electra).toNat +
             config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat *
               ((getCurrentEpoch t).toNat - (getCurrentEpoch s).toNat) := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  have slot := (frame_processSlot cachedOk).slot
-  have fields : cached.validators = s.validators ∧ cached.balances = s.balances ∧
-      cached.depositBalanceToConsume = s.depositBalanceToConsume := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  have slot := (frame_processSlot run.cachedOk).slot
+  have sum := run.next_toNat
+  have fields : run.cached.validators = s.validators ∧ run.cached.balances = s.balances ∧
+      run.cached.depositBalanceToConsume = s.depositBalanceToConsume := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    rw [cachedEq]
     exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
   · have epoch := nextSlot_epoch_of_boundary sum boundary
     have finite : getCurrentEpoch s < FAR_FUTURE_EPOCH := by
-      have limit := next.toNat_lt
+      have limit := run.next.toNat_lt
       have lower := getCurrentEpoch_toNat_le_slot s
       apply UInt64.lt_iff_toNat_lt.mpr
       change (getCurrentEpoch s).toNat < 18446744073709551615
       omega
-    have paid := epochBound cached epoched cachedOk finite fields.1 fields.2.1 slot fields.2.2
-      epochedOk
-    have difference : next.toNat / preset.SLOTS_PER_EPOCH.toNat -
+    have paid := epochBound run.cached run.epoched run.cachedOk finite fields.1 fields.2.1 slot
+      fields.2.2 epochedOk
+    have difference : run.next.toNat / preset.SLOTS_PER_EPOCH.toNat -
         s.slot.toNat / preset.SLOTS_PER_EPOCH.toNat = 1 := by omega
     simpa only [preKeyCharge, getCurrentEpoch_toNat, difference, Nat.mul_one] using paid
-  · have epoch := nextSlot_epoch_of_inside sum inside
-    have difference : next.toNat / preset.SLOTS_PER_EPOCH.toNat -
+  · rw [AdvanceSlotRun.result, same]
+    have epoch := nextSlot_epoch_of_inside sum inside
+    have difference : run.next.toNat / preset.SLOTS_PER_EPOCH.toNat -
         s.slot.toNat / preset.SLOTS_PER_EPOCH.toNat = 0 := by omega
     simp only [preKeyCharge, getCurrentEpoch_toNat, difference, Nat.mul_zero,
       Nat.add_zero, fields.1, fields.2.1, fields.2.2, Nat.le_refl]
@@ -5241,8 +5253,9 @@ private theorem preKeyCharge_step {s t : ForkedBeaconState preset}
               ((getCurrentEpoch t.state).toNat - (getCurrentEpoch s.state).toNat) := by
   cases step with
   | block engine signed due ok =>
-    have bound := blocks engine signed.message _ (applySignedBlock_ok ok).2.1
-    have slot := (frame_processBlock (applySignedBlock_ok ok).2.1).slot
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    have bound := blocks engine signed.message _ run.processedOk
+    have slot := (frame_processBlock run.processedOk).slot
     simpa only [electra, ↓reduceDIte, getCurrentEpoch, slot, Nat.sub_self, Nat.mul_zero,
       Nat.add_zero] using bound
   | slot ok =>

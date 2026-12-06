@@ -32,15 +32,18 @@ theorem mapM_toChunk_map_toArray :
 
 The node is read at a generalized index of at least two, and the root is the root of the value.
 
+The value must be sized, so that it has a root.
+
 The check of a normalized branch accepts the branch at that index and against that root. -/
 theorem computeMerkleProof_isValidNormalizedMerkleBranch {α : Type} [SszType α]
-    [LawfulSszProjection α] (value : α) {gindex : Nat} (named : 2 ≤ gindex) {leaf : Bytes32}
+    [LawfulSszProjection α] (value : α) (sized : SszType.Sized value) {gindex : Nat}
+    (named : 2 ≤ gindex) {leaf : Bytes32}
     (read : nodeRoot (SszType.desc α) (SszType.toValue value) gindex = .ok ⟨leaf.toArray⟩) :
     ∃ root branch, SszType.hashTreeRoot value = .ok root ∧
       computeMerkleProof value gindex = .ok branch ∧
       isValidNormalizedMerkleBranch leaf branch gindex root = .ok true := by
   obtain ⟨root, branch, rooted, built, valid⟩ :=
-    SszType.buildProof_isValidMerkleBranch value named read
+    SszType.buildProof_isValidMerkleBranch value sized named read
   refine ⟨root, branch, rooted, ?_, ?_⟩
   · simp only [computeMerkleProof, built, bind, Except.bind]
     exact mapM_toChunk_map_toArray branch

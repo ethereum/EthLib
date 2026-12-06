@@ -95,9 +95,10 @@ theorem SlackFinalityInvariant.of_chainStep (positive : 0 < preset.SLOTS_PER_EPO
     · rw [finalizedEq]
       exact finalized
   | @block _ pre post engine signed validateResult applied =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have blockOk := run.processedOk
     have frame := frame_processBlock blockOk
-    have currentEq : getCurrentEpoch post = getCurrentEpoch pre := by
+    have currentEq : getCurrentEpoch run.result = getCurrentEpoch pre := by
       simp only [getCurrentEpoch, frame.slot]
     refine ⟨base, hypotheses.links, ?_, ?_⟩
     · rw [currentEq]

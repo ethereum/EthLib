@@ -447,7 +447,8 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
   obtain ⟨domain, domainOk⟩ := computeDomain_total config DOMAIN_BEACON_ATTESTER
     (state.forkVersions.versionAt indexed.data.target.epoch)
     state.genesisValidatorsRoot
-  obtain ⟨root, rootOk⟩ := computeSigningRoot_total indexed.data domain
+  obtain ⟨root, rootOk⟩ :=
+    computeSigningRoot_total indexed.data (SszType.AlwaysSized.sized _) domain
   have sortedOne : sortedSet [v] = [v] := by
     simp [sortedSet, keepNew]
   have notGloas' : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt notGloas

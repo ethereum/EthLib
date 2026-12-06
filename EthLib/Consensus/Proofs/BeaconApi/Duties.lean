@@ -290,23 +290,24 @@ private theorem advanceSlots_kept {config : Config} {checks : SignatureChecks} :
   | count + 1, state, _, computed, inside => by
     simp only [advanceSlots, bind_ok_iff] at computed
     obtain ⟨middle, first, rest⟩ := computed
-    obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, middleEq⟩ := advanceSlot_ok first
+    obtain ⟨run, middleEq⟩ := advanceSlot_steps first
     -- The next slot starts no epoch, so the step only caches the slot.
-    have noEpoch : ¬next % preset.SLOTS_PER_EPOCH = 0 := by
+    have noEpoch : ¬run.next % preset.SLOTS_PER_EPOCH = 0 := by
       intro zero
       have natural := congrArg UInt64.toNat zero
-      rw [UInt64.toNat_mod, sum] at natural
+      rw [UInt64.toNat_mod, run.next_toNat] at natural
       exact inside 1 le_rfl (by omega) natural
-    rw [epochIfLast_of_inside noEpoch, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
+    have epochedEq := run.epochedOk
+    rw [epochIfLast_of_inside noEpoch, Except.ok.injEq] at epochedEq
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     have middleSlot : middle.slot.toNat = state.slot.toNat + 1 := by
       rw [middleEq]
-      exact sum
+      exact run.next_toNat
     have kept := advanceSlots_kept (state := middle) count rest fun step low high => by
       have shifted := inside (step + 1) (by omega) (by omega)
       rwa [middleSlot, show state.slot.toNat + 1 + step = state.slot.toNat + (step + 1) by omega]
-    refine ⟨kept.1.trans ?_, kept.2.1.trans ?_, kept.2.2.trans ?_⟩ <;> rw [middleEq, cachedEq]
+    refine ⟨kept.1.trans ?_, kept.2.1.trans ?_, kept.2.2.trans ?_⟩ <;>
+      rw [middleEq, AdvanceSlotRun.result, ← epochedEq, cachedEq]
 
 /-- A current proposer duty is in the epoch, and a state at its slot with that data names it. -/
 private theorem proposerDuties_current {state : BeaconState preset fork}

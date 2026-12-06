@@ -582,19 +582,20 @@ private theorem slot_step {before after : ForkedBeaconState preset}
             (GENESIS_EPOCH + 1 < getCurrentEpoch cached ∧
               processJustificationAndFinalization config cached = .ok weighed)))) := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochOk, rfl⟩ := advanceSlot_ok advancedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
+  have sum := run.next_toNat
   have bits := processUpgrades_justificationBits upgraded
   have justified := processUpgrades_justified upgraded
-  have finalized : after.state.finalizedCheckpoint = epoched.finalizedCheckpoint :=
+  have finalized : after.state.finalizedCheckpoint = run.epoched.finalizedCheckpoint :=
     processUpgrades_induction
-      (property := fun state => state.state.finalizedCheckpoint = epoched.finalizedCheckpoint)
+      (property := fun state => state.state.finalizedCheckpoint = run.epoched.finalizedCheckpoint)
       (fun same stepOk => (upgradeFrame_upgradeNext stepOk).finalized.trans same) rfl upgraded
   have endEpoch : (getCurrentEpoch after.state).toNat =
-      next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+      run.next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
     simp [getCurrentEpoch_toNat, processUpgrades_slot upgraded]
-  obtain ⟨boundary, epochOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochOk
+  obtain ⟨boundary, epochOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨weighed, weighedOk, frame⟩ := processEpoch_frame epochOk
-    refine ⟨cached, weighed, cachedOk, bits.trans frame.justificationBits,
+    refine ⟨run.cached, weighed, run.cachedOk, bits.trans frame.justificationBits,
       justified.1.trans frame.previousJustified, justified.2.trans frame.currentJustified,
       finalized.trans frame.finalized, .inr ⟨?_, ?_, ?_⟩⟩
     · have natural := congrArg UInt64.toNat boundary
@@ -602,10 +603,11 @@ private theorem slot_step {before after : ForkedBeaconState preset}
     · rw [endEpoch, getCurrentEpoch_toNat]
       exact nextSlot_epoch_of_boundary sum boundary
     -- Justification does not run in the first two epochs.
-    · by_cases early : getCurrentEpoch cached ≤ GENESIS_EPOCH + 1
+    · by_cases early : getCurrentEpoch run.cached ≤ GENESIS_EPOCH + 1
       · exact .inl ⟨early, processJustificationAndFinalization_early_eq early weighedOk⟩
       · exact .inr ⟨UInt64.not_le.mp early, weighedOk⟩
-  · refine ⟨epoched, epoched, cachedOk, bits, justified.1, justified.2, finalized, .inl ⟨rfl, ?_⟩⟩
+  · refine ⟨run.epoched, run.epoched, same ▸ run.cachedOk, bits, justified.1, justified.2,
+      finalized, .inl ⟨rfl, ?_⟩⟩
     rw [endEpoch, getCurrentEpoch_toNat]
     exact nextSlot_epoch_of_inside sum inside
 
@@ -630,7 +632,8 @@ private theorem run_bits {g a : ForkedBeaconState preset} (run : Run config chec
       exact ⟨quorum.extend (Run.nil.snoc step), eq.trans epoch.symm⟩
     cases step with
     | block engine signed due ok =>
-      have frame := frame_processBlock (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have frame := frame_processBlock blockRun.processedOk
       exact old frame.justificationBits (by simp [getCurrentEpoch_toNat, frame.slot])
     | slot ok =>
       obtain ⟨cached, weighed, cachedOk, bits, -, -, -, cases⟩ := slot_step ok
@@ -716,7 +719,8 @@ private theorem run_zero {g a : ForkedBeaconState preset} (run : Run config chec
         target.trans current.symm, date.trans epoch.symm⟩
     cases step with
     | block engine signed due ok =>
-      have frame := frame_processBlock (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have frame := frame_processBlock blockRun.processedOk
       exact old frame.justificationBits frame.previousJustified frame.currentJustified
         (by simp [getCurrentEpoch_toNat, frame.slot])
     | slot ok =>
@@ -780,7 +784,8 @@ theorem justified_fields {g a : ForkedBeaconState preset} (run : Run config chec
         exact .inr ⟨history.extend (Run.nil.snoc step)⟩
     cases step with
     | block engine signed due ok =>
-      have frame := frame_processBlock (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have frame := frame_processBlock blockRun.processedOk
       exact old c (field.elim (fun h => .inl (h.trans frame.previousJustified))
         (fun h => .inr (h.trans frame.currentJustified)))
     | slot ok =>
@@ -866,7 +871,8 @@ theorem finalized_field {g a : ForkedBeaconState preset} (run : Run config check
       · exact .inr ⟨call.extend (Run.nil.snoc step), eq.trans same.symm, same ▸ rule⟩
     cases step with
     | block engine signed due ok =>
-      exact keep (frame_processBlock (applySignedBlock_ok ok).2.1).finalized
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      exact keep (frame_processBlock blockRun.processedOk).finalized
     | slot ok =>
       obtain ⟨cached, weighed, cachedOk, -, -, -, lastEq, cases⟩ := slot_step ok
       have cachedFrame := frame_processSlot cachedOk

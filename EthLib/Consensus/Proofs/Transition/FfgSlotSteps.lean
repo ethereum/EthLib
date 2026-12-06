@@ -55,19 +55,20 @@ private theorem advanceSlotAcross_justification {forked after : ForkedBeaconStat
   obtain ⟨fork, state⟩ := forked
   -- That step caches the roots of the slot, runs the epoch transition, then the upgrades now due.
   obtain ⟨advancedState, advancedOk, upgraded⟩ := bind_ok_iff.mp advanced
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advancedOk
-  have boundary : next % preset.SLOTS_PER_EPOCH = 0 := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
+  have boundary : run.next % preset.SLOTS_PER_EPOCH = 0 := by
     apply UInt64.toNat_inj.mp
-    simpa [UInt64.toNat_mod, sum] using lastSlot
-  rw [epochIfLast_of_boundary boundary] at epochedOk
+    simpa [UInt64.toNat_mod, run.next_toNat] using lastSlot
+  obtain ⟨writes, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [epochIfLast_of_boundary boundary, cachedEq] at epochedOk
   obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
   -- The rest of the epoch transition and the upgrades keep the checkpoints and the bits.
   have current := (processUpgrades_justified upgraded).2
   have bits := processUpgrades_justificationBits upgraded
   have finalized := processUpgrades_finalized upgraded
   -- From Altair the target votes are flags, which caching the roots keeps.
-  have targets : targetIndices config cached = targetIndices config state := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  have targets : targetIndices config (writes.apply state) = targetIndices config state := by
     funext epoch
     unfold targetIndices
     simp only [altair, ↓reduceDIte]
@@ -75,7 +76,6 @@ private theorem advanceSlotAcross_justification {forked after : ForkedBeaconStat
   -- Caching the roots changes neither the registry, nor the flags, nor the slot.
   --
   -- So the stake and the target votes that justification reads are those of the state of the run.
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   exact ⟨_, justified, justifiedOk, rfl, rfl, rfl, targets, rfl, rfl,
     current.trans frame.currentJustified, bits.trans frame.justificationBits,
     finalized.trans frame.finalized⟩

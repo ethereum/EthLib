@@ -301,9 +301,10 @@ private theorem step_event_epoch {g m n : ForkedBeaconState preset}
   cases step with
   | block engine signed due ok =>
     -- A block keeps the slot, so the event is squeezed into the epoch of the step.
-    have slot := (frame_processBlock (applySignedBlock_ok ok).2.1).slot
     rename_i fork before after
-    have same : getCurrentEpoch after = getCurrentEpoch before :=
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have slot := (frame_processBlock blockRun.processedOk).slot
+    have same : getCurrentEpoch blockRun.result = getCurrentEpoch before :=
       congrArg (computeEpochAtSlot preset) slot
     apply UInt64.toNat_inj.mp
     dsimp only at lower upper ⊢

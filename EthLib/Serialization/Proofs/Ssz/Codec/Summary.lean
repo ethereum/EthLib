@@ -1,6 +1,8 @@
 module
 
+public import EthLib.Serialization.Proofs.Ssz.Codec.Admits
 public import EthLib.Serialization.Proofs.Ssz.Codec.NodeWidths
+public import EthLib.Serialization.Proofs.Ssz.Codec.RootDomain
 public import EthLib.Serialization.Proofs.Ssz.Type.Equality
 
 /-!
@@ -101,6 +103,88 @@ private theorem hashTreeRoot_slots {left right : Desc} {first second : Value}
   rw [hashTreeRoot_step, hashTreeRoot_step]
   simp only [hashTreeRootAt_succ, leftLaid, rightLaid, below leftLaid, below rightLaid,
     mapM_of_map same, Bind.bind, Except.bind]
+
+/-- A nested layout whose leaves fail to root makes the root fail the same way. -/
+private theorem hashTreeRoot_slots_refused {shape : Desc} {value : Value}
+    {slots : List (Option (Desc × Value))} {limit : Option Nat} {mixin : Option Bytes}
+    {fault : Err} (laid : merkleLayout shape value = .ok ⟨.nested slots, limit, mixin⟩)
+    (failed : slots.mapM slotRoot = .error fault) :
+    hashTreeRoot shape value = .error fault := by
+  have below : layoutChunksAt (shape.nesting - 1) ⟨.nested slots, limit, mixin⟩
+      = (do let chunks ← slots.mapM slotRoot; return chunks.toArray) :=
+    chunks_nested fun child inner member => by
+      have := merkleLayout_child_nesting _ _ _ laid slots rfl child inner member
+      omega
+  rw [hashTreeRoot_step]
+  simp only [hashTreeRootAt_succ, laid, below, failed, Bind.bind, Except.bind]
+
+/-- Fields that fail to root, in order, make their leaf positions fail the same way. -/
+private theorem placeSlots_mapM_refused {fault : Err} :
+    ∀ {active : List Bool} {pairs : List (Desc × Value)} {slots},
+      placeSlots active pairs = .ok slots →
+      pairs.mapM (fun pair => hashTreeRoot pair.1 pair.2) = .error fault →
+      slots.mapM slotRoot = .error fault
+  | [], [], _, _, failed => by simp [pure, Except.pure] at failed
+  | [], _ :: _, _, placed, _ => by simp [placeSlots] at placed
+  | false :: active, pairs, _, placed, failed => by
+    cases rest : placeSlots active pairs with
+    | error => simp [placeSlots, rest, Bind.bind, Except.bind] at placed
+    | ok tail =>
+      simp only [placeSlots, rest, Bind.bind, Except.bind, pure, Except.pure,
+        Except.ok.injEq] at placed
+      subst placed
+      simp [List.mapM_cons, slotRoot, placeSlots_mapM_refused rest failed, Bind.bind,
+        Except.bind]
+  | true :: active, pair :: pairs, _, placed, failed => by
+    cases rest : placeSlots active pairs with
+    | error => simp [placeSlots, rest, Bind.bind, Except.bind] at placed
+    | ok tail =>
+      simp only [placeSlots, rest, Bind.bind, Except.bind, pure, Except.pure,
+        Except.ok.injEq] at placed
+      subst placed
+      cases first : hashTreeRoot pair.1 pair.2 with
+      | error =>
+        simp only [List.mapM_cons, first, Bind.bind, Except.bind] at failed
+        simp [List.mapM_cons, slotRoot, first, failed, Bind.bind, Except.bind]
+      | ok root =>
+        cases others : pairs.mapM (fun pair => hashTreeRoot pair.1 pair.2) with
+        | ok => simp [List.mapM_cons, first, others, Bind.bind, Except.bind, pure,
+            Except.pure] at failed
+        | error =>
+          simp only [List.mapM_cons, first, others, Bind.bind, Except.bind,
+            Except.error.injEq] at failed
+          subst failed
+          simp [List.mapM_cons, slotRoot, first, placeSlots_mapM_refused rest others, Bind.bind,
+            Except.bind]
+  | true :: _, [], _, placed, _ => by simp [placeSlots] at placed
+
+/-- A field that fails to root makes the container's root fail the same way. -/
+theorem hashTreeRoot_container_refused {names : List String} {fields : List Desc}
+    {values : List Value} {fault : Err} (paired : fields.length = values.length)
+    (failed : (fields.zip values).mapM (fun field => hashTreeRoot field.1 field.2)
+      = .error fault) :
+    hashTreeRoot (.container names fields) (.seq values) = .error fault := by
+  apply hashTreeRoot_slots_refused (slots := (fields.zip values).map some)
+    (limit := some fields.length) (mixin := none)
+    (by simp [merkleLayout, paired, MerkleLayout.nesting, pure, Except.pure])
+  simpa [List.mapM_map, Function.comp_def, slotRoot] using failed
+
+/-- A field that fails to root makes the progressive container's root fail the same way. -/
+theorem hashTreeRoot_progressiveContainer_refused {active : List Bool} {names : List String}
+    {fields : List Desc} {values : List Value} {fault : Err}
+    (paired : fields.length = values.length) (counted : active.countP id = fields.length)
+    (narrow : active.length ≤ bitsPerChunk)
+    (failed : (fields.zip values).mapM (fun field => hashTreeRoot field.1 field.2)
+      = .error fault) :
+    hashTreeRoot (.progressiveContainer active names fields) (.seq values) = .error fault := by
+  obtain ⟨slots, placed⟩ := placeSlots_exists active (fields.zip values)
+    (by simp [counted, paired])
+  apply hashTreeRoot_slots_refused (slots := slots) (limit := none)
+    (mixin := some (packBits active.toArray bytesPerChunk))
+    (by simp [merkleLayout, layoutSlots, paired, counted, placed,
+      activeFieldsWord_of_length_le narrow, MerkleLayout.nesting, Bind.bind, Except.bind, pure,
+      Except.pure])
+  exact placeSlots_mapM_refused placed failed
 
 /-- Placing fields with the same roots gives leaf positions with the same roots. -/
 private theorem placeSlots_congr :
@@ -221,12 +305,19 @@ theorem hashTreeRoot_progressiveContainer_congr {active : List Bool} {names : Li
   · cases placed : placeSlots active (fields.zip values) with
     | ok slots =>
       obtain ⟨others, placedLeft, agree⟩ := placeSlots_congr active roots.symm placed
-      exact hashTreeRoot_slots (leftSlots := others) (rightSlots := slots) (limit := none)
-        (mixin := some (activeFieldsWord active))
-        (by simp [merkleLayout, layoutSlots, paired, counted, placedLeft, MerkleLayout.nesting,
-          Bind.bind, Except.bind, pure, Except.pure])
-        (by simp [merkleLayout, layoutSlots, paired, counted, placed, MerkleLayout.nesting,
-          Bind.bind, Except.bind, pure, Except.pure]) agree.symm
+      cases word : activeFieldsWord active with
+      | ok mixed =>
+        exact hashTreeRoot_slots (leftSlots := others) (rightSlots := slots) (limit := none)
+          (mixin := some mixed)
+          (by simp [merkleLayout, layoutSlots, paired, counted, placedLeft, word,
+            MerkleLayout.nesting, Bind.bind, Except.bind, pure, Except.pure])
+          (by simp [merkleLayout, layoutSlots, paired, counted, placed, word,
+            MerkleLayout.nesting, Bind.bind, Except.bind, pure, Except.pure]) agree.symm
+      | error fault =>
+        -- A layout too wide for its word is refused on both sides alike.
+        rw [hashTreeRoot_refused (fault := fault), hashTreeRoot_refused (fault := fault)]
+        all_goals simp [merkleLayout, layoutSlots, paired, counted, placed, placedLeft, word,
+          Bind.bind, Except.bind]
     | error fault =>
       cases placedLeft : placeSlots active
           ((fields.set position replacement).zip (values.set position replaced)) with
@@ -309,12 +400,19 @@ theorem hashTreeRoot_progressiveContainer_roots {active : List Bool} {names : Li
   · cases placed : placeSlots active (fields.zip values) with
     | ok slots =>
       obtain ⟨others, placedLeft, agree⟩ := placeSlots_congr active leaves.symm placed
-      exact hashTreeRoot_slots (leftSlots := others) (rightSlots := slots) (limit := none)
-        (mixin := some (activeFieldsWord active))
-        (by simp [merkleLayout, layoutSlots, counted, paired, fitted, placedLeft,
-          MerkleLayout.nesting, Bind.bind, Except.bind, pure, Except.pure])
-        (by simp [merkleLayout, layoutSlots, paired, fitted, placed, MerkleLayout.nesting,
-          Bind.bind, Except.bind, pure, Except.pure]) agree.symm
+      cases word : activeFieldsWord active with
+      | ok mixed =>
+        exact hashTreeRoot_slots (leftSlots := others) (rightSlots := slots) (limit := none)
+          (mixin := some mixed)
+          (by simp [merkleLayout, layoutSlots, counted, paired, fitted, placedLeft, word,
+            MerkleLayout.nesting, Bind.bind, Except.bind, pure, Except.pure])
+          (by simp [merkleLayout, layoutSlots, paired, fitted, placed, word,
+            MerkleLayout.nesting, Bind.bind, Except.bind, pure, Except.pure]) agree.symm
+      | error fault =>
+        -- A layout too wide for its word is refused on both sides alike.
+        rw [hashTreeRoot_refused (fault := fault), hashTreeRoot_refused (fault := fault)]
+        all_goals simp [merkleLayout, layoutSlots, counted, paired, fitted, placed, placedLeft,
+          word, Bind.bind, Except.bind]
     | error fault =>
       cases placedLeft : placeSlots active ((roots.map fun _ => Desc.byteVector bytesPerChunk).zip
           (roots.map Value.bytes)) with
@@ -331,22 +429,6 @@ theorem hashTreeRoot_progressiveContainer_roots {active : List Bool} {names : Li
     all_goals simp [merkleLayout, layoutSlots, counted, paired, paired ▸ fitted, Bind.bind,
       Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- A selector picks the option at the position of its first declaration. -/
-private theorem lookupOption_at {selector : Nat} :
-    ∀ {selectors : List Nat} {options : List Desc} {slot : Nat} {option : Desc},
-      selectors.length = options.length → selectors.idxOf? selector = some slot →
-      options[slot]? = some option → lookupOption selectors options selector = .ok option
-  | [], _, _, _, _, indexed, _ => by simp at indexed
-  | _ :: _, [], _, _, paired, _, _ => by simp at paired
-  | first :: selectors, _ :: options, slot, _, paired, indexed, declared => by
-    by_cases matched : first = selector
-    · subst matched
-      simp only [List.idxOf?_cons, beq_self_eq_true, ite_true, Option.some.injEq] at indexed
-      subst indexed
-      simp_all [lookupOption]
-    · cases slot <;> simp_all [lookupOption, List.idxOf?_cons]
-      exact lookupOption_at paired indexed declared
-
 /--
 Replacing the payload of a union by one with the same root leaves its root unchanged.
 
@@ -356,16 +438,15 @@ So the summary declares the new type in that option's place.
 -/
 theorem hashTreeRoot_union_congr {selectors : List Nat} {options : List Desc}
     {selector slot : Nat} {nested replacement : Desc} {held replaced : Value} {root : Bytes}
-    (paired : selectors.length = options.length)
     (indexed : selectors.idxOf? selector = some slot) (declared : options[slot]? = some nested)
     (rooted : hashTreeRoot nested held = .ok root)
     (same : hashTreeRoot replacement replaced = .ok root) :
     hashTreeRoot (.compatibleUnion selectors (options.set slot replacement))
         (.union selector replaced)
       = hashTreeRoot (.compatibleUnion selectors options) (.union selector held) := by
-  have chosen := lookupOption_at paired indexed declared
-  have swapped := lookupOption_at (options := options.set slot replacement) (option := replacement) (by simpa using paired) indexed
-    (by simp [(List.getElem?_eq_some_iff.mp declared).1])
+  have chosen := lookupOption_of_position indexed declared
+  have swapped := lookupOption_of_position (options := options.set slot replacement) indexed
+    (child := replacement) (by simp [(List.getElem?_eq_some_iff.mp declared).1])
   cases word : selectorWord selector with
   | ok mixed =>
     exact hashTreeRoot_slots (leftSlots := [some (replacement, replaced)])
@@ -426,11 +507,17 @@ theorem hashTreeRoot_list_summary {element : Desc} {limit : Nat} {values : List 
       = hashTreeRoot (.list element limit) (.seq values) := by
   obtain ⟨same, counted⟩ := summary_slots rooted
   by_cases fits : values.length ≤ limit
-  · exact hashTreeRoot_slots (limit := some limit) (mixin := some (lengthWord values.length))
-      (by simp [merkleLayout, sequenceLayout, counted, fits, Desc.isBasic, MerkleLayout.nesting,
-        Bind.bind, Except.bind, pure, Except.pure])
-      (by simp [merkleLayout, sequenceLayout, composite, fits, MerkleLayout.nesting,
-        Bind.bind, Except.bind, pure, Except.pure]) same
+  · cases word : lengthWord values.length with
+    | ok mixed =>
+      exact hashTreeRoot_slots (limit := some limit) (mixin := some mixed)
+        (by simp [merkleLayout, sequenceLayout, counted, fits, word, Desc.isBasic,
+          MerkleLayout.nesting, Bind.bind, Except.bind, pure, Except.pure])
+        (by simp [merkleLayout, sequenceLayout, composite, fits, word, MerkleLayout.nesting,
+          Bind.bind, Except.bind, pure, Except.pure]) same
+    | error fault =>
+      -- A count too large for its word is refused on both sides alike.
+      rw [hashTreeRoot_refused (fault := fault), hashTreeRoot_refused (fault := fault)]
+      all_goals simp [merkleLayout, counted, Nat.not_lt.mpr fits, word, Bind.bind, Except.bind]
   · rw [hashTreeRoot_refused (fault := .overLimit limit values.length),
       hashTreeRoot_refused (fault := .overLimit limit values.length)]
     all_goals simp [merkleLayout, counted, Nat.lt_of_not_le fits, Bind.bind, Except.bind, throw,
@@ -445,12 +532,18 @@ theorem hashTreeRoot_progressiveList_summary {element : Desc} {limit : Option Na
   obtain ⟨same, counted⟩ := summary_slots rooted
   cases checked : boundCheck limit values.length with
   | ok _ =>
-    exact hashTreeRoot_slots (limit := none) (mixin := some (lengthWord values.length))
-      (by simp [merkleLayout, sequenceLayout, counted, checked, Desc.isBasic, MerkleLayout.nesting,
-        Bind.bind, Except.bind, pure, Except.pure])
-      (by simp [merkleLayout, sequenceLayout, composite, checked, MerkleLayout.nesting,
-        Bind.bind, Except.bind, pure, Except.pure])
-      same
+    cases word : lengthWord values.length with
+    | ok mixed =>
+      exact hashTreeRoot_slots (limit := none) (mixin := some mixed)
+        (by simp [merkleLayout, sequenceLayout, counted, checked, word, Desc.isBasic,
+          MerkleLayout.nesting, Bind.bind, Except.bind, pure, Except.pure])
+        (by simp [merkleLayout, sequenceLayout, composite, checked, word, MerkleLayout.nesting,
+          Bind.bind, Except.bind, pure, Except.pure])
+        same
+    | error fault =>
+      -- A count too large for its word is refused on both sides alike.
+      rw [hashTreeRoot_refused (fault := fault), hashTreeRoot_refused (fault := fault)]
+      all_goals simp [merkleLayout, counted, checked, word, Bind.bind, Except.bind]
   | error fault =>
     rw [hashTreeRoot_refused (fault := fault), hashTreeRoot_refused (fault := fault)]
     all_goals simp [merkleLayout, counted, checked, Bind.bind, Except.bind]

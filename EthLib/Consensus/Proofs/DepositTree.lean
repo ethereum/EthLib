@@ -64,9 +64,22 @@ theorem zeroNode_eq (height : Nat) :
   | zero => rw [zeroNode_zero]; rfl
   | succ height ih => rw [zeroNode_succ, zeroRoot_succ, ih]
 
-/-- A root with a count mixed in is the SSZ root with that length mixed in. -/
-@[simp] theorem toArray_mixInCount (root : Root) (count : Nat) :
-    ⟨(mixInCount root count).toArray⟩ = mixIn ⟨root.toArray⟩ (lengthWord count) :=
+/-- A count below 2^256 has its word: the count in 32 little-endian bytes. -/
+theorem countWord_of_lt {count : Nat} (fits : count < 2 ^ 256) :
+    ∃ word, countWord count = .ok word ∧ ⟨word.toArray⟩ = uintBytes bytesPerChunk count := by
+  unfold countWord
+  -- The length word is 32 bytes wide, so the word holds its bytes as they are.
+  simp only [lengthWord_of_lt fits, uintBytes_size, ↓reduceDIte]
+  exact ⟨_, rfl, rfl⟩
+
+/-- A count below 2^256 mixes in: the SSZ root with that length mixed in. -/
+theorem mixInCount_eq_ok (root : Root) {count : Nat} (fits : count < 2 ^ 256) :
+    ∃ mixed, mixInCount root count = .ok mixed ∧
+      ⟨mixed.toArray⟩ = mixIn ⟨root.toArray⟩ (uintBytes bytesPerChunk count) := by
+  obtain ⟨word, made, bytes⟩ := countWord_of_lt fits
+  refine ⟨hashPair root word, by simp [mixInCount, made, bind, Except.bind, pure, Except.pure],
+    ?_⟩
+  rw [toArray_hashPair, bytes]
   rfl
 
 /-! ## Pushing builds the tree of all leaves -/
@@ -1088,8 +1101,8 @@ theorem map_toArray_of_mapM_hashTreeRoot {α : Type} [SszType α] [LawfulSszType
     rename_i others restRooted
     cases rooted
     have same := (SszType.hashTreeRoot_ok_iff.mp itemRooted)
-    rw [← LawfulSszType.root_eq, root_eq_leafRoot, Except.ok.injEq] at same
-    simp [ih restRooted, same]
+    rw [← LawfulSszType.root_eq] at same
+    simp [ih restRooted, leafRoot, same]
 
 /--
 After pushing the roots of some deposit data, the deposit root is the SSZ root of their list.
@@ -1100,17 +1113,26 @@ theorem hashTreeRoot_eq_getRoot_pushLeaves (deposits : Array DepositData)
     (bound : deposits.size ≤ DEPOSIT_CONTRACT_LIMIT) (roots : List Root)
     (rooted : deposits.toList.mapM SszType.hashTreeRoot = .ok roots)
     {tree : DepositTree} (pushed : DepositTree.new.pushLeaves roots = .ok tree) :
-    SszType.hashTreeRoot (⟨deposits, bound⟩ : SszList DepositData DEPOSIT_CONTRACT_LIMIT)
-      = .ok tree.getRoot := by
+    ∃ root, tree.getRoot = .ok root ∧
+      SszType.hashTreeRoot (⟨deposits, bound⟩ : SszList DepositData DEPOSIT_CONTRACT_LIMIT)
+        = .ok root := by
   obtain ⟨fits, rfl⟩ := new_pushLeaves_ok pushed
   have leaves := map_toArray_of_mapM_hashTreeRoot rooted
   have count : roots.length = deposits.size := by
     simpa using congrArg List.length leaves
   have width : roots.length ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat :=
     Nat.le_trans fits (Nat.sub_le _ _)
+  -- At most `2^32` deposits, so the count has its length word.
+  have below : roots.length < 2 ^ 256 :=
+    Nat.lt_of_le_of_lt width (by decide)
+  obtain ⟨mixed, made, bytes⟩ :=
+    mixInCount_eq_ok (create roots DEPOSIT_CONTRACT_TREE_DEPTH.toNat).root below
+  refine ⟨mixed, made, ?_⟩
   rw [SszType.hashTreeRoot_ok_iff]
   refine (hashTreeRoot_list_leafRoots (α := DepositData) rfl deposits bound).trans ?_
-  rw [getRoot, toArray_mixInCount, toArray_root_create _ _ width, leaves, count,
+  rw [lengthWord_of_lt (count ▸ below)]
+  simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq]
+  rw [bytes, toArray_root_create _ _ width, leaves, count,
     leafRoots_eq_map, DEPOSIT_CONTRACT_LIMIT, depthFor_pow]
   simp [← Array.toList_map]
 
@@ -1235,12 +1257,13 @@ theorem hashTreeRoot_eq_getRoot_new (deposits : Array DepositData)
     (bound : deposits.size ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1) :
     ∃ roots tree, deposits.toList.mapM SszType.hashTreeRoot = .ok roots ∧
       DepositTree.new.pushLeaves roots = .ok tree ∧
-      SszType.hashTreeRoot
-          (⟨deposits, Nat.le_trans bound (Nat.sub_le _ _)⟩ :
-            SszList DepositData DEPOSIT_CONTRACT_LIMIT)
-        = .ok tree.getRoot := by
+      ∃ root, tree.getRoot = .ok root ∧
+        SszType.hashTreeRoot
+            (⟨deposits, Nat.le_trans bound (Nat.sub_le _ _)⟩ :
+              SszList DepositData DEPOSIT_CONTRACT_LIMIT)
+          = .ok root := by
   obtain ⟨roots, rooted⟩ := mapM_exists_ok fun item (_ : item ∈ deposits.toList) =>
-    SszType.hashTreeRoot_total item
+    SszType.hashTreeRoot_total (SszType.AlwaysSized.sized item)
   have count : roots.length = deposits.size := by
     simpa using congrArg List.length (map_toArray_of_mapM_hashTreeRoot rooted)
   have pushed := pushLeaves_new roots (count ▸ bound)
@@ -1250,21 +1273,20 @@ theorem hashTreeRoot_eq_getRoot_new (deposits : Array DepositData)
 /-- A tree rebuilt from a snapshot has the deposit root that the snapshot states. -/
 theorem getRoot_fromSnapshot_eq {snapshot : DepositTreeSnapshot} {rebuilt : DepositTree}
     (built : DepositTree.fromSnapshot snapshot = .ok rebuilt) :
-    rebuilt.getRoot = snapshot.depositRoot := by
+    rebuilt.getRoot = .ok snapshot.depositRoot := by
   simp only [fromSnapshot, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, pure,
     Except.pure] at built
   split at built
   · cases built
   rename_i computed calculated
   simp only [DepositTreeSnapshot.calculateRoot, DepositTreeSnapshot.calculateRootOf, bind,
-    Except.bind, throw, throwThe, MonadExceptOf.throw, pure, Except.pure] at calculated
+    Except.bind, throw, throwThe, MonadExceptOf.throw] at calculated
   split at calculated
   · cases calculated
   rename_i fits
   split at calculated
   · cases calculated
   rename_i result climbed
-  cases calculated
   split at built
   · cases built
   rename_i same
@@ -1272,7 +1294,7 @@ theorem getRoot_fromSnapshot_eq {snapshot : DepositTreeSnapshot} {rebuilt : Depo
   · rename_i sparse parts
     cases built
     rw [getRoot, root_fromSnapshotParts (Nat.lt_of_not_le fits) climbed parts]
-    exact (Decidable.of_not_not same).symm
+    exact calculated.trans (congrArg Except.ok (Decidable.of_not_not same).symm)
   · cases built
 
 /-! ## The proof of a deposit -/
@@ -1282,15 +1304,16 @@ A proof that the tree gives is at an index past its finalized deposits and below
 
 The count is below `2^32`, the number of leaves of the tree.
 
-Its nodes are the siblings on the walk down to that index, from the leaf up, then the count.
+Its nodes are the siblings on the walk down to that index, from the leaf up, then the count word.
 -/
 theorem getProof_ok {tree : DepositTree} {index : Nat} {leaf : Root}
     {proof : Vector Root (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)}
     (proved : tree.getProof index = .ok (leaf, proof)) :
     tree.mixInLength < 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat
       ∧ tree.tree.getFinalized.2 ≤ index ∧ index < tree.mixInLength
-      ∧ ∃ branch, tree.tree.generateProof index DEPOSIT_CONTRACT_TREE_DEPTH.toNat
-          = some (leaf, branch) ∧ proof = branch.push (ByteOrder.toLE 32 tree.mixInLength) := by
+      ∧ ∃ branch word, tree.tree.generateProof index DEPOSIT_CONTRACT_TREE_DEPTH.toNat
+          = some (leaf, branch) ∧ countWord tree.mixInLength = .ok word ∧
+        proof = branch.push word := by
   simp only [getProof, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, pure,
     Except.pure] at proved
   split at proved
@@ -1300,10 +1323,13 @@ theorem getProof_ok {tree : DepositTree} {index : Nat} {leaf : Root}
   split at proved
   · cases proved
   split at proved
+  · cases proved
+  rename_i word worded
+  split at proved
   · rename_i found branch walked
     simp only [Except.ok.injEq, Prod.mk.injEq] at proved
     obtain ⟨rfl, rfl⟩ := proved
-    exact ⟨by omega, by omega, by omega, branch, walked, rfl⟩
+    exact ⟨by omega, by omega, by omega, branch, word, walked, worded, rfl⟩
   · cases proved
 
 /-- A proof that the tree gives passes the Merkle check of a deposit against its deposit root.
@@ -1312,18 +1338,20 @@ The tree gives a proof only while it holds fewer than `2^32` deposits. -/
 theorem isValidMerkleBranch_getProof {tree : DepositTree} {index : Nat} {leaf : Root}
     {proof : Vector Root (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)}
     (proved : tree.getProof index = .ok (leaf, proof)) :
-    isValidMerkleBranch leaf proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) index
-      tree.getRoot = true := by
-  obtain ⟨fits, -, below, branch, walked, rfl⟩ := getProof_ok proved
+    ∃ root, tree.getRoot = .ok root ∧
+      isValidMerkleBranch leaf proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) index root =
+        true := by
+  obtain ⟨fits, -, below, branch, word, walked, worded, rfl⟩ := getProof_ok proved
+  -- The proof ends with the word that the root mixes in.
+  refine ⟨hashPair tree.tree.root word,
+    by simp [getRoot, mixInCount, worded, bind, Except.bind, pure, Except.pure], ?_⟩
   rw [isValidMerkleBranch_eq_true_iff]
   refine ⟨by simp, ?_⟩
   rw [Vector.toList_push, List.map_append, climbBranch_generateProof walked]
   -- The index is below `2^32`, so the count joins on the right at the top.
   have top : index.testBit DEPOSIT_CONTRACT_TREE_DEPTH.toNat = false :=
     Nat.testBit_lt_two_pow (Nat.lt_trans below fits)
-  simp [climbBranch_cons, gindexBit, top, getRoot, mixInCount]
-  -- The mix-in is the parent of the root and the length word.
-  rfl
+  simp [climbBranch_cons, gindexBit, top]
 
 /--
 The leaf of a proof that the tree gives is the deposit at that index.
@@ -1336,7 +1364,7 @@ theorem getProof_leaf {tree : DepositTree} {held : List Root} {index : Nat} {lea
     (counted : tree.mixInLength = held.length)
     (proved : tree.getProof index = .ok (leaf, proof)) :
     held[index]? = some leaf := by
-  obtain ⟨fits, -, below, branch, walked, -⟩ := getProof_ok proved
+  obtain ⟨fits, -, below, branch, -, walked, -⟩ := getProof_ok proved
   have inside : index % 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat < held.length := by
     rw [Nat.mod_eq_of_lt (Nat.lt_trans below fits)]
     omega
@@ -1362,7 +1390,7 @@ theorem getSnapshot_fromSnapshot {snapshot : DepositTreeSnapshot} {rebuilt : Dep
     cases built
     have climb := calculated
     simp only [DepositTreeSnapshot.calculateRoot, DepositTreeSnapshot.calculateRootOf, bind,
-      Except.bind, throw, throwThe, MonadExceptOf.throw, pure, Except.pure] at climb
+      Except.bind, throw, throwThe, MonadExceptOf.throw] at climb
     split at climb
     · cases climb
     rename_i fits

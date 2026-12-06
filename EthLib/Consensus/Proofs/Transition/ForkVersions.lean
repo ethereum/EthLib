@@ -46,10 +46,12 @@ theorem stateTransition_forkVersions {fork : Fork} {engine : ExecutionEngine pre
     {validateResult : Bool}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     after.forkVersions = state.forkVersions := by
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok computed
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, -, advancedOk⟩ := slotsOk
-  exact (frame_processBlock blockOk).forkVersions.trans (advanceSlots_forkVersions advancedOk)
+  exact (frame_processBlock run.processedOk).forkVersions.trans
+    (advanceSlots_forkVersions advancedOk)
 
 /-- One step of a chain keeps a property of the fork and of the fork versions.
 
@@ -74,8 +76,9 @@ theorem chainStep_forkVersions {property : Fork → ForkVersions → Prop}
     rw [(advanceSlot_kept advancedOk).1]
     exact holds
   | @block blockFork blockState blockAfter engine signed _ computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
-    show property blockFork blockAfter.forkVersions
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := blockRun.processedOk
+    show property blockFork blockRun.result.forkVersions
     rw [(frame_processBlock blockOk).forkVersions]
     exact holds
 

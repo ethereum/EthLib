@@ -524,14 +524,16 @@ private theorem Kept.processEpoch {state after : BeaconState preset fork} (early
 private theorem Kept.advanceSlot {state after : BeaconState preset fork} (early : fork < .pq)
     (computed : Consensus.advanceSlot config checks state = .ok after) :
     Kept config checks inputs state after := by
-  obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have first : Kept config checks inputs state cached := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have first : Kept config checks inputs state run.cached := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    rw [cachedEq]
     exact .of_validators
-  have second : Kept config checks inputs cached epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  have second : Kept config checks inputs run.cached run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact .processEpoch early epochedOk
-    · exact .refl _
+    · rw [same]
+      exact .refl _
   exact first.trans (second.trans .of_validators)
 
 /-! ## Upgrades -/
@@ -659,7 +661,8 @@ private theorem Kept.step {x y : ForkedBeaconState preset} (step : Step config c
       (fun held stepOk later => held.trans (.upgradeNext stepOk later)) (.refl _) upgraded
       (.inl early)
   | block _ signed _ computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := blockRun.processedOk
     exact .processBlock blockOk sub
 
 /-- A run that ends before PQ, whose deposits are among the inputs. -/

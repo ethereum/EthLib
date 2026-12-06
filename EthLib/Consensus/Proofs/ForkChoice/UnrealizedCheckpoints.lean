@@ -295,27 +295,28 @@ private theorem advanceSlots_outcome
   | count, moved, after, same, keeps, low, total, computed => by
     simp only [advanceSlots, bind_ok_iff] at computed
     obtain ⟨stepped, steppedOk, rest⟩ := computed
-    obtain ⟨nextSlot, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok steppedOk
-    have cachedSlot := processSlot_slot cachedOk
-    have cachedSame := same.processSlot cachedOk
-    have cachedKeeps := keeps.processSlot window cachedOk low (by omega)
+    obtain ⟨run, rfl⟩ := advanceSlot_steps steppedOk
+    have cachedSlot := processSlot_slot run.cachedOk
+    have cachedSame := same.processSlot run.cachedOk
+    have cachedKeeps := keeps.processSlot window run.cachedOk low (by omega)
     have start := epoch_bounds state
     have stateEpoch := getCurrentEpoch_toNat state
     rw [Nat.add_mul, Nat.one_mul] at total
-    have epoch : getCurrentEpoch cached = getCurrentEpoch state := by
+    have epoch : getCurrentEpoch run.cached = getCurrentEpoch state := by
       apply UInt64.toNat_inj.mp
-      rw [getCurrentEpoch_toNat cached, cachedSlot]
+      rw [getCurrentEpoch_toNat run.cached, cachedSlot]
       exact Nat.div_eq_of_lt_le (by omega) (by rw [Nat.add_mul, Nat.one_mul]; omega)
     cases count with
     | zero =>
       simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at rest
       subst rest
-      have boundary : nextSlot % preset.SLOTS_PER_EPOCH = 0 := by
+      have boundary : run.next % preset.SLOTS_PER_EPOCH = 0 := by
         apply UInt64.toNat_inj.mp
-        rw [UInt64.toNat_mod, sum, UInt64.toNat_zero, show moved.slot.toNat + 1 =
+        rw [UInt64.toNat_mod, run.next_toNat, UInt64.toNat_zero, show moved.slot.toNat + 1 =
           ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat by
             rw [Nat.add_mul, Nat.one_mul]; omega]
         exact Nat.mul_mod_left _ _
+      have epochedOk := run.epochedOk
       rw [epochIfLast_of_boundary boundary] at epochedOk
       obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
       obtain ⟨current, previous, finalized, justificationBits⟩ :=
@@ -323,17 +324,20 @@ private theorem advanceSlots_outcome
       exact ⟨frame.currentJustified.trans current, frame.previousJustified.trans previous,
         frame.finalized.trans finalized, frame.justificationBits.trans justificationBits⟩
     | succ count =>
-      have notBoundary : ¬ nextSlot % preset.SLOTS_PER_EPOCH = 0 := by
+      have notBoundary : ¬ run.next % preset.SLOTS_PER_EPOCH = 0 := by
         intro boundary
         have zero := congrArg UInt64.toNat boundary
-        rw [UInt64.toNat_mod, sum, UInt64.toNat_zero] at zero
+        rw [UInt64.toNat_mod, run.next_toNat, UInt64.toNat_zero] at zero
         have split := Nat.div_add_mod (moved.slot.toNat + 1) preset.SLOTS_PER_EPOCH.toNat
         rw [zero, Nat.add_zero, Nat.div_eq_of_lt_le (k := (getCurrentEpoch state).toNat)
           (by omega) (by rw [Nat.add_mul, Nat.one_mul]; omega), Nat.mul_comm] at split
         omega
+      have epochedOk := run.epochedOk
       rw [epochIfLast_of_inside notBoundary, Except.ok.injEq] at epochedOk
-      subst epochedOk
-      exact advanceSlots_outcome window pulled (cachedSame.slot nextSlot) cachedKeeps
+      -- Without the epoch step, the rest of the run starts from the cached state at the next slot.
+      rw [AdvanceSlotRun.result, ← epochedOk] at rest
+      have sum := run.next_toNat
+      exact advanceSlots_outcome window pulled (cachedSame.slot run.next) cachedKeeps
         (by simp only; omega) (by simp only; rw [Nat.add_mul, Nat.one_mul]; omega) rest
 
 end Helpers

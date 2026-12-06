@@ -775,19 +775,18 @@ private theorem reservedFrame_advanceSlot_nonlast {fork : Fork} {s t : BeaconSta
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
     ReservedFrame (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ ⟨fork, t⟩ epoch epoch queue owned owned := by
-  simp only [advanceSlot, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨next, nextOk, cached, cacheOk, epoched, epochOk, rfl⟩ := ok
-  have notLast := nonlast next nextOk
-  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochOk
-  subst epoched
-  have checked : addChecked cached.slot 1 = .ok next := by
-    rw [processSlot_slot cacheOk]
-    exact nextOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  -- Inside an epoch the epoch step keeps the cached state.
+  have epochedEq := run.epochedOk
+  rw [epochIfLast_of_inside (nonlast run.next run.nextOk), Except.ok.injEq] at epochedEq
+  have checked : addChecked run.cached.slot 1 = .ok run.next := by
+    rw [processSlot_slot run.cachedOk]
+    exact run.nextOk
   have first := reservedFrame_cache (config := config) (checks := checks)
-    cacheOk reserve assignment erasure
+    run.cachedOk reserve assignment erasure
   have last := reservedFrame_slot (config := config) (checks := checks)
     checked first.2.2.2.2.2.2.2.2 first.2.2.2.2.1 first.2.2.2.2.2.2.1
+  rw [AdvanceSlotRun.result, ← epochedEq]
   exact first.trans last
 theorem reservedFrame_advanceSlot_inside {fork : Fork} {s t : BeaconState preset fork}
     (ok : advanceSlot config checks s = .ok t)
@@ -799,18 +798,10 @@ theorem reservedFrame_advanceSlot_inside {fork : Fork} {s t : BeaconState preset
     ReservedFrame (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ ⟨fork, t⟩ (getCurrentEpoch s) (getCurrentEpoch t) queue owned owned := by
   have sameEpoch : getCurrentEpoch t = getCurrentEpoch s := by
-    obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-    have checked : addChecked s.slot 1 = .ok next :=
-      addChecked_ok_iff.mpr ⟨by
-        change s.slot.toNat + 1 < 2 ^ 64
-        have small := next.toNat_lt
-        omega, sum⟩
-    have notLast := nonlast next checked
-    rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedOk
-    subst epoched
+    obtain ⟨run, rfl⟩ := advanceSlot_steps ok
     apply UInt64.toNat_inj.mp
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-    exact nextSlot_epoch_of_inside sum notLast
+    exact nextSlot_epoch_of_inside run.next_toNat (nonlast run.next run.nextOk)
   rw [sameEpoch]
   exact reservedFrame_advanceSlot_nonlast ok nonlast reserve assignment erasure
 theorem reservedFrame_justification {fork : Fork} {s t : BeaconState preset fork}

@@ -6,9 +6,9 @@ public import EthLib.Consensus.Proofs.Transition.AttesterSlashingEpoch
 /-!
 # Proofs: the checks of an attester slashing, cheapest first
 
-The topic of attester slashings checks the validity of both attestations before cheaper checks.
+The topic of attester slashings checks the validity of the first attestation before cheaper checks.
 
-Those cheaper checks are the ranges of the indices and the slashable validator.
+Those cheaper checks are the range of the second attestation and the slashable validator.
 
 Each validity check verifies a signature, a STARK proof from PQ.
 
@@ -16,7 +16,7 @@ This module moves the cheaper checks, and the shape of the indices, before both 
 
 The order then gives the same outcome: accept, ignore or reject.
 
-Only the reason of a reject can change, and an error stays the same error.
+The theorem compares outcomes without their reasons, and an error stays the same error.
 -/
 
 @[expose] public section

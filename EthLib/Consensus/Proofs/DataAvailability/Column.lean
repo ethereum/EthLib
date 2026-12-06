@@ -612,7 +612,8 @@ theorem verifyDataColumnSidecarInclusionProof_body (fulu : .fusaka ≤ fork)
     blobKzgCommitmentsInclusionProof_valid deneb built
   rw [rooted] at bodyRoot
   cases bodyRoot
-  obtain ⟨leaf, leafRooted⟩ := SszType.hashTreeRoot_total (sidecar.kzgCommitments beforeGloas)
+  obtain ⟨leaf, leafRooted⟩ := SszType.hashTreeRoot_total
+    (BlobKZGCommitments.sized_of_lt beforeGloas (sidecar.kzgCommitments beforeGloas))
   have below : getSubtreeIndex 27 = .ok (27 % 2 ^ Nat.log2 27) := by
     simp [getSubtreeIndex, gindexDepth, gindexBelow, bind, Except.bind, pure, Except.pure]
   -- The sidecar's branch and the built branch climb at one depth and index to one root.

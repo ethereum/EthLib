@@ -65,7 +65,8 @@ theorem funding_step_of_run {g a b : ForkedBeaconState preset}
         (fun pq => absurd pq (Nat.not_le_of_lt aEarly)))
       ok added addedOk
   | block engine signed due ok =>
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     have bound := funding_block before holds.balancesMatch engine signed.message
       processed added (Step.balanceEvents_block before addedOk)
     have slot := (frame_processBlock processed).slot
@@ -247,7 +248,10 @@ private theorem registry_run_bound {x y : ForkedBeaconState preset}
       · rw [slotAdd, epochAdd, Nat.add_mul, Nat.add_mul, one_mul]
         omega
     | @block fork before after engine signed due ok =>
-      have processed := (applySignedBlock_ok ok).2.1
+      -- The state after the block keeps its name, so the arithmetic below sees one term.
+      obtain ⟨run, done⟩ := applySignedBlock_steps ok
+      have processed : processBlock config checks engine before signed.message = .ok after :=
+        done ▸ run.processedOk
       have slot := (frame_processBlock processed).slot
       have header := registry_block_header early processed
       have growth := registry_block_bound early processed
@@ -1988,15 +1992,17 @@ private theorem intervalLoss_step_sites {x y : ForkedBeaconState preset}
         intervalLoss_BlockSites (config := config) (checks := checks) start (after, recorded) ∧
           events = recorded := by
       by_cases pre : fork < .glamsterdam
-      · obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ pre engine signed.message
-          (applySignedBlock_ok ok).2.1
+      · obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+        obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ pre engine signed.message
+          run.processedOk
         refine ⟨_, intervalLoss_sites_block pre engine signed.message replay, ?_⟩
         simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind,
           pure, Except.pure, Except.ok.injEq] at replayed
         exact replayed.symm
       · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
+        obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
         obtain ⟨recorded, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas before engine
-          signed.message (applySignedBlock_ok ok).2.1
+          signed.message run.processedOk
         refine ⟨_, intervalLoss_sites_block_gloas gloas before engine signed.message replay, ?_⟩
         simp only [Step.balanceEvents, pre, gloas, before, and_self, ↓reduceDIte, replay, bind,
           Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
@@ -2255,8 +2261,9 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
   have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
   | block engine signed due ok =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
-      (applySignedBlock_ok ok).2.1
+      run.processedOk
     simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
       pure, Except.pure, Except.ok.injEq] at replayed
     subst events
@@ -2269,31 +2276,31 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
     obtain ⟨crossings, crossingOk, _⟩ :=
       intervalLoss_sites_upgrades upgrades (.inl (Nat.lt_trans early (by decide)))
     have sources := intervalLoss_upgrade_sources crossingOk
-    have advanceCopy := advanceOk
-    simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-    obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, afterEq⟩ := advanceCopy
-    obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := epochIfLast_cases epochOk
+    obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
+    have nextOk := run.liftedNextOk
+    obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, recorded, recordOk, _⟩ :=
-        epochBalanceReplay_result cached epoched before epochOk
+        epochBalanceReplay_result run.cached run.epoched before epochOk
       have eventEq := Except.ok.inj (replayed.symm.trans
-        (Step.balanceEvents_epoch_slot ok cachedOk nextOk boundary recordOk advanceOk crossingOk))
+        (Step.balanceEvents_epoch_slot ok run.cachedOk nextOk boundary recordOk advanceOk
+          crossingOk))
       rw [eventEq] at member
       rcases List.mem_append.mp member with member | member
       · have sites := intervalLoss_sites_epoch recordOk
         have epochEq := (sites.1.2.1 e member).1.epoch
-        have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp
-          (liftAccessor_ok.mp nextOk))).2
+        have sum := run.next_toNat
         have epochs := nextSlot_epoch_of_boundary sum boundary
-        have cachedSlot := (frame_processSlot cachedOk).slot
+        have cachedSlot := (frame_processSlot run.cachedOk).slot
         apply Or.inr
         rw [← epochEq, getCurrentEpoch_toNat, cachedSlot,
-          getCurrentEpoch_toNat, processUpgrades_slot upgrades, ← afterEq]
+          getCurrentEpoch_toNat, processUpgrades_slot upgrades, afterEq,
+          AdvanceSlotRun.result]
         dsimp only
         omega
       · have := sources e member
         simp_all
     · have eventEq : events = crossings := by
-        simpa [Step.balanceEvents, cachedOk, nextOk, boundary, advanceOk, crossingOk,
+        simpa [Step.balanceEvents, run.cachedOk, nextOk, boundary, advanceOk, crossingOk,
           pure, Except.pure, bind, Except.bind] using replayed.symm
       have := sources e (eventEq ▸ member)
       simp_all
@@ -4484,8 +4491,9 @@ private theorem consolidationPool_step_invariant {x y : ForkedBeaconState preset
   have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
   | block engine signed due ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
-      (applySignedBlock_ok ok).2.1
+      blockRun.processedOk
     have sites := intervalLoss_sites_block (config := config) (checks := checks) before engine
       signed.message replay
     simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,

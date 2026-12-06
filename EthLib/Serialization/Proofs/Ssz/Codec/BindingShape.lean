@@ -162,10 +162,12 @@ theorem merkleLayout_shapes {shape : Desc} {left right : Value} {first second : 
     match leftFits, rightFits, leftSized, rightSized with
     | .byteList within, .byteList otherWithin, .byteList count, .byteList otherCount =>
       simp only [merkleLayout, Nat.not_lt.mpr within, Nat.not_lt.mpr otherWithin,
-        ite_false, pure, Except.pure, Except.ok.injEq] at laid other
+        ite_false, lengthWord_of_lt count, lengthWord_of_lt otherCount, bind, Except.bind, pure,
+        Except.pure, Except.ok.injEq] at laid other
       subst first second
       -- The count bounds exclude truncation when the equal 256-bit words are decoded.
-      have sizes := lengthWord_injective count otherCount (Option.some.inj mixed)
+      have sizes := uintBytes_injective (width := bytesPerChunk) count otherCount
+        (Option.some.inj mixed)
       simp [MerkleLayout.packing, Leaves.shapes, packBytes_size, sizes]
   -- Both bit counts equal the fixed count declared by the type.
   | bitVector length =>
@@ -180,10 +182,12 @@ theorem merkleLayout_shapes {shape : Desc} {left right : Value} {first second : 
     match leftFits, rightFits, leftSized, rightSized with
     | .bitList within, .bitList otherWithin, .bitList count, .bitList otherCount =>
       simp only [merkleLayout, Nat.not_lt.mpr within, Nat.not_lt.mpr otherWithin,
-        ite_false, pure, Except.pure, Except.ok.injEq] at laid other
+        ite_false, lengthWord_of_lt count, lengthWord_of_lt otherCount, bind, Except.bind, pure,
+        Except.pure, Except.ok.injEq] at laid other
       subst first second
       -- The count bounds exclude truncation when the equal 256-bit words are decoded.
-      have sizes := lengthWord_injective count otherCount (Option.some.inj mixed)
+      have sizes := uintBytes_injective (width := bytesPerChunk) count otherCount
+        (Option.some.inj mixed)
       simp [MerkleLayout.packing, Leaves.shapes, packedBits, packBytes_size, packBits, sizes]
   -- An exact bit count fixes the progressive spine's stored node count, bound or none.
   | progressiveBitList =>
@@ -191,11 +195,13 @@ theorem merkleLayout_shapes {shape : Desc} {left right : Value} {first second : 
     | .progressiveBitList within, .progressiveBitList otherWithin, .progressiveBitList count,
         .progressiveBitList otherCount =>
       simp only [merkleLayout, boundCheck_of_withinBound _ _ within,
-        boundCheck_of_withinBound _ _ otherWithin, Bind.bind, Except.bind, pure, Except.pure,
+        boundCheck_of_withinBound _ _ otherWithin, lengthWord_of_lt count,
+        lengthWord_of_lt otherCount, Bind.bind, Except.bind, pure, Except.pure,
         Except.ok.injEq] at laid other
       subst first second
       -- The count bounds exclude truncation when the equal 256-bit words are decoded.
-      have sizes := lengthWord_injective count otherCount (Option.some.inj mixed)
+      have sizes := uintBytes_injective (width := bytesPerChunk) count otherCount
+        (Option.some.inj mixed)
       simp [MerkleLayout.packing, Leaves.shapes, packedBits, packBytes_size, packBits, sizes]
   -- Both element counts equal the fixed count declared by the type.
   | vector element length =>
@@ -208,24 +214,28 @@ theorem merkleLayout_shapes {shape : Desc} {left right : Value} {first second : 
   | list element limit =>
     match leftFits, rightFits, leftSized, rightSized with
     | .list within each, .list otherWithin otherEach, .list count _, .list otherCount _ =>
-      simp only [merkleLayout, Nat.not_lt.mpr within, Nat.not_lt.mpr otherWithin, ite_false] at laid other
+      simp only [merkleLayout, Nat.not_lt.mpr within, Nat.not_lt.mpr otherWithin, ite_false,
+        lengthWord_of_lt count, lengthWord_of_lt otherCount, bind, Except.bind] at laid other
       -- The sequence layout keeps the supplied length word unchanged in its metadata.
-      have words : lengthWord _ = lengthWord _ := Option.some.inj
+      have words := Option.some.inj
         ((sequenceLayout_mixin laid).symm.trans (mixed.trans (sequenceLayout_mixin other)))
       -- Recover equal counts from the words before aligning packed or nested leaves.
-      exact sequenceLayout_shapes (lengthWord_injective count otherCount words) each otherEach laid other
+      exact sequenceLayout_shapes (uintBytes_injective (width := bytesPerChunk) count otherCount
+        words) each otherEach laid other
   -- The mixing word aligns progressive element lists by their actual counts.
   | progressiveList element =>
     match leftFits, rightFits, leftSized, rightSized with
     | .progressiveList within each, .progressiveList otherWithin otherEach, .progressiveList count _,
         .progressiveList otherCount _ =>
       simp only [merkleLayout, boundCheck_of_withinBound _ _ within,
-        boundCheck_of_withinBound _ _ otherWithin, Bind.bind, Except.bind] at laid other
+        boundCheck_of_withinBound _ _ otherWithin, lengthWord_of_lt count,
+        lengthWord_of_lt otherCount, Bind.bind, Except.bind] at laid other
       -- The sequence layout keeps the supplied length word unchanged in its metadata.
-      have words : lengthWord _ = lengthWord _ := Option.some.inj
+      have words := Option.some.inj
         ((sequenceLayout_mixin laid).symm.trans (mixed.trans (sequenceLayout_mixin other)))
       -- Recover equal counts from the words before aligning packed or nested leaves.
-      exact sequenceLayout_shapes (lengthWord_injective count otherCount words) each otherEach laid other
+      exact sequenceLayout_shapes (uintBytes_injective (width := bytesPerChunk) count otherCount
+        words) each otherEach laid other
   -- Ordinary containers retain exactly one position for every declared field.
   | container names fields =>
     match leftFits, rightFits with
@@ -249,11 +259,15 @@ theorem merkleLayout_shapes {shape : Desc} {left right : Value} {first second : 
         (by simp [progressive_count sound, paired])
       obtain ⟨otherSlots, otherPlaced⟩ := placeSlots_exists active (fields.zip others)
         (by simp [progressive_count sound, otherPaired])
-      simp [merkleLayout, layoutSlots, paired, progressive_count sound, placed,
+      -- A legal layout has at most 256 positions, so its word exists.
+      have word := activeFieldsWord_of_length_le
+        (by simpa [bitsPerChunk, bytesPerChunk, maxActiveFields] using
+          (wellFormed_progressiveContainer_layout sound).2)
+      simp [merkleLayout, layoutSlots, paired, progressive_count sound, placed, word,
         Bind.bind, Except.bind, pure, Except.pure] at laid
       simp only [merkleLayout, bind, Except.bind, layoutSlots, otherPaired, bne_self_eq_false,
-        Bool.false_eq_true, ↓reduceIte, progressive_count sound, otherPlaced, pure, Except.pure,
-        Except.ok.injEq] at other
+        Bool.false_eq_true, ↓reduceIte, progressive_count sound, otherPlaced, word, pure,
+        Except.pure, Except.ok.injEq] at other
       subst first second
       -- The common mask and common field-type sequence determine identical nested leaf shapes.
       exact ⟨rfl, congrArg Sum.inr (placeSlots_shapes (zip_shapes paired otherPaired)
@@ -263,14 +277,16 @@ theorem merkleLayout_shapes {shape : Desc} {left right : Value} {first second : 
     match leftFits, rightFits with
     | .compatibleUnion (selector := selector) bounded named _,
         .compatibleUnion (selector := otherSelector) otherBounded otherNamed _ =>
+      have top : maxSelector = 127 := rfl
       simp only [merkleLayout, bind, Except.bind, named, selectorWord,
         checkSelector_of_range bounded, pure, Except.pure, Except.ok.injEq, otherNamed,
-        checkSelector_of_range otherBounded] at laid other
-      have top : maxSelector = 127 := rfl
+        checkSelector_of_range otherBounded, lengthWord_of_lt (by omega : selector < 2 ^ 256),
+        lengthWord_of_lt (by omega : otherSelector < 2 ^ 256)] at laid other
       subst first second
       -- A one-byte selector always fits in the 256-bit word, so equal words recover equal selectors.
-      have selectorsEqual := lengthWord_injective
-        (left := selector) (right := otherSelector) (by omega) (by omega) (Option.some.inj mixed)
+      have selectorsEqual := uintBytes_injective (width := bytesPerChunk)
+        (left := selector) (right := otherSelector) (by simp [bytesPerChunk]; omega)
+        (by simp [bytesPerChunk]; omega) (Option.some.inj mixed)
       subst otherSelector
       -- The same selector lookup must return the same child type on both sides.
       rw [named] at otherNamed

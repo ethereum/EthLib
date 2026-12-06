@@ -117,10 +117,13 @@ theorem lightClientGindices_eq (altair : .altair ≤ fork ∧ fork < .pq) :
 
 The next committee branch of an update opens this node against the attested state root.
 
-It holds for every state whose type is a lawful projection, with a nonempty committee. -/
+It holds for every state whose type is a lawful projection, with a nonempty committee.
+
+From Gloas the state must be sized. -/
 theorem BeaconState.nodeRoot_nextSyncCommittee
     [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    (altair : .altair ≤ fork ∧ fork < .pq) (state : BeaconState preset fork) {root : Bytes32}
+    (altair : .altair ≤ fork ∧ fork < .pq) (state : BeaconState preset fork)
+    (sized : .glamsterdam ≤ fork → SszType.Sized state) {root : Bytes32}
     (rooted : SszType.hashTreeRoot (state.nextSyncCommittee altair) = .ok root) :
     nodeRoot (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
       (nextSyncCommitteeGindex fork) = .ok ⟨root.toArray⟩ := by
@@ -129,6 +132,10 @@ theorem BeaconState.nodeRoot_nextSyncCommittee
       [.field "next_sync_committee"] ⟨root.toArray⟩ := by
     have inner := PathSelects.root
       ((SszType.hashTreeRoot_ok_iff (α := Rooted (SyncCommittee preset))).mp rooted)
+    -- Before Gloas the preset bounds every count of the state.
+    have whole : SszType.Sized state :=
+      if before : fork < .glamsterdam then BeaconState.sized_of_lt before state
+      else sized (Nat.le_of_not_lt before)
     cases fork
     all_goals try exact absurd altair.1 (by decide)
     all_goals try exact absurd altair.2 (by decide)
@@ -136,20 +143,23 @@ theorem BeaconState.nodeRoot_nextSyncCommittee
     all_goals first
       | show PathSelects (.container _ _) _ _ _
         exact PathSelects.containerField (LawfulSszProjection.wellFormed (α := type_of% state))
-          (LawfulSszProjection.fits state) rfl rfl rfl inner
+          (LawfulSszProjection.fits state) whole rfl rfl rfl inner
       | show PathSelects (.progressiveContainer _ _ _) _ _ _
         exact PathSelects.progressiveField (LawfulSszProjection.wellFormed (α := type_of% state))
-          (LawfulSszProjection.fits state) rfl rfl rfl inner
+          (LawfulSszProjection.fits state) whole rfl rfl rfl inner
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).2.2
 
 /-- From Altair to Heze, the current committee node is the root of the current committee.
 
 The branch of a bootstrap opens this node against the state root of its beacon header.
 
-It holds for every state whose type is a lawful projection, with a nonempty committee. -/
+It holds for every state whose type is a lawful projection, with a nonempty committee.
+
+From Gloas the state must be sized. -/
 theorem BeaconState.nodeRoot_currentSyncCommittee
     [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    (altair : .altair ≤ fork ∧ fork < .pq) (state : BeaconState preset fork) {root : Bytes32}
+    (altair : .altair ≤ fork ∧ fork < .pq) (state : BeaconState preset fork)
+    (sized : .glamsterdam ≤ fork → SszType.Sized state) {root : Bytes32}
     (rooted : SszType.hashTreeRoot (state.currentSyncCommittee altair) = .ok root) :
     nodeRoot (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
       (currentSyncCommitteeGindex fork) = .ok ⟨root.toArray⟩ := by
@@ -158,6 +168,10 @@ theorem BeaconState.nodeRoot_currentSyncCommittee
       [.field "current_sync_committee"] ⟨root.toArray⟩ := by
     have inner := PathSelects.root
       ((SszType.hashTreeRoot_ok_iff (α := Rooted (SyncCommittee preset))).mp rooted)
+    -- Before Gloas the preset bounds every count of the state.
+    have whole : SszType.Sized state :=
+      if before : fork < .glamsterdam then BeaconState.sized_of_lt before state
+      else sized (Nat.le_of_not_lt before)
     cases fork
     all_goals try exact absurd altair.1 (by decide)
     all_goals try exact absurd altair.2 (by decide)
@@ -165,20 +179,21 @@ theorem BeaconState.nodeRoot_currentSyncCommittee
     all_goals first
       | show PathSelects (.container _ _) _ _ _
         exact PathSelects.containerField (LawfulSszProjection.wellFormed (α := type_of% state))
-          (LawfulSszProjection.fits state) rfl rfl rfl inner
+          (LawfulSszProjection.fits state) whole rfl rfl rfl inner
       | show PathSelects (.progressiveContainer _ _ _) _ _ _
         exact PathSelects.progressiveField (LawfulSszProjection.wellFormed (α := type_of% state))
-          (LawfulSszProjection.fits state) rfl rfl rfl inner
+          (LawfulSszProjection.fits state) whole rfl rfl rfl inner
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).2.1
 
 /-- From Altair to Heze, the finality node is the finalized root of the state.
 
 The finality branch of an update opens this node against the attested state root.
 
-It holds for every state whose type is a lawful projection. -/
+It holds for every state whose type is a lawful projection, sized from Gloas. -/
 theorem BeaconState.nodeRoot_finalizedCheckpoint_root
     [LawfulSszProjection (BeaconState preset fork)]
-    (altair : .altair ≤ fork ∧ fork < .pq) (state : BeaconState preset fork) :
+    (altair : .altair ≤ fork ∧ fork < .pq) (state : BeaconState preset fork)
+    (sized : .glamsterdam ≤ fork → SszType.Sized state) :
     nodeRoot (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
       (finalizedRootGindex fork) = .ok ⟨state.finalizedCheckpoint.root.toArray⟩ := by
   -- Finality descends through the checkpoint field, then its root at ordinal 1.
@@ -186,12 +201,17 @@ theorem BeaconState.nodeRoot_finalizedCheckpoint_root
       (SszType.toValue state.finalizedCheckpoint) [.field "root"]
       ⟨state.finalizedCheckpoint.root.toArray⟩ :=
     PathSelects.containerField (LawfulSszType.wellFormed (α := Checkpoint))
-      (LawfulSszType.fits state.finalizedCheckpoint) (ordinal := 1)
+      (LawfulSszType.fits state.finalizedCheckpoint)
+      (SszType.AlwaysSized.sized state.finalizedCheckpoint) (ordinal := 1)
       (child := SszType.desc Root) (inner := SszType.toValue state.finalizedCheckpoint.root)
       rfl rfl rfl (.root (hashTreeRoot_chunk (by simp [bytesPerChunk])))
   have selected : PathSelects (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
       [.field "finalized_checkpoint", .field "root"]
       ⟨state.finalizedCheckpoint.root.toArray⟩ := by
+    -- Before Gloas the preset bounds every count of the state.
+    have whole : SszType.Sized state :=
+      if before : fork < .glamsterdam then BeaconState.sized_of_lt before state
+      else sized (Nat.le_of_not_lt before)
     cases fork
     all_goals try exact absurd altair.1 (by decide)
     all_goals try exact absurd altair.2 (by decide)
@@ -199,10 +219,10 @@ theorem BeaconState.nodeRoot_finalizedCheckpoint_root
     all_goals first
       | show PathSelects (.container _ _) _ _ _
         exact PathSelects.containerField (LawfulSszProjection.wellFormed (α := type_of% state))
-          (LawfulSszProjection.fits state) rfl rfl rfl checkpoint
+          (LawfulSszProjection.fits state) whole rfl rfl rfl checkpoint
       | show PathSelects (.progressiveContainer _ _ _) _ _ _
         exact PathSelects.progressiveField (LawfulSszProjection.wellFormed (α := type_of% state))
-          (LawfulSszProjection.fits state) rfl rfl rfl checkpoint
+          (LawfulSszProjection.fits state) whole rfl rfl rfl checkpoint
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).1
 
 /-- From Capella to the forks before Gloas, the execution payload is field 9 of a body. -/

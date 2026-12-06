@@ -478,27 +478,37 @@ private theorem operationsInput_parented {block : BeaconBlock preset fork}
     ∃ parented, (if gloas : .glamsterdam ≤ fork then
         processParentExecutionPayload config checks state gloas block.body
       else pure state) = .ok parented ∧ LoadKept parented input := by
-  obtain ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk,
-    eth1Ok⟩ := started
-  have header : LoadKept parented headed := by
-    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headerOk
+  obtain ⟨run, rfl⟩ := started.exists_run
+  -- Before Gloas no parent payload runs, so the state after it is the state itself.
+  have paidOk : (if gloas : .glamsterdam ≤ fork then
+      processParentExecutionPayload config checks state gloas block.body
+    else pure state) = .ok run.parented := by
+    split
+    · exact run.parentedOk _
+    · rename_i gloas
+      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+      rfl
+  have header : LoadKept run.parented run.headed := by
+    obtain ⟨_, _, same⟩ := processBlockHeader_eq run.headedOk
+    rw [same]
     exact LoadKept.of_validators
-  have execution : LoadKept headed executed := by
-    split at executionOk
-    · exact loadKept_processBlockExecution executionOk
-    · cases executionOk
+  have execution : LoadKept run.headed run.executed := by
+    by_cases bellatrix : .bellatrix ≤ fork
+    · exact loadKept_processBlockExecution (run.executedOk bellatrix)
+    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact LoadKept.refl _
-  have randao : LoadKept executed revealed := by
-    obtain ⟨_, rfl⟩ := processRandao_eq randaoOk
+  have randao : LoadKept run.executed run.revealed := by
+    obtain ⟨_, same⟩ := processRandao_eq run.revealedOk
+    rw [same]
     exact LoadKept.of_validators
-  have eth1 : LoadKept revealed input := by
-    split at eth1Ok
-    · obtain ⟨_, _, rest⟩ := processEth1Data_eq eth1Ok
+  have eth1 : LoadKept run.revealed run.voted := by
+    by_cases early : fork < .hegota
+    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.votedOk early)
       rw [← rest]
       exact LoadKept.of_validators
-    · cases eth1Ok
+    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
       exact LoadKept.refl _
-  exact ⟨parented, paidOk, header.trans (execution.trans (randao.trans eth1))⟩
+  exact ⟨run.parented, paidOk, header.trans (execution.trans (randao.trans eth1))⟩
 
 /-- From Gloas the steps before the operations raise the count by at most the parent requests.
 
@@ -554,7 +564,8 @@ theorem applySignedBlock_registryLoad_le {signed : SignedBeaconBlock preset fork
     {validateResult : Bool}
     (computed : applySignedBlock config checks engine state signed validateResult = .ok after) :
     registryLoad after ≤ registryLoad state + blockLoadBound signed.message.body := by
-  exact processBlock_registryLoad_le (applySignedBlock_ok computed).2.1
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+  exact processBlock_registryLoad_le run.processedOk
 
 /-! ## The registry alone -/
 

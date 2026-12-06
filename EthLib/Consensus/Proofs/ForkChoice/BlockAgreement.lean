@@ -240,9 +240,14 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
         rw [← bound, atSlot]
         exact UInt64.lt_iff_toNat_lt.mp earlier
       have parents := ih lp.slot.toNat lower lpFound rpFound rfl
-      obtain ⟨la, lslots, _, _, lprocess, _⟩ := stateTransition_ok lt
-      obtain ⟨ra, rslots, _, _, rprocess, _⟩ := stateTransition_ok rt
-      rw [parents, lmsg] at lslots
+      rw [parents] at lt
+      obtain ⟨leftRun, rfl⟩ := stateTransition_steps lt
+      obtain ⟨rightRun, rfl⟩ := stateTransition_steps rt
+      have lslots := leftRun.advancedOk
+      have rslots := rightRun.advancedOk
+      have lprocess := leftRun.processedOk
+      have rprocess := rightRun.processedOk
+      rw [lmsg] at lslots
       rw [rmsg] at rslots
       have advanced := Except.ok.inj (lslots.symm.trans rslots)
       rw [advanced, lmsg] at lprocess

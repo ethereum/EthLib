@@ -214,8 +214,8 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix_with {checks : S
     notAnchor notAnchorBlock
   rw [parentRoot, baseFound, Option.some.injEq] at parentFound
   subst parentFound
-  obtain ⟨advanced, slotsOk, _, _, _, _⟩ := stateTransition_ok transition
-  obtain ⟨boundary, prefixOk, _⟩ := processSlots_split below (message ▸ above) slotsOk
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  obtain ⟨boundary, prefixOk, _⟩ := processSlots_split below (message ▸ above) run.advancedOk
   refine ⟨boundary, ?_, trans
     (fromPrefix prefixOk (message ▸ UInt64.le_of_lt above) transition)
     (reachable.relation_of_getAncestor_with R refl trans edge' anchorSlot
@@ -425,14 +425,16 @@ private theorem step_validators_size_le_of_gloas {checks : SignatureChecks}
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlot_slot advancedOk]
     exact Nat.div_le_div_right (Nat.le_succ _)
   | block engine signed _ ok =>
-    have blockOk := (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have blockOk := blockRun.processedOk
     have grow := processBlock_validators_size_le blockOk
     have none : blockDepositCount signed.message.body = 0 := by
       unfold blockDepositCount
       exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
     have sameEpoch : getCurrentEpoch _ = getCurrentEpoch _ :=
       congrArg (computeEpochAtSlot preset) (processBlock_slot blockOk)
-    dsimp only at sameEpoch ⊢
+    -- The result of the run is the state after the block.
+    dsimp only [ApplySignedBlockRun.result] at sameEpoch ⊢
     rw [sameEpoch]
     exact ⟨Nat.le_refl _, by omega⟩
 

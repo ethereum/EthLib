@@ -140,7 +140,10 @@ private theorem summaryRoot_container_names (names names' : List String) (roots 
 /-- From Bellatrix to Fulu, every body has a blinded form. -/
 theorem BeaconBlockBody.blind_total (body : BeaconBlockBody preset fork)
     (range : HasBuilderApi fork) : ∃ blinded, body.blind range = .ok blinded := by
+  -- Before Gloas the preset bounds the counts, so the header computes.
   obtain ⟨header, made⟩ := ExecutionPayload.header_total (body.executionPayload range)
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
   exact ⟨_, by rw [BeaconBlockBody.blind, made]; rfl⟩
 
 /-- From Bellatrix to Fulu, every block has a blinded form. -/
@@ -162,7 +165,8 @@ private theorem BeaconBlockBody.root_blind [NeZero preset.BYTES_PER_LOGS_BLOOM.t
     simp [BeaconBlockBody.blind, made', bind, Except.bind, pure, Except.pure] at made
     subst made
     have same := ExecutionPayload.hashTreeRoot_header range.2 made'
-    obtain ⟨root, rooted⟩ := SszType.hashTreeRoot_total (body.executionPayload range)
+    obtain ⟨root, rooted⟩ := SszType.hashTreeRoot_total
+      (ExecutionPayload.sized_of_lt range.2 (body.executionPayload range))
     rw [rooted, SszType.hashTreeRoot_ok_iff, ← LawfulSszType.root_eq] at same
     rw [SszType.hashTreeRoot_ok_iff, ← LawfulSszType.root_eq, ← same] at rooted
     obtain ⟨bellatrix, gloas⟩ := range
@@ -235,11 +239,13 @@ theorem BlindedBeaconBlockBody.unblind_eq_headerMismatch_iff
 
 /-- From Bellatrix to Fulu, a blinded body never fails for want of the header of the payload.
 
-The header of a payload always computes, so no other failure occurs. -/
+Before Gloas the header of a payload always computes, so no other failure occurs. -/
 theorem BlindedBeaconBlockBody.unblind_ne_header {body : BlindedBeaconBlockBody preset fork}
     {range : HasBuilderApi fork} {payload : ExecutionPayload preset fork} (fault : Err) :
     body.unblind range payload ≠ .error (.header fault) := by
   obtain ⟨header, computed⟩ := ExecutionPayload.header_total payload
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
+    (fun gloas => absurd gloas (not_switch_of_lt range.2))
   simp only [BlindedBeaconBlockBody.unblind, computed]
   split <;> simp
 

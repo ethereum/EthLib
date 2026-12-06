@@ -112,14 +112,16 @@ private theorem assignedProposers_processEpoch {fork : Fork} {s t : BeaconState 
 private theorem assignedProposers_advanceSlot {fork : Fork} {s t : BeaconState preset fork}
     (held : AssignedProposers s) (ok : advanceSlot config checks s = .ok t) :
     AssignedProposers t := by
-  obtain ⟨next, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  have cachedHeld : AssignedProposers cached := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  have cachedHeld : AssignedProposers run.cached := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    rw [cachedEq]
     exact held.transfer (.of_data rfl) (fun late => ⟨late, rfl⟩)
-  have epochedHeld : AssignedProposers epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  have epochedHeld : AssignedProposers run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact assignedProposers_processEpoch cachedHeld epochedOk
-    · exact cachedHeld
+    · rw [same]
+      exact cachedHeld
   exact epochedHeld.transfer (.of_data rfl) (fun late => ⟨late, rfl⟩)
 
 /-- The upgrade to PQ copies the lookahead and keeps every activation epoch. -/
@@ -187,8 +189,9 @@ private theorem assignedProposers_chainStep {x y : ForkedBeaconState preset}
       (fun before stepOk => assignedProposers_upgradeNext before stepOk)
       (assignedProposers_advanceSlot held advancedOk) upgraded
   | block engine signed validated ok =>
-    exact held.transfer (registryLifecycle_processBlock (applySignedBlock_ok ok).2.1)
-      (fun late => ⟨late, congrFun (processBlock_proposerLookahead (applySignedBlock_ok ok).2.1)
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact held.transfer (registryLifecycle_processBlock blockRun.processedOk)
+      (fun late => ⟨late, congrFun (processBlock_proposerLookahead blockRun.processedOk)
         late⟩)
 
 /-- Along a run from a genesis of deposits, each proposer of the lookahead is assigned.

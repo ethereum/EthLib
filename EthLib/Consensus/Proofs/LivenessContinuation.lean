@@ -291,23 +291,24 @@ private theorem slotStep_inside {fork : Fork} {w : BeaconState preset fork}
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
   have runKept := runKept_advanceSlot advancedOk
   obtain ⟨_, -, header⟩ := advanceSlot_latestBlockHeader advancedOk
-  obtain ⟨nextSlot, cached, epoched, sum, cachedOk, epochedOk, advancedEq⟩ :=
-    advanceSlot_ok advancedOk
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advancedOk
   -- The slot reached is not the first of an epoch, so no epoch step and no upgrade run.
-  have notFirst : ¬ nextSlot % preset.SLOTS_PER_EPOCH = 0 := by
+  have notFirst : ¬ run.next % preset.SLOTS_PER_EPOCH = 0 := by
     intro zero
     apply inside
-    rw [← sum]
+    rw [← run.next_toNat]
     simpa only [UInt64.toNat_mod, UInt64.toNat_zero] using congrArg UInt64.toNat zero
-  have kept := Except.ok.inj ((epochIfLast_of_inside notFirst).symm.trans epochedOk)
+  have kept := Except.ok.inj ((epochIfLast_of_inside notFirst).symm.trans run.epochedOk)
   have due : upgradeDue config ⟨fork, advanced⟩ = false := by
     apply upgradeDue_of_not_first
     rw [advancedEq]
     exact notFirst
   have reached := Except.ok.inj ((processUpgrades_of_not_due due).symm.trans upgraded)
-  subst reached kept
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  refine ⟨advanced, rfl, by rw [advancedEq]; exact sum, runKept, ?_, ?_, ?_, ?_⟩
+  subst reached
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  -- Without the epoch step, the step is the cached state at the next slot.
+  rw [AdvanceSlotRun.result, ← kept, cachedEq] at advancedEq
+  refine ⟨advanced, rfl, by rw [advancedEq]; exact run.next_toNat, runKept, ?_, ?_, ?_, ?_⟩
   · rw [advancedEq]
   · rw [advancedEq]
   · rw [advancedEq]
@@ -388,14 +389,15 @@ private theorem exists_blockPhase {fork : Fork}
   by_cases proposed : u.slot ∈ proposals
   · obtain ⟨after, engine, signed, due, ok, honestStep, gathers⟩ :=
       propose u run honestRun blocksRun same proposed fresh
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     have frame := frame_processBlock processed
     obtain ⟨atSlot, -, -⟩ := processBlock_parentRoot processed
     obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock processed
-    have sameAfter : getCurrentEpoch after = getCurrentEpoch u := by
+    have sameAfter : getCurrentEpoch blockRun.result = getCurrentEpoch u := by
       simp only [getCurrentEpoch, frame.slot]
     obtain ⟨committees, count⟩ := committees_of_runKept apart runKept same
-    refine ⟨after, run.snoc (.block engine signed due ok), honestRun.snoc honestStep,
+    refine ⟨blockRun.result, run.snoc (.block engine signed due ok), honestRun.snoc honestStep,
       blocksRun.snoc (step := .block engine signed due ok) proposed, frame.slot,
       ?_, ⟨sameAfter.trans same, runKept.trans (runKept_processBlock processed),
         frame.currentJustified.trans justified, frame.justificationBits.trans bits, ?_⟩⟩

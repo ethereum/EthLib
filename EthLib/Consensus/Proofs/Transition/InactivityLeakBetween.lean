@@ -78,16 +78,18 @@ theorem advanceSlot_quiet (ok : advanceSlot config checks state = .ok after)
     (inside : (state.slot + 1) % preset.SLOTS_PER_EPOCH ≠ 0) :
     after.validators = state.validators ∧ after.balances = state.balances ∧
       after.inactivityScores = state.inactivityScores := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  have same : next = state.slot + 1 := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  have same : run.next = state.slot + 1 := by
     apply UInt64.toNat_inj.mp
-    have bound := next.toNat_lt_size
+    have bound := run.next.toNat_lt_size
+    have sum := run.next_toNat
     rw [sum, UInt64.toNat_add, UInt64.toNat_one]
     simp only [UInt64.size] at bound
     omega
+  have epochedOk := run.epochedOk
   rw [same, epochIfLast_of_inside inside, Except.ok.injEq] at epochedOk
-  subst epochedOk
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  rw [AdvanceSlotRun.result, ← epochedOk, cachedEq]
   exact ⟨rfl, rfl, rfl⟩
 
 /-- Steps that credit nothing to a validator keep what the trace bound reads of it.

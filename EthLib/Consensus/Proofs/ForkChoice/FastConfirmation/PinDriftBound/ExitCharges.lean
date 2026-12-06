@@ -1474,14 +1474,16 @@ private theorem slot_compounding_kept {m n : ForkedBeaconState preset}
       hasCompoundingWithdrawalCredential w = hasCompoundingWithdrawalCredential v := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
   rw [processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra early upgraded]
-  obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advancedOk
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  rcases epochIfLast_cases epochedOk with ⟨_, epochOk⟩ | ⟨_, rfl⟩
+  obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  rcases epochIfLast_cases run.epochedOk with ⟨_, epochOk⟩ | ⟨_, same⟩
   · have altair : .altair ≤ m.fork := Nat.le_trans (by decide) electra
+    rw [cachedEq] at epochOk
     rw [processEpoch_of_altair altair] at epochOk
     obtain ⟨later, laterFound, same⟩ := processEpochAltair_credentials epochOk found
     exact ⟨later, laterFound, by unfold hasCompoundingWithdrawalCredential; rw [same]⟩
-  · exact ⟨v, found, rfl⟩
+  · rw [AdvanceSlotRun.result, same, cachedEq]
+    exact ⟨v, found, rfl⟩
 
 /-- A consolidation request keeps whether a validator compounds.
 
@@ -1779,7 +1781,8 @@ theorem step_flip_epoch {m n : ForkedBeaconState preset} (step : Step config che
     exact absurd rfl
       (Internal.step_flip_not_slot (Step.slot ok) early electra i inside flat large ok)
   | @block f s t engine signed due ok =>
-    obtain ⟨-, processed, -⟩ := applySignedBlock_ok ok
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     have slot := (frame_processBlock processed).slot
     simp only [getCurrentEpoch, slot]
 

@@ -298,6 +298,18 @@ theorem mapM_eq_ok_iff {xs : List α} {ys : List β} :
         intro i hi
         exact hget (i + 1) (by simpa using hi)
 
+/-- A successful map sends each input to the output in the same place. -/
+theorem mapM_ok_of_mem_zip {xs : List α} {ys : List β} (h : xs.mapM f = .ok ys) {x : α} {y : β}
+    (mem : (x, y) ∈ xs.zip ys) : f x = .ok y := by
+  induction xs generalizing ys with
+  | nil => simp at mem
+  | cons a xs ih =>
+    obtain ⟨b, rest, head, tail, rfl⟩ := mapM_cons_ok.mp h
+    simp only [List.zip_cons_cons, List.mem_cons, Prod.mk.injEq] at mem
+    rcases mem with ⟨rfl, rfl⟩ | mem
+    · exact head
+    · exact ih tail mem
+
 /-- Output `i` of a successful map over a vector is the image of input `i`. -/
 theorem vector_mapM_ok_getElem {n : Nat} {xs : Vector α n} {ys : Vector β n}
     (h : xs.mapM f = .ok ys) (i : Nat) (hi : i < n) : f xs[i] = .ok ys[i] := by

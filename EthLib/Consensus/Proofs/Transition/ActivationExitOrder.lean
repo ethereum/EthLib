@@ -884,22 +884,24 @@ private theorem processEpoch (valid : Invariant state) (early : full → fork < 
 private theorem advanceSlot (valid : Invariant state) (early : full → fork < .pq)
     (ok : Consensus.advanceSlot config checks state = .ok after) :
     Kept full config state after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have frame := frame_processSlot cachedOk
-  have first : Kept full config state cached :=
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have frame := frame_processSlot run.cachedOk
+  have first : Kept full config state run.cached :=
     of_data (by rw [cachedEq]) frame.finalized frame.slot
   -- The epoch step keeps the invariant and the slot; the last step moves the slot on by one.
-  obtain ⟨second, kept⟩ : Kept full config cached epoched ∧ epoched.slot = state.slot := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨second, kept⟩ :
+      Kept full config run.cached run.epoched ∧ run.epoched.slot = state.slot := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨_, justifiedOk, later⟩ := processEpoch_frame epochedOk
       refine ⟨processEpoch (frame.invariant valid) early epochedOk, ?_⟩
       rw [later.toFrame.slot, processJustificationAndFinalization_slot justifiedOk, frame.slot]
-    · exact ⟨refl _, frame.slot⟩
-  exact first.trans (second.trans (of_data_le (t := { epoched with slot := next }) rfl
+    · rw [same]
+      exact ⟨refl _, frame.slot⟩
+  exact first.trans (second.trans (of_data_le (t := run.result) rfl
     (UInt64.le_refl _) (by
       rw [UInt64.le_iff_toNat_le, getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-      exact Nat.div_le_div_right (by simp only [kept]; omega))))
+      exact Nat.div_le_div_right (by rw [kept, run.next_toNat]; omega))))
 
 private theorem blockHeader {block : BeaconBlock preset fork}
     (ok : processBlockHeader state block = .ok after) : Kept full config state after := by
@@ -996,7 +998,9 @@ private theorem chainStep_kept {first last : ForkedBeaconState preset}
       (fun {_ post} before ok later =>
         (before fun f => Nat.lt_trans post.property (later f)).trans (Kept.upgradeNext ok later))
       (fun _ => slot) upgrades id
-  | block engine signed validate ok => exact Kept.processBlock (applySignedBlock_ok ok).2.1
+  | block engine signed validate ok =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    exact Kept.processBlock run.processedOk
 
 private theorem chainStep {first last : ForkedBeaconState preset}
     (valid : Invariant first.state) (holds : Holds config first.state)

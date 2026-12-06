@@ -1409,13 +1409,21 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
   -- The proposer of the block is read at the state before its operations.
   have headerOk : processBlockHeader a block = .ok headed.1 :=
     (Internal.carryBalance_cases headedOk).1
+  -- Before Gloas no parent payload runs, and before Heze the vote runs.
   have input : OperationsInput config checks engine a block voted.1 :=
-    ⟨a, headed.1, executed.1, revealed.1, by simp [notGloas, pure, Except.pure], headerOk,
-      by
-        obtain ⟨_, _, _, action, _⟩ := recordBalance_single executedOk
-        simpa only [bellatrix, ↓reduceDIte] using action,
-      (Internal.carryBalance_cases revealedOk).1,
-      by simpa only [before, ↓reduceDIte] using (Internal.carryBalance_cases votedOk).1⟩
+    .of_run
+      { parented := a, parentedOk := fun gloas => absurd gloas notGloas,
+        parentedBefore := fun _ => rfl, headed := headed.1, headedOk := headerOk,
+        executed := executed.1,
+        executedOk := fun _ => by
+          obtain ⟨_, _, _, action, _⟩ := recordBalance_single executedOk
+          simpa only [bellatrix, ↓reduceDIte] using action,
+        executedBefore := fun pre => absurd bellatrix (Nat.not_le_of_lt pre),
+        revealed := revealed.1, revealedOk := (Internal.carryBalance_cases revealedOk).1,
+        voted := voted.1,
+        votedOk := fun _ => by
+          simpa only [before, ↓reduceDIte] using (Internal.carryBalance_cases votedOk).1,
+        votedSkipped := fun late => absurd before (Nat.not_lt_of_le late) }
   have read := (operationsInput_proposer apart input).1
   -- The operations apply the actions of the replay in order, so they keep that proposer.
   have operated : processOperations config checks voted.1 block.body a.latestBlockHeader.slot =
@@ -1527,8 +1535,9 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
     blockReplay_proposer_credits apart electra early (Step.balanceEvents_block early replayed)
   have bounded := step_events_bounded shared genesis (Step.block engine signed due ok) early
     replayed
-  have matchedT : BalancesMatch t :=
-    (frame_processBlock (applySignedBlock_ok ok).2.1).balancesMatch
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+  have matchedT : BalancesMatch run.result :=
+    (frame_processBlock run.processedOk).balancesMatch
       (run_justified_separated shared genesis).1.balancesMatch
   refine ⟨{signed.message.proposerIndex.toNat}, by simp,
     fun k hk => ⟨_, header, (Finset.mem_singleton.mp hk).symm⟩, fun e member i positive => ?_⟩
@@ -2132,8 +2141,9 @@ theorem credited_piece {g : ForkedBeaconState preset}
             simp only [List.map_append, List.sum_append, silent, Internal.syncDebit, ↓reduceIte,
               List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.zero_add,
               Nat.add_zero] at here
-            have matchedT : BalancesMatch t :=
-              (frame_processBlock (applySignedBlock_ok ok).2.1).balancesMatch
+            obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+            have matchedT : BalancesMatch run.result :=
+              (frame_processBlock run.processedOk).balancesMatch
                 (run_justified_separated (shared.append pre) genesis).1.balancesMatch
             have before : f < .pq := Nat.lt_trans uEarly (by decide)
             obtain ⟨w, hv, mem⟩ :=
@@ -2327,8 +2337,9 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
       | slot ok => exact ⟨ok, rfl⟩
       | @block f before after engine signed due ok =>
         exfalso
-        have same := processBlock_slot (applySignedBlock_ok ok).2.1
-        have e : (getCurrentEpoch after).toNat = (getCurrentEpoch before).toNat := by
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        have same := processBlock_slot blockRun.processedOk
+        have e : (getCurrentEpoch blockRun.result).toNat = (getCurrentEpoch before).toNat := by
           simp only [getCurrentEpoch, same]
         have hm' : ¬ (getCurrentEpoch x.state).toNat /
             max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat <
@@ -2336,7 +2347,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
                 max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := hm
         have hv' : (getCurrentEpoch x.state).toNat /
             max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat <
-              (getCurrentEpoch after).toNat /
+              (getCurrentEpoch blockRun.result).toNat /
                 max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := hv
         rw [e] at hv'
         exact hm' hv'

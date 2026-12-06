@@ -1057,6 +1057,46 @@ def test_builder_config_set_replaces():
     )
 
 
+def test_builder_config_key_defaults_over_client_builders():
+    """A key without builders resolves those of the client with its own defaults."""
+    client = {
+        "min_bid": "1",
+        "builder_boost_factor": "90",
+        "max_execution_payment": "7",
+        "builders": [
+            {"url": "https://a.example"},
+            {"url": "https://b.example", "min_bid": "3", "max_execution_payment": "0"},
+        ],
+    }
+    path = _builder_path()
+    responses = _builder_calls(
+        client,
+        ("POST", path, {"min_bid": "5", "builder_boost_factor": "120"}),
+        ("GET", path, {}),
+        ("POST", path, {"min_bid": "5"}),
+        ("GET", path, {}),
+    )
+
+    def answer(boost: str) -> tuple[int, Any]:
+        def entry(host: str, min_bid: str, cap: str) -> dict[str, Any]:
+            return {
+                "url": f"https://{host}",
+                "auth_data": _ascii_hex(host),
+                "builder_pubkeys": [],
+                "max_execution_payment": cap,
+                "min_bid": min_bid,
+                "builder_boost_factor": boost,
+            }
+
+        builders = [entry("a.example", "5", "7"), entry("b.example", "3", "0")]
+        return (
+            200,
+            {"data": {"min_bid": "5", "builder_boost_factor": boost, "builders": builders}},
+        )
+
+    assert responses == [(202, None), answer("120"), (202, None), answer("90")]
+
+
 def test_builder_config_client_meets_the_rules():
     """A client whose own builders break a rule of a set is refused."""
     client = dict(NO_BUILDER, builders=[{"url": "https://a.example"}, {"url": "https://a.example"}])

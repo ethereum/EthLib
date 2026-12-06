@@ -151,14 +151,16 @@ jobs:
           enable-cache: false
 
       # The latest spec and export build that ci.yml saved on master, read only.
+      # With no entry for this manifest, the newest entry for this toolchain restores, and Lake rebuilds what changed.
       - name: restore EthLib spec build
         if: matrix.bindings
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}
           restore-keys: |
-            ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       - name: install Lean
         if: matrix.bindings
@@ -168,8 +170,18 @@ jobs:
           bash scripts/install_elan.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
+      # The package sources and their compiled Lake configurations, which the `spec-exports` job of `ci.yml` saves.
+      - name: restore the package sources
+        if: matrix.bindings
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            .lake/config
+          key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+
       # The library and the exports import no module of Mathlib or of the other packages.
-      # So this step only clones the packages, which Lake needs to load the workspace.
+      # So this step only loads the workspace, and clones the packages when their cache missed.
       - name: fetch the dependencies
         if: matrix.bindings
         run: lake env true

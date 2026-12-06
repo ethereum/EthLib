@@ -413,10 +413,10 @@ theorem Store.Reachable.blockState_header
   rw [stored, Option.some.injEq] at postOk
   subst post
   obtain ⟨parent, checks, engine, signed, -, message, -, transitioned⟩ := produced other
-  obtain ⟨advanced, -, -, -, processed, rooted⟩ := stateTransition_ok transitioned
+  obtain ⟨run, rfl⟩ := stateTransition_steps transitioned
   refine ⟨by simpa [message] using (stateTransition_slot transitioned).2, ?_, ?_⟩
-  · simpa [message] using rooted rfl
-  · simpa [message] using latestBlockHeader_processBlock processed
+  · simpa [message] using run.rootOk rfl
+  · simpa [message] using latestBlockHeader_processBlock run.processedOk
 
 /-- Every held block state hashes to the state root of its block, including the anchor. -/
 theorem Store.Reachable.blockState_root
@@ -482,17 +482,18 @@ theorem Store.Reachable.blockState_history_ancestor
     have le := UInt64.le_iff_toNat_le.mp later
     omega
   · obtain ⟨parent, checks, engine, signed, -, message, parentFound, transitioned⟩ := produced same
-    obtain ⟨advanced, slotsOk, advancedSlot, -, blockOk, -⟩ := stateTransition_ok transitioned
+    obtain ⟨steps, done⟩ := stateTransition_steps transitioned
     have atSlot := (reachable.blockState_header found stored same).1
-    have advancedRead : getBlockRootAtSlot advanced query = .ok readRoot := by
+    have advancedRead : getBlockRootAtSlot steps.advanced query = .ok readRoot := by
+      rw [done] at read
       unfold getBlockRootAtSlot at read ⊢
-      obtain ⟨_, _, first, operated, last⟩ := processBlock_split blockOk
+      obtain ⟨_, _, first, operated, last⟩ := processBlock_split steps.processedOk
       obtain ⟨_, _, before, attested, tail⟩ := processOperations_split operated
       have kept := foldlM_ok_invariant
-        (fun s => s.blockRoots = advanced.blockRoots)
+        (fun s => s.blockRoots = steps.advanced.blockRoots)
         (fun s a t old ok => (payloadInputs_processAttestation ok).blockRoots.trans old)
         (before.blockRoots.trans first.blockRoots) attested
-      rwa [processBlock_slot blockOk, last.blockRoots.trans (tail.blockRoots.trans kept)]
+      rwa [processBlock_slot steps.processedOk, last.blockRoots.trans (tail.blockRoots.trans kept)]
         at read
     obtain ⟨parentBlock, parentKnown⟩ := reachable.known_of_blockState parentFound
     have parentLe :=
@@ -505,15 +506,15 @@ theorem Store.Reachable.blockState_history_ancestor
       exact UInt64.not_le.mpr (UInt64.lt_iff_toNat_lt.mpr before)
     rw [Store.getAncestor_step found above parentKnown (UInt64.lt_of_le_of_lt parentLe parentLt)]
     by_cases old : query < parent.slot
-    · have run := slotsOk
+    · have run := steps.advancedOk
       simp only [processSlots, bind_ok_iff, ensure_ok_iff] at run
       obtain ⟨_, -, advancedOk⟩ := run
       exact reachable.blockState_history_ancestor anchorSlot nonzero parentFound
         (getBlockRootAtSlot_of_advanceSlots advancedOk advancedRead old) later _
     · have cached := getBlockRootAtSlot_processSlots_header
         (reachable.blockState_root parentKnown parentFound) (nonzero _ _ parentKnown)
-        slotsOk advancedRead (UInt64.not_lt.mp old)
-      have parentHash := (processBlock_parentRoot blockOk).2.2
+        steps.advancedOk advancedRead (UInt64.not_lt.mp old)
+      have parentHash := (processBlock_parentRoot steps.processedOk).2.2
       rw [message] at parentHash
       have eq := Except.ok.inj (cached.symm.trans parentHash)
       rw [Store.getAncestor_of_le parentKnown (UInt64.le_trans parentLe (UInt64.not_lt.mp old))]
@@ -545,10 +546,11 @@ private theorem Store.Reachable.anchor_processSlots_header
     rw [parentFound, Option.some.injEq] at parentOk
     subst parentState
     have parentEq := anchored same
-    obtain ⟨childAdvanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok transitioned
-    rw [parentEq] at slotsOk
-    rw [processSlots_latestBlockHeader_eq reachable.anchorState_root nonzero computed slotsOk]
-    have parentHash := (processBlock_parentRoot blockOk).2.2
+    rw [parentEq] at transitioned
+    obtain ⟨run, -⟩ := stateTransition_steps transitioned
+    rw [processSlots_latestBlockHeader_eq reachable.anchorState_root nonzero computed
+      run.advancedOk]
+    have parentHash := (processBlock_parentRoot run.processedOk).2.2
     rw [message] at parentHash
     exact parentHash.trans (by simpa only [same] using (reachable.root parentKnown).symm)
   · exact reachable.anchor_processSlots_header nonzero parentKnown parentFound same computed

@@ -264,16 +264,18 @@ theorem leakEpoch_advanceSlot (altair : .altair ≤ fork)
           settled.toNat ≤ balance.toNat - validator.effectiveBalance.toNat * score'.toNat /
             (config.INACTIVITY_SCORE_BIAS.toNat *
               (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)) := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have same : next = state.slot + 1 := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have same : run.next = state.slot + 1 := by
     apply UInt64.toNat_inj.mp
-    have bound := next.toNat_lt_size
+    have bound := run.next.toNat_lt_size
+    have sum := run.next_toNat
     rw [sum, UInt64.toNat_add, UInt64.toNat_one]
     simp only [UInt64.size] at bound
     omega
-  rw [same, epochIfLast_of_boundary ends] at epochedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [same, epochIfLast_of_boundary ends, cachedEq] at epochedOk
   -- The other steps of the slot keep these facts.
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   exact leakEpoch_processEpoch altair epochedOk within leak stalled found unnamed untargeted
 
 end EthLib.Consensus

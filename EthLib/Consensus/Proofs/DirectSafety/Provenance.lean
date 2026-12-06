@@ -79,9 +79,10 @@ private theorem run_participation {g a : ForkedBeaconState preset} (run : Run co
       exact ⟨pending.mono (fun _ voted => sub (.inl voted)),
         flags.mono (fun _ voted => sub (.inl voted))⟩
     | block engine signed due ok =>
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨flags, pending⟩ := votedParticipation_processBlock parameters.lookahead
         (backed.2.mono Set.subset_union_left) (backed.1.mono Set.subset_union_left)
-        Set.subset_union_right (applySignedBlock_ok ok).2.1
+        Set.subset_union_right blockRun.processedOk
       exact ⟨pending.mono sub, flags.mono sub⟩
 
 /-- At the end of a prefix, the pending attestations and target flags hold votes of the whole run.

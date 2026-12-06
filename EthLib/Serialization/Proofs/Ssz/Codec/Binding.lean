@@ -47,8 +47,8 @@ theorem valueTreeAt_eq_of_noCollision {hash : ByteArray → ByteArray} (budget :
   | zero => simp [valueTreeAt] at leftTrace
   | succ budget ih =>
     -- Both computations contain complete 32-byte nodes, so each parent input splits unambiguously.
-    have leftComplete := (valueTreeAt_complete enough sound leftFits leftTrace).1
-    have rightComplete := (valueTreeAt_complete enough sound rightFits rightTrace).1
+    have leftComplete := (valueTreeAt_complete enough sound leftFits leftSized leftTrace).1
+    have rightComplete := (valueTreeAt_complete enough sound rightFits rightSized rightTrace).1
     -- Expose the leaves and mixing words chosen by the actual layout rules.
     obtain ⟨leftLayout, leftTrees, laid, leftMaterialized, leftRoom, rfl⟩ := valueTreeAt_view leftTrace
     obtain ⟨rightLayout, rightTrees, otherLaid, rightMaterialized, rightRoom, rfl⟩ := valueTreeAt_view rightTrace
@@ -69,8 +69,9 @@ theorem valueTreeAt_eq_of_noCollision {hash : ByteArray → ByteArray} (budget :
         intro leftSlots rightSlots child a b ta tb leftNested rightNested leftMember rightMember
           aTrace bTrace roots collisionFree
         -- Every occupied position inherits admissibility and a well-formed child type.
-        have aValid := merkleLayout_child_fits sound leftFits laid leftNested leftMember
-        have bValid := merkleLayout_child_fits sound rightFits otherLaid rightNested rightMember
+        have aValid := merkleLayout_child_fits sound leftFits leftSized laid leftNested leftMember
+        have bValid := merkleLayout_child_fits sound rightFits rightSized
+          otherLaid rightNested rightMember
         -- Nested variable-size values also retain exact 256-bit counts.
         have aSized := merkleLayout_child_sized leftSized laid leftNested leftMember
         have bSized := merkleLayout_child_sized rightSized otherLaid rightNested rightMember

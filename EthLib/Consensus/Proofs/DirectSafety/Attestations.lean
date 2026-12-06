@@ -108,14 +108,15 @@ theorem _root_.EthLib.Consensus.Run.attestationCheck_of_step_accepted
   cases step with
   | slot ok => simp [Step.votes] at vote
   | @block fork before after engine signed due applied =>
-    obtain ⟨_, processed, _⟩ := applySignedBlock_ok applied
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+    have processed := blockRun.processedOk
     obtain ⟨input, checked, indexed, started, site, signs, dataEq, valid⟩ :=
       blockVotes_verified lookahead bls processed vote
     -- The validator of the vote keeps its key from the state before the block to the check.
     obtain ⟨current, foundCurrent, currentKey⟩ :=
       validators_getElem?_of_validatorKeys_prefix
         ((frame_operationsInput started).toFrame.trans site.frame).pubkeysPrefix found
-    exact ⟨⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩,
+    exact ⟨⟨⟨fork, before, blockRun.result, engine, signed, due, applied, member, input, started⟩,
       checked, indexed, site, ⟨i, signs, current, foundCurrent, currentKey.trans keyEq⟩, valid⟩,
       rfl, dataEq⟩
 

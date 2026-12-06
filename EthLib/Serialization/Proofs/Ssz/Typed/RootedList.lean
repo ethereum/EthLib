@@ -56,10 +56,12 @@ section Leaves
 variable {α : Type} [SszType α] [LawfulSszProjection α]
 
 /-- A list of composite elements within its limit has the root of the roots of its elements. -/
-theorem hashTreeRoot_list_leafRoots {limit : Nat} (composite : (desc α).isBasic = false)
-    (data : Array α) (bound : data.size ≤ limit) :
+theorem hashTreeRoot_list_leafRoots [AlwaysSized α] {limit : Nat}
+    (composite : (desc α).isBasic = false) (data : Array α) (bound : data.size ≤ limit) :
     Ssz.hashTreeRoot (.list (desc α) limit) (.seq (data.toList.map toValue))
-      = .ok (mixIn (subtreeAt (leafRoots data) (depthFor limit) 0) (lengthWord data.size)) := by
+      = (do
+          let word ← lengthWord data.size
+          return mixIn (subtreeAt (leafRoots data) (depthFor limit) 0) word) := by
   have rooted := mapM_hashTreeRoot_toValue data.toList
   have within : ¬limit < data.size := by omega
   have leaves : (data.toList.map leafRoot).toArray = leafRoots data := by
@@ -68,9 +70,11 @@ theorem hashTreeRoot_list_leafRoots {limit : Nat} (composite : (desc α).isBasic
     simp [getElem?_leafRoots]
   have size : (leafRoots data).size = data.size := by simp [leafRoots]
   rw [hashTreeRoot_unfold]
-  simp [merkleLayout, sequenceLayout, composite, MerkleLayout.nesting, leafChunks,
-    slotRoot, List.mapM_map, Function.comp_def, rooted, finishLayout, merkleizeBoundedUnchecked_eq,
-    bind, Except.bind, pure, Except.pure, within, leaves, size]
+  cases word : lengthWord data.size <;>
+    simp [merkleLayout, sequenceLayout, composite, MerkleLayout.nesting, leafChunks,
+      slotRoot, List.mapM_map, Function.comp_def, rooted, finishLayout,
+      merkleizeBoundedUnchecked_eq, bind, Except.bind, pure, Except.pure, within, leaves, size,
+      word]
 
 /-- The packed leaves of basic elements within a limit fit in the leaves of that limit. -/
 theorem size_packedChunks_le {limit : Nat} (basic : (desc α).isBasic = true) (data : Array α)
@@ -96,28 +100,34 @@ theorem size_sequenceLeaves_le {limit : Nat} (data : Array α) (bound : data.siz
 theorem hashTreeRoot_list_packed {limit : Nat} (basic : (desc α).isBasic = true)
     (data : Array α) (bound : data.size ≤ limit) :
     Ssz.hashTreeRoot (.list (desc α) limit) (.seq (data.toList.map toValue))
-      = .ok (mixIn (subtreeAt (packedChunks data)
-          (depthFor (chunksForBytes (limit * (desc α).itemLength))) 0) (lengthWord data.size)) := by
+      = (do
+          let word ← lengthWord data.size
+          return mixIn (subtreeAt (packedChunks data)
+            (depthFor (chunksForBytes (limit * (desc α).itemLength))) 0) word) := by
   have within : ¬limit < data.size := by omega
   have packed := packElements_elementBytes basic data
   have fit : ¬chunksForBytes (limit * (desc α).itemLength) < (packedChunks data).size :=
     Nat.not_lt.mpr (size_packedChunks_le basic data bound)
   rw [hashTreeRoot_unfold]
-  simp [merkleLayout, sequenceLayout, basic, MerkleLayout.packing, leafChunks,
-    serializeEach_elementBytes basic, finishLayout, merkleizeBoundedUnchecked_eq,
-    bind, Except.bind, pure, Except.pure, packed, fit, within]
+  cases word : lengthWord data.size <;>
+    simp [merkleLayout, sequenceLayout, basic, MerkleLayout.packing, leafChunks,
+      serializeEach_elementBytes basic, finishLayout, merkleizeBoundedUnchecked_eq,
+      bind, Except.bind, pure, Except.pure, packed, fit, within, word]
 
 /-- The leaves of a progressive list are those of its elements, packed or rooted. -/
-theorem hashTreeRoot_progressiveList_leaves (data : Array α) :
+theorem hashTreeRoot_progressiveList_leaves [AlwaysSized α] (data : Array α) :
     Ssz.hashTreeRoot (.progressiveList (desc α) none) (.seq (data.toList.map toValue))
-      = .ok (mixIn (merkleizeProgressiveUnchecked (sequenceLeaves data).toList)
-          (lengthWord data.size)) := by
+      = (do
+          let word ← lengthWord data.size
+          return mixIn (merkleizeProgressiveUnchecked (sequenceLeaves data).toList) word) := by
   rw [hashTreeRoot_unfold]
+  cases word : lengthWord data.size
+  · simp [merkleLayout, boundCheck, word, bind, Except.bind]
   by_cases basic : (desc α).isBasic
   · have packed := packElements_elementBytes basic data
     simp [merkleLayout, sequenceLayout, basic, MerkleLayout.packing, leafChunks, boundCheck,
       serializeEach_elementBytes basic, finishLayout, bind, Except.bind, pure, Except.pure, packed,
-      sequenceLeaves]
+      sequenceLeaves, word]
   · have rooted := mapM_hashTreeRoot_toValue data.toList
     have leaves : (data.toList.map leafRoot).toArray = leafRoots data := by
       apply Array.ext_getElem?
@@ -125,7 +135,7 @@ theorem hashTreeRoot_progressiveList_leaves (data : Array α) :
       simp [getElem?_leafRoots]
     simp [merkleLayout, sequenceLayout, basic, MerkleLayout.nesting, leafChunks, boundCheck,
       slotRoot, List.mapM_map, Function.comp_def, rooted, finishLayout, bind, Except.bind, pure,
-      Except.pure, leaves, sequenceLeaves]
+      Except.pure, leaves, sequenceLeaves, word]
 
 /-- An empty spine is the zero node. -/
 @[simp] theorem spineRoot_nil (level : Nat) : spineRoot level [] = zeroChunk :=
@@ -169,7 +179,7 @@ namespace RootedForkList
 variable {switch fork : Fork} {α : Type} {codec : SszType α} [LawfulSszProjection α] {limit : Nat}
 
 /-- The root of a rooted list is the root of its elements as a fork-chosen list. -/
-theorem root_eq (l : RootedForkList switch fork α limit) :
+theorem root_eq [AlwaysSized α] (l : RootedForkList switch fork α limit) :
     root l = Ssz.hashTreeRoot (desc (RootedForkList switch fork α limit)) (toValue l) := by
   by_cases before : fork < switch
   · simp only [root, before, ite_true, desc, toValue, toForkList, not_switch_of_lt before,
@@ -191,9 +201,9 @@ theorem root_eq (l : RootedForkList switch fork α limit) :
 
 end RootedForkList
 
-/-- A rooted list is a lawful projection when its elements are. -/
+/-- A rooted list is a lawful projection when its elements are, all sized. -/
 instance {switch fork : Fork} {α : Type} {codec : SszType α} [LawfulSszProjection α]
-    {limit : Nat} : LawfulSszProjection (RootedForkList switch fork α limit) where
+    {limit : Nat} [AlwaysSized α] : LawfulSszProjection (RootedForkList switch fork α limit) where
   wellFormed := LawfulSszProjection.wellFormed (α := ForkList switch fork α limit)
   fits l := LawfulSszProjection.fits (α := ForkList switch fork α limit) l.toForkList
   toValue_of_ofValue {value l} made := by
@@ -226,8 +236,9 @@ theorem RootedForkList.ofValue_toValue_of {switch fork : Fork} {α : Type} {code
   rw [ForkList.ofValue_toValue_of back]
   exact congrArg Except.ok (RootedForkList.ext (RootedForkList.data_ofForkList _))
 
-/-- A rooted list is lawful when its elements are. -/
-instance {switch fork : Fork} {α : Type} {codec : SszType α} [LawfulSszType α] {limit : Nat} :
+/-- A rooted list is lawful when its elements are, all sized. -/
+instance {switch fork : Fork} {α : Type} {codec : SszType α} [LawfulSszType α] [AlwaysSized α]
+    {limit : Nat} :
     LawfulSszType (RootedForkList switch fork α limit) :=
   .ofProjection fun _ =>
     RootedForkList.ofValue_toValue_of fun a _ => LawfulSszType.ofValue_toValue a

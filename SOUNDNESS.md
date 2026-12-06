@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1457 | 15 |
-| altair | 1476 | 15 |
-| bellatrix | 1487 | 15 |
-| shapella | 1497 | 15 |
-| dencun | 1511 | 15 |
-| pectra | 1536 | 15 |
-| fusaka | 1541 | 15 |
-| glamsterdam | 1662 | 17 |
-| hegota | 1656 | 17 |
+| phase0 | 1461 | 15 |
+| altair | 1480 | 15 |
+| bellatrix | 1491 | 15 |
+| shapella | 1501 | 15 |
+| dencun | 1515 | 15 |
+| pectra | 1540 | 15 |
+| fusaka | 1545 | 15 |
+| glamsterdam | 1666 | 17 |
+| hegota | 1660 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -187,7 +187,7 @@ Whole-value binding is `hashTreeRoot_binding` (`Proofs/Ssz/Codec/Binding.lean`).
 Two values of one type with one root are equal, or `findMessageCollision` returns a collision between the hash inputs of the two root computations.
 It has three hypotheses on each value.
 The type is well formed, the value fits the type, and the value is `CommitmentSized`: every variable-size count in it is below `2^256`.
-A larger count would be truncated in the 256-bit word mixed into the root, and the proof needs the exact count.
+A larger count has no length word, so the root is refused; `CommitmentSized` is exactly the domain where the root exists.
 `hashTreeRootM_binding` states the same, with the same hypotheses, for any hash with 32-byte digests.
 It computes the roots of the all-zero subtrees with that hash too.
 
@@ -333,7 +333,7 @@ With SHA-256, `columnWins_sha256_iff_of_sidecars` shows that such a win is two s
 `collision_of_extractColumnHeaders` shows that every win leaves two different cached inputs with one answer.
 By `hashTreeRootM_bytes48List` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`), the root of a list is the perfect tree over the roots of its commitments, with the count mixed in.
 The replay of that tree caches every message it hashes, by `cached_of_subtreeAtM` (`Serialization/Proofs/Ssz/RandomOracle.lean`).
-So `collision_of_hashTreeRootM_bytes48List` finds two such inputs for two different lists with one root, through `CommitmentTree.binding` and `lengthWord_injective`.
+So `collision_of_hashTreeRootM_bytes48List` finds two such inputs for two different lists with one root, through `CommitmentTree.binding` and `uintBytes_injective`.
 Two different roots that climb to one body root give the inputs that `collision_of_extractBranches` finds.
 `prEvent_experimentWith_le` then gives `prEvent_columnWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_columnWins_le_two_pow` states it with `N = 2^256`.
 `hashTreeRootM_bytes48List_queryBound` shows that the root of a list makes at most `limit + 2^d` queries, where `2^d` is the width of its tree.
@@ -2277,6 +2277,18 @@ That price is the access to the address, the access to the delegate if any, and 
 `Logic.callStep_fails_of_missing` proves that from Pectra such a call fails when the lookup of the code of the delegate fails.
 Instead of failing, the step may halt the frame with an error.
 Each holds for every kind of call with the one-counter meter: the first two from Berlin, the third from Pectra.
+
+A delegation to a precompile address runs no code, by [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator).
+`processMessage_of_disablePrecompiles` (`Proofs/Evm/Call/MessageCall.lean`) proves it for one message.
+A message to a precompile address with precompiles off ends with no error, no output and the gas meter it starts with, whatever its code.
+`processMessage_callMessage_of_delegatedPrecompile` (`Proofs/Evm/Call/Instructions.lean`) proves it for the message of a call that follows a delegation.
+`processMessageCall_of_delegatedPrecompile` (`Proofs/Transactions/PrecompileDelegation.lean`) proves it, from Pectra, for a call transaction whose recipient delegates: it ends with no error and no output.
+The precompile is the one that the transaction maps the address to.
+In a simulated block, a delegation to an address that a move or a code override takes out of the map runs the code at that address, as any delegation does.
+While the transaction maps the address to a precompile, the code that the state holds there never runs through a delegation, even when it is not empty.
+So code that an earlier simulated block set there stays in the state, and a delegation to it in a later block still runs nothing.
+The value that the message carries is still transferred, and a transfer that fails ends the run with an error, so the theorems say nothing of it.
+Before Pectra no code names a delegate.
 
 Every message that a step of a call or a creation sends is within the depth limit of 1024 (`depth_le_of_step_eq_child`, `Proofs/Evm/Call/Depth.lean`).
 A transaction and a system call build their message at depth 0 (`transactionMessage` in `Transactions/Process.lean`, `systemMessage` in `Blocks/SystemCall.lean`), and no other message is built outside a step.
@@ -7538,6 +7550,7 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - the base block must be canonical, so that the hashes before each block are those of its chain;
 - code at the address that a precompile moved to replaces that precompile too, since the schema applies the move before the code;
 - a move of a precompile holds in the block of its overrides only, as the fixture `ethSimulate-move-ecrecover-twice-and-call` shows, and so does code that replaces a precompile, on which the schema is silent; the code itself stays in the state of the later blocks;
+- in a later block, an EIP-7702 delegation to such a precompile address runs empty code although the code stays in the state, as the notes at the fixture pin `32fae20` add ([#981](https://github.com/ethereum/execution-apis/pull/981)), which `test_delegation_to_precompile` checks;
 - from Fusaka to BPO5 with validation, the default gas of a call is at most `2^24`, the cap of EIP-7825, so that the call fits a real block;
 - from Fusaka to BPO5 without validation, the cap of EIP-7825 does not apply, and the default gas of a call is the gas that its block has left, as the table of the notes gives; the notes lift a cap at `2^24` only from Amsterdam, but say that a simulation without validation behaves like `eth_call`, which ignores that cap (`validateTransaction_gas_le_of_gasCap` keeps it with validation);
 - before London, a call without a type or a fee cap is legacy, or type 1 with an access list from Berlin;
@@ -9396,9 +9409,18 @@ The source leaves six points about the settings open, and EthLib takes these rea
 
 The calls on `/eth/v1/validator/{pubkey}/builder_config` get, set and delete the builder configuration of a key (`Consensus/KeymanagerApi/BuilderConfig.lean`), as [`builder_config.yaml`](https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/apis/builder_config.yaml) defines them.
 A stored configuration may leave out any field, and a get answers it resolved against the configuration of the client, which the client fixes at its start.
-An omitted list of builders is that of the client, and an omitted term of an entry is the default of the key and then that of the client.
+An omitted list of builders is that of the client.
+An omitted floor or weight of an entry is the default of the key and then that of the client, and an omitted cap on the execution payment is that of the client.
 Omitted authentication data is the default data of the URL of the entry, and omitted builder keys are the empty list.
 `ResolvedBuilderConfig.resolve_toSetting` (`Consensus/Proofs/KeymanagerApi/BuilderConfig.lean`) shows that a resolved configuration, stored with every value set, resolves to itself.
+`BuilderConfigSetting.resolve_eq_ok` states every term of a resolved configuration, from the configuration set and that of the client, as [`builder_entry.yaml`](https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml) resolves it.
+
+The floor and the weight of an entry are its own, else the default of the key, else that of the client.
+This holds for the builders of the client too, when the key omits its list.
+The cap of an entry on the execution payment is its own, else that of the client, since a key has no cap of its own.
+An entry whose own cap is 0 keeps 0.
+The resolved entries keep the order of the list, one for each builder.
+
 `readBuilderConfigSetting_resolvedBuilderConfigJson` shows that the reader reads back a resolved configuration within the bounds of the schema.
 `builderConfigCalls_get_of_set` shows that a set that the rules allow answers HTTP 202, and that a get then answers the configuration set, resolved.
 `builderConfigCalls_get_of_set_resolved` shows that a set of a resolved configuration, then a get, answers it again, when it is within the bounds of the schema and its entries differ in URL or data.
@@ -9407,6 +9429,7 @@ No theorem shows that yet, since the configuration of a client in the Lean model
 `builderConfigCalls_get_of_delete` shows that a delete answers HTTP 204 and that a get then answers what a key never set gets, the configuration of the client.
 A set is refused with HTTP 400 when two entries share their URL and their authentication data, omitted data compared as the default data of the URL, as the schema says.
 The Python suite runs the examples of a get and of a set of the source, and the example of issue #3615.
+It also runs a key that sets its defaults and omits its builders, over a client whose cap is 7, and an entry whose own cap is 0 keeps 0.
 
 The resolved entry carries the terms of a bid of the Beacon API configuration, with the URL and the data that reach the builder.
 The Beacon API entry also carries a signed authentication for one slot, which the validator client makes for each request, so no stored configuration converts to it alone.
@@ -10323,7 +10346,8 @@ The specification requires no package.
 The package requires Mathlib, at `v4.36.0`, commit `fc4f59e`.
 The package requires PolyFun, at `7f64d8b`.
 The package requires VCVio, at `de1c84d`.
-The package requires statement, at `a40855f`.
+The package requires statement, at `7784c66`.
+The package requires «lean-xmss-security», at `7784c66`.
 Only the proofs import them.
 The Lean toolchain is `leanprover/lean4:v4.36.0`.
 <!-- end generated -->

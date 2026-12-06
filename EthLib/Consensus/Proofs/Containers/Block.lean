@@ -243,6 +243,82 @@ theorem BeaconBlock.hashTreeRoot_header {block : BeaconBlock preset fork} {bodyR
   rw [names]
   simp only [SszFields.roots, bodyOk, rootOk]
 
+/-- Before Gloas, a block body is sized, since the preset bounds every count in it. -/
+theorem BeaconBlockBody.sized_of_lt [LawfulSszType (BeaconBlockBody preset fork)]
+    (before : fork < .glamsterdam) (body : BeaconBlockBody preset fork) :
+    SszType.Sized body := by
+  apply SszType.sized_of_countsBounded
+  have bound : ∀ x : UInt64, x.toNat < 2 ^ 256 :=
+    fun x => Nat.lt_of_lt_of_le (UInt64.toNat_lt x) (by decide)
+  have gloas : ¬Fork.glamsterdam ≤ fork := not_switch_of_lt before
+  have heze : ¬Fork.hegota ≤ fork := fun later => gloas (Nat.le_trans (by decide) later)
+  have beforeHeze : fork < .hegota := Nat.lt_of_not_le heze
+  have beforePq : fork < .pq := Nat.lt_trans beforeHeze (by decide)
+  have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt beforePq
+  have product : ∀ x y : UInt64, x.toNat * y.toNat < 2 ^ 256 := fun x y =>
+    Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_lt_of_lt (UInt64.toNat_lt x) (UInt64.toNat_lt y))
+      (by decide)
+  -- The lists of the fork and their limits.
+  have sszList : ∀ {α : Type} [SszType α] {n : Nat}, (SszType.desc (SszList α n)).countsBounded
+      = (decide (n < 2 ^ 256) && (SszType.desc α).countsBounded) := rfl
+  have forkList : ∀ {α : Type} [SszType α] {n : Nat},
+      (SszType.desc (ForkList .glamsterdam fork α n)).countsBounded
+        = (decide (n < 2 ^ 256) && (SszType.desc α).countsBounded) := by
+    intro α _ n
+    rw [desc_forkList before]
+    rfl
+  have forkBitlist : ∀ {n : Nat},
+      (SszType.desc (ForkBitlist .glamsterdam fork n)).countsBounded = decide (n < 2 ^ 256) := by
+    intro n
+    rw [desc_forkBitlist before]
+    rfl
+  have attesters : maxAttesters preset fork < 2 ^ 256 := by
+    unfold maxAttesters
+    split
+    · exact product _ _
+    · exact bound _
+  -- The nested containers whose limits the preset sets.
+  have attestation : (SszType.desc (Attestation preset fork)).countsBounded = true := by
+    unfold SszType.desc Attestation.instSszType SszType.forkContainer
+    by_cases electra : Fork.pectra ≤ fork <;>
+      simp [gloas, electra, beforePq, SszType.container, SszFields.descs, Desc.countsBounded,
+        Desc.allCountsBounded, forkBitlist, attesters] <;> decide
+  have indexed : (SszType.desc (IndexedAttestation preset fork)).countsBounded = true := by
+    unfold SszType.desc IndexedAttestation.instSszType SszType.forkContainer
+    simp [gloas, beforePq, notPq, SszType.container, SszFields.descs, Desc.countsBounded,
+      Desc.allCountsBounded, forkList, attesters]
+    decide
+  have requests : (SszType.desc (ExecutionRequests preset fork)).countsBounded = true := by
+    unfold SszType.desc ExecutionRequests.instSszType SszType.forkContainer
+    simp [gloas, heze, notPq, SszType.container, SszFields.descs, Desc.countsBounded,
+      Desc.allCountsBounded, forkList, bound]
+    decide
+  have payload := ExecutionPayload.countsBounded_of_lt (preset := preset) before
+  unfold SszType.desc BeaconBlockBody.instSszType SszType.forkContainer
+  by_cases altair : Fork.altair ≤ fork <;> by_cases bellatrix : Fork.bellatrix ≤ fork <;>
+    by_cases capella : Fork.shapella ≤ fork <;> by_cases deneb : Fork.dencun ≤ fork <;>
+    by_cases electra : Fork.pectra ≤ fork <;>
+    simp [SszType.desc, SszType.container, SszFields.descs, Desc.countsBounded,
+      Desc.allCountsBounded, altair, bellatrix, capella, deneb, electra, gloas, before, beforeHeze,
+      beforePq, notPq,
+      bound, attestation, indexed, requests, payload, Desc.uint64]
+
+/-- The body of a sized block is sized. -/
+theorem BeaconBlock.sized_body {block : BeaconBlock preset fork} (sized : SszType.Sized block) :
+    SszType.Sized block.body := by
+  cases sized with
+  | container each =>
+    exact each (SszType.desc (BeaconBlockBody preset fork), SszType.toValue block.body)
+      (by simp [SszType.desc, SszType.toValue, SszFields.descs, SszFields.toValues])
+
+/-- A block whose body is sized is sized, since its other fields are fixed. -/
+theorem BeaconBlock.sized_of_body {block : BeaconBlock preset fork}
+    (sized : SszType.Sized block.body) : SszType.Sized block := by
+  refine .container fun pair member => ?_
+  simp [SszType.desc, SszType.toValue, SszFields.descs, SszFields.toValues] at member
+  repeat' rcases member with rfl | member
+  all_goals first | exact .byteVector _ _ | exact .uint _ _ | exact sized
+
 variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]

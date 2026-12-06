@@ -27,16 +27,7 @@ private theorem applyPendingDeposit_slashings {state after : BeaconState preset 
   · obtain ⟨_, set⟩ := increaseBalance_ok raised
     obtain ⟨_, rfl⟩ := setBalance_ok set
     rfl
-  · unfold addValidatorToRegistry at added
-    split at added
-    · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at added
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := added
-      rfl
-    · split at added
-      · cases added
-        rfl
-      · cases added
+  · exact (addValidatorToRegistry_history added).1
 
 /-- A fork before Altair is not at least Electra. -/
 private theorem not_pectra_of_lt_altair {fork : Base.Fork} (before : fork < .altair) :

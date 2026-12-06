@@ -348,6 +348,55 @@ instance : LawfulSszType ProgressiveBitlist where
     cases fits
     simp [ofValue] at made
 
+instance {α : Type} [SszType α] [LawfulSszType α] {limit : Nat} :
+    LawfulSszType (LimitedProgressiveList α limit) where
+  wellFormed := LawfulSszType.wellFormed (α := α)
+  fits l := .progressiveList (by simpa [withinBound] using l.bound) (forall_fits_map l.data.toList)
+  ofValue_toValue l := by
+    simp [toValue, ofValue, ofElements_map, l.bound, bind, Except.bind, pure, Except.pure,
+      Functor.map, Except.map]
+  toValue_of_ofValue {value l} made := by
+    cases value <;> simp [ofValue, bind, Except.bind, Functor.map, Except.map] at made
+    rename_i elements
+    cases read : ofElements (α := α) elements with
+    | error fault => simp [read] at made
+    | ok items =>
+      by_cases within : items.size ≤ limit
+      · simp only [read, within, dite_true, pure, Except.pure, Except.ok.injEq] at made
+        subst made
+        simp [toValue, ← map_toValue_of_ofElements read]
+      · simp [read, within, throw, throwThe, MonadExceptOf.throw] at made
+  ofValue_ne_error {value fault} fits made := by
+    cases fits with
+    | progressiveList within each =>
+      obtain ⟨items, read, size⟩ := ofElements_ok each
+      simp only [withinBound, decide_eq_true_eq] at within
+      simp [ofValue, read, size, within, bind, Except.bind, pure, Except.pure, Functor.map,
+        Except.map] at made
+  encode_eq l := by
+    -- The bytes are those of the same elements in a progressive list without a limit.
+    rw [show encode l = encode (ProgressiveList.mk l.data) from rfl, LawfulSszType.encode_eq]
+    -- Within the limit, the bound check passes, so the two lists encode alike.
+    simp [desc, toValue, serialize_progressiveList_seq, boundCheck, l.bound, bind, Except.bind]
+
+instance {limit : Nat} : LawfulSszType (LimitedProgressiveBitlist limit) where
+  wellFormed := rfl
+  fits b := .progressiveBitList (by simpa [withinBound] using b.bound)
+  ofValue_toValue b := by simp [toValue, ofValue, b.bound, bind, Except.bind, pure, Except.pure]
+  toValue_of_ofValue {value b} made := by
+    cases value <;> simp [ofValue, bind, Except.bind] at made
+    rename_i data
+    by_cases within : data.size ≤ limit
+    · simp only [within, dite_true, pure, Except.pure, Except.ok.injEq] at made
+      subst made
+      rfl
+    · simp [within, throw, throwThe, MonadExceptOf.throw] at made
+  ofValue_ne_error {value fault} fits made := by
+    cases fits with
+    | progressiveBitList within =>
+      simp only [withinBound, decide_eq_true_eq] at within
+      simp [ofValue, within, bind, Except.bind, pure, Except.pure] at made
+
 /-- An empty encoding has no slices. -/
 theorem listSlices_empty (element : Desc) (limit : Option Nat) :
     listSlices element limit .empty = .ok [] := by

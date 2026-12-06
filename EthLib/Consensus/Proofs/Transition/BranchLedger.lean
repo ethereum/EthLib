@@ -619,7 +619,8 @@ private theorem Run.tally {F : Fork} {a : BeaconState preset F} {y : ForkedBeaco
       (fun engine signed due ok pre prior => by
         obtain ⟨_, eq, _, _, _, _, _, _, _, _, _, tally⟩ := prior
         cases eq
-        exact ⟨_, rfl, tally.block (applySignedBlock_ok ok).2.1⟩)
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        exact ⟨_, rfl, tally.block blockRun.processedOk⟩)
       (fun pre ok last computed epoch prior => by
         have count : (pre.snoc (.slot ok)).blockCount = pre.blockCount := rfl
         generalize pre.snoc (.slot ok) = run at count ⊢

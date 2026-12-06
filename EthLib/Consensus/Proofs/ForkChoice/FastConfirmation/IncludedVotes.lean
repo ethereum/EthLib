@@ -111,10 +111,13 @@ private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
   subst b
   obtain ⟨-, parent, parentFound, lower, walk⟩ := stepped.resolve_left low
   have parentInv := (reachable.ordered sound).2 parentHeld
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok transition
+  obtain ⟨run, done⟩ := stateTransition_steps transition
   have slotBounds := stateTransition_slot transition
+  have slotsOk := run.advancedOk
+  have blockOk : processBlock config blockChecks engine run.advanced signed.message = .ok state :=
+    done ▸ run.processedOk
   rw [message] at slotsOk blockOk slotBounds
-  have cjEq : state.currentJustifiedCheckpoint = advanced.currentJustifiedCheckpoint :=
+  have cjEq : state.currentJustifiedCheckpoint = run.advanced.currentJustifiedCheckpoint :=
     (frame_processBlock blockOk).currentJustified
   rcases includedVotes_carry reachable sound positive window anchorBelow seedStored
       near seedRead weigh parentHeld walk with kept | justified
@@ -149,7 +152,7 @@ private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
           TargetFlagAt (recentParticipation middle altair recent) position) ∧
         (∀ (before : fork < .altair), ∀ pending ∈ recentPending seedState before recent,
           pending ∈ recentPending middle before recent)) ∧
-      processSlots config blockChecks middle block.slot = .ok advanced := by
+      processSlots config blockChecks middle block.slot = .ok run.advanced := by
     by_cases atEnd : parentState.slot.toNat + 1 =
         ((getCurrentEpoch parentState).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat
     · exact ⟨parentState, .inl rfl, atEnd, kept, slotsOk⟩

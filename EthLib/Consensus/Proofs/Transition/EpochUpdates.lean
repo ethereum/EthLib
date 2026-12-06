@@ -1568,7 +1568,8 @@ theorem processHistoricalRootsUpdate_eq_error_iff (before : fork < .shapella)
   by_cases span : nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0
   · haveI := spanLength_pos sum span
     obtain ⟨root, rooted⟩ :=
-      SszType.hashTreeRoot_total (HistoricalBatch.mk state.blockRoots state.stateRoots)
+      SszType.hashTreeRoot_total
+        (SszType.sized_of_countsBounded rfl (HistoricalBatch.mk state.blockRoots state.stateRoots))
     simp only [span, ↓reduceIte, boundary.mp span, true_and, liftSsz, rooted, Except.mapError]
     cases appended : appendHistoricalRoot state.historicalRoots root with
     | error fault =>
@@ -1650,8 +1651,10 @@ theorem processHistoricalSummariesUpdate_eq_error_iff {capella : .shapella ≤ f
     bind, Except.bind]
   by_cases span : nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0
   · haveI := spanLength_pos sum span
-    obtain ⟨blocks, blocksRooted⟩ := SszType.hashTreeRoot_total state.blockRoots
-    obtain ⟨states, statesRooted⟩ := SszType.hashTreeRoot_total state.stateRoots
+    obtain ⟨blocks, blocksRooted⟩ :=
+      SszType.hashTreeRoot_total (SszType.sized_of_countsBounded rfl state.blockRoots)
+    obtain ⟨states, statesRooted⟩ :=
+      SszType.hashTreeRoot_total (SszType.sized_of_countsBounded rfl state.stateRoots)
     simp only [span, ↓reduceIte, boundary.mp span, true_and, liftSsz, blocksRooted,
       statesRooted, Except.mapError]
     split

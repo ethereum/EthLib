@@ -248,14 +248,14 @@ private theorem block_partial_stages {fork : Fork} {s finish : BeaconState prese
       processBlockExecution config checks engine headed signed.message.body
         (Nat.le_trans (by decide) electra) = .ok executed := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
   obtain ⟨_, _, started, _, _, _⟩ :=
-    processBlock_operationsInput (applySignedBlock_ok applied).2.1
-  obtain ⟨parented, headed, executed, revealed, paidOk, headedOk, executedOk, _, _⟩ := started
-  simp only [notGloas, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at paidOk
-  subst parented
-  simp only [bellatrix, ↓reduceDIte] at executedOk
-  exact ⟨headed, executed, headedOk, executedOk⟩
+    processBlock_operationsInput blockRun.processedOk
+  obtain ⟨run, -⟩ := started.exists_run
+  -- Before Gloas no parent payload runs, so the header runs on the state before the block.
+  have headedOk := run.headedOk
+  rw [run.parentedBefore early] at headedOk
+  exact ⟨run.headed, run.executed, headedOk, run.executedOk bellatrix⟩
 private theorem record_nonwithdrawal_filter {fork : Fork} {source : BalanceSource}
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
@@ -813,14 +813,16 @@ private theorem slot_exit_rates
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨_, _, cached, cache, advanced, advance, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have advance := run.epochedOk
+  rw [cachedEq] at advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
   · obtain ⟨calls, trace, covered, appended, firsts, rates⟩ :=
       epoch_exit_rates (callRate := callRate)  electra early advance ceiling
     exact ⟨calls, trace, covered, appended, firsts, rates⟩
-  · exact ⟨[], .nil _ _, .of_data rfl, .of_kept rfl, by simp [DepartureCallsFrom], by simp⟩
+  · rw [AdvanceSlotRun.result, same]
+    exact ⟨[], .nil _ _, .of_data rfl, .of_kept rfl, by simp [DepartureCallsFrom], by simp⟩
 include callRate consRate in
 private theorem step_exit_rates
     {u v : ForkedBeaconState preset}
@@ -885,8 +887,9 @@ private theorem step_exit_rates
       rw [epoch, balance]
       exact .nil _ _
   | block engine signed due ok =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     exact block_exit_rates (callRate := callRate) (consRate := consRate)  electra early
-        (applySignedBlock_ok ok).2.1 ceiling
+        run.processedOk ceiling
 include callRate consRate consMono in
 private theorem run_exit_rates
     (electraX : .pectra ≤ x.fork) {y : ForkedBeaconState preset}

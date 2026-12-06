@@ -181,13 +181,14 @@ theorem advanceSlot_builderSplit {gloas : .glamsterdam ≤ fork}
           epochBeforePayments config checks cached = .ok pending ∧ BuilderFrame cached pending ∧
           processBuilderPendingPayments pending gloas = .ok paid ∧
           BuilderFrame { paid with slot := next } after)) := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  refine ⟨next, cached, sum, cachedOk, builderFrame_processSlot cachedOk, ?_⟩
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  refine ⟨run.next, run.cached, run.next_toNat, run.cachedOk,
+    builderFrame_processSlot run.cachedOk, ?_⟩
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨pending, paid, pendingOk, before, paidOk, tail⟩ :=
       processEpoch_builderSplit (gloas := gloas) epochedOk
-    exact .inr ⟨boundary, pending, paid, pendingOk, before, paidOk, tail.withSlot next⟩
-  · exact .inl ⟨inside, rfl⟩
+    exact .inr ⟨boundary, pending, paid, pendingOk, before, paidOk, tail.withSlot run.next⟩
+  · exact .inl ⟨inside, by rw [AdvanceSlotRun.result, same]⟩
 
 /-- One slot keeps the builders. -/
 theorem advanceSlot_builders (gloas : .glamsterdam ≤ fork)

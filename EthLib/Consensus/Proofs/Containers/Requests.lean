@@ -87,6 +87,28 @@ instance : LawfulSszType (ExecutionRequests preset fork) :=
      names_nodup⟩
     (fun _ => rfl) (fun _ => rfl)
 
+/-- The empty requests are sized at every fork, since every list of them is empty. -/
+theorem sized_empty : SszType.Sized (empty preset fork) := by
+  unfold SszType.Sized SszType.desc SszType.toValue instSszType SszType.forkContainer
+  by_cases gloas : Fork.glamsterdam ≤ fork <;> by_cases heze : Fork.hegota ≤ fork <;>
+    by_cases pq : Fork.pq ≤ fork <;>
+    simp [gloas, heze, pq, activeFields, names, sinceNames, SszType.progressiveContainer,
+      SszType.container, SszFields.descs, SszFields.toValues, empty]
+  -- Each list holds no element, so its count is zero, at every fork.
+  all_goals first
+    | refine .progressiveContainer fun pair member => ?_
+    | refine .container fun pair member => ?_
+  all_goals
+    simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_cons, List.not_mem_nil,
+      or_false] at member
+    repeat' rcases member with rfl | member
+    all_goals
+      simp only [SszType.desc, SszType.toValue, List.map_nil]
+      (try split) <;>
+        first
+          | refine .progressiveList ?_ ?_ <;> simp
+          | refine .list ?_ ?_ <;> simp
+
 /-- The types of the request lists, in their order: three, from Gloas five, from Heze seven.
 
 From PQ there are ten. -/

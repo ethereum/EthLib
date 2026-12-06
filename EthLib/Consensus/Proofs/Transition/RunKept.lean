@@ -107,8 +107,8 @@ theorem runKept_processSlots {slot : Slot}
 theorem runKept_stateTransition {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     RunKept state after := by
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok computed
-  exact (runKept_processSlots slotsOk).trans (runKept_processBlock blockOk)
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  exact (runKept_processSlots run.advancedOk).trans (runKept_processBlock run.processedOk)
 
 /-- Advancing by a sum of slot counts advances by the first count, then by the second. -/
 private theorem advanceSlots_add :
@@ -157,7 +157,9 @@ theorem relation_of_processSlots_of_stateTransition
     (atOrAfter : middle ≤ signed.message.slot)
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     R mid after := by
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok computed
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  have slotsOk := run.advancedOk
+  have blockOk := run.processedOk
   rcases UInt64.lt_or_eq_of_le atOrAfter with before | same
   · obtain ⟨mid', midOk', restOk⟩ :=
       processSlots_split (processSlots_slot midOk).1 before slotsOk

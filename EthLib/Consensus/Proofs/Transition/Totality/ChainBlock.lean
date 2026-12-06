@@ -650,7 +650,8 @@ theorem stateTransitionAcross_advanced {fork : Fork} {engine : ExecutionEngine p
       advanced.slot.toNat = signed.message.slot.toNat ∧
       processBlock config checks engine advanced signed.message = .ok after := by
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
-  have blockOk := (applySignedBlock_ok applied).2.1
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+  have blockOk := run.processedOk
   simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, later, advancedOk⟩ := slotsOk
   have laterNat := UInt64.lt_iff_toNat_lt.mp later
@@ -842,23 +843,24 @@ private theorem slashingTurn_proposer
     getBeaconProposerIndex turn = .ok block.proposerIndex ∧
       block.proposerIndex.toNat < turn.balances.data.size := by
   obtain ⟨input, started, frameKept, -, proposerKept⟩ := slashingTurn_kept turned
-  obtain ⟨parented, headed, executed, revealed, -, headerOk, executionOk, randaoOk, eth1Ok⟩ :=
-    id started
+  obtain ⟨run, rfl⟩ := started.exists_run
+  have headerOk := run.headedOk
   obtain ⟨-, -, -, -, _, proposerFound, -⟩ := processBlockHeader_checks headerOk
-  have growsExecuted : headed.validators.data.size ≤ executed.validators.data.size := by
-    split at executionOk
-    · exact (frame_processBlockExecution executionOk).registryGrows
-    · cases executionOk
-      exact Nat.le_refl _
-  have growsInput : revealed.validators.data.size ≤ input.validators.data.size := by
-    split at eth1Ok
-    · exact (frame_processEth1Data eth1Ok).registryGrows
-    · cases eth1Ok
-      exact Nat.le_refl _
+  have growsExecuted : run.headed.validators.data.size ≤ run.executed.validators.data.size := by
+    by_cases bellatrix : .bellatrix ≤ fork
+    · exact (frame_processBlockExecution (run.executedOk bellatrix)).registryGrows
+    -- Before Bellatrix the execution part is skipped.
+    · exact Nat.le_of_eq (by rw [run.executedBefore (Nat.lt_of_not_le bellatrix)])
+  have growsInput : run.revealed.validators.data.size ≤ run.result.validators.data.size := by
+    by_cases early : fork < .hegota
+    · exact (frame_processEth1Data (run.votedOk early)).registryGrows
+    -- From Heze the vote is skipped.
+    · exact Nat.le_of_eq (by
+        rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early)])
   have proposerRegistered : block.proposerIndex.toNat < turn.validators.data.size :=
     Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp proposerFound)).1
       ((frame_processBlockHeader headerOk).registryGrows.trans <| growsExecuted.trans <|
-        (frame_processRandao randaoOk).registryGrows.trans <| growsInput.trans
+        (frame_processRandao run.revealedOk).registryGrows.trans <| growsInput.trans
           frameKept.registryGrows)
   refine ⟨?_, by rw [balancesMatch]; exact proposerRegistered⟩
   rw [proposerKept]

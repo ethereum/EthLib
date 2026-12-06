@@ -303,14 +303,14 @@ theorem processEpoch_shaped (computed : processEpoch config checks state = .ok a
 theorem advanceSlot_shaped (computed : advanceSlot config checks state = .ok after)
     (shaped : Shaped state) : Shaped after := by
   have capped := advanceSlot_capped computed shaped.capped
-  simp only [advanceSlot, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-    addChecked_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨next, _, cached, cachedOk, epoched, epochedOk, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  have epochedSized : Sized epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-    · exact processEpoch_sized epochedOk shaped.sized.of_eq
-    · exact shaped.sized.of_eq
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedSized : Sized run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    · rw [cachedEq] at epochedOk
+      exact processEpoch_sized epochedOk shaped.sized.of_eq
+    · rw [same, cachedEq]
+      exact shaped.sized.of_eq
   exact epochedSized.of_eq.shaped capped
 
 /-- A run of slots within one fork keeps the shape of the state. -/

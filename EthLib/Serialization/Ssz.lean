@@ -30,6 +30,7 @@ public import EthLib.Serialization.Ssz.Typed.ForkKind
 public import EthLib.Serialization.Ssz.Typed.Gindex
 public import EthLib.Serialization.Ssz.Typed.Since
 public import EthLib.Serialization.Ssz.Typed.Text
+public import EthLib.Serialization.Ssz.Typed.Union
 public import EthLib.Serialization.Ssz.Typed.Rooted
 public import EthLib.Serialization.Ssz.Typed.RootedList
 public import EthLib.Serialization.Ssz.Typed.RootedValue

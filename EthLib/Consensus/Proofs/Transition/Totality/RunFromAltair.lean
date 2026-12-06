@@ -7,7 +7,7 @@ import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 /-!
 # Proofs: a run from Altair before Electra meets its hypotheses
 
-A run of slots from Altair that ends before Electra meets the three hypotheses that a run takes.
+A run of slots from Altair that ends before Electra meets the four hypotheses that a run takes.
 
 It needs a validator at the cap whose balance stays above the cap.
 -/
@@ -276,26 +276,28 @@ private theorem Tracked.of_advanceSlot {fork : Fork} {state advanced : BeaconSta
   rw [advanceSlot_slot computed] at epochNext
   obtain ⟨altair, before, -, keys, found, atCap, later, held, scored⟩ := holds
   dsimp only at altair before keys found atCap later held scored
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, advancedEq⟩ := advanceSlot_ok computed
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  have validators : advanced.validators = epoched.validators := by rw [advancedEq]
-  have balances : advanced.balances = epoched.balances := by rw [advancedEq]
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [cachedEq] at epochedOk
+  have validators : advanced.validators = run.epoched.validators := by rw [advancedEq]
+  have balances : advanced.balances = run.epoched.balances := by rw [advancedEq]
   have scores : ∀ altair, (advanced.inactivityScores altair).data =
-      (epoched.inactivityScores altair).data := by
+      (run.epoched.inactivityScores altair).data := by
     subst advancedEq
     exact fun _ => rfl
-  obtain ⟨last, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases epochedOk
   · -- The slot ends its epoch, so the epoch transition runs and the epoch moves on by one.
     have lastNat : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat last
-      simpa [UInt64.toNat_mod, sum] using this
+      simpa [UInt64.toNat_mod, run.next_toNat] using this
     obtain ⟨succ, bounded⟩ := crossing within lastNat
     obtain ⟨left, leftHeld, leftBound⟩ := held
     have fundedStep := funded_next (preset := preset) (config := config)
       (total := limit / preset.SLOTS_PER_EPOCH.toNat - origin) (by omega) funded leftBound
     obtain ⟨found', after, afterHeld, drop⟩ := processEpoch_atCap altair before
       aligned ejection quotients epochedOk found atCap leftHeld scored fundedStep
-    have keysEpoched : KeysValid epoched :=
+    have keysEpoched : KeysValid run.epoched :=
       KeysValid.of_keys (processEpoch_validatorKeys before epochedOk) keys
     have moved : (getCurrentEpoch advanced).toNat - origin =
         (getCurrentEpoch state).toNat - origin + 1 := by
@@ -317,8 +319,9 @@ private theorem Tracked.of_advanceSlot {fork : Fork} {state advanced : BeaconSta
       rw [scores altair] at member
       exact bound score member
   · -- The slot stays inside its epoch, so the state keeps its epoch.
-    have kept := nextSlot_epoch_of_inside sum inside
-    rw [sum] at kept
+    rw [same] at validators balances scores
+    have kept := nextSlot_epoch_of_inside run.next_toNat inside
+    rw [run.next_toNat] at kept
     have same : getCurrentEpoch advanced = getCurrentEpoch state :=
       UInt64.toNat_inj.mp (epochNext.trans (kept.trans epochNow.symm))
     refine ⟨altair, before, quiet, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only <;> try rw [same]
@@ -412,7 +415,7 @@ private theorem Tracked.of_advanceSlotsAcross {origin index : Nat} {validator : 
       quotients funded electra steps nextHolds (by omega) rest
     exact ⟨reachedHolds, by omega⟩
 
-/-- A run from Altair that ends before Electra meets its three hypotheses.
+/-- A run from Altair that ends before Electra meets its four hypotheses.
 
 It meets the draws in their form at the cap. -/
 theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count : Nat}
@@ -444,7 +447,7 @@ theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count
       ((forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat -
         (getCurrentEpoch forked.state).toNat) ≤ balance.toNat) :
     SignersEarly config checks forked count ∧ DrawsAtCap config checks forked count ∧
-      EpochLimitBeforeAltair forked count := by
+      StatesSized config checks forked count ∧ EpochLimitBeforeAltair forked count := by
   -- The tracked facts hold at the start, with no epoch passed.
   have start : Tracked config (getCurrentEpoch forked.state).toNat index validator balance
       scoreStart forked :=
@@ -459,7 +462,7 @@ theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count
     fun steps short _ computed => Tracked.of_advanceSlotsAcross aligned ejection quotients
       funded beforeElectra steps start (by omega) computed
   -- The bound for runs before Altair holds, since the run starts at Altair.
-  refine ⟨?_, ?_, fun early => absurd (Nat.lt_of_le_of_lt altair early) (by decide)⟩
+  refine ⟨?_, ?_, ?_, fun early => absurd (Nat.lt_of_le_of_lt altair early) (by decide)⟩
   · intro steps short reached computed _ _ cached cachedOk
     obtain ⟨holds, -⟩ := run steps short reached computed
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
@@ -522,5 +525,9 @@ theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count
       · rw [holds.atCap.capped]
         simp only [drawCap, show ¬Fork.pectra ≤ reached.fork from Nat.not_le_of_lt holds.before,
           ↓reduceIte]
+  -- The run stays before Electra, so it reaches no state of Gloas.
+  · intro steps short reached computed gloas
+    obtain ⟨holds, -⟩ := run steps short reached computed
+    exact absurd (Nat.lt_of_le_of_lt gloas holds.before) (by decide)
 
 end EthLib.Consensus

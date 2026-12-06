@@ -121,11 +121,24 @@ An ordinary import of a property must fail that assertion, even when compile-tim
 A full build of EthLib is slow, so CI caches it.
 CI restores EthLib's `.lake/build` only from successful pushes to `master`, while Mathlib uses its own published cache.
 The EthLib cache key includes the operating system, the architecture, the toolchain and the dependency manifest.
+A run restores the newest entry for its toolchain and manifest.
+With no such entry, it restores the newest entry for its toolchain, and Lake rebuilds each module whose sources or imports changed.
+It never restores an entry of another toolchain, since each module's trace holds the Lean version and Lake could use none of it.
 Pull requests read the cache but never publish one.
 
 The library and the exports import no module of Mathlib, VCVio or their dependencies.
 So the jobs that build only the library and the exports do not fetch the Mathlib cache: the `spec-exports` job and the workflow `vectors-slow`.
-They run `lake env true`, which clones the packages that Lake needs to load the workspace.
+They run `lake env true`, which loads the workspace.
+
+Before Lake can build anything, it clones the packages of the manifest and compiles their Lake configurations into `.lake/config`.
+Both depend only on the toolchain and the manifest, so CI caches the package sources and `.lake/config`.
+Its key holds the operating system, the architecture, the toolchain and the dependency manifest.
+Before it saves, the job removes the `.lake` directory inside each package, which holds that package's builds.
+The Mathlib and dependency caches hold those.
+The `spec-exports` job saves it on the first successful push to `master` after the manifest changes.
+Each job of `ci`, `replay` and `vectors-slow` that runs Lake restores it.
+When it hits, Lake clones nothing.
+It compiles again only a configuration whose file changed since the save, such as EthLib's own `lakefile.lean`.
 
 A new push to a pull request cancels the run still in progress on that pull request.
 On `master`, the run in progress finishes, and the latest push waits until it ends.
@@ -133,11 +146,23 @@ GitHub keeps one waiting run for each group, so a newer push replaces the older 
 
 The Mathlib cache does not hold the builds of VCVio, PolyFun and cslib, which the proofs import.
 So CI caches their `.lake/build` directories separately, under a key of the operating system, the architecture, the toolchain and the dependency manifest.
-Each successful push to `master` saves this cache under a new key, and a run restores the newest entry for its toolchain and manifest.
+Each successful push to `master` saves this cache under a new key, and a run restores it in the same way.
+The proof shards, the `build` job and the `replay` workflow restore it.
 So a module of these packages that EthLib starts to import is cached after the next push to `master`.
 Lake compares content hashes, so it rebuilds a restored module whose inputs differ.
 
-The manual workflow's `clean_build` input skips both restores, so the run builds EthLib and these packages from scratch.
+The jobs that build proofs fetch only the part of the Mathlib cache that EthLib reaches.
+`scripts/mathlib_cache.py modules` lists each module of Mathlib, or of a package that Mathlib requires, that a Lean file of the repository imports.
+It follows the imports of the other packages, such as VCVio, whose builds the Mathlib cache does not hold.
+`lake exe cache get` then fetches the listed modules and the modules that they import.
+After the build, `scripts/mathlib_cache.py check-log` reads the Lake logs.
+It fails the job if Lake built a module of Mathlib from source.
+The cache holds every module of Mathlib, so the list then missed that module.
+A module of a package that Mathlib requires, such as Batteries, only warns.
+The cache holds such a module only if Mathlib imports it.
+
+The manual workflow's `clean_build` input skips these restores, and that of the package sources.
+The run then clones the packages, and builds EthLib and these packages from scratch.
 
 The cache saves the most time when a change rebuilds only the proofs that it affects.
 `EthLib` does not set `precompileModules`, so a proof that imports the specification waits only for the `.olean` files of its imports.
@@ -156,7 +181,7 @@ The one exception is a specification module whose own imports are all in the Lea
 Before saving, CI deletes `*.setup.json`, `*.irsetup.json` and `bin/` from the build directory.
 Setup files contain absolute runner paths, and Lake regenerates them.
 Checker binaries in `bin/` are not default targets, so dropping them removes over 1 GiB from the cache.
-The spec and full caches use version `v3`, so they do not restore older entries.
+The spec and full caches use version `v3`, so they do not restore entries saved under an earlier version.
 
 Native objects are platform-specific.
 The build therefore does not claim the platform independence that CompPoly's library-only release archive relies on.
@@ -164,7 +189,7 @@ The build therefore does not claim the platform independence that CompPoly's lib
 CI builds `EthLib` and `Exports` once in the `spec-exports` job and uploads their artifacts.
 The six Python `suites` jobs and `parity-sample` download those artifacts and set `ETHLIB_SKIP_LAKE=1`.
 `setup.py` then compiles the C wrappers in parallel without running Lake again.
-In parallel, six `proofs` shards build their proof targets.
+In parallel, the `proofs` shards that `scripts/proof_shards.py` defines build their proof targets.
 Each proof module has one owning shard, which uploads its build files to the `build` job.
 A module that several shards import is built in each of them, but only its owner uploads it.
 The `build` job merges those shards, finishes `EthLib.Engine.Proofs` and the umbrella modules, and saves `ethlib-build-v3` on `master`.
@@ -179,6 +204,10 @@ The job summary reports the wall time and the CPU work of each build and test st
 The exports are measured before the bindings are installed, to keep their timing separate from the uv package build.
 The `ethlib-build-timing` artifact holds the logs, the timing records, the module tables and the report of the `build` job.
 The `ethlib-suites-timing` artifact holds the logs and the report of the `suites` job.
+The `ethlib-spec-timing` artifact holds the logs and the timing records of the `spec-exports` job.
+Each proof shard uploads `ethlib-shard-timing-<shard>`, with its build log, its timing record and its report.
+The report gives the number of modules that the shard rebuilt, and the 20 slowest.
+The log lists them all, so the work of every shard can be measured.
 
 Per-module comparisons use the last samples stored with the restored build.
 They compare the same rebuilt modules, and keep the precision Lake reports.

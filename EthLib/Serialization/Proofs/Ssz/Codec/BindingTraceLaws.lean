@@ -229,10 +229,10 @@ theorem valueTreeAt_of_hashTreeRootAt (budget : Nat) (shape : Desc) (value : Val
 theorem valueTreeAt_complete {budget : Nat} {shape : Desc} {value : Value}
     {tree : CommitmentTree} (enough : shape.nesting ≤ budget)
     (sound : shape.wellFormed = .ok ()) (fits : Fits shape value)
-    (traced : valueTreeAt budget shape value = .ok tree) :
+    (sized : CommitmentSized shape value) (traced : valueTreeAt budget shape value = .ok tree) :
     tree.Complete ∧ hashTreeRootAt budget shape value = .ok tree.root := by
   -- Admissibility and a sufficient type-depth budget guarantee an executable root.
-  obtain ⟨root, rooted, _⟩ := hashTreeRootAt_total budget shape value enough sound fits
+  obtain ⟨root, rooted, _⟩ := hashTreeRootAt_total budget shape value enough sound fits sized
   -- Expanding that root yields a complete computation with the same result.
   obtain ⟨other, otherTrace, same, complete⟩ :=
     valueTreeAt_of_hashTreeRootAt budget shape value root rooted

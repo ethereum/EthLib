@@ -222,7 +222,7 @@ def upgradePqFields (config : Config) (pre : BeaconState preset .hegota)
     builderPqRegistrations := fun during => absurd during.2 (by decide)
     validatorPreregistrations := fun _ => ⟨#[]⟩
     builderPreregistrations := fun _ => ⟨#[]⟩
-    aggregationCommitteeWindow := fun _ => .ofVector (Vector.replicate _ ⟨#[]⟩) }
+    aggregationCommitteeWindow := fun _ => Vector.replicate _ ⟨#[]⟩ }
 
 /-- The PQ state of a Heze state, at the first slot of the fork epoch.
 

@@ -1833,21 +1833,23 @@ private theorem advance {track : Prop}
     (ok : advanceSlot config checks state = .ok after) :
     (track → PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after) ∧
       PendingApart after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have first : (track → PendingConsolidationsOrdered config (getCurrentEpoch cached).toNat cached) ∧
-      PendingApart cached := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have first :
+      (track → PendingConsolidationsOrdered config (getCurrentEpoch run.cached).toNat run.cached) ∧
+      PendingApart run.cached := by
     rw [cachedEq]; exact holds
-  have cachedEpoch : getCurrentEpoch cached = getCurrentEpoch state := by rw [cachedEq]; rfl
-  have bounded := next.toNat_lt
+  have cachedEpoch : getCurrentEpoch run.cached = getCurrentEpoch state := by rw [cachedEq]; rfl
+  have bounded := run.next.toNat_lt
+  have sum := run.next_toNat
   have slotEpoch := getCurrentEpoch_toNat state
-  have nextEpoch := getCurrentEpoch_toNat { epoched with slot := next }
+  have nextEpoch := getCurrentEpoch_toNat run.result
   simp only at nextEpoch
   have below := Nat.div_le_self state.slot.toNat preset.SLOTS_PER_EPOCH.toNat
-  have second : ∃ bound, (track → PendingConsolidationsOrdered config bound epoched) ∧
-      epoched.slot = state.slot ∧
-      (getCurrentEpoch { epoched with slot := next }).toNat ≤ bound ∧ PendingApart epoched := by
-    obtain ⟨last, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  have second : ∃ bound, (track → PendingConsolidationsOrdered config bound run.epoched) ∧
+      run.epoched.slot = state.slot ∧
+      (getCurrentEpoch run.result).toNat ≤ bound ∧ PendingApart run.epoched := by
+    obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
     · refine ⟨_, (epoch first epochedOk).1, ?_, ?_, (epoch first epochedOk).2⟩
       · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
         rw [frame.slot, processJustificationAndFinalization_slot justifiedOk, cachedEq]
@@ -1855,15 +1857,16 @@ private theorem advance {track : Prop}
           slotEpoch]
         simp only [UInt64.toNat_one]
         omega
-    · refine ⟨_, first.1, by rw [cachedEq], ?_, first.2⟩
+    · rw [same]
+      refine ⟨_, first.1, by rw [cachedEq], ?_, first.2⟩
       rw [nextEpoch, nextSlot_epoch_of_inside sum inside, cachedEpoch, slotEpoch]
   obtain ⟨bound, held, slot, le, apart⟩ := second
-  have forward : getCurrentEpoch epoched ≤ getCurrentEpoch { epoched with slot := next } := by
+  have forward : getCurrentEpoch run.epoched ≤ getCurrentEpoch run.result := by
     apply UInt64.le_iff_toNat_le.mpr
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
     simp only [slot, sum]
     exact Nat.div_le_div_right (Nat.le_succ _)
-  exact ⟨fun tracked => ((held tracked).kept (t := { epoched with slot := next }) rfl (.of_data rfl)
+  exact ⟨fun tracked => ((held tracked).kept (t := run.result) rfl (.of_data rfl)
     (WithdrawalKept.of_data rfl) forward).mono le, apart.kept rfl (.of_data rfl)⟩
 
 /-- An upgrade keeps the queue apart, and keeps the order up to PQ.
@@ -1925,9 +1928,10 @@ private theorem step {track : Prop} {x y : ForkedBeaconState preset}
       congrArg (computeEpochAtSlot preset) (processUpgrades_slot upgrades)]
     exact rest
   | block engine signed due ok =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     have done := block (track := _ ∧ track)
       ⟨fun tracked => holds.1 tracked.1 tracked.2, holds.2⟩ (fun tracked => delay tracked.2)
-      (applySignedBlock_ok ok).2.1
+      run.processedOk
     exact ⟨fun early tracked => done.1 ⟨early, tracked⟩, done.2⟩
 
 end PendingConsolidationsOrdered

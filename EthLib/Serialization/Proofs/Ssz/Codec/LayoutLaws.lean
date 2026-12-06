@@ -36,15 +36,14 @@ theorem merkleLayout_child_nesting (shape : Desc) (value : Value) (layout : Merk
     simp [merkleLayout, fixedLeaf, Bind.bind, Except.bind, Pure.pure, Except.pure,
         throw, throwThe, MonadExceptOf.throw] at success
   all_goals try solve
-    | split at success <;> simp only [Except.ok.injEq, reduceCtorEq] at success
-      subst layout
-      cases nested
+    | (repeat' split at success) <;> simp only [Except.ok.injEq, reduceCtorEq] at success <;>
+        subst layout <;> cases nested
     | subst layout
       cases nested
   -- Sequence positions all have the declared element type, one type level below the sequence.
   case vector.seq element _ elements | list.seq element _ elements
     | progressiveList.seq element _ elements =>
-    (try split at success) <;> try simp only [reduceCtorEq] at success
+    (repeat' split at success) <;> try simp only [reduceCtorEq] at success
     simp [sequenceLayout_depth _ _ _ _ _ success slots nested child inner member, Desc.nesting]
   -- Pairing preserves field membership, so the maximum declared depth bounds the child.
   case container.seq names fields elements =>
@@ -57,6 +56,7 @@ theorem merkleLayout_child_nesting (shape : Desc) (value : Value) (layout : Merk
   case progressiveContainer.seq active names fields elements =>
     -- EIP-7495 gaps add positions but never introduce a new field type.
     cases hs : layoutSlots active fields elements <;> simp [hs] at success
+    split at success <;> simp only [reduceCtorEq, Except.ok.injEq] at success
     subst success
     simp only [MerkleLayout.nesting, Leaves.nested.injEq] at nested
     subst nested

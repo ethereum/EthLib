@@ -163,6 +163,10 @@ inductive Err where
   | undeclaredSelector (selector : Nat)
   /-- Bytes of a text that are not UTF-8. -/
   | notUtf8
+  /-- A mixed-in length too large for one node. -/
+  | lengthWordRange (length : Nat)
+  /-- A mixed-in layout of more positions than one node has bits. -/
+  | activeFieldsWordWidth (width : Nat)
   deriving Repr, BEq, DecidableEq
 
 /--
@@ -228,6 +232,8 @@ def Err.reason : Err → String
   | .uintWidth _ => "UINT_WIDTH"
   | .offsetOverflow _ => "OFFSET_OVERFLOW"
   | .containerEmpty => "CONTAINER_EMPTY"
+  | .lengthWordRange _ => "LENGTH_WORD"
+  | .activeFieldsWordWidth _ => "ACTIVE_FIELDS_WORD"
   -- The JSON mapping keeps a catalogue of its own, sharing no name with the two above.
   | .hexPrefix => "HEX_PREFIX"
   | .hexDigits => "HEX_DIGITS"
@@ -334,5 +340,7 @@ def Err.code : Err → UInt32
   | .structNotAnObject => 74
   | .undeclaredSelector .. => 75
   | .notUtf8 => 76
+  | .lengthWordRange .. => 77
+  | .activeFieldsWordWidth .. => 78
 
 end EthLib.Serialization.Ssz

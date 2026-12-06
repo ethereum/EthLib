@@ -1047,35 +1047,35 @@ private theorem moves_operationsInput (rates : Rates preset config)
     (started : OperationsInput config checks engine a block input) :
     Moves config start ceiling
       (if .glamsterdam ≤ fork then partialExitCost preset cap block.body else 0) a input := by
-  obtain ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk,
-    eth1Ok⟩ := started
+  obtain ⟨run, rfl⟩ := started.exists_run
   have paid : Moves config start ceiling
-      (if .glamsterdam ≤ fork then partialExitCost preset cap block.body else 0) a parented := by
-    split at paidOk
-    · rename_i gloas
-      simp only [gloas, ↓reduceIte]
-      exact moves_parentPayload rates capped paidOk
-    · rename_i gloas
-      simp only [gloas, ↓reduceIte]
-      cases paidOk
+      (if .glamsterdam ≤ fork then partialExitCost preset cap block.body else 0) a
+        run.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · simp only [gloas, ↓reduceIte]
+      exact moves_parentPayload rates capped (run.parentedOk gloas)
+    · simp only [gloas, ↓reduceIte]
+      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
       exact Moves.refl _
-  have header : Plain parented headed := by
-    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headerOk
+  have header : Plain run.parented run.headed := by
+    obtain ⟨_, _, same⟩ := processBlockHeader_eq run.headedOk
+    rw [same]
     exact Plain.of_validators
-  have execution : Plain headed executed := by
-    split at executionOk
-    · exact Plain.blockExecution executionOk
-    · cases executionOk
+  have execution : Plain run.headed run.executed := by
+    by_cases bellatrix : .bellatrix ≤ fork
+    · exact Plain.blockExecution (run.executedOk bellatrix)
+    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact Plain.refl _
-  have randao : Plain executed revealed := by
-    obtain ⟨_, rfl⟩ := processRandao_eq randaoOk
+  have randao : Plain run.executed run.revealed := by
+    obtain ⟨_, same⟩ := processRandao_eq run.revealedOk
+    rw [same]
     exact Plain.of_validators
-  have eth1 : Plain revealed input := by
-    split at eth1Ok
-    · obtain ⟨_, _, rest⟩ := processEth1Data_eq eth1Ok
+  have eth1 : Plain run.revealed run.voted := by
+    by_cases early : fork < .hegota
+    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.votedOk early)
       rw [← rest]
       exact Plain.of_validators
-    · cases eth1Ok
+    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
       exact Plain.refl _
   exact (paid.trans (header.trans (execution.trans (randao.trans eth1))).moves).mono
     (Nat.le_of_eq (Nat.add_zero _))

@@ -68,7 +68,7 @@ namespace MeterRules
 
 variable {Q : Meter → Meter → Prop}
 
-/-- A relation of meters that holds of each meter operation follows the rules of execution gas. -/
+/-- The meter rules, read on the meters of two frames, give the rules of execution gas. -/
 theorem toChargeRules (rules : MeterRules Q) :
     ChargeRules (fork := fork) (fun a b : Evm fork Meter => Q a.gas b.gas) where
   trans := rules.trans

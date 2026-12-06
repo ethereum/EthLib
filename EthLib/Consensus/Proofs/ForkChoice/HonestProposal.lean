@@ -1028,12 +1028,13 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   have anchorHeld : ticked.blocks[parentRoot]? = some anchorBlock := by
     simp [tickedBlocks]
   -- The transition goes through slot one, whose state names the validator as proposer.
-  obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok transition
-  obtain ⟨headed, headedOk⟩ := processBlock_header_of_lt_gloas notGloas blockOk
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  obtain ⟨headed, headedOk⟩ := processBlock_header_of_lt_gloas notGloas run.processedOk
   obtain ⟨-, -, proposerOk, -⟩ := processBlockHeader_checks headedOk
+  have slotsOk := run.advancedOk
   rw [slotOne] at slotsOk
   have names : IsProposer config .acceptAll ticked 1 v :=
-    ⟨_, anchorBlock, anchorState, advanced, head, anchorHeld, by simp [blockZero],
+    ⟨_, anchorBlock, anchorState, run.advanced, head, anchorHeld, by simp [blockZero],
       by simp [Store.blockState, tickedStates, pure, Except.pure],
       by simp [lookaheadState, stateZero, slotsOk, Except.mapError], proposerOk⟩
   -- The store holds only the anchor, so the block is new, and the handler accepts it.

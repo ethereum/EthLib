@@ -67,19 +67,21 @@ theorem Step.slashedPersistence {x y : ForkedBeaconState preset}
     (step : Step config checks x y) : SlashedPersistence x.state y.state := by
   cases step with
   | block engine signed due ok =>
-    exact .of_frame (frame_processBlock (applySignedBlock_ok ok).2.1)
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    exact .of_frame (frame_processBlock run.processedOk)
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, afterEq⟩ := advanceSlot_ok slotOk
-    have epoch : SlashedPersistence cached epoched := by
-      obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+    obtain ⟨run, afterEq⟩ := advanceSlot_steps slotOk
+    have epoch : SlashedPersistence run.cached run.epoched := by
+      obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
       · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
         exact (SlashedPersistence.of_data (congrArg (·.data)
           (processJustificationAndFinalization_keeps justifiedOk).2.2.2.2.2.1)).trans
           (.of_frame frame.toFrame)
-      · exact .refl _
+      · rw [same]
+        exact .refl _
     have advancedKept : SlashedPersistence x.state advanced :=
-      (SlashedPersistence.of_frame (frame_processSlot cachedOk)).trans
+      (SlashedPersistence.of_frame (frame_processSlot run.cachedOk)).trans
         (epoch.trans (.of_data (by rw [afterEq])))
     exact advancedKept.trans <|
       processUpgrades_induction (property := fun z => SlashedPersistence advanced z.state)

@@ -367,37 +367,37 @@ private theorem crossing_fall {z z' : ForkedBeaconState preset}
         fallGap preset.EFFECTIVE_BALANCE_INCREMENT.toNat preset.downwardBand
           old.effectiveBalance.toNat (actualBalanceAt ⟨z.fork, rewarded⟩ i) := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  obtain ⟨nextSlot, cached, epoched, sum, cachedOk, epochedOk, advancedEq⟩ :=
-    advanceSlot_ok advancedOk
-  have slotAfter : z'.state.slot = nextSlot := by
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advancedOk
+  have slotAfter : z'.state.slot = run.next := by
     rw [processUpgrades_slot upgraded, advancedEq]
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases epochedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases run.epochedOk
   swap
-  · have same := nextSlot_epoch_of_inside sum inside
+  · have same := nextSlot_epoch_of_inside run.next_toNat inside
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotAfter] at next
     omega
   -- The slot runs the epoch transition from the cached state, which keeps the registry.
-  have cachedSame : cached.validators = z.state.validators ∧
-      cached.balances = z.state.balances ∧ cached.slot = z.state.slot ∧
-      cached.pendingConsolidations = z.state.pendingConsolidations := by
+  have cachedSame : run.cached.validators = z.state.validators ∧
+      run.cached.balances = z.state.balances ∧ run.cached.slot = z.state.slot ∧
+      run.cached.pendingConsolidations = z.state.pendingConsolidations := by
     rw [cachedEq]; exact ⟨rfl, rfl, rfl, rfl⟩
-  have cachedHolds : PendingConsolidationInvariant config cached := by
-    subst cachedEq; exact holds
-  have cachedMatch : BalancesMatch cached := by
-    subst cachedEq; exact matched
-  have cachedFound : cached.validators.data[i]? = some old := by
+  have cachedHolds : PendingConsolidationInvariant config run.cached := by
+    rw [cachedEq]; exact holds
+  have cachedMatch : BalancesMatch run.cached := by
+    rw [cachedEq]; exact matched
+  have cachedFound : run.cached.validators.data[i]? = some old := by
     rw [cachedSame.1]; exact found
-  have cachedActive : isActiveAt cached (getCurrentEpoch cached) i = true := by
-    subst cachedEq; exact active
-  have cachedWithin : cached.RegistryWithinLimit := by
+  have cachedActive : isActiveAt run.cached (getCurrentEpoch run.cached) i = true := by
+    rw [cachedEq]; exact active
+  have cachedWithin : run.cached.RegistryWithinLimit := by
     unfold BeaconState.RegistryWithinLimit at within ⊢
     rw [cachedSame.1]
     exact within
   obtain ⟨justified, scored, rewarded, justifiedOk, scoredOk, rewardedOk, fall⟩ :=
     epoch_fall cachedWithin bands epochedOk cachedHolds cachedMatch delay cachedFound
       cachedActive unslashed capped
-  refine ⟨cached, justified, scored, rewarded, cachedOk, justifiedOk, scoredOk, rewardedOk, ?_⟩
+  refine ⟨run.cached, justified, scored, rewarded, run.cachedOk, justifiedOk, scoredOk,
+    rewardedOk, ?_⟩
   -- The upgrades keep the effective balance of a validator that was activated.
   obtain ⟨a, aRead, life⟩ := (registryLifecycle_advanceSlot advancedOk).validators i old found
   have activated : old.activationEpoch ≠ FAR_FUTURE_EPOCH := by
@@ -1004,12 +1004,21 @@ private theorem block_floor {f : Fork}
         min (blockQueuePaid (config := config) (checks := checks) s block v)
           -- That second amount is capped at its effective balance above the activation balance.
           (val.effectiveBalance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) := by
-  obtain ⟨input, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨_, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
   have startedFrame := frame_operationsInput started
-  obtain ⟨parented, headed, executed, revealed, paidOk, headedOk, executedOk, revealedOk,
-    votedOk⟩ := started
-  have stateOk : withdrawalState (config := config) (checks := checks) s block = .ok headed := by
-    simp only [withdrawalState, paidOk, bind, Except.bind, headedOk]
+  obtain ⟨run, rfl⟩ := started.exists_run
+  -- Before Gloas no parent payload runs, so the state after it is the state itself.
+  have paidOk : (if gloas : .glamsterdam ≤ f then
+      processParentExecutionPayload config checks s gloas block.body
+    else pure s) = .ok run.parented := by
+    split
+    · exact run.parentedOk _
+    · rename_i gloas
+      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+      rfl
+  have stateOk :
+      withdrawalState (config := config) (checks := checks) s block = .ok run.headed := by
+    simp only [withdrawalState, paidOk, bind, Except.bind, run.headedOk]
   -- The sync aggregate, from Altair, keeps the registry.
   have syncedValidators : t.validators = last.validators := by
     split at synced
@@ -1018,88 +1027,89 @@ private theorem block_floor {f : Fork}
     · simp only [pure, Except.pure, Except.ok.injEq] at synced
       rw [synced]
   -- The header keeps the registry, the balances and the slot.
-  obtain ⟨_, _, headedEq⟩ := processBlockHeader_eq headedOk
+  obtain ⟨_, _, headedEq⟩ := processBlockHeader_eq run.headedOk
   -- The RANDAO reveal and the vote keep the registry and the balances.
-  obtain ⟨_, revealedEq⟩ := processRandao_eq revealedOk
-  have inputSame : input.validators = executed.validators ∧ input.balances = executed.balances := by
-    split at votedOk
-    · obtain ⟨-, -, votedEq⟩ := processEth1Data_eq votedOk
+  obtain ⟨_, revealedEq⟩ := processRandao_eq run.revealedOk
+  have inputSame : run.result.validators = run.executed.validators ∧
+      run.result.balances = run.executed.balances := by
+    by_cases early : f < .hegota
+    · obtain ⟨-, -, votedEq⟩ := processEth1Data_eq (run.votedOk early)
       exact ⟨(congrArg BeaconState.validators votedEq).trans (by rw [revealedEq]),
         (congrArg BeaconState.balances votedEq).trans (by rw [revealedEq])⟩
-    · simp only [pure, Except.pure, Except.ok.injEq] at votedOk
-      subst votedOk revealedEq
+    · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early), revealedEq]
       exact ⟨rfl, rfl⟩
   -- From Bellatrix the execution part keeps the registry, and before it nothing runs.
-  have executedValidators : executed.validators = headed.validators := by
-    split at executedOk
-    · exact processBlockExecution_validators executedOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at executedOk
-      rw [executedOk]
-  have inputValidators : input.validators = parented.validators := by
+  have executedValidators : run.executed.validators = run.headed.validators := by
+    by_cases bellatrix : .bellatrix ≤ f
+    · exact processBlockExecution_validators (run.executedOk bellatrix)
+    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
+  have inputValidators : run.result.validators = run.parented.validators := by
     rw [inputSame.1, executedValidators, headedEq]
   -- After the payload of the parent, the registry lives on to the end of the block.
-  have lifeTail : RegistryLifecycle parented t :=
+  have lifeTail : RegistryLifecycle run.parented t :=
     (RegistryLifecycle.of_data (congrArg (·.data) inputValidators)).trans <|
       (registryLifecycle_processOperations operatedOk).trans
         (RegistryLifecycle.of_data (by rw [syncedValidators]))
   -- The payload of the parent keeps the floor and the record of the validator.
   obtain ⟨wp, foundP, effP, laterP, cappedP, floorP, sizeP, slotP⟩ : ∃ wp,
-      parented.validators.data[v.toNat]? = some wp ∧
+      run.parented.validators.data[v.toNat]? = some wp ∧
       wp.effectiveBalance = val.effectiveBalance ∧
       getCurrentEpoch s < wp.withdrawableEpoch ∧
       wp.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset f wp ∧
       min (actualBalanceAt ⟨f, s⟩ v.toNat) val.effectiveBalance.toNat ≤
-        actualBalanceAt ⟨f, parented⟩ v.toNat ∧
-      parented.validators.data.size = s.validators.data.size ∧ parented.slot = s.slot := by
-    split at paidOk
-    · rename_i gloas
-      obtain ⟨wp, rest⟩ := parent_floor (compounding gloas) ordered paidOk lifeTail found later
+        actualBalanceAt ⟨f, run.parented⟩ v.toNat ∧
+      run.parented.validators.data.size = s.validators.data.size ∧
+      run.parented.slot = s.slot := by
+    by_cases gloas : .glamsterdam ≤ f
+    · have paid := run.parentedOk gloas
+      obtain ⟨wp, rest⟩ := parent_floor (compounding gloas) ordered paid lifeTail found later
         capped exiting
       exact ⟨wp, rest.1, rest.2.1, rest.2.2.1, rest.2.2.2.1, rest.2.2.2.2,
-        (effectiveKept_parentPayload paidOk).2, (frame_processParentExecutionPayload paidOk).slot⟩
-    · simp only [pure, Except.pure, Except.ok.injEq] at paidOk
-      subst paidOk
+        (effectiveKept_parentPayload paid).2, (frame_processParentExecutionPayload paid).slot⟩
+    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
       exact ⟨val, found, rfl, later, capped, Nat.min_le_left _ _, rfl, rfl⟩
   -- The withdrawals start from a registry within its limit.
-  have headedWithin : headed.RegistryWithinLimit := by
+  have headedWithin : run.headed.RegistryWithinLimit := by
     unfold BeaconState.RegistryWithinLimit at within ⊢
     rw [headedEq]
     exact (Nat.le_of_eq sizeP).trans
       ((registryLifecycle_processBlock computed).size_le.trans within)
-  have headedFound : headed.validators.data[v.toNat]? = some wp := by
+  have headedFound : run.headed.validators.data[v.toNat]? = some wp := by
     rw [headedEq]; exact foundP
-  have headedLater : getCurrentEpoch headed < wp.withdrawableEpoch := by
-    have same : getCurrentEpoch headed = getCurrentEpoch s := by
+  have headedLater : getCurrentEpoch run.headed < wp.withdrawableEpoch := by
+    have same : getCurrentEpoch run.headed = getCurrentEpoch s := by
       rw [headedEq]
       simp only [getCurrentEpoch, slotP]
     rw [same]; exact laterP
   have headedBalance :
-      actualBalanceAt ⟨f, headed⟩ v.toNat = actualBalanceAt ⟨f, parented⟩ v.toNat := by
-    subst headedEq; rfl
+      actualBalanceAt ⟨f, run.headed⟩ v.toNat =
+        actualBalanceAt ⟨f, run.parented⟩ v.toNat := by
+    exact (congrArg (fun st => actualBalanceAt ⟨f, st⟩ v.toNat) headedEq).trans rfl
   -- The execution part pays the withdrawals.
-  have executionFloor : min (actualBalanceAt ⟨f, headed⟩ v.toNat) wp.effectiveBalance.toNat ≤
-      actualBalanceAt ⟨f, executed⟩ v.toNat +
-        min (queuePaidOf headed v)
-          (wp.effectiveBalance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) := by
-    split at executedOk
-    · exact execution_floor headedWithin executedOk headedFound headedLater
-    · simp only [pure, Except.pure, Except.ok.injEq] at executedOk
-      subst executedOk
+  have executionFloor :
+      min (actualBalanceAt ⟨f, run.headed⟩ v.toNat) wp.effectiveBalance.toNat ≤
+        actualBalanceAt ⟨f, run.executed⟩ v.toNat +
+          min (queuePaidOf run.headed v)
+            (wp.effectiveBalance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) := by
+    by_cases bellatrix : .bellatrix ≤ f
+    · exact execution_floor headedWithin (run.executedOk bellatrix) headedFound headedLater
+    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       omega
   have queue : blockQueuePaid (config := config) (checks := checks) s block v =
-      queuePaidOf headed v := by
+      queuePaidOf run.headed v := by
     by_cases electra : .pectra ≤ f
     · simp only [blockQueuePaid, queuePaidOf, electra, ↓reduceDIte, stateOk, Except.map,
         Except.toOption, Option.getD_some]
     · simp only [blockQueuePaid, queuePaidOf, electra, ↓reduceDIte]
-  have inputFound : input.validators.data[v.toNat]? = some wp := by
+  have inputFound : run.result.validators.data[v.toNat]? = some wp := by
     rw [inputValidators]; exact foundP
   -- The operations keep the floor, and the sync aggregate takes at most the seats.
   have lastClear : ∀ w, last.validators.data[v.toNat]? = some w → w.slashed = false := by
     intro w read
     exact unslashed w (by rw [syncedValidators]; exact read)
-  have operationsFloor : min (actualBalanceAt ⟨f, input⟩ v.toNat) wp.effectiveBalance.toNat ≤
-      actualBalanceAt ⟨f, last⟩ v.toNat := by
+  have operationsFloor :
+      min (actualBalanceAt ⟨f, run.result⟩ v.toNat) wp.effectiveBalance.toNat ≤
+        actualBalanceAt ⟨f, last⟩ v.toNat := by
     by_cases electra : .pectra ≤ f
     · exact processOperations_floor electra (startedFrame.balancesMatch matched)
         operatedOk inputFound cappedP lastClear
@@ -1131,8 +1141,8 @@ private theorem block_floor {f : Fork}
       subst synced
       exact Nat.le_add_right _ _
   rw [queue]
-  have inputBalance : actualBalanceAt ⟨f, input⟩ v.toNat =
-      actualBalanceAt ⟨f, executed⟩ v.toNat := by
+  have inputBalance : actualBalanceAt ⟨f, run.result⟩ v.toNat =
+      actualBalanceAt ⟨f, run.executed⟩ v.toNat := by
     simp only [actualBalanceAt, inputSame.2]
   rw [inputBalance, effP] at operationsFloor
   rw [headedBalance, effP] at executionFloor
@@ -1221,11 +1231,12 @@ private theorem partialsSame_processEpoch (altair : .altair ≤ fork)
 private theorem partialsSame_advanceSlot (altair : .altair ≤ fork)
     (computed : advanceSlot config checks state = .ok after) : PartialsSame state after := by
   intro electra
-  obtain ⟨next, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-  · exact partialsSame_processEpoch altair epochedOk electra
-  · rfl
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  · rw [cachedEq] at epochedOk
+    exact partialsSame_processEpoch altair epochedOk electra
+  · rw [AdvanceSlotRun.result, same, cachedEq]
 
 /-- From Altair, advancing to a later slot keeps the queue of pending partial withdrawals. -/
 theorem processSlots_pendingPartialWithdrawals (altair : .altair ≤ fork) {slot : Slot}
@@ -1581,34 +1592,47 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
       ∀ w ∈ new, getCurrentEpoch s < w.withdrawableEpoch := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
-  obtain ⟨voted, operated, started, operatedOk, -, synced⟩ := processBlock_operationsInput ok
+  obtain ⟨_, operated, started, operatedOk, -, synced⟩ := processBlock_operationsInput ok
   have slot := (frame_operationsInput started).slot
-  obtain ⟨parented, headed, executed, revealed, paid, headedOk, executedOk, revealedOk,
-    votedOk⟩ := started
-  have stateOk : withdrawalState (config := config) (checks := checks) s block = .ok headed := by
+  obtain ⟨run, rfl⟩ := started.exists_run
+  -- Before Gloas no parent payload runs, so the state after it is the state itself.
+  have paid : (if gloas : .glamsterdam ≤ fork then
+      processParentExecutionPayload config checks s gloas block.body
+    else pure s) = .ok run.parented := by
+    split
+    · exact run.parentedOk _
+    · rename_i gloas
+      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+      rfl
+  have headedOk := run.headedOk
+  have executedOk := run.executedOk bellatrix
+  have revealedOk := run.revealedOk
+  have stateOk :
+      withdrawalState (config := config) (checks := checks) s block = .ok run.headed := by
     simp only [withdrawalState, paid, bind, Except.bind, headedOk]
-  simp only [bellatrix, altair, ↓reduceDIte] at executedOk synced
+  simp only [altair] at synced
   -- The payload of the parent appends entries not yet withdrawable, and keeps the slot.
-  obtain ⟨parentAppend, parentSlot⟩ : QueueAppend s parented ∧ parented.slot = s.slot := by
-    split at paid
-    · exact ⟨parent_queueAppend paid, (frame_processParentExecutionPayload paid).slot⟩
-    · simp only [pure, Except.pure, Except.ok.injEq] at paid
-      subst paid
+  obtain ⟨parentAppend, parentSlot⟩ :
+      QueueAppend s run.parented ∧ run.parented.slot = s.slot := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · have paidOk := run.parentedOk gloas
+      exact ⟨parent_queueAppend paidOk, (frame_processParentExecutionPayload paidOk).slot⟩
+    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
       exact ⟨.of_same (PartialsSame.refl _), rfl⟩
   obtain ⟨parentNew, parentQueue, parentLate⟩ := parentAppend electra
   obtain ⟨_, _, headedEq⟩ := processBlockHeader_eq headedOk
-  have headedQueue : (headed.pendingPartialWithdrawals electra).data.toList =
+  have headedQueue : (run.headed.pendingPartialWithdrawals electra).data.toList =
       (s.pendingPartialWithdrawals electra).data.toList ++ parentNew := by
     rw [headedEq]
     exact parentQueue
-  have headedEpoch : getCurrentEpoch headed = getCurrentEpoch s := by
+  have headedEpoch : getCurrentEpoch run.headed = getCurrentEpoch s := by
     rw [headedEq]
     simp only [getCurrentEpoch, parentSlot]
   -- The withdrawals read the queue by the fullness of the parent, and drop what they read.
   obtain ⟨partials, count, readOk, executedQueue⟩ : ∃ partials count,
-      queueRead headed electra = .ok (partials, count) ∧
-      (executed.pendingPartialWithdrawals electra).data.toList =
-        (headed.pendingPartialWithdrawals electra).data.toList.drop count := by
+      queueRead run.headed electra = .ok (partials, count) ∧
+      (run.executed.pendingPartialWithdrawals electra).data.toList =
+        (run.headed.pendingPartialWithdrawals electra).data.toList.drop count := by
     rcases blockExecution_departureQueues electra executedOk with
       ⟨full, expected, expectedOk, executedFrame⟩ | ⟨gloas, empty, executedFrame⟩
     · obtain ⟨prior, partials, start, next, partialsOk, read⟩ :=
@@ -1620,7 +1644,7 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
             partialsOk, bind, Except.bind, pure, Except.pure]
         · simp only [gloas, ↓reduceDIte, full gloas, ↓reduceIte, builtOk, partialsOk, bind,
             Except.bind, pure, Except.pure]
-      · rw [← updatePendingPartialWithdrawals_toList headed electra]
+      · rw [← updatePendingPartialWithdrawals_toList run.headed electra]
         exact congrArg (·.2.2.2.2.toList) executedFrame
     · refine ⟨#[], 0, ?_, ?_⟩
       · simp only [queueRead, gloas, ↓reduceDIte, empty, Bool.false_eq_true, ↓reduceIte, pure,
@@ -1628,15 +1652,14 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
       · rw [List.drop_zero]
         exact congrArg (·.2.2.2.2.toList) executedFrame
   -- The RANDAO reveal and the vote keep the queue.
-  have votedQueue : voted.pendingPartialWithdrawals electra =
-      executed.pendingPartialWithdrawals electra := by
+  have votedQueue : run.result.pendingPartialWithdrawals electra =
+      run.executed.pendingPartialWithdrawals electra := by
     obtain ⟨_, revealedEq⟩ := processRandao_eq revealedOk
-    split at votedOk
-    · obtain ⟨-, -, votedEq⟩ := processEth1Data_eq votedOk
+    by_cases early : fork < .hegota
+    · obtain ⟨-, -, votedEq⟩ := processEth1Data_eq (run.votedOk early)
       exact (congrArg (fun u => u.pendingPartialWithdrawals electra) votedEq).trans
         (by rw [revealedEq])
-    · simp only [pure, Except.pure, Except.ok.injEq] at votedOk
-      rw [← votedOk, revealedEq]
+    · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early), revealedEq]
   obtain ⟨new, queue, late⟩ := operations_queueAppend operatedOk electra
   -- Before PQ the sync aggregate keeps the queue, and from PQ nothing runs in its place.
   have syncedQueue : t.pendingPartialWithdrawals electra =
@@ -1646,7 +1669,7 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
       rw [syncedEq]
     · cases synced
       rfl
-  refine ⟨headed, partials, count, parentNew, new, stateOk, headedEpoch, headedQueue,
+  refine ⟨run.headed, partials, count, parentNew, new, stateOk, headedEpoch, headedQueue,
     parentLate, readOk, ?_, ?_⟩
   · rw [syncedQueue, ← executedQueue, ← votedQueue]
     exact queue
@@ -1750,7 +1773,8 @@ private theorem run_partialLedger {x y : ForkedBeaconState preset}
     refine ⟨[], 0, fun _ => 0, ?_⟩
     simp [runQueuePaid]
   · intro f s t engine signed due ok pre ih epochT electraT
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     have epochS : getCurrentEpoch s = getCurrentEpoch x.state := by
       rw [← epochT]
       simp only [getCurrentEpoch, processBlock_slot processed]
@@ -2032,7 +2056,8 @@ private theorem run_floor {x y : ForkedBeaconState preset} (tail : Run config ch
   · intro _ _ _
     exact ⟨0, by simp [Run.blockCount], Nat.zero_le _, fun _ => Nat.zero_le _⟩
   · intro f s t engine signed due ok pre ih withinT epochT clearT
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     have epochS : getCurrentEpoch s = getCurrentEpoch x.state := by
       rw [← epochT]
       simp only [getCurrentEpoch, processBlock_slot processed]
@@ -2105,7 +2130,8 @@ private theorem scores_of_same_epoch {x y : ForkedBeaconState preset}
     (fun _ => rfl)
     (fun _ _ _ ok pre ih aw => by
       have grows := Nat.lt_of_lt_of_le inside pre.validators_size_le
-      rw [scoreKept_processBlock (applySignedBlock_ok ok).2.1 grows aw]
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      rw [scoreKept_processBlock blockRun.processedOk grows aw]
       exact ih aw)
     (fun _ _ lastEq cachedOk _ ih aw => by
       subst lastEq
@@ -2122,7 +2148,9 @@ private theorem finalized_of_same_epoch {x y : ForkedBeaconState preset}
   Run.induction_of_same_epoch
     (motive := fun w _ => w.state.finalizedCheckpoint = x.state.finalizedCheckpoint)
     rfl
-    (fun _ _ _ ok _ ih => (frame_processBlock (applySignedBlock_ok ok).2.1).finalized.trans ih)
+    (fun _ _ _ ok _ ih => by
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      exact (frame_processBlock run.processedOk).finalized.trans ih)
     (fun _ _ lastEq cachedOk _ ih => by
       subst lastEq
       obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
@@ -2544,7 +2572,8 @@ theorem effectiveFall_le
           (Array.mem_of_getElem? foundS)
       have tEpoch : getCurrentEpoch t = getCurrentEpoch R.state := by
         rw [← sEpochR]
-        simp only [getCurrentEpoch, processBlock_slot (applySignedBlock_ok ok).2.1]
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        simp only [getCurrentEpoch, processBlock_slot blockRun.processedOk]
       -- The validator stays active at the end of the block, so it exits after the epoch.
       have exiting : ∀ w, t.validators.data[v.toNat]? = some w →
           getCurrentEpoch s < w.exitEpoch := by
@@ -2557,8 +2586,9 @@ theorem effectiveFall_le
         simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at isActiveT
         rw [sEpochR]
         exact isActiveT.2
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       have floor := block_floor (fun _ => caps.compounding) withinT invS.balancesMatch
-        invS.exitsOrdered (applySignedBlock_ok ok).2.1 foundS later capS exiting clearAfter
+        invS.exitsOrdered blockRun.processedOk foundS later capS exiting clearAfter
       rw [effS] at floor
       -- From Altair the sync amount is the one read at `P`, and before it there is none.
       split at floor

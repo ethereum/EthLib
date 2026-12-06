@@ -9,6 +9,7 @@ public import EthLib.Consensus.HonestProposer
 public import EthLib.Consensus.Proofs.Enr
 public import EthLib.Consensus.Proofs.Containers.Requests
 import EthLib.Consensus.Proofs.HonestAggregation
+import EthLib.Consensus.Proofs.Transition.StateTransition
 
 /-!
 # Proofs: what an honest proposer computes
@@ -309,18 +310,18 @@ theorem stateTransition_of_computeNewStateRoot {config : Config} {checks : Signa
         ⟨{ block with stateRoot := root }, signature, xmssSignature⟩ = .ok post ∧
       SszType.hashTreeRoot post = .ok root := by
   obtain ⟨post, transitioned, rooted⟩ := computeNewStateRoot_eq_ok_iff.mp computed
-  refine ⟨post, ?_, rooted⟩
-  unfold stateTransition at transitioned ⊢
-  obtain ⟨slotted, slotsOk, applied⟩ := bind_ok_iff.mp transitioned
-  -- Without the checks of the result, the block only runs.
-  have processed : processBlock config checks engine slotted block = .ok post := by
-    simp only [applySignedBlock, checkBlockSignature, checkStateRoot, bind, Except.bind, pure,
-      Except.pure] at applied
-    cases ran : processBlock config checks engine slotted block <;> simp_all
-  simp only [slotsOk, bind, Except.bind]
-  simp only [applySignedBlock, checkBlockSignature, checkStateRoot, signed slotted slotsOk, ensure,
-    ite_true, processBlock_stateRoot, processed, bind, Except.bind, liftSsz, rooted,
-    Except.mapError, pure, Except.pure]
+  obtain ⟨run, rfl⟩ := stateTransition_steps transitioned
+  -- The block with the new root runs as the block without it, and it then passes both checks.
+  exact ⟨run.result, stateTransition_eq_result
+    (signed := ⟨{ block with stateRoot := root }, signature, xmssSignature⟩)
+    (validateResult := true)
+    { advanced := run.advanced
+      advancedOk := run.advancedOk
+      signatureOk := fun _ => signed run.advanced run.advancedOk
+      processed := run.processed
+      processedOk :=
+        (processBlock_stateRoot config checks engine run.advanced block root).trans run.processedOk
+      rootOk := fun _ => rooted }, rooted⟩
 
 /-! ## The on-chain aggregate -/
 

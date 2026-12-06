@@ -198,36 +198,37 @@ theorem advanceSlot_justifies {config : Config} {checks : SignatureChecks}
           ∃ indices, getPendingAttestingIndices config state pending = .ok indices ∧ v ∈ indices)) :
     (if recent then getCurrentEpoch state else getPreviousEpoch state) ≤
       after.currentJustifiedCheckpoint.epoch := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advanced
-  have boundary : next % preset.SLOTS_PER_EPOCH = 0 := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps advanced
+  have boundary : run.next % preset.SLOTS_PER_EPOCH = 0 := by
     apply UInt64.toNat_inj.mp
-    simpa [UInt64.toNat_mod, sum] using lastSlot
+    simpa [UInt64.toNat_mod, run.next_toNat] using lastSlot
+  have epochedOk := run.epochedOk
   rw [epochIfLast_of_boundary boundary] at epochedOk
   obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
-  change _ ≤ epoched.currentJustifiedCheckpoint.epoch
+  change _ ≤ run.epoched.currentJustifiedCheckpoint.epoch
   rw [frame.currentJustified]
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have current : getCurrentEpoch cached = getCurrentEpoch state := by rw [cachedEq]; rfl
-  have previous : getPreviousEpoch cached = getPreviousEpoch state := by rw [cachedEq]; rfl
-  have roots : getBlockRoot cached
-      (if recent then getCurrentEpoch cached else getPreviousEpoch cached) = .ok root := by
-    rw [current, previous, getBlockRoot_processSlot cachedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have current : getCurrentEpoch run.cached = getCurrentEpoch state := by rw [cachedEq]; rfl
+  have previous : getPreviousEpoch run.cached = getPreviousEpoch state := by rw [cachedEq]; rfl
+  have roots : getBlockRoot run.cached
+      (if recent then getCurrentEpoch run.cached else getPreviousEpoch run.cached) = .ok root := by
+    rw [current, previous, getBlockRoot_processSlot run.cachedOk
       (slot_lt_epoch_add_historical positive window (by cases recent <;> simp))]
     exact rootOk
-  have totalEq : getTotalActiveBalance cached = getTotalActiveBalance state := by
+  have totalEq : getTotalActiveBalance run.cached = getTotalActiveBalance state := by
     rw [cachedEq]; rfl
-  have balanceEq : ∀ index, balanceAt cached index = balanceAt state index := by
+  have balanceEq : ∀ index, balanceAt run.cached index = balanceAt state index := by
     intro index; rw [cachedEq]; rfl
   have result := processJustificationAndFinalization_justifies (voters := voters)
     justifiedOk (current.symm ▸ counted) recent roots (totalEq.trans totalOk) ?_ ?_
   · simpa [current, previous] using result
   · simpa only [balanceEq] using quorum
-  · have activeEq : ∀ epoch, getActiveValidatorIndices cached epoch =
+  · have activeEq : ∀ epoch, getActiveValidatorIndices run.cached epoch =
         getActiveValidatorIndices state epoch := by
       intro epoch
       rw [cachedEq]
       rfl
-    have pendingEq : ∀ pending, getPendingAttestingIndices config cached pending =
+    have pendingEq : ∀ pending, getPendingAttestingIndices config run.cached pending =
         getPendingAttestingIndices config state pending := by
       intro pending
       rw [cachedEq]
@@ -254,14 +255,15 @@ theorem advanceSlot_total_of_last {config : Config} {checks : SignatureChecks}
     (lastSlot : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     (counted : GENESIS_EPOCH + 1 < getCurrentEpoch state) :
     ∃ total, getTotalActiveBalance state = .ok total := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, -⟩ := advanceSlot_ok advanced
-  have boundary : next % preset.SLOTS_PER_EPOCH = 0 := by
+  obtain ⟨run, -⟩ := advanceSlot_steps advanced
+  have boundary : run.next % preset.SLOTS_PER_EPOCH = 0 := by
     apply UInt64.toNat_inj.mp
-    simpa [UInt64.toNat_mod, sum] using lastSlot
+    simpa [UInt64.toNat_mod, run.next_toNat] using lastSlot
+  have epochedOk := run.epochedOk
   rw [epochIfLast_of_boundary boundary] at epochedOk
   obtain ⟨justified, justifiedOk, -⟩ := processEpoch_frame epochedOk
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have current : getCurrentEpoch cached = getCurrentEpoch state := by rw [cachedEq]; rfl
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have current : getCurrentEpoch run.cached = getCurrentEpoch state := by rw [cachedEq]; rfl
   obtain ⟨total, totalOk⟩ := processJustificationAndFinalization_totalActiveBalance justifiedOk
       (current.symm ▸ counted)
   refine ⟨total, ?_⟩
@@ -308,28 +310,20 @@ private theorem advanceSlot_inside_keeps {config : Config} {checks : SignatureCh
         recentParticipation state altair current) ∧
       (∀ before current, recentPending after before current =
         recentPending state before current) := by
-  have computed' := computed
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have notBoundary : ¬next % preset.SLOTS_PER_EPOCH = 0 := fun boundary =>
-    inside (by simpa [UInt64.toNat_mod, sum] using congrArg UInt64.toNat boundary)
-  have epochedEq : cached = epoched :=
-    Except.ok.inj ((epochIfLast_of_inside notBoundary).symm.trans epochedOk)
-  subst epochedEq
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have notBoundary : ¬run.next % preset.SLOTS_PER_EPOCH = 0 := fun boundary =>
+    inside (by simpa [UInt64.toNat_mod, run.next_toNat] using congrArg UInt64.toNat boundary)
+  have epochedEq : run.cached = run.epoched :=
+    Except.ok.inj ((epochIfLast_of_inside notBoundary).symm.trans run.epochedOk)
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  -- Without the epoch step, the step is the cached state at the next slot.
+  rw [AdvanceSlotRun.result, ← epochedEq]
   refine ⟨fun other => ?_, fun _ _ => by rw [cachedEq]; rfl,
     fun _ _ => by rw [cachedEq]; rfl⟩
-  have epochOther : epochIfLast config other next cached = .ok cached :=
+  -- With other checks, the epoch step keeps the cached state too, so the same run goes through.
+  have epochOther : epochIfLast config other run.next run.cached = .ok run.cached :=
     epochIfLast_of_inside notBoundary
-  simp only [advanceSlot, bind_ok_iff] at computed' ⊢
-  obtain ⟨next', nextOk, cached', cachedOk', epoched', -, done⟩ := computed'
-  have same : cached' = cached := Except.ok.inj (cachedOk'.symm.trans cachedOk)
-  subst same
-  have nextSame : next' = next := by
-    simp only [pure, Except.pure, Except.ok.injEq] at done
-    have := congrArg BeaconState.slot done
-    simpa using this
-  subst nextSame
-  exact ⟨next', nextOk, cached', cachedOk', cached', epochOther, rfl⟩
+  exact advanceSlot_eq_result { run with epoched := run.cached, epochedOk := epochOther }
 
 /-- Slots inside an epoch keep its recent root, target flags and pending attestations.
 
@@ -594,13 +588,14 @@ theorem pendingAtOwnEpoch_stateTransition {anchorEpoch : Epoch} {config : Config
     (holds : PendingAtOwnEpoch anchorEpoch state) (sound : Invariant state)
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     PendingAtOwnEpoch anchorEpoch after := by
-  obtain ⟨advanced, slotsOk, _, _, blockOk, _⟩ := stateTransition_ok computed
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, _, advancing⟩ := slotsOk
   exact pendingAtOwnEpoch_block ((advanceSlots_invariant_of
     (fun s t => PendingAtOwnEpoch anchorEpoch s → PendingAtOwnEpoch anchorEpoch t) (fun _ kept =>
         kept)
     (fun _ one two kept => two (one kept)) (fun _ ok kept => pendingAtOwnEpoch_advanceSlot kept ok)
-    sound advancing).2.2 holds) blockOk
+    sound advancing).2.2 holds) run.processedOk
 
 end EthLib.Consensus

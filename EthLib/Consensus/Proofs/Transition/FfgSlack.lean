@@ -224,17 +224,17 @@ theorem advanceSlot_getBlockRoot_currentJustified_of_ne
       getBlockRoot state after.currentJustifiedCheckpoint.epoch =
         .ok after.currentJustifiedCheckpoint.root ∧
       (state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have cachedFrame := frame_processSlot cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := frame_processSlot run.cachedOk
   dsimp only at changed ⊢
   clear computed
-  have currentEq : getCurrentEpoch cached = getCurrentEpoch state := by
+  have currentEq : getCurrentEpoch run.cached = getCurrentEpoch state := by
     simp only [getCurrentEpoch, cachedFrame.slot]
-  have previousEq : getPreviousEpoch cached = getPreviousEpoch state := by
+  have previousEq : getPreviousEpoch run.cached = getPreviousEpoch state := by
     unfold getPreviousEpoch
     rw [currentEq]
   -- The slot ends an epoch, as only the epoch step changes the checkpoint.
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, unchanged⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     rw [frame.currentJustified] at changed ⊢
     rcases processJustificationAndFinalization_currentJustified justifiedOk with same |
@@ -243,14 +243,15 @@ theorem advanceSlot_getBlockRoot_currentJustified_of_ne
       exact absurd rfl changed
     rw [currentEq, previousEq] at recent
     -- The caching keeps the root of the recent epoch.
-    rw [getBlockRoot_processSlot cachedOk (slot_lt_epoch_add_historical
-      (slotsPerEpoch_pos_of_mod sum boundary) window recent.symm)] at rootOk
-    have nextEq : next = state.slot + 1 := by
+    rw [getBlockRoot_processSlot run.cachedOk (slot_lt_epoch_add_historical
+      (slotsPerEpoch_pos_of_mod run.next_toNat boundary) window recent.symm)] at rootOk
+    have nextEq : run.next = state.slot + 1 := by
       apply UInt64.toNat_inj.mp
-      rw [UInt64.toNat_add, UInt64.toNat_one, ← sum, Nat.mod_eq_of_lt next.toNat_lt]
+      rw [UInt64.toNat_add, UInt64.toNat_one, ← run.next_toNat, Nat.mod_eq_of_lt run.next.toNat_lt]
     rw [← nextEq]
     exact ⟨recent, rootOk, boundary⟩
-  · exact absurd cachedFrame.currentJustified changed
+  · rw [unchanged] at changed
+    exact absurd cachedFrame.currentJustified changed
 
 /-- One slot keeps the two justified checkpoints slack-justified in the model.
 
@@ -289,17 +290,17 @@ theorem advanceSlot_slackJustifiedCheckpoints
     (holds : SlackJustifiedCheckpoints V U W genesis votes block state)
     (computed : advanceSlot config checks state = .ok after) :
     SlackJustifiedCheckpoints V U W genesis votes block after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have cachedFrame := frame_processSlot cachedOk
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have validators : cached.validators = state.validators := by rw [cachedEq]
-  have currentEq : getCurrentEpoch cached = getCurrentEpoch state := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := frame_processSlot run.cachedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have validators : run.cached.validators = state.validators := by rw [cachedEq]
+  have currentEq : getCurrentEpoch run.cached = getCurrentEpoch state := by
     simp only [getCurrentEpoch, cachedFrame.slot]
-  have previousEq : getPreviousEpoch cached = getPreviousEpoch state := by
+  have previousEq : getPreviousEpoch run.cached = getPreviousEpoch state := by
     unfold getPreviousEpoch
     rw [currentEq]
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-  · have positive := slotsPerEpoch_pos_of_mod sum boundary
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  · have positive := slotsPerEpoch_pos_of_mod run.next_toNat boundary
     -- When the slot ends an epoch, justification runs at the state after the caching of the slot.
     --
     -- That caching keeps the roots of the recent epochs, the flags, the checkpoints and the stakes.
@@ -310,36 +311,39 @@ theorem advanceSlot_slackJustifiedCheckpoints
     --
     -- So the roots of both recent epochs stay when the buffer of roots covers two epochs.
     have roots : ∀ current : Bool,
-        getBlockRoot cached (if current then getCurrentEpoch state else getPreviousEpoch state) =
+        getBlockRoot run.cached
+            (if current then getCurrentEpoch state else getPreviousEpoch state) =
           getBlockRoot state
             (if current then getCurrentEpoch state else getPreviousEpoch state) := by
       intro current
-      refine getBlockRoot_processSlot cachedOk (slot_lt_epoch_add_historical positive window ?_)
+      refine getBlockRoot_processSlot run.cachedOk
+        (slot_lt_epoch_add_historical positive window ?_)
       cases current
       · exact .inr rfl
       · exact .inl rfl
     have last : (state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 := by
-      have nextEq : next = state.slot + 1 := by
+      have nextEq : run.next = state.slot + 1 := by
         apply UInt64.toNat_inj.mp
-        rw [UInt64.toNat_add, UInt64.toNat_one, ← sum, Nat.mod_eq_of_lt next.toNat_lt]
+        rw [UInt64.toNat_add, UInt64.toNat_one, ← run.next_toNat,
+          Nat.mod_eq_of_lt run.next.toNat_lt]
       rw [← nextEq]
       exact boundary
-    have active : ∀ epoch, getActiveValidatorIndices cached epoch =
+    have active : ∀ epoch, getActiveValidatorIndices run.cached epoch =
         getActiveValidatorIndices state epoch := by
       intro epoch
       unfold getActiveValidatorIndices
       rw [validators]
-    have balances : ∀ index, balanceAt cached index = balanceAt state index := by
+    have balances : ∀ index, balanceAt run.cached index = balanceAt state index := by
       intro index
       unfold balanceAt
       rw [validators]
-    have flagsCached : TargetFlagsVoted attested cached :=
-      flagsVoted.of_processSlot positive window cachedOk
-    have pendingCached : PendingVoted config attested cached :=
-      pendingVoted.of_processSlot cachedOk
+    have flagsCached : TargetFlagsVoted attested run.cached :=
+      flagsVoted.of_processSlot positive window run.cachedOk
+    have pendingCached : PendingVoted config attested run.cached :=
+      pendingVoted.of_processSlot run.cachedOk
     have largeCached : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
-        2 * stake (fun index => balanceAt cached index.toNat)
-          (getActiveValidatorIndices cached (getCurrentEpoch cached)).toFinset := by
+        2 * stake (fun index => balanceAt run.cached index.toNat)
+          (getActiveValidatorIndices run.cached (getCurrentEpoch run.cached)).toFinset := by
       simp only [balances, active, currentEq]
       exact large last
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
@@ -366,7 +370,7 @@ theorem advanceSlot_slackJustifiedCheckpoints
       rw [currentEq, previousEq] at recent
       have targetSets := sets changed
       intro root rootOk
-      rw [getBlockRoot_processSlot cachedOk
+      rw [getBlockRoot_processSlot run.cachedOk
         (slot_lt_epoch_add_historical positive window recent.symm)] at rootOk
       simp only [active, balances, currentEq]
       exact targetSets root rootOk
@@ -377,7 +381,8 @@ theorem advanceSlot_slackJustifiedCheckpoints
     · unfold SlackJustifiedCheckpoints
       rw [cachedFrame.previousJustified, cachedFrame.currentJustified]
       exact holds
-  · unfold SlackJustifiedCheckpoints
+  · rw [AdvanceSlotRun.result, same]
+    unfold SlackJustifiedCheckpoints
     rw [cachedFrame.previousJustified, cachedFrame.currentJustified]
     exact holds
 

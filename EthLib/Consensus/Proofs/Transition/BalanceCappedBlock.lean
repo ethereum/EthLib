@@ -839,50 +839,54 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
         now.effectiveBalance = validator.effectiveBalance ∧
         withdrawalMaxEffectiveBalance preset fork now =
           withdrawalMaxEffectiveBalance preset fork validator := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  obtain ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk,
-    eth1Ok⟩ := started
+  obtain ⟨_, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := started.exists_run
   -- From Gloas the payload of the parent runs first, and keeps the validator and its balance.
-  have paid : Still index state parented ∧ BlockFixed state parented := by
-    split at paidOk
-    · rename_i gloas
+  have paid : Still index state run.parented ∧ BlockFixed state run.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · have paidOk := run.parentedOk gloas
       exact ⟨still_processParentExecutionPayload paidOk found (unrequestedParent gloas),
         (down_processParentExecutionPayload (index := index) paidOk).2⟩
-    · cases paidOk
+    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
       exact ⟨Still.refl _ _, BlockFixed.refl _⟩
   -- The header keeps everything that the withdrawals read of the validator.
-  have header : Still index parented headed ∧ headed.slot = parented.slot ∧
-      headed.currentSyncCommittee = parented.currentSyncCommittee := by
-    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headerOk
+  have header : Still index run.parented run.headed ∧ run.headed.slot = run.parented.slot ∧
+      run.headed.currentSyncCommittee = run.parented.currentSyncCommittee := by
+    obtain ⟨_, _, same⟩ := processBlockHeader_eq run.headedOk
+    rw [same]
     exact ⟨Still.of_eq rfl rfl rfl index, rfl, rfl⟩
   have early := paid.1.trans header.1
-  have atHeaded : headed.validators.data[index]? = some validator := early.2.1.trans found
-  have epoch : getCurrentEpoch headed = getCurrentEpoch state := by
+  have atHeaded : run.headed.validators.data[index]? = some validator := early.2.1.trans found
+  have epoch : getCurrentEpoch run.headed = getCurrentEpoch state := by
     simp only [getCurrentEpoch, header.2.1, paid.2.1]
   -- From Bellatrix the execution part runs, with the withdrawals from Capella.
   have execution : CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator)
-      headed executed ∧ executed.validators = headed.validators ∧
-      executed.currentSyncCommittee = headed.currentSyncCommittee := by
-    split at executionOk
-    · exact ⟨capped_processBlockExecution executionOk atHeaded (by rw [epoch]; exact unwithdrawable)
-        (early.2.2 unqueued), processBlockExecution_validators executionOk,
+      run.headed run.executed ∧ run.executed.validators = run.headed.validators ∧
+      run.executed.currentSyncCommittee = run.headed.currentSyncCommittee := by
+    by_cases bellatrix : .bellatrix ≤ fork
+    · have executionOk := run.executedOk bellatrix
+      exact ⟨capped_processBlockExecution executionOk atHeaded
+        (by rw [epoch]; exact unwithdrawable) (early.2.2 unqueued),
+        processBlockExecution_validators executionOk,
         (down_processBlockExecution (index := index) executionOk).2.2.2.1⟩
-    · cases executionOk
+    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact ⟨CappedNotLowered.refl _ _ _, rfl, rfl⟩
   -- The RANDAO reveal and the vote on the deposit contract keep the balances and the registry.
-  have late : input.balances = executed.balances ∧ input.validators = executed.validators ∧
-      input.currentSyncCommittee = executed.currentSyncCommittee := by
-    obtain ⟨_, rfl⟩ := processRandao_eq randaoOk
-    split at eth1Ok
-    · obtain ⟨_, _, rest⟩ := processEth1Data_eq eth1Ok
+  have late : run.result.balances = run.executed.balances ∧
+      run.result.validators = run.executed.validators ∧
+      run.result.currentSyncCommittee = run.executed.currentSyncCommittee := by
+    obtain ⟨_, revealedEq⟩ := processRandao_eq run.revealedOk
+    by_cases voting : fork < .hegota
+    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.votedOk voting)
+      rw [revealedEq] at rest
       exact ⟨congrArg (·.balances) rest, congrArg (·.validators) rest,
         congrArg (·.currentSyncCommittee) rest⟩
-    · cases eth1Ok
+    · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt voting), revealedEq]
       exact ⟨rfl, rfl, rfl⟩
-  have atExecuted : executed.validators.data[index]? = some validator := by
+  have atExecuted : run.executed.validators.data[index]? = some validator := by
     rw [execution.2.1]
     exact atHeaded
-  have atInput : input.validators.data[index]? = some validator := by
+  have atInput : run.result.validators.data[index]? = some validator := by
     rw [late.2.1]
     exact atExecuted
   have operations := rise_processOperations operated atInput unproposed unattested unrequested
@@ -900,7 +904,7 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
     · cases synced
       exact Rise.refl _ _
   -- Every other step of a block raises a balance or keeps it.
-  have whole : Rise index executed after :=
+  have whole : Rise index run.executed after :=
     (Rise.of_eq late.1 late.2.1 index).trans (operations.trans sync)
   refine ⟨(early.rise.capped _).trans (execution.1.trans (whole.capped _)), ?_⟩
   obtain ⟨now, atNow, key, cap⟩ := whole.2 validator atExecuted

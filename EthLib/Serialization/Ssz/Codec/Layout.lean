@@ -94,7 +94,7 @@ def selectorWord (selector : Nat) : Except Err Bytes := do
   --
   -- The root is `H(r || s)`.
   checkSelector selector
-  return lengthWord selector
+  lengthWord selector
 
 /-- Place consecutive field values at active positions, leaving zero leaves in gaps. -/
 def placeSlots : List Bool → List (Desc × Value) → Except Err (List (Option (Desc × Value)))
@@ -169,7 +169,7 @@ def merkleLayout (shape : Desc) (value : Value) : Except Err MerkleLayout :=
     -- ByteList[N]: `H(r || len)`, `r` the root of its packed bytes in `ceil(N / 32)` chunks.
     --
     -- The count mixed in is the byte count, which is also the element count here.
-    return .packing (packBytes data) (some (chunksForBytes limit)) (lengthWord data.size)
+    return .packing (packBytes data) (some (chunksForBytes limit)) (← lengthWord data.size)
   -- Bitvector[N]: the root of its packed bits in `ceil(N / 256)` chunks.
   --
   -- A fixed bit count is recovered from the type, so nothing is mixed in.
@@ -179,7 +179,7 @@ def merkleLayout (shape : Desc) (value : Value) : Except Err MerkleLayout :=
   | .bitList limit, .bits data => do
     if data.size > limit then throw (.overLimit limit data.size)
     -- Bitlist[N]: `H(r || len)`, `r` the root of its packed bits in `ceil(N / 256)` chunks.
-    return .packing (packedBits data) (some (chunksForBits limit)) (lengthWord data.size)
+    return .packing (packedBits data) (some (chunksForBits limit)) (← lengthWord data.size)
   -- EIP-7916, ProgressiveBitlist: `H(r || len)`, `r` the progressive root of its packed bits.
   --
   -- No capacity bounds a progressive shape, so its nodes go on a spine instead.
@@ -187,7 +187,7 @@ def merkleLayout (shape : Desc) (value : Value) : Except Err MerkleLayout :=
     -- A declared limit bounds the value as it bounds the encoding, though it shapes no tree.
     boundCheck limit data.size
     -- The count mixed in is the bit count, not the number of packed nodes.
-    return .packing (packedBits data) none (lengthWord data.size)
+    return .packing (packedBits data) none (← lengthWord data.size)
   | .vector element length, .seq elements => do
     if elements.length != length then throw (.scope length elements.length)
     -- Vector[type, N]: the root of its elements, with no mix-in.
@@ -197,14 +197,14 @@ def merkleLayout (shape : Desc) (value : Value) : Except Err MerkleLayout :=
   | .list element limit, .seq elements => do
     if elements.length > limit then throw (.overLimit limit elements.length)
     -- List[type, N]: `H(r || len)`, `r` the root of its elements, for `N` elements.
-    sequenceLayout element elements (some limit) (lengthWord elements.length)
+    sequenceLayout element elements (some limit) (← lengthWord elements.length)
   | .progressiveList element limit, .seq elements => do
     -- EIP-7916 sets no limit; a limit EthLib declares bounds the value, though it shapes no tree.
     boundCheck limit elements.length
     -- EIP-7916, ProgressiveList[type]: `H(r || len)`, `r` the progressive root of its elements.
     --
     -- The count mixed in is the element count, never the number of nodes they packed into.
-    sequenceLayout element elements none (lengthWord elements.length)
+    sequenceLayout element elements none (← lengthWord elements.length)
   | .container _ fields, .seq values => do
     if fields.length != values.length then throw .typeMismatch
     -- Container: the root of the roots of its fields, one chunk per field, no mix-in.
@@ -213,7 +213,7 @@ def merkleLayout (shape : Desc) (value : Value) : Except Err MerkleLayout :=
     -- EIP-7495: `H(r || layout)`, `r` the progressive root of one chunk per layout position.
     --
     -- One leaf per layout position, not per field.
-    return .nesting (← layoutSlots active fields values) none (activeFieldsWord active)
+    return .nesting (← layoutSlots active fields values) none (← activeFieldsWord active)
   | .compatibleUnion selectors options, .union selector data => do
     -- EIP-8016: `H(r || selector)`, `r` the root of the data of the selected option.
     --

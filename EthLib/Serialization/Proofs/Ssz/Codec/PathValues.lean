@@ -34,13 +34,14 @@ theorem Desc.itemLength_composite {element : Desc} (composite : element.isBasic 
 theorem PathSelects.containerField {names : List String} {fields : List Desc} {values : List Value}
     (sound : (Desc.container names fields).wellFormed = .ok ())
     (fitted : Fits (.container names fields) (.seq values))
+    (sized : CommitmentSized (.container names fields) (.seq values))
     {name : String} {ordinal : Nat} {child : Desc} {inner : Value} {rest : List PathStep}
     {node : Bytes} (named : names.idxOf? name = some ordinal)
     (selectedType : fields[ordinal]? = some child) (selectedValue : values[ordinal]? = some inner)
     (suffix : PathSelects child inner rest node) :
     PathSelects (.container names fields) (.seq values) (.field name :: rest) node := by
   -- Pairing fields and values preserves the ordinal used by both the type and Merkle layout.
-  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted
+  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted sized
   cases fitted with
   | container paired _ =>
     let layout := MerkleLayout.nesting ((fields.zip values).map some) (some fields.length)
@@ -57,12 +58,14 @@ theorem PathSelects.containerField {names : List String} {fields : List Desc} {v
 /-- A vector of composite values preserves the selected element's entire remaining path. -/
 theorem PathSelects.vectorElement {element : Desc} {count : Nat} {values : List Value}
     (sound : (Desc.vector element count).wellFormed = .ok ())
-    (fitted : Fits (.vector element count) (.seq values)) (composite : element.isBasic = false)
+    (fitted : Fits (.vector element count) (.seq values))
+    (sized : CommitmentSized (.vector element count) (.seq values))
+    (composite : element.isBasic = false)
     {ordinal : Nat} {inner : Value} {rest : List PathStep} {node : Bytes}
     (selected : values[ordinal]? = some inner) (suffix : PathSelects element inner rest node) :
     PathSelects (.vector element count) (.seq values) (.position ordinal :: rest) node := by
   -- Composite elements are roots of their own trees, with one root per declared position.
-  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted
+  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted sized
   cases fitted with
   | vector paired _ =>
     have inside : ordinal < count := by have := (List.getElem?_eq_some_iff.mp selected).1; omega
@@ -82,8 +85,9 @@ theorem PathSelects.vectorElement {element : Desc} {count : Nat} {values : List 
 
 /-- A bounded composite list path continues only through an element actually present in the value. -/
 theorem PathSelects.listElement {element : Desc} {limit : Nat} {values : List Value}
-    (fitted : Fits (.list element limit) (.seq values)) (composite : element.isBasic = false)
-    {ordinal : Nat} {inner : Value} {rest : List PathStep} {node : Bytes}
+    (fitted : Fits (.list element limit) (.seq values)) (count : values.length < 2 ^ 256)
+    (composite : element.isBasic = false) {ordinal : Nat} {inner : Value} {rest : List PathStep}
+    {node : Bytes}
     (selected : values[ordinal]? = some inner) (suffix : PathSelects element inner rest node) :
     PathSelects (.list element limit) (.seq values) (.position ordinal :: rest) node := by
   -- The list's declared capacity may exceed its data, but a child path requires a filled slot.
@@ -91,10 +95,10 @@ theorem PathSelects.listElement {element : Desc} {limit : Nat} {values : List Va
   | list within _ =>
     have inside : ordinal < limit := by have := (List.getElem?_eq_some_iff.mp selected).1; omega
     let layout := MerkleLayout.nesting (values.map fun value => some (element, value))
-      (some limit) (lengthWord values.length)
+      (some limit) (some (uintBytes bytesPerChunk values.length))
     have laid : merkleLayout (.list element limit) (.seq values) = .ok layout := by
       simp [merkleLayout, Nat.not_lt.mpr within, sequenceLayout, composite, layout,
-        Pure.pure, Except.pure]
+        lengthWord_of_lt count, Bind.bind, Except.bind, Pure.pure, Except.pure]
     apply PathSelects.nestedMixed (ordinal := ordinal) laid rfl rfl inside rfl _ _ suffix
     · simp [List.getElem?_map, selected]
     · rw [resolveStep_list element limit ordinal inside, Desc.itemLength_composite composite]
@@ -108,17 +112,17 @@ theorem PathSelects.listElement {element : Desc} {limit : Nat} {values : List Va
 /-- A progressive composite list path follows the occupied element as the spine grows. -/
 theorem PathSelects.progressiveListElement {element : Desc} {limit : Option Nat}
     {values : List Value} (composite : element.isBasic = false)
-    (within : withinBound limit values.length = true)
+    (within : withinBound limit values.length = true) (count : values.length < 2 ^ 256)
     {ordinal : Nat} {inner : Value} {rest : List PathStep} {node : Bytes}
     (selected : values[ordinal]? = some inner) (suffix : PathSelects element inner rest node) :
     PathSelects (.progressiveList element limit) (.seq values) (.position ordinal :: rest)
       node := by
   -- A bound shapes no spine, while membership supplies the leaf the path must reach.
   let layout := MerkleLayout.nesting (values.map fun value => some (element, value))
-    none (lengthWord values.length)
+    none (some (uintBytes bytesPerChunk values.length))
   have laid : merkleLayout (.progressiveList element limit) (.seq values) = .ok layout := by
     simp [merkleLayout, sequenceLayout, composite, layout, boundCheck_of_withinBound limit _ within,
-      Bind.bind, Except.bind, Pure.pure, Except.pure]
+      lengthWord_of_lt count, Bind.bind, Except.bind, Pure.pure, Except.pure]
   apply PathSelects.nestedProgressive (ordinal := ordinal) laid rfl rfl rfl _ _ suffix
   · simp [List.getElem?_map, selected]
   · rw [resolveStep_progressiveList, Desc.itemLength_composite composite]
@@ -129,6 +133,7 @@ theorem PathSelects.progressiveField {active : List Bool} {names : List String}
     {fields : List Desc} {values : List Value}
     (sound : (Desc.progressiveContainer active names fields).wellFormed = .ok ())
     (fitted : Fits (.progressiveContainer active names fields) (.seq values))
+    (sized : CommitmentSized (.progressiveContainer active names fields) (.seq values))
     {name : String} {ordinal : Nat} {child : Desc} {inner : Value} {rest : List PathStep}
     {node : Bytes} (named : names.idxOf? name = some ordinal)
     (selectedType : fields[ordinal]? = some child) (selectedValue : values[ordinal]? = some inner)
@@ -136,38 +141,20 @@ theorem PathSelects.progressiveField {active : List Bool} {names : List String}
     PathSelects (.progressiveContainer active names fields) (.seq values)
       (.field name :: rest) node := by
   -- EIP-7495 places the field at its set-bit position before the child path is followed.
-  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted
+  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted sized
   obtain ⟨layout, chunks, contents, laid, _, _, _⟩ :=
     hashTreeRoot_materializes _ _ root rooted
-  cases slots : layoutSlots active fields values <;>
-    simp [merkleLayout, slots, Bind.bind, Except.bind, Pure.pure, Except.pure] at laid
-  rename_i entries
+  cases slots : layoutSlots active fields values <;> cases word : activeFieldsWord active <;>
+    simp [merkleLayout, slots, word, Bind.bind, Except.bind, Pure.pure, Except.pure] at laid
+  rename_i entries bits
   -- The field ordinal and the active-position lookup identify the same type-value pair.
   obtain ⟨position, placed, chosen⟩ := layoutSlots_position slots _ _ _ selectedType selectedValue
   exact PathSelects.nestedProgressive
-    (layout := MerkleLayout.nesting entries none (activeFieldsWord active))
-    (by simp [merkleLayout, slots, Bind.bind, Except.bind, Pure.pure, Except.pure]) rfl rfl rfl
+    (layout := MerkleLayout.nesting entries none (some bits))
+    (by simp [merkleLayout, slots, word, Bind.bind, Except.bind, Pure.pure, Except.pure]) rfl rfl
+    rfl
     chosen (resolveStep_progressiveContainer active names fields name ordinal position child named
       selectedType placed) suffix
-
-/-- A successful union lookup selects the same first matching declaration as its type path. -/
-theorem lookupOption_position (selectors : List Nat) (options : List Desc) (selector : Nat)
-    (child : Desc) (chosen : lookupOption selectors options selector = .ok child) :
-    ∃ slot, selectors.idxOf? selector = some slot ∧ options[slot]? = some child := by
-  -- Both traversals stop at the first matching selector and advance the option ordinal together.
-  induction selectors generalizing options with
-  | nil => cases options <;> simp [lookupOption] at chosen
-  | cons first selectors ih =>
-    cases options with
-    | nil => simp [lookupOption] at chosen
-    | cons option options =>
-      -- Both lookups stop at the first matching tag and advance their option ordinal together.
-      by_cases matched : first == selector
-      · obtain rfl : option = child := by simpa [lookupOption, matched] using chosen
-        exact ⟨0, by simp [List.idxOf?_cons, matched], rfl⟩
-      · simp only [lookupOption, matched, Bool.false_eq_true, ↓reduceIte] at chosen
-        obtain ⟨slot, named, found⟩ := ih options chosen
-        exact ⟨slot + 1, by simp [List.idxOf?_cons, matched, named], by simpa using found⟩
 
 /-- A compatible union path follows its active selector into exactly the value it carries. -/
 theorem PathSelects.unionOption {selectors : List Nat} {options : List Desc}
@@ -178,23 +165,27 @@ theorem PathSelects.unionOption {selectors : List Nat} {options : List Desc}
     PathSelects (.compatibleUnion selectors options) (.union selector inner)
       (.position selector :: rest) node := by
   -- EIP-8016 places the active value under index two, opposite its selector word.
-  let layout := MerkleLayout.nesting [some (child, inner)] (some 1) (lengthWord selector)
+  let layout := MerkleLayout.nesting [some (child, inner)] (some 1)
+    (some (uintBytes bytesPerChunk selector))
+  have top : maxSelector = 127 := rfl
   have laid : merkleLayout (.compatibleUnion selectors options) (.union selector inner) =
       .ok layout := by
     simp [merkleLayout, chosen, selectorWord, checkSelector_of_range bounded, layout,
-      Bind.bind, Except.bind, Pure.pure, Except.pure]
+      lengthWord_of_lt (by omega : selector < 2 ^ 256), Bind.bind, Except.bind, Pure.pure,
+      Except.pure]
   obtain ⟨slot, named, found⟩ := lookupOption_position selectors options selector child chosen
   -- The successful lookup supplies the child at that exact ordinal.
   apply PathSelects.nestedMixed (ordinal := 0) laid rfl rfl (by decide) rfl rfl _ suffix
   simpa [nextPow2, depthFor] using
     resolveStep_compatibleUnion selectors options selector slot child named found
 
-/-- An admissible value supplies the empty path's selected root. -/
+/-- An admissible value whose counts fit supplies the empty path's selected root. -/
 theorem PathSelects.admissibleRoot {shape : Desc} {value : Value}
-    (sound : shape.wellFormed = .ok ()) (fitted : Fits shape value) :
+    (sound : shape.wellFormed = .ok ()) (fitted : Fits shape value)
+    (sized : CommitmentSized shape value) :
     ∃ root, PathSelects shape value [] root := by
   -- Root totality needs no serialization offset bound or path-read assumption.
-  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total shape value sound fitted
+  obtain ⟨root, rooted, _⟩ := hashTreeRoot_total shape value sound fitted sized
   exact ⟨root, PathSelects.root rooted⟩
 
 end EthLib.Serialization.Ssz

@@ -716,8 +716,9 @@ private theorem hysteresis_of_epochTransition (bands : preset.IncrementWithinUpw
 theorem hysteresis_of_advanceSlot (bands : preset.IncrementWithinUpwardBand)
     (computed : advanceSlot config checks state = .ok after)
     (boundary : after.slot % preset.SLOTS_PER_EPOCH = 0) : Hysteresis after := by
-  obtain ⟨next, cached, epoched, -, -, epochOk, rfl⟩ := advanceSlot_ok computed
-  rw [epochIfLast_of_boundary (show next % preset.SLOTS_PER_EPOCH = 0 from boundary)] at epochOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have epochOk := run.epochedOk
+  rw [epochIfLast_of_boundary (show run.next % preset.SLOTS_PER_EPOCH = 0 from boundary)] at epochOk
   exact (hysteresis_of_epochTransition bands epochOk).of_data rfl rfl fun _ => rfl
 
 /-- A slot step of a run from genesis to an epoch's first slot ends within the bands of hysteresis.
@@ -926,12 +927,13 @@ private theorem effective_origin_slot {f : Fork} {s t : BeaconState preset f}
     effectiveAt ⟨f, t⟩ i = effectiveAt ⟨f, s⟩ i ∨
       effectiveAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, t⟩ i := by
   have life := (registryLifecycle_advanceSlot ok).size_le
-  obtain ⟨next, cached, epoched, sum, cache, edge, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  obtain ⟨_, epoch⟩ | ⟨_, rfl⟩ := epochIfLast_cases edge
-  · obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch epoch
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  obtain ⟨_, epoch⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  · rw [cachedEq] at epoch
+    obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch epoch
     have sizes := (sameSizes_processEffectiveBalanceUpdates updated).1
-    have insideTail : i < epoched.validators.data.size := by
+    have insideTail : i < run.epoched.validators.data.size := by
       simpa using Nat.lt_of_lt_of_le inside life
     have insideBefore : i < before.validators.data.size := by
       rw [validators] at insideTail
@@ -941,9 +943,9 @@ private theorem effective_origin_slot {f : Fork} {s t : BeaconState preset f}
     obtain ⟨balance, owned⟩ := processEffectiveBalanceUpdates_owned updated found
     obtain ⟨new, read, updatedOk⟩ :=
       processEffectiveBalanceUpdates_effectiveBalance_eq updated found owned
-    have eNew : effectiveAt ⟨f, { epoched with slot := next }⟩ i = new.toNat := by
+    have eNew : effectiveAt ⟨f, run.result⟩ i = new.toNat := by
       simp only [effectiveAt, validators, read, Option.map_some, Option.getD_some]
-    have bNew : actualBalanceAt ⟨f, { epoched with slot := next }⟩ i =
+    have bNew : actualBalanceAt ⟨f, run.result⟩ i =
         balance.toNat := by
       simp only [actualBalanceAt, balances, owned, Option.map_some, Option.getD_some]
     have keptS : effectiveAt ⟨f, before⟩ i = effectiveAt ⟨f, s⟩ i := kept i inside
@@ -954,7 +956,8 @@ private theorem effective_origin_slot {f : Fork} {s t : BeaconState preset f}
     · right
       rw [eNew, bNew, rounded, UInt64.toNat_min, toNat_rounded]
       exact Nat.le_trans (Nat.min_le_left _ _) (Nat.sub_le _ _)
-  · exact .inl rfl
+  · rw [AdvanceSlotRun.result, same, cachedEq]
+    exact .inl rfl
 
 theorem balanceDrift_slot_upper {f : Fork} {s t : BeaconState preset f}
     (ok : advanceSlot config checks s = .ok t)
@@ -1058,22 +1061,23 @@ theorem advanceSlotAcross_of_same_epoch {middle last : ForkedBeaconState preset}
     have eq : getCurrentEpoch last.state = getCurrentEpoch next := by
       simp only [getCurrentEpoch, slot]
     exact eq.symm.trans same
-  obtain ⟨slot, cached, epoched, sum, cachedOk, epochOk, rfl⟩ := advanceSlot_ok advanced
-  have notFirst : slot % preset.SLOTS_PER_EPOCH ≠ 0 := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps advanced
+  have notFirst : run.next % preset.SLOTS_PER_EPOCH ≠ 0 := by
     intro firstSlot
-    have rem : slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 := by
+    have sum := run.next_toNat
+    have rem : run.next.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       simpa only [UInt64.toNat_mod, UInt64.toNat_zero] using congrArg UInt64.toNat firstSlot
     have eq := congrArg UInt64.toNat epoch
     simp only [getCurrentEpoch_toNat] at eq
-    have divide := Nat.mod_add_div slot.toNat preset.SLOTS_PER_EPOCH.toNat
+    have divide := Nat.mod_add_div run.next.toNat preset.SLOTS_PER_EPOCH.toNat
     have before := Nat.mod_add_div middle.state.slot.toNat preset.SLOTS_PER_EPOCH.toNat
     rw [eq] at divide
     omega
   rw [processUpgrades_of_not_due (upgradeDue_of_not_first notFirst)] at upgraded
   cases upgraded
+  have epochOk := run.epochedOk
   rw [epochIfLast_of_inside notFirst, Except.ok.injEq] at epochOk
-  subst epoched
-  exact ⟨cached, slot, cachedOk, rfl⟩
+  exact ⟨run.cached, run.next, run.cachedOk, by rw [AdvanceSlotRun.result, ← epochOk]⟩
 
 /-- Induct over a run inside one epoch, with the run so far.
 
@@ -1117,8 +1121,9 @@ theorem Run.effectiveKept_of_same_epoch {x y : ForkedBeaconState preset}
     (_same : getCurrentEpoch y.state = getCurrentEpoch x.state) :
     EffectiveKept x.state y.state :=
   Run.induction_of_same_epoch (fun z _ => EffectiveKept x.state z.state) (EffectiveKept.refl _)
-    (fun _ _ _ ok pre prior =>
-      EffectiveKept.trans prior (effectiveKept_processBlock (applySignedBlock_ok ok).2.1)
+    (fun _ _ _ ok pre prior => by
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      exact EffectiveKept.trans prior (effectiveKept_processBlock run.processedOk)
         pre.validators_size_le)
     (fun _ _ lastEq cachedOk _ prior => by
       subst lastEq
@@ -1159,10 +1164,11 @@ private theorem balanceDrift_gain {x y : ForkedBeaconState preset}
     obtain ⟨initial, path⟩ := Run.balancePath_last pre
     cases step with
     | @block fork before after engine signed due ok =>
-      have kept := effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i inside
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      have kept := effectiveKept_processBlock run.processedOk i inside
       have credits : pathCredits i (pre.snoc (.block engine signed due ok)).balancePath =
           pathCredits i pre.balancePath +
-            (actualBalanceAt ⟨fork, after⟩ i - actualBalanceAt ⟨fork, before⟩ i) := by
+            (actualBalanceAt ⟨fork, run.result⟩ i - actualBalanceAt ⟨fork, before⟩ i) := by
         simp only [Run.balancePath, Step.balancePath, path, List.append_assoc]
         simp only [List.cons_append, List.nil_append]
         rw [balanceDrift_credits_append]
@@ -1248,12 +1254,14 @@ private theorem balanceDrift_reference_slot {f : Fork} {s t : BeaconState preset
     (previous : reference.toNat ≤ effectiveAt ⟨f, s⟩ i)
     (cap : reference ≤ withdrawalMaxEffectiveBalance preset f v) :
     reference.toNat ≤ effectiveAt ⟨f, t⟩ i := by
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨next, _, cached, cache, advanced, advance, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have advance := run.epochedOk
+  rw [cachedEq] at advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
   · exact balanceDrift_reference_epoch advance i v found reference aligned funded previous cap
-  · exact previous
+  · rw [AdvanceSlotRun.result, same]
+    exact previous
 
 private theorem balanceDrift_preActivation_excludes {f : Fork} {s : BeaconState preset f}
     (early : f < .glamsterdam) (i : Nat) (v : Validator)
@@ -1379,7 +1387,8 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
       floor p (List.mem_append_right _ member)
     cases step with
     | @block fork before after engine signed due ok =>
-      rw [effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      rw [effectiveKept_processBlock blockRun.processedOk i
         (Array.getElem?_eq_some_iff.mp located).1]
       exact prior
     | slot ok =>
@@ -1486,12 +1495,14 @@ private theorem balanceDrift_band_slot {f : Fork} {s t : BeaconState preset f}
     (below : effectiveAt ⟨f, s⟩ i ≤ actualBalanceAt ⟨f, t⟩ i + preset.downwardBand)
     (above : actualBalanceAt ⟨f, t⟩ i ≤ effectiveAt ⟨f, s⟩ i + preset.upwardBand) :
     effectiveAt ⟨f, t⟩ i = effectiveAt ⟨f, s⟩ i := by
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨next, _, cached, cache, advanced, advance, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have advance := run.epochedOk
+  rw [cachedEq] at advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
   · exact balanceDrift_band_epoch advance i (Array.getElem?_eq_some_iff.mp found).1 below above
-  · rfl
+  · rw [AdvanceSlotRun.result, same]
+    rfl
 
 /-- An effective balance stays at its value at `x` while the balance stays in its bands.
 
@@ -1521,7 +1532,8 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_eq_of_balanceBand
       band p (List.mem_append_right _ member)
     cases step with
     | @block fork before after engine signed due ok =>
-      rw [effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      rw [effectiveKept_processBlock run.processedOk i
         (Array.getElem?_eq_some_iff.mp located).1]
       exact prior
     | slot ok =>
@@ -1635,12 +1647,14 @@ private theorem balanceDrift_escape_slot {f : Fork} {s t : BeaconState preset f}
       reference < effectiveAt ⟨f, s⟩ i ∨
         (reference + preset.upwardBand < actualBalanceAt ⟨f, t⟩ i ∧
           CapAbove reference ⟨f, t⟩ i)) := by
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨next, _, cached, cache, advanced, advance, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have advance := run.epochedOk
+  rw [cachedEq] at advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
   · exact balanceDrift_escape_epoch advance i reference v found aligned previous cap fall
-  · exact ⟨previous, Or.inl⟩
+  · rw [AdvanceSlotRun.result, same]
+    exact ⟨previous, Or.inl⟩
 
 private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (caps : CapOrder preset) (early : y.fork < .glamsterdam)
@@ -1670,7 +1684,8 @@ private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
       fun p q sub => escape p q (sub.trans (List.sublist_append_left _ _))
     cases step with
     | @block fork before after engine signed due ok =>
-      rw [effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      rw [effectiveKept_processBlock run.processedOk i
         (Array.getElem?_eq_some_iff.mp located).1]
       refine ⟨prior.1, fun above => ?_⟩
       obtain ⟨p, member, peak, capped⟩ := prior.2 above
@@ -2272,14 +2287,16 @@ private theorem admissionFunded_epoch {f : Fork} {s t : BeaconState preset f}
 private theorem admissionFunded_slot {f : Fork} {s t : BeaconState preset f}
     (matched : BalancesMatch s) (sources : PendingSources s)
     (ok : advanceSlot config checks s = .ok t) : AdmissionFunded s.validators.data.size t := by
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨next, _, cached, cache, advanced, advance, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
-  · have funded := admissionFunded_epoch (s := _) (t := advanced) (by exact matched)
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have advance := run.epochedOk
+  rw [cachedEq] at advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
+  · have funded := admissionFunded_epoch (s := _) (t := run.epoched) (by exact matched)
       (by exact sources) advance
     exact funded
-  · exact admissionFunded_empty s
+  · rw [AdvanceSlotRun.result, same]
+    exact admissionFunded_empty s
 
 private theorem balanceDrift_join_of_admission {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -2342,9 +2359,10 @@ private theorem balanceDrift_admission_step {g x y : ForkedBeaconState preset}
     simp only [actualBalanceAt, missing, Option.map_none, Option.getD_none]
   cases step with
   | block engine signed due ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     have funded := admissionFunded_block early matched
       (fun altair => (run.syncCommittee_keys genesis altair).1)
-      (applySignedBlock_ok ok).2.1 i absent
+      blockRun.processedOk i absent
     simp only [Step.balancePath, pathCredits, zero, Nat.sub_zero, Nat.add_zero]
     exact max_le funded (Nat.le_refl _)
   | slot ok =>
@@ -2489,7 +2507,8 @@ private theorem effective_origin_step {m n : ForkedBeaconState preset}
     effectiveAt n i = effectiveAt m i ∨ effectiveAt n i ≤ actualBalanceAt n i := by
   cases step with
   | block engine signed due ok =>
-    exact .inl (effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i inside)
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact .inl (effectiveKept_processBlock blockRun.processedOk i inside)
   | slot ok =>
     obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
     obtain rfl := processUpgrades_eq_of_window (z := ⟨m.fork, next⟩) upgraded stable

@@ -39,6 +39,7 @@ public import EthLib.Execution.Proofs.Transactions.Depth
 public import EthLib.Execution.Proofs.Transactions.Observe
 public import EthLib.Execution.Proofs.Transactions.Overflow
 public import EthLib.Execution.Proofs.Transactions.Overrides
+public import EthLib.Execution.Proofs.Transactions.PrecompileDelegation
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.Rebuild
 public import EthLib.Execution.Proofs.Transactions.Refund

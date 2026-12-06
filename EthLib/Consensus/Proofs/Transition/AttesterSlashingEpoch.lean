@@ -15,7 +15,7 @@ From PQ, with indices of the right shape, the check is the STARK check of one st
 
 Besides the signed data, the target epoch only picks the fork version of the domain.
 
-So the check holds for every target epoch, with no bound.
+So the check returns true or false for every target epoch, with no bound.
 
 So from PQ an attester slashing is its chain of checks, each validity a STARK check.
 -/
@@ -107,7 +107,8 @@ theorem isValidIndexedAttestation_total {attestation : IndexedAttestation preset
     ∃ valid, isValidIndexedAttestation config checks state attestation = .ok valid := by
   obtain ⟨domain, domained⟩ := getDomain_total config state DOMAIN_BEACON_ATTESTER
     (some attestation.data.target.epoch)
-  obtain ⟨root, rooted⟩ := computeSigningRoot_total attestation.data domain
+  obtain ⟨root, rooted⟩ :=
+    computeSigningRoot_total attestation.data (Serialization.Ssz.SszType.AlwaysSized.sized _) domain
   simp only [isValidIndexedAttestation]
   split
   · exact ⟨false, rfl⟩
@@ -193,7 +194,8 @@ theorem isValidIndexedAttestation_of_pq_le (pq : .pq ≤ fork)
             ⟨(attestation.proof pq).data⟩) := by
   obtain ⟨domain, domained⟩ := computeDomain_total config DOMAIN_BEACON_ATTESTER
     (state.forkVersions.versionAt attestation.data.target.epoch) state.genesisValidatorsRoot
-  obtain ⟨root, rooted⟩ := computeSigningRoot_total attestation.data domain
+  obtain ⟨root, rooted⟩ :=
+    computeSigningRoot_total attestation.data (Serialization.Ssz.SszType.AlwaysSized.sized _) domain
   exact ⟨domain, root, domained, rooted,
     isValidIndexedAttestation_of_pq_le_eq pq shaped inRange domained rooted⟩
 

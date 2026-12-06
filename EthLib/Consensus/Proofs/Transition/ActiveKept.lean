@@ -739,21 +739,19 @@ private theorem blockKeeps_processOperations {body : BeaconBlockBody preset fork
 private theorem blockKeeps_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨input, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
-  -- The steps before the operations keep the relation, each at the forks where it runs.
-  have head : BlockKeeps state input :=
-    started.step_of BlockKeeps BlockKeeps.refl (fun one two => one.trans two)
-      (fun _ ok => blockKeeps_processParentExecutionPayload ok)
-      (fun ok => blockKeeps_processBlockHeader ok)
-      (fun _ ok => blockKeeps_processBlockExecution ok) (fun ok => blockKeeps_processRandao ok)
-      (fun _ ok => blockKeeps_processEth1Data ok)
+  obtain ⟨_, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  -- The steps before the operations, each of which keeps the relation.
+  have head := started.step_of BlockKeeps BlockKeeps.refl (fun one two => one.trans two)
+    (fun _ ok => blockKeeps_processParentExecutionPayload ok)
+    (fun ok => blockKeeps_processBlockHeader ok) (fun _ ok => blockKeeps_processBlockExecution ok)
+    (fun ok => blockKeeps_processRandao ok) (fun _ ok => blockKeeps_processEth1Data ok)
   -- From Altair to Heze the sync aggregate comes last, and at the other forks nothing.
   have tail : BlockKeeps last after := by
     split at synced
     · exact blockKeeps_processSyncAggregate synced
     · cases synced
       exact BlockKeeps.refl _
-  exact head.trans ((blockKeeps_processOperations operatedOk).trans tail)
+  exact head.trans <| (blockKeeps_processOperations operatedOk).trans tail
 
 
 
@@ -1001,21 +999,22 @@ It keeps activity. -/
 private theorem advanceSlot_kept (computed : advanceSlot config checks state = .ok after) :
     state.validators.data.size ≤ after.validators.data.size ∧
       ActiveKept (activityFixedEpoch state) state after := by
-  obtain ⟨next, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   -- The slot step writes neither the registry nor the slot.
-  have validators : cached.validators = state.validators := by rw [cachedEq]
-  have epoch : activityFixedEpoch cached = activityFixedEpoch state :=
+  have validators : run.cached.validators = state.validators := by rw [cachedEq]
+  have epoch : activityFixedEpoch run.cached = activityFixedEpoch state :=
     activityFixedEpoch_eq_of_slot (by rw [cachedEq])
-  have first : ActiveKept (activityFixedEpoch state) state cached :=
+  have first : ActiveKept (activityFixedEpoch state) state run.cached :=
     ActiveKept.of_validators (by rw [validators]) _
-  suffices kept : cached.validators.data.size ≤ epoched.validators.data.size ∧
-      ActiveKept (activityFixedEpoch cached) cached epoched by
+  suffices kept : run.cached.validators.data.size ≤ run.epoched.validators.data.size ∧
+      ActiveKept (activityFixedEpoch run.cached) run.cached run.epoched by
     refine ⟨validators ▸ kept.1, first.trans ?_⟩
     exact (epoch ▸ kept.2).trans (ActiveKept.of_validators rfl _)
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   · exact ⟨processEpoch_registryGrows epochedOk, activeKept_processEpoch epochedOk⟩
-  · exact ⟨Nat.le_refl _, ActiveKept.refl _ _⟩
+  · rw [same]
+    exact ⟨Nat.le_refl _, ActiveKept.refl _ _⟩
 
 /-- One slot never shrinks the registry. -/
 theorem advanceSlot_registryGrows (computed : advanceSlot config checks state = .ok after) :
@@ -1337,10 +1336,11 @@ private theorem chainStep_kept {forked after : ForkedBeaconState preset}
     exact ⟨Nat.le_trans advancedGrows grows,
       fun within => advancedActive.trans ((active within).mono (activityFixedEpoch_mono later)),
       epoch ▸ later⟩
-  | @block _ blockState blockAfter engine signed validateResult computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+  | @block _ blockState _ engine signed validateResult computed =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := blockRun.processedOk
     have kept := stepKeeps_processBlock blockOk
-    have epoch : getCurrentEpoch blockAfter = getCurrentEpoch blockState := by
+    have epoch : getCurrentEpoch blockRun.result = getCurrentEpoch blockState := by
       simp only [getCurrentEpoch, (frame_processBlock blockOk).slot]
     exact ⟨kept.1, fun _ => kept.2.2, UInt64.le_of_eq epoch.symm⟩
 
@@ -1424,16 +1424,17 @@ private theorem ExitsStart.of_data_right {f g h : Fork} {state : BeaconState pre
 /-- One slot starts exits only of activated validators, from Electra. -/
 private theorem exitsStart_advanceSlot (electra : .pectra ≤ fork)
     (computed : advanceSlot config checks state = .ok after) : ExitsStart state after := by
-  obtain ⟨next, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have first : BlockKeeps state cached :=
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have first : BlockKeeps state run.cached :=
     BlockKeeps.of_validators (by rw [cachedEq]) (by rw [cachedEq])
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   · have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
     rw [processEpoch_of_altair altair] at epochedOk
     exact ExitsStart.of_data_right
       ((first.trans (blockKeeps_processEpochAltair epochedOk)).2 electra)
-  · exact ExitsStart.of_data_right (first.2 electra)
+  · rw [AdvanceSlotRun.result, same]
+    exact ExitsStart.of_data_right (first.2 electra)
 
 /-- From Electra and before PQ, an upgrade keeps the validators as the same sequence. -/
 theorem upgradeNext_validators_of_electra {pre : ForkedBeaconState preset}
@@ -1489,7 +1490,8 @@ theorem ChainStep.exit_assigned_activated {forked after : ForkedBeaconState pres
         (forked := (⟨_, advanced⟩ : ForkedBeaconState preset)) ⟨electra, rfl⟩ upgraded within
       exact ExitsStart.of_data_right (exitsStart_advanceSlot electra advancedOk) same.2
     | block engine signed validateResult computed =>
-      obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+      have blockOk := run.processedOk
       exact (blockKeeps_processBlock blockOk).2 electra
   exact starts i v w before later unset set
 

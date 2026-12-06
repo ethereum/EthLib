@@ -483,9 +483,10 @@ theorem initializeAggregationCommitteeWindow_previous {state : BeaconState prese
     {window : AggregationCommitteeWindow preset}
     (initialized : initializeAggregationCommitteeWindow config state = .ok window) {position : Nat}
     (previous : position < preset.SLOTS_PER_EPOCH.toNat) :
-    window.elements[position]'(Nat.lt_of_lt_of_le previous
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))) = ⟨#[]⟩ :=
-  initializeCommitteeWindow_previous initialized previous
+    window[position]'(Nat.lt_of_lt_of_le previous
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))) = ⟨#[]⟩ := by
+  obtain ⟨rooted, inner, rfl⟩ := map_ok_iff.mp initialized
+  exact initializeCommitteeWindow_previous inner previous
 
 /-- After the window is initialized, it reads the computed committee of a slot at an index.
 
@@ -507,9 +508,10 @@ theorem windowAggregationCommittee_initialize {state : BeaconState preset fork}
     (index : CommitteeIndex) :
     windowAggregationCommittee window state slot index =
       (computeAggregationCommittees config state slot >>= (aggregationCommitteeAt · index)) := by
+  obtain ⟨rooted, inner, rfl⟩ := map_ok_iff.mp initialized
   obtain ⟨position, positionOk, inRange, computed⟩ :=
     initializeCommitteeWindow_entry (direct := computeAggregationCommittees config state)
-      (fun _ => rfl) initialized (.aggregationSlotOutOfRange slot state.slot) positive current
+      (fun _ => rfl) inner (.aggregationSlotOutOfRange slot state.slot) positive current
       lookahead fits windowFits
   rw [computed]
   simp [windowAggregationCommittee, positionOk, bind, Except.bind, inRange]
@@ -531,8 +533,9 @@ theorem shiftAggregationCommitteeWindow_spec {state : BeaconState preset fork}
           position + preset.SLOTS_PER_EPOCH.toNat →
         ∃ slot, committeeWindowSlot preset nextEpoch (position + preset.SLOTS_PER_EPOCH.toNat -
             (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat) = .ok slot ∧
-          computeAggregationCommittees config state slot = .ok after[position] :=
-  shiftCommitteeWindow_spec (direct := computeAggregationCommittees config state)
-    (fun _ => rfl) computed
+          computeAggregationCommittees config state slot = .ok after[position] := by
+  obtain ⟨rooted, inner, rfl⟩ := map_ok_iff.mp computed
+  exact shiftCommitteeWindow_spec (direct := computeAggregationCommittees config state)
+    (fun _ => rfl) inner
 
 end EthLib.Consensus

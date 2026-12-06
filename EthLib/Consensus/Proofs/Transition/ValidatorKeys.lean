@@ -107,14 +107,14 @@ theorem keys_advanceSlot {state after : BeaconState preset fork}
     (computed : advanceSlot config checks state = .ok after) :
     validatorKeys state <+: validatorKeys after ∧
       (PubkeysDistinct state → PubkeysDistinct after) := by
-  obtain ⟨next, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have first := frame_processSlot cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have first := frame_processSlot run.cachedOk
   -- The epoch step is justification, which keeps the registry, then an epoch frame.
-  have second : validatorKeys cached <+: validatorKeys epoched ∧
-      (PubkeysDistinct cached → PubkeysDistinct epoched) := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  have second : validatorKeys run.cached <+: validatorKeys run.epoched ∧
+      (PubkeysDistinct run.cached → PubkeysDistinct run.epoched) := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, unchanged⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
-      have same : validatorKeys justified = validatorKeys cached := by
+      have same : validatorKeys justified = validatorKeys run.cached := by
         unfold validatorKeys
         rw [(processJustificationAndFinalization_keeps justifiedOk).2.2.2.2.2.1]
       have kept := frame.toFrame.pubkeysPrefix
@@ -123,7 +123,8 @@ theorem keys_advanceSlot {state after : BeaconState preset fork}
       unfold PubkeysDistinct at distinct
       rw [same] at distinct
       exact ⟨kept, distinct⟩
-    · exact ⟨List.prefix_refl _, id⟩
+    · rw [unchanged]
+      exact ⟨List.prefix_refl _, id⟩
   exact ⟨first.pubkeysPrefix.trans second.1, second.2 ∘ first.pubkeysDistinct⟩
 
 /-- One step of a chain keeps the public keys as a prefix, and keeps distinct keys distinct.
@@ -152,7 +153,8 @@ private theorem keys_chainStep {forked after : ForkedBeaconState preset}
     obtain ⟨first, firstDistinct⟩ := keys_advanceSlot advancedOk
     exact ⟨first.trans kept, distinct ∘ firstDistinct⟩
   | block engine signed validateResult computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := blockRun.processedOk
     -- A deposit to a key that a validator has adds no validator.
     --
     -- A deposit to a key that no validator has adds at most one validator.

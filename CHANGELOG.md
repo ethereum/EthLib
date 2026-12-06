@@ -35,8 +35,7 @@ Not yet released.
   `getExecutionPayloadBidXmssSignature_signsAt` and `getExecutionPayloadEnvelopeXmssSignature_signsAt` give the root signed, so the leaf counter of `Consensus/Proofs/XmssLeaves.lean` applies to them.
   `verifyExecutionPayloadBidSignature_of_xmssSign` and `verifyExecutionPayloadEnvelopeSignature_of_xmssSign` show that such a signature passes its check when the signer's leanXMSS key accepts the signatures of its secret key at that leaf.
 
-- In Lean, `Consensus/Proofs/PayloadTimeliness.lean` shows that a balance-weighted selection of fewer validators draws the first ones that a selection of more draws, from the same candidates and seed: `balanceWeightedSearch_take` and `computeBalanceWeightedSelection_take`.
-  `computeBalanceWeightedSelection_cutPtc` applies it to the payload committee: cut to its size at PQ, a committee is the selection that the same draw makes at that size, from the same state, fork, candidates and seed.
+- In Lean, `computeBalanceWeightedSelection_cutPtc` (`Consensus/Proofs/PayloadTimeliness.lean`) applies `computeBalanceWeightedSelection_take` to the payload committee: cut to its size at PQ, a committee is the selection that the same draw makes at that size, from the same state, fork, candidates and seed.
   So each committee that the upgrade cuts keeps the members that the draw of its Heze state selects at the PQ size; the draw on the PQ state is not compared.
 
 - In Lean, `Cryptography/Proofs/LeanSphincs/Permutations.lean` runs leanVM's leanSPHINCS verifier over a permutation that counts its calls.
@@ -138,6 +137,26 @@ Not yet released.
   `isLegacyPubkey_append_iff` (`Consensus/Proofs/DepositPubkey.lean`) shows that a key is legacy exactly when its 16-byte prefix is not `XMSS_DEPOSIT_PREFIX`.
   `computeDepositPubkey_prefixed` recovers an XMSS key after that prefix.
   `computeDepositPubkey_legacy` gives the derived key for any other prefix.
+
+- In Lean, `Consensus/Proofs/PayloadTimeliness.lean` shows that when a balance-weighted selection succeeds, a selection of fewer validators from the same state, candidates, seed and shuffle flag draws its first ones: `balanceWeightedSearch_take` and `computeBalanceWeightedSelection_take`.
+
+- In Lean, `isValidIndexedAttestation_total` (`Consensus/Proofs/Transition/AttesterSlashingEpoch.lean`) states that an indexed attestation whose indices each name a validator is checked without error, at every fork and for every target epoch.
+  `indicesWellShaped` names the shape that the check asks of the indices, and `isValidIndexedAttestation_of_indicesWellShaped_eq_false` states that indices of another shape make it false.
+  `validateAttesterSlashingCheapFirst` (`Consensus/Proofs/Gossip/AttesterSlashingOrder.lean`) runs the ranges, the index shape and the slashable validator of the attester slashing topic before either validity check.
+  `validateAttesterSlashingCheapFirst_withoutReason` states that it accepts, ignores and rejects the same messages as the topic, with the same errors, when the reasons of the outcomes are dropped.
+  No rule changes.
+
+- In Lean, `EthLib.Execution.Evm.processMessage_of_disablePrecompiles` (`Execution/Proofs/Evm/Call/MessageCall.lean`) states that a message to a precompile address with precompiles off ends with no error, no output and the gas meter it started with, whatever code it carries.
+  So a delegation of [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator) to a precompile address runs empty code, even when the state holds code at that address.
+  `precompileAddress_of_precompiles` (same file) names the precompile that the transaction maps a code address to.
+  `processMessage_callMessage_of_delegatedPrecompile` (`Execution/Proofs/Evm/Call/Instructions.lean`) states it for the message of a call whose callee delegates to an address that the transaction maps to a precompile.
+  `processMessageCall_of_delegatedPrecompile` (`Execution/Proofs/Transactions/PrecompileDelegation.lean`) states it from Pectra for a call transaction whose recipient delegates to such an address: it ends with no error and no output.
+
+- In Lean, `BuilderConfigSetting.resolve_eq_ok` (`Consensus/Proofs/KeymanagerApi/BuilderConfig.lean`) states each term of a builder configuration that the Keymanager API resolves, as [`builder_entry.yaml`](https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml) defines it.
+  A floor or a weight is the entry's own, else the default of the key, else that of the client.
+  A cap on the execution payment is the entry's own, else that of the client.
+  `mapM_ok_of_mem_zip` (`Base/Proofs/MapM.lean`) sends each input of a successful map to the output in the same place.
+  No rule changes.
 
 - In Lean, `Totality/Departures.lean` counts the validators that leave the active set, and bounds the weight of the flags by that count (part of [#2601](https://github.com/ethereum/EthLib/issues/2601)).
   - `departingAt state epoch` counts the positions active at the epoch before and not at the epoch, and `departedSince state first` sums it over the epochs from a first one to the one before the current epoch.
@@ -2175,7 +2194,121 @@ Not yet released.
   A third case for a new kind of index still breaks 15 proofs outside `Withdrawals.lean`, as before, since each proof must cover it.
   No existing statement changes.
 
+- In Lean, `StateBeforeOperationsRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the states that a block reaches in the steps before its operations, each with the step that gives it ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
+  Before Gloas the state after the parent payload is the state before the block.
+  Before Bellatrix the state after the execution part is the state after the header.
+  From Heze the state after the vote is the state after the RANDAO reveal.
+  `StateBeforeOperationsRun.result` is the state after the vote, at which the operations start.
+  `stateBeforeOperations_ok` gives the run of successful steps.
+  Its converse `stateBeforeOperations_eq_result` takes a given run, and states that the steps succeed and return the result of that run.
+  `OperationsInput.exists_run` and `OperationsInput.of_run` (`Consensus/Proofs/Transition/Invariants.lean`) state the same for `OperationsInput`.
+  `OperationsInput.step_of` and `processBlock_operationsInput` are now proved from the run.
+  31 proofs in 21 files outside `StateTransition.lean` and `Invariants.lean` took these steps apart by position, built them by position, or unfolded them.
+  29 of them now cite the theorems above, at 38 call sites, and the other 2 cite `OperationsInput.step_of`.
+  The experiments below ran on commit 4021f2d4, which has 30 of these proofs.
+  In an experiment, a fork adds a Heze step before the parent payload, as its own function, that returns the state.
+  It then breaks 13 proofs outside `StateTransition.lean` and `Invariants.lean`, against 30 before.
+  A step there that writes the historical roots breaks 37 proofs outside those files, against 52 before.
+  A step that writes them and can fail breaks the same 37, as its own function or inline.
+  Of those 37, 24 call `OperationsInput.step_of`, which gains a hypothesis for the new step.
+  The other 13 are the 13 that break with the step that returns the state.
+  10 of them read the parent payload step, which then starts from the state after the new step.
+  3 build all the steps from the state before the block, so they must also show that the new step succeeds.
+  In a last experiment, a fork skips the RANDAO reveal from Heze, in the way that EIP-8015 removes the vote.
+  It then breaks 20 proofs outside those files, as many as before.
+  So the run does not help with that change.
+  No existing statement changes.
+
+- In Lean, `StateTransitionRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the states of a successful transition of a signed block ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
+  It holds the state at the slot of the block, `advanced`, and the state after the block, `processed`.
+  Each comes with the fact of the step that gives it, `advancedOk` and `processedOk`.
+  When the result is validated, `signatureOk` and `rootOk` state that the signature check and the state root check pass.
+  `StateTransitionRun.result` is the state after the block.
+  `stateTransition_steps` gives a run, and `stateTransition_eq_result` takes a given run and states that the transition succeeds and returns `run.result`.
+  `StateTransitionRun.advanced_slot` states that `advanced` is at the slot of the block.
+  `StateTransitionRun.applied` states that the signed block applies to that state and returns `run.result`.
+  40 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `stateTransition_ok` apart by position, at 41 call sites, and 3 more unfolded the transition.
+  These 43 proofs now cite the new theorems, and `stateTransition_ok` is proved from the run.
+  In an experiment on commit `4021f2d4`, a fork adds a Heze check of the signed block after the signature check, as its own function.
+  The run gains the fact of the check.
+  The check then breaks 114 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 153 before.
+  112 of the 114 cite `applySignedBlock_ok`, whose statement the check also changes.
+  A Heze step after the block that writes the historical roots breaks 144 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 152 before.
+  The same step that can also fail breaks 145, against 152 before.
+  Most of these proofs take the result to be the state after the block step, which the new step changes.
+  No existing statement changes.
+
+- In Lean, `applyPendingDeposit_known_increase` and `applyPendingDeposit_new_cases` (`Consensus/Proofs/Transition/Operations.lean`) state a successful pending deposit by whether a validator has its key ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
+  For a key that validators have, the deposit raises the balance of the first of them, at the index of its position.
+  For a key that no validator has, the deposit changes nothing, or adds a validator that the deposit check accepts.
+  `applyPendingDeposit_cases`, `applyPendingDeposit_known` and `applyPendingDeposit_known_balances` keep their statements, and are now proved from them.
+  The proof files of the deposit step are `Operations.lean` and `Totality/PendingDeposits.lean` of `Consensus/Proofs/Transition`.
+  9 proofs outside them unfolded the step and read its body.
+  They now cite these theorems, `applyPendingDeposit_cases` or `applyPendingDeposit_known`, at 12 call sites.
+  Two are in `Consensus/Proofs/DirectSafety/Apriori/Reserved/Operations.lean`.
+  Seven are in `ActiveKept.lean`, `BalanceNotRaised.lean`, `BalanceNotRaisedBlock.lean`, `Committees.lean`, `EffectiveRise.lean`, `EpochPending.lean` and `Totality/Genesis.lean` of `Consensus/Proofs/Transition`.
+  In an experiment on commit 4021f2d4e, a fork adds a second skip of a new key by its withdrawal credentials, after the skip of EIP-8365.
+  It then breaks no proof outside the proof files of the step, against 8 before.
+  A Heze step after both branches of the deposit step, as its own function that can fail and returns the state it receives, breaks none there, against 9 before.
+  No existing statement changes.
+
+- In Lean, `AdvanceSlotRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the values of one slot step, each with the step that gives it ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
+  It holds the next slot `next`, the state with the slot cached `cached`, and the state after the epoch step `epoched`.
+  Each comes with the fact of the step that gives it, `nextOk`, `cachedOk` and `epochedOk`.
+  At a slot that does not end an epoch, the epoch step keeps the state with the slot cached.
+  `AdvanceSlotRun.result` is the state after the epoch step, at the next slot.
+  `AdvanceSlotRun.next_toNat` states that the next slot is the slot of the state plus one.
+  `AdvanceSlotRun.liftedNextOk` states that the addition, with its errors lifted to those of the transition, gives the next slot.
+  `advanceSlot_steps` gives a run, and `advanceSlot_eq_result` takes a given run and states that the slot step succeeds and returns `run.result`.
+  75 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `advanceSlot_ok` apart by position, at 75 call sites.
+  25 more proofs outside it unfolded the step and read its body, at 25 call sites.
+  One proof did both, so these are 99 proofs in 70 files.
+  They now cite `advanceSlot_steps` or `advanceSlot_eq_result`, at 101 call sites.
+  `advanceSlot_ok` and `advanceSlot_slot` are now proved from the run.
+  The experiments below ran on commit `fa61380a1`, which has the same 99 proofs.
+  In an experiment, a fork adds a Heze check after the epoch step, which writes nothing.
+  It fails unless the slot of the state is below the next slot.
+  The run gains the fact of the check.
+  The check then breaks 2 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 95 before.
+  Both build a run, so they must also show that the check passes.
+  A Heze step after the epoch step and before the slot moves on is its own function.
+  It can fail when the next slot overflows.
+  It returns the state it receives with its historical roots written.
+  That step breaks 92 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 95 before.
+  The same step before the caching step breaks 97 proofs there, as many as before.
+  Most of these proofs read the state after the epoch step, or the state with the slot cached, from the state before the slot.
+  The new step sits between them.
+  So the run does not help with a step that writes the state.
+  No existing statement changes.
+
+- In Lean, `ApplySignedBlockRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the state after a successful application of a signed block ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
+  It holds the state after the block, `processed`, with the fact of the block step, `processedOk`.
+  When the result is validated, `signatureOk` and `rootOk` state that the signature check and the state root check pass.
+  `ApplySignedBlockRun.result` is the state after the block.
+  `applySignedBlock_steps` gives a run, and `applySignedBlock_eq_result` takes a given run and states that the signed block applies and returns `run.result`.
+  `applySignedBlock_ok` keeps its statement, and is now proved from the run.
+  In `StateTransition.lean`, `stateTransition_steps` took `applySignedBlock_ok` apart by position, and `StateTransitionRun.applied` unfolded the application and read its body.
+  Both now read the run.
+  119 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `applySignedBlock_ok` apart by position, at 132 call sites in 68 files.
+  131 of those call sites read the block step, and 1 read the state root check.
+  `applySignedBlock_of_processBlock` (`Consensus/Proofs/HonestBlock.lean`) unfolded the application and read its body.
+  These 120 proofs now cite `applySignedBlock_steps` or `applySignedBlock_eq_result`.
+  In an experiment on commit `63e68dc9`, a fork adds a Heze check after the signature check, as its own function that returns no state and fails when the state is not at the slot of the block.
+  The run gains the fact of the check.
+  The check then breaks 2 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 121 before.
+  Those 2 build a run or a signed block that applies, so each must show that the check passes.
+  A Heze step after the block step and before the state root check, as its own function that can fail and returns the state with its historical roots written, breaks 141 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 152 before.
+  Most of these proofs take the result to be the state after the block step, which the new step changes.
+  No existing statement changes.
+
 ### Changes that break callers
+
+- In Lean, the steps that charge only execution gas have one proof for every relation of frames: `ChargeRules` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) holds a transitive relation that every static step with the same meter and error, every charge of execution gas, every write of transient storage and every log keep.
+  `ChargeRules.stackOnlyStep_keeps` and the other family theorems give it for each such instruction.
+  `surplusKept_chargeRules` and `MeterRules.toChargeRules` are its two instances; the theorems that remain in `SlotSurplusParts.lean` and `MeterSteps.lean` keep their statements.
+  Gone from `SlotSurplusParts.lean`: `surplusKept_unaryOp`, `surplusKept_binaryOp`, `surplusKept_ternaryOp`, `surplusKept_popStep`, `surplusKept_pushN`, `surplusKept_dupN`, `surplusKept_swapN`, `surplusKept_dupnStep`, `surplusKept_swapnStep`, `surplusKept_exchangeStep`, `surplusKept_expStep`, `surplusKept_keccak256Step`, `surplusKept_readFrame`, `surplusKept_readNumber`, `surplusKept_jumpStep`, `surplusKept_jumpiStep`, `surplusKept_jumpdestStep`, `surplusKept_mloadStep`, `surplusKept_mstoreStep`, `surplusKept_mstore8Step`, `surplusKept_mcopyStep`, `surplusKept_calldataloadStep`, `surplusKept_copyToMemory`, `surplusKept_returndatacopyStep`, `surplusKept_haltWithOutput`, `surplusKept_blockhashStep`, `surplusKept_blobhashStep`, `surplusKept_balanceStep`, `surplusKept_extcodesizeStep`, `surplusKept_extcodecopyStep`, `surplusKept_extcodehashStep`, `surplusKept_tloadStep`, `surplusKept_tstoreStep`, `surplusKept_popTopics`, `surplusKept_logStep` and `running_haltWithOutput`.
+  Gone from `MeterSteps.lean`: `MeterRules.popTopics_keeps`, `MeterRules.unaryOp_keeps`, `MeterRules.binaryOp_keeps`, `MeterRules.ternaryOp_keeps`, `MeterRules.popStep_keeps`, `MeterRules.pushN_keeps`, `MeterRules.dupN_keeps`, `MeterRules.swapN_keeps`, `MeterRules.dupnStep_keeps`, `MeterRules.swapnStep_keeps`, `MeterRules.exchangeStep_keeps`, `MeterRules.expStep_keeps`, `MeterRules.keccak256Step_keeps`, `MeterRules.stackOnlyStep_keeps`, `MeterRules.readFrame_keeps`, `MeterRules.readNumber_keeps`, `MeterRules.jumpStep_keeps`, `MeterRules.jumpiStep_keeps`, `MeterRules.jumpdestStep_keeps`, `MeterRules.controlFlowStep_keeps`, `MeterRules.mloadStep_keeps`, `MeterRules.mstoreStep_keeps`, `MeterRules.mstore8Step_keeps`, `MeterRules.mcopyStep_keeps`, `MeterRules.calldataloadStep_keeps`, `MeterRules.copyToMemory_keeps`, `MeterRules.returndatacopyStep_keeps`, `MeterRules.memoryDataStep_keeps`, `MeterRules.haltWithOutput_keeps`, `MeterRules.returnOpStep_keeps`, `MeterRules.blockhashStep_keeps`, `MeterRules.blobhashStep_keeps`, `MeterRules.environmentStep_keeps`, `MeterRules.balanceStep_keeps`, `MeterRules.extcodesizeStep_keeps`, `MeterRules.extcodecopyStep_keeps`, `MeterRules.extcodehashStep_keeps`, `MeterRules.accountStep_keeps`, `MeterRules.sloadStep_keeps`, `MeterRules.tloadStep_keeps`, `MeterRules.tstoreStep_keeps`, `MeterRules.transientStorageStep_keeps`, `MeterRules.logStep_keeps` and `MeterRules.logOpStep_keeps`.
+  Migration: apply the theorem of `ChargeRules` with the same instruction to the instance, as in `surplusKept_chargeRules.unaryOp_keeps` for `surplusKept_unaryOp` and `rules.toChargeRules.stackOnlyStep_keeps` for `rules.stackOnlyStep_keeps`; for `running_haltWithOutput h`, use `(haltWithOutput_stops h).2`; for `MeterRules.returnOpStep_keeps`, take the relation from either disjunct of `rules.toChargeRules.returnOpStep_keeps`.
 
 - In Lean, the leanVM pin moves to `7784c66c`, whose leanXMSS and leanSPHINCS take keys, messages and signatures as their bytes ([#5591](https://github.com/ethereum/EthLib/issues/5591)).
   `XMSSPubkey.toLeanVM`, `XMSSSignature.toLeanVM` and `xmssMessageOf` (`Consensus/Proofs/Xmss.lean`) pass the same bytes to leanVM, which reads the fields itself.
@@ -2288,10 +2421,9 @@ Not yet released.
   New: `frameStatePaid`, `substatePayer`, `NoncesPaid`, `StepResult.Reaches`, `rel_runFrame_of_reaches` and `attemptApproval_pool`; `applyFrameTransaction_gasUsed_le` and `applyTransactions_cumulativeGasUsed_le_weights` take no hypothesis on the frames.
   `processMessage_messageStatePaid` and `processCreateMessage_messageStatePaid` (`Execution/Proofs/Evm/Call/StatePaid.lean`) give that bound for every call and every creation under the meter of a frame transaction, at every fork, when each nonce consumption of the transaction takes at most the allowance.
 
-- In Lean, the steps that charge only execution gas have one proof for every relation of frames: `ChargeRules` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) holds a transitive relation that every static step with the same meter and error, every charge of execution gas, every write of transient storage and every log keep, and `ChargeRules.stackOnlyStep_keeps` and the other family theorems give it for each such instruction.
-  `surplusKept_chargeRules`, `gasSpent_chargeRules` and `MeterRules.toChargeRules` are its three instances; the theorems that remain in `SlotSurplusParts.lean`, `StatePaidParts.lean` and `MeterSteps.lean` keep their statements.
-  Gone: `surplusKept_unaryOp` and the other `surplusKept_` theorems of one instruction, `running_haltWithOutput`, the `gasSpent_` theorems of one instruction, `gasSpent_twoWordRead` and `gasSpent_fourWordCopy` (`StatePaidSteps.lean`), and the `MeterRules` theorems of one instruction or family other than SSTORE, SELFDESTRUCT, SETCODEFROM, APPROVE and the frame family, among them `MeterRules.stackOnlyStep_keeps`, `controlFlowStep_keeps`, `memoryDataStep_keeps`, `environmentStep_keeps`, `accountStep_keeps`, `transientStorageStep_keeps`, `logOpStep_keeps` and `returnOpStep_keeps`.
-  Migration: apply the theorem of `ChargeRules` with the same name to the instance, as in `surplusKept_chargeRules.unaryOp_keeps`; for `MeterRules.returnOpStep_keeps`, take the relation from either disjunct of `rules.toChargeRules.returnOpStep_keeps`.
+- In Lean, `gasSpent_chargeRules` (`Execution/Proofs/Evm/Call/StatePaidParts.lean`) is a third instance of `ChargeRules`, and `ChargeRules.frameStep_keeps_of_ne_approve` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) gives the relation for each instruction of a frame transaction but APPROVE; the theorems that remain in `StatePaidParts.lean` keep their statements.
+  Gone: the `gasSpent_` theorems of one instruction, `gasSpent_twoWordRead` and `gasSpent_fourWordCopy` (`StatePaidSteps.lean`), and the `MeterRules` theorems of the frame family other than `MeterRules.frameStep_keeps`.
+  Migration: apply the theorem of `ChargeRules` with the same name to `gasSpent_chargeRules`.
 
 - In Lean, `RunBounded.of_upgradeNext` and `RunBounded.of_processUpgrades` hold across the upgrade to PQ, and drop their arguments `early` and `within`.
   The upgrade to PQ sets the exit epoch of a validator without a PQ registration to the fork epoch at the latest, which the exit ceiling covers by the condition on the current epoch that the upgrade to Electra already needs.

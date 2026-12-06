@@ -59,13 +59,13 @@ private theorem advanceSlots_genesisTime :
     simp only [advanceSlots, bind_ok_iff] at computed
     obtain ⟨next, nextOk, rest⟩ := computed
     rw [advanceSlots_genesisTime rest]
-    obtain ⟨_, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok nextOk
-    show epoched.genesisTime = state.genesisTime
-    rw [← (frame_processSlot cachedOk).genesisTime]
-    rcases epochIfLast_cases epochedOk with ⟨-, epoch⟩ | ⟨-, rfl⟩
+    obtain ⟨run, rfl⟩ := advanceSlot_steps nextOk
+    show run.epoched.genesisTime = state.genesisTime
+    rw [← (frame_processSlot run.cachedOk).genesisTime]
+    rcases epochIfLast_cases run.epochedOk with ⟨-, epoch⟩ | ⟨-, same⟩
     · obtain ⟨_, justifiedOk, frame⟩ := processEpoch_frame epoch
       exact frame.genesisTime.trans (processJustificationAndFinalization_keeps justifiedOk).1
-    · rfl
+    · rw [same]
 
 /-- Advancing to a later slot keeps the time of genesis. -/
 private theorem processSlots_genesisTime {slot : Slot} {after : BeaconState preset fork}
@@ -101,16 +101,18 @@ theorem payloadTimeMatches_of_stateTransition {full : SignedBeaconBlock preset f
   | true => rfl
   | false =>
   rw [Bool.false_or]
-  obtain ⟨advanced, slotsOk, slotEq, -, blockOk, -⟩ := stateTransition_ok computed
-  have genesis := processSlots_genesisTime slotsOk
+  obtain ⟨transitionRun, -⟩ := stateTransition_steps computed
+  have genesis := processSlots_genesisTime transitionRun.advancedOk
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt range.2
   -- The block runs its header, then its execution part, on the state at its slot.
   obtain ⟨headed, headedOk, executed, executedOk⟩ :
-      ∃ headed, processBlockHeader advanced full.message = .ok headed ∧
+      ∃ headed, processBlockHeader transitionRun.advanced full.message = .ok headed ∧
         ∃ executed, processBlockExecution config checks engine headed full.message.body range.1 =
           .ok executed := by
-    have started : ∃ start, stateBeforeOperations config checks engine advanced full.message =
-        .ok start := by
+    have started : ∃ start,
+        stateBeforeOperations config checks engine transitionRun.advanced full.message =
+          .ok start := by
+      have blockOk := transitionRun.processedOk
       unfold processBlock at blockOk
       split at blockOk
       · simp only [processBlockAltair, bind_ok_iff] at blockOk
@@ -119,12 +121,12 @@ theorem payloadTimeMatches_of_stateTransition {full : SignedBeaconBlock preset f
       · simp only [bind_ok_iff] at blockOk
         obtain ⟨start, startOk, _⟩ := blockOk
         exact ⟨start, startOk⟩
-    obtain ⟨start, startOk⟩ := started
-    simp only [stateBeforeOperations, gloas, range.1, ↓reduceDIte, bind_ok_iff, pure,
-      Except.pure] at startOk
-    obtain ⟨parented, parentedOk, headed, headedOk, executed, executedOk, _⟩ := startOk
-    cases parentedOk
-    exact ⟨headed, headedOk, executed, executedOk⟩
+    obtain ⟨_, startOk⟩ := started
+    obtain ⟨run, -⟩ := stateBeforeOperations_ok startOk
+    -- Before Gloas no parent payload runs, so the header runs on the state at the slot.
+    have headedOk := run.headedOk
+    rw [run.parentedBefore range.2] at headedOk
+    exact ⟨run.headed, headedOk, run.executed, run.executedOk range.1⟩
   have headedFrame := (frame_processBlockHeader headedOk).toFrame
   -- The payload runs on a state with the slot and the time of genesis of the advanced state.
   obtain ⟨paid, paidFrame, paidOk⟩ : ∃ paid : BeaconState preset fork, Frame headed paid ∧
@@ -144,7 +146,7 @@ theorem payloadTimeMatches_of_stateTransition {full : SignedBeaconBlock preset f
   obtain ⟨_, paidOk⟩ := paidOk
   have time := processExecutionPayload_time paidOk
   rw [paidFrame.genesisTime, headedFrame.genesisTime, genesis, paidFrame.slot, headedFrame.slot,
-    slotEq] at time
+    transitionRun.advanced_slot] at time
   simp [time]
 
 /-- An endpoint answers its success exactly when the block is valid for the builder. -/

@@ -406,16 +406,18 @@ The validators active at the epoch that ends stay active at it. -/
 theorem FlagsActive.of_advanceSlot (holds : FlagsActive state)
     (computed : advanceSlot config checks state = .ok after) : FlagsActive after := by
   have kept := activeKept_advanceSlot computed
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochOk := run.epochedOk
+  rw [cachedEq] at epochOk
   intro altair j flags validator present nonzero
-  have inside : j < epoched.validators.data.size := (Array.getElem?_eq_some_iff.mp present).1
-  obtain ⟨boundary, epochOk⟩ | ⟨notBoundary, rfl⟩ := epochIfLast_cases epochOk
+  have inside : j < run.epoched.validators.data.size := (Array.getElem?_eq_some_iff.mp present).1
+  obtain ⟨boundary, epochOk⟩ | ⟨notBoundary, same⟩ := epochIfLast_cases epochOk
   · -- The new previous epoch is the epoch that ends.
-    have previous : getPreviousEpoch { epoched with slot := next } = getCurrentEpoch state := by
+    have previous : getPreviousEpoch run.result = getCurrentEpoch state := by
       apply UInt64.toNat_inj.mp
       rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-      exact (congrArg (· - 1) (nextSlot_epoch_of_boundary sum boundary)).trans
+      exact (congrArg (· - 1) (nextSlot_epoch_of_boundary run.next_toNat boundary)).trans
         (Nat.add_sub_cancel _ _)
     obtain ⟨moved, unset⟩ := processEpoch_flags altair epochOk nonzero inside
     refine ⟨fun found => ?_, fun found => absurd found unset⟩
@@ -423,10 +425,11 @@ theorem FlagsActive.of_advanceSlot (holds : FlagsActive state)
     rw [previous]
     exact isActiveValidator_of_activeKept kept (UInt64.le_refl _)
       (holds.current_at old nonzero inside') present
-  · have epoch : computeEpochAtSlot preset next = computeEpochAtSlot preset state.slot := by
+  · rw [AdvanceSlotRun.result, same] at present ⊢
+    have epoch : computeEpochAtSlot preset run.next = computeEpochAtSlot preset state.slot := by
       unfold computeEpochAtSlot
       rw [← UInt64.toNat_inj, UInt64.toNat_div, UInt64.toNat_div]
-      exact nextSlot_epoch_of_inside sum notBoundary
+      exact nextSlot_epoch_of_inside run.next_toNat notBoundary
     have := holds altair j flags validator present nonzero
     simp only [getPreviousEpoch, getCurrentEpoch] at this ⊢
     rw [epoch]
@@ -871,7 +874,9 @@ theorem ChainStep.flagsActive {forked after : ForkedBeaconState preset}
       exact Nat.lt_succ_self _
     exact ⟨advanceSlot_quietCurrent_of_lt advancedOk crossedEpoch,
       Nat.lt_of_le_of_lt (Nat.zero_le _) crossedEpoch⟩
-  | block _ _ _ computed => exact holds.of_processBlock (applySignedBlock_ok computed).2.1
+  | block _ _ _ computed =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    exact holds.of_processBlock blockRun.processedOk
 
 /-- A run of steps of a chain keeps the pending attestations well formed.
 
@@ -889,7 +894,8 @@ theorem pendingWellFormed_of_chainSteps
       obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
       exact (held.of_advanceSlot advancedOk).of_processUpgrades upgraded
     | block _ _ _ computed =>
-      exact held.of_processBlock delay (applySignedBlock_ok computed).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+      exact held.of_processBlock delay blockRun.processedOk
 
 /-- A run of steps of a chain keeps the flags set only at active validators.
 

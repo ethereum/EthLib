@@ -912,6 +912,22 @@ theorem checkDepositExtras_of_lt_pq (before : fork < .pq) (deposit : PendingDepo
   have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt before
   simp [checkDepositExtras, notPq, pure, Except.pure]
 
+/-- Before PQ, a successful deposit to a key that validators have raises the balance of the first.
+
+It adds the amount of the deposit at the index of that position, which is below `2^64`. -/
+theorem applyPendingDeposit_known_increase {deposit : PendingDeposit} {position : Nat}
+    (early : fork < .pq)
+    (known : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) = some position)
+    (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    ∃ index : ValidatorIndex, index.toNat = position ∧
+      increaseBalance state index deposit.amount = .ok after := by
+  simp only [applyPendingDeposit, depositRegistryKey_of_lt_pq early, known, liftAccessor_ok,
+    bind_ok_iff, liftArith, mapError_ok_iff, topUpRefused_of_lt_pq early] at computed
+  obtain ⟨index, converted, _, refused, raised⟩ := computed
+  cases refused
+  simp only [Bool.false_eq_true, ↓reduceIte] at raised
+  exact ⟨index, (ofNatChecked_ok_iff.mp converted).2, raised⟩
+
 /-- Before PQ, a deposit credited to a key that a validator has adds the amount to its balance.
 
 The sum of the balances grows by the amount, and the registry stays. -/
@@ -1504,6 +1520,32 @@ theorem applyPendingDeposit_new_valid {deposit : PendingDeposit}
   split at computed
   · cases computed
   · exact addValidatorToRegistry_push computed holds
+
+/-- A successful deposit to a key that no validator has changes nothing, or adds a validator.
+
+The key is read in the form of the registry.
+
+It adds one at the end of the registry only when the deposit is accepted. -/
+theorem applyPendingDeposit_new_cases {deposit : PendingDeposit}
+    (new : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) =
+      none)
+    (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    after = state ∨
+      depositSignatureAccepted config checks fork deposit = .ok true ∧
+        addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount
+          (depositExtras config state deposit) = .ok after := by
+  simp only [applyPendingDeposit, new] at computed
+  split at computed
+  · cases computed
+    exact .inl rfl
+  simp only [bind_ok_iff] at computed
+  obtain ⟨verdict, accepted, computed⟩ := computed
+  split at computed
+  · rename_i valid
+    obtain ⟨_, _, added⟩ := bind_ok_iff.mp computed
+    exact .inr ⟨by rw [accepted, valid], added⟩
+  · cases computed
+    exact .inl rfl
 
 /-- A block deposit changes nothing, queues a pending deposit, or applies at once.
 

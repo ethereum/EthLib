@@ -223,22 +223,22 @@ def mixInM {m : Type → Type} [Monad m] (hasher : Hasher m) (root word : Bytes)
 def mixIn (root word : Bytes) : Bytes :=
   (mixInM sha256Hasher root word).run
 
-/--
-The low 256 bits of a count, written as one little-endian node.
+/-- A count, written as one little-endian node; a count the node cannot hold is refused. -/
+def lengthWord (count : Nat) : Except Err Bytes := do
+  -- A length is mixed in as a uint256, so it is below 2^256.
+  if 2 ^ bitsPerChunk ≤ count then throw (.lengthWordRange count)
+  -- 32 bytes, little-endian.
+  return uintBytes bytesPerChunk count
 
-A count below 2^256 is exact, and a larger one is truncated.
+/-- The layout a progressive container mixes in, one bit per position, lowest first.
 
-A truncated count falls outside the domain of the length-binding theorem.
--/
-def lengthWord (count : Nat) : Bytes :=
-  -- A length is mixed in as a uint256: 32 bytes, little-endian.
-  uintBytes bytesPerChunk count
-
-/-- The layout a progressive container mixes in, one bit per position, lowest first. -/
-def activeFieldsWord (active : List Bool) : Bytes :=
+A layout wider than one node is refused. -/
+def activeFieldsWord (active : List Bool) : Except Err Bytes := do
+  -- EIP-7495 allows at most 256 entries, one bit each, so the layout fits one node.
+  if bitsPerChunk < active.length then throw (.activeFieldsWordWidth active.length)
   -- EIP-7495: the layout packed as bits, bit `i` in bit `i mod 8` of byte `floor(i / 8)`.
   --
-  -- EIP-7495 allows at most 256 entries, so the layout fits one chunk, zero-padded.
-  packBits active.toArray bytesPerChunk
+  -- The node is zero-padded past the last entry.
+  return packBits active.toArray bytesPerChunk
 
 end EthLib.Serialization.Ssz

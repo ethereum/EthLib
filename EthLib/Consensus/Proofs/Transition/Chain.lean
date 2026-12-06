@@ -137,7 +137,8 @@ theorem ChainStep.slot_or_block {fork : Fork} {state after : BeaconState preset 
     cases same
     exact .inl advancedOk
   | block engine signed _ computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := run.processedOk
     cases first
     cases second
     exact .inr ⟨engine, signed.message, blockOk⟩

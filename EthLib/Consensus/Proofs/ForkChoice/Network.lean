@@ -519,17 +519,29 @@ theorem Execution.forwardReachableWith {ν κ : Type*} [DecidableEq ν] {checks 
 
 /-- A store can start from a mainnet state at slot zero and a block with the root of that state.
 
+From Gloas the state and the body of the block must be sized, so that both have roots.
+
 Other presets are not covered.
 -/
 theorem exists_getForkchoiceStore (config : Config) {state : BeaconState .mainnet fork}
-    (zero : state.slot = 0) (block : BeaconBlock .mainnet fork) :
+    (zero : state.slot = 0) (block : BeaconBlock .mainnet fork)
+    (stateSized : .glamsterdam ≤ fork → SszType.Sized state)
+    (bodySized : .glamsterdam ≤ fork → SszType.Sized block.body) :
     ∃ stateRoot store, SszType.hashTreeRoot state = .ok stateRoot ∧
       getForkchoiceStore config state { block with stateRoot } = .ok store := by
   have : NeZero Preset.mainnet.MAX_COMMITTEES_PER_SLOT.toNat := ⟨by decide⟩
   have : NeZero Preset.mainnet.MAX_COMMITTEES_PER_SLOT_PQ.toNat := ⟨by decide⟩
-  obtain ⟨stateRoot, rooted⟩ := SszType.hashTreeRoot_total state
-  obtain ⟨blockRoot, blockRooted⟩ :=
-    SszType.hashTreeRoot_total ({ block with stateRoot } : BeaconBlock .mainnet fork)
+  -- Before Gloas the preset bounds every count of the state and of the body.
+  have stateSized : SszType.Sized state :=
+    if before : fork < .glamsterdam then BeaconState.sized_of_lt before state
+    else stateSized (Nat.le_of_not_lt before)
+  have bodySized : SszType.Sized block.body :=
+    if before : fork < .glamsterdam then BeaconBlockBody.sized_of_lt before block.body
+    else bodySized (Nat.le_of_not_lt before)
+  obtain ⟨stateRoot, rooted⟩ := SszType.hashTreeRoot_total stateSized
+  obtain ⟨blockRoot, blockRooted⟩ := SszType.hashTreeRoot_total
+    (BeaconBlock.sized_of_body (block := ({ block with stateRoot } : BeaconBlock .mainnet fork))
+      bodySized)
   have time : computeTimeAtSlotMs config (secondsToMilliseconds state.genesisTime) state.slot =
       .ok (secondsToMilliseconds state.genesisTime) := by
     have fits := UInt64.toNat_lt (secondsToMilliseconds state.genesisTime)

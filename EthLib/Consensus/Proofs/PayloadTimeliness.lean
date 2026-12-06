@@ -1006,7 +1006,7 @@ private theorem prefix_of_balanceWeightedSearch {indices : Array ValidatorIndex}
       · exact List.prefix_refl _
     · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at found
 
-/-- A search for fewer validators draws the first ones that a search for more draws.
+/-- When a search for more validators succeeds, a search for fewer draws its first ones.
 
 Both start from the same validators and the same draw. -/
 theorem balanceWeightedSearch_take {indices : Array ValidatorIndex} {balances : Array Gwei}
@@ -1051,7 +1051,7 @@ theorem balanceWeightedSearch_take {indices : Array ValidatorIndex} {balances : 
           exact ih (2 ^ 64 - (i + 1)) (by omega) _ _ found rfl
       · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at found
 
-/-- A selection of fewer validators draws the first ones that a selection of more draws. -/
+/-- When a selection of more validators succeeds, a selection of fewer draws its first ones. -/
 theorem computeBalanceWeightedSelection_take {state : BeaconState preset fork}
     {indices : Array ValidatorIndex} {seed : Bytes32} {small big : UInt64} {shuffleIndices : Bool}
     (le : small.toNat ≤ big.toNat) {result : Vector ValidatorIndex big.toNat}

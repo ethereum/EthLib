@@ -16,7 +16,7 @@ import EthLib.Cryptography.Proofs.Bls.SignaturesCorrect
 
 An aggregator joins the signatures of the honest members of a committee into one attestation.
 
-From Altair until Gloas, the attestation step of a block in the inclusion window accepts it.
+From Altair to Heze, the attestation step of a block in the inclusion window accepts it.
 -/
 
 @[expose] public section
@@ -93,7 +93,8 @@ private theorem getAttestationSignature_eq (config : Config) (state : BeaconStat
         (Signatures.sign key (packBytes root)).mapError .bls := by
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
-  obtain ⟨root, rooted⟩ := computeSigningRoot_total data domain
+  obtain ⟨root, rooted⟩ :=
+    computeSigningRoot_total data (Serialization.Ssz.SszType.AlwaysSized.sized _) domain
   refine ⟨domain, root, domained, rooted, fun key => ?_⟩
   -- The domain and the root have values, so the signature is that of their message.
   --
@@ -460,7 +461,7 @@ theorem honestAttestation_signers (before : ¬.pectra ≤ fork)
   obtain ⟨seated, honestMember⟩ := mem_honestSigners.mp signerMember
   exact ⟨honestMember, committee, committeeOk, seated⟩
 
-/-- From Altair to Fulu, the honest attestation of a committee is accepted.
+/-- From Altair to Heze, the honest attestation of a committee is accepted.
 
 Each honest member of the committee then holds the timely target flag.
 
@@ -472,18 +473,27 @@ The committee index is below the count of committees of a slot in the target epo
 
 The registry holds the key of each honest member, and their secret keys must not sum to zero.
 
+From Gloas the index of the data is the payload vote, 0 for a vote at its own slot.
+
+From Gloas the committee is at most the largest number of attesters, and each payment has room.
+
+From Gloas the buffer of block roots reaches two epochs back.
+
 The signature check is that of BLS. -/
 theorem processAttestation_honestAttestation {budget scoreBound : Nat}
-    (altair : .altair ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (altair : .altair ≤ fork) (beforePq : fork < .pq)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {data : AttestationData} {committeeIndex : CommitteeIndex} {committee : Array ValidatorIndex}
     {attestation : Attestation preset fork} (parentSlot : Slot)
     (roots : preset.RootsReachPreviousEpoch)
+    (gloasRoots : .glamsterdam ≤ fork →
+      2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (holds : WithinBudget budget scoreBound state)
     (participation : ParticipationMatches state)
+    (paid : PaymentRoom state)
     (room : budget + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
     (recent : data.target.epoch = getPreviousEpoch state ∨
       data.target.epoch = getCurrentEpoch state)
@@ -491,9 +501,12 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
     (past : data.slot.toNat < state.slot.toNat)
     (early : data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
     (deadline : fork < .dencun → state.slot.toNat ≤ data.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
-    (indexed : data.index = if .pectra ≤ fork then 0 else committeeIndex)
+    (indexed : if .glamsterdam ≤ fork then
+        data.index < 2 ∧ (isAttestationSameSlot state data = .ok true → data.index = 0)
+      else data.index = if .pectra ≤ fork then 0 else committeeIndex)
     (below : committeeIndex < getCommitteeCountPerSlot config state data.target.epoch)
     (committeeOk : getBeaconCommittee config state data.slot committeeIndex = .ok committee)
+    (bounded : .glamsterdam ≤ fork → committee.size ≤ maxAttesters preset fork)
     (source : data.source = if data.target.epoch = getCurrentEpoch state then
         state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
@@ -508,6 +521,14 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
         ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after altair
           (data.target.epoch == getCurrentEpoch state)) index.toNat) := by
   have signer := List.exists_mem_of_ne_nil _ (honestSigners_ne_nil sum)
+  -- From Gloas a vote for the block of its own slot has index 0.
+  have payloadIndex : .glamsterdam ≤ fork →
+      isAttestationSameSlot state data = .ok true → data.index = 0 := fun gloas same => by
+    rw [ite_eq_left gloas] at indexed
+    exact indexed.2 same
+  -- The honest signers are members of the committee, each named once.
+  have signersLe : (honestSigners honest committee).length ≤ committee.size :=
+    ((List.dedup_sublist _).length_le.trans (List.length_filter_le _ _)).trans (by simp)
   have described := fun electra => honestAttestation_spec (config := config) electra built
   unfold honestAttestation at built
   by_cases electra : .pectra ≤ fork
@@ -529,12 +550,11 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
     obtain ⟨indices, computed, members⟩ :=
       mem_getAttestingIndices_constructAggregateOfSingleAttestations electra built
     -- The aggregate passes its signature check, since the filter keeps every single attestation.
-    have beforePq : fork < .pq := Nat.lt_trans beforeGloas (by decide)
     have never : ∀ pq : .pq ≤ fork, False := fun pq => Nat.not_lt_of_le pq beforePq
     have valid := (isValidIndexedAttestation_constructAggregateOfSingleAttestations
       (aggregator := .zero) (checks := .rejectAll) (proof := .absent beforePq) electra
       (by rw [kept]; exact made) (fun _ => List.nodup_dedup _) (fun _ => registered)
-      (fun _ => sum) (fun _ gloas => absurd beforeGloas (Nat.not_lt_of_le gloas))
+      (fun _ => sum) (fun _ gloas => signersLe.trans (bounded gloas))
       (fun pq => (never pq).elim) (fun pq => (never pq).elim) built
       (fun pq => (never pq).elim)).1 beforePq
     -- The bits of the committee mark an honest signer, so the committee has an attester.
@@ -552,18 +572,28 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
       rw [dite_eq_left electra,
         getCommitteeIndices_constructAggregateOfSingleAttestations electra built,
         attestationCommitteesSize_cons, sameData]
-      have indexZero : data.index = 0 := by simpa [electra] using indexed
-      have notGloas : ¬.glamsterdam ≤ fork := Nat.not_le_of_lt beforeGloas
       have sized : attestation.aggregationBits.bits.size = committee.size := by simp [bits]
       -- The count and the committee are replaced by their values before any step is unfolded.
       rw [getCommitteeCountPerSlotChecked_of_within holds.within, committeeOk]
-      simp only [liftAccessor, mapError_ok_bind, ensure, below, indexZero, ↓reduceIte, ok_bind,
-        attestersOk, attestationCommitteesSize_nil, sized, notGloas, ne_eq, someAttester,
-        not_false_eq_true, Nat.zero_add]
+      by_cases gloas : .glamsterdam ≤ fork
+      · -- From Gloas the index is the payload vote, below 2.
+        have indexBelow : data.index < 2 := by
+          rw [ite_eq_left gloas] at indexed
+          exact indexed.1
+        simp only [liftAccessor, mapError_ok_bind, ensure, below, indexBelow, ↓reduceIte, ok_bind,
+          attestersOk, attestationCommitteesSize_nil, sized, gloas, ne_eq, someAttester,
+          not_false_eq_true, Nat.zero_add]
+      · have indexZero : data.index = 0 := by
+          rw [ite_eq_right gloas] at indexed
+          simpa [electra] using indexed
+        simp only [liftAccessor, mapError_ok_bind, ensure, below, indexZero, ↓reduceIte, ok_bind,
+          attestersOk, attestationCommitteesSize_nil, sized, gloas, ne_eq, someAttester,
+          not_false_eq_true, Nat.zero_add]
     subst sameData
-    obtain ⟨after, processed, flags⟩ := processAttestation_exists_ok altair beforeGloas parentSlot
-      roots slotRoom increment scaled holds participation room recent slotEpoch past early deadline
-      committees source valid proposer
+    obtain ⟨after, processed, flags⟩ := processAttestation_exists_ok altair beforePq parentSlot
+      roots
+      gloasRoots slotRoom increment scaled holds participation room recent slotEpoch past early
+      deadline committees source payloadIndex paid valid proposer
     refine ⟨after, processed, fun rooted index member honestMember =>
       flags indices computed rooted index ?_⟩
     -- An honest member of the committee signs a single attestation, so it attests.
@@ -574,7 +604,10 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
   · rw [dite_eq_right electra] at built
     have before : fork < .pectra := Nat.lt_of_not_le electra
     -- Before Electra the data names the committee.
-    have indexEq : data.index = committeeIndex := by simpa [electra] using indexed
+    have notGloas : ¬.glamsterdam ≤ fork := fun gloas => electra (Nat.le_trans (by decide) gloas)
+    have indexEq : data.index = committeeIndex := by
+      rw [ite_eq_right notGloas] at indexed
+      simpa [electra] using indexed
     obtain ⟨other, otherOk, built⟩ := bind_ok_iff.mp built
     rw [mapError_ok_iff, indexEq, committeeOk, Except.ok.injEq] at otherOk
     subst otherOk
@@ -597,9 +630,10 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
       rw [getCommitteeCountPerSlotChecked_of_within holds.within, indexEq, committeeOk]
       simp only [liftAccessor, mapError_ok_bind, ensure, below, ↓reduceIte, ok_bind, sized]
     subst sameData
-    obtain ⟨after, processed, flags⟩ := processAttestation_exists_ok altair beforeGloas parentSlot
-      roots slotRoom increment scaled holds participation room recent slotEpoch past early deadline
-      committees source valid proposer
+    obtain ⟨after, processed, flags⟩ := processAttestation_exists_ok altair beforePq parentSlot
+      roots
+      gloasRoots slotRoom increment scaled holds participation room recent slotEpoch past early
+      deadline committees source payloadIndex paid valid proposer
     refine ⟨after, processed, fun rooted index member honestMember =>
       flags indices computed rooted index ?_⟩
     -- An honest member of the committee signs an attestation, whose only attester it is.

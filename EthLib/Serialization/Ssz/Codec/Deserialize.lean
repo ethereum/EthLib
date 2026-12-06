@@ -158,7 +158,7 @@ The slots of a struct's fixed part, and where that part ends.
 The budget is settled first, so no slot is read past the input.
 -/
 def structSlots (fields : List Desc) (data : Bytes) : Except Err (List Slot × Nat) := do
-  -- EthLib's own bound: an input of `2^32` bytes or more is refused.
+  -- The reference refuses an input of `2^32` bytes or more.
   --
   -- Serialization never writes one, since four-byte offsets could not address it.
   if data.size ≥ 2 ^ (8 * bytesPerOffset) then throw (.offsetOverflow data.size)
@@ -196,7 +196,7 @@ def structSlices (fields : List Desc) (data : Bytes) : Except Err (List Bytes) :
 /-- Byte ranges of a fixed-count sequence, with offsets only for variable-size elements. -/
 def vectorSlices (element : Desc) (length : Nat) (data : Bytes) :
     Except Err (List Bytes) := do
-  -- EthLib's own bound, as for a struct: serialization never writes `2^32` bytes or more.
+  -- The reference refuses an input of `2^32` bytes or more, as for a struct.
   if data.size ≥ 2 ^ (8 * bytesPerOffset) then throw (.offsetOverflow data.size)
   match element.fixedSize with
   -- Fixed-size elements of width `w`: `N * w` bytes, element `i` at bytes `i * w` to `(i + 1) * w`.
@@ -222,7 +222,7 @@ def vectorSlices (element : Desc) (length : Nat) (data : Bytes) :
 /-- Where each element's bytes sit, for a sequence whose count the encoding carries. -/
 def listSlices (element : Desc) (limit : Option Nat) (data : Bytes) :
     Except Err (List Bytes) := do
-  -- EthLib's own bound, as for a struct: serialization never writes `2^32` bytes or more.
+  -- The reference refuses an input of `2^32` bytes or more, as for a struct.
   if data.size ≥ 2 ^ (8 * bytesPerOffset) then throw (.offsetOverflow data.size)
   let scope := data.size
   -- An empty scope holds the empty list.

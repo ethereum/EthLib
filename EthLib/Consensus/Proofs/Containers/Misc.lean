@@ -112,6 +112,38 @@ instance {fork : Base.Fork} : LawfulSszType (SignedBeaconBlockHeader fork) :=
   .container ⟨by rw [SszFields.descs_signed_length]; rfl, by simp, by decide⟩ (fun _ => rfl)
     (fun _ => rfl)
 
+/-- A container with no list mixes in no count, so every value of it is sized. -/
+instance : SszType.AlwaysSized Checkpoint := .of_countsBounded (by decide)
+
+/-- At every fork, the layout of a validator in the registry has no list, so it is sized. -/
+instance Validator.alwaysSized_sszAt {fork : Base.Fork} :
+    @SszType.AlwaysSized Validator (sszAt fork) := by
+  by_cases pq : Base.Fork.pq ≤ fork
+  · rw [show sszAt fork = sszPq from ite_eq_left pq]
+    exact @SszType.AlwaysSized.of_countsBounded Validator sszPq Validator.lawful_sszPq (by decide)
+  · rw [show sszAt fork = sszPhase0 from ite_eq_right pq]
+    exact @SszType.AlwaysSized.of_countsBounded Validator sszPhase0 Validator.lawful_sszPhase0
+      (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized AttestationData := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized Eth1Data := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized DepositMessage := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized DepositData := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance : SszType.AlwaysSized BeaconBlockHeader := .of_countsBounded (by decide)
+
+@[inherit_doc instAlwaysSizedCheckpoint]
+instance {fork : Base.Fork} : SszType.AlwaysSized (SignedBeaconBlockHeader fork) := by
+  cases fork <;> exact .of_countsBounded (by decide)
+
 instance : LawfulSszType Eth1Block := .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
 instance {fork : Base.Fork} : LawfulSszType (ProposerSlashing fork) :=

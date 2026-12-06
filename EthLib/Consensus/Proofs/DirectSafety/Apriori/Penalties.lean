@@ -1403,7 +1403,8 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
             (fun pq => absurd pq (Nat.not_le_of_lt (Nat.lt_trans aEarly (by decide)))))
           (registryGrows_of_chainSteps pre.chainSteps) ok added addedOk
       | @block fork s t engine signed due ok =>
-        have processed := (applySignedBlock_ok ok).2.1
+        obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+        have processed := run.processedOk
         have result := retained_block_reachable shared genesis pre caps guard before engine
           signed.message processed added (Step.balanceEvents_block before addedOk)
           (getCurrentEpoch s) (UInt64.le_refl _) within

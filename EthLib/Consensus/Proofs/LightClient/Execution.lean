@@ -52,9 +52,11 @@ theorem BeaconBlockBody.nodeRoot_executionPayload (capella : .shapella ≤ fork)
       (SszType.toValue body) [.field "execution_payload"] ⟨root.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := BeaconBlockBody preset fork)
     have fits := LawfulSszType.fits body
-    rw [desc] at sound fits ⊢
-    rw [valued] at fits ⊢
-    exact PathSelects.containerField sound fits
+    -- Before Gloas the preset bounds every count of the body.
+    have sized : CommitmentSized _ _ := BeaconBlockBody.sized_of_lt beforeGloas body
+    rw [desc] at sound fits sized ⊢
+    rw [valued] at fits sized ⊢
+    exact PathSelects.containerField sound fits sized
       (BeaconBlockBody.idxOf?_executionPayload capella beforeGloas) chosen picked
       (.root (SszType.hashTreeRoot_ok_iff.mp rooted))
   exact selected.nodeRoot_eq (executionPayloadGindex_eq_of_lt capella beforeGloas)
@@ -81,18 +83,22 @@ theorem BeaconBlockBody.nodeRoot_executionBlockHash (capella : .shapella ≤ for
       [.field "block_hash"] ⟨payload.blockHash.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := ExecutionPayload preset fork)
     have fits := LawfulSszType.fits payload
-    rw [payloadDesc] at sound fits ⊢
-    rw [payloadValued] at fits ⊢
-    exact PathSelects.containerField sound fits hashNamed hashChosen hashPicked
+    -- Before Gloas the preset bounds every count of the payload.
+    have sized : CommitmentSized _ _ := ExecutionPayload.sized_of_lt beforeGloas payload
+    rw [payloadDesc] at sound fits sized ⊢
+    rw [payloadValued] at fits sized ⊢
+    exact PathSelects.containerField sound fits sized hashNamed hashChosen hashPicked
       (.root (hashTreeRoot_chunk (by simp [bytesPerChunk])))
   have selected : PathSelects (SszType.desc (BeaconBlockBody preset fork))
       (SszType.toValue body) [.field "execution_payload", .field "block_hash"]
       ⟨payload.blockHash.toArray⟩ := by
     have sound := LawfulSszType.wellFormed (α := BeaconBlockBody preset fork)
     have fits := LawfulSszType.fits body
-    rw [desc] at sound fits ⊢
-    rw [valued] at fits ⊢
-    exact PathSelects.containerField sound fits
+    -- Before Gloas the preset bounds every count of the body.
+    have sized : CommitmentSized _ _ := BeaconBlockBody.sized_of_lt beforeGloas body
+    rw [desc] at sound fits sized ⊢
+    rw [valued] at fits sized ⊢
+    exact PathSelects.containerField sound fits sized
       (BeaconBlockBody.idxOf?_executionPayload capella beforeGloas) chosen picked inner
   exact selected.nodeRoot_eq (executionBlockHashGindex_eq_of_lt capella beforeGloas)
 
@@ -204,7 +210,8 @@ theorem isValidLightClientHeader_executionPayload {config : Config}
         a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   obtain ⟨payloadRoot, payloadRooted⟩ := SszType.hashTreeRoot_total
-    (body.executionPayload ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩)
+    (ExecutionPayload.sized_of_lt bodyBefore
+      (body.executionPayload ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩))
   obtain ⟨leaf, root, bound⟩ := isValidLightClientHeader_executionRoot_value capella beforeGloas
     valid started body rooted
     (BeaconBlockBody.nodeRoot_executionPayload bodyCapella bodyBefore body payloadRooted)
@@ -262,7 +269,8 @@ theorem getLcExecutionRoot_execution {config : Config} (capella : .shapella ≤ 
       getLcExecutionRoot config header = .ok root := by
   have gloas : ¬ Fork.glamsterdam ≤ fork := Nat.not_le_of_lt beforeGloas
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) capella
-  obtain ⟨root, rooted⟩ := SszType.hashTreeRoot_total (header.execution ⟨capella, beforeGloas⟩)
+  obtain ⟨root, rooted⟩ := SszType.hashTreeRoot_total
+    (ExecutionPayloadHeader.sized (header.execution ⟨capella, beforeGloas⟩))
   refine ⟨root, rooted, ?_⟩
   unfold getLcExecutionRoot
   simp only [LightClientError.requireFork, altair, ↓reduceIte, gloas, dite_false, capella,
@@ -526,7 +534,7 @@ theorem getLcExecutionRoot_toCapella {config : Config} (capella : .shapella ≤ 
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) capella
   have notDeneb := UInt64.not_le.mpr early
   obtain ⟨root, rooted⟩ := SszType.hashTreeRoot_total
-    ((header.execution ⟨capella, beforeGloas⟩).toCapella capella)
+    (ExecutionPayloadHeader.sized ((header.execution ⟨capella, beforeGloas⟩).toCapella capella))
   refine ⟨root, rooted, ?_⟩
   unfold getLcExecutionRoot
   simp [LightClientError.requireFork, altair, gloas, capella, notDeneb, started, bind,
@@ -752,13 +760,30 @@ theorem LightClientHeader.isValidLightClientHeader_upgrade_execution {config : C
 A header of a slot from Capella to Fulu climbs from the block hash to its execution root.
 -/
 
-/-- From Gloas, node 2856 of a body is the parent block hash of its bid. -/
+/-- From Gloas, node 2856 of a sized body is the parent block hash of its bid. -/
 theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
-    (body : BeaconBlockBody preset fork) :
+    (body : BeaconBlockBody preset fork) (sized : SszType.Sized body) :
     nodeRoot (SszType.desc (BeaconBlockBody preset fork)) (SszType.toValue body)
       EXECUTION_BLOCK_HASH_GINDEX_GLOAS =
       .ok ⟨(body.signedExecutionPayloadBid gloas).message.parentBlockHash.toArray⟩ := by
   set signed := body.signedExecutionPayloadBid gloas
+  -- The bid is a field of the body, and its message a field of the bid, so both are sized.
+  have signedSized : SszType.Sized signed := by
+    cases fork
+    all_goals try exact absurd gloas (by decide)
+    all_goals
+      unfold SszType.Sized SszType.desc SszType.toValue BeaconBlockBody.instSszType
+        SszType.forkContainer at sized
+      simp only [show Fork.glamsterdam ≤ _ from gloas, ↓reduceIte] at sized
+      cases sized with
+      | progressiveContainer each =>
+        exact each (SszType.desc (SignedExecutionPayloadBid preset _), SszType.toValue signed)
+          (by simp +decide [SszFields.descs, SszFields.toValues, signed])
+  have messageSized : SszType.Sized signed.message := by
+    cases signedSized with
+    | container each =>
+      exact each (SszType.desc (ExecutionPayloadBid preset fork), SszType.toValue signed.message)
+        (by simp [SszFields.descs, SszFields.toValues])
   have bid : PathSelects (SszType.desc (ExecutionPayloadBid preset fork))
       (SszType.toValue signed.message) [.field "parent_block_hash"]
       ⟨signed.message.parentBlockHash.toArray⟩ := by
@@ -767,7 +792,8 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
     all_goals
       apply PathSelects.progressiveField
         (LawfulSszType.wellFormed (α := ExecutionPayloadBid preset _))
-        (LawfulSszType.fits signed.message) (ordinal := 0) (child := SszType.desc Hash32)
+        (LawfulSszType.fits signed.message) messageSized (ordinal := 0)
+        (child := SszType.desc Hash32)
         (inner := .bytes ⟨signed.message.parentBlockHash.toArray⟩)
       · rfl
       · rfl
@@ -778,7 +804,7 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
       ⟨signed.message.parentBlockHash.toArray⟩ :=
     PathSelects.containerField
       (LawfulSszType.wellFormed (α := SignedExecutionPayloadBid preset fork))
-      (LawfulSszType.fits signed) rfl rfl rfl bid
+      (LawfulSszType.fits signed) signedSized rfl rfl rfl bid
   have selected : PathSelects (SszType.desc (BeaconBlockBody preset fork)) (SszType.toValue body)
       [.field "signed_execution_payload_bid", .field "message", .field "parent_block_hash"]
       ⟨signed.message.parentBlockHash.toArray⟩ := by
@@ -786,7 +812,7 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
     all_goals try exact absurd gloas (by decide)
     all_goals
       apply PathSelects.progressiveField
-        (LawfulSszType.wellFormed (α := type_of% body)) (LawfulSszType.fits body)
+        (LawfulSszType.wellFormed (α := type_of% body)) (LawfulSszType.fits body) sized
         (child := SszType.desc (SignedExecutionPayloadBid preset _))
         (inner := SszType.toValue signed)
       · rfl
@@ -854,7 +880,7 @@ theorem isValidLightClientHeader_parentBlockHash {config : Config} (gloas : .gla
   have climbs := isValidLightClientHeader_blockHashBranch gloas valid (.inl gloasSlot)
   simp only [gloasSlot, ↓reduceIte] at climbs
   exact isValidNormalizedMerkleBranch_value (by decide) climbs body rooted
-    (BeaconBlockBody.nodeRoot_parentBlockHash bodyGloas body)
+    (BeaconBlockBody.nodeRoot_parentBlockHash bodyGloas body (SszType.sized_of_hashTreeRoot rooted))
 
 /-- From Gloas, a valid header of a block from Capella to Fulu carries the hash of its payload.
 

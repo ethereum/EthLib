@@ -119,7 +119,7 @@ def windowAggregationCommittee (window : AggregationCommitteeWindow preset)
   let outOfRange := AccessorError.aggregationSlotOutOfRange slot state.slot
   -- The committees at the position of the slot in the window, then the one at the index.
   let position ← committeeWindowPosition outOfRange state slot
-  let some committees := window.elements[position.toNat]? | throw outOfRange
+  let some committees := window[position.toNat]? | throw outOfRange
   aggregationCommitteeAt committees index
 
 /-- The window of aggregation committees when the field first appears, at the fork or at genesis.
@@ -129,7 +129,7 @@ The previous epoch holds no committee.
 The other epochs hold their computed committees. -/
 def initializeAggregationCommitteeWindow (config : Config) (state : BeaconState preset fork) :
     Except AccessorError (AggregationCommitteeWindow preset) :=
-  initializeCommitteeWindow state ⟨#[]⟩ (aggregationInputs config state)
+  RootedVector.elements <$> initializeCommitteeWindow state ⟨#[]⟩ (aggregationInputs config state)
     (aggregationCommitteesAt config state)
     (.aggregationSlotOutOfRange · state.slot)
 
@@ -139,8 +139,8 @@ It drops its first epoch, and appends the computed committees of the epoch after
 def shiftAggregationCommitteeWindow (config : Config) (state : BeaconState preset fork)
     (window : AggregationCommitteeWindow preset) :
     Except AccessorError (AggregationCommitteeWindow preset) :=
-  shiftCommitteeWindow state window (aggregationInputs config state)
-    (aggregationCommitteesAt config state)
+  RootedVector.elements <$> shiftCommitteeWindow state (RootedVector.ofVector window)
+    (aggregationInputs config state) (aggregationCommitteesAt config state)
 
 /-- From PQ: the aggregation committee of the beacon committee of a slot with a given index.
 

@@ -250,13 +250,14 @@ private theorem processEpoch (ok : Consensus.processEpoch config checks state = 
 
 private theorem advanceSlot (ok : Consensus.advanceSlot config checks state = .ok after) :
     SlashedKept state after := by
-  obtain ⟨next, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have first : SlashedKept state cached := of_validators (by rw [cachedEq])
-  have second : SlashedKept cached epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have first : SlashedKept state run.cached := of_validators (by rw [cachedEq])
+  have second : SlashedKept run.cached run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact processEpoch epochedOk
-    · exact refl _
+    · rw [same]
+      exact refl _
   exact (first.trans second).trans of_validators
 
 private theorem upgradeNext {pre : ForkedBeaconState preset}
@@ -400,7 +401,8 @@ theorem _root_.EthLib.Consensus.Run.slashed_evidence {x a : ForkedBeaconState pr
       cases step with
       | slot ok => exact SlashedKept.advanceSlotAcross ok stepWithin _ inherited
       | block engine signed due ok =>
-        apply block_backed (applySignedBlock_ok ok).2.1 _ inherited
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        apply block_backed blockRun.processedOk _ inherited
         · intro sl member old found
           exact .inr ⟨_, _, .block engine signed due ok, .last pre _,
             Or.inl ⟨sl, member, old, found, rfl⟩⟩
@@ -433,7 +435,8 @@ theorem _root_.EthLib.Consensus.Run.attestationChecks_of_attesterSlashing
       two.indexed.data = slashing.attestation2.data ∧
       isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data =
         true := by
-  obtain ⟨_, processed, _⟩ := applySignedBlock_ok applied
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+  have processed := blockRun.processedOk
   obtain ⟨input, _, _, _, started, proposers, slashings, -⟩ := processBlock_folds processed
   -- The slashing sits at a position of the attester slashings of the block.
   obtain ⟨pre, post, checked, next, split, earlier, processedS⟩ :=
@@ -454,10 +457,10 @@ theorem _root_.EthLib.Consensus.Run.attestationChecks_of_attesterSlashing
   have inSecond := of_decide_eq_true second
   -- Both attestations are checked at the state where the slashing runs.
   obtain ⟨conflict, oneOk, twoOk⟩ := processAttesterSlashing_checks processedS
-  exact ⟨⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩, checked,
+  exact ⟨⟨⟨fork, before, _, engine, signed, due, applied, member, input, started⟩, checked,
       slashing.attestation1, site _ (.inl rfl),
       ⟨i, first, current, foundCurrent, currentKey⟩, oneOk⟩,
-    ⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩, checked,
+    ⟨⟨fork, before, _, engine, signed, due, applied, member, input, started⟩, checked,
       slashing.attestation2, site _ (.inr rfl),
       ⟨i, inSecond, current, foundCurrent, currentKey⟩, twoOk⟩, rfl, rfl, conflict⟩
 
@@ -479,7 +482,8 @@ theorem _root_.EthLib.Consensus.Run.headerCheck_of_proposerSlashing
       some v) :
     ∃ c : HeaderCheck run v.pubkey, ∃ same : c.fork = fork,
       same ▸ c.slashing = slashing ∧ ProposerConflict c.slashing := by
-  obtain ⟨_, processed, _⟩ := applySignedBlock_ok applied
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+  have processed := blockRun.processedOk
   obtain ⟨input, _, _, _, started, proposers, -⟩ := processBlock_folds processed
   -- The slashing sits at a position of the proposer slashings of the block.
   obtain ⟨pre, post, checked, next, split, earlier, processedP⟩ :=
@@ -497,7 +501,7 @@ theorem _root_.EthLib.Consensus.Run.headerCheck_of_proposerSlashing
     ((getValidator_eq_ok_iff.mp steps.proposerOk).symm.trans foundCurrent)
   have key : steps.proposer.pubkey = v.pubkey := same ▸ currentKey
   rw [key] at oneOk twoOk
-  exact ⟨⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩, pre, post,
+  exact ⟨⟨⟨fork, before, _, engine, signed, due, applied, member, input, started⟩, pre, post,
     slashing, checked, next, split, earlier, processedP, steps.proposer.xmssPubkey,
     ⟨current, foundCurrent, currentKey, by rw [same]⟩, oneOk, twoOk⟩, rfl, rfl,
     steps.sameSlot, steps.sameProposer, steps.distinct⟩

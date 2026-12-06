@@ -744,16 +744,16 @@ private theorem slot_consolidationFrame {fork : Fork} {s t : BeaconState preset 
     (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
     (ok : advanceSlot config checks s = .ok t) :
     (departureQueues electra t).2.2 = (departureQueues electra s).2.2 := by
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨_, _, cached, cache, stepped, advance, rfl⟩ := ok
-  have cachedFrame : (departureQueues electra cached).2.2 =
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  have cachedFrame : (departureQueues electra run.cached).2.2 =
       (departureQueues electra s).2.2 := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cache
-    rfl
-  change (departureQueues electra stepped).2.2 = (departureQueues electra s).2.2
-  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    exact cachedEq ▸ rfl
+  change (departureQueues electra run.epoched).2.2 = (departureQueues electra s).2.2
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   · exact (epoch_consolidationFrame electra early advance).trans cachedFrame
-  · exact cachedFrame
+  · rw [same]
+    exact cachedFrame
 
 /-- Before Gloas, the input step keeps the registry.
 

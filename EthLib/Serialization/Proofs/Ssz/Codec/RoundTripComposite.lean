@@ -26,14 +26,14 @@ theorem deserializeOption_of_lookup :
   | nil =>
     -- No selectors name no option, so the lookup could not have answered.
     intro options _ _ _ _ _ found _
-    cases options <;> simp [lookupOption] at found
+    cases options <;> simp [lookupOption_nil, lookupOption_nil_cons] at found
   | cons chosen rest ih =>
     intro options selector option body value ranged found decoded
     cases options with
-    | nil => simp [lookupOption] at found
+    | nil => simp [lookupOption_cons_nil] at found
     | cons candidate others =>
       -- Either this selector is the one named, or the walk moves along.
-      simp only [lookupOption, deserializeOption] at found ⊢
+      simp only [lookupOption_cons, deserializeOption] at found ⊢
       split at found <;> simp_all [checkSelector, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 /-- A union reads back whatever it wrote, once its option does. -/

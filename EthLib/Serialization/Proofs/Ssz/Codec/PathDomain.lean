@@ -50,7 +50,8 @@ theorem PathSelects.byteVector (count : Nat) (data : Bytes)
 
 /-- A byte-list position selects its containing chunk beneath the length word. -/
 theorem PathSelects.byteList (limit : Nat) (data : Bytes)
-    (fitted : Fits (.byteList limit) (.bytes data)) (ordinal : Nat) (inside : ordinal < limit) :
+    (fitted : Fits (.byteList limit) (.bytes data)) (count : data.size < 2 ^ 256) (ordinal : Nat)
+    (inside : ordinal < limit) :
     PathSelects (.byteList limit) (.bytes data) [.position ordinal]
       (padded zeroChunk (packBytes data) (ordinal / bytesPerChunk)) := by
   -- Declared but unfilled capacity is represented by zero padding in the same packed tree.
@@ -59,9 +60,11 @@ theorem PathSelects.byteList (limit : Nat) (data : Bytes)
     -- The selected byte offset lies in a chunk within the declared byte capacity.
     have chunkInside := byte_position_inside limit ordinal inside
     refine PathSelects.packedMixed (child := .uint 1)
-      (layout := .packing (packBytes data) (some (chunksForBytes limit)) (lengthWord data.size))
+      (layout := .packing (packBytes data) (some (chunksForBytes limit))
+        (some (uintBytes bytesPerChunk data.size)))
       ?_ (packing_materialized _ _ _ _) rfl rfl rfl ?_ chunkInside ?_
-    · simp [merkleLayout, Nat.not_lt.mpr within, Pure.pure, Except.pure]
+    · simp [merkleLayout, Nat.not_lt.mpr within, lengthWord_of_lt count, Bind.bind, Except.bind,
+        Pure.pure, Except.pure]
     · simp only [packBytes_size, chunksForBytes, bytesPerChunk]; omega
     -- The list’s length word adds one left turn before the packed chunk’s own path.
     · have joined := gindexConcat_mixed_leaf chunkInside
@@ -85,7 +88,8 @@ theorem PathSelects.bitVector (count : Nat) (data : Array Bool)
 
 /-- A bounded bit-list position selects its chunk beneath the separate bit count. -/
 theorem PathSelects.bitList (limit : Nat) (data : Array Bool)
-    (fitted : Fits (.bitList limit) (.bits data)) (ordinal : Nat) (inside : ordinal < limit) :
+    (fitted : Fits (.bitList limit) (.bits data)) (count : data.size < 2 ^ 256) (ordinal : Nat)
+    (inside : ordinal < limit) :
     PathSelects (.bitList limit) (.bits data) [.position ordinal]
       (padded zeroChunk (packedBits data) (ordinal / (8 * bytesPerChunk))) := by
   -- The declared capacity bounds packed data, while the current length is committed separately.
@@ -94,9 +98,11 @@ theorem PathSelects.bitList (limit : Nat) (data : Array Bool)
     -- The declared bit capacity bounds the selected group of 256 bits.
     have chunkInside := bit_position_inside limit ordinal inside
     refine PathSelects.packedMixed (child := .bool)
-      (layout := .packing (packedBits data) (some (chunksForBits limit)) (lengthWord data.size))
+      (layout := .packing (packedBits data) (some (chunksForBits limit))
+        (some (uintBytes bytesPerChunk data.size)))
       ?_ (packing_materialized _ _ _ _) rfl rfl rfl ?_ chunkInside ?_
-    · simp [merkleLayout, Nat.not_lt.mpr within, Pure.pure, Except.pure]
+    · simp [merkleLayout, Nat.not_lt.mpr within, lengthWord_of_lt count, Bind.bind, Except.bind,
+        Pure.pure, Except.pure]
     · simp only [packedBits_size, chunksForBits, bytesPerChunk]; omega
     -- The list’s length word adds one left turn before the packed chunk’s own path.
     · have joined := gindexConcat_mixed_leaf chunkInside
@@ -106,13 +112,15 @@ theorem PathSelects.bitList (limit : Nat) (data : Array Bool)
 
 /-- A progressive bit-list position selects the occupied chunk containing that bit. -/
 theorem PathSelects.progressiveBitList {limit : Option Nat} (data : Array Bool)
-    (within : withinBound limit data.size = true) (ordinal : Nat) (inside : ordinal < data.size) :
+    (within : withinBound limit data.size = true) (count : data.size < 2 ^ 256) (ordinal : Nat)
+    (inside : ordinal < data.size) :
     PathSelects (.progressiveBitList limit) (.bits data) [.position ordinal]
       (padded zeroChunk (packedBits data) (ordinal / (8 * bytesPerChunk))) := by
   -- An actual bit lies in an occupied chunk, which determines a finite level on the progressive spine.
   refine PathSelects.packedProgressive
-    (layout := .packing (packedBits data) none (lengthWord data.size))
-    (by simp [merkleLayout, boundCheck_of_withinBound limit _ within, Bind.bind, Except.bind]; rfl)
+    (layout := .packing (packedBits data) none (some (uintBytes bytesPerChunk data.size)))
+    (by simp [merkleLayout, boundCheck_of_withinBound limit _ within, lengthWord_of_lt count,
+      Bind.bind, Except.bind]; rfl)
     (packing_materialized _ _ _ _) rfl rfl rfl ?_ (resolveStep_progressiveBitList ordinal)
   exact packedBits_size data ▸ bit_position_inside data.size ordinal inside
 
@@ -150,7 +158,8 @@ theorem PathSelects.vector_basic (element : Desc) (count : Nat) (values : List V
 /-- A basic bounded-list element selects its packed chunk beneath the element count. -/
 theorem PathSelects.list_basic (element : Desc) (limit : Nat) (values : List Value)
     (basic : element.isBasic = true) (sound : (Desc.list element limit).wellFormed = .ok ())
-    (fitted : Fits (.list element limit) (.seq values)) (ordinal : Nat) (inside : ordinal < limit) :
+    (fitted : Fits (.list element limit) (.seq values)) (count : values.length < 2 ^ 256)
+    (ordinal : Nat) (inside : ordinal < limit) :
     ∃ parts, serializeEach element values = .ok parts ∧
       PathSelects (.list element limit) (.seq values) [.position ordinal]
         (padded zeroChunk (packElements parts) (ordinal * element.itemLength / bytesPerChunk)) := by
@@ -165,10 +174,10 @@ theorem PathSelects.list_basic (element : Desc) (limit : Nat) (values : List Val
       (Nat.mul_lt_mul_of_pos_right inside width)
     refine ⟨parts, wrote, PathSelects.packedMixed (child := element)
       (layout := .packing (packElements parts) (some (chunksForBytes (limit * element.itemLength)))
-        (lengthWord values.length))
+        (some (uintBytes bytesPerChunk values.length)))
       ?_ (packing_materialized _ _ _ _) rfl rfl rfl ?_ chunkInside ?_⟩
     · simp [merkleLayout, sequenceLayout, Nat.not_lt.mpr within, basic, wrote,
-        Bind.bind, Except.bind, Pure.pure, Except.pure]
+        lengthWord_of_lt count, Bind.bind, Except.bind, Pure.pure, Except.pure]
     -- An element-count bound also bounds the total bytes because every element has the same width.
     · have bytesWithin := Nat.mul_le_mul_right element.itemLength within
       simp only [packElements, packBytes_size, size, chunksForBytes, bytesPerChunk]
@@ -183,8 +192,8 @@ theorem PathSelects.list_basic (element : Desc) (limit : Nat) (values : List Val
 theorem PathSelects.progressiveList_basic (element : Desc) {limit : Option Nat}
     (values : List Value) (basic : element.isBasic = true)
     (sound : (Desc.progressiveList element limit).wellFormed = .ok ())
-    (fitted : Fits (.progressiveList element limit) (.seq values)) (ordinal : Nat)
-    (inside : ordinal < values.length) :
+    (fitted : Fits (.progressiveList element limit) (.seq values))
+    (count : values.length < 2 ^ 256) (ordinal : Nat) (inside : ordinal < values.length) :
     ∃ parts, serializeEach element values = .ok parts ∧
       PathSelects (.progressiveList element limit) (.seq values) [.position ordinal]
         (padded zeroChunk (packElements parts) (ordinal * element.itemLength / bytesPerChunk)) := by
@@ -198,10 +207,10 @@ theorem PathSelects.progressiveList_basic (element : Desc) {limit : Option Nat}
     have chunkInside := byte_position_inside (values.length * element.itemLength)
       (ordinal * element.itemLength) (Nat.mul_lt_mul_of_pos_right inside width)
     refine ⟨parts, wrote, PathSelects.packedProgressive (child := element)
-      (layout := .packing (packElements parts) none (lengthWord values.length))
+      (layout := .packing (packElements parts) none (some (uintBytes bytesPerChunk values.length)))
       ?_ (packing_materialized _ _ _ _) rfl rfl rfl ?_ (resolveStep_progressiveList element ordinal)⟩
     · simp [merkleLayout, sequenceLayout, basic, wrote, boundCheck_of_withinBound limit _ within,
-        Bind.bind, Except.bind, Pure.pure, Except.pure]
+        lengthWord_of_lt count, Bind.bind, Except.bind, Pure.pure, Except.pure]
     · simpa [packElements, packBytes_size, size, chunksForBytes] using chunkInside
 
 end EthLib.Serialization.Ssz

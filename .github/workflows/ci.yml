@@ -51,14 +51,29 @@ jobs:
           echo "BUILD_TIMING_RESULTS=$RUNNER_TEMP/ethlib-spec-timing/results.jsonl" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_LOG_DIR=$RUNNER_TEMP/ethlib-spec-timing" >> "$GITHUB_ENV"
 
+      # Before any build, Lake clones the packages of the manifest and compiles their Lake configurations.
+      # Both depend only on the toolchain and the manifest, so they have a cache of their own.
+      # It leaves out the builds inside the packages, which the Mathlib and dependency caches hold.
+      - name: restore the package sources
+        id: packages
+        if: inputs.clean_build != true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            .lake/config
+          key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+
+      # With no entry for this manifest, the newest entry for this toolchain restores, and Lake rebuilds what changed.
       - name: restore EthLib spec build
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       - name: install Lean
         env:
@@ -68,7 +83,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       # The library and the exports import no module of Mathlib or of the other packages.
-      # So this step only clones the packages, which Lake needs to load the workspace.
+      # So this step only loads the workspace, and clones the packages when their cache missed.
       - name: fetch the dependencies
         run: lake env true
 
@@ -115,13 +130,38 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # A package's `.lake` directory holds its builds, which the Mathlib and dependency caches hold.
+      # A cache path cannot leave out a directory inside `.lake/packages`, so the job removes them before it saves.
+      - name: leave the package builds out of the package sources
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.packages.outputs.cache-hit != 'true'
+        run: rm -rf .lake/packages/*/.lake
+
+      # The key holds no commit, so only the first master run after a manifest change saves it.
+      - name: save the package sources
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            .lake/config
+          key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
       - name: build timing report
         if: ${{ always() && env.BUILD_TIMING_RESULTS != '' }}
         run: bash scripts/build_timing_report.sh render "$BUILD_TIMING_RESULTS" >> "$GITHUB_STEP_SUMMARY"
 
-  # Elaborate proofs in six disjoint shards in parallel, then hand each shard's owned files to `build`.
+      - name: upload build timing
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ethlib-spec-timing
+          path: ${{ runner.temp }}/ethlib-spec-timing
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Elaborate proofs in disjoint shards in parallel, then hand each shard's owned files to `build`.
   proofs:
     name: proofs (${{ matrix.shard }})
     needs: [spec-exports]
@@ -156,14 +196,16 @@ jobs:
           echo "BUILD_TIMING_RESULTS=$RUNNER_TEMP/ethlib-proofs-timing/results.jsonl" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_LOG_DIR=$RUNNER_TEMP/ethlib-proofs-timing" >> "$GITHUB_ENV"
 
+      # With no entry for this manifest, the newest entry for this toolchain restores, and Lake rebuilds what changed.
       - name: restore EthLib build
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       # Overlay this commit's freshly built spec and export artifacts on top of any cached build.
       - name: download spec and export artifacts
@@ -179,9 +221,31 @@ jobs:
           bash scripts/install_elan.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: fetch the Mathlib cache
-        run: lake exe cache get
+      # The package sources and their compiled Lake configurations, which `spec-exports` saves.
+      - name: restore the package sources
+        if: inputs.clean_build != true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            .lake/config
+          key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
+      # EthLib reaches only part of the Mathlib cache, so the step fetches only that part.
+      # The script reads the imports of the packages, which `lake env true` clones if their cache missed.
+      - name: fetch the Mathlib cache
+        shell: bash
+        run: |
+          lake env true
+          listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules)
+          mapfile -t modules <<< "$listed"
+          if [ -z "$listed" ]; then
+            echo "::error::scripts/mathlib_cache.py listed no module"
+            exit 1
+          fi
+          lake exe cache get "${modules[@]}"
+
+      # With no entry for this manifest, the newest entry for this toolchain restores, and Lake rebuilds what changed.
       - name: restore dependency builds
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -190,9 +254,10 @@ jobs:
             .lake/packages/VCVio/.lake/build
             .lake/packages/PolyFun/.lake/build
             .lake/packages/cslib/.lake/build
-          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       - name: build shard
         shell: bash
@@ -204,6 +269,12 @@ jobs:
             exit 1
           fi
           bash scripts/build_timing_report.sh run proofs_build "$BUILD_TIMING_RESULTS" -- lake build --wfail "${targets[@]}"
+
+      # A cached module that the list above missed would build from source, which only slows the run.
+      - name: no Mathlib module built from source
+        run: >-
+          uv run --no-project --python 3.12 python scripts/mathlib_cache.py check-log
+          "$BUILD_TIMING_LOG_DIR/proofs_build.log"
 
       - name: stage shard artifacts
         run: >-
@@ -217,6 +288,25 @@ jobs:
           path: ${{ runner.temp }}/ethlib-proofs-stage
           compression-level: 1
           retention-days: 1
+
+      # A failed shard still publishes its log and the times of its command.
+      - name: build timing report
+        if: ${{ always() }}
+        run: |
+          mkdir -p "$BUILD_TIMING_LOG_DIR"
+          bash scripts/build_timing_report.sh render "$BUILD_TIMING_RESULTS" \
+            > "$BUILD_TIMING_LOG_DIR/report.md"
+          cat "$BUILD_TIMING_LOG_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # The name must not match `ethlib-proofs-*`, which `build` merges into its build directory.
+      - name: upload build timing
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ethlib-shard-timing-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ethlib-proofs-timing
+          if-no-files-found: warn
+          retention-days: 30
 
   # Merge the disjoint proof shards, finish the top-level targets and run every verification check.
   # It runs even when a shard fails: its full build then reports that shard's errors itself.
@@ -248,15 +338,18 @@ jobs:
           echo "BUILD_TIMING_LOG_DIR=$RUNNER_TEMP/ethlib-build-timing" >> "$GITHUB_ENV"
 
       # Keep EthLib's artifacts apart from Mathlib, whose cache is fetched below.
-      # The toolchain and manifest prevent reuse across incompatible dependencies.
+      # The newest entry for this toolchain and manifest restores, or else the newest entry for this toolchain.
+      # Each module's trace holds its sources and its imports, so Lake rebuilds what changed.
+      # An entry of another toolchain never restores, since Lake could use none of it.
       - name: restore EthLib build
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       - name: keep earlier module times
         run: |
@@ -287,11 +380,33 @@ jobs:
           bash scripts/install_elan.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
+      # The package sources and their compiled Lake configurations, which `spec-exports` saves.
+      - name: restore the package sources
+        if: inputs.clean_build != true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            .lake/config
+          key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+
+      # EthLib reaches only part of the Mathlib cache, so the step fetches only that part.
+      # The script reads the imports of the packages, which `lake env true` clones if their cache missed.
       - name: fetch the Mathlib cache
-        run: lake exe cache get
+        shell: bash
+        run: |
+          lake env true
+          listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules)
+          mapfile -t modules <<< "$listed"
+          if [ -z "$listed" ]; then
+            echo "::error::scripts/mathlib_cache.py listed no module"
+            exit 1
+          fi
+          lake exe cache get "${modules[@]}"
 
       # The Mathlib cache does not hold these packages, so without this step every run builds them.
       # Lake compares content hashes, so it rebuilds any restored module whose inputs differ.
+      # So with no entry for this manifest, the newest entry for this toolchain restores.
       - name: restore dependency builds
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -300,9 +415,10 @@ jobs:
             .lake/packages/VCVio/.lake/build
             .lake/packages/PolyFun/.lake/build
             .lake/packages/cslib/.lake/build
-          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       # Verify that the downloaded spec and export artifacts are up-to-date.
       - name: exports
@@ -338,6 +454,13 @@ jobs:
         id: proofs
         if: ${{ !cancelled() }}
         run: bash scripts/build_timing_report.sh run proofs_build "$BUILD_TIMING_RESULTS" -- lake build --wfail
+
+      # A cached module that the fetch missed would build from source, which only slows the run.
+      - name: no Mathlib module built from source
+        if: ${{ !cancelled() && steps.proofs.outcome == 'success' }}
+        run: >-
+          uv run --no-project --python 3.12 python scripts/mathlib_cache.py check-log
+          "$BUILD_TIMING_LOG_DIR/exports_build.log" "$BUILD_TIMING_LOG_DIR/proofs_build.log"
 
       # Elaborate each Lean file that the pull request adds or changes once more.
       # The job summary shows its time and its peak memory.
@@ -472,7 +595,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # Each master run saves under a new key, so the newest entry holds every module imported now.
       - name: prepare dependency cache
@@ -490,7 +613,7 @@ jobs:
             .lake/packages/VCVio/.lake/build
             .lake/packages/PolyFun/.lake/build
             .lake/packages/cslib/.lake/build
-          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # The vector suites run the library through the bindings, so they do not wait for the proofs.
   # They reuse the compiled spec and export objects from `spec-exports`, without invoking Lake.

@@ -1778,12 +1778,13 @@ theorem stateBeforeOperations_ok_iff {config : Config} {checks : SignatureChecks
     {input : BeaconState preset fork} :
     stateBeforeOperations config checks engine state block = .ok input ↔
       OperationsInput config checks engine state block input := by
-  simp only [stateBeforeOperations, OperationsInput, bind_ok_iff]
   constructor
-  · rintro ⟨parented, paid, headed, header, executed, execution, revealed, randao, eth1⟩
-    exact ⟨parented, headed, executed, revealed, paid, header, execution, randao, eth1⟩
-  · rintro ⟨parented, headed, executed, revealed, paid, header, execution, randao, eth1⟩
-    exact ⟨parented, paid, headed, header, executed, execution, revealed, randao, eth1⟩
+  · intro computed
+    obtain ⟨run, rfl⟩ := stateBeforeOperations_ok computed
+    exact .of_run run
+  · intro started
+    obtain ⟨run, rfl⟩ := started.exists_run
+    exact stateBeforeOperations_eq_result run
 
 /-- A block runs its operations on the state that the block rewards start from. -/
 theorem processBlock_stateBeforeOperations {config : Config} {checks : SignatureChecks}
@@ -2141,10 +2142,10 @@ theorem blockRewards_error_of_fromParents {config : Config}
   obtain ⟨parentState, checks, engine, signed, permitted, message, parentFound, transition⟩ :=
     fromParent imported
   subst message
-  obtain ⟨advanced, advancedOk, -, -, applied, -⟩ := stateTransition_ok transition
-  exact ⟨parentState, checks, engine, advanced, state, signed, permitted, rfl, stateFound,
-    parentFound, transition, advancedOk,
-    fun _ failed => blockRewards_error_of_processBlock applied failed⟩
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  exact ⟨parentState, checks, engine, run.advanced, state, signed, permitted, rfl, stateFound,
+    parentFound, transition, run.advancedOk,
+    fun _ failed => blockRewards_error_of_processBlock run.processedOk failed⟩
 
 /-- The block rewards of a block that a reachable store imported fail only by an overflow.
 

@@ -333,7 +333,10 @@ theorem Step.slashed_activated {a b : ForkedBeaconState preset} (step : Step con
     | none =>
       have outside := Array.getElem?_eq_none_iff.mp found
       have assigned := capped.appended delay i w outside later slashed
-      obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok ok
+      -- The state after the block keeps its name, so the substitution below can replace it.
+      obtain ⟨blockRun, done⟩ := applySignedBlock_steps ok
+      have blockOk : processBlock config checks engine s signed.message = .ok t :=
+        done ▸ blockRun.processedOk
       obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput blockOk
       have same : last.validators.data = t.validators.data := by
         split at synced

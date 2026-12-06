@@ -130,6 +130,59 @@ theorem processSlot_participation (computed : processSlot state = .ok after) :
   obtain ⟨_, rfl⟩ := processSlot_ok computed
   exact ⟨rfl, rfl⟩
 
+/-- The values of one slot step, each with the step that gives it.
+
+At the last slot of an epoch the epoch step runs the epoch transition.
+
+At any other slot it keeps the state. -/
+structure AdvanceSlotRun (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) where
+  /-- The next slot. -/
+  next : Slot
+  /-- The addition of 1 to the slot of the state before the step succeeds, with no overflow. -/
+  nextOk : addChecked state.slot 1 = .ok next
+  /-- The state with the roots of the slot cached. -/
+  cached : BeaconState preset fork
+  /-- The caching of the slot succeeds from the state before the slot. -/
+  cachedOk : processSlot state = .ok cached
+  /-- The state after the epoch step. -/
+  epoched : BeaconState preset fork
+  /-- The epoch step at the next slot succeeds from the state with the slot cached. -/
+  epochedOk : epochIfLast config checks next cached = .ok epoched
+
+/-- The state after one slot: the state after the epoch step, at the next slot. -/
+abbrev AdvanceSlotRun.result (run : AdvanceSlotRun config checks state) :
+    BeaconState preset fork :=
+  { run.epoched with slot := run.next }
+
+/-- The next slot of a slot step is the slot of the state plus one. -/
+theorem AdvanceSlotRun.next_toNat (run : AdvanceSlotRun config checks state) :
+    run.next.toNat = state.slot.toNat + 1 := by
+  have sum := (addChecked_ok_iff.mp run.nextOk).2
+  simpa only [UInt64.toNat_one] using sum
+
+/-- The addition of 1 to the slot, with its errors lifted, gives the next slot. -/
+theorem AdvanceSlotRun.liftedNextOk (run : AdvanceSlotRun config checks state) :
+    liftAccessor (liftArith (addChecked state.slot 1)) = .ok run.next := by
+  rw [run.nextOk]
+  rfl
+
+/-- A successful slot step gives a run whose result is the state it returns.
+
+The step reads the next slot, caches the slot, then runs the epoch step. -/
+theorem advanceSlot_steps (computed : advanceSlot config checks state = .ok after) :
+    ∃ run : AdvanceSlotRun config checks state, after = run.result := by
+  simp only [advanceSlot, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff, pure,
+    Except.pure, Except.ok.injEq] at computed
+  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochedOk, rfl⟩ := computed
+  exact ⟨⟨next, nextOk, cached, cachedOk, epoched, epochedOk⟩, rfl⟩
+
+/-- Given a run, one slot step succeeds and returns its result. -/
+theorem advanceSlot_eq_result (run : AdvanceSlotRun config checks state) :
+    advanceSlot config checks state = .ok run.result := by
+  simp only [advanceSlot, liftAccessor, liftArith, Except.mapError, run.nextOk, run.cachedOk,
+    run.epochedOk, bind, Except.bind, pure, Except.pure]
+
 /-- One slot step caches the roots of the slot, then runs the epoch step if that slot ends an epoch.
 
 It then moves the slot on by one. -/
@@ -137,11 +190,8 @@ theorem advanceSlot_ok (computed : advanceSlot config checks state = .ok after) 
     ∃ next cached epoched, next.toNat = state.slot.toNat + 1 ∧ processSlot state = .ok cached ∧
       epochIfLast config checks next cached = .ok epoched ∧
       after = { epoched with slot := next } := by
-  simp only [advanceSlot, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-    addChecked_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨next, ⟨_, sum⟩, cached, cachedOk, epoched, epochedOk, rfl⟩ := computed
-  simp only [UInt64.toNat_one] at sum
-  exact ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  exact ⟨run.next, run.cached, run.epoched, run.next_toNat, run.cachedOk, run.epochedOk, rfl⟩
 
 /-- The epoch step of a slot runs the epoch transition when the next slot starts an epoch.
 
@@ -168,8 +218,8 @@ theorem epochIfLast_of_inside {next : Slot} (inside : next % preset.SLOTS_PER_EP
 /-- One slot step moves the slot on by exactly one. -/
 theorem advanceSlot_slot (computed : advanceSlot config checks state = .ok after) :
     after.slot.toNat = state.slot.toNat + 1 := by
-  obtain ⟨_, _, _, sum, -, -, rfl⟩ := advanceSlot_ok computed
-  exact sum
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  exact run.next_toNat
 
 /-- Some count of slot steps moves the slot on by exactly that count. -/
 theorem advanceSlots_slot :
@@ -379,6 +429,163 @@ theorem processBlockExecution_of_writes
       exact refl
   exact trans first (writes _ _)
 
+/-- The states that a block reaches in the steps before its operations, each with its step.
+
+Where the fork does not run a step, the state after that step is the state before it. -/
+structure StateBeforeOperationsRun (config : Config) (checks : SignatureChecks)
+    (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
+    (block : BeaconBlock preset fork) where
+  /-- The state after the payload of the parent block. -/
+  parented : BeaconState preset fork
+  /-- From Gloas, the parent payload step succeeds from the state before the block. -/
+  parentedOk : ∀ gloas : .glamsterdam ≤ fork,
+    processParentExecutionPayload config checks state gloas block.body = .ok parented
+  /-- Before Gloas, no parent payload step runs, so it is the state before the block. -/
+  parentedBefore : fork < .glamsterdam → parented = state
+  /-- The state after the header. -/
+  headed : BeaconState preset fork
+  /-- The header step succeeds from the state after the parent payload. -/
+  headedOk : processBlockHeader parented block = .ok headed
+  /-- The state after the execution part. -/
+  executed : BeaconState preset fork
+  /-- From Bellatrix, the execution part succeeds from the state after the header. -/
+  executedOk : ∀ bellatrix : .bellatrix ≤ fork,
+    processBlockExecution config checks engine headed block.body bellatrix = .ok executed
+  /-- Before Bellatrix, no execution part runs, so it is the state after the header. -/
+  executedBefore : fork < .bellatrix → executed = headed
+  /-- The state after the RANDAO reveal. -/
+  revealed : BeaconState preset fork
+  /-- The RANDAO step succeeds from the state after the execution part. -/
+  revealedOk : processRandao config checks executed block.body = .ok revealed
+  /-- The state after the vote on the deposit contract. -/
+  voted : BeaconState preset fork
+  /-- Before Heze, the vote step succeeds from the state after the RANDAO reveal. -/
+  votedOk : ∀ early : fork < .hegota, processEth1Data early revealed block.body = .ok voted
+  /-- From Heze, no vote step runs, so it is the state after the RANDAO reveal. -/
+  votedSkipped : .hegota ≤ fork → voted = revealed
+
+/-- The state at which a block starts its operations: the state after the vote, if one runs. -/
+abbrev StateBeforeOperationsRun.result {block : BeaconBlock preset fork}
+    (run : StateBeforeOperationsRun config checks engine state block) : BeaconState preset fork :=
+  run.voted
+
+/-- When the steps of a block before its operations succeed, a run of them gives the same state.
+
+The parent payload runs from Gloas, the execution part from Bellatrix, and the vote before Heze.
+-/
+theorem stateBeforeOperations_ok {block : BeaconBlock preset fork}
+    (computed : stateBeforeOperations config checks engine state block = .ok after) :
+    ∃ run : StateBeforeOperationsRun config checks engine state block, after = run.result := by
+  simp only [stateBeforeOperations, bind_ok_iff] at computed
+  obtain ⟨parented, parentedOk, headed, headedOk, executed, executedOk, revealed, revealedOk,
+    votedOk⟩ := computed
+  refine ⟨⟨parented, fun gloas => ?_, fun early => ?_, headed, headedOk, executed,
+    fun bellatrix => ?_, fun early => ?_, revealed, revealedOk, after, fun early => ?_,
+    fun heze => ?_⟩, rfl⟩
+  -- A step under a fork bound runs on one side of the bound, and keeps the state on the other.
+  · simpa only [gloas, ↓reduceDIte] using parentedOk
+  · have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+    simp only [notGloas, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at parentedOk
+    exact parentedOk.symm
+  · simpa only [bellatrix, ↓reduceDIte] using executedOk
+  · have notBellatrix : ¬ .bellatrix ≤ fork := Nat.not_le_of_lt early
+    simp only [notBellatrix, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at executedOk
+    exact executedOk.symm
+  · simpa only [early, ↓reduceDIte] using votedOk
+  · have dropped : ¬ fork < .hegota := Nat.not_lt_of_le heze
+    simp only [dropped, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at votedOk
+    exact votedOk.symm
+
+/-- Given a run, the steps of a block before its operations succeed and return its result. -/
+theorem stateBeforeOperations_eq_result {block : BeaconBlock preset fork}
+    (run : StateBeforeOperationsRun config checks engine state block) :
+    stateBeforeOperations config checks engine state block = .ok run.result := by
+  -- Before Gloas the parent step returns the state, which the run names.
+  have parented : (if gloas : .glamsterdam ≤ fork then
+      processParentExecutionPayload config checks state gloas block.body
+    else pure state) = .ok run.parented := by
+    split
+    · exact run.parentedOk _
+    · rename_i gloas
+      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+      rfl
+  -- Before Bellatrix the execution part returns the state after the header.
+  have executed : (if bellatrix : .bellatrix ≤ fork then
+      processBlockExecution config checks engine run.headed block.body bellatrix
+    else pure run.headed) = .ok run.executed := by
+    split
+    · exact run.executedOk _
+    · rename_i bellatrix
+      rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
+      rfl
+  -- From Heze no vote runs, so the result is the state after the RANDAO reveal.
+  have voted : (if early : fork < .hegota then processEth1Data early run.revealed block.body
+      else pure run.revealed) = .ok run.voted := by
+    split
+    · exact run.votedOk _
+    · rename_i early
+      rw [run.votedSkipped (Nat.le_of_not_lt early)]
+      rfl
+  simp only [stateBeforeOperations, bind_ok_iff]
+  exact ⟨_, parented, _, run.headedOk, _, executed, _, run.revealedOk, voted⟩
+
+/-- The state after a valid signed block, with the step that gives it.
+
+When the result is validated, the two checks of the block come with their facts. -/
+structure ApplySignedBlockRun (config : Config) (checks : SignatureChecks)
+    (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
+    (signed : SignedBeaconBlock preset fork) (validateResult : Bool) where
+  /-- When the result is validated, the signature check, on the state before the block, is true. -/
+  signatureOk : validateResult = true →
+    verifyBlockSignature config checks state signed = .ok true
+  /-- The state after the block. -/
+  processed : BeaconState preset fork
+  /-- The processing of the block, from the state before the block, succeeds. -/
+  processedOk : processBlock config checks engine state signed.message = .ok processed
+  /-- When the result is validated, the hashing of the state after it gives its state root. -/
+  rootOk : validateResult = true → hashTreeRoot processed = .ok signed.message.stateRoot
+
+/-- The state after a valid signed block. -/
+abbrev ApplySignedBlockRun.result {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool}
+    (run : ApplySignedBlockRun config checks engine state signed validateResult) :
+    BeaconState preset fork :=
+  run.processed
+
+/-- A successful application of a signed block gives a run whose result is the state it returns.
+
+When the result is validated, the run holds that the signature and state root checks pass. -/
+theorem applySignedBlock_steps {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    (computed : applySignedBlock config checks engine state signed validateResult = .ok after) :
+    ∃ run : ApplySignedBlockRun config checks engine state signed validateResult,
+      after = run.result := by
+  simp only [applySignedBlock, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, signatureOk, processed, processedOk, _, rootOk, rfl⟩ := computed
+  refine ⟨⟨fun validate => ?_, processed, processedOk, fun validate => ?_⟩, rfl⟩
+  -- When the result is validated, the signature check passes only if the signature verifies.
+  · simp only [checkBlockSignature, validate, ↓reduceIte, bind_ok_iff, ensure_ok_iff]
+      at signatureOk
+    obtain ⟨verified, verifiedOk, _, rfl, _⟩ := signatureOk
+    exact verifiedOk
+  · simp only [checkStateRoot, validate, ↓reduceIte, bind_ok_iff, ensure_ok_iff, liftSsz_ok]
+      at rootOk
+    obtain ⟨root, rootOk, same⟩ := rootOk
+    -- And the root check passes only on the state root of the block.
+    rw [rootOk, same]
+
+/-- Given a run, the signed block applies to the state and returns the result of the run. -/
+theorem applySignedBlock_eq_result {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool}
+    (run : ApplySignedBlockRun config checks engine state signed validateResult) :
+    applySignedBlock config checks engine state signed validateResult = .ok run.result := by
+  -- Without validation the two checks are skipped, and with it the facts of the run pass them.
+  cases validateResult
+  · simp only [applySignedBlock, checkBlockSignature, checkStateRoot, run.processedOk,
+      Bool.false_eq_true, ↓reduceIte, bind, Except.bind, pure, Except.pure]
+  · simp only [applySignedBlock, checkBlockSignature, checkStateRoot, run.signatureOk rfl,
+      run.processedOk, run.rootOk rfl, liftSsz, Except.mapError, ensure, ↓reduceIte, bind,
+      Except.bind, pure, Except.pure]
+
 /-- A valid signed block ran on the state at its slot.
 
 When the result is validated, the block carries its proposer's signature on that state.
@@ -389,17 +596,70 @@ theorem applySignedBlock_ok {signed : SignedBeaconBlock preset fork} {validateRe
     (validateResult = true → verifyBlockSignature config checks state signed = .ok true) ∧
       processBlock config checks engine state signed.message = .ok after ∧
       (validateResult = true → hashTreeRoot after = .ok signed.message.stateRoot) := by
-  simp only [applySignedBlock, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, signatureOk, processed, blockOk, _, rootOk, rfl⟩ := computed
-  refine ⟨fun validate => ?_, blockOk, fun validate => ?_⟩
-  · simp only [checkBlockSignature, validate, ↓reduceIte, bind_ok_iff, ensure_ok_iff]
-      at signatureOk
-    obtain ⟨verified, verifiedOk, _, rfl, _⟩ := signatureOk
-    exact verifiedOk
-  · simp only [checkStateRoot, validate, ↓reduceIte, bind_ok_iff, ensure_ok_iff, liftSsz_ok]
-      at rootOk
-    obtain ⟨root, rootOk, same⟩ := rootOk
-    rw [rootOk, same]
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+  exact ⟨run.signatureOk, run.processedOk, run.rootOk⟩
+
+/-- The states of a valid signed block, advanced to its slot and then after it.
+
+Each comes with the step that gives it, and the checks of the result come with their facts. -/
+structure StateTransitionRun (config : Config) (checks : SignatureChecks)
+    (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
+    (signed : SignedBeaconBlock preset fork) (validateResult : Bool) where
+  /-- The state at the slot of the block. -/
+  advanced : BeaconState preset fork
+  /-- The processing of the slots up to the slot of the block, from the state, succeeds. -/
+  advancedOk : processSlots config checks state signed.message.slot = .ok advanced
+  /-- When the result is validated, the signature check of the block, on that state, is true. -/
+  signatureOk : validateResult = true →
+    verifyBlockSignature config checks advanced signed = .ok true
+  /-- The state after the block. -/
+  processed : BeaconState preset fork
+  /-- The processing of the block, from the state at its slot, succeeds. -/
+  processedOk : processBlock config checks engine advanced signed.message = .ok processed
+  /-- When the result is validated, the hashing of that state gives the state root of the block. -/
+  rootOk : validateResult = true → hashTreeRoot processed = .ok signed.message.stateRoot
+
+/-- The state after a valid signed block. -/
+abbrev StateTransitionRun.result {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    (run : StateTransitionRun config checks engine state signed validateResult) :
+    BeaconState preset fork :=
+  run.processed
+
+/-- The state that a valid signed block runs on is at the slot of the block. -/
+theorem StateTransitionRun.advanced_slot {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool}
+    (run : StateTransitionRun config checks engine state signed validateResult) :
+    run.advanced.slot = signed.message.slot :=
+  (processSlots_slot run.advancedOk).2
+
+/-- A successful transition of a signed block gives a run whose result is the state it returns.
+
+When the result is validated, the run holds that the signature and state root checks pass. -/
+theorem stateTransition_steps {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    (computed : stateTransition config checks engine state signed validateResult = .ok after) :
+    ∃ run : StateTransitionRun config checks engine state signed validateResult,
+      after = run.result := by
+  simp only [stateTransition, bind_ok_iff] at computed
+  obtain ⟨advanced, advancedOk, applied⟩ := computed
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+  exact ⟨{ advanced := advanced, advancedOk := advancedOk, signatureOk := blockRun.signatureOk,
+           processed := blockRun.processed, processedOk := blockRun.processedOk,
+           rootOk := blockRun.rootOk }, rfl⟩
+
+/-- Given a run, the signed block applies to the state at its slot and returns the result. -/
+theorem StateTransitionRun.applied {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool}
+    (run : StateTransitionRun config checks engine state signed validateResult) :
+    applySignedBlock config checks engine run.advanced signed validateResult = .ok run.result :=
+  applySignedBlock_eq_result
+    { signatureOk := run.signatureOk, processed := run.processed, processedOk := run.processedOk,
+      rootOk := run.rootOk }
+
+/-- Given a run, the transition of a signed block succeeds and returns its result. -/
+theorem stateTransition_eq_result {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    (run : StateTransitionRun config checks engine state signed validateResult) :
+    stateTransition config checks engine state signed validateResult = .ok run.result := by
+  simp only [stateTransition, run.advancedOk, run.applied, bind, Except.bind]
 
 /-- A valid signed block ran on the state advanced to its slot.
 
@@ -413,8 +673,8 @@ theorem stateTransition_ok {signed : SignedBeaconBlock preset fork} {validateRes
       (validateResult = true → verifyBlockSignature config checks advanced signed = .ok true) ∧
       processBlock config checks engine advanced signed.message = .ok after ∧
       (validateResult = true → hashTreeRoot after = .ok signed.message.stateRoot) := by
-  simp only [stateTransition, bind_ok_iff] at computed
-  obtain ⟨advanced, slotsOk, applied⟩ := computed
-  exact ⟨advanced, slotsOk, (processSlots_slot slotsOk).2, applySignedBlock_ok applied⟩
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  exact ⟨run.advanced, run.advancedOk, run.advanced_slot, run.signatureOk, run.processedOk,
+    run.rootOk⟩
 
 end EthLib.Consensus

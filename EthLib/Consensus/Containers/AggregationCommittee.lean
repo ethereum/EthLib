@@ -32,9 +32,9 @@ abbrev AggregationCommittees := ProgressiveList AggregationCommittee
 
 The lookahead is the epochs whose committees the seed already fixes.
 
-The window keeps its Merkle tree, since every slot takes the root of the state. -/
+It keeps no Merkle tree, since an entry may hold a list too long to have a root. -/
 abbrev AggregationCommitteeWindow (preset : Preset) :=
-  RootedVector AggregationCommittees
+  Vector AggregationCommittees
     ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)
 
 end EthLib.Consensus

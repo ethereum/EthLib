@@ -47,7 +47,8 @@ private theorem ChainStep.justified_le {a b : ForkedBeaconState preset}
     rw [kept]
     exact first
   | block engine signed _ applied =>
-    have frame := frame_processBlock (applySignedBlock_ok applied).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have frame := frame_processBlock run.processedOk
     exact ⟨frame.invariant holds, frame.currentJustified ▸ UInt64.le_refl _⟩
 
 /-- Steps of a chain keep the invariant and do not lower the current justified epoch. -/
@@ -382,8 +383,7 @@ private theorem ChainStep.insideKept
   | slot computed =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
     obtain ⟨succ, -, reads, -⟩ := advanceSlotAcross_cases computed
-    obtain ⟨nextSlot, cached, epoched, sum, cachedOk, epochedOk, advancedEq⟩ :=
-      advanceSlot_ok advancedOk
+    obtain ⟨run, advancedEq⟩ := advanceSlot_steps advancedOk
     -- The slot reached stays in the epoch, so it is not the first of an epoch.
     have inside : (m.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0 := by
       intro boundary
@@ -391,19 +391,21 @@ private theorem ChainStep.insideKept
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, succ,
         Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero boundary)] at epochs
       omega
-    have notFirst : ¬ nextSlot % preset.SLOTS_PER_EPOCH = 0 := by
+    have notFirst : ¬ run.next % preset.SLOTS_PER_EPOCH = 0 := by
       intro zero
       apply inside
-      rw [← sum]
+      rw [← run.next_toNat]
       simpa only [UInt64.toNat_mod, UInt64.toNat_zero] using congrArg UInt64.toNat zero
-    have kept := Except.ok.inj ((epochIfLast_of_inside notFirst).symm.trans epochedOk)
+    have kept := Except.ok.inj ((epochIfLast_of_inside notFirst).symm.trans run.epochedOk)
     have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
       apply upgradeDue_of_not_first
       rw [advancedEq]
       exact notFirst
     have reached := Except.ok.inj ((processUpgrades_of_not_due due).symm.trans upgraded)
-    subst reached kept
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+    subst reached
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    -- Without the epoch step, the step is the cached state at the next slot.
+    rw [AdvanceSlotRun.result, ← kept, cachedEq] at advancedEq
     obtain ⟨committees, count⟩ := committees_of_runKept apart (runKept_advanceSlot advancedOk) same
     refine ⟨rfl, by rw [advancedEq], UInt64.le_iff_toNat_le.mpr (by omega), committees, count,
       fun slot root below read => ?_⟩
@@ -411,7 +413,8 @@ private theorem ChainStep.insideKept
     · exact old
     · exact absurd (atSlot ▸ below) (UInt64.lt_irrefl _)
   | block engine signed validateResult applied =>
-    have processed := (applySignedBlock_ok applied).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have processed := run.processedOk
     have frame := frame_processBlock processed
     obtain ⟨committees, count⟩ := committees_of_runKept apart (runKept_processBlock processed) same
     refine ⟨rfl, frame.currentJustified, frame.slot ▸ UInt64.le_refl _, committees, count,
@@ -697,7 +700,8 @@ private theorem of_step {honest : Finset ValidatorIndex}
         (refl _) upgraded
   | block engine signed due ok =>
     obtain ⟨-, built, -⟩ := honestStep
-    exact of_processBlock (applySignedBlock_ok ok).2.1 built.proposerSlashings
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact of_processBlock blockRun.processedOk built.proposerSlashings
       built.attesterSlashings
 
 end FlagsBack

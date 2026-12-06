@@ -1058,16 +1058,16 @@ theorem registryLifecycle_processEpoch
 theorem registryLifecycle_advanceSlot
     (computed : advanceSlot config checks state = .ok after) :
     RegistryLifecycle state after := by
-  simp only [advanceSlot, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-    addChecked_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨next, _, cached, cachedOk, epoched, epochedOk, rfl⟩ := computed
-  have cachedKept : RegistryLifecycle state cached := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedKept : RegistryLifecycle state run.cached := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    rw [cachedEq]
     exact .of_data rfl
-  have epochedKept : RegistryLifecycle cached epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  have epochedKept : RegistryLifecycle run.cached run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact registryLifecycle_processEpoch epochedOk
-    · exact .refl _
+    · rw [same]
+      exact .refl _
   exact cachedKept.trans (epochedKept.trans (.of_data rfl))
 
 /-- Queueing a validator that is not yet active changes its eligibility and effective balance. -/
@@ -1142,7 +1142,8 @@ theorem RegistryLifecycle.chainStep {first last : ForkedBeaconState preset}
       (.refl advanced) upgrades within
     exact (registryLifecycle_advanceSlot slotOk).trans rest
   | block engine signed validate ok =>
-    exact registryLifecycle_processBlock (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact registryLifecycle_processBlock blockRun.processedOk
 
 /-- A run preserves the assigned epochs of every existing registry entry.
 
@@ -1613,16 +1614,15 @@ private theorem newUnassigned_processEpoch (early : fork < .pq)
 private theorem newUnassigned_advanceSlot (early : fork < .pq)
     (computed : advanceSlot config checks state = .ok after) :
     UnassignedFrom state.validators.data.size after := by
-  simp only [advanceSlot, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-    addChecked_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨next, _, cached, cachedOk, epoched, epochedOk, rfl⟩ := computed
-  have cachedSize : cached.validators.data.size = state.validators.data.size := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    rfl
-  have epochedFrom : UnassignedFrom state.validators.data.size epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedSize : run.cached.validators.data.size = state.validators.data.size := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    exact cachedEq ▸ rfl
+  have epochedFrom : UnassignedFrom state.validators.data.size run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact cachedSize ▸ newUnassigned_processEpoch early epochedOk
-    · exact cachedSize ▸ unassignedFrom_size _
+    · rw [same]
+      exact cachedSize ▸ unassignedFrom_size _
   exact UnassignedKept.of_data (same := rfl) _ epochedFrom
 
 /-- Block operations leave newly admitted validators with both epochs unassigned. -/
@@ -1674,7 +1674,8 @@ theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
       ⟨electra, newUnassigned_advanceSlot mEarly slotOk⟩ upgrades
       (.inl (Nat.lt_trans early (by decide)))).2
   | block engine signed due ok =>
-    exact newUnassigned_processBlock early (applySignedBlock_ok ok).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    exact newUnassigned_processBlock early run.processedOk
 
 /-- Once the exit of a validator is set, its withdrawable epoch only rises.
 
