@@ -52,6 +52,37 @@ theorem BuilderConfigSetting.resolve_empty (client : ClientBuilderConfig) :
                builders }) := by
   rfl
 
+/-- Every term of a successful resolution, from the configuration set and that of the client. -/
+theorem BuilderConfigSetting.resolve_eq_ok {client : ClientBuilderConfig}
+    {config : BuilderConfigSetting} {resolved : ResolvedBuilderConfig}
+    (h : config.resolve client = .ok resolved) :
+    resolved.minBid = config.minBid.getD client.minBid ∧
+      resolved.builderBoostFactor = config.builderBoostFactor.getD client.builderBoostFactor ∧
+      resolved.builders.length = (config.builders.getD client.builders).length ∧
+      ∀ entry out, (entry, out) ∈ (config.builders.getD client.builders).zip resolved.builders →
+        out.url = entry.url ∧ entry.resolvedAuthData = .ok out.authData ∧
+          out.terms.builderPubkeys = entry.builderPubkeys.getD [] ∧
+          out.terms.maxExecutionPayment =
+            entry.maxExecutionPayment.getD client.maxExecutionPayment ∧
+          out.terms.minBid = (entry.minBid <|> config.minBid).getD client.minBid ∧
+          out.terms.builderBoostFactor =
+            (entry.builderBoostFactor <|> config.builderBoostFactor).getD
+              client.builderBoostFactor := by
+  simp only [BuilderConfigSetting.resolve, bind, Except.bind, pure, Except.pure] at h
+  split at h
+  · cases h
+  · rename_i builders resolvedAll
+    cases h
+    refine ⟨rfl, rfl, mapM_ok_length resolvedAll, ?_⟩
+    rintro ⟨url, authData, keys, cap, minBid, factor⟩ out mem
+    have resolvedOne := mapM_ok_of_mem_zip resolvedAll mem
+    simp only [BuilderEntrySetting.resolve, bind, Except.bind, pure, Except.pure] at resolvedOne
+    split at resolvedOne
+    · cases resolvedOne
+    · rename_i data derived
+      cases resolvedOne
+      exact ⟨rfl, derived, rfl, rfl, by cases minBid <;> rfl, by cases factor <;> rfl⟩
+
 /-! ## The JSON form -/
 
 /-- Whether a resolved entry is within the bounds of the schema.
