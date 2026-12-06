@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/DirectSafety/StarkSite.lean` adds the check site of accountable safety at PQ, where one STARK proof shows the signatures of all the attestations of a block.
+  `StarkSite` is a block step of a run at PQ whose proof check passed on the state after its attestations, `starkCalls` collects the statements and proof bytes of those accepted checks, and `starkSignings` the data of their attestations with the attester domain.
+  `Run.xmssSignedIn_of_vote` shows that, under `AggregateSoundOn` for those calls and from a genesis built from deposits, each vote that a block of the run casts at PQ is a leanXMSS signature of the signing root of its data, in the attester domain of the run and among `starkSignings`, by the leanXMSS key of its validator in the state before the block.
+
 - In Lean, `Consensus/Proofs/Transition/StarkStatements.lean` proves what the proof of a block at PQ covers.
   `exists_statement_of_attester` (and `exists_statement_of_attestingIndicesOf`, for a given shuffle) gives each attester of an attestation a statement of it that holds its leanXMSS key, with the signing root of the data under the attester domain at its target epoch as message; `getAttestationStatements_subset_getBlockStatements` puts the statements of each attestation of a block among those of the block; `committeesAttestersOf_of_groups` flattens the groups of attesters into the attesters.
   `processAttestation_signingInputsKept` and `foldAttestations_signingInputsKept` show that an attestation and the attestations of a block keep the registry, the RANDAO mixes, the fork versions and the genesis validators root, and `getDomain_eq_of_eq` reads the domain of an epoch from the last two.
