@@ -195,15 +195,6 @@ private theorem senderStep_approveStep {evm after : Evm fork StateGasMeter}
   simp only [hkl view hv] at hc
   exact (keptOrWiped_incrementNonce hc).trans (keptOrWiped_setAccountBalance hb)
 
-/-- APPROVE keeps each nonce or code, the block, the message, the code and the created accounts. -/
-private theorem keepsPlain_approveStep {evm after : Evm fork StateGasMeter}
-    (h : approveStep evm = .ok after) : KeepsPlain evm after :=
-  ⟨⟨⟨keepsNonceOrCode_approveStep h, parent_approveStep h⟩, (approveStep_eq_ok h).2.1,
-      (approveStep_eq_ok h).2.2.1⟩,
-    createsPlain_of_eq (rel_approveStep (P := fun a b => b.createdAccounts = a.createdAccounts)
-      (fun _ => rfl) (fun hab hbc => hbc.trans hab) TransactionState.createdAccounts_modifyState
-      TransactionState.createdAccounts_modifyState TransactionState.createdAccounts_setStorage h)⟩
-
 /-- The frame `b` keeps the condition on the sender of the frame `a`. -/
 private abbrev SenderKept (a b : Evm fork StateGasMeter) : Prop :=
   SenderStorageReady a.message.txEnv a.state → SenderStorageReady a.message.txEnv b.state

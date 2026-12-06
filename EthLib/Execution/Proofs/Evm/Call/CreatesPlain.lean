@@ -102,6 +102,13 @@ theorem stepRules_keepsPlain : StepRules fork (KeepsPlain (fork := fork) (Meter 
   incorporate h :=
     ⟨stepRules_keepsNonceOrCodeFrame.incorporate h.1, by rw [state_incorporateChild]; exact h.2⟩
 
+/-- APPROVE keeps each nonce or code, the block, the message, the code and the created accounts. -/
+theorem keepsPlain_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    KeepsPlain evm after :=
+  ⟨⟨⟨keepsNonceOrCode_approveStep h, parent_approveStep h⟩, (approveStep_eq_ok h).2.1,
+      (approveStep_eq_ok h).2.2.1⟩,
+    createsPlain_of_eq (createdAccounts_approveStep h)⟩
+
 /-- A frame runs its code only at an account with a nonce or code. -/
 abbrev CodeAtNonceOrCode (evm : Evm fork Meter) : Prop :=
   evm.code.size ≠ 0 → HasNonceOrCode evm.state evm.message.currentTarget
