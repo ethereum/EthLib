@@ -8353,6 +8353,13 @@ touched glamsterdam EthLib.Consensus.attestationDataIndex
 touched hegota EthLib.Consensus.attestationDataIndex
 touched glamsterdam EthLib.Consensus.attestationPayloadOutcome
 touched hegota EthLib.Consensus.attestationPayloadOutcome
+touched phase0 EthLib.Consensus.attestationPaymentPosition
+touched altair EthLib.Consensus.attestationPaymentPosition
+touched bellatrix EthLib.Consensus.attestationPaymentPosition
+touched shapella EthLib.Consensus.attestationPaymentPosition
+touched dencun EthLib.Consensus.attestationPaymentPosition
+touched pectra EthLib.Consensus.attestationPaymentPosition
+touched fusaka EthLib.Consensus.attestationPaymentPosition
 touched glamsterdam EthLib.Consensus.attestationPaymentPosition
 touched hegota EthLib.Consensus.attestationPaymentPosition
 touched phase0 EthLib.Consensus.attesterShuffle
@@ -10680,6 +10687,13 @@ touched pectra EthLib.Consensus.isAssignedToSyncCommittee
 touched fusaka EthLib.Consensus.isAssignedToSyncCommittee
 touched glamsterdam EthLib.Consensus.isAssignedToSyncCommittee
 touched hegota EthLib.Consensus.isAssignedToSyncCommittee
+touched phase0 EthLib.Consensus.isAttestationSameSlot
+touched altair EthLib.Consensus.isAttestationSameSlot
+touched bellatrix EthLib.Consensus.isAttestationSameSlot
+touched shapella EthLib.Consensus.isAttestationSameSlot
+touched dencun EthLib.Consensus.isAttestationSameSlot
+touched pectra EthLib.Consensus.isAttestationSameSlot
+touched fusaka EthLib.Consensus.isAttestationSameSlot
 touched glamsterdam EthLib.Consensus.isAttestationSameSlot
 touched hegota EthLib.Consensus.isAttestationSameSlot
 touched phase0 EthLib.Consensus.isBetterAnyUpdate

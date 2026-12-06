@@ -13,7 +13,7 @@ import EthLib.Cryptography.Proofs.Bls.SignaturesCorrect
 
 The honest aggregate of a slot covers each committee of the slot that has an honest member.
 
-From Electra until Gloas, the attestation step of a block in the inclusion window accepts it.
+From Electra, the attestation step of a block in the inclusion window accepts it.
 -/
 
 @[expose] public section
@@ -810,7 +810,7 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
     subst otherRooted
     exact ⟨_, joined, signatureOf⟩
 
-/-- From Electra until Gloas, the honest aggregate of a slot is accepted.
+/-- From Electra, the honest aggregate of a slot is accepted.
 
 Each honest member of each committee of the slot then holds the timely target flag.
 
@@ -826,28 +826,40 @@ The registry holds the key of each honest validator.
 
 The secret keys of the honest members of the committees of the slot must not sum to zero.
 
+From Gloas the index of the data is the payload vote, 0 for a vote at its own slot.
+
+From Gloas the committees of the slot hold at most the largest number of attesters.
+
+From Gloas each payment has room, and the buffer of block roots reaches two epochs back.
+
 The signature check is that of BLS. -/
 theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
-    (electra : .pectra ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {data : AttestationData} {committees : List (Array ValidatorIndex)}
     {attestation : Attestation preset fork} (parentSlot : Slot)
     (roots : preset.RootsReachPreviousEpoch)
+    (gloasRoots : .glamsterdam ≤ fork →
+      2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (holds : WithinBudget budget scoreBound state)
     (participation : ParticipationMatches state)
+    (paid : PaymentRoom state)
     (room : budget + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
     (recent : data.target.epoch = getPreviousEpoch state ∨
       data.target.epoch = getCurrentEpoch state)
     (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot)
     (past : data.slot.toNat < state.slot.toNat)
     (early : data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
-    (indexed : data.index = 0)
+    (indexed : if .glamsterdam ≤ fork then
+        data.index < 2 ∧ (isAttestationSameSlot state data = .ok true → data.index = 0)
+      else data.index = 0)
     (committeesOk : (List.range
         (getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot)).toNat).mapM
       (fun position => getBeaconCommittee state data.slot position.toUInt64) = .ok committees)
+    (bounded : .glamsterdam ≤ fork → (committees.map (·.size)).sum ≤ maxAttesters preset fork)
     (shuffleRoom : (getActiveValidatorIndices state (computeEpochAtSlot preset data.slot)).length *
       ((getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
@@ -865,7 +877,17 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
         ∀ committee ∈ committees, ∀ index ∈ committee, index ∈ honest →
           TargetFlagAt (recentParticipation after (Nat.le_trans (by decide) electra)
             (data.target.epoch == getCurrentEpoch state)) index.toNat) := by
-  have notGloas : ¬.glamsterdam ≤ fork := Nat.not_le_of_lt beforeGloas
+  -- From Gloas a vote for the block of its own slot has index 0.
+  have payloadIndex : .glamsterdam ≤ fork →
+      isAttestationSameSlot state data = .ok true → data.index = 0 := fun gloas same => by
+    rw [ite_eq_left gloas] at indexed
+    exact indexed.2 same
+  -- Each committee holds its honest signers, so all committees hold all signers.
+  have signersLe : (committees.flatMap (honestSigners honest)).length ≤
+      (committees.map (·.size)).sum := by
+    rw [List.length_flatMap]
+    exact List.sum_le_sum fun committee _ =>
+      ((List.dedup_sublist _).length_le.trans (List.length_filter_le _ _)).trans (by simp)
   obtain ⟨sameData, selected, good, flat, indices, split, ⟨found, computed, membersAll⟩,
     signed⟩ := honestSlotAggregate_spec electra committeesOk built
   -- Each committee has an honest attester, and the bits run over the committees exactly.
@@ -874,10 +896,17 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
       (sameData ▸ good) (bits := attestation.aggregationBits.bits) (before := [])
       (split.trans (List.nil_append _).symm)
     unfold checkAttestationCommittees
-    rw [dite_eq_left electra, ite_eq_right notGloas, indices]
-    simp only [ensure, sameData, indexed, ↓reduceIte, ok_bind]
     rw [sameData, List.length_nil] at size
-    rw [size, ok_bind, ite_eq_left rfl]
+    -- From Gloas the index is the payload vote, below 2, and before it the index is 0.
+    by_cases gloas : .glamsterdam ≤ fork
+    · rw [ite_eq_left gloas] at indexed
+      rw [dite_eq_left electra, ite_eq_left gloas, indices]
+      simp only [ensure, sameData, indexed.1, ↓reduceIte, ok_bind]
+      rw [size, ok_bind, ite_eq_left rfl]
+    · rw [ite_eq_right gloas] at indexed
+      rw [dite_eq_left electra, ite_eq_right gloas, indices]
+      simp only [ensure, sameData, indexed, ↓reduceIte, ok_bind]
+      rw [size, ok_bind, ite_eq_left rfl]
   -- The signers are the honest members of the committees, and there is one at least.
   have signersNonempty : committees.flatMap (honestSigners honest) ≠ [] := by
     intro empty
@@ -903,7 +932,7 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     (by rw [flatKeys]; simpa using signersNonempty) (by rwa [flatKeys]) signatureOf
   rw [flatKeys] at verifies
   have valid := isValidIndexedAttestation_of_fastAggregateVerify computed sameData permuted
-    signersNonempty (fun gloas => absurd gloas notGloas)
+    signersNonempty (fun gloas => signersLe.trans (bounded gloas))
     (fun index member => registered index
       (mem_honestSigners.mp (List.mem_flatMap.mp member).choose_spec.2).2)
     domained rooted (by simpa only [List.map_map] using verifies)
@@ -914,9 +943,9 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
       (Nat.not_le_of_lt dencun)
   subst sameData
   obtain ⟨after, processed, flags⟩ := processAttestation_exists_ok
-    (Nat.le_trans (by decide) electra) beforeGloas parentSlot roots slotRoom increment scaled
-    holds participation room recent slotEpoch past early deadline committeesChecked source valid
-    proposer
+    (Nat.le_trans (by decide) electra) parentSlot roots gloasRoots slotRoom increment scaled
+    holds participation room recent slotEpoch past early deadline committeesChecked source
+    payloadIndex paid valid proposer
   refine ⟨after, processed, fun rooted committee member index seated honestMember =>
     flags _ computed rooted index ((membersAll index).mpr ?_)⟩
   exact List.mem_flatMap.mpr ⟨committee, member, mem_honestSigners.mpr ⟨seated, honestMember⟩⟩

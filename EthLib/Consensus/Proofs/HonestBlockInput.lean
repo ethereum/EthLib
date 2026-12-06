@@ -170,6 +170,11 @@ structure AttestationReadsKept (state input : BeaconState preset fork) : Prop wh
   /-- Every budget of the first state is a budget of the second. -/
   budget : ∀ budget scoreBound, WithinBudget budget scoreBound state →
     WithinBudget budget scoreBound input
+  /-- From Gloas, no pending payment of the builders gains weight. -/
+  payments : ∀ (gloas : .glamsterdam ≤ fork) (position : Nat)
+    (inside : position < 2 * preset.SLOTS_PER_EPOCH.toNat),
+    (input.builderPendingPayments gloas)[position].weight.toNat ≤
+      (state.builderPendingPayments gloas)[position].weight.toNat
 
 /-! ## The fields that the steps before the operations keep -/
 
@@ -229,7 +234,32 @@ private theorem settleParentPayment_exists {state : BeaconState preset fork}
     · exact ⟨_, rfl⟩
     · exact ⟨_, rfl⟩
 
+/-- The payment of the parent's builder gains no weight: it empties at most one payment. -/
+private theorem settleParentPayment_weight_le {state after : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} (computed : settleParentPayment state gloas = .ok after)
+    (index : Nat) (inRange : index < 2 * preset.SLOTS_PER_EPOCH.toNat) :
+    (after.builderPendingPayments gloas)[index].weight.toNat ≤
+      (state.builderPendingPayments gloas)[index].weight.toNat := by
+  by_cases other : (parentPaymentPosition state).map UInt64.toNat ≠ some index
+  · rw [settleParentPayment_payments computed index inRange other]
+  · -- The settled payment becomes the payment of no bid, of weight 0.
+    have same := Classical.not_not.mp other
+    unfold settleParentPayment at computed
+    split at computed
+    · rename_i position settled
+      obtain ⟨inside, payments, _⟩ := settleBuilderPayment_spec (liftAccessor_ok.mp computed)
+      rw [settled] at same
+      simp only [Option.map_some, Option.some.injEq] at same
+      subst same
+      simp only [payments, Serialization.Ssz.RootedVector.getElem_set_self]
+      exact Nat.zero_le _
+    · rename_i none
+      rw [none] at same
+      cases same
+
 /-- From Gloas the parent payload of an honest block passes, and keeps what later steps read.
+
+No pending payment gains weight.
 
 Its latest block hash is then the parent hash of the bid of the block. -/
 private theorem processParentExecutionPayload_honest (gloas : .glamsterdam ≤ fork)
@@ -238,13 +268,17 @@ private theorem processParentExecutionPayload_honest (gloas : .glamsterdam ≤ f
     ∃ parented, processParentExecutionPayload config .bls state gloas block.body = .ok parented ∧
       keptOf parented = keptOf state ∧
       PayloadInputs state { parented with latestBlockHash := state.latestBlockHash } ∧
+      (∀ (index : Nat) (inRange : index < 2 * preset.SLOTS_PER_EPOCH.toNat),
+        (parented.builderPendingPayments gloas)[index].weight.toNat ≤
+          (state.builderPendingPayments gloas)[index].weight.toNat) ∧
       parented.latestBlockHash gloas =
         (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
   by_cases empty : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
       (state.latestExecutionPayloadBid gloas).blockHash
   -- An empty parent keeps the state, and the bid builds on the latest block hash.
   · exact ⟨state, processParentExecutionPayload_of_empty empty (honest.parentRequests gloas),
-      rfl, PayloadInputs.refl _, ((honest.bidParentHash gloas).resolve_right empty).symm⟩
+      rfl, PayloadInputs.refl _, fun _ _ => Nat.le_refl _,
+      ((honest.bidParentHash gloas).resolve_right empty).symm⟩
   have full := Classical.not_not.mp empty
   -- An epoch has a slot, since from Fulu the proposer is read at a position within an epoch.
   have spe : preset.SLOTS_PER_EPOCH ≠ 0 := by
@@ -271,7 +305,8 @@ private theorem processParentExecutionPayload_honest (gloas : .glamsterdam ≤ f
           (state.latestBlockHeader.slot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat true
           (toNat_mod_lt sphr)⟩
       latestBlockHash := fun _ => (state.latestExecutionPayloadBid gloas).blockHash },
-    ?_, ?_, ?_, full.symm⟩
+    ?_, ?_, ?_, fun index inRange => (settleParentPayment_weight_le settledOk index inRange :),
+    full.symm⟩
   -- A full parent checks the root of its requests, which are empty, then settles its payment.
   · unfold processParentExecutionPayload applyParentExecutionPayload processParentRequests
     simp only [full, ne_eq, not_true_eq_false, ↓reduceIte, honest.parentRequestsRoot gloas full,
@@ -516,14 +551,21 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
         processParentExecutionPayload config .bls state gloas block.body
       else pure state) = .ok parented ∧ keptOf parented = keptOf state ∧
       PayloadInputs state { parented with latestBlockHash := state.latestBlockHash } ∧
+      (∀ (gloas : .glamsterdam ≤ fork) (index : Nat)
+        (inRange : index < 2 * preset.SLOTS_PER_EPOCH.toNat),
+        (parented.builderPendingPayments gloas)[index].weight.toNat ≤
+          (state.builderPendingPayments gloas)[index].weight.toNat) ∧
       ∀ gloas : .glamsterdam ≤ fork, parented.latestBlockHash gloas =
         (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
     by_cases gloas : .glamsterdam ≤ fork
-    · obtain ⟨parented, ok, kept, inputs, hash⟩ := processParentExecutionPayload_honest gloas honest
-      exact ⟨parented, by simp only [gloas, ↓reduceDIte]; exact ok, kept, inputs, fun _ => hash⟩
+    · obtain ⟨parented, ok, kept, inputs, weights, hash⟩ :=
+        processParentExecutionPayload_honest gloas honest
+      exact ⟨parented, by simp only [gloas, ↓reduceDIte]; exact ok, kept, inputs,
+        fun _ => weights, fun _ => hash⟩
     · exact ⟨state, by simp only [gloas, ↓reduceDIte]; rfl, rfl, PayloadInputs.refl _,
-        fun later => absurd later gloas⟩
-  obtain ⟨parented, parentedOk, parentedKept, parentedInputs, parentedHash⟩ := parentedExists
+        fun later => absurd later gloas, fun later => absurd later gloas⟩
+  obtain ⟨parented, parentedOk, parentedKept, parentedInputs, parentedWeights, parentedHash⟩ :=
+    parentedExists
   -- Before Gloas no parent payload runs.
   have parentedBefore : fork < .glamsterdam → parented = state := by
     intro early
@@ -557,6 +599,9 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
   have headedKept : keptOf headed = keptOf state := by
     obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headerOk
     exact parentedKept
+  have headedPayments : headed.builderPendingPayments = parented.builderPendingPayments := by
+    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headerOk
+    rfl
   -- From Bellatrix the execution part passes, and keeps the same fields.
   --
   -- Before Gloas it passes by assumption.
@@ -564,10 +609,14 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
   -- From Gloas the withdrawals pass by assumption, and the bid of the block passes.
   have executedExists : ∃ executed, (if bellatrix : .bellatrix ≤ fork then
         processBlockExecution config .bls engine headed block.body bellatrix
-      else pure headed) = .ok executed ∧ keptOf executed = keptOf state := by
+      else pure headed) = .ok executed ∧ keptOf executed = keptOf state ∧
+      ∀ gloas : .glamsterdam ≤ fork,
+        executed.builderPendingPayments gloas = headed.builderPendingPayments gloas := by
     by_cases bellatrix : .bellatrix ≤ fork
     · have passes : ∃ executed,
-          processBlockExecution config .bls engine headed block.body bellatrix = .ok executed := by
+          processBlockExecution config .bls engine headed block.body bellatrix = .ok executed ∧
+          ∀ gloas : .glamsterdam ≤ fork,
+            executed.builderPendingPayments gloas = headed.builderPendingPayments gloas := by
         by_cases gloas : .glamsterdam ≤ fork
         · obtain ⟨withdrawn, withdrawnOk⟩ := withdraws gloas parented headed
             (by simpa only [gloas, ↓reduceDIte] using parentedOk) headerOk
@@ -580,16 +629,20 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
             (withdrawals.randaoMixes.trans (header.randaoMixes.trans mixesP))
             ((congrFun (withdrawals.latestBlockHash.trans header.latestBlockHash) gloas).trans
               (parentedHash gloas))
-          refine ⟨bidded, ?_⟩
-          simp only [processBlockExecution, gloas, ↓reduceDIte]
-          exact bind_ok_iff.mpr ⟨withdrawn, withdrawnOk, biddedOk⟩
+          -- The withdrawals keep the payments, and a self-built bid records none.
+          refine ⟨bidded, ?_, fun _ => ?_⟩
+          · simp only [processBlockExecution, gloas, ↓reduceDIte]
+            exact bind_ok_iff.mpr ⟨withdrawn, withdrawnOk, biddedOk⟩
+          · rw [builderPendingPayments_processExecutionPayloadBid_selfBuild biddedOk
+              (honest.selfBuilt gloas).1, processWithdrawals_payments gloas withdrawnOk]
         · have early := Nat.lt_of_not_le gloas
-          exact executes early headed (parentedBefore early ▸ headerOk) bellatrix
-      obtain ⟨executed, ok⟩ := passes
+          obtain ⟨executed, ok⟩ := executes early headed (parentedBefore early ▸ headerOk) bellatrix
+          exact ⟨executed, ok, fun later => absurd later gloas⟩
+      obtain ⟨executed, ok, payments⟩ := passes
       exact ⟨executed, by simp only [bellatrix, ↓reduceDIte]; exact ok,
-        (keptOf_processBlockExecution ok).trans headedKept⟩
-    · exact ⟨headed, by simp only [bellatrix, ↓reduceDIte]; rfl, headedKept⟩
-  obtain ⟨executed, executionOk, executedKept⟩ := executedExists
+        (keptOf_processBlockExecution ok).trans headedKept, payments⟩
+    · exact ⟨headed, by simp only [bellatrix, ↓reduceDIte]; rfl, headedKept, fun _ => rfl⟩
+  obtain ⟨executed, executionOk, executedKept, executedPayments⟩ := executedExists
   simp only [keptOf, Prod.mk.injEq] at executedKept
   obtain ⟨slotE, validatorsE, -, -, -, previousE, currentE, versionsE, rootE, -, mixesE, lookE,
     eth1E, votesE, indexE, startE, pendingE, slashingsE, scoresE, depositE, exitE⟩ :=
@@ -618,6 +671,8 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     processRandao_honest nonzero proposes registered pubkey current signed
   have written := mixesKeptBut_processRandao randaoOk
   obtain ⟨_, revealedEq⟩ := processRandao_eq randaoOk
+  have revealedPayments : revealed.builderPendingPayments = executed.builderPendingPayments := by
+    rw [revealedEq]
   -- Before Heze the vote passes, since the earlier steps keep the votes.
   have votedExists : ∃ input, (if early : fork < .hegota then
       processEth1Data early revealed block.body else pure revealed) = .ok input := by
@@ -687,7 +742,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
   refine ⟨⟨frame.slot, validators, frame.previousJustified, frame.currentJustified,
     frame.blockRoots, (congrArg BeaconState.previousEpochParticipation rest).trans previousE,
     (congrArg BeaconState.currentEpochParticipation rest).trans currentE, frame.forkVersions,
-    frame.genesisValidatorsRoot, ?_, ?_, sync, ?_⟩, indexI, eth1Same, pendingI, scoresI⟩
+    frame.genesisValidatorsRoot, ?_, ?_, sync, ?_, ?_⟩, indexI, eth1Same, pendingI, scoresI⟩
   -- The committees read the registry and mixes that the RANDAO step does not write.
   · intro epoch low high
     have previous := getPreviousEpoch_toNat state
@@ -701,6 +756,11 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
   -- The budget reads the registry, the balances that do not rise and fields kept.
   · exact fun _ _ holds => withinBudget_kept validators frame.balancesMatch down pendingI
       slashingsI scoresI depositI exitI holds
+  -- From Gloas only the parent payload writes the payments, and it empties at most one.
+  · intro gloas position inside
+    have paymentsI := congrArg BeaconState.builderPendingPayments rest
+    rw [paymentsI, revealedPayments, executedPayments gloas, headedPayments]
+    exact parentedWeights gloas position inside
 
 /-- The steps of an honest block before its operations pass.
 
