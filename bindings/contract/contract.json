@@ -10664,7 +10664,7 @@
    "docstring":
    "Whether a new update, given as bytes, ranks above an old one for a forced update.\n\nThe first fork is that of the new update, and the second that of the old one.\n\nThe update of the earlier fork is first upgraded to the later fork."},
   {"summary":
-   "The genesis block of a state, given as bytes, with a signature of zero bytes.",
+   "The genesis block of a state, given as bytes, with a signature of all zero bytes.",
    "signature": "(name: str, fork: str, state: bytes) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Consensus.Exports.genesisBlockExport",
@@ -10695,7 +10695,7 @@
       {"constructor": "finalizedNotOfState", "code": 21}]}],
    "error_class": "LightClientError",
    "docstring":
-   "The genesis block of a state, given as bytes, with a signature of zero bytes.\n\nNo proposer signs the genesis block, so its signature is 96 zero bytes."},
+   "The genesis block of a state, given as bytes, with a signature of all zero bytes.\n\nNo proposer signs the genesis block, so its signature is all zero bytes.\n\nThe signature is BLS before PQ, and leanXMSS from PQ."},
   {"summary":
    "The bootstrap that a full node serves for a block, from the block and its post state.",
    "signature":

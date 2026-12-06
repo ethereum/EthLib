@@ -930,7 +930,7 @@
   "Whether a new update, given as bytes, ranks above an old one for a forced update."
 
 #define DOC_consensus_genesis_block \
-  "The genesis block of a state, given as bytes, with a signature of zero bytes."
+  "The genesis block of a state, given as bytes, with a signature of all zero bytes."
 
 #define DOC_consensus_create_light_client_bootstrap \
   "The bootstrap that a full node serves for a block, from the block and its post state."

@@ -1291,7 +1291,7 @@ def consensus_is_better_update(name: str, fork: str, old_fork: str, config: dict
     ...
 
 def consensus_genesis_block(name: str, fork: str, state: bytes, /) -> bytes:
-    """The genesis block of a state, given as bytes, with a signature of zero bytes."""
+    """The genesis block of a state, given as bytes, with a signature of all zero bytes."""
     ...
 
 def consensus_create_light_client_bootstrap(name: str, fork: str, config: dict[str, Any] | None, state: bytes, block: bytes, /) -> bytes:
