@@ -92,7 +92,8 @@ private theorem Run.steps_ordered {x y u₁ v₁ u₂ v₂ : ForkedBeaconState p
 /-- A vote of an honest run is an honest vote on the state before the block that carries it. -/
 private theorem Run.Honest.honestVote {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
-    {run : Run config checks x y} (honestRun : run.Honest config honest key)
+    {vrfSeed : ValidatorIndex → Bytes32}
+    {run : Run config checks x y} (honestRun : run.Honest config honest key vrfSeed)
     {vote : ValidatorIndex × AttestationData} (member : vote ∈ run.votes) :
     ∃ (fork : Fork) (before : BeaconState preset fork) (after : ForkedBeaconState preset)
       (step : Step config checks ⟨fork, before⟩ after), run.Contains step ∧
@@ -494,8 +495,9 @@ The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
 
 Before each step of the run, the active validators times the committees fit in 64 bits. -/
 theorem Run.Honest.vote_eq {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} {run : Run config checks x y}
-    (honestRun : run.Honest config honest key)
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {run : Run config checks x y}
+    (honestRun : run.Honest config honest key vrfSeed)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (shuffleRoom : ∀ (before after : ForkedBeaconState preset)
       (step : Step config checks before after), run.Contains step →
@@ -521,8 +523,9 @@ theorem Run.Honest.vote_eq {x y : ForkedBeaconState preset} {honest : Finset Val
 
 The run starts from a state that keeps the invariant of the state transition. -/
 theorem Run.Honest.source_le {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} {run : Run config checks x y}
-    (honestRun : run.Honest config honest key) (invariant : Invariant x.state)
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {run : Run config checks x y}
+    (honestRun : run.Honest config honest key vrfSeed) (invariant : Invariant x.state)
     {validator1 validator2 : ValidatorIndex} {data1 data2 : AttestationData}
     (member1 : (validator1, data1) ∈ run.votes) (member2 : (validator2, data2) ∈ run.votes)
     (later : data1.target.epoch < data2.target.epoch) :
@@ -545,8 +548,9 @@ Its validator is honest, and its target epoch is at least the current epoch ther
 
 The run starts from a state that keeps the invariant of the state transition. -/
 theorem Run.Honest.vote_fresh {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} {run : Run config checks x y}
-    (honestRun : run.Honest config honest key) (invariant : Invariant x.state)
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {run : Run config checks x y}
+    (honestRun : run.Honest config honest key vrfSeed) (invariant : Invariant x.state)
     {vote : ValidatorIndex × AttestationData}
     (member : vote ∈ run.votes) :
     vote.1 ∈ honest ∧
@@ -680,8 +684,9 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
 
 /-- A step of an honest run sets no slashed flag. -/
 private theorem of_step {honest : Finset ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (honestStep : step.Honest config honest key) :
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {x y : ForkedBeaconState preset}
+    (step : Step config checks x y) (honestStep : step.Honest config honest key vrfSeed) :
     FlagsBack x.state y.state := by
   cases step with
   | slot ok =>
@@ -704,7 +709,9 @@ An honest block, as modelled, carries no slashing.
 A validator slashed at its end was already slashed at its start. -/
 theorem Run.Honest.slashed_of_slashed {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
-    {run : Run config checks x y} (honestRun : run.Honest config honest key) (position : Nat)
+    {vrfSeed : ValidatorIndex → Bytes32}
+    {run : Run config checks x y} (honestRun : run.Honest config honest key vrfSeed)
+    (position : Nat)
     (slashed : (y.state.validators.data[position]?).map (·.slashed) = some true) :
     (x.state.validators.data[position]?).map (·.slashed) = some true := by
   have back : FlagsBack x.state y.state := by

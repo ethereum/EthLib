@@ -138,9 +138,10 @@ theorem Run.slotStep_of_blockCount {first last : ForkedBeaconState preset}
 /-- A run without blocks is honest. -/
 theorem Run.honest_of_blockCount {first last : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32}
     (run : Run config checks first last) (none : run.blockCount = 0) :
-    run.Honest config honest key :=
-  fun _ member => run.slotStep_of_blockCount (fun step => step.Honest config honest key)
+    run.Honest config honest key vrfSeed :=
+  fun _ member => run.slotStep_of_blockCount (fun step => step.Honest config honest key vrfSeed)
     (fun _ => by simp only [Step.Honest]) none member
 
 /-- A run without blocks applies blocks only at the proposals. -/
@@ -204,8 +205,9 @@ theorem active_of_run {x w : ForkedBeaconState preset} {honest : Finset Validato
 
 /-- After an honest run, a validator active at its end and unslashed at its start is unslashed. -/
 theorem unslashed_of_honestRun {x w : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} {run : Run config checks x w}
-    (honestRun : run.Honest config honest key) {i : ValidatorIndex} {epoch : Epoch}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {run : Run config checks x w}
+    (honestRun : run.Honest config honest key vrfSeed) {i : ValidatorIndex} {epoch : Epoch}
     (active : i ∈ getActiveValidatorIndices w.state epoch)
     (unslashed : (x.state.validators.data[i.toNat]?).map (·.slashed) = some false) :
     (w.state.validators.data[i.toNat]?).map (·.slashed) = some false := by
@@ -241,7 +243,8 @@ theorem exists_counted_quorum (valid : config.CommitteeCountsValid preset)
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (guard : aprioriGuardAt config x ((getCurrentEpoch x.state).toNat + 1))
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
-    (honestTail : tail.Honest config honest key)
+    {vrfSeed : ValidatorIndex → Bytes32}
+    (honestTail : tail.Honest config honest key vrfSeed)
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       (getCurrentEpoch x.state).toNat ≤ epoch.toNat →

@@ -32,7 +32,8 @@ variable {preset : Preset} {config : Config}
 
 /-- The conditions on a state of the continuation. -/
 structure ContinuationConditions (config : Config) (honest : Finset ValidatorIndex)
-    (key : ValidatorIndex → Signatures.SecretKey) (proposals : Set Slot) (gap : Nat)
+    (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
+    (proposals : Set Slot) (gap : Nat)
     (w : ForkedBeaconState preset) : Prop where
   /-- The state is before Gloas. -/
   beforeGloas : w.fork < .glamsterdam
@@ -53,7 +54,7 @@ structure ContinuationConditions (config : Config) (honest : Finset ValidatorInd
   propose : w.state.slot ∈ proposals → w.state.latestBlockHeader.slot < w.state.slot →
     ∃ (budget scoreBound : Nat) (proposer : ValidatorIndex),
       getBeaconProposerIndex w.state = .ok proposer ∧ proposer ∈ honest ∧
-        ProposalConditions config honest key budget scoreBound gap w.state proposer
+        ProposalConditions config honest key vrfSeed budget scoreBound gap w.state proposer
 
 /-- An honest continuation through a later epoch, from its first state, reaches its last slot.
 
@@ -80,6 +81,7 @@ private theorem exists_epochStage
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT)
     {x s : ForkedBeaconState preset} (altair : .altair ≤ x.fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32}
     {proposals : Set Slot} {gap : Nat}
     (covered : ∀ slot : Slot,
       (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat →
@@ -89,10 +91,10 @@ private theorem exists_epochStage
         computeEpochAtSlot preset proposal = computeEpochAtSlot preset slot ∧
         proposal.toNat ≤ slot.toNat + gap)
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config .bls x w),
-      run.Honest config honest key → run.BlocksAt proposals →
+      run.Honest config honest key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        ContinuationConditions config honest key proposals gap w)
-    (pre : Run config .bls x s) (honestPre : pre.Honest config honest key)
+        ContinuationConditions config honest key vrfSeed proposals gap w)
+    (pre : Run config .bls x s) (honestPre : pre.Honest config honest key vrfSeed)
     (blocksPre : pre.BlocksAt proposals)
     (low : (getCurrentEpoch x.state).toNat < (getCurrentEpoch s.state).toNat)
     (high : (getCurrentEpoch s.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2)
@@ -100,7 +102,7 @@ private theorem exists_epochStage
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
     (notDue : upgradeDue config s = false) :
     ∃ (z : ForkedBeaconState preset) (run : Run config .bls s z),
-      run.Honest config honest key ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
+      run.Honest config honest key vrfSeed ∧ run.BlocksAt proposals ∧ z.fork = s.fork ∧
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
       (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧
@@ -190,6 +192,7 @@ theorem plausible_liveness_beacon
     (altair : .altair ≤ x.fork) (late : 1 ≤ (getCurrentEpoch x.state).toNat)
     (guard : aprioriGuardAt config x ((getCurrentEpoch x.state).toNat + 1))
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {vrfSeed : ValidatorIndex → Bytes32}
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
@@ -219,11 +222,11 @@ theorem plausible_liveness_beacon
         computeEpochAtSlot preset proposal = computeEpochAtSlot preset slot ∧
         proposal.toNat ≤ slot.toNat + gap)
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config .bls x w),
-      run.Honest config honest key → run.BlocksAt proposals →
+      run.Honest config honest key vrfSeed → run.BlocksAt proposals →
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
-        ContinuationConditions config honest key proposals gap w) :
+        ContinuationConditions config honest key vrfSeed proposals gap w) :
     ∃ (y : ForkedBeaconState preset) (run : Run config .bls x y),
-      run.Honest config honest key ∧ (∀ vote ∈ run.votes, vote.1 ∈ honest) ∧
+      run.Honest config honest key vrfSeed ∧ (∀ vote ∈ run.votes, vote.1 ∈ honest) ∧
       y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
@@ -235,7 +238,7 @@ theorem plausible_liveness_beacon
   --
   -- Empty slots lead from `x` to the first slot of the next epoch.
   obtain ⟨s1, r1, honest1, none1, epoch1, first1, fresh1⟩ :=
-    exists_slotsContinuation (honest := honest) (key := key) positive
+    exists_slotsContinuation (honest := honest) (key := key) (vrfSeed := vrfSeed) positive
       (headerSlot_le_of_run genesis shared) fun w run none same =>
         (continuation w run (run.honest_of_blockCount none) (run.blocksAt_of_blockCount none)
           (by rw [same]; omega)).slot
@@ -269,7 +272,7 @@ theorem plausible_liveness_beacon
   have epoch2 : (getCurrentEpoch s2.state).toNat = (getCurrentEpoch x.state).toNat + 2 := by
     rw [getCurrentEpoch_toNat, moved2, Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero lastZ1),
       ← getCurrentEpoch_toNat, epochZ1Nat]
-  have honest2 : (r1.append (q1.snoc (.slot ok1))).Honest config honest key :=
+  have honest2 : (r1.append (q1.snoc (.slot ok1))).Honest config honest key vrfSeed :=
     honest1.append (Run.Honest.snoc (step := .slot ok1) honestQ1 trivial)
   have blocks2 : (r1.append (q1.snoc (.slot ok1))).BlocksAt proposals :=
     blocks1.append (blocksQ1.snoc (step := .slot ok1) trivial)
@@ -282,9 +285,9 @@ theorem plausible_liveness_beacon
   have epochZ2Nat : (getCurrentEpoch z2.state).toNat = (getCurrentEpoch x.state).toNat + 2 := by
     rw [epochZ2, epoch2]
   let tail := (q1.snoc (.slot ok1)).append q2
-  have honestTail : tail.Honest config honest key :=
+  have honestTail : tail.Honest config honest key vrfSeed :=
     Run.Honest.append (Run.Honest.snoc (step := .slot ok1) honestQ1 trivial) honestQ2
-  have honest3 : (r1.append tail).Honest config honest key := honest1.append honestTail
+  have honest3 : (r1.append tail).Honest config honest key vrfSeed := honest1.append honestTail
   have blocks3 : (r1.append tail).BlocksAt proposals :=
     blocks1.append (Run.BlocksAt.append (blocksQ1.snoc (step := .slot ok1) trivial) blocksQ2)
   have conditions2 := continuation z2 (r1.append tail) honest3 blocks3 (by omega)

@@ -15,6 +15,8 @@ It states what a bid and an envelope hold when they are built.
 From Gloas, the envelope of a bid passes most checks against the state after the block of that bid.
 
 A bid or an envelope signed with the key of its signer passes its check.
+
+From PQ that holds for a leanXMSS signature at any leaf that the signer's key accepts.
 -/
 
 @[expose] public section
@@ -273,5 +275,93 @@ theorem verifyExecutionPayloadEnvelopeSignature_of_sign {config : Config}
     signed.signature signed.xmssSignature) = .ok true
   rw [SignatureChecks.verifyAt_of_lt_pq _ before]
   exact congrArg Except.ok verifies
+
+/-! ## leanXMSS signatures from PQ -/
+
+/-- From PQ a bid signature signs the signing root of the bid at the leaf given. -/
+theorem getExecutionPayloadBidXmssSignature_signsAt {config : Config} {signerFork : Base.Fork}
+    {signer : BeaconState preset signerFork} {prover : XMSSProver}
+    {bid : ExecutionPayloadBid preset fork} {key : Bytes32} {leaf : UInt64}
+    {signature : XMSSSignature}
+    (signed : getExecutionPayloadBidXmssSignature config signer prover bid key leaf =
+      .ok signature) :
+    ∃ root, executionPayloadBidSigningRoot config signer bid = .ok root ∧
+      signature = prover.sign key leaf root := by
+  unfold getExecutionPayloadBidXmssSignature at signed
+  obtain ⟨root, rooted, signed⟩ := bind_ok_iff.mp signed
+  rw [mapError_ok_iff] at rooted
+  simp only [pure, Except.pure, Except.ok.injEq] at signed
+  exact ⟨root, liftSsz_ok.mp rooted, signed.symm⟩
+
+/-- From PQ an envelope signature signs the builder signing root of the envelope at the leaf given.
+
+The root is under the builder domain at the current epoch of the state. -/
+theorem getExecutionPayloadEnvelopeXmssSignature_signsAt {config : Config} {prover : XMSSProver}
+    {envelope : ExecutionPayloadEnvelope preset fork} {key : Bytes32} {leaf : UInt64}
+    {signature : XMSSSignature}
+    (signed : getExecutionPayloadEnvelopeXmssSignature config state prover envelope key leaf =
+      .ok signature) :
+    ∃ root, builderSigningRoot config state envelope = .ok root ∧
+      signature = prover.sign key leaf root := by
+  unfold getExecutionPayloadEnvelopeXmssSignature at signed
+  obtain ⟨root, rooted, signed⟩ := bind_ok_iff.mp signed
+  rw [mapError_ok_iff] at rooted
+  simp only [pure, Except.pure, Except.ok.injEq] at signed
+  exact ⟨root, rooted, signed.symm⟩
+
+/-- From PQ a bid that its builder signs with leanXMSS passes the check of its signature.
+
+The builder may sign from a state of any fork on the chain.
+
+The checking state must give its current epoch the version that the schedule gives the bid.
+
+The builder's leanXMSS key must accept the signatures of the secret key at the leaf used. -/
+theorem verifyExecutionPayloadBidSignature_of_xmssSign {config : Config}
+    {checks : SignatureChecks} {prover : XMSSProver} (gloas : .glamsterdam ≤ fork)
+    (pq : .pq ≤ fork) {signerFork : Base.Fork} {signer : BeaconState preset signerFork}
+    {signed : SignedExecutionPayloadBid preset fork} {key : Bytes32} {leaf : UInt64}
+    {builder : Builder}
+    (registered : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    (keyPair : ∀ root,
+      checks.xmss.verify builder.xmssPubkey root (prover.sign key leaf root) = true)
+    (chain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    (scheduled : state.forkVersions.versionAt (getCurrentEpoch state) =
+      config.computeForkVersion (computeEpochAtSlot preset signed.message.slot))
+    (signedBy : getExecutionPayloadBidXmssSignature config signer prover signed.message key leaf =
+      .ok (signed.xmssSignature pq)) :
+    verifyExecutionPayloadBidSignature config checks state gloas signed = .ok true := by
+  obtain ⟨root, rooted, signs⟩ := getExecutionPayloadBidXmssSignature_signsAt signedBy
+  -- The bid is signed under the scheduled version, and checked under the version of the state.
+  have checked := builderSigningRoot_bid chain scheduled rooted
+  unfold verifyExecutionPayloadBidSignature
+  rw [show liftAccessor (getBuilder state gloas signed.message.builderIndex) = .ok builder by
+    rw [registered]; rfl, checked]
+  show Except.ok (checks.verifyAt builder.pubkey builder.xmssPubkey root
+    signed.signature signed.xmssSignature) = .ok true
+  rw [checks.verifyAt_of_pq_le pq, signs]
+  exact congrArg Except.ok (keyPair root)
+
+/-- From PQ an envelope that its signer signs with leanXMSS passes the check of its signature.
+
+The signer is the builder of the envelope, or the proposer of the latest block for a self-build.
+
+The signer's leanXMSS key must accept the signatures of the secret key at the leaf used. -/
+theorem verifyExecutionPayloadEnvelopeSignature_of_xmssSign {config : Config}
+    {checks : SignatureChecks} {prover : XMSSProver} (gloas : .glamsterdam ≤ fork)
+    (pq : .pq ≤ fork) {signed : SignedExecutionPayloadEnvelope preset fork} {key : Bytes32}
+    {leaf : UInt64} {pubkey : BLSPubkey} {xmssPubkey : XMSSPubkey}
+    (owned : envelopeSignerKey state gloas signed.message.builderIndex = .ok (pubkey, xmssPubkey))
+    (keyPair : ∀ root, checks.xmss.verify xmssPubkey root (prover.sign key leaf root) = true)
+    (signedBy : getExecutionPayloadEnvelopeXmssSignature config state prover signed.message key
+      leaf = .ok (signed.xmssSignature pq)) :
+    verifyExecutionPayloadEnvelopeSignature config checks state gloas signed = .ok true := by
+  -- An envelope is signed and checked under the domain of the current epoch.
+  obtain ⟨root, rooted, signs⟩ := getExecutionPayloadEnvelopeXmssSignature_signsAt signedBy
+  unfold verifyExecutionPayloadEnvelopeSignature
+  rw [owned, show builderSigningRoot config state signed.message = .ok root from rooted]
+  show Except.ok (checks.verifyAt pubkey xmssPubkey root signed.signature
+    signed.xmssSignature) = .ok true
+  rw [checks.verifyAt_of_pq_le pq, signs]
+  exact congrArg Except.ok (keyPair root)
 
 end EthLib.Consensus

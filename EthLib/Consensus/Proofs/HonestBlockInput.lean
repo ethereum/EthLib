@@ -29,7 +29,9 @@ open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
-/-- A block that an honest proposer may build at the slot of a state, with its secret key.
+/-- A block that an honest proposer may build at the slot of a state, with its secrets.
+
+The secrets are its BLS secret key, and from PQ the seed of its VRF tree.
 
 Each of its fields is a choice that an honest proposer may make.
 
@@ -37,11 +39,12 @@ It carries as many deposits as are due, and leaves out each operation it need no
 
 Its graffiti, its payload, its blob commitments and its attestations are free.
 
-So are the fields that only Gloas has, since the definition is for the blocks before Gloas.
+So are the fields that only Gloas has: the theorems about whole blocks are for blocks before Gloas.
 
 The content of its deposits is not fixed here either. -/
 structure HonestBlock (config : Config) (state : BeaconState preset fork)
-    (key : Signatures.SecretKey) (block : BeaconBlock preset fork) : Prop where
+    (key : Signatures.SecretKey) (vrfSeed : Bytes32) (block : BeaconBlock preset fork) :
+    Prop where
   /-- The block is at the slot of the state. -/
   slot : block.slot = state.slot
   /-- It names the proposer of that slot. -/
@@ -51,6 +54,8 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
   /-- Before PQ its RANDAO reveal is the signature of the epoch of its slot by the key. -/
   reveal : ∀ before : fork < .pq,
     getEpochSignature config state block key = .ok (block.body.randaoReveal before)
+  /-- From PQ its VRF reveal is the reveal of the slot of the state, from the seed. -/
+  vrfReveal : ∀ pq : .pq ≤ fork, block.body.vrfReveal pq = computeVrfProof vrfSeed state.slot
   /-- Before Heze it repeats the vote on the deposit contract that the state already holds. -/
   eth1 : ∀ before : fork < .hegota, block.body.eth1Data before = state.eth1Data before
   /-- It carries no proposer slashing. -/
@@ -145,8 +150,8 @@ private theorem keptOf_processBlockExecution {checks : SignatureChecks}
 
 /-- The header of an honest block passes, when the proposer is not slashed. -/
 private theorem processBlockHeader_honest [LawfulSszType (BeaconBlockBody preset fork)]
-    {state : BeaconState preset fork} {key : Signatures.SecretKey}
-    {block : BeaconBlock preset fork} (honest : HonestBlock config state key block)
+    {state : BeaconState preset fork} {key : Signatures.SecretKey} {vrfSeed : Bytes32}
+    {block : BeaconBlock preset fork} (honest : HonestBlock config state key vrfSeed block)
     {validator : Validator} (found : getValidator state block.proposerIndex = .ok validator)
     (notSlashed : validator.slashed = false)
     (fresh : state.latestBlockHeader.slot < state.slot) :
@@ -157,29 +162,55 @@ private theorem processBlockHeader_honest [LawfulSszType (BeaconBlockBody preset
     Except.pure, ↓reduceIte]
   exact ⟨_, rfl⟩
 
-/-- The RANDAO reveal of the proposer passes, when the ring of mixes is not empty.
+/-- At every fork the RANDAO reveal of an honest proposer passes, when the mixes are not empty.
 
-The block must be for a slot of the current epoch, and the proposer must have the public key. -/
-private theorem processRandao_honest (before : fork < .pq) {state : BeaconState preset fork}
-    {block : BeaconBlock preset fork} {key : Signatures.SecretKey}
-    {proposerIndex : ValidatorIndex} {proposer : Validator}
+Before PQ it needs these facts:
+
+- The checks verify BLS signatures.
+- The proposer has the public key of the secret key.
+- The block is for a slot of the current epoch.
+- The reveal is the signature of the epoch of that slot.
+
+From PQ it needs these facts:
+
+- The VRF root of the proposer commits to the seed.
+- The reveal is the reveal of the slot of the state, from that seed.
+- That slot is below `2^31`, the number of leaves of the tree. -/
+theorem processRandao_ok_of_honestReveal {checks : SignatureChecks}
+    {state : BeaconState preset fork} {block : BeaconBlock preset fork}
+    {key : Signatures.SecretKey} {vrfSeed : Bytes32} {proposerIndex : ValidatorIndex}
+    {proposer : Validator}
     (nonzero : preset.EPOCHS_PER_HISTORICAL_VECTOR ≠ 0)
     (proposes : getBeaconProposerIndex state = .ok proposerIndex)
     (registered : getValidator state proposerIndex = .ok proposer)
-    (owned : proposer.pubkey = Signatures.skToPk key)
-    (current : computeEpochAtSlot preset block.slot = getCurrentEpoch state)
-    (signedBy :
-      getEpochSignature config state block key = .ok (block.body.randaoReveal before)) :
-    ∃ after, processRandao config .bls state block.body = .ok after := by
-  unfold getEpochSignature at signedBy
-  simp only [current] at signedBy
-  -- Split the signature with its lemma, so the kernel never evaluates it.
-  obtain ⟨domain, root, domained, rooted, verifies⟩ := signAtEpoch_verifies signedBy
-  have domainDefault : getDomain config state DOMAIN_RANDAO = .ok domain := domained
-  unfold processRandao randaoRevealValid getRandaoMix readCircular writeCircularRooted
-  simp only [before, liftAccessor, liftSsz, proposes, registered, domainDefault, rooted,
-    Except.mapError, bind, Except.bind, pure, Except.pure, owned, SignatureChecks.bls, verifies,
-    ensure, ↓reduceIte, nonzero, ↓reduceDIte]
+    (blsChecked : ∀ _ : fork < .pq, checks.verify = Signatures.verify)
+    (owned : ∀ _ : fork < .pq, proposer.pubkey = Signatures.skToPk key)
+    (current : ∀ _ : fork < .pq, computeEpochAtSlot preset block.slot = getCurrentEpoch state)
+    (signedBy : ∀ before : fork < .pq,
+      getEpochSignature config state block key = .ok (block.body.randaoReveal before))
+    (committed : ∀ _ : .pq ≤ fork, proposer.vrfRoot = computeVrfRoot vrfSeed)
+    (revealed : ∀ pq : .pq ≤ fork,
+      block.body.vrfReveal pq = computeVrfProof vrfSeed state.slot)
+    (inTree : ∀ _ : .pq ≤ fork, state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat) :
+    ∃ after, processRandao config checks state block.body = .ok after := by
+  -- The reveal is valid at the fork of the state.
+  have valid : randaoRevealValid config checks state block.body proposer = .ok true := by
+    by_cases before : fork < .pq
+    · have signed := signedBy before
+      unfold getEpochSignature at signed
+      simp only [current before] at signed
+      -- Split the signature with its lemma, so the kernel never evaluates it.
+      obtain ⟨domain, root, domained, rooted, verifies⟩ := signAtEpoch_verifies signed
+      have domainDefault : getDomain config state DOMAIN_RANDAO = .ok domain := domained
+      unfold randaoRevealValid
+      simp only [before, liftAccessor, liftSsz, domainDefault, rooted, Except.mapError, bind,
+        Except.bind, pure, Except.pure, ↓reduceDIte, blsChecked before, owned before, verifies]
+    · have pq : .pq ≤ fork := Nat.le_of_not_lt before
+      exact randaoRevealValid_computeVrfProof pq (committed pq) (revealed pq) (inTree pq)
+  -- The mix of the epoch is read and written in a ring that is not empty.
+  unfold processRandao getRandaoMix readCircular writeCircularRooted
+  simp only [liftAccessor, proposes, registered, valid, Except.mapError, bind, Except.bind, pure,
+    Except.pure, ensure, ↓reduceIte, nonzero, ↓reduceDIte]
   exact ⟨_, rfl⟩
 
 /-- The vote on the deposit contract passes when the votes leave room for one more. -/
@@ -289,9 +320,9 @@ The state they reach then has these properties:
 theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBody preset fork)]
     (beforeGloas : fork < .glamsterdam)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {state : BeaconState preset fork} {key : Signatures.SecretKey}
+    {state : BeaconState preset fork} {key : Signatures.SecretKey} {vrfSeed : Bytes32}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
-    (honest : HonestBlock config state key block)
+    (honest : HonestBlock config state key vrfSeed block)
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key ∧ validator.slashed = false)
     (fresh : state.latestBlockHeader.slot < state.slot)
@@ -357,7 +388,11 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     unfold getEpochSignature signAtEpoch getDomain
     rw [versionsE, rootE, epochE]
   obtain ⟨revealed, randaoOk⟩ :=
-    processRandao_honest beforePq nonzero proposes registered pubkey current signed
+    processRandao_ok_of_honestReveal (checks := .bls) (vrfSeed := vrfSeed) nonzero proposes
+      registered (fun _ => rfl) (fun _ => pubkey) (fun _ => current) (fun _ => signed)
+      (fun pq => absurd beforePq (Nat.not_lt_of_le pq))
+      (fun pq => absurd beforePq (Nat.not_lt_of_le pq))
+      (fun pq => absurd beforePq (Nat.not_lt_of_le pq))
   have written := mixesKeptBut_processRandao randaoOk
   obtain ⟨_, revealedEq⟩ := processRandao_eq randaoOk
   -- Before Heze the vote passes, since the earlier steps keep the votes.
@@ -464,9 +499,9 @@ From Altair it agrees with the state before the block on what the attestations r
 theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     (beforeGloas : fork < .glamsterdam)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {state : BeaconState preset fork} {key : Signatures.SecretKey}
+    {state : BeaconState preset fork} {key : Signatures.SecretKey} {vrfSeed : Bytes32}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
-    (honest : HonestBlock config state key block)
+    (honest : HonestBlock config state key vrfSeed block)
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key ∧ validator.slashed = false)
     (fresh : state.latestBlockHeader.slot < state.slot)

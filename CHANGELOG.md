@@ -16,6 +16,10 @@ Not yet released.
   The exit epoch never rises and a set one stays set, a slashed validator keeps its withdrawable epoch, and a retired validator keeps both epochs.
   `ExitStep.refl` and `ExitStep.trans` compose it, and `CapStep.toExitStep`, `upgradeToPq_exitStep`, `upgradeNext_exitStep`, `processUpgrades_exitStep`, `Step.exitStep` and `Run.exitStep` give it.
 
+- In Lean, from PQ an honest builder signs a bid and an envelope with leanXMSS at the leaf given, as the honest builder of EIP-8530 does: `getExecutionPayloadBidXmssSignature` and `getExecutionPayloadEnvelopeXmssSignature` (`Consensus/HonestBuilder.lean`).
+  `getExecutionPayloadBidXmssSignature_signsAt` and `getExecutionPayloadEnvelopeXmssSignature_signsAt` give the root signed, so the leaf counter of `Consensus/Proofs/XmssLeaves.lean` applies to them.
+  `verifyExecutionPayloadBidSignature_of_xmssSign` and `verifyExecutionPayloadEnvelopeSignature_of_xmssSign` show that such a signature passes its check when the signer's leanXMSS key accepts the signatures of its secret key at that leaf.
+
 - In Lean, `Consensus/Proofs/PayloadTimeliness.lean` shows that a balance-weighted selection of fewer validators draws the first ones that a selection of more draws, from the same candidates and seed: `balanceWeightedSearch_take` and `computeBalanceWeightedSelection_take`.
   `computeBalanceWeightedSelection_cutPtc` applies it to the payload committee: cut to its size at PQ, a committee is the selection that the same draw makes at that size, from the same state, fork, candidates and seed.
   So each committee that the upgrade cuts keeps the members that the draw of its Heze state selects at the PQ size; the draw on the PQ state is not compared.
@@ -2157,6 +2161,11 @@ Not yet released.
 
 - In Lean, the run lemmas on slashed and retired validators hold at every fork, through `Run.exitStep`.
   `run_slashed_exit_assigned` drops its argument `early`, and `Run.newly_slashed_initial_exited_unwithdrawable`, `Run.newly_slashed_withdrawableEpoch`, `Run.slashed_withdrawableEpoch_mono_epoch`, `Run.slashed_withdrawable_eq`, `Run.compounding_of_exit_assigned`, `Run.retired_validator`, `epochPrefix_slashedSpan` and `newly_slashed_unwithdrawable` drop their argument `within`.
+
+- In Lean, `HonestBlock` takes the seed of the proposer's VRF tree after its BLS secret key, and its new field `vrfReveal` says that from PQ the block reveals the slot of the state from that seed (`computeVrfProof`).
+  `ProposalConditions`, `ContinuationConditions`, `Step.Honest` and `Run.Honest` take a seed for each validator after the keys, and the honest-block and liveness theorems thread it.
+  Before PQ the field is vacuous; from PQ an honest run also reveals from the seed of each proposer, which the run lemmas of `LivenessVotes.lean` and `PlausibleLivenessSteps.lean` now assume at every fork.
+  The new `processRandao_ok_of_honestReveal` shows that the RANDAO step of an honest proposer passes at every fork: before PQ by its BLS signature of the epoch, under checks that verify BLS signatures, from PQ by its VRF reveal under a VRF root that commits to the seed, for a slot below `2^31`.
 
 - In Lean, from PQ the payload timeliness committee of a slot has `PTC_SIZE_PQ` members (a new preset field: 128 on mainnet, 8 on minimal) in place of `PTC_SIZE`.
   `ptcSize preset fork` gives the size at a fork (`ptcSize_of_lt_pq`, `ptcSize_of_pq`), and `PayloadTimelinessCommittee`, `PayloadTimelinessCommitteeWindow` and `PtcResponse` take the fork; `computePtc` draws `ptcSize` members.

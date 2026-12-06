@@ -323,8 +323,9 @@ private theorem foldlM_processAttestation_shape {checks : SignatureChecks} {pare
 The block carries the deposits that the state expects, and its other lists are empty. -/
 private theorem processOperations_honest
     {state input attested deposited : BeaconState preset fork}
-    {key : Signatures.SecretKey} {block : BeaconBlock preset fork} {parentSlot : Slot}
-    (honestBlock : HonestBlock config state key block) (beforeGloas : fork < .glamsterdam)
+    {key : Signatures.SecretKey} {vrfSeed : Bytes32} {block : BeaconBlock preset fork}
+    {parentSlot : Slot} (honestBlock : HonestBlock config state key vrfSeed block)
+    (beforeGloas : fork < .glamsterdam)
     (counted : ∀ before : fork < .hegota,
       expectedDepositCount input before = .ok (block.body.deposits before).data.size)
     (attestedOk : block.body.attestations.data.toList.foldlM
@@ -376,9 +377,9 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {budget scoreBound : Nat}
     (altair : .altair ≤ fork) (beforeGloas : fork < .glamsterdam)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {state : BeaconState preset fork} {proposerKey : Signatures.SecretKey}
+    {state : BeaconState preset fork} {proposerKey : Signatures.SecretKey} {vrfSeed : Bytes32}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
-    (honestBlock : HonestBlock config state proposerKey block)
+    (honestBlock : HonestBlock config state proposerKey vrfSeed block)
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk proposerKey ∧ validator.slashed = false)
     (fresh : state.latestBlockHeader.slot < state.slot)
@@ -614,8 +615,8 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {block : BeaconBlock preset fork}
-    {engine : ExecutionEngine preset fork}
-    (honestBlock : HonestBlock config state (key block.proposerIndex) block)
+    {engine : ExecutionEngine preset fork} {vrfSeed : Bytes32}
+    (honestBlock : HonestBlock config state (key block.proposerIndex) vrfSeed block)
     (registered : ∀ index ∈ insert block.proposerIndex honest, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (unslashed : ∀ validator, getValidator state block.proposerIndex = .ok validator →
@@ -802,8 +803,8 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {block : BeaconBlock preset fork}
-    {engine : ExecutionEngine preset fork}
-    (honestBlock : HonestBlock config state (key block.proposerIndex) block)
+    {engine : ExecutionEngine preset fork} {vrfSeed : Bytes32}
+    (honestBlock : HonestBlock config state (key block.proposerIndex) vrfSeed block)
     (registered : ∀ index ∈ insert block.proposerIndex honest, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (unslashed : ∀ validator, getValidator state block.proposerIndex = .ok validator →

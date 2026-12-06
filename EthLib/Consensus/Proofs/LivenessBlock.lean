@@ -38,8 +38,9 @@ def IsVoteRoot (config : Config) (state : BeaconState preset fork) (slot : Slot)
 
 /-- The conditions on a state for its honest proposer to carry the votes of the gap before it. -/
 structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
-    (key : ValidatorIndex → Signatures.SecretKey) (budget scoreBound gap : Nat)
-    (state : BeaconState preset fork) (proposer : ValidatorIndex) : Prop where
+    (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
+    (budget scoreBound gap : Nat) (state : BeaconState preset fork) (proposer : ValidatorIndex) :
+    Prop where
   /-- Each honest validator holds the public key of its secret key. -/
   registered : ∀ index ∈ honest, ∃ validator,
     getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index)
@@ -117,7 +118,7 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
   complete : ∀ attestations : List (Attestation preset fork),
     attestations.length ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat →
     ∃ (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork),
-      HonestBlock config state (key proposer) block ∧
+      HonestBlock config state (key proposer) (vrfSeed proposer) block ∧
       block.body.attestations.data.toList = attestations ∧
       (∀ headed, processBlockHeader state block = .ok headed →
         ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
@@ -211,10 +212,12 @@ private theorem committees_exists_ok {state : BeaconState preset fork} {slot : S
 Each vote that it carries must be an honest vote, and it must gather the votes of the gap. -/
 private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState preset fork)]
     {gap : Nat} {state after : BeaconState preset fork} {honest : Finset ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} {block : BeaconBlock preset fork}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork} (before : fork < .pq)
     (honestProposer : block.proposerIndex ∈ honest)
-    (honestBlock : HonestBlock config state (key block.proposerIndex) block)
+    (honestBlock :
+      HonestBlock config state (key block.proposerIndex) (vrfSeed block.proposerIndex) block)
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk (key block.proposerIndex))
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
@@ -224,13 +227,13 @@ private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState 
     ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config .bls engine state signed true = .ok after),
-      (Step.block engine signed due ok).Honest config honest key ∧
+      (Step.block engine signed due ok).Honest config honest key vrfSeed ∧
         GathersVotes config honest gap state after := by
   obtain ⟨root, signature, -, -, applied⟩ :=
     applySignedBlock_of_processBlock before honestBlock.slot owned processed
   -- The block steps read no state root, so the signed block is honest too.
   have signedHonest : HonestBlock config state (key block.proposerIndex)
-      { block with stateRoot := root } := by
+      (vrfSeed block.proposerIndex) { block with stateRoot := root } := by
     cases honestBlock
     constructor <;> assumption
   exact ⟨after, engine, _, notDue, applied, ⟨honestProposer, signedHonest, votes⟩, gathers⟩
@@ -277,15 +280,17 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     (inclusion : preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ 1)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT)
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} {proposer : ValidatorIndex}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {proposer : ValidatorIndex}
     (proposed : getBeaconProposerIndex state = .ok proposer) (honestProposer : proposer ∈ honest)
     (fresh : state.latestBlockHeader.slot < state.slot)
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
-    (conditions : ProposalConditions config honest key budget scoreBound gap state proposer) :
+    (conditions :
+      ProposalConditions config honest key vrfSeed budget scoreBound gap state proposer) :
     ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config .bls engine state signed true = .ok after),
-      (Step.block engine signed due ok).Honest config honest key ∧
+      (Step.block engine signed due ok).Honest config honest key vrfSeed ∧
         GathersVotes config honest gap state after := by
   classical
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
@@ -408,7 +413,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       · simp only [electra, ↓reduceIte]
       · simp only [electra, ↓reduceIte, named electra]
   have proposerEq : ∀ block : BeaconBlock preset fork,
-      HonestBlock config state (key proposer) block → block.proposerIndex = proposer :=
+      HonestBlock config state (key proposer) (vrfSeed proposer) block →
+        block.proposerIndex = proposer :=
     fun block honestBlock => Except.ok.inj (honestBlock.proposer.symm.trans proposed)
   have registered : ∀ index ∈ insert proposer honest, ∃ validator,
       getValidator state index = .ok validator ∧
@@ -506,7 +512,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     obtain ⟨engine, block, honestBlock, carried, executes, proven, registryRoom, pendingRoom,
       -⟩ := conditions.complete attestations (by rw [attestationsLength]; exact lengthFits)
     have proposerIs := proposerEq block honestBlock
-    have honestBlock' : HonestBlock config state (key block.proposerIndex) block := by
+    have honestBlock' : HonestBlock config state (key block.proposerIndex)
+        (vrfSeed block.proposerIndex) block := by
       rw [proposerIs]
       exact honestBlock
     have room := conditions.room
@@ -657,7 +664,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       depositRoom⟩ :=
         conditions.complete attestations (by rw [attestationsLength]; exact lengthFits)
     have proposerIs := proposerEq block honestBlock
-    have honestBlock' : HonestBlock config state (key block.proposerIndex) block := by
+    have honestBlock' : HonestBlock config state (key block.proposerIndex)
+        (vrfSeed block.proposerIndex) block := by
       rw [proposerIs]
       exact honestBlock
     have room := conditions.room

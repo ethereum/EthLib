@@ -7,6 +7,10 @@ public import EthLib.Consensus.Transition.Payload
 
 From Gloas: the bid and the envelope of an honest builder, and the signatures on them.
 
+From PQ a builder signs with leanXMSS, at a leaf that it chooses.
+
+An honest builder never signs two messages at one leaf.
+
 The payload comes from the execution layer, and the choices of the builder read the fork choice.
 
 So both are inputs here, and the gossip of the bid and of the envelope is in other modules.
@@ -89,7 +93,9 @@ def getExecutionPayloadEnvelope (block : BeaconBlock preset fork) (gloas : .glam
     beaconBlockRoot := beaconBlockRoot
     parentBeaconBlockRoot := block.parentRoot }
 
-/-- An error of a builder that signs a message. -/
+/-- An error of a builder that signs a message.
+
+A leanXMSS signature fails only when its root does. -/
 inductive BuilderSigningError where
   /-- The domain or the root of the message has no value. -/
   | root (error : TransitionError)
@@ -128,5 +134,28 @@ def getExecutionPayloadEnvelopeSignature (config : Config) (state : BeaconState 
   let root ← (builderSigningRoot config state envelope).mapError .root
   -- The BLS signature of that root with the key.
   (Signatures.sign key (packBytes root)).mapError .bls
+
+/-- From PQ: the leanXMSS signature of a bid by a builder, on the chain of a state.
+
+It signs at the given leaf. -/
+def getExecutionPayloadBidXmssSignature {stateFork : Base.Fork} (config : Config)
+    (state : BeaconState preset stateFork) (prover : XMSSProver)
+    (bid : ExecutionPayloadBid preset fork) (key : Bytes32) (leafIndex : UInt64) :
+    Except BuilderSigningError XMSSSignature := do
+  -- The signing root of the bid.
+  let root ← (liftSsz (executionPayloadBidSigningRoot config state bid)).mapError .root
+  -- The leanXMSS signature of that root with the key, at the leaf.
+  return prover.sign key leafIndex root
+
+/-- From PQ: the leanXMSS signature of an envelope by a builder.
+
+It signs at the given leaf. -/
+def getExecutionPayloadEnvelopeXmssSignature (config : Config) (state : BeaconState preset fork)
+    (prover : XMSSProver) (envelope : ExecutionPayloadEnvelope preset fork) (key : Bytes32)
+    (leafIndex : UInt64) : Except BuilderSigningError XMSSSignature := do
+  -- The signing root under `DOMAIN_BEACON_BUILDER`, at the current epoch of the state.
+  let root ← (builderSigningRoot config state envelope).mapError .root
+  -- The leanXMSS signature of that root with the key, at the leaf.
+  return prover.sign key leafIndex root
 
 end EthLib.Consensus
