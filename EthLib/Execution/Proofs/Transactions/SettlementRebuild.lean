@@ -49,7 +49,7 @@ theorem buyGas_rebuildState {block : BlockState} {state state' : TransactionStat
   rw [paidBaseFee_empty] at h
   obtain ⟨bumped, nonce, debit⟩ := bind_ok_iff.mp h
   -- Buying gas raises the nonce of the sender before debiting its balance.
-  obtain ⟨bumpedValid, bumpedKeeps, senderNonce⟩ := valid.incrementNonce nonce
+  obtain ⟨bumpedValid, bumpedKeeps, -⟩ := valid.incrementNonce nonce
   obtain ⟨account, computed, after⟩ := TransactionState.modifyState_eq_ok_iff.mp debit
   have set : bumped.setAccountBalance fork sender account.balance = .ok state' := by
     apply TransactionState.modifyState_eq_ok_iff.mpr
@@ -58,7 +58,7 @@ theorem buyGas_rebuildState {block : BlockState} {state state' : TransactionStat
     · cases computed
       rfl
     · cases computed
-  obtain ⟨afterValid, afterKeeps⟩ := bumpedValid.setAccountBalance senderNonce set
+  obtain ⟨afterValid, afterKeeps⟩ := bumpedValid.setAccountBalance set
   exact ⟨afterValid, bumpedKeeps.trans afterKeeps, by rw [raised]; omega⟩
 
 /-- From Paris, refunding the sender and paying the beneficiary keep the rebuild property. -/

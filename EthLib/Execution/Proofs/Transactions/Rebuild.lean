@@ -379,18 +379,18 @@ theorem applyAuthorizations_rebuildState {block : BlockState} {chainId : Nat}
 
 /-! ## The message -/
 
-/-- Preparing the first frame of a message keeps the rebuild property and a caller's nonce or code.
+/-- Preparing the first frame keeps the rebuild property, and a nonce or code of the caller.
 
 A call that runs code runs it at a target with a nonce or code. -/
-theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
+private theorem prepareFirstFrame_rebuildState_of_caller {block : BlockState} {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (apart : .hegota ≤ fork → IndicatorsApart auths state) (valid : RebuildState fork block state)
-    (hcaller : HasNonceOrCode state message.caller)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    RebuildState fork block first.state ∧ HasNonceOrCode first.state first.message.caller ∧
+    RebuildState fork block first.state ∧
+      (HasNonceOrCode state message.caller → HasNonceOrCode first.state first.message.caller) ∧
       (message.target = none →
         first.state.accountDeployable first.message.currentTarget = true) ∧
       (message.target ≠ none → first.message.code.size ≠ 0 →
@@ -398,7 +398,7 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
   cases htgt : message.target with
   | none =>
     obtain ⟨hdeploy, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
-    exact ⟨valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl, hcaller,
+    exact ⟨valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl, id,
       fun _ => hdeploy, fun hne => absurd rfl hne⟩
   | some target =>
     have hcur : message.currentTarget = target := htarget target htgt
@@ -426,7 +426,7 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
       simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hread
       exact hread.symm
     rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hdel, -, -, rfl⟩
-    · refine ⟨v2, k2.2 _ hcaller, nofun, fun _ hsize => ?_⟩
+    · refine ⟨v2, k2.2 _, nofun, fun _ hsize => ?_⟩
       dsimp only [FirstFrame.ofMeter]
       rw [hcur]
       refine hhash fun hempty => hsize ?_
@@ -443,18 +443,35 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
       have k3 : KeepsNonceOrCode (s1.recordAccountRead target)
           ((s1.recordAccountRead target).recordAccountRead delegate) :=
         (SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl
-      refine ⟨v3, k3.2 _ (k2.2 _ hcaller), nofun, fun _ _ => ?_⟩
+      refine ⟨v3, fun hcaller => k3.2 _ (k2.2 _ hcaller), nofun, fun _ _ => ?_⟩
       dsimp only [FirstFrame.ofMeter]
       rw [hcur]
       exact k3.2 _ (hhash hcode_ne)
 
-/-- From Spurious Dragon, the message of a transaction keeps the rebuild property.
+/-- Preparing the first frame of a message keeps the rebuild property and a caller's nonce or code.
 
-Its caller must have a nonce or code.
+A call that runs code runs it at a target with a nonce or code. -/
+theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (apart : .hegota ≤ fork → IndicatorsApart auths state) (valid : RebuildState fork block state)
+    (hcaller : HasNonceOrCode state message.caller)
+    (htarget : ∀ target, message.target = some target → message.currentTarget = target)
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    RebuildState fork block first.state ∧ HasNonceOrCode first.state first.message.caller ∧
+      (message.target = none →
+        first.state.accountDeployable first.message.currentTarget = true) ∧
+      (message.target ≠ none → first.message.code.size ≠ 0 →
+        HasNonceOrCode first.state first.message.currentTarget) :=
+  let ⟨v, k, hdep, hcode⟩ := prepareFirstFrame_rebuildState_of_caller apart valid htarget h
+  ⟨v, k hcaller, hdep, hcode⟩
+
+/-- From Spurious Dragon, the message of a transaction keeps the rebuild property.
 
 A call must run at its recipient, as the message of a transaction does.
 
-APPROVE writes the state in a frame transaction, by EIP-8141, so those are left out.
+In a frame transaction, the nonce manager must have a nonce or code in the block state.
 
 From Hegotá, no code that the state returns may collide with an indicator of the list. -/
 theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
@@ -463,9 +480,9 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
     (apart : .hegota ≤ fork → IndicatorsApart auths state)
-    (valid : RebuildState fork block state) (hcaller : HasNonceOrCode state message.caller)
+    (valid : RebuildState fork block state)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
-    (plain : message.txEnv.frame = none)
+    (approve : message.txEnv.frame = none ∨ NonceManagerReady block)
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     RebuildState fork block output.state := by
@@ -480,12 +497,12 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
       exact valid.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
   · rw [hprep] at h
     dsimp only at h
-    obtain ⟨vfirst, hcf, hdep, hcode⟩ :=
-      prepareFirstFrame_rebuildState apart valid hcaller htarget hprep
+    obtain ⟨vfirst, -, hdep, hcode⟩ :=
+      prepareFirstFrame_rebuildState_of_caller apart valid htarget hprep
     -- The first frame keeps the transaction of the message.
-    have hplain : first.message.txEnv.frame = none := by
+    have happrove : first.message.txEnv.frame = none ∨ NonceManagerReady block := by
       rw [txEnv_prepareFirstFrame hprep]
-      exact plain
+      exact approve
     have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
         (CallOutput.ofFrame evm r t).state = evm.state := by
       intro evm r t
@@ -497,14 +514,14 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
       rw [hframe]
-      exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) (.inr hcf) hplain
+      exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) happrove
         hrun).1
     · rename_i target hsome
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
       rw [hframe]
       have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
-      exact (processMessage_rebuildState hfork vfirst (hcode hne) (.inr hcf) hplain hrun).1
+      exact (processMessage_rebuildState hfork vfirst (hcode hne) happrove hrun).1
 
 /-! ## The deletions -/
 
@@ -741,14 +758,14 @@ private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencu
     RebuildEnd fork block output.state := by
   obtain ⟨target, bought, message, out, settled, hrun⟩ := runTransaction_eq_ok h
   -- Buying the gas keeps the rebuild property of the state on its block.
-  obtain ⟨vb, hcaller, htarget⟩ := hrun.messageReady code delegations
+  obtain ⟨vb, -, htarget⟩ := hrun.messageReady code delegations
   have plain := hrun.plain (allocateGas fork tx included.intrinsicGas).reservoir
   obtain ⟨-, hBought, -, hOutput, -, hSettle, hDeleted⟩ := hrun
   -- So do its authorizations and its message, on the codes of the block state.
   have vout := processMessageCall_rebuildState (Nat.le_trans (by decide) hfork)
     (fun hfork => (apart hfork).buyGas hBought)
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
-    vb hcaller htarget plain hOutput
+    vb htarget (.inl plain) hOutput
   -- So does the settlement of the gas.
   obtain ⟨vs, -⟩ := settleGas_rebuildState (Nat.le_trans (by decide) hfork) vout hSettle
   refine deleteAccounts_rebuildEnd vs (fun address hmem => ?_) (fun address hmem => ?_)

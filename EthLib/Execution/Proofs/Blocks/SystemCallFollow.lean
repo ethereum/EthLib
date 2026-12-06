@@ -108,15 +108,14 @@ private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [G
     · cases h
       exact v0.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
   · rw [hprep] at h
-    obtain ⟨vfirst, hval, hcode⟩ := prepareFirstFrame_systemMessage v0 hprep
+    obtain ⟨vfirst, -, hcode⟩ := prepareFirstFrame_systemMessage v0 hprep
     have htarget : (systemMessage env target data).target = some target := rfl
     rw [htarget] at h
     dsimp only at h
     obtain ⟨ended, hended, hpure⟩ := bind_ok_iff.mp h
     cases hpure
     obtain ⟨vended, -⟩ := processMessage_rebuildState hfork vfirst hcode
-      (.inl fun hc => Bool.noConfusion (hval.symm.trans hc.1))
-      (by rw [txEnv_prepareFirstFrame hprep]; rfl) hended
+      (.inl (by rw [txEnv_prepareFirstFrame hprep]; rfl)) hended
     have hframe_state : ∀ {r t}, (CallOutput.ofFrame ended.val r t).state = ended.val.state := by
       intro r t
       unfold CallOutput.ofFrame
