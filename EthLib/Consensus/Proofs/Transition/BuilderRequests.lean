@@ -363,6 +363,20 @@ theorem applyBuilderDeposit_builders {request : BuilderDepositRequest}
         cases computed
         exact ⟨_, rfl, by simp⟩
 
+/-- A request leaves the state unchanged or applies the deposit after the preregistration check. -/
+private theorem processBuilderDepositRequest_cases {request : BuilderDepositRequest}
+    (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
+    after = state ∨ ∃ records, applyBuilderDeposit config checks
+      { state with builderPreregistrations := records } gloas request = .ok after := by
+  unfold processBuilderDepositRequest at computed
+  split at computed
+  · exact .inl (Except.ok.inj computed).symm
+  split at computed
+  · rename_i used
+    obtain ⟨records, rfl⟩ := useBuilderPreregistration_eq used
+    exact .inr ⟨records, computed⟩
+  · exact .inl (Except.ok.inj computed).symm
+
 /-- A builder deposit changes only the registry and the preregistrations of builders.
 
 The registry never shrinks. -/
@@ -371,20 +385,10 @@ theorem processBuilderDepositRequest_grows {request : BuilderDepositRequest}
     ∃ builders preregistrations,
       after = { state with builders, builderPreregistrations := preregistrations } ∧
       (state.builders gloas).data.size ≤ (builders gloas).data.size := by
-  unfold processBuilderDepositRequest at computed
-  split at computed
-  · cases computed
-    exact ⟨state.builders, state.builderPreregistrations, rfl, Nat.le_refl _⟩
-  cases used : useBuilderPreregistration state request with
-  | none =>
-    simp only [used] at computed
-    cases computed
-    exact ⟨state.builders, state.builderPreregistrations, rfl, Nat.le_refl _⟩
-  | some used' =>
-    simp only [used] at computed
-    obtain ⟨preregistrations, rfl⟩ := useBuilderPreregistration_eq used
-    obtain ⟨builders, rfl, grows⟩ := applyBuilderDeposit_builders computed
-    exact ⟨builders, preregistrations, rfl, grows⟩
+  rcases processBuilderDepositRequest_cases computed with rfl | ⟨records, applied⟩
+  · exact ⟨_, _, rfl, Nat.le_refl _⟩
+  obtain ⟨builders, rfl, grows⟩ := applyBuilderDeposit_builders applied
+  exact ⟨builders, records, rfl, grows⟩
 
 /-- A builder deposit changes only the registry and the preregistrations of builders. -/
 theorem processBuilderDepositRequest_builders {request : BuilderDepositRequest}
@@ -488,19 +492,9 @@ theorem applyBuilderDeposit_builderKeys {request : BuilderDepositRequest}
 theorem processBuilderDepositRequest_builderKeys {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after)
     (keys : BuilderKeysOfFork state) : BuilderKeysOfFork after := by
-  unfold processBuilderDepositRequest at computed
-  split at computed
-  · cases computed
-    exact keys
-  cases used : useBuilderPreregistration state request with
-  | none =>
-    simp only [used] at computed
-    cases computed
-    exact keys
-  | some used' =>
-    simp only [used] at computed
-    obtain ⟨preregistrations, rfl⟩ := useBuilderPreregistration_eq used
-    exact applyBuilderDeposit_builderKeys computed keys
+  rcases processBuilderDepositRequest_cases computed with rfl | ⟨_, applied⟩
+  · exact keys
+  exact applyBuilderDeposit_builderKeys applied keys
 
 /-- A builder exit request keeps every builder fitting the layout of the fork. -/
 theorem processBuilderExitRequest_builderKeys {request : BuilderExitRequest}
