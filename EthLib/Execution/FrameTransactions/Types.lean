@@ -15,6 +15,8 @@ The frame transaction of type `0x06`, its frames, its signature entries and its 
 
 [EIP-7906][eip-7906] adds the `ASSERT` mode.
 
+The constants include the recent root contract of EIP-8272, which a frame of the transaction calls.
+
 The EVM and the transaction rules both read these types, so they sit below both.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#frame-transaction
@@ -58,6 +60,14 @@ def MAX_NONCE_KEYS : Nat := 16
 
 With nonce keys, it asks that every key is unused, and it exhausts each one. -/
 def MAX_NONCE_SEQ : Nat := 2 ^ 64 - 1
+
+/-- The recent root contract of [EIP-8272][eip-8272]: `RECENT_ROOT_ADDRESS`.
+
+Its code is an ordinary contract, which the protocol does not install.
+
+[eip-8272]: https://github.com/ethereum/EIPs/blob/5e32ce9abb16d8a8d1a55b65fc2aa55b606b882c/EIPS/eip-8272.md#constants -/
+def RECENT_ROOT_ADDRESS : Address :=
+  toAddressMasked (BitVec.ofNat 256 0x8272D9679689Ea2f307140CdF9002D27dC00Ffff)
 
 /-! ## Modes, flags and schemes -/
 
