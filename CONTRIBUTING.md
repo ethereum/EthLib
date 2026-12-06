@@ -606,6 +606,7 @@ The report reads statements only, never proofs, so a proof that unfolds a rule d
 
 The forks at which a rule or a theorem holds come from its type.
 A binder such as `.altair ≤ fork`, `fork < .pectra` or `fork = .phase0` keeps the forks that the bound allows.
+A conjunction of such bounds, such as `.dencun ≤ fork ∧ fork < .glamsterdam`, keeps the forks that all of them allow.
 A type with no fork variable holds at the forks that it names, such as `.glamsterdam`, or at every fork if it names none.
 Any other hypothesis on the fork alone, such as `fork ≠ .altair`, leaves the forks unread.
 Such a declaration counts at no fork, and `lake exe proof-coverage` lists it.

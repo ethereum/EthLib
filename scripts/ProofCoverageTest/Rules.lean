@@ -28,6 +28,9 @@ def early (fork : Fork) (_phase0 : fork = .phase0) : Nat := 0
 def upgrade (x : Since .fusaka .fusaka Nat) : Since .glamsterdam .glamsterdam Nat :=
   fun _ => x (Nat.le_refl _)
 
+/-- From Altair to Bellatrix, by a conjunction of two bounds. -/
+def ranged (fork : Fork) (_during : .altair ≤ fork ∧ fork < .shapella) : Nat := 0
+
 /-- Another hypothesis on the fork, so no window can be read. -/
 def odd (fork : Fork) (_h : fork ≠ .altair) : Nat := 0
 
