@@ -363,7 +363,7 @@ theorem applyBuilderDeposit_builders {request : BuilderDepositRequest}
         cases computed
         exact ⟨_, rfl, by simp⟩
 
-/-- A request leaves the state unchanged or applies the deposit after the preregistration check. -/
+/-- A successful request keeps the state or applies the deposit after the preregistration check. -/
 private theorem processBuilderDepositRequest_cases {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     after = state ∨ ∃ records, applyBuilderDeposit config checks
