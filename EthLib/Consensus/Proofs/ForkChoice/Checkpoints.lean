@@ -1381,7 +1381,8 @@ private theorem Store.CheckpointStatesFromBlocks.onBlock {allowed : SignatureChe
 Its target state is computed from the state of the block of the target. -/
 private theorem Store.CheckpointStatesFromBlocks.onAttestation
     {allowed : SignatureChecks → Prop} {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {source : AttestationSource fork} {prior after : Store preset fork}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
+    {prior after : Store preset fork}
     (ok : allowed checks) (ih : prior.CheckpointStatesFromBlocks config allowed)
     (attested : prior.onAttestation config checks attestation source = .ok after) :
     after.CheckpointStatesFromBlocks config allowed := by

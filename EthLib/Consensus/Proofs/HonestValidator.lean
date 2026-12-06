@@ -159,6 +159,73 @@ theorem isValidSignatureAtEpoch_getAggregateAndProofSignature
   rw [sameEpoch]
   exact isValidSignatureAtEpoch_of_signAtEpoch signed
 
+/-- From PQ an aggregate and proof that its aggregator signs passes the gossip signature check.
+
+The leanXMSS key of the aggregator must accept the signatures of its secret key at the leaf used.
+
+The check reads the target epoch of the aggregate, which must be the epoch of its slot. -/
+theorem isValidForkSignatureAtEpoch_getSignedAggregateAndProof_of_pq_le
+    {state : BeaconState preset fork} {checks : SignatureChecks} {prover : XMSSProver}
+    {message : AggregateAndProof preset fork} {key : Until .pq fork Signatures.SecretKey}
+    {xmssKey : Since .pq fork Bytes32} {signed : SignedAggregateAndProof preset fork}
+    {pubkey : BLSPubkey} {xmssPubkey : XMSSPubkey} {leaf : UInt64} (pq : .pq ≤ fork)
+    (leafOk : computeXmssLeafIndex message.aggregate.data.slot LEAF_OFFSET_AGGREGATE_AND_PROOF =
+      .ok leaf)
+    (keyPair : ∀ root,
+      checks.xmss.verify xmssPubkey root (prover.sign (xmssKey pq) leaf root) = true)
+    (sameEpoch : message.aggregate.data.target.epoch =
+      computeEpochAtSlot preset message.aggregate.data.slot)
+    (made : getSignedAggregateAndProof config state prover message key xmssKey = .ok signed) :
+    signed.message = message ∧
+      isValidForkSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
+        message.aggregate.data.target.epoch message pubkey xmssPubkey signed.signature
+        signed.xmssSignature = .ok true := by
+  have notBefore : ¬fork < .pq := Nat.not_lt_of_le pq
+  simp only [getSignedAggregateAndProof, notBefore, ↓reduceDIte, bind_ok_iff] at made
+  obtain ⟨xmssSignature, signs, made⟩ := made
+  simp only [pure, Except.pure, Except.ok.injEq] at made
+  subst made
+  simp only [getAggregateAndProofXmssSignature, bind_ok_iff] at signs
+  obtain ⟨domain, domained, root, rooted, used, usedOk, signs⟩ := signs
+  rw [mapError_ok_iff, leafOk, Except.ok.injEq] at usedOk
+  subst usedOk
+  simp only [pure, Except.pure, Except.ok.injEq] at signs
+  subst signs
+  refine ⟨rfl, ?_⟩
+  rw [sameEpoch]
+  simp only [isValidForkSignatureAtEpoch, signingRootAtEpoch, mapError_ok_iff.mp domained,
+    mapError_ok_iff.mp rooted, bind, Except.bind, Except.mapError, pure, Except.pure]
+  exact congrArg Except.ok ((checks.verifyAt_of_pq_le pq _ _ _ _ _).trans (keyPair _))
+
+/-- Before PQ an aggregate and proof that its aggregator signs passes the BLS gossip check.
+
+The checks are the BLS checks.
+
+The check reads the target epoch of the aggregate, which must be the epoch of its slot. -/
+theorem isValidForkSignatureAtEpoch_getSignedAggregateAndProof_of_lt_pq
+    {state : BeaconState preset fork} {prover : XMSSProver}
+    {message : AggregateAndProof preset fork} {key : Until .pq fork Signatures.SecretKey}
+    {xmssKey : Since .pq fork Bytes32} {signed : SignedAggregateAndProof preset fork}
+    {xmssPubkey : XMSSPubkey} (before : fork < .pq)
+    (sameEpoch : message.aggregate.data.target.epoch =
+      computeEpochAtSlot preset message.aggregate.data.slot)
+    (made : getSignedAggregateAndProof config state prover message key xmssKey = .ok signed) :
+    signed.message = message ∧
+      isValidForkSignatureAtEpoch config .bls state DOMAIN_AGGREGATE_AND_PROOF
+        message.aggregate.data.target.epoch message (Signatures.skToPk (key before)) xmssPubkey
+        signed.signature signed.xmssSignature = .ok true := by
+  simp only [getSignedAggregateAndProof, before, ↓reduceDIte, bind_ok_iff] at made
+  obtain ⟨signature, signs, made⟩ := made
+  simp only [pure, Except.pure, Except.ok.injEq] at made
+  subst made
+  have valid := isValidSignatureAtEpoch_getAggregateAndProofSignature sameEpoch signs
+  refine ⟨rfl, ?_⟩
+  simp only [isValidSignatureAtEpoch, bind_ok_iff] at valid
+  obtain ⟨root, rooted, verified⟩ := valid
+  simp only [isValidForkSignatureAtEpoch, rooted, bind, Except.bind]
+  exact (congrArg (fun valid => (pure valid : Except ForkChoiceError Bool))
+    (SignatureChecks.bls.verifyAt_of_lt_pq before _ _ _ _ _)).trans verified
+
 /-- A sync committee message passes the check of a signature at the epoch of its slot.
 
 The message takes its slot from the state, so that epoch is the current epoch that it signs in. -/

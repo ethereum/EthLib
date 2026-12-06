@@ -392,19 +392,13 @@ def validatePayloadVote (gloas : .glamsterdam ≤ fork) (attestation : Attestati
     throw (.payloadNotVerified attestation.data.beaconBlockRoot)
   else pure ()
 
-/-- The root that fixes the proposer shuffling of an epoch, in the chain of a block. -/
+/-- The root that fixes the shuffling of an epoch, in the chain of a block. -/
 def getShufflingDependentRoot (root : Root) (epoch : Epoch) : Except ForkChoiceError Root := do
   -- The root of the ancestor of the block at the dependent slot of the epoch.
   let slot ← (computeShufflingDependentSlot preset epoch).mapError .arith
   return (← store.getAncestor ⟨root, .pending⟩ slot).root
 
 /-- From PQ, check that a block and the target of one of its attestations share a shuffling.
-
-The shuffling is that of the target epoch.
-
-The proof of the block covers the signers of the committees of the block.
-
-The fork choice credits the vote to the committees of the target.
 
 Before PQ, or from the wire, the check passes. -/
 def validateBlockShuffling (attestation : Attestation preset fork)
@@ -413,7 +407,11 @@ def validateBlockShuffling (attestation : Attestation preset fork)
   | .wire => pure ()
   | .block root =>
     if pq : .pq ≤ fork then do
-      -- The block and the target have one dependent root for the shuffling of the target epoch.
+      -- The proof of the block covers the committees of the block.
+      --
+      -- The fork choice credits the vote to the committees of the target.
+      --
+      -- So both have one dependent root for the shuffling of the target epoch.
       let target := attestation.data.target
       let blockDependentRoot ← store.getShufflingDependentRoot (root pq) target.epoch
       let targetDependentRoot ← store.getShufflingDependentRoot target.root target.epoch

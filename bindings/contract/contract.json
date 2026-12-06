@@ -9810,7 +9810,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "Before Heze: the Eth1 vote of a proposer on a state, as the SSZ bytes of the Eth1 data.\n\nEach block of the Eth1 chain is its timestamp and its Eth1 data, by increasing height."},
@@ -9838,7 +9839,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "In Electra: the number of deposits of the deposit contract that a proposer includes."},
@@ -9867,7 +9869,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "The root of the state after a block, to set as its state root, as 32 bytes.\n\nThe signature checks of the operations run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors."},
@@ -9896,7 +9899,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none.\n\nIt is none when the aggregate signature is the point at infinity."},
@@ -9926,7 +9930,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "From Altair: the sync aggregate of a block from the contributions of subcommittees.\n\nIt comes as SSZ bytes, and so does each contribution."},
@@ -9953,7 +9958,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "From Electra: the requests of an execution block, as SSZ bytes.\n\nThey come from the list that the execution layer gives, one typed list per entry."},
@@ -10251,7 +10257,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "From Fulu: the number of custody groups of a node, from the indices of its validators.\n\nThe arguments are the name of the preset and the configuration, the fork and the state.\n\nThen come replacements of values of the configuration, and the list of the indices."},
@@ -17681,7 +17688,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "From Bellatrix to Fulu: the forkchoice update of a proposer, as the value of its JSON.\n\nThe arguments are the preset, the fork, the state in SSZ, and replacements of the configuration.\n\nThen come the safe and finalized block hashes, the fee recipient and the PoW blocks in SSZ.\n\nIt is `None` when the proposer asks for nothing, before the merge."},
@@ -17710,7 +17718,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "From Gloas: the forkchoice update of a proposer, as the value of its JSON.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come the head root and status, the state, the safe hash and the fee recipient.\n\nThen come the target gas limit and the custody columns in SSZ, or `None`.\n\nLast come whether the signature checks run, and configuration replacements.\n\nThe finalized hash is that of the store."},
@@ -17739,7 +17748,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "From Bellatrix to Fulu: the event of the payload attributes of a proposer.\n\nThe arguments are those of the forkchoice update of a proposer to Fulu.\n\nLast comes the number of the terminal block of proof of work, read only before the merge.\n\nIt is `None` when the proposer asks for nothing, before the merge."},
@@ -17767,7 +17777,8 @@
       {"constructor": "repeatedSubcommittee", "code": 13},
       {"constructor": "unknownPowBlock", "code": 14},
       {"constructor": "forkChoice", "code": 15},
-      {"constructor": "duty", "code": 16}]}],
+      {"constructor": "duty", "code": 16},
+      {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
    "Gloas: the event of the payload attributes of a proposer.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come the head root and status, the state, the safe hash, the fee recipient and the gas target.\n\nLast come whether the signature checks run, and replacements of the configuration.\n\nThe finalized hash is that of the store."},

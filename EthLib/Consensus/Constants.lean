@@ -20,7 +20,7 @@ They can change until the EIPs are final.
 
 The constants of Heze are those of EIP-8483, a Draft on 2026-12-06, with the values Heze fixes.
 
-The constant of PQ, the post-quantum fork, comes from EIP-8530, a Draft on 2026-12-05.
+The constants of PQ, the post-quantum fork, come from EIP-8530, a Draft on 2026-12-05.
 -/
 
 @[expose] public section
@@ -49,6 +49,21 @@ def TARGET_AGGREGATORS_PER_COMMITTEE : UInt64 := 16
 
 /-- From PQ: the most members of the aggregation committee of a beacon committee. -/
 def AGGREGATORS_PER_COMMITTEE : UInt64 := 4
+
+/-- From PQ: the leaves at the start of a leanXMSS tree, for messages with no leaf of their own. -/
+def XMSS_RESERVED_LEAVES : UInt64 := 2 ^ 15
+
+/-- From PQ: the leaves of a leanXMSS tree for attestations, one for each target epoch. -/
+def XMSS_ATTESTATION_LEAVES : UInt64 := 2 ^ 29
+
+/-- From PQ: the leaves of a leanXMSS tree for the bids of a builder. -/
+def XMSS_BUILDER_BID_LEAVES : UInt64 := 2 ^ 30
+
+/-- From PQ: the leaves of a leanXMSS tree for each slot; a kind of message takes one by offset. -/
+def XMSS_LEAVES_PER_SLOT : UInt64 := 2 ^ 3
+
+/-- From PQ: the leaf of a slot at which a validator signs an aggregate and proof. -/
+def LEAF_OFFSET_AGGREGATE_AND_PROOF : UInt64 := 1
 
 /-- The most requests that a node sends at once under one request and response protocol. -/
 def MAX_CONCURRENT_REQUESTS : UInt64 := 2

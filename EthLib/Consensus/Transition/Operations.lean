@@ -761,6 +761,14 @@ def processBlsToExecutionChanges (config : Config) (checks : SignatureChecks)
   -- Each change of the block, in order.
   body.credentialChanges.foldlM (processBlsToExecutionChange config checks) state
 
+/-- From PQ: the statements of the attestations of a block, one after another, in its order. -/
+def getBlockStatements (config : Config) (state : BeaconState preset fork)
+    (body : BeaconBlockBody preset fork) (pq : .pq ≤ fork) :
+    Except TransitionError (Array XMSSAggregateStatement) :=
+  -- The statements of each attestation, in order.
+  body.attestations.data.foldlM (init := #[]) fun statements attestation =>
+    return statements ++ (← getAttestationStatements config state pq attestation)
+
 /-- From PQ: the check of the proof of a block, over the signatures of all its attestations.
 
 The statements of the attestations follow one another, in the order of the block.
@@ -771,9 +779,8 @@ The statements of the attestations follow one another, in the order of the block
 -/
 def processStark (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
     (body : BeaconBlockBody preset fork) (pq : .pq ≤ fork) : Except TransitionError Unit := do
-  -- The statements of each attestation, in order.
-  let statements ← body.attestations.data.foldlM (init := #[]) fun statements attestation =>
-    return statements ++ (← getAttestationStatements config state pq attestation)
+  -- The statements of the attestations of the block.
+  let statements ← getBlockStatements config state body pq
   -- The proof of the block proves them all.
   ensure (checks.xmss.verifyAggregates statements ⟨(body.proof pq).data⟩ = true)
     (.invalidStarkProof statements.size)

@@ -1472,4 +1472,63 @@ theorem advertiseCustody_custodyGroupCount_le {metadata' : MetaData config fork}
 
 end Advertise
 
+/-! ## The proof of a block -/
+
+/-- The assumption on the merge of STARK proofs: the merge proves the claims of its parts.
+
+Each part pairs statements with a proof that the checks accept for them.
+
+The checks then accept the merged proof for the statements of the parts, one after another.
+
+The statements of the parts keep their order and repeats, and they hold the union of the claims.
+
+Checks that reject every proof fail it, even for no part. -/
+def XMSSProver.MergeSoundOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
+  ∀ parts : Array (Array XMSSAggregateStatement × ByteArray),
+    (∀ part ∈ parts, checks.verifyAggregates part.1 part.2 = true) →
+      checks.verifyAggregates (parts.flatMap (·.1)) (prover.mergeProofs (parts.map (·.2))) = true
+
+/-- The assumption has content: checks that reject every proof fail it. -/
+theorem XMSSProver.not_mergeSoundOn_rejectAll (prover : XMSSProver) :
+    ¬prover.MergeSoundOn .rejectAll :=
+  -- With no part, the checks must accept the merge of no proof.
+  fun merges => Bool.false_ne_true (merges #[] (by simp))
+
+/-- From PQ a block whose proof merges proofs of its statements passes the check of its proof.
+
+The proof of each part proves its statements, and the merge proves the claims of the parts.
+
+The statements of the attestations of the block are those of the parts, one after another. -/
+theorem processStark_ok_of_getBlockProof {config : Config} {checks : SignatureChecks}
+    {prover : XMSSProver} {state : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (pq : .pq ≤ fork) (merges : prover.MergeSoundOn checks.xmss)
+    (parts : Array (Array XMSSAggregateStatement × AttestationProof preset))
+    (proved : ∀ part ∈ parts, checks.xmss.verifyAggregates part.1 ⟨part.2.data⟩ = true)
+    (statements : getBlockStatements config state body pq = .ok (parts.flatMap (·.1)))
+    (merged : getBlockProof prover (parts.map (·.2)) = .ok (body.proof pq)) :
+    processStark config checks state body pq = .ok () := by
+  -- The merge of the parts, as bytes, proves their statements one after another.
+  have accepted := merges (parts.map fun part => (part.1, ⟨part.2.data⟩)) (by
+    intro part member
+    obtain ⟨original, inParts, rfl⟩ := Array.mem_map.mp member
+    exact proved original inParts)
+  have flat : (parts.map fun part => (part.1, (⟨part.2.data⟩ : ByteArray))).flatMap (·.1) =
+      parts.flatMap (·.1) := by
+    simp [Array.flatMap_map]
+  have bytes : (parts.map fun part => (part.1, (⟨part.2.data⟩ : ByteArray))).map (·.2) =
+      (parts.map (·.2)).map fun proof => ⟨proof.data⟩ := by
+    simp [Array.map_map, Function.comp_def]
+  rw [flat, bytes] at accepted
+  -- The proof of the block is that merge.
+  unfold getBlockProof at merged
+  dsimp only at merged
+  split at merged
+  · simp only [Except.ok.injEq] at merged
+    unfold processStark
+    rw [statements]
+    simp only [bind, Except.bind, ensure, ← merged]
+    rw [Array.map_map] at accepted
+    simp [accepted]
+  · exact absurd merged (by simp)
+
 end EthLib.Consensus

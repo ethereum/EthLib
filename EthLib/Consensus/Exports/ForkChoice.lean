@@ -245,7 +245,9 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
     if let (.block input, .ok (admitted, read)) := (step, outcome) then
       let signed ← decodeInput (SignedBeaconBlock preset fork) input.block
       let mut next := admitted
-      -- From PQ an attestation of the block runs with the root of the block.
+      -- From PQ an attestation of a block carries the root of that block.
+      --
+      -- The store admitted the block, so its root has a value.
       let blockRoot ← toResult none
         ((SszType.hashTreeRoot signed.message).mapError ForkChoiceError.ssz)
       for attestation in signed.message.body.attestations.data do

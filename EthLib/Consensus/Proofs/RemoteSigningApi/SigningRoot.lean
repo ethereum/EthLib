@@ -81,6 +81,33 @@ theorem getAggregateAndProofSignature_eq_of_requestSigningRoot_v2 {version : Con
       (Signatures.sign key (packBytes root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
+/-- From PQ, the root of a versioned aggregate is the root that its leanXMSS signature signs.
+
+The signature is at the leaf of aggregates for the slot of the aggregate. -/
+theorem getAggregateAndProofXmssSignature_eq_of_requestSigningRoot_v2
+    {version : ConsensusVersion} {state : BeaconState preset version.fork}
+    {body : AggregateAndProof preset version.fork} {prover : XMSSProver} {xmssKey : Bytes32}
+    {leaf : UInt64} (forked : signing.forkInfo = .ofState state)
+    (rooted : requestSigningRoot (preset := preset) config
+      (.aggregateAndProofV2 signing version body) = .ok root)
+    (leafOk : computeXmssLeafIndex body.aggregate.data.slot LEAF_OFFSET_AGGREGATE_AND_PROOF =
+      .ok leaf) :
+    getAggregateAndProofXmssSignature config state prover body xmssKey =
+      .ok (prover.sign xmssKey leaf root) := by
+  change (do computeSigningRoot body (← forkInfoDomain config signing.forkInfo
+    DOMAIN_AGGREGATE_AND_PROOF (computeEpochAtSlot preset body.aggregate.data.slot))) =
+      .ok root at rooted
+  rw [forked] at rooted
+  obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
+  have got : getDomain config state DOMAIN_AGGREGATE_AND_PROOF
+      (some (computeEpochAtSlot preset body.aggregate.data.slot)) = .ok domain := by
+    rw [getDomain_eq_forkInfoDomain, domained]
+    rfl
+  unfold getAggregateAndProofXmssSignature
+  dsimp only
+  rw [got, mapError_ok_bind, rooted, mapError_ok_bind, leafOk, mapError_ok_bind]
+  rfl
+
 /-- The root of attestation data is the root of its attestation signature. -/
 theorem getAttestationSignature_eq_of_requestSigningRoot {body : AttestationData}
     (forked : signing.forkInfo = .ofState state)

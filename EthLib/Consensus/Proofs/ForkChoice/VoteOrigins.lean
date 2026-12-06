@@ -242,7 +242,8 @@ theorem onAttestation_latestMessages_cases {checks : SignatureChecks}
 
 /-- An attestation keeps the state of each checkpoint of the store. -/
 theorem onAttestation_checkpointStates_of_found {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {source : AttestationSource fork} {checkpoint : Checkpoint}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
+    {checkpoint : Checkpoint}
     {state : BeaconState preset fork}
     (attested : store.onAttestation config checks attestation source = .ok after)
     (found : store.checkpointStates[checkpoint]? = some state) :

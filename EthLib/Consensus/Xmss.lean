@@ -91,4 +91,13 @@ def XMSSChecks.acceptAll : XMSSChecks where
   verify _ _ _ := true
   verifyAggregates _ _ := true
 
+/-- The leanXMSS steps of an honest node: it signs, and it merges STARK proofs.
+
+The specification takes them as an argument, as it takes the checks. -/
+structure XMSSProver where
+  /-- The signature of a message by a secret key, at a leaf of its tree. -/
+  sign : Bytes32 → UInt64 → Bytes32 → XMSSSignature
+  /-- One proof of the union of the claims that some proofs prove. -/
+  mergeProofs : Array ByteArray → ByteArray
+
 end EthLib.Consensus

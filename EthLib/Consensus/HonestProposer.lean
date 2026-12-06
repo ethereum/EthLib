@@ -26,6 +26,8 @@ From Altair, the proposer joins the contributions of the sync subcommittees into
 
 From Electra, the proposer joins the network aggregates of one vote into one attestation.
 
+From PQ, it merges the STARK proofs of those aggregates into the proof of the block.
+
 It also reads the requests of the execution layer from their bytes, as [EIP-7685] gives them.
 
 From Fulu, a node with validators custodies more data columns, by the balance of its validators.
@@ -83,6 +85,8 @@ inductive ProposerError where
   | forkChoice (error : ForkChoiceError)
   /-- A duty of a validator fails. -/
   | duty (error : ValidatorDutyError)
+  /-- From PQ: the merged proof of a block has more bytes than the limit of a proof. -/
+  | proofTooLarge (size limit : Nat)
 
 /-- The code of an error at the C boundary, one for each constructor. -/
 def ProposerError.code : ProposerError → UInt32
@@ -102,6 +106,7 @@ def ProposerError.code : ProposerError → UInt32
   | .unknownPowBlock _ => 14
   | .forkChoice _ => 15
   | .duty _ => 16
+  | .proofTooLarge .. => 17
 
 /-- The message of an error, with the values that its check compared. -/
 instance : ToString ProposerError where
@@ -127,6 +132,7 @@ instance : ToString ProposerError where
     | .unknownPowBlock hash => s!"no known proof-of-work block has hash {hexString hash.toList}"
     | .forkChoice error => s!"fork choice: {error}"
     | .duty error => s!"validator duty: {error}"
+    | .proofTooLarge size limit => s!"the merged proof of {size} bytes exceeds the limit {limit}"
 
 /-! ## The Eth1 vote -/
 
@@ -325,6 +331,21 @@ def computeOnChainAggregate (electra : .pectra ≤ fork)
         ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
           committees.contains index.val.toUInt64⟩ }
   else throw (.tooManyBits bits.size (maxAttesters preset fork))
+
+/-- From PQ: the proof of a block, merged from the proofs of its network aggregates.
+
+The proofs come in the order of the attestations of the block, and within each by committee.
+
+The merged proof then proves the statements of those attestations, in that order.
+
+A merged proof past the limit of a proof is an error. -/
+def getBlockProof (prover : XMSSProver) (proofs : Array (AttestationProof preset)) :
+    Except ProposerError (AttestationProof preset) :=
+  -- One proof of the union of the claims of the proofs.
+  let merged := prover.mergeProofs (proofs.map fun proof => ⟨proof.data⟩)
+  -- It fits in the limit of a proof.
+  if fits : merged.data.size ≤ preset.MAX_STARK_PROOF_SIZE.toNat then .ok ⟨merged.data, fits⟩
+  else .error (.proofTooLarge merged.data.size preset.MAX_STARK_PROOF_SIZE.toNat)
 
 /-! ## The sync aggregate -/
 

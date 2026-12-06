@@ -398,13 +398,63 @@ def getAggregateAndProof (config : Config) (state : BeaconState preset fork)
   -- The aggregate and its aggregator, with that selection proof and the given STARK proof.
   return { aggregatorIndex, aggregate, selectionProof, proof }
 
-/-- The signature of an aggregate and proof, in the epoch of the aggregate's slot. -/
+/-- Before PQ: the signature of an aggregate and proof, in the epoch of the aggregate's slot.
+
+From PQ the aggregate and proof carries a leanXMSS signature, which a BLS key does not make. -/
 def getAggregateAndProofSignature (config : Config) (state : BeaconState preset fork)
     (aggregateAndProof : AggregateAndProof preset fork) (key : Signatures.SecretKey) :
     Except ValidatorDutyError BLSSignature :=
   -- The signature under the aggregate and proof domain at the epoch of the aggregate's slot.
   signAtEpoch config state DOMAIN_AGGREGATE_AND_PROOF
     (computeEpochAtSlot preset aggregateAndProof.aggregate.data.slot) aggregateAndProof key
+
+/-- From PQ: the leaf of the leanXMSS tree at which a validator signs a kind of message at a slot.
+
+Each slot has `XMSS_LEAVES_PER_SLOT` leaves after those of the other uses; a kind takes one.
+
+A slot so late that the leaf leaves the 64-bit range is an error. -/
+def computeXmssLeafIndex (slot : Slot) (leafOffset : UInt64) : Except ArithError UInt64 := do
+  -- The leaves before those of the slots: reserved, for attestations, then for bids.
+  let first ← addChecked XMSS_RESERVED_LEAVES XMSS_ATTESTATION_LEAVES
+  let first ← addChecked first XMSS_BUILDER_BID_LEAVES
+  -- Then `XMSS_LEAVES_PER_SLOT` leaves for each slot before this one, and the offset of the kind.
+  let slotStart ← addChecked first (← mulChecked slot XMSS_LEAVES_PER_SLOT)
+  addChecked slotStart leafOffset
+
+/-- From PQ: the leanXMSS signature of an aggregate and proof, in the epoch of the aggregate's slot.
+
+It signs at the leaf of aggregates for that slot. -/
+def getAggregateAndProofXmssSignature (config : Config) (state : BeaconState preset fork)
+    (prover : XMSSProver) (aggregateAndProof : AggregateAndProof preset fork) (key : Bytes32) :
+    Except ValidatorDutyError XMSSSignature := do
+  let slot := aggregateAndProof.aggregate.data.slot
+  -- The signing root under the aggregate and proof domain at the epoch of the aggregate's slot.
+  let domain ← (getDomain config state DOMAIN_AGGREGATE_AND_PROOF
+    (some (computeEpochAtSlot preset slot))).mapError .accessor
+  let signingRoot ← (computeSigningRoot aggregateAndProof domain).mapError .ssz
+  -- The leanXMSS signature of that root at the leaf of aggregates for the slot.
+  let leafIndex ← (computeXmssLeafIndex slot LEAF_OFFSET_AGGREGATE_AND_PROOF).mapError .arith
+  return prover.sign key leafIndex signingRoot
+
+/-- An aggregate and proof with the signature of its aggregator.
+
+The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key. -/
+def getSignedAggregateAndProof (config : Config) (state : BeaconState preset fork)
+    (prover : XMSSProver) (message : AggregateAndProof preset fork)
+    (key : Until .pq fork Signatures.SecretKey) (xmssKey : Since .pq fork Bytes32) :
+    Except ValidatorDutyError (SignedAggregateAndProof preset fork) :=
+  if before : fork < .pq then do
+    -- Before PQ: the BLS signature, and no leanXMSS signature.
+    let signature ← getAggregateAndProofSignature config state message (key before)
+    return {
+      message, signature := fun _ => signature
+      xmssSignature := fun pq => absurd before (Nat.not_lt_of_le pq) }
+  else do
+    -- From PQ: the leanXMSS signature, and no BLS signature.
+    let pq := Nat.le_of_not_lt before
+    let xmssSignature ← getAggregateAndProofXmssSignature config state prover message (xmssKey pq)
+    return { message, signature := fun early => absurd early before, xmssSignature := fun _ =>
+      xmssSignature }
 
 /-- From Altair: the message of a sync committee member for a block root, at the slot of the state.
 -/

@@ -1776,7 +1776,8 @@ theorem validateOnAttestation_targetEpoch {attestation : Attestation preset fork
 
 They are read in the state of its target, which the store then keeps. -/
 theorem onAttestation_committees {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {source : AttestationSource fork} {after : Store preset fork}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
+    {after : Store preset fork}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     ∃ targetState, after.checkpointStates[attestation.data.target]? = some targetState ∧
       checkAttestationCommittees config targetState attestation = .ok () := by

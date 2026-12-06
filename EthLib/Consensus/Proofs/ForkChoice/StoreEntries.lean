@@ -165,7 +165,8 @@ private theorem storeTargetCheckpointState_keeps {checks : SignatureChecks} {tar
     exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem onAttestation_keeps {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {source : AttestationSource fork} {after : Store preset fork}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
+    {after : Store preset fork}
     (attested : a.onAttestation config checks attestation source = .ok after) :
     Fixes a after := by
   obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
@@ -590,7 +591,8 @@ theorem onTick_blockTimeliness {timeMs : UInt64} {after : Store preset fork}
 
 /-- An attestation keeps the timeliness of every block. -/
 theorem onAttestation_blockTimeliness {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {source : AttestationSource fork} {after : Store preset fork}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
+    {after : Store preset fork}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     after.blockTimeliness = store.blockTimeliness :=
   (onAttestation_keeps attested).2.1
