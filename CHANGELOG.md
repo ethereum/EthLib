@@ -2094,13 +2094,13 @@ Not yet released.
   For a key that no validator has, the deposit changes nothing, or adds a validator that the deposit check accepts.
   `applyPendingDeposit_cases`, `applyPendingDeposit_known` and `applyPendingDeposit_known_balances` keep their statements, and are now proved from them.
   The proof files of the deposit step are `Operations.lean` and `Totality/PendingDeposits.lean` of `Consensus/Proofs/Transition`.
-  9 proofs outside them read the body of the step.
+  9 proofs outside them unfolded the step and read its body.
   They now cite these theorems, `applyPendingDeposit_cases` or `applyPendingDeposit_known`, at 12 call sites.
   Two are in `Consensus/Proofs/DirectSafety/Apriori/Reserved/Operations.lean`.
   Seven are in `ActiveKept.lean`, `BalanceNotRaised.lean`, `BalanceNotRaisedBlock.lean`, `Committees.lean`, `EffectiveRise.lean`, `EpochPending.lean` and `Totality/Genesis.lean` of `Consensus/Proofs/Transition`.
   In an experiment on commit 4021f2d4e, a fork adds a second skip of a new key by its withdrawal credentials, after the skip of EIP-8365.
   It then breaks no proof outside the proof files of the step, against 8 before.
-  A Heze step at the end of the deposit step, as its own function that can fail, breaks none there, against 9 before.
+  A Heze step after both branches of the deposit step, as its own function that can fail and returns the state it receives, breaks none there, against 9 before.
   No existing statement changes.
 
 ### Changes that break callers
