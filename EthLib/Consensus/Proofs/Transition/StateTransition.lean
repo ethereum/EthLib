@@ -562,7 +562,7 @@ theorem applySignedBlock_steps {signed : SignedBeaconBlock preset fork} {validat
   simp only [applySignedBlock, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
   obtain ⟨_, signatureOk, processed, processedOk, _, rootOk, rfl⟩ := computed
   refine ⟨⟨fun validate => ?_, processed, processedOk, fun validate => ?_⟩, rfl⟩
-  -- When the result is validated, the signature check passes only on true.
+  -- When the result is validated, the signature check passes only if the signature verifies.
   · simp only [checkBlockSignature, validate, ↓reduceIte, bind_ok_iff, ensure_ok_iff]
       at signatureOk
     obtain ⟨verified, verifiedOk, _, rfl, _⟩ := signatureOk
