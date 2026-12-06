@@ -114,7 +114,7 @@ theorem processFrameTransaction_ne_missingCode {blockEnv : BlockEnvironment fork
     hf | ⟨s, address, amount, e', -, he, hee⟩
   · rcases hf with hf | ⟨index, frame, run, s, vs, -, ⟨read, hprep, -⟩ | ⟨first, hprep, hrun⟩⟩
     -- An approval aborts only for a missing nonce manager.
-    · cases hf
+    · cases hf.1
     -- The first frame looks up only codes that the state holds.
     · exact noMissRead_prepareFirstFrame vs.1 codeHash read hprep
     · have keeps : KeepsCodes _ _ := framePrepare_rel (R := KeepsCodes) (fun _ => ⟨id, rfl⟩)

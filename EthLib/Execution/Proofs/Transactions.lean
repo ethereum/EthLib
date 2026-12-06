@@ -14,6 +14,7 @@ public import EthLib.Execution.Proofs.Transactions.FrameCodes
 public import EthLib.Execution.Proofs.Transactions.FrameFees
 public import EthLib.Execution.Proofs.Transactions.FrameGasBound
 public import EthLib.Execution.Proofs.Transactions.FrameInclusion
+public import EthLib.Execution.Proofs.Transactions.FrameNoAccount
 public import EthLib.Execution.Proofs.Transactions.FrameNoncesFit
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
@@ -22,6 +23,7 @@ public import EthLib.Execution.Proofs.Transactions.FrameStorageInvariant
 public import EthLib.Execution.Proofs.Transactions.FrameValidity
 public import EthLib.Execution.Proofs.Transactions.Funded
 public import EthLib.Execution.Proofs.Transactions.Inclusion
+public import EthLib.Execution.Proofs.Transactions.KeepsNonceOrCode
 public import EthLib.Execution.Proofs.Transactions.LogsPaid
 public import EthLib.Execution.Proofs.Transactions.Network
 public import EthLib.Execution.Proofs.Transactions.NoAccount

@@ -23,6 +23,7 @@ public import EthLib.Execution.Proofs.Blocks.Failures
 public import EthLib.Execution.Proofs.Blocks.Funded
 public import EthLib.Execution.Proofs.Blocks.Genesis
 public import EthLib.Execution.Proofs.Blocks.Halts
+public import EthLib.Execution.Proofs.Blocks.KeepsNonceOrCode
 public import EthLib.Execution.Proofs.Blocks.NeverAborts
 public import EthLib.Execution.Proofs.Blocks.NoAccount
 public import EthLib.Execution.Proofs.Blocks.NoncesFit

@@ -3,6 +3,8 @@ module
 public import EthLib.Execution.Proofs.Blocks.Failures
 public import EthLib.Execution.Proofs.Transactions.NoAccount
 public import EthLib.Execution.Proofs.Blocks.Unfold
+public import EthLib.Execution.Proofs.Blocks.KeepsNonceOrCode
+public import EthLib.Execution.Proofs.Evm.Call.Rebuild
 
 /-!
 # Proofs: no block writes storage at an address with no account
@@ -11,11 +13,17 @@ A system call runs the code that its target holds, so a target that runs code is
 
 No transaction writes storage at an address with no account.
 
+A frame transaction with nonce keys writes the slots of the nonce manager on an approval.
+
+From Hegotá, such a block needs a nonce or code at the nonce manager in the state before it.
+
+Each step of the block keeps it there.
+
 The reads of the requests are system calls.
 
 The DAO transfer, the withdrawals and the rewards write no storage.
 
-So the transition of a block never fails with the state error for an absent account, on any state.
+So the transition of a block never fails with the state error for an absent account.
 -/
 
 @[expose] public section
@@ -38,8 +46,8 @@ private abbrev Absent : BlockError → Prop := StateErrorOf .noAccount
 private theorem systemCall_ne_noAccount (env : BlockEnvironment fork)
     (block : BlockState) (target : Address) (data : ByteArray) (other : Address) :
     systemCall env block target data ≠ .error (.state (.noAccount other)) := by
-  have own : ∀ to, (systemMessage env target data).target = some to →
-      to = (systemMessage env target data).currentTarget := fun _ h => by
+  have own : ∀ dest, (systemMessage env target data).target = some dest →
+      dest = (systemMessage env target data).currentTarget := fun _ h => by
     simp only [systemMessage, Option.some.injEq] at h
     exact h.symm
   intro h
@@ -51,11 +59,25 @@ private theorem systemCall_ne_noAccount (env : BlockEnvironment fork)
 
 /-! ## The body of a block -/
 
+/-- Whether a block with a keyed frame transaction finds a nonce or code at the nonce manager.
+
+That binds only from Hegotá. -/
+private def ManagerReady (block : Block fork Transaction) (state : BlockState) : Prop :=
+  .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
+    NonceManagerReady state
+
 /-- The leaves of the body of a block never fail for no account. -/
 private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction) :
-    BodyLeaves config env block (¬Absent ·) (fun _ => True) (fun _ => True) (fun _ => True) where
+    BodyLeaves config env block (¬Absent ·) (ManagerReady block) (fun _ => True)
+      (fun _ => True) where
   plain _ ha hs _ _ := StateErrorOf.not_plain ha hs
+  -- Each step before the withdrawals keeps the nonce or code of the nonce manager.
+  dao_inv _ _ ready h hf keyed := daoTransfer_hasNonceOrCode h (ready hf keyed)
+  start_inv _ _ ready h hf keyed :=
+    startSystemCalls_hasNonceOrCode h (ready hf keyed)
+  transaction_inv _ _ _ _ ready h hf keyed :=
+    applyTransaction_hasNonceOrCode hf h (ready hf keyed)
   dao _ _ := StateErrorOf.not_state fun _ => foldlM_ne_error_of_step (fun _ _ h => by
     rcases TransactionState.error_moveEther h with h | h <;> cases h) _ _
   start _ _ := StateErrorOf.not_aborted fun a =>
@@ -77,35 +99,72 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   call_failed _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   rewards _ _ := StateErrorOf.not_state fun _ => payRewards_ne_error nofun
 
+/-- The frame transactions of a block never fail for no account.
+
+From Hegotá, keyed nonces find a nonce or code at the nonce manager, which each frame keeps. -/
+private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Transaction) :
+    FrameLeaves env block (¬Absent ·) (ManagerReady block) (fun _ => True) where
+  inclusion _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
+  invalid _ _ _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
+  aborted hf frame hmem _ _ ready hcheck _ he := fun ⟨a, hc⟩ => by
+    rcases hc with hc | hc
+    · cases hc
+      -- With keys, the block state holds a nonce or code at the nonce manager.
+      have nm : frame.nonceKeys = [] ∨
+          HasNonceOrCode (.ofBlock _) FrameTransactions.NONCE_MANAGER :=
+        or_iff_not_imp_left.mpr fun keys => ready hf ⟨frame, hmem, keys⟩
+      exact Transactions.processFrameTransaction_ne_noAccount (Nat.le_trans (by decide) hf) nm
+        hcheck a he
+    · cases hc
+  out _ _ _ _ _ _ _ _ _ := trivial
+  inv hf _ _ _ _ _ ready h hf' keyed :=
+    applyFrameTransaction_hasNonceOrCode (Nat.le_trans (by decide) hf) h (ready hf' keyed)
+
 /-- The body of a block never fails with the state error for an absent account.
 
 That holds as an abort and as an error of the state of the block.
 
-From Hegotá, the block must hold no frame transaction. -/
+From Hegotá, a block with a keyed frame transaction needs a nonce or code at the nonce manager.
+
+EIP-8250 asks that the state hold the nonce manager from its activation.
+
+Without it the theorem is false: an approval with nonce keys writes the slots of the nonce manager,
+and fails for no account when it has none. -/
 theorem applyBody_ne_noAccount (config : ChainConfig) (env : BlockEnvironment fork)
-    (block : Block fork Transaction)
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
-    (start : BlockState) (address : Address) :
+    (block : Block fork Transaction) (start : BlockState)
+    -- From Hegotá, a keyed frame transaction needs a nonce or code at the nonce manager.
+    (nonceManager : .hegota ≤ fork →
+      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
+      NonceManagerReady start)
+    (address : Address) :
     applyBody config env block start ≠ .error (.aborted (.state (.noAccount address))) ∧
       applyBody config env block start ≠ .error (.state (.noAccount address)) :=
-  ⟨fun h => (leaves config env block).errorsMeet_applyBody (.of_regular regular) trivial _ h
-    ⟨address, .inl rfl⟩,
-    fun h => (leaves config env block).errorsMeet_applyBody (.of_regular regular) trivial _ h
-      ⟨address, .inr rfl⟩⟩
+  ⟨fun h => (leaves config env block).errorsMeet_applyBody (frameLeaves env block) nonceManager
+    _ h ⟨address, .inl rfl⟩,
+    fun h => (leaves config env block).errorsMeet_applyBody (frameLeaves env block) nonceManager
+      _ h ⟨address, .inr rfl⟩⟩
 
-/-- The transition of a block never fails with the state error for an absent account, on any state.
+/-- The transition of a block never fails with the state error for an absent account.
 
 That holds as an abort and as an error of the state of the block.
 
-From Hegotá, the block must hold no frame transaction. -/
+From Hegotá, a block with a keyed frame transaction needs a nonce or code at the nonce manager.
+
+EIP-8250 asks that the state hold the nonce manager from its activation.
+
+Without it the theorem is false: an approval with nonce keys writes the slots of the nonce manager,
+and fails for no account when it has none. -/
 theorem stateTransition_ne_noAccount (chain : BlockChain) (block : Block fork Transaction)
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    -- From Hegotá, a keyed frame transaction needs a nonce or code at the nonce manager.
+    (nonceManager : .hegota ≤ fork →
+      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
+      NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     (checkSeal : Bool) (address : Address) :
     stateTransition chain block checkSeal ≠ .error (.aborted (.state (.noAccount address))) ∧
       stateTransition chain block checkSeal ≠ .error (.state (.noAccount address)) := by
   have fails : ErrorsMeet (¬Absent ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
-      fun _ => (leaves _ _ _).errorsMeet_applyBody (.of_regular regular) trivial
+      fun _ => (leaves _ _ _).errorsMeet_applyBody (frameLeaves _ _) nonceManager
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 
 end EthLib.Execution.Blocks

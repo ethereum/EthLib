@@ -108,7 +108,7 @@ private theorem processFrameTransaction_ne_insufficientBalance {env : BlockEnvir
     aborts | ⟨_, _, _, _, -, credited, he⟩
   · rcases aborts with aborts | ⟨index, frame, run, s, -, pays, ⟨read, prepared, -⟩ |
       ⟨first, prepared, ran⟩⟩
-    · cases aborts
+    · cases aborts.1
     · exact Transactions.prepareFirstFrame_ne_state (fun _ h => by cases h) read prepared
     -- The caller of the frame holds its value, so its first message is funded.
     · have funded : Funded (Transactions.frameCall fork env txEnv fees.gasPrice precompiles index

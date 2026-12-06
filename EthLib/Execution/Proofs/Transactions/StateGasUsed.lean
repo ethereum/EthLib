@@ -215,7 +215,7 @@ private theorem hasNonceOrCode_foldlM_applyAuthorization {Meter : Type} [GasMete
     (fun _ _ _ h other hnc => hasNonceOrCode_applyAuthorization h other hnc)
 
 /-- The first frame of a message keeps each nonce or code. -/
-private theorem hasNonceOrCode_prepareFirstFrame {Meter : Type} [GasMeter Meter]
+theorem hasNonceOrCode_prepareFirstFrame {Meter : Type} [GasMeter Meter]
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =

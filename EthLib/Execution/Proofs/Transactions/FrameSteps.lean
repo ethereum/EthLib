@@ -295,12 +295,15 @@ theorem executeFrame_readsLe {index : Nat} {frame : Frame} {run : FrameRun}
 
 /-- The aborts of a frame: a missing nonce manager, or an abort of the call of the frame.
 
+The nonce manager is missing for keyed nonces, on a state with the property.
+
 The call starts from a state with the property, where its caller holds the value of the frame. -/
 def FrameAborts (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (P : TransactionState → Prop)
     (e : EvmError) : Prop :=
-  -- An approval aborts only when the nonce manager has no account.
-  e = .state (.noAccount NONCE_MANAGER) ∨
+  -- An approval aborts only for keyed nonces, when the nonce manager has no account.
+  (e = .state (.noAccount NONCE_MANAGER) ∧ env.tx.nonceKeys ≠ [] ∧
+    ∃ state, P state ∧ state.getAccountOptional NONCE_MANAGER = none) ∨
     ∃ index frame run state, P state ∧
       -- A frame that sends value calls only once its caller can pay it.
       (frame.value ≠ 0 →
@@ -326,6 +329,21 @@ theorem defaultVerifyCode_aborted {state : TransactionState} {view : FrameView}
   · split at h
     · split at h
       · exact attemptApproval_aborted h
+      · cases h
+    · cases h
+
+/-- The default code of a `VERIFY` frame aborts only for keyed nonces with no nonce manager. -/
+theorem defaultVerifyCode_aborted_absent {state : TransactionState} {view : FrameView}
+    {pool : Nat} {st : FrameTxState} {frame : Frame} {e : StateError}
+    (h : defaultVerifyCode fork state view pool st frame = .aborted e) :
+    view.env.tx.nonceKeys ≠ [] ∧ state.getAccountOptional NONCE_MANAGER = none := by
+  unfold defaultVerifyCode at h
+  dsimp only at h
+  split at h
+  · cases h
+  · split at h
+    · split at h
+      · exact attemptApproval_aborted_absent h
       · cases h
     · cases h
 
@@ -356,7 +374,8 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
     · cases h
     · rename_i hd
       cases h
-      exact .inl (by rw [defaultVerifyCode_aborted hd])
+      exact .inl ⟨by rw [defaultVerifyCode_aborted hd], (defaultVerifyCode_aborted_absent hd).1,
+        _, v1, (defaultVerifyCode_aborted_absent hd).2⟩
   split at h
   · cases h
   rename_i hpays

@@ -62,8 +62,14 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     intro error
     cases error with
     | noAccount a =>
-      exact stateTransition_ne_noAccount chain block regular checkSeal a |>.imp (· ∘ (· ▸ h))
-        (· ∘ (· ▸ h))
+      -- With no frame transaction from Hegotá, no keyed nonce needs the nonce manager.
+      have nonceManager : .hegota ≤ fork →
+          (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
+          NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩ := fun hf ⟨_, hmem, _⟩ =>
+        regular.elim (fun hlt => absurd hf (Nat.not_le_of_lt hlt))
+          (fun hall => by cases hall _ hmem)
+      exact stateTransition_ne_noAccount chain block nonceManager checkSeal a |>.imp
+        (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | missingCode c =>
       exact stateTransition_ne_missingCode chain block checkSeal available c |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))

@@ -471,11 +471,18 @@ private theorem cls_setcodefromOpStep [LawfulGasMeter Meter] {op : Op}
   simp only [setcodefromStep, validSource]
   cls
 
-/-- APPROVE fails with an error of the state only in a frame transaction.
+/-- Whether a frame runs a frame transaction with nonce keys, and the nonce manager has no account.
+
+APPROVE fails for no account at the nonce manager only then. -/
+def ApproveAbsent (evm : Evm fork Meter) : Prop :=
+  ∃ view, evm.message.txEnv.frame = some view ∧ view.env.tx.nonceKeys ≠ [] ∧
+    evm.state.getAccountOptional FrameTransactions.NONCE_MANAGER = none
+
+/-- APPROVE fails with an error of the state only for keyed nonces with no nonce manager.
 
 APPROVE writes the state in a frame transaction, by EIP-8141, and fails only for no account. -/
 private theorem cls_approveStep [LawfulGasMeter Meter] (evm : Evm fork Meter) :
-    Cls t o v (evm.message.txEnv.frame ≠ none) (approveStep evm) := by
+    Cls t o v (ApproveAbsent evm) (approveStep evm) := by
   intro s h
   rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
   · exact cls_popWord _ s h
@@ -489,9 +496,8 @@ private theorem cls_approveStep [LawfulGasMeter Meter] (evm : Evm fork Meter) :
     (popWord_sameContext h3)).trans (chargeGasAndMemory_sameContext h4)
   rcases Base.bind_eq_error h with h | ⟨view, hv, h⟩
   · cases available_error h
-  have framed : evm.message.txEnv.frame ≠ none := by
+  have framed : evm.message.txEnv.frame = some view := by
     rw [← c.message, available_eq_ok hv]
-    exact Option.some_ne_none _
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · cases available_error h
   dsimp only at h
@@ -506,18 +512,21 @@ private theorem cls_approveStep [LawfulGasMeter Meter] (evm : Evm fork Meter) :
   · cases h
   · rename_i heq
     cases h
-    exact .inr (.inr (.inr ⟨framed, attemptApproval_aborted heq⟩))
+    obtain ⟨keys, absent⟩ := attemptApproval_aborted_absent heq
+    refine .inr (.inr (.inr ⟨⟨view, framed, keys, ?_⟩, attemptApproval_aborted heq⟩))
+    rw [← c.state]
+    exact absent
   · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
     · exact cls_chargeStateGas _ _ s h
     · cases h
 
 /-- Each instruction of a frame transaction is allowed.
 
-It fails with an error of the state only in a frame transaction. -/
+It fails for no account at the nonce manager only for keyed nonces with no nonce manager. -/
 private theorem cls_frameStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : frameStep fork op = some run) (evm : Evm fork Meter) :
-    Cls t o v (evm.message.txEnv.frame ≠ none) (run evm) := by
+    Cls t o v (ApproveAbsent evm) (run evm) := by
   unfold frameStep at hstep
   split at hstep
   · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
@@ -533,7 +542,7 @@ private theorem cls_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) (evm : Evm fork Meter) :
     Cls evm.message.currentTarget (evm.state.getAccountOptional evm.message.currentTarget)
-      (Overflows evm) (evm.message.txEnv.frame ≠ none) (run evm) := by
+      (Overflows evm) (ApproveAbsent evm) (run evm) := by
   unfold Evm.instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
   · exact cls_stackOnlyStep hf evm
@@ -601,7 +610,7 @@ private theorem cls_messageInstruction [LawfulGasMeter Meter] {op : Op}
 /-- A step is allowed at the target of its frame, with the overflows of SELFDESTRUCT. -/
 private theorem cls_step [LawfulGasMeter Meter] (evm : Evm fork Meter) :
     Cls evm.message.currentTarget (evm.state.getAccountOptional evm.message.currentTarget)
-      (Overflows evm) (evm.message.txEnv.frame ≠ none) (step fork evm) := by
+      (Overflows evm) (ApproveAbsent evm) (step fork evm) := by
   unfold step stepWith
   dsimp (config := { zeta := false }) only [id]
   split
@@ -637,6 +646,26 @@ theorem step_eq_error_state [LawfulGasMeter Meter] {evm : Evm fork Meter} {e : S
   · exact .inr (.inr (.inl ⟨address, he⟩))
   · exact .inr (.inr (.inr he))
 
+/-- A step fails with an error of the state only in the first three ways of the theorem above.
+
+That holds outside a frame transaction, for no nonce key, or when the nonce manager has an account.
+
+Only APPROVE fails at the nonce manager, and only for keyed nonces with no account there. -/
+theorem step_eq_error_state_of_ready [LawfulGasMeter Meter] {evm : Evm fork Meter}
+    {e : StateError}
+    (ready : ∀ view, evm.message.txEnv.frame = some view → view.env.tx.nonceKeys = [] ∨
+      evm.state.getAccountOptional FrameTransactions.NONCE_MANAGER ≠ none)
+    (h : step fork evm = .error (.state e)) :
+    (∃ codeHash, e = .missingCode codeHash) ∨
+      (e = .noAccount evm.message.currentTarget ∧
+        evm.state.getAccountOptional evm.message.currentTarget = none) ∨
+      ∃ address, e = .balanceOverflow address := by
+  rcases cls_step evm e h with h | h | ⟨address, he, _⟩ | ⟨⟨view, hview, keys, absent⟩, -⟩
+  · exact .inl h
+  · exact .inr (.inl h)
+  · exact .inr (.inr ⟨address, he⟩)
+  · exact ((ready view hview).elim keys fun present => present absent).elim
+
 /-- Outside a frame transaction, a step fails with an error of the state only in three ways.
 
 These are the first three of the theorem above, since only APPROVE fails at the nonce manager. -/
@@ -646,12 +675,8 @@ theorem step_eq_error_state_of_plain [LawfulGasMeter Meter] {evm : Evm fork Mete
     (∃ codeHash, e = .missingCode codeHash) ∨
       (e = .noAccount evm.message.currentTarget ∧
         evm.state.getAccountOptional evm.message.currentTarget = none) ∨
-      ∃ address, e = .balanceOverflow address := by
-  rcases cls_step evm e h with h | h | ⟨address, he, _⟩ | ⟨framed, -⟩
-  · exact .inl h
-  · exact .inr (.inl h)
-  · exact .inr (.inr ⟨address, he⟩)
-  · exact absurd plain framed
+      ∃ address, e = .balanceOverflow address :=
+  step_eq_error_state_of_ready (fun view hview => by rw [plain] at hview; cases hview) h
 
 /-- A step overflows a balance only in the transfer of the balance of SELFDESTRUCT.
 

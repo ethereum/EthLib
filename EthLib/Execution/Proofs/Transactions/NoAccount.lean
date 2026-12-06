@@ -63,7 +63,7 @@ theorem codeHash_prepareFirstFrame {chainId : Nat} {message : Message fork}
     exact fun _ => codeHash_ne_of_getCode hcode size
 
 /-- A call that runs at the address it calls starts any code at a settled address. -/
-private theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
+theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (target : message.target = some message.currentTarget)
@@ -105,12 +105,13 @@ theorem processMessageCall_ne_noAccount [LawfulGasMeter Meter]
     split at h
     -- A creation needs nothing: its new address gets an account when the creation starts.
     · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processCreateMessage_ne_noAccount hplain address h
+      · exact processCreateMessage_ne_noAccount (.of_none hplain) address h
       · cases h
     · rename_i to hto
       rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
       · rw [target to hto] at hto
-        exact processMessage_ne_noAccount hplain (hosts_prepareFirstFrame hto hprep) address h
+        exact processMessage_ne_noAccount (.of_none hplain) (hosts_prepareFirstFrame hto hprep)
+          address h
       · cases h
 
 /-- A run of a transaction never fails for a write of storage with no account. -/

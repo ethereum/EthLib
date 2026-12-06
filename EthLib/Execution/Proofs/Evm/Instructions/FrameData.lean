@@ -238,6 +238,49 @@ theorem attemptApproval_aborted {state : State.TransactionState} {view : FrameVi
        rename_i hb
        cases State.TransactionState.modifyState_eq_error.mp hb)
 
+omit [GasMeter Meter] in
+/-- Writes of storage at the nonce manager fail only when it has no account at the start. -/
+theorem foldlM_setStorage_absent {κ : Type} {slot : κ → Base.Bytes32} {value : U256}
+    {e : State.StateError} :
+    ∀ (keys : List κ) (state : State.TransactionState),
+      keys.foldlM (fun s key => s.setStorage FrameTransactions.NONCE_MANAGER (slot key) value)
+        state = .error e → state.getAccountOptional FrameTransactions.NONCE_MANAGER = none
+  | [], _, h => by cases h
+  | key :: keys, state, h => by
+    rw [List.foldlM_cons] at h
+    rcases Base.bind_eq_error h with h | ⟨mid, hmid, h⟩
+    · exact ((State.TransactionState.setStorage_eq_error_iff _ _ _ _ _).mp h).1
+    · rw [← State.TransactionState.getAccountOptional_setStorage hmid]
+      exact foldlM_setStorage_absent keys _ h
+
+omit [GasMeter Meter] in
+/-- An approval aborts only for keyed nonces, when the nonce manager has no account.
+
+EIP-8250 asks that the nonce manager exist from its activation, so this case lies outside it. -/
+theorem attemptApproval_aborted_absent {state : State.TransactionState} {view : FrameView}
+    {pool : Nat} {st : FrameTxState} {scope : Nat} {e : State.StateError}
+    (h : attemptApproval fork state view pool st scope = .aborted e) :
+    view.env.tx.nonceKeys ≠ [] ∧
+      state.getAccountOptional FrameTransactions.NONCE_MANAGER = none := by
+  unfold attemptApproval at h
+  simp only [Id.run] at h
+  repeat' split at h
+  all_goals first
+    | (cases h; done)
+    | (cases h
+       rename_i hb
+       cases State.TransactionState.modifyState_eq_error.mp hb)
+    | (cases h
+       rename_i hc
+       unfold FrameTransactions.consumeNonceSet at hc
+       split at hc
+       · obtain ⟨_, h'⟩ := State.TransactionState.incrementNonce_isOk fork state
+           view.env.tx.sender
+         rw [h'] at hc
+         cases hc
+       · rename_i hkeys
+         exact ⟨fun h0 => hkeys (by rw [h0]; rfl), foldlM_setStorage_absent _ _ hc⟩)
+
 /-! ## The writes of APPROVE -/
 
 omit [GasMeter Meter] in

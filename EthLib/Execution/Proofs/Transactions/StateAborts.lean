@@ -292,7 +292,7 @@ theorem processFrameTransaction_eq_error {blockEnv : BlockEnvironment fork} {cha
     aborts | ⟨_, _, _, e', -, -, he⟩
   · rcases aborts with aborts | ⟨_, _, _, _, vs, -, ⟨read, prepared, hab⟩ |
       ⟨first, prepared, ran⟩⟩
-    · exact ⟨_, aborts⟩
+    · exact ⟨_, aborts.1⟩
     · exact calm_prepareFirstFrame prepared hab
     -- The call starts on a state whose nonces fit, in the environment of the frame.
     · have fit := noncesFit_prepareFirstFrame prepared vs.1
