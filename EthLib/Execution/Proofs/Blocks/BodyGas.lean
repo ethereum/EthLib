@@ -378,14 +378,14 @@ theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Tr
   rw [hReceipts] at hp
   exact Nat.lt_of_le_of_lt (applyTransactions_cumulativeGasUsed_le_of_lt hlt hTxs p hp) hGas
 
-/-- From Fusaka, a block that passes its transition records its gas in 64 bits.
+/-- A block that passes its transition, with a gas limit below `2^63`, records its gas in 64 bits.
 
-It holds for a parent of any gas limit.
+It holds at every fork, frame transactions included.
 
-From Hegotá, the block must hold no frame transaction. -/
-theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} {post : State.State} (hFork : .fusaka ≤ fork)
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+Each receipt records at most the execution gas plus the state gas of the body, each at most the
+gas limit. -/
+theorem stateTransition_gas_lt_of_gasLimit {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State.State} (hGas : block.header.gasLimit < 2 ^ 63)
     (h : stateTransition chain block checkSeal = .ok post) :
     -- Each of its transactions has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
@@ -395,6 +395,58 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
+  obtain ⟨-, -, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨state, body, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
+  -- The body counts each kind of gas against the gas limit of the block.
+  obtain ⟨hExecution, hState, -⟩ := applyTransactions_gas_le hTxs
+  change txs.gas.execution ≤ block.header.gasLimit at hExecution
+  change txs.gas.state ≤ block.header.gasLimit at hState
+  refine ⟨fun tx htx => ?_, hashes, output, hHashes, hApply, fun p hp => ?_⟩
+  · have hTx := applyTransactions_txGas_le hTxs tx htx
+    change tx.gas.toNat ≤ block.header.gasLimit at hTx
+    omega
+  · rw [hReceipts] at hp
+    have hReceipt := applyTransactions_cumulativeGasUsed_le_add hTxs p hp
+    omega
+
+/-- From Fusaka, a block that passes its transition records its gas in 64 bits.
+
+It holds for a parent of any gas limit.
+
+From Hegotá, a block with a frame transaction needs a gas limit below `2^63`.
+
+The proof for the other blocks bounds each gas limit of a transaction by `2^32 - 1`.
+
+A frame transaction has no gas limit of its own, and EIP-8141 exempts its state gas limits from
+that cap.
+
+So its gas used has no bound from the cap, and only the gas limit of the block bounds it.
+
+This is not a counterexample: no theorem bounds the state gas that a frame uses by its execution
+gas. -/
+theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State.State} (hFork : .fusaka ≤ fork)
+    (framed : .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions) →
+      block.header.gasLimit < 2 ^ 63)
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- Each of its transactions has a gas limit below `2^64`.
+    (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
+      ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
+        applyBody chain.config (blockEnvironment chain.config hashes block.header
+            chain.parentFork) block
+          ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+        -- Each receipt that its body gives has a cumulative gas below `2^64`.
+        ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
+  -- A block with a frame transaction from Hegotá reads the gas limit of the block.
+  by_cases hFramed : .hegota ≤ fork ∧ ∃ frame, .frame frame ∈ block.transactions
+  · exact stateTransition_gas_lt_of_gasLimit (framed hFramed.1 hFramed.2) h
+  have regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false := by
+    by_cases hf : .hegota ≤ fork
+    · refine .inr fun tx htx => ?_
+      cases tx with
+      | frame frame => exact absurd ⟨hf, frame, htx⟩ hFramed
+      | _ => rfl
+    · exact .inl (Nat.lt_of_not_le hf)
   obtain ⟨-, hCheck, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
   obtain ⟨state, body, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
   have hCap := applyTransactions_txGas_le_of_fusaka hFork hTxs
@@ -411,10 +463,9 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
 
 /-- A block that passes its transition records its gas in 64 bits, at every fork.
 
-From Hegotá, the block must hold no frame transaction. -/
+It holds for frame transactions too. -/
 theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (h : stateTransition chain block checkSeal = .ok post)
     -- It needs the gas limit of the parent, the last recent block, below `2^62`.
     --
@@ -429,11 +480,9 @@ theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transact
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
-  -- Before Glamsterdam the bound of `2^63` on the parent suffices, and from Fusaka none.
-  by_cases hlt : fork < .glamsterdam
-  · exact stateTransition_gas_lt_of_lt hlt h fun parent hLast =>
-      Nat.lt_trans (hParent parent hLast) (by decide)
-  · exact stateTransition_gas_lt_of_fusaka (Nat.le_trans (by decide) (Nat.le_of_not_lt hlt))
-      regular h
+  -- The gas limit rule keeps the gas limit of the block below `2^63`.
+  obtain ⟨parent, hLast, hRule⟩ := stateTransition_gasLimit_mul_lt h
+  have hBound := hParent parent hLast
+  exact stateTransition_gas_lt_of_gasLimit (by omega) h
 
 end EthLib.Execution.Blocks

@@ -2752,8 +2752,12 @@ From Fusaka the inclusion check also keeps each gas limit at most `2^32 - 1`, an
 A block from Fusaka that passes its checks holds fewer than `2^32 - 1` transactions (`length_transactions_lt_of_checkBlock`, `Execution/Proofs/Blocks/Transition.lean`).
 So a receipt of a block with `n` transactions records at most `n * (2^32 - 1)`, below `2^64`.
 `stateTransition_gas_lt_of_fusaka` derives both bounds for a block that passes its transition, at every fork from Fusaka that the transition runs.
+A frame transaction of EIP-8141 has no gas limit of its own, and the cap of `2^32 - 1` does not cover its state gas limits.
+So from Hegotá, for a block with a frame transaction, `stateTransition_gas_lt_of_fusaka` asks for a gas limit of the block below `2^63`.
+This is a gap of the proof, not a counterexample: no theorem bounds the state gas that a frame uses by its execution gas.
+`stateTransition_gas_lt_of_gasLimit` derives both bounds at every fork, frame transactions included, for a block whose gas limit is below `2^63`: each receipt records at most twice the gas limit.
 `stateTransition_gas_lt` derives both bounds at every fork, for a parent below `2^62` as the rule reads it.
-It reads them from `stateTransition_gas_lt_of_lt` before Glamsterdam, and from `stateTransition_gas_lt_of_fusaka` from Fusaka.
+The gas limit rule then keeps the gas limit of the block below `2^63`, and it reads them from `stateTransition_gas_lt_of_gasLimit`.
 For a block before Fusaka the bound on the parent stays a hypothesis.
 No theorem gives both bounds for such a block whose parent has a gas limit of `2^63` or more, as the rule reads it.
 
