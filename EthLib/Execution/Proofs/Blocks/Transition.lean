@@ -1210,9 +1210,11 @@ theorem runBody_fillHeader {fork : Fork} {chain : BlockChain} {transactions : Li
       runBody chain ⟨header, transactions, [], withdrawals⟩ :=
   rfl
 
-/-- From Fusaka, a block that passes its checks has at most 8 MiB of transactions.
+/-- From Fusaka, a block that passes its checks has at most `2^23` transactions.
 
-The RLP of the block is at most 8 MiB, by [EIP-7934][eip7934], and each transaction takes a byte.
+It is the size limit of the RLP of the block in bytes, by [EIP-7934][eip7934].
+
+Each transaction takes a byte.
 
 [eip7934]: https://eips.ethereum.org/EIPS/eip-7934#specification -/
 theorem length_transactions_le_of_checkBlock {fork : Fork} {config : ChainConfig}

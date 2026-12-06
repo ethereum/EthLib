@@ -480,7 +480,9 @@ private theorem prepareCreation_agrees {state other : TransactionState}
 
 /-- The deposits of code from agreeing frames agree, when the new address is in the sets.
 
-An adopted code hash of the new address must be in the sets too, since the deposit reads its code. -/
+An adopted code hash of the new address must be in the sets too.
+
+The deposit reads its code. -/
 private theorem depositCode_agrees {state other : TransactionState}
     (hs : SameTracker state other) {a b after : Evm fork Meter}
     (h : FrameAgrees account slot code a b) (ha : account a.message.currentTarget)
@@ -1347,8 +1349,9 @@ theorem processMessage_agrees [LawfulGasMeter Meter] {block : BlockState}
     (hcurrent : message.currentTarget ∈ state.accountReads)
     -- In an assertion frame, TXTRACE reads the value before the transaction of each write.
     --
-    -- Every step, message and rollback keeps every write read, so it holds when an assertion frame
-    -- starts.
+    -- Every step, message and rollback keeps every write read.
+    --
+    -- So it holds when an assertion frame starts.
     (hwrites : AssertFrame message.txEnv → WritesRead fork message.txEnv.frame state)
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     -- A first run that fails with an error that aborts the execution is not covered.
@@ -1380,8 +1383,9 @@ theorem processCreateMessage_agrees [LawfulGasMeter Meter] {block : BlockState}
     (hcurrent : message.currentTarget ∈ state.accountReads)
     -- In an assertion frame, TXTRACE reads the value before the transaction of each write.
     --
-    -- Every step, message and rollback keeps every write read, so it holds when an assertion frame
-    -- starts.
+    -- Every step, message and rollback keeps every write read.
+    --
+    -- So it holds when an assertion frame starts.
     (hwrites : AssertFrame message.txEnv → WritesRead fork message.txEnv.frame state)
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     -- A first run that fails with an error that aborts the execution is not covered.

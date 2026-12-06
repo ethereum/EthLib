@@ -292,23 +292,6 @@ variable {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env 
   {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
   {precompiles : Address → Option Address} {out : FrameTxOutput}
 
-/-- The state gas of the receipts of a frame transaction is at most its state gas limits. -/
-theorem processFrameTransaction_stateGas_le
-    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
-      precompiles = .ok out) :
-    (out.receipts.map (·.gasUsed.state)).sum ≤ stateLimits env.tx := by
-  unfold processFrameTransaction at h
-  obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
-  have hcap := runFrames_capped (bound := (·.limits.state.toNat))
-    (fun _ _ _ _ h => (executeFrame_receipt h).2) env.tx.frames _ 0 _ run hrun rfl
-    ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
-  split at h
-  · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact hcap.sum_le
-  · cases h
-
 /-- The state gas of the receipts of a frame transaction is at most the sum of a bound per frame.
 
 It needs each run of a frame to leave a receipt within the bound of the frame. -/
@@ -329,6 +312,14 @@ theorem processFrameTransaction_stateGas_le_sum
     cases h
     exact hcap.sum_le
   · cases h
+
+/-- The state gas of the receipts of a frame transaction is at most its state gas limits. -/
+theorem processFrameTransaction_stateGas_le
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    (out.receipts.map (·.gasUsed.state)).sum ≤ stateLimits env.tx :=
+  processFrameTransaction_stateGas_le_sum (bound := (·.limits.state.toNat))
+    (fun _ _ _ _ h => (executeFrame_receipt h).2) h
 
 /-- The state gas that a frame transaction settles is the state gas of its receipts. -/
 theorem processFrameTransaction_stateGas
@@ -367,6 +358,15 @@ theorem processFrameTransaction_gasUsed_le
     unused refund out.settlement.stateGas
   rw [← hs] at hb
   omega
+
+/-- A frame transaction that passes its checks passes its static rules, with the same validation. -/
+theorem validateFrameTransaction_of_check {chainId : UInt64} {tx : FrameTransaction}
+    (h : checkFrameTransaction fork chainId tx = .ok validation) :
+    validateFrameTransaction fork tx = .ok validation := by
+  unfold checkFrameTransaction at h
+  split at h
+  · exact mapError_ok_iff.mp h
+  · cases h
 
 /-- The settlement anchor is the intrinsic gas plus all the gas limits of the frames. -/
 theorem checkFrameTransaction_standardGasLimit {chainId : UInt64} {tx : FrameTransaction}
@@ -410,16 +410,14 @@ theorem processFrameTransaction_executionGas_le {chainId : UInt64}
 
 /-! ## The checks -/
 
-/-- The inclusion anchor is the larger of the settlement anchor and the floor plus the
-state gas limits. -/
+/-- The inclusion anchor is the larger of two bounds.
+
+They are the settlement anchor, and the floor plus the state gas limits. -/
 theorem checkFrameTransaction_maxGas {chainId : UInt64} {tx : FrameTransaction}
     (h : checkFrameTransaction fork chainId tx = .ok validation) :
     validation.maxGas =
       max validation.standardGasLimit (validation.intrinsic.calldataFloor + stateLimits tx) := by
-  unfold checkFrameTransaction at h
-  split at h
-  · exact (validateFrameTransaction_ok (mapError_ok_iff.mp h)).2.2.2.2.2.2.2.2.2.2.2.2
-  · cases h
+  exact (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.2.2
 
 /-- The checks of a frame transaction compute its fees at the base fees of the block. -/
 theorem checkFrameInclusion_frameFees {chainId : UInt64} {env : Evm.BlockEnvironment fork}

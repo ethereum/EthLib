@@ -383,7 +383,8 @@ theorem stepRules_supply_le :
   log log hs hsub hm hc := (stepRules_supplyLe.log log hs hsub hm hc).1
   selfdestruct beneficiary refund h := (stepRules_supplyLe.selfdestruct beneficiary refund h).1
   incrementNonce evm state hn h := (stepRules_supplyLe.incrementNonce evm state hn h).1
-  adoptCode hf evm source state hv hr h := (stepRules_supplyLe.adoptCode hf evm source state hv hr h).1
+  adoptCode hf evm source state hv hr h :=
+    (stepRules_supplyLe.adoptCode hf evm source state hv hr h).1
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-! ## Messages -/

@@ -44,8 +44,9 @@ def HashFrom (fork : Fork) (tx tx' : TransactionState) (address : Address) (code
     codeHash = (tx.getAccount address).codeHash ∨
     .hegota ≤ fork ∧ ∃ source ∈ tx'.accountReads, codeHash = (tx.getAccount source).codeHash
 
-/-- Each code hash of `tx'` that changed from `tx`, to one neither written nor empty, names code
-that does not start with 0xef.
+/-- Each code hash of `tx'` that changed from `tx` names code that does not start with 0xef.
+
+It covers only a new hash that is neither written nor empty.
 
 From Hegotá, SETCODEFROM makes such a change, and its source must hold such code, by EIP-8298. -/
 def AdoptedFrom (tx tx' : TransactionState) : Prop :=
@@ -154,7 +155,8 @@ theorem CodeOrigin.ofBlock (block : BlockState) : CodeOrigin fork block (.ofBloc
 
 /-- A later state that keeps the origin of the code hashes inherits it from an earlier state. -/
 theorem CodeOrigin.of_keepsCodeOrigin {block : BlockState} {tx tx' : TransactionState}
-    (hinv : CodeOrigin fork block tx) (hk : KeepsCodeOrigin fork tx tx') : CodeOrigin fork block tx' :=
+    (hinv : CodeOrigin fork block tx) (hk : KeepsCodeOrigin fork tx tx') :
+    CodeOrigin fork block tx' :=
   fun x => (hk.codeHash x).trans hinv hk.readsLe hk.codeWrites
 
 /-- A state with more reads and the same writes keeps the origin of the code hashes. -/

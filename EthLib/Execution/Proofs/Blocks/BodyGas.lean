@@ -352,12 +352,8 @@ theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : 
   have hCheck := (checkFrameInclusion_ok hIncluded).1
   -- The execution gas is within the cap of EIP-7825.
   have hExec := processFrameTransaction_executionGas_le hCheck rfl hOut
-  have hValid : validateFrameTransaction fork tx = .ok included.validation := by
-    unfold checkFrameTransaction at hCheck
-    split at hCheck
-    · exact mapError_ok_iff.mp hCheck
-    · cases hCheck
-  obtain ⟨-, -, hKeys, -, -, -, -, -, -, -, hCap, -⟩ := validateFrameTransaction_ok hValid
+  obtain ⟨-, -, hKeys, -, -, -, -, -, -, -, hCap, -⟩ :=
+    validateFrameTransaction_ok (validateFrameTransaction_of_check hCheck)
   dsimp only [FrameIncluded.env] at hExec
   -- The state gas is within the ratio of each frame and its allowance.
   have hState := processFrameTransaction_stateGas_le_ratio hCheck
@@ -368,7 +364,7 @@ theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : 
   simp only [frameGasBound, Nat.add_mul, Nat.one_mul]
   omega
 
-/-- A body that runs records in each receipt at most the sum of a weight of its transactions.
+/-- A body that runs records in each receipt at most the sum of the weights of its transactions.
 
 A frame transaction weighs the gas bound of a frame transaction, and any other its gas limit.
 
@@ -446,8 +442,9 @@ theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Tr
 
 It holds at every fork, frame transactions included.
 
-Each receipt records at most the execution gas plus the state gas of the body, each at most the
-gas limit. -/
+Each receipt records at most the execution gas plus the state gas of the body.
+
+Each of the two is at most the gas limit. -/
 theorem stateTransition_gas_lt_of_gasLimit {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (hGas : block.header.gasLimit < 2 ^ 63)
     (h : stateTransition chain block checkSeal = .ok post) :
@@ -524,8 +521,9 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
     have hReceipt := applyTransactions_cumulativeGasUsed_le_sum regular hTxs p hp
     omega
 
-/-- From Fusaka, a block that passes its transition records its gas in 64 bits, when its frames
-are paid.
+/-- From Fusaka, a block that passes its transition records its gas in 64 bits.
+
+It needs its frames to be paid.
 
 It holds for a parent of any gas limit.
 
@@ -554,7 +552,7 @@ theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
     have hTx := hCap tx htx
     split
     · exact Nat.le_refl _
-    · simp only [frameGasBound, frameStateRatio, frameStateAllowance, frameApprovalAllowance,
+    · simp only [frameGasBound, frameStateRatio_eq, frameStateAllowance, frameApprovalAllowance,
         GasCosts.TX_MAX_GAS_LIMIT, FrameTransactions.MAX_FRAMES,
         FrameTransactions.MAX_NONCE_KEYS, GasCosts.NEW_ACCOUNT_STATE_GAS,
         GasCosts.STORAGE_SET_STATE_GAS, GasCosts.STATE_BYTES_PER_NEW_ACCOUNT,
@@ -563,8 +561,9 @@ theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
   have hSum := sum_map_le hWeight
   have hBound : block.transactions.length * frameGasBound < 2 ^ 64 := by
     have := Nat.mul_le_mul_right frameGasBound hCount
-    simp only [frameGasBound, frameStateRatio, frameStateAllowance, frameApprovalAllowance,
-      MAX_RLP_BLOCK_SIZE, GasCosts.TX_MAX_GAS_LIMIT, FrameTransactions.MAX_FRAMES, FrameTransactions.MAX_NONCE_KEYS,
+    simp only [frameGasBound, frameStateRatio_eq, frameStateAllowance, frameApprovalAllowance,
+      MAX_RLP_BLOCK_SIZE, GasCosts.TX_MAX_GAS_LIMIT, FrameTransactions.MAX_FRAMES,
+      FrameTransactions.MAX_NONCE_KEYS,
       GasCosts.NEW_ACCOUNT_STATE_GAS, GasCosts.STORAGE_SET_STATE_GAS,
       GasCosts.STATE_BYTES_PER_NEW_ACCOUNT, GasCosts.STATE_BYTES_PER_STORAGE_SET,
       GasCosts.CPSB] at this ⊢

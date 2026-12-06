@@ -15,6 +15,10 @@ When each frame records at most that, a transaction holds its state gas below `2
 
 A frame records at most that when each of its messages draws its pool within the ratio.
 
+That each message draws its pool within the ratio is not proved yet.
+
+The theorems that need it take it as a hypothesis.
+
 Source: [EIP-8141][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#frame-gas-pools
@@ -35,9 +39,14 @@ variable {fork : Fork}
 /-- The state gas that a frame may record for each unit of its execution gas limit.
 
 A code deposit charges 1530 state gas per byte, after 6 execution gas per word of 32 bytes. -/
-def frameStateRatio : Nat := 8160
+def frameStateRatio : Nat := CPSB * 32 / OPCODE_KECCAK256_PER_WORD
 
-/-- The state gas of a nonce consumption, for a transaction of at most 16 nonce keys. -/
+/-- The ratio is 8160 state gas for each unit of execution gas. -/
+theorem frameStateRatio_eq : frameStateRatio = 8160 := rfl
+
+/-- The most state gas that a nonce consumption takes.
+
+It holds for a transaction of at most 16 nonce keys. -/
 def frameApprovalAllowance : Nat :=
   max NEW_ACCOUNT_STATE_GAS (MAX_NONCE_KEYS * STORAGE_SET_STATE_GAS)
 
@@ -59,7 +68,9 @@ def frameGasBound : Nat :=
 
 /-- Each run of a frame at `fork` records at most the bound of the frame in state gas.
 
-Its transaction has at most 16 nonce keys, which bounds the state gas of a nonce consumption. -/
+Its transaction has at most 16 nonce keys, which bounds the state gas of a nonce consumption.
+
+It is not proved yet: the theorems that need it take it as a hypothesis. -/
 def FrameStatePaid (fork : Fork) : Prop :=
   ∀ (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)
     (precompiles : Address → Option Address) (index : Nat) (frame : Frame) (run : FrameRun)
@@ -67,8 +78,9 @@ def FrameStatePaid (fork : Fork) : Prop :=
     executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome →
       outcome.receipt.gasUsed.state ≤ frameStateBound frame
 
-/-- The bounds of the frames sum to the ratio times the execution gas limits, plus an allowance
-for each frame. -/
+/-- The bounds of the frames sum to the ratio times the execution gas limits.
+
+An allowance for each frame is added. -/
 theorem sum_frameStateBound (frames : List Frame) :
     (frames.map frameStateBound).sum =
       frameStateRatio * (frames.map fun f => f.limits.execution.toNat).sum +
@@ -100,12 +112,8 @@ theorem processFrameTransaction_stateGas_le_ratio {blockEnv : BlockEnvironment f
   have hsum := processFrameTransaction_stateGas_le_sum hframe h
   rw [sum_frameStateBound] at hsum
   -- The static rules hold the frames to 64 and their execution gas limits to the cap.
-  have hValid : validateFrameTransaction fork env.tx = .ok validation := by
-    unfold checkFrameTransaction at hCheck
-    split at hCheck
-    · exact mapError_ok_iff.mp hCheck
-    · cases hCheck
-  obtain ⟨-, hLen, -, -, -, -, -, -, -, -, hCap, -⟩ := validateFrameTransaction_ok hValid
+  obtain ⟨-, hLen, -, -, -, -, -, -, -, -, hCap, -⟩ :=
+    validateFrameTransaction_ok (validateFrameTransaction_of_check hCheck)
   unfold executionLimits at hCap
   have hExec : frameStateRatio * (env.tx.frames.map fun f => f.limits.execution.toNat).sum ≤
       frameStateRatio * TX_MAX_GAS_LIMIT := Nat.mul_le_mul_left _ (by omega)
@@ -162,8 +170,9 @@ theorem defaultVerifyCode_pool_ge {state state' : TransactionState} {view : Fram
 
 /-- The first frame of a frame keeps the state gas of the frame as its baseline.
 
-Its pool lacks at most the state gas of one new account, and it holds at most the gas of the
-message. -/
+Its pool lacks at most the state gas of one new account.
+
+It holds at most the gas of the message. -/
 theorem prepareFirstFrame_frameMeter {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {paid : Std.ExtTreeSet Address}
     {first : FirstFrame fork FrameGasMeter} {target : Address}
@@ -207,7 +216,9 @@ theorem prepareFirstFrame_frameMeter {chainId : Nat} {message : Message fork}
 
 The pool counts up to the baseline of its meter, and an approval may draw its allowance on top.
 
-Its transaction has at most 16 nonce keys. -/
+Its transaction has at most 16 nonce keys.
+
+It is not proved yet: the theorems that need it take it as a hypothesis. -/
 def MessagesStatePaid (fork : Fork) : Prop :=
   ∀ (message : Message fork) (state : TransactionState) (substate : Substate)
     (meter : FrameGasMeter) (held : GasMeter.gasHeld meter ≤ message.gas)

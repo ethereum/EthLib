@@ -36,8 +36,9 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
 
   So the relation sees only the state up to its reads, the message, the code and the substate.
 
-  Of the substate, it sees the touched accounts, the accounts to delete, the logs, the refund
-  and the payer of the approval context.
+  Of the substate, it sees the touched accounts, the accounts to delete, the logs and the refund.
+
+  It also sees the payer of the approval context.
 
   It cannot see the gas, the memory or the stack. -/
   static : ∀ {a b}, StaticStep a b → R a b
@@ -265,7 +266,8 @@ theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Me
             (.of_sameContext (chargeGas_sameContext h8))
         have m58 : StaticStep (recordAccountRead e5 e5.message.currentTarget) e8 :=
           .of_sameContext (chargeGas_sameContext h8)
-        refine rules.trans (rules.static c8) (rules.adoptCode hfork e8 (toAddressMasked w) st ?_ ?_ ?_)
+        refine rules.trans (rules.static c8)
+          (rules.adoptCode hfork e8 (toAddressMasked w) st ?_ ?_ ?_)
         · rw [validSource_of_readsMore m8.tracker]
           exact hv
         · -- The source was read before the charges.

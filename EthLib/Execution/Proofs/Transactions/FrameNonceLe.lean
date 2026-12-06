@@ -5,8 +5,9 @@ public import EthLib.Execution.Proofs.Transactions.FrameSteps
 /-!
 # Proofs: a frame transaction lowers no nonce
 
-The checks of a frame transaction only read, and each step of its frames keeps or raises every
-nonce.
+The checks of a frame transaction only read.
+
+Each step of its frames keeps or raises every nonce.
 
 An approval raises the nonce of the sender, sets a balance and writes storage of the nonce manager.
 

@@ -493,7 +493,8 @@ private theorem callRest_framesAgree {block : BlockState}
       rw [hd] at hreads
       simp only at hreads ⊢
       have hrecord2 := hrecord.recordAccountRead dg
-      have horigin2 : CodeOrigin fork block ((state.recordAccountRead target).recordAccountRead dg) :=
+      have horigin2 :
+          CodeOrigin fork block ((state.recordAccountRead target).recordAccountRead dg) :=
         horigin'.of_readsMore (.recordAccountRead _ _)
       by_cases hg : fork ≥ .glamsterdam
       · simp only [hg, ↓reduceIte] at hreads ⊢

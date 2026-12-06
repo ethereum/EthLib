@@ -219,8 +219,9 @@ def FrameKeeps (fork : Fork) (block : BlockState) (env : FrameTxEnv) (s : Transa
     Prop :=
   KeepsCodeOrigin fork (.ofBlock block) s ∧ WritesRead fork (some ⟨env, 0, []⟩) s
 
-/-- Each step of a frame transaction keeps the block, the origin of the code hashes and the reads
-of the writes. -/
+/-- Each step of a frame transaction keeps the block and the origin of the code hashes.
+
+It also keeps the reads of the writes. -/
 theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
     FrameSteps fork blockEnv env gasPrice precompiles (FrameKeeps fork block env) where
@@ -320,8 +321,9 @@ theorem defaultVerifyCode_agrees {s1 s2 : TransactionState} (h : AgreesOn accoun
 
 The two outcomes differ only in their loop states, which agree.
 
-The frame is the frame at `index` of the transaction, and the sets hold its sender and nonce
-domain.
+The frame is the frame at `index` of the transaction.
+
+The sets hold its sender and nonce domain.
 
 The state sits on the block that the sets cover, with code hashes from it.
 
@@ -869,8 +871,9 @@ theorem readsLe_processFrameTransaction {state : TransactionState} {out : FrameT
 
 The two outputs differ only in their states, which agree.
 
-The first state adds only reads to the block that the sets cover, and the first run ends with its
-reads in the sets.
+The first state adds only reads to the block that the sets cover.
+
+The first run ends with its reads in the sets.
 
 The sets hold the sender, the slot of each nonce key, and the nonce manager when there are keys. -/
 theorem processFrameTransaction_agrees {block : BlockState}
@@ -933,8 +936,9 @@ theorem processFrameTransaction_agrees {block : BlockState}
 
 It is accepted there with an agreeing state, and gives the same output up to an agreeing state.
 
-The sets cover the first block, the run ends with its reads in the sets, and the sets hold the
-nonce manager when the transaction has nonce keys. -/
+The sets cover the first block, and the run ends with its reads in the sets.
+
+The sets hold the nonce manager when the transaction has nonce keys. -/
 theorem frameTransaction_agrees {chainId : UInt64} {blockEnv : BlockEnvironment fork}
     {used : BlockGas} {block other : BlockState} {tx : FrameTransaction}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}

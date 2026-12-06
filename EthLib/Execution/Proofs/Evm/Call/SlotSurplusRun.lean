@@ -139,8 +139,9 @@ private theorem kept_trans {a b c : TransactionState} {address : Address}
 
 /-- A step keeps its message and each nonce or code.
 
-From an account with a nonce or code, with no nonce keys, it writes storage only at accounts that
-have a nonce or code after it. -/
+It writes storage only at accounts that have a nonce or code after it.
+
+It needs an account with a nonce or code, with no nonce keys. -/
 private abbrev SenderStep (a b : Evm fork StateGasMeter) : Prop :=
   b.message = a.message ∧ KeepsNonceOrCode a.state b.state ∧
     (Keyless a.message.txEnv → HasNonceOrCode a.state a.message.currentTarget →
@@ -232,8 +233,9 @@ It also keeps the condition on the sender. -/
 private abbrev FrameRel (a b : Evm fork StateGasMeter) : Prop :=
   KeepsPlain a b ∧ MeterKept a.gas b.gas ∧ PaysSlots a b ∧ SenderKept a b
 
-/-- What every frame of a run has: code only at an account with a nonce or code, and the
-condition on the sender. -/
+/-- What every frame of a run has.
+
+It runs code only at an account with a nonce or code, and meets the condition on the sender. -/
 private abbrev FrameInv (evm : Evm fork StateGasMeter) : Prop :=
   CodeAtNonceOrCode evm ∧ SenderStorageReady evm.message.txEnv evm.state
 
@@ -337,8 +339,9 @@ private theorem child_pays {evm caller child : Evm fork StateGasMeter} {message 
 
 /-- From Glamsterdam, each step of a running frame keeps the frame relation.
 
-The frame must run code only at an account with a nonce or code, and meet the condition on the
-sender.
+The frame must run code only at an account with a nonce or code.
+
+It must also meet the condition on the sender.
 
 Each message it sends must end as a call or a creation does. -/
 private theorem frameRel_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasMeter}
