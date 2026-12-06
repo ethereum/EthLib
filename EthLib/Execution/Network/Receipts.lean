@@ -50,33 +50,54 @@ From eth/69 on, it is `[tx-type, post-state-or-status, cumulative-gas, logs]`.
 
 [EIP-7642][eip-7642] says so.
 
-[eip-7642]: https://eips.ethereum.org/EIPS/eip-7642#receipts-message-changes -/
-structure WireReceipt (fork : Fork) where
-  /-- The type of the transaction, 0 for a legacy transaction. -/
-  txType : UInt8
-  /-- The state root after the transaction before Byzantium, its status from Byzantium. -/
-  outcome : Outcome fork
-  /-- The gas that the block used up to and with the transaction. -/
-  cumulativeGasUsed : Nat
-  /-- The logs that the transaction wrote. -/
-  logs : List Log
+From Hegotá, the receipt of a frame transaction mirrors its consensus form instead.
+
+It is `[tx-type, cumulative-gas, payer, frame-receipts]`, as [EIP-8141][eip-8141] says.
+
+[eip-7642]: https://eips.ethereum.org/EIPS/eip-7642#receipts-message-changes
+[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#networking
+-/
+inductive WireReceipt (fork : Fork) where
+  /-- The receipt of a transaction with one call: its type, its outcome, its gas and its logs.
+
+  The gas is that of the block up to and with the transaction.
+
+  From Hegotá, its type is not that of a frame transaction. -/
+  | regular (txType : UInt8) (outcome : Outcome fork) (cumulativeGasUsed : Nat) (logs : List Log)
+      (form : Fork.hegota ≤ fork → txType ≠ FrameTransactions.FRAME_TX_TYPE)
+  /-- The receipt of a frame transaction: the gas so far, the payer and the receipt of each frame.
+  -/
+  | frame (since : Fork.hegota ≤ fork) (cumulativeGasUsed : Nat) (payer : Address)
+      (frames : List Evm.FrameReceipt)
 
 namespace WireReceipt
 
 variable {fork : Fork}
 
-/-- A receipt as the RLP list `[tx-type, post-state-or-status, cumulative-gas, logs]`. -/
-def toItem (r : WireReceipt fork) : Item :=
-  .list [Codec.toItem r.txType, Codec.toItem r.outcome, Codec.toItem r.cumulativeGasUsed,
-    Codec.toItem r.logs]
-
-/-- The receipt in the RLP list `[tx-type, post-state-or-status, cumulative-gas, logs]`.
-
-The type is a scalar below 256. -/
-def ofItem (item : Item) : Except RlpError (WireReceipt fork) := do
+/-- A receipt as the RLP list of its type and its three fields. -/
+def toItem : WireReceipt fork → Item
   -- EIP-7642: `[tx-type, post-state-or-status, cumulative-gas, logs]`.
+  | .regular t outcome gas logs _ =>
+    .list [Codec.toItem t, Codec.toItem outcome, Codec.toItem gas, Codec.toItem logs]
+  -- EIP-8141, Networking: `[tx-type, cumulative-gas, payer, frame-receipts]`.
+  | .frame _ gas payer frames =>
+    .list [Codec.toItem FrameTransactions.FRAME_TX_TYPE, Codec.toItem gas, Codec.toItem payer,
+      Codec.toItem frames]
+
+/-- The receipt in the RLP list of its type and its three fields.
+
+The type is a scalar below 256.
+
+From Hegotá, the type of a frame transaction reads the fields of a frame receipt. -/
+def ofItem (item : Item) : Except RlpError (WireReceipt fork) := do
   match ← item.fields 4 with
-  | [t, o, g, l] => return ⟨← t.field 0, ← o.field 1, ← g.field 2, ← l.field 3⟩
+  | [t, a, b, c] =>
+    let t : UInt8 ← t.field 0
+    -- EIP-8141, Networking: a frame receipt mirrors its consensus payload.
+    if h : Fork.hegota ≤ fork ∧ t = FrameTransactions.FRAME_TX_TYPE then
+      return .frame h.1 (← a.field 1) (← b.field 2) (← c.field 3)
+    -- EIP-7642: `[tx-type, post-state-or-status, cumulative-gas, logs]`.
+    else return .regular t (← a.field 1) (← b.field 2) (← c.field 3) fun hf ht => h ⟨hf, ht⟩
   | items => throw (.wrongFieldCount 4 items.length)
 
 instance : Codec (WireReceipt fork) := ⟨toItem, ofItem⟩
@@ -84,16 +105,24 @@ instance : Codec (WireReceipt fork) := ⟨toItem, ofItem⟩
 /-- The consensus form of a receipt.
 
 It is its type, and the receipt with the Bloom filter of its logs. -/
-def toConsensus (r : WireReceipt fork) : UInt8 × Receipt fork :=
+def toConsensus : WireReceipt fork → UInt8 × Receipt fork
   -- The Bloom filter comes back from the logs, as eth/69 leaves it out.
-  (r.txType, makeReceipt r.outcome r.cumulativeGasUsed r.logs)
+  | .regular t outcome gas logs _ => (t, makeReceipt outcome gas logs)
+  -- A frame receipt has no Bloom filter of its own.
+  | .frame since gas payer frames =>
+    (FrameTransactions.FRAME_TX_TYPE, .frame since gas payer frames)
 
 /-- The receipt that eth/69 sends for a receipt in consensus form: the filter left out.
 
-A frame receipt has another wire form, of EIP-8141, which this form does not cover. -/
+From Hegotá, a receipt of one call with the type of a frame transaction has no wire form.
+
+So has a frame receipt with any other type. -/
 def ofConsensus : UInt8 × Receipt fork → Option (WireReceipt fork)
-  | (t, .regular outcome gas _ logs) => some ⟨t, outcome, gas, logs⟩
-  | (_, .frame ..) => none
+  | (t, .regular outcome gas _ logs) =>
+    if h : Fork.hegota ≤ fork ∧ t = FrameTransactions.FRAME_TX_TYPE then none
+    else some (.regular t outcome gas logs fun hf ht => h ⟨hf, ht⟩)
+  | (t, .frame since gas payer frames) =>
+    if t = FrameTransactions.FRAME_TX_TYPE then some (.frame since gas payer frames) else none
 
 end WireReceipt
 

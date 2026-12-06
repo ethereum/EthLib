@@ -65,6 +65,22 @@ def test_receipts_match(case: ReceiptCase) -> None:
     assert not receipts_match(69, fork, root, rlp.encode([_eth68(case)]))
 
 
+# A frame receipt of EIP-8141: the gas so far, the payer, then each frame's status, gas and logs.
+_FRAME_FIELDS: list[rlp.Item] = [_p(20843), bytes.fromhex("92" * 20), [[_p(1), [_p(100), b""], []]]]
+_FRAME_CONSENSUS = b"\x06" + rlp.encode(_FRAME_FIELDS)
+
+
+def test_frame_receipt_matches_in_its_own_form() -> None:
+    # EIP-8141, Networking: from Hegota the wire form mirrors the consensus payload, type first.
+    root = trie.root([(rlp.encode(b""), _FRAME_CONSENSUS)])
+    wire = rlp.encode([[_p(6), *_FRAME_FIELDS]])
+    assert receipts_match(68, "hegota", root, rlp.encode([_FRAME_CONSENSUS]))
+    for version in (69, 70, 71, 72):
+        assert receipts_match(version, "hegota", root, wire)
+    # Before Hegota no transaction has type 6, so no receipt of that form has the root.
+    assert not receipts_match(69, "bpo5", root, wire)
+
+
 def test_wrong_root() -> None:
     case = CASES[0]
     fork = FORK_OF_NETWORK[case["network"]]

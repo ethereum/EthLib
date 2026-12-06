@@ -31,36 +31,84 @@ variable {fork : Fork}
 
 instance : LawfulCodec (WireReceipt fork) where
   ofItem_toItem r := by
-    show WireReceipt.ofItem (WireReceipt.toItem r) = _
-    simp_fixed_list_roundtrip WireReceipt.ofItem WireReceipt.toItem
+    cases r with
+    | regular t o g l form =>
+      have hn : ¬(Fork.hegota ≤ fork ∧ t = FrameTransactions.FRAME_TX_TYPE) :=
+        fun h => form h.1 h.2
+      show WireReceipt.ofItem (WireReceipt.toItem _) = _
+      simp only [WireReceipt.ofItem, WireReceipt.toItem, Item.fields, Item.toItems,
+        List.length_cons, List.length_nil, ↓reduceIte, Item.field_toItem, hn, ↓reduceDIte, bind,
+        Except.bind, pure, Except.pure]
+    | frame since g p fs =>
+      have hy : Fork.hegota ≤ fork ∧
+          (FrameTransactions.FRAME_TX_TYPE : UInt8) = FrameTransactions.FRAME_TX_TYPE :=
+        ⟨since, rfl⟩
+      show WireReceipt.ofItem (WireReceipt.toItem _) = _
+      simp only [WireReceipt.ofItem, WireReceipt.toItem, Item.fields, Item.toItems,
+        List.length_cons, List.length_nil, ↓reduceIte, Item.field_toItem, hy, and_self,
+        ↓reduceDIte, bind, Except.bind, pure, Except.pure]
   toItem_of_ofItem {item r} h := by
     change WireReceipt.ofItem item = .ok r at h
     unfold WireReceipt.ofItem at h
     obtain ⟨items, rfl, hlen, hrest⟩ := Item.fields_bind_eq_ok.mp h
     rcases items with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨_, _⟩⟩⟩⟩⟩ <;> simp at hlen
     obtain ⟨w, rfl, h1⟩ := Item.field_bind_eq_ok.mp hrest
-    obtain ⟨x, rfl, h2⟩ := Item.field_bind_eq_ok.mp h1
-    obtain ⟨y, rfl, h3⟩ := Item.field_bind_eq_ok.mp h2
-    obtain ⟨z, rfl, h4⟩ := Item.field_bind_eq_ok.mp h3
-    cases h4
-    rfl
+    by_cases hf : Fork.hegota ≤ fork ∧ w = FrameTransactions.FRAME_TX_TYPE
+    · simp only [hf] at h1
+      obtain ⟨x, rfl, h2⟩ := Item.field_bind_eq_ok.mp h1
+      obtain ⟨y, rfl, h3⟩ := Item.field_bind_eq_ok.mp h2
+      obtain ⟨z, rfl, h4⟩ := Item.field_bind_eq_ok.mp h3
+      cases h4
+      change Item.list [Codec.toItem FrameTransactions.FRAME_TX_TYPE, _, _, _] = _
+      rw [hf.2]
+    · simp only [hf] at h1
+      obtain ⟨x, rfl, h2⟩ := Item.field_bind_eq_ok.mp h1
+      obtain ⟨y, rfl, h3⟩ := Item.field_bind_eq_ok.mp h2
+      obtain ⟨z, rfl, h4⟩ := Item.field_bind_eq_ok.mp h3
+      cases h4
+      rfl
 
 namespace WireReceipt
 
 /-- A receipt of eth/69 comes back from its consensus form. -/
 theorem ofConsensus_toConsensus (r : WireReceipt fork) : ofConsensus r.toConsensus = some r := by
-  cases r
-  rfl
+  cases r with
+  | regular t o g l form =>
+    have hn : ¬(Fork.hegota ≤ fork ∧ t = FrameTransactions.FRAME_TX_TYPE) :=
+      fun h => form h.1 h.2
+    simp [toConsensus, ofConsensus, makeReceipt, hn]
+  | frame => simp [toConsensus, ofConsensus]
 
 /-- A receipt in consensus form can come back through eth/69.
 
-It does so exactly when it is no frame receipt, and its Bloom filter is the filter of its logs. -/
+It does so exactly when its Bloom filter is the filter of its logs.
+
+From Hegotá, it must also be a frame receipt exactly when its type is that of a frame transaction.
+-/
 theorem toConsensus_ofConsensus (t : UInt8) (r : Receipt fork) :
     (ofConsensus (t, r)).map toConsensus = some (t, r) ↔
-      r.isFrame = false ∧ r.bloom = logsBloom r.logs := by
-  cases r <;>
-    simp [ofConsensus, toConsensus, makeReceipt, eq_comm, Receipt.isFrame, Receipt.bloom,
-      Receipt.logs]
+      r.bloom = logsBloom r.logs ∧
+        (Fork.hegota ≤ fork → r.isFrame = (t == FrameTransactions.FRAME_TX_TYPE)) := by
+  cases r with
+  | regular o g b l =>
+    by_cases h : Fork.hegota ≤ fork ∧ t = FrameTransactions.FRAME_TX_TYPE
+    · obtain ⟨hf, rfl⟩ := h
+      simp [ofConsensus, hf, Receipt.isFrame]
+    · simp only [ofConsensus, h, ↓reduceDIte, Option.map_some, toConsensus, makeReceipt,
+        Option.some.injEq, Prod.mk.injEq, Receipt.regular.injEq, true_and, Receipt.isFrame,
+        Receipt.bloom, Receipt.logs]
+      have hn : Fork.hegota ≤ fork → t ≠ FrameTransactions.FRAME_TX_TYPE :=
+        fun hf ht => h ⟨hf, ht⟩
+      constructor
+      · rintro ⟨hb, -⟩
+        exact ⟨hb.symm, fun hf => by simp [hn hf]⟩
+      · rintro ⟨hb, -⟩
+        exact ⟨hb.symm, trivial⟩
+  | frame since g p fs =>
+    by_cases ht : t = FrameTransactions.FRAME_TX_TYPE
+    · subst ht
+      simp [ofConsensus, toConsensus, Receipt.isFrame, Receipt.bloom]
+    · simp [ofConsensus, ht, Receipt.isFrame, since]
 
 end WireReceipt
 
