@@ -147,13 +147,12 @@ private theorem checkSender_unsigned_ne_senderNotEoa {fork : Fork} {state : Tran
 private theorem checkBlockGas_ne_senderNotEoa {fork : Fork} {env : BlockEnvironment fork}
     {used : BlockGas} {tx : Transaction} {lifted : LiftedRules} (address : Address) :
     checkBlockGas env used tx lifted ≠ .error (.senderNotEoa address) := by
-  unfold checkBlockGas
-  simp only [bind, Except.bind]
-  repeat' split
-  all_goals first
-    | (rename_i h; unfold failIf at h; split at h <;> cases h <;> simp; done)
-    | (unfold failIf; split <;> simp; done)
-    | simp_all
+  intro h
+  simp only [checkBlockGas, checkGasCapacity, failIf, bind, Except.bind] at h
+  by_cases h1 : env.gasLimit - used.execution < executionCapacity fork tx lifted <;>
+    by_cases h2 : env.gasLimit - used.state < (if fork ≥ .glamsterdam then tx.gas.toNat else 0) <;>
+    by_cases h3 : maxBlobGasPerBlock env - used.blob < Fees.BlobBaseFee.calculateTotalBlobGas tx <;>
+    simp [h1, h2, h3] at h
 
 /-- With the sender given, as a simulation gives it, no check rejects the sender for its code.
 

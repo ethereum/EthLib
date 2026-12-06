@@ -552,6 +552,8 @@ It runs in the monad `M`, and the observer sees each event of the run of its fra
 
 The checks of the transaction gave `included`.
 
+Those checks reject a frame transaction, which runs by the rules of EIP-8141 instead.
+
 If the observer never fails, the run fails only with an error that aborts the whole execution.
 
 Missing code is such an error.

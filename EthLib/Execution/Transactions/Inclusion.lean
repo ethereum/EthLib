@@ -189,32 +189,38 @@ structure Included where
 def failIf (condition : Bool) (error : InclusionError) : Except InclusionError Unit :=
   if condition then .error error else .ok ()
 
+/-- Check that a transaction that reserves `execution`, `state` and `blob` gas fits in its block.
+
+The block has used the gas `used` before it, and each kind of gas has its own limit. -/
+def checkGasCapacity {fork : Fork} (env : BlockEnvironment fork) (used : BlockGas)
+    (execution state blob : Nat) : Except InclusionError Unit := do
+  -- The execution gas left: the gas limit of the block minus the execution gas it has used.
+  let available := env.gasLimit - used.execution
+  -- The transaction fails when its execution gas exceeds the execution gas left.
+  --
+  -- That is the Yellow Paper's `T_g <= B_H_l - l(B_R)_u`.
+  failIf (available < execution) (.gasAllowanceExceeded execution available)
+  -- The state gas left: the gas limit of the block minus the state gas it has used.
+  let stateAvailable := env.gasLimit - used.state
+  -- The transaction fails when its state gas exceeds the state gas left, by EIP-8037.
+  failIf (stateAvailable < state) (.gasAllowanceExceeded state stateAvailable)
+  -- The blob gas left: the most blob gas of a block minus the blob gas it has used.
+  let blobAvailable := maxBlobGasPerBlock env - used.blob
+  -- The transaction fails when its blob gas exceeds the blob gas left.
+  failIf (blobAvailable < blob) (.blobGasLimitExceeded blob blobAvailable)
+
 /-- Check that a transaction fits in what its block has left, after the gas `used` before it.
 
 - The gas limit, capped from Glamsterdam unless lifted, fits in the execution gas left.
 - From Glamsterdam, the gas limit fits in the state gas left.
 - The blob gas fits in the blob gas left. -/
 def checkBlockGas {fork : Fork} (env : BlockEnvironment fork) (used : BlockGas)
-    (tx : Transaction) (lifted : LiftedRules := {}) : Except InclusionError Unit := do
-  -- The execution gas left: the gas limit of the block minus the execution gas it has used.
-  let available := env.gasLimit - used.execution
-  let gas := executionCapacity fork tx lifted
-  -- The transaction fails when its capped gas limit exceeds the execution gas left.
+    (tx : Transaction) (lifted : LiftedRules := {}) : Except InclusionError Unit :=
+  -- The gas limit, capped from Glamsterdam, is the execution gas that the transaction reserves.
   --
-  -- Before Glamsterdam, its gas limit is not capped.
-  --
-  -- That is the Yellow Paper's `T_g <= B_H_l - l(B_R)_u`.
-  failIf (available < gas) (.gasAllowanceExceeded gas available)
-  -- The state gas left: the gas limit of the block minus the state gas it has used.
-  let stateAvailable := env.gasLimit - used.state
-  -- From Glamsterdam, the transaction fails when its gas limit exceeds the state gas left.
-  failIf (fork ≥ .glamsterdam ∧ stateAvailable < tx.gas.toNat)
-    (.gasAllowanceExceeded tx.gas.toNat stateAvailable)
-  let blobGas := calculateTotalBlobGas tx
-  -- The blob gas left: the most blob gas of a block minus the blob gas it has used.
-  let blobAvailable := maxBlobGasPerBlock env - used.blob
-  -- The transaction fails when its blob gas exceeds the blob gas left.
-  failIf (blobAvailable < blobGas) (.blobGasLimitExceeded blobGas blobAvailable)
+  -- From Glamsterdam, the whole gas limit is also its state gas, and before it reserves none.
+  checkGasCapacity env used (executionCapacity fork tx lifted)
+    (if fork ≥ .glamsterdam then tx.gas.toNat else 0) (calculateTotalBlobGas tx)
 
 /-- Check that `sender` may send a transaction at `fork`, in the state `state`.
 

@@ -541,13 +541,12 @@ private theorem failIf_eq_error {condition : Bool} {error error' : InclusionErro
 private theorem checkBlockGas_ne_missingCode {fork : Fork} {env : BlockEnvironment fork}
     {used : BlockGas} {tx : Transaction} (codeHash : Hash32) :
     checkBlockGas env used tx ≠ .error (.missingCode codeHash) := by
-  unfold checkBlockGas
-  simp only [bind, Except.bind]
-  repeat' split
-  all_goals first
-    | (rename_i h; cases failIf_eq_error h; nofun)
-    | (intro h; nomatch failIf_eq_error h)
-    | simp_all
+  intro h
+  simp only [checkBlockGas, checkGasCapacity, failIf, bind, Except.bind] at h
+  by_cases h1 : env.gasLimit - used.execution < executionCapacity fork tx <;>
+    by_cases h2 : env.gasLimit - used.state < (if fork ≥ .glamsterdam then tx.gas.toNat else 0) <;>
+    by_cases h3 : maxBlobGasPerBlock env - used.blob < Fees.BlobBaseFee.calculateTotalBlobGas tx <;>
+    simp [h1, h2, h3] at h
 
 /-- The checks of a sender never fail for a missing code when the state holds every code. -/
 private theorem checkSender_ne_missingCode {fork : Fork} {state : TransactionState}

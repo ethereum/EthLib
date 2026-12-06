@@ -72,8 +72,9 @@ theorem checkBlockGas_ok_iff {fork : Fork} {env : BlockEnvironment fork} {used :
       executionCapacity fork tx ≤ env.gasLimit - used.execution ∧
         (fork ≥ .glamsterdam → tx.gas.toNat ≤ env.gasLimit - used.state) ∧
         calculateTotalBlobGas tx ≤ maxBlobGasPerBlock env - used.blob := by
-  simp only [checkBlockGas, bind_ok_iff, failIf_ok_iff, decide_eq_false_iff_not, Nat.not_lt,
-    not_and, exists_const]
+  unfold checkBlockGas checkGasCapacity
+  by_cases hg : fork ≥ .glamsterdam <;>
+    simp [hg, bind_ok_iff, failIf_ok_iff, decide_eq_false_iff_not, Nat.not_lt]
 
 /-- A sender may send a transaction exactly when it passes the nonce, balance and code rules.
 
