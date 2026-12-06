@@ -298,7 +298,7 @@ theorem mapM_eq_ok_iff {xs : List α} {ys : List β} :
         intro i hi
         exact hget (i + 1) (by simpa using hi)
 
-/-- A map that returns a list sends each input to the output in the same place. -/
+/-- A successful map sends each input to the output in the same place. -/
 theorem mapM_ok_of_mem_zip {xs : List α} {ys : List β} (h : xs.mapM f = .ok ys) {x : α} {y : β}
     (mem : (x, y) ∈ xs.zip ys) : f x = .ok y := by
   induction xs generalizing ys with

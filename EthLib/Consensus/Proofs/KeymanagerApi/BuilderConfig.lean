@@ -52,7 +52,7 @@ theorem BuilderConfigSetting.resolve_empty (client : ClientBuilderConfig) :
                builders }) := by
   rfl
 
-/-- Each resolved term is the entry's own, else the default of the key, else that of the client. -/
+/-- Every term of a successful resolution, from the configuration set and that of the client. -/
 theorem BuilderConfigSetting.resolve_eq_ok {client : ClientBuilderConfig}
     {config : BuilderConfigSetting} {resolved : ResolvedBuilderConfig}
     (h : config.resolve client = .ok resolved) :

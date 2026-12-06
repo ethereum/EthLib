@@ -9418,7 +9418,7 @@ No theorem shows that yet, since the configuration of a client in the Lean model
 `builderConfigCalls_get_of_delete` shows that a delete answers HTTP 204 and that a get then answers what a key never set gets, the configuration of the client.
 A set is refused with HTTP 400 when two entries share their URL and their authentication data, omitted data compared as the default data of the URL, as the schema says.
 The Python suite runs the examples of a get and of a set of the source, and the example of issue #3615.
-It also runs a key that sets its defaults over the builders of the client, whose cap is not 0.
+It also runs a key that sets its defaults and omits its builders, over a client whose cap is 7, and an entry whose own cap is 0 keeps 0.
 
 The resolved entry carries the terms of a bid of the Beacon API configuration, with the URL and the data that reach the builder.
 The Beacon API entry also carries a signed authentication for one slot, which the validator client makes for each request, so no stored configuration converts to it alone.
