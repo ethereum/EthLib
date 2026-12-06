@@ -1197,7 +1197,7 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
         heldEarly enough terminal).resolve_right
         fun evidence => bad (.inr (.inr (.inl evidence)))
       exact justifiedPinned_of_setting bls anchored start anchorSlot anchorEpochOk anchorHeader
-        anchorZero parameters delay genesis early pre roots absent bounded enough terminal unslashed
+        anchorZero parameters delay genesis pre roots absent bounded enough terminal unslashed
         (fun a ha b hb i j ti tj => finality a ha b hb i j ti tj _ (.inl rfl)) guarded window.2
         window.1 forkWindow band caps exitWindow maxAligned long facts
     · exact pinned window

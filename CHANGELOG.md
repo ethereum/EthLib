@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/Transition/ValidatorKeysPq.lean` shows that no two validators share a key along a run from genesis at every fork, across the upgrade to PQ.
+  `Run.pubkeysDistinct_or_legacyKeyCollision` gives distinct keys at the last state of a run, or a `LegacyKeyCollision` among `Run.legacyKeys`, the BLS keys from which the upgrade to PQ derives legacy leanXMSS keys: two different keys with one Keccak-256 legacy key.
+  `upgradeToPq_pubkeysDistinct` is the upgrade step: Heze rejects a registration of a PQ key already registered, and the upgrade drops a registration of the legacy key of a validator, so a registered key, a legacy key and another registered key never meet.
+  `Run.pqRegistrationsDistinct` carries `PqRegistrationsDistinct` along a run: `Frame` has a new field `pqRegistrationsDistinct`, kept by the registration requests, by the removal of a registration at a validator exit, a consolidation or a builder exit (`initiateBuilderExit_pqRegistrationsDistinct` for the last), and by the upgrade to Heze, which starts both lists empty (`upgradeNext_pqRegistrationsDistinct`).
+  `validatorPqData_getElem?_eq_some` names the registration that gives an index its PQ data, whose key is the legacy key of no validator, and `Run.legacyKeys_eq_nil` shows that a run ending before PQ derives no legacy key.
+  `signedConflict_of_accountable` and `accountableKeys_subset_signedConflictKeys` hold at every fork when a run that reaches PQ has the upgrade in the shared prefix (`PqInSharedPrefix`), with the three leanXMSS soundness assumptions and the new alternative `LegacyKeyCollision shared.legacyKeys`; their former forms, for runs that end before PQ, are `signedConflict_of_accountable_of_lt_pq` and `accountableKeys_subset_signedConflictKeys_of_lt_pq`.
+  The stake bounds `accountable_safety_signed` and `accountable_safety_signed_third` still take that both runs end before PQ, since direct accountable safety (`accountable_safety`) does.
+
 - In Lean, `validatorPqData_getElem?` (`Consensus/Proofs/Transition/UpgradePq/Validators.lean`) gives the PQ data that each validator index takes at the upgrade to PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   It is the data of the last registration for that index whose key is not the legacy key of a validator of the Heze state.
   With `upgradeToPq_validator`, it gives each validator after a successful upgrade from the registrations alone.
@@ -2121,6 +2129,11 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Frame` has a new field `pqRegistrationsDistinct`, and `Frame.of_registry`, `Frame.of_validators`, `EpochFrame.of_validators` and `BlockFrame.of_validators` an optional argument `pqRegistrations`, filled by default when the step keeps both lists of PQ registrations.
+  `HeaderCheck.proposerIndex_eq` takes distinct keys at the last common state and a tail that does not cross into PQ, in place of a genesis and a tail that ends before PQ.
+  `signedConflict_of_accountable` and `accountableKeys_subset_signedConflictKeys` take the hypothesis that the PQ upgrade lies in the shared prefix and the three leanXMSS soundness assumptions, and may return `LegacyKeyCollision`; the forms for runs that end before PQ are renamed with the suffix `_of_lt_pq`.
+  `justifiedPinned_of_setting` drops its argument `beforePq`, which follows from `preGloas`.
 
 - In Lean, PQ stops serving the four light client protocols and drops the sync committee subnets from the metadata and the node record, since EIP-8530 removes the sync committees and the light client protocol built on them.
   `ReqRespProtocol.removedAt?` names the fork that removes a protocol, and `ReqRespProtocol.versions` lists the light client protocols from Altair until PQ; `mem_protocolIds_of_le` takes the hypothesis that the later fork keeps the protocol, and `not_mem_protocolIds_of_removed` shows that no fork from the removal has an ID of it.

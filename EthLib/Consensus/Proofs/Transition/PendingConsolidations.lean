@@ -312,7 +312,7 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
     ⟨-, settledState, validatorRecords, builderRecords, _, _, _, _, exited,
       validatorRegistrations, builderRegistrations, _, _,
       settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, requestedOk, -, rfl⟩
+      exitsOk, registeredOk, requestedOk, -, rfl⟩
   · exact refl _
   have folds {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ a x b, f a x = .ok b → step a b) {items : List α} {a b : BeaconState preset fork}
@@ -338,7 +338,9 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
       exact keep rfl frame rfl) exitsOk) <|
     trans (keep (a := exited) (b := { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations }) rfl (BlockFrame.of_validators ⟨rfl, rfl⟩)
+      builderPqRegistrations := builderRegistrations }) rfl
+      (BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
+        processParentPqRegistrations_distinct registeredOk))
       rfl) <|
     trans (processParentVoluntaryExits_rel step refl trans voluntaryExit requestedOk)
       (keep rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)

@@ -9,6 +9,7 @@ public import EthLib.Consensus.Proofs.Transition.EpochUpdates
 public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.ParentPayload
 public import EthLib.Consensus.Proofs.Transition.Payload
+public import EthLib.Consensus.Proofs.Transition.PqRegistrations
 public import EthLib.Consensus.Proofs.Transition.Requests
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.Transition.SyncAggregate
@@ -179,11 +180,14 @@ structure Frame (state after : BeaconState preset fork) : Prop where
   keysOfFork : KeysOfFork state → KeysOfFork after
   -- So does each builder.
   builderKeysOfFork : BuilderKeysOfFork state → BuilderKeysOfFork after
+  -- From Heze, when the PQ registrations hold distinct keys and owners before it, they do after it.
+  pqRegistrationsDistinct : ∀ heze,
+    PqRegistrationsDistinct state heze → PqRegistrationsDistinct after heze
 
 theorem Frame.refl (state : BeaconState preset fork) : Frame state state :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, List.prefix_refl _, id,
     fun _ _ _ old found => by cases old.symm.trans found; exact id, id, id,
-    fun _ => id, id, id, id, id, id, id⟩
+    fun _ => id, id, id, id, id, id, id, fun _ => id⟩
 
 theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame first second)
     (two : Frame second third) : Frame first third := by
@@ -201,7 +205,8 @@ theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame 
     two.builderSweepStartInside ∘ one.builderSweepStartInside,
     two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside,
     two.registryIndexable ∘ one.registryIndexable,
-    two.keysOfFork ∘ one.keysOfFork, two.builderKeysOfFork ∘ one.builderKeysOfFork⟩
+    two.keysOfFork ∘ one.keysOfFork, two.builderKeysOfFork ∘ one.builderKeysOfFork,
+    fun heze => two.pqRegistrationsDistinct heze ∘ one.pqRegistrationsDistinct heze⟩
   -- The registry never shrinks, so a position before both steps is a position between them.
   intro position old validator before after slashed
   have inside := (Array.getElem?_eq_some_iff.mp before).1
@@ -233,7 +238,10 @@ theorem Frame.of_registry (sizes : SameSizes state after)
     (justificationBits : after.justificationBits = state.justificationBits := by rfl)
     (genesisTime : after.genesisTime = state.genesisTime := by rfl)
     (forkVersions : after.forkVersions = state.forkVersions := by rfl)
-    (genesisValidatorsRoot : after.genesisValidatorsRoot = state.genesisValidatorsRoot := by rfl) :
+    (genesisValidatorsRoot : after.genesisValidatorsRoot = state.genesisValidatorsRoot := by rfl)
+    (pqRegistrations : ∀ heze,
+      PqRegistrationsDistinct state heze → PqRegistrationsDistinct after heze := by
+        intro _ held; exact held) :
     Frame state after :=
   ⟨slot, finalized, previousJustified, currentJustified, justificationBits, genesisTime,
     forkVersions, genesisValidatorsRoot, by rw [validators]; exact Nat.le_refl _,
@@ -245,7 +253,8 @@ theorem Frame.of_registry (sizes : SameSizes state after)
     fun _ holds => by rw [EffectiveBalancesAligned, validators]; exact holds, sweepStartInside,
     builderSweepStartInside, partialWithdrawalsInside,
     fun indexable => by unfold BeaconState.RegistryIndexable; rw [validators]; exact indexable,
-    fun keys => by unfold KeysOfFork; rw [validators]; exact keys, builderKeysOfFork⟩
+    fun keys => by unfold KeysOfFork; rw [validators]; exact keys, builderKeysOfFork,
+    pqRegistrations⟩
 
 /-- A step that keeps the slot, the checkpoints, the justification bits and the registry.
 
@@ -273,14 +282,17 @@ theorem Frame.of_validators (sizes : SameSizes state after)
     (builderSweepStart : after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex :=
       by rfl)
     (partialWithdrawals :
-      after.pendingPartialWithdrawals = state.pendingPartialWithdrawals := by rfl) :
+      after.pendingPartialWithdrawals = state.pendingPartialWithdrawals := by rfl)
+    (pqRegistrations : ∀ heze,
+      PqRegistrationsDistinct state heze → PqRegistrationsDistinct after heze := by
+        intro _ held; exact held) :
     Frame state after :=
   Frame.of_registry sizes (.of_kept (Nat.le_of_eq (by rw [validators])) sweepStart)
     (.of_kept (fun _ => Nat.le_of_eq (by rw [builders])) builderSweepStart)
     (.of_kept (Nat.le_of_eq (by rw [validators])) partialWithdrawals)
     (fun keys => by unfold BuilderKeysOfFork; rw [builders]; exact keys) validators
     slot finalized previousJustified currentJustified justificationBits genesisTime forkVersions
-    genesisValidatorsRoot
+    genesisValidatorsRoot pqRegistrations
 
 /-- A fold whose every step is a frame is a frame. -/
 theorem Frame.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
@@ -334,12 +346,15 @@ theorem EpochFrame.of_validators (sizes : SameSizes state after)
     (builderSweepStart : after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex :=
       by rfl)
     (partialWithdrawals :
-      after.pendingPartialWithdrawals = state.pendingPartialWithdrawals := by rfl) :
+      after.pendingPartialWithdrawals = state.pendingPartialWithdrawals := by rfl)
+    (pqRegistrations : ∀ heze,
+      PqRegistrationsDistinct state heze → PqRegistrationsDistinct after heze := by
+        intro _ held; exact held) :
     EpochFrame state after :=
   ⟨Frame.of_validators sizes validators slot finalized previousJustified currentJustified
     justificationBits genesisTime forkVersions genesisValidatorsRoot sweepStart builders
-    builderSweepStart partialWithdrawals, blockRoots, latestBlockHeader, latestBlockHash,
-    latestExecutionPayloadBid⟩
+    builderSweepStart partialWithdrawals pqRegistrations, blockRoots, latestBlockHeader,
+    latestBlockHash, latestExecutionPayloadBid⟩
 
 /-- From Altair, each byte of flags after a step is the byte at its position before, or zero.
 
@@ -417,11 +432,14 @@ theorem BlockFrame.of_validators (sizes : SameSizes state after)
     (builderSweepStart : after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex :=
       by rfl)
     (partialWithdrawals :
-      after.pendingPartialWithdrawals = state.pendingPartialWithdrawals := by rfl) :
+      after.pendingPartialWithdrawals = state.pendingPartialWithdrawals := by rfl)
+    (pqRegistrations : ∀ heze,
+      PqRegistrationsDistinct state heze → PqRegistrationsDistinct after heze := by
+        intro _ held; exact held) :
     BlockFrame state after :=
   ⟨Frame.of_validators sizes validators slot finalized previousJustified currentJustified
     justificationBits genesisTime forkVersions genesisValidatorsRoot sweepStart builders
-    builderSweepStart partialWithdrawals, blockRoots,
+    builderSweepStart partialWithdrawals pqRegistrations, blockRoots,
     FlagsKeptOrZero.of_eq previousEpochParticipation currentEpochParticipation⟩
 
 /-- A fold whose every step is a block frame is a block frame. -/
@@ -556,7 +574,7 @@ theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validato
     .of_kept (Nat.le_of_eq sizes.1.symm) rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
     .of_kept (Nat.le_of_eq sizes.1.symm) rfl, Nat.le_trans (Nat.le_of_eq sizes.1),
     fun keys => keys.putValidator inside
-      (keysKept (oldEq ▸ keys _ (Array.getElem_mem inside))), id⟩,
+      (keysKept (oldEq ▸ keys _ (Array.getElem_mem inside))), id, fun _ => id⟩,
     rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
   -- Only the written position changes, and the new validator there is slashed if the old one was.
   intro i previous next before after marked
@@ -650,7 +668,9 @@ theorem frame_initiateValidatorExit {index : ValidatorIndex}
   · exact MutatorFrame.refl _
   · have same := (exitQueue_validators_removed queue).1
     have removed : MutatorFrame state (removeValidatorPqRegistration state index) :=
-      ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
+      ⟨EpochFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ held =>
+        ⟨removeValidatorPqRegistration_nodup held.1, removeValidatorPqRegistration_nodup held.2.1,
+          held.2.2⟩), .of_eq rfl rfl⟩
     refine removed.trans ((frame_exitQueue queue).trans (frame_setValidator (old := validator) set
       (by rw [getValidator, same]; exact found) rfl id fun _ => ?_))
     have sum := (addChecked_ok_iff.mp summed).2
@@ -877,7 +897,7 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     -- The new validator gets a zero byte of flags at the registry size, and each other byte stays.
     refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
       exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl, indexable, keysFit, id⟩, rfl, rfl, rfl, rfl⟩,
+      .of_kept grows rfl, indexable, keysFit, id, fun _ => id⟩, rfl, rfl, rfl, rfl⟩,
       fun _ position flags => ⟨fun found => ?_, fun found => ?_⟩⟩
     · rw [setOrAppendList_getElem? previousOk] at found
       split at found
@@ -893,7 +913,8 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
   · cases computed
     exact ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
       exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl, indexable, keysFit, id⟩, rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
+      .of_kept grows rfl, indexable, keysFit, id, fun _ => id⟩, rfl, rfl, rfl, rfl⟩,
+      .of_eq rfl rfl⟩
   · cases computed
 
 /-- The base laws that carry a reflexive, transitive relation through most steps of an epoch.
@@ -1475,7 +1496,9 @@ theorem queueConsolidation {electra : .pectra ≤ fork} {sourceIndex : Validator
       (by simp [getValidator_eq_getValidatorAt, getValidatorAt, inside]) rfl rfl
       (fun _ => le) fun _ holds => holds state.validators.data[sourceIndex.toNat]
         (Array.getElem_mem inside))
-      (keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
+      (keep (BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ held =>
+        ⟨removeValidatorPqRegistration_nodup held.1, removeValidatorPqRegistration_nodup held.2.1,
+          held.2.2⟩)) rfl)
 
 theorem processConsolidationRequest {electra : .pectra ≤ fork} {request : ConsolidationRequest}
     (computed : Consensus.processConsolidationRequest config state electra request = .ok after) :
@@ -1878,15 +1901,33 @@ theorem frame_processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
   exact (frame_setBuilders state _ (fun _ => grows) keys).trans
     (BlockFrame.of_validators ⟨rfl, rfl⟩)
 
+/-- A builder exit keeps the PQ registrations free of two equal keys and of two equal owners.
+
+It drops the registration of the key of the builder, if it has one. -/
+theorem initiateBuilderExit_pqRegistrationsDistinct {gloas : .glamsterdam ≤ fork}
+    {index : BuilderIndex} (computed : initiateBuilderExit config state gloas index = .ok after)
+    (heze : .hegota ≤ fork ∧ fork < .pq) (held : PqRegistrationsDistinct state heze) :
+    PqRegistrationsDistinct after heze := by
+  simp only [initiateBuilderExit, bind_ok_iff] at computed
+  obtain ⟨_, _, _, _, set⟩ := computed
+  obtain ⟨_, rfl⟩ := setBuilder_ok set
+  exact ⟨held.1, held.2.1, removeBuilderPqRegistration_nodup held.2.2.1,
+    removeBuilderPqRegistration_nodup held.2.2.2⟩
+
 theorem frame_processBuilderExitRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
     BlockFrame state after := by
   have grows := processBuilderExitRequest_buildersGrow computed
   have keys := processBuilderExitRequest_builderKeys computed
+  -- An exit drops the PQ registration of the key of the builder, if it has one.
+  have kept : ∀ heze, PqRegistrationsDistinct state heze → PqRegistrationsDistinct after heze := by
+    rcases processBuilderExitRequest_cases computed with rfl | ⟨_, -, -, -, -, exited⟩
+    · exact fun _ => id
+    · exact initiateBuilderExit_pqRegistrationsDistinct exited
   obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders computed
   exact (frame_setBuilders state _ (fun _ => grows) keys).trans
-    (BlockFrame.of_validators ⟨rfl, rfl⟩)
+    (BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun heze held => kept heze held))
 
 theorem frame_settleParentPayment {gloas : .glamsterdam ≤ fork}
     (computed : settleParentPayment state gloas = .ok after) : BlockFrame state after := by
@@ -1923,7 +1964,7 @@ theorem processParentExecutionPayload_step_of
     ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
       builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk,
-      exitsOk, -, requestedOk, -, rfl⟩
+      exitsOk, registeredOk, requestedOk, -, rfl⟩
   · exact refl _
   · exact trans (keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])) <|
@@ -1943,7 +1984,9 @@ theorem processParentExecutionPayload_step_of
         (by obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) exitsOk) <|
       trans (keep (state := exited) (after := { exited with
         validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations }) (BlockFrame.of_validators ⟨rfl, rfl⟩)
+        builderPqRegistrations := builderRegistrations })
+        (BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
+          processParentPqRegistrations_distinct registeredOk))
         rfl) <|
       trans (processParentVoluntaryExits_rel step refl trans voluntaryExit requestedOk)
         (keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
