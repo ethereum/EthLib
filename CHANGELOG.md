@@ -24,6 +24,11 @@ Not yet released.
   `computeBalanceWeightedSelection_cutPtc` applies it to the payload committee: cut to its size at PQ, a committee is the selection that the same draw makes at that size, from the same state, fork, candidates and seed.
   So each committee that the upgrade cuts keeps the members that the draw of its Heze state selects at the PQ size; the draw on the PQ state is not compared.
 
+- In Lean, `Cryptography/Proofs/LeanSphincs/Codec.lean` gives the bytes of a leanSPHINCS public key (32) and signature (7740), in the layout of leanVM's scheme document: `decodePublicKey`, `decodeSignature`, `decodeMessage` and `verifyBytes`, which decodes the three inputs and verifies, failing on any wrong length.
+  Each decoder inverts its encoder both ways (`decodeSignature_eq_some_iff` and the others) and fails exactly on another length, so each key and signature has one encoding; `verifyBytes_eq_true_iff` states the verifier on bytes.
+  `Cryptography/Proofs/LeanSphincs/Permutations.lean` runs leanVM's verifier over a permutation that counts its calls: `verifyPermutations_le` bounds a verification at 515 Keccak-f[1600] permutations on every input, `verifyPermutations_of_verify` makes it exactly 515 when it accepts, and `value_verify_countedPermutation` shows the counted run gives the deployed verdict.
+  These decoders mirror leanVM's, which are not yet in its statement package; EthLib switches to leanVM's once its pin carries them.
+
 - In Lean, `PqUncrossed first last` (`Consensus/Proofs/Transition/ForkBoundary.lean`) names a span of forks that does not cross into PQ: it ends before PQ, or it starts at PQ.
   `PqUncrossed.of_lt_pq`, `PqUncrossed.of_pq_le` and `PqUncrossed.refl` give it, `PqUncrossed.suffix` and `PqUncrossed.prefix` keep it on the end and the start of a span, and `Run.pqUncrossed_suffix` and `Run.pqUncrossed_prefix` do so for runs.
   The hypotheses `last.fork < .pq ∨ .pq ≤ first.fork` of the run lemmas now read `PqUncrossed first.fork last.fork`, which is the same proposition, so callers of the lemmas that still take it are unchanged.
