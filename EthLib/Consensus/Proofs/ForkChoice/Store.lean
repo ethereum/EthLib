@@ -910,9 +910,9 @@ theorem getForkchoiceStore_fields {config : Config} {anchorState : BeaconState p
         store.ptcTimeliness gloas = (∅ : Std.TreeMap Root Bool).insert anchorRoot true ∧
         store.payloads gloas = ∅ ∧
         store.payloadTimelinessVote gloas = (∅ : Std.TreeMap Root _).insert anchorRoot
-          (Vector.replicate preset.PTC_SIZE.toNat none) ∧
+          (Vector.replicate (ptcSize preset fork).toNat none) ∧
         store.payloadDataAvailabilityVote gloas = (∅ : Std.TreeMap Root _).insert anchorRoot
-          (Vector.replicate preset.PTC_SIZE.toNat none) := by
+          (Vector.replicate (ptcSize preset fork).toNat none) := by
   obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
   simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
     pure, Except.pure] at made

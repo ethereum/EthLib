@@ -2144,6 +2144,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from PQ the payload timeliness committee of a slot has `PTC_SIZE_PQ` members (a new preset field: 128 on mainnet, 8 on minimal) in place of `PTC_SIZE`.
+  `ptcSize preset fork` gives the size at a fork (`ptcSize_of_lt_pq`, `ptcSize_of_pq`), and `PayloadTimelinessCommittee`, `PayloadTimelinessCommitteeWindow` and `PtcResponse` take the fork; `computePtc` draws `ptcSize` members.
+  The vote vectors of the fork-choice store have one entry for each position of the committee at the fork of the store, and a side wins a vote when it has more than half of those entries.
+  `ptcMajority` takes the votes alone, and `ptcThreshold` is removed.
+  The upgrade to PQ cuts each committee of the window to its first `PTC_SIZE_PQ` members (`cutPtc`, `cutPtcWindow`; `upgradeToPq_ptcWindow`, `cutPtcWindow_ok_iff` and `getElem_cutPtcWindow` state it), and fails with an SSZ count error for a preset whose PQ committee is larger; `upgradePqFields` takes the cut window.
+  The lawful SSZ form of a state takes `[NeZero (ptcSize preset fork).toNat]` in place of `[NeZero preset.PTC_SIZE.toNat]`, and the draw bounds of an epoch are on the size at its fork.
+  Before PQ every size and threshold is unchanged.
+  No EIP fixes the PQ size yet, and EIP-8530 keeps the payload committees whole at the fork.
+
 - In Lean, `Frame` has a new field `pqRegistrationsDistinct`, and `Frame.of_registry`, `Frame.of_validators`, `EpochFrame.of_validators` and `BlockFrame.of_validators` an optional argument `pqRegistrations`, filled by default when the step keeps both lists of PQ registrations.
   `HeaderCheck.proposerIndex_eq` takes distinct keys at the last common state and a tail that does not cross into PQ, in place of a genesis and a tail that ends before PQ.
   `signedConflict_of_accountable` and `accountableKeys_subset_signedConflictKeys` take the hypothesis that the PQ upgrade lies in the shared prefix and the three leanXMSS soundness assumptions, and may return `LegacyKeyCollision`; the forms for runs that end before PQ are renamed with the suffix `_of_lt_pq`.

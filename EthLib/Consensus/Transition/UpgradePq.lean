@@ -155,7 +155,8 @@ def computeBuilderPendingPayments (pre : BeaconState preset .hegota) :
 The sync committees and the PQ registrations are dropped, and the preregistrations start empty. -/
 def upgradePqFields (config : Config) (pre : BeaconState preset .hegota)
     (validators : Array Validator) (builderPendingPayments : BuilderPendingPayments preset)
-    (builderPendingWithdrawals : BuilderPendingWithdrawals) : BeaconState preset .pq :=
+    (builderPendingWithdrawals : BuilderPendingWithdrawals)
+    (ptcWindow : PayloadTimelinessCommitteeWindow preset .pq) : BeaconState preset .pq :=
   { genesisTime := pre.genesisTime
     genesisValidatorsRoot := pre.genesisValidatorsRoot
     slot := pre.slot
@@ -212,7 +213,7 @@ def upgradePqFields (config : Config) (pre : BeaconState preset .hegota)
       carryBid (by decide) (pre.latestExecutionPayloadBid (by decide))
     payloadExpectedWithdrawals := fun _ =>
       carryList (by decide) (pre.payloadExpectedWithdrawals (by decide))
-    ptcWindow := fun _ => pre.ptcWindow (by decide)
+    ptcWindow := fun _ => ptcWindow
     validatorPqRegistrations := fun during => absurd during.2 (by decide)
     builderPqRegistrations := fun during => absurd during.2 (by decide)
     validatorPreregistrations := fun _ => ⟨#[]⟩
@@ -221,14 +222,23 @@ def upgradePqFields (config : Config) (pre : BeaconState preset .hegota)
 
 /-- The PQ state of a Heze state, at the first slot of the fork epoch.
 
-The duties that the proposer lookahead and the payload committees give to the validators that did
-not register are missed, since both carry over. -/
+The proposer lookahead carries over, and each payload committee keeps its first members.
+
+So the duties that they give to the validators that did not register are missed.
+
+[EIP-8530] keeps the payload committees whole; the cut fits the smaller size of PQ.
+
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
+-/
 def upgradeToPq (config : Config) (pre : BeaconState preset .hegota) :
     Except TransitionError (BeaconState preset .pq) := do
   let validators ← computeValidators config pre
   let builderPendingPayments ← computeBuilderPendingPayments pre
   let builderPendingWithdrawals ← computeBuilderPendingWithdrawals pre
+  -- Each committee of the payload window keeps its first `PTC_SIZE_PQ` members.
+  let ptcWindow ← liftSsz (cutPtcWindow .pq (pre.ptcWindow (by decide)))
   let post := upgradePqFields config pre validators builderPendingPayments builderPendingWithdrawals
+    ptcWindow
   -- The window of aggregation committees is computed on the new state.
   let window ← liftAccessor (initializeAggregationCommitteeWindow config post)
   return { post with aggregationCommitteeWindow := fun _ => window }

@@ -128,26 +128,36 @@ theorem computeValidators_ok {pre : BeaconState preset .hegota} {validators : Ar
       · simp only [slashed, ↓reduceIte] at mapped ⊢
         exact ⟨fun notSlashed => absurd trivial notSlashed, (Except.ok.inj mapped).symm⟩
 
-/-- The upgrade to PQ, from its four computed parts. -/
+/-- The upgrade to PQ, from its five computed parts. -/
 theorem upgradeToPq_ok_iff {pre : BeaconState preset .hegota} {after : BeaconState preset .pq} :
     upgradeToPq config pre = .ok after ↔
-      ∃ validators payments withdrawals window,
+      ∃ validators payments withdrawals ptcWindow window,
         computeValidators config pre = .ok validators ∧
         computeBuilderPendingPayments pre = .ok payments ∧
         computeBuilderPendingWithdrawals pre = .ok withdrawals ∧
+        cutPtcWindow .pq (pre.ptcWindow (by decide)) = .ok ptcWindow ∧
         initializeAggregationCommitteeWindow config
-            (upgradePqFields config pre validators payments withdrawals) = .ok window ∧
-        after = { upgradePqFields config pre validators payments withdrawals with
+            (upgradePqFields config pre validators payments withdrawals ptcWindow) = .ok window ∧
+        after = { upgradePqFields config pre validators payments withdrawals ptcWindow with
           aggregationCommitteeWindow := fun _ => window } := by
-  unfold upgradeToPq liftAccessor
+  unfold upgradeToPq liftAccessor liftSsz
   simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq]
   constructor
-  · rintro ⟨validators, computed, payments, paid, withdrawals, withdrawn, window, initialized,
-      rfl⟩
-    exact ⟨validators, payments, withdrawals, window, computed, paid, withdrawn, initialized, rfl⟩
-  · rintro ⟨validators, payments, withdrawals, window, computed, paid, withdrawn, initialized,
-      rfl⟩
-    exact ⟨validators, computed, payments, paid, withdrawals, withdrawn, window, initialized, rfl⟩
+  · rintro ⟨validators, computed, payments, paid, withdrawals, withdrawn, ptcWindow, cut, window,
+      initialized, rfl⟩
+    exact ⟨validators, payments, withdrawals, ptcWindow, window, computed, paid, withdrawn, cut,
+      initialized, rfl⟩
+  · rintro ⟨validators, payments, withdrawals, ptcWindow, window, computed, paid, withdrawn, cut,
+      initialized, rfl⟩
+    exact ⟨validators, computed, payments, paid, withdrawals, withdrawn, ptcWindow, cut, window,
+      initialized, rfl⟩
+
+/-- The upgrade to PQ cuts each payload committee of the window to its first members. -/
+theorem upgradeToPq_ptcWindow {pre : BeaconState preset .hegota} {after : BeaconState preset .pq}
+    (upgraded : upgradeToPq config pre = .ok after) :
+    cutPtcWindow .pq (pre.ptcWindow (by decide)) = .ok (after.ptcWindow (by decide)) := by
+  obtain ⟨_, _, _, _, _, -, -, -, cut, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+  exact cut
 
 /-- A migrated validator holds the request form of its leanXMSS key. -/
 private theorem PqMigrated.keysAt {pre : BeaconState preset .hegota} {index : ValidatorIndex}
@@ -197,7 +207,7 @@ private theorem upgradeToPq_validators {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after) :
     ∃ validators, computeValidators config pre = .ok validators ∧
       after.validators.data = validators := by
-  obtain ⟨validators, -, -, -, computedValidators, -, -, -, rfl⟩ :=
+  obtain ⟨validators, -, -, -, -, computedValidators, -, -, -, -, rfl⟩ :=
     upgradeToPq_ok_iff.mp computed
   exact ⟨validators, computedValidators, rfl⟩
 
@@ -231,7 +241,7 @@ theorem computeBuilders_keysAt {pre : BeaconState preset .hegota} {builder : Bui
 theorem upgradeToPq_builderKeysOfFork {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after) :
     BuilderKeysOfFork after := by
-  obtain ⟨validators, payments, withdrawals, window, -, -, -, -, rfl⟩ :=
+  obtain ⟨validators, payments, withdrawals, ptcWindow, window, -, -, -, -, -, rfl⟩ :=
     upgradeToPq_ok_iff.mp computed
   exact fun _ _ member => computeBuilders_keysAt member
 
@@ -346,7 +356,7 @@ theorem upgradeFrame_upgradeToPq {pre : BeaconState preset .hegota}
     rw [Array.getElem?_eq_getElem inside] at found
     cases found
     exact holds
-  obtain ⟨validators, payments, withdrawals, window, -, -, -, -, rfl⟩ :=
+  obtain ⟨validators, payments, withdrawals, ptcWindow, window, -, -, -, -, -, rfl⟩ :=
     upgradeToPq_ok_iff.mp computed
   exact {
     forward := by decide
@@ -419,7 +429,7 @@ theorem upgradeToPq_getAggregationCommittee {pre : BeaconState preset .hegota}
     (index : CommitteeIndex) :
     getAggregationCommittee after (Nat.le_refl _) slot index =
       (computeAggregationCommittees config after slot >>= (aggregationCommitteeAt · index)) := by
-  obtain ⟨validators, payments, withdrawals, window, -, -, -, initialized, rfl⟩ :=
+  obtain ⟨validators, payments, withdrawals, ptcWindow, window, -, -, -, -, initialized, rfl⟩ :=
     upgradeToPq_ok_iff.mp computed
   -- The committees read no window, so the state before the window gives the same ones.
   exact windowAggregationCommittee_initialize initialized positive current lookahead fits

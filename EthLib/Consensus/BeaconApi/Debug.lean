@@ -155,7 +155,7 @@ def ptcCounts (root : Root) : UInt64 × UInt64 × UInt64 :=
   -- The source: the counts are the same for all nodes of a block.
   if gloas : .glamsterdam ≤ fork then
     -- A block without recorded votes has no vote at any position.
-    let noVotes := Vector.replicate preset.PTC_SIZE.toNat (none : Option Bool)
+    let noVotes := Vector.replicate (ptcSize preset fork).toNat (none : Option Bool)
     let timely := ((store.payloadTimelinessVote gloas)[root]?).getD noVotes
     let available := ((store.payloadDataAvailabilityVote gloas)[root]?).getD noVotes
     -- The positions with a recorded vote.

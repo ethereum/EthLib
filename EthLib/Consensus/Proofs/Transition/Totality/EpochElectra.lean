@@ -208,7 +208,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     -- From Gloas, so does `(n + 1) * (c + 1) * SLOTS_PER_EPOCH`, for that number `n`.
     --
     -- Here `c` is the most committees of a slot.
-    (ptcRoom : .glamsterdam ≤ fork → preset.PTC_SIZE.toNat * registryLoad state < 2 ^ 64 ∧
+    (ptcRoom : .glamsterdam ≤ fork → (ptcSize preset fork).toNat * registryLoad state < 2 ^ 64 ∧
       (registryLoad state + 1) * ((maxCommitteesPerSlot preset fork).toNat + 1) *
         preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- When the next epoch starts a sync committee period, take the state reached before that draw.
@@ -243,7 +243,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
         (∀ validator ∈ moved.validators.data,
           validator.effectiveBalance.toNat ≤ drawCap preset fork) →
         moved.validators.data.size ≤ 2 ^ 40 →
-        preset.PTC_SIZE.toNat * moved.validators.data.size < 2 ^ 64 →
+        (ptcSize preset fork).toNat * moved.validators.data.size < 2 ^ 64 →
         PtcDrawsEnd config moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)) :
     ∃ after, processEpoch config checks state = .ok after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra

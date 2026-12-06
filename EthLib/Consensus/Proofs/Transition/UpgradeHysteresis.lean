@@ -285,7 +285,7 @@ private theorem banded_upgradeToPq {pre : BeaconState preset .hegota}
     rw [credentials]
     rfl
   have balances : after.balances.data = pre.balances.data := by
-    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp computed
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp computed
     rfl
   refine ⟨⟨fun position validator balance found read below => ?_,
     fun position validator balance found read => ?_⟩, fun validator member => ?_⟩

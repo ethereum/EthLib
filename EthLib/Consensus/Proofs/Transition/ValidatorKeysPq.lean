@@ -91,7 +91,7 @@ theorem upgradeToPq_pubkeysDistinct {pre : BeaconState preset .hegota}
   by_cases collision : LegacyKeyCollision (validatorKeys pre)
   · exact .inr collision
   refine .inl ?_
-  obtain ⟨validators, _, _, _, computedValidators, _, _, _, shape⟩ :=
+  obtain ⟨validators, _, _, _, _, computedValidators, _, _, _, _, shape⟩ :=
     upgradeToPq_ok_iff.mp computed
   have same : after.validators.data = validators := by rw [shape]; rfl
   obtain ⟨size, bound, migrated⟩ := computeValidators_ok computedValidators

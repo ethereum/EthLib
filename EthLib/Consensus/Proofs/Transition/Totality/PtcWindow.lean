@@ -37,7 +37,7 @@ def PtcDrawsEnd (config : Config) (state : BeaconState preset fork) (epoch : Epo
       slotCommitteeMembers config state slot = .ok members →
         ∃ committee, computeBalanceWeightedSelection state members
           (Cryptography.Hash.Sha256.hash32 ⟨seed.toArray ++ (ByteOrder.toLE 8 slot.toNat).toArray⟩)
-          preset.PTC_SIZE false = .ok committee
+          (ptcSize preset fork) false = .ok committee
 
 /-- The assumptions under which the payload timeliness committees of an epoch can be drawn.
 
@@ -83,7 +83,7 @@ theorem PtcDrawsEnd.of_eq {fork' : Fork}
   intro seed seedOk slot inEpoch members found
   rw [getSeed_eq_of_eq mixes] at seedOk
   rw [slotCommitteeMembers_eq_of_eq validators mixes pq] at found
-  rw [computeBalanceWeightedSelection_eq_of_eq validators electra]
+  rw [computeBalanceWeightedSelection_eq_of_eq validators electra, ptcSize_eq_of_iff pq]
   exact ends seed seedOk slot inEpoch members found
 
 /-- The committees of an epoch stay drawable on a state with the same registry and mixes.
@@ -210,7 +210,7 @@ theorem PtcDrawsEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
       ∃ index ∈ members, ∃ validator, getValidator state index = .ok validator ∧
         validator.effectiveBalance.toNat = drawCap preset fork)
     (few : state.validators.data.size ≤ 2 ^ 40)
-    (room : preset.PTC_SIZE.toNat * state.validators.data.size < 2 ^ 64) :
+    (room : (ptcSize preset fork).toNat * state.validators.data.size < 2 ^ 64) :
     PtcDrawsEnd config state epoch := by
   intro seed _ slot inEpoch members found
   have checked := getActiveValidatorIndicesChecked_of_size_le (state := state) (by omega)
@@ -373,12 +373,12 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
       (fun offset => (do
         computePtc config state
           (← committeeWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset) :
-        Except AccessorError (PayloadTimelinessCommittee preset))) = .ok fresh := by
+        Except AccessorError (PayloadTimelinessCommittee preset fork))) = .ok fresh := by
     have each : ∀ offset ∈ (Vector.range preset.SLOTS_PER_EPOCH.toNat).toList, ∃ y,
         (do
           computePtc config state
             (← committeeWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
-              offset) : Except AccessorError (PayloadTimelinessCommittee preset)) = .ok y := by
+              offset) : Except AccessorError (PayloadTimelinessCommittee preset fork)) = .ok y := by
       intro offset member
       have lt : offset < preset.SLOTS_PER_EPOCH.toNat := by simpa using member
       obtain ⟨slot, slotEq⟩ := slotOk offset lt
@@ -558,7 +558,7 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
         if position < preset.SLOTS_PER_EPOCH.toNat then return Vector.replicate _ 0
         computePtc config state (← committeeWindowSlot preset (getCurrentEpoch state)
           (position - preset.SLOTS_PER_EPOCH.toNat)) :
-        Except AccessorError (PayloadTimelinessCommittee preset)) = .ok y := by
+        Except AccessorError (PayloadTimelinessCommittee preset fork)) = .ok y := by
     intro position member
     have lt : position < (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
       by simpa using member

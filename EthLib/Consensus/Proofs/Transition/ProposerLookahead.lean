@@ -195,7 +195,7 @@ theorem upgradeNext_proposerLookahead {pre : ForkedBeaconState preset}
   case hegota =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
     rfl
   -- Every earlier fork is before Fulu, and PQ and the blob forks have no next fork.
   all_goals first

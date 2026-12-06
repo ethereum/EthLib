@@ -286,7 +286,7 @@ section PayloadAttestation
 
 variable {message : PayloadAttestationMessage fork} {currentTimeMs : UInt64} {current : Bool}
   {block : BeaconBlock preset fork} {blockState state : BeaconState preset fork}
-  {validator : Validator} {committee : PayloadTimelinessCommittee preset} {valid : Bool}
+  {validator : Validator} {committee : PayloadTimelinessCommittee preset fork} {valid : Bool}
 
 /-- From Gloas, a vote whose member has a valid vote at its slot already is ignored. -/
 theorem validatePayloadAttestationMessage_of_seen

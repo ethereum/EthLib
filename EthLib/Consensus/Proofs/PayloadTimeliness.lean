@@ -25,6 +25,17 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
+/-- From PQ the committee has `PTC_SIZE_PQ` members. -/
+theorem ptcSize_of_pq (pq : .pq ≤ fork) :
+    ptcSize preset fork = preset.PTC_SIZE_PQ :=
+  ite_eq_left pq
+
+/-- Two forks on the same side of PQ have committees of the same size. -/
+theorem ptcSize_eq_of_iff {fork' : Base.Fork}
+    (pq : .pq ≤ fork' ↔ .pq ≤ fork) :
+    ptcSize preset fork' = ptcSize preset fork := by
+  simp only [ptcSize, pq]
+
 /-- Each validator that the search draws is a candidate, when each position of the order is.
 
 The validators that the search starts from must be candidates too. -/
@@ -94,7 +105,7 @@ theorem mem_of_computeBalanceWeightedSelection {state : BeaconState preset fork}
 
 /-- Each member of the payload committee of a slot is on a beacon committee of the slot. -/
 theorem mem_of_computePtc {state : BeaconState preset fork} {slot : Slot}
-    {committee : PayloadTimelinessCommittee preset}
+    {committee : PayloadTimelinessCommittee preset fork}
     (computed : computePtc config state slot = .ok committee) :
     ∃ members, slotCommitteeMembers config state slot = .ok members ∧
       ∀ index ∈ committee.toList, index ∈ members := by
@@ -105,7 +116,7 @@ theorem mem_of_computePtc {state : BeaconState preset fork} {slot : Slot}
   exact found
 
 /-- Each attester of a committee is a member of it. -/
-theorem mem_of_ptcAttesters {committee : PayloadTimelinessCommittee preset}
+theorem mem_of_ptcAttesters {committee : PayloadTimelinessCommittee preset fork}
     {bits : PayloadTimelinessCommitteeBits preset} {index : ValidatorIndex}
     (member : index ∈ ptcAttesters committee bits) : index ∈ committee.toList := by
   simp only [ptcAttesters, List.mem_filterMap] at member
@@ -904,7 +915,7 @@ The slot must be from the fork, in the current epoch or the lookahead.
 
 The window must fit in 64 bits, and so must the last epoch of the lookahead. -/
 theorem getPtc_initializePtcWindow {config : Config} {state : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {window : PayloadTimelinessCommitteeWindow preset}
+    {gloas : .glamsterdam ≤ fork} {window : PayloadTimelinessCommitteeWindow preset fork}
     (initialized : initializePtcWindow config state = .ok window) {slot : Slot}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (forkEpoch : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot)
@@ -932,5 +943,39 @@ theorem getPtc_initializePtcWindow {config : Config} {state : BeaconState preset
       { state with ptcWindow := fun _ => .ofVector committees } other =
       .ok position := (ptcWindowPosition_eq forkEpoch).trans positionOk
   simp [getPtc, moved, bind, Except.bind, pure, Except.pure, inRange]
+
+/-- The cut of a window succeeds exactly when a committee at the fork `post` is no larger. -/
+theorem cutPtcWindow_ok_iff {post : Base.Fork}
+    {window : PayloadTimelinessCommitteeWindow preset fork}
+    {cut : PayloadTimelinessCommitteeWindow preset post} :
+    cutPtcWindow post window = .ok cut ↔
+      ∃ fits : (ptcSize preset post).toNat ≤ (ptcSize preset fork).toNat,
+        cut = RootedVector.ofVector (window.elements.map (cutPtc post fits)) := by
+  unfold cutPtcWindow
+  dsimp only
+  split
+  · rename_i fits
+    simp only [Except.ok.injEq]
+    exact ⟨fun same => ⟨fits, same.symm⟩, fun ⟨_, same⟩ => same.symm⟩
+  · rename_i large
+    simp only [reduceCtorEq, false_iff, not_exists]
+    exact fun fits => absurd fits large
+
+/-- Each committee of a cut window holds the first members of the committee at its position. -/
+theorem getElem_cutPtcWindow {post : Base.Fork}
+    {window : PayloadTimelinessCommitteeWindow preset fork}
+    {cut : PayloadTimelinessCommitteeWindow preset post}
+    (cutOk : cutPtcWindow post window = .ok cut)
+    {position : Nat}
+    (inside : position < (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)
+    {seat : Nat} (seated : seat < (ptcSize preset post).toNat) :
+    ∃ within : seat < (ptcSize preset fork).toNat,
+      cut.elements[position][seat] = window.elements[position][seat] := by
+  obtain ⟨fits, rfl⟩ := cutPtcWindow_ok_iff.mp cutOk
+  refine ⟨Nat.lt_of_lt_of_le seated fits, ?_⟩
+  simp only [RootedVector.ofVector, cutPtc, Vector.getElem_map, Vector.getElem_cast,
+    Vector.take_eq_extract]
+  rw [Vector.getElem_extract]
+  simp
 
 end EthLib.Consensus

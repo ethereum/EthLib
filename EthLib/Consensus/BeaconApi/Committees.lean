@@ -165,22 +165,22 @@ def syncCommitteesResponse (state : BeaconState preset fork) (epoch : Option Epo
 /-! ## Payload timeliness committees -/
 
 /-- The payload timeliness committee of a slot. -/
-structure PtcResponse (preset : Preset) where
+structure PtcResponse (preset : Preset) (fork : Fork) where
   /-- The slot. -/
   slot : Slot
   /-- The members of the committee, in committee order. -/
-  validators : PayloadTimelinessCommittee preset
+  validators : PayloadTimelinessCommittee preset fork
   deriving DecidableEq, Repr
 
-instance : SszType (PtcResponse preset) :=
+instance : SszType (PtcResponse preset fork) :=
   .container ["slot", "validators"] (fun r => (r.slot, r.validators))
     (fun (slot, validators) => ⟨slot, validators⟩)
 
-instance : ApiSpelling (PtcResponse preset) := .unmarked
+instance : ApiSpelling (PtcResponse preset fork) := .unmarked
 
 /-- The payload timeliness committee of a slot, from Gloas. -/
 def statePtc (config : Config) (state : BeaconState preset fork) (slot : Option Slot) :
-    Except ErrorMessage (PtcResponse preset) := do
+    Except ErrorMessage (PtcResponse preset fork) := do
   if gloas : .glamsterdam ≤ fork then
     -- The source: the slot of the state when no slot is given.
     let slot := slot.getD state.slot

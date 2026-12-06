@@ -90,7 +90,7 @@ private theorem latestBlockHeader_upgradeNext {pre : ForkedBeaconState preset}
     rfl
   case hegota =>
     obtain ⟨after, upgraded, rfl⟩ := computed
-    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
     rfl
 
 /-- The upgrades due at a slot keep the latest block header. -/

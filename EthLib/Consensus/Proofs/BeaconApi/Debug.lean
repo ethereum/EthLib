@@ -427,14 +427,14 @@ theorem nodeView_ptcCounts {tally : Except ForkChoiceError VoteTally} {node : Fo
 
 The votes for on time are among the recorded votes. -/
 theorem ptcCounts_le (root : Root) :
-    (ptcCounts store root).1.toNat ≤ preset.PTC_SIZE.toNat ∧
+    (ptcCounts store root).1.toNat ≤ (ptcSize preset fork).toNat ∧
       (ptcCounts store root).2.1 ≤ (ptcCounts store root).1 ∧
-      (ptcCounts store root).2.2.toNat ≤ preset.PTC_SIZE.toNat := by
+      (ptcCounts store root).2.2.toNat ≤ (ptcSize preset fork).toNat := by
   by_cases gloas : .glamsterdam ≤ fork
   · simp only [ptcCounts, gloas, ↓reduceDIte]
     generalize ((store.payloadTimelinessVote gloas)[root]?).getD _ = timely
     generalize ((store.payloadDataAvailabilityVote gloas)[root]?).getD _ = available
-    have fits := preset.PTC_SIZE.toNat_lt
+    have fits := (ptcSize preset fork).toNat_lt
     have voted := List.countP_le_length (p := (·.isSome)) (l := timely.toList)
     have yes : timely.toList.countP (· == some true) ≤ timely.toList.countP (·.isSome) :=
       List.countP_mono_left fun x _ h => by simp_all

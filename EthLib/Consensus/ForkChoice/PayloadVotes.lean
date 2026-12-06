@@ -15,6 +15,10 @@ One vote says whether the payload came on time, the other whether its blob data 
 
 A side wins a vote when more than half of the committee casts it.
 
+The store holds the blocks of one fork, so each block has the votes of the committee at that fork.
+
+So a block before PQ, with the threshold of its larger committee, is never in a store at PQ.
+
 A node trusts these votes only for a payload that it has verified itself.
 
 For a block from the previous slot, the votes decide between the full and the empty node.
@@ -28,18 +32,14 @@ namespace EthLib.Consensus
 
 open Base Uint64
 
-/-- The number of votes that a side must exceed to win: half of the payload committee. -/
-def ptcThreshold (preset : Preset) : Nat :=
-  -- `floor(PTC_SIZE / 2)`, as EIP-7732 specifies for both votes.
-  preset.PTC_SIZE.toNat / 2
+/-- Whether more than half of the votes hold a given value.
 
-/-- Whether more than the threshold of the committee cast a given vote.
+The votes have one entry for each position of the committee of a slot.
 
-A member that has not voted counts for neither side. -/
-def ptcMajority {n : Nat} (threshold : Nat) (votes : Vector (Option Bool) n) (value : Bool) :
-    Bool :=
-  -- The number of members that voted the value exceeds the threshold.
-  threshold < votes.toList.countP (· == some value)
+An entry without a vote counts for neither side. -/
+def ptcMajority {n : Nat} (votes : Vector (Option Bool) n) (value : Bool) : Bool :=
+  -- For `n` entries, the number of entries that hold the value exceeds `floor(n / 2)`.
+  n / 2 < votes.toList.countP (· == some value)
 
 variable {preset : Preset} {fork : Fork}
 
@@ -50,8 +50,8 @@ variable (config : Config) (store : Store preset fork)
 /-- The votes of the payload committee for a block, from one of the two vote maps.
 
 The store must hold them. -/
-def ptcVotes (votes : Std.TreeMap Root (Vector (Option Bool) preset.PTC_SIZE.toNat))
-    (root : Root) : Except ForkChoiceError (Vector (Option Bool) preset.PTC_SIZE.toNat) :=
+def ptcVotes (votes : Std.TreeMap Root (Vector (Option Bool) (ptcSize preset fork).toNat))
+    (root : Root) : Except ForkChoiceError (Vector (Option Bool) (ptcSize preset fork).toNat) :=
   -- The votes that the map holds for the root, and an error if it holds none.
   match votes[root]? with
   | some found => return found
@@ -66,8 +66,8 @@ def payloadTimeliness (gloas : .glamsterdam ≤ fork) (root : Root) (timely : Bo
   let votes ← ptcVotes (store.payloadTimelinessVote gloas) root
   -- An unverified payload counts as late, whatever the votes.
   if !store.isPayloadVerified gloas root then return !timely
-  -- Else the asked side wins when more than `floor(PTC_SIZE / 2)` members voted it.
-  return ptcMajority (ptcThreshold preset) votes timely
+  -- Else the asked side wins when more than half of the positions voted it.
+  return ptcMajority votes timely
 
 /-- Whether the blob data of a block counts as available, or as missing when `available` is false.
 
@@ -78,8 +78,8 @@ def payloadDataAvailability (gloas : .glamsterdam ≤ fork) (root : Root) (avail
   let votes ← ptcVotes (store.payloadDataAvailabilityVote gloas) root
   -- The data of an unverified payload counts as missing, whatever the votes.
   if !store.isPayloadVerified gloas root then return !available
-  -- Else the asked side wins when more than `floor(PTC_SIZE / 2)` members voted it.
-  return ptcMajority (ptcThreshold preset) votes available
+  -- Else the asked side wins when more than half of the positions voted it.
+  return ptcMajority votes available
 
 /-- Whether a node is the full or the empty node of a block from the slot before the current one.
 

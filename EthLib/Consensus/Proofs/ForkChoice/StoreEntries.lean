@@ -183,7 +183,7 @@ private theorem onAttesterSlashing_keeps {checks : SignatureChecks}
   exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem recordPtcVotes_keeps {gloas : .glamsterdam ≤ fork}
-    {data : PayloadAttestationData} {positions : List (Fin preset.PTC_SIZE.toNat)}
+    {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
     {after : Store preset fork}
     (recorded : a.recordPtcVotes gloas data positions = .ok after) : Fixes a after := by
   unfold recordPtcVotes at recorded

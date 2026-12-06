@@ -1086,7 +1086,7 @@ theorem not_mem_of_getPtcAssignment_none {config : Config} {state : BeaconState 
     (positive : preset.SLOTS_PER_EPOCH ≠ 0)
     (h : getPtcAssignment config state gloas epoch validatorIndex = .ok none) {slot : Slot}
     (slotEpoch : computeEpochAtSlot preset slot = epoch)
-    {committee : PayloadTimelinessCommittee preset}
+    {committee : PayloadTimelinessCommittee preset fork}
     (computed : getPtc config state gloas slot = .ok committee) :
     validatorIndex ∉ committee.toList := by
   unfold getPtcAssignment at h
@@ -1347,13 +1347,13 @@ theorem validatePtcMessage_getPayloadAttestationMessageSignature
     {signature : BLSSignature}
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
-    (keyed : validator.pubkey = Signatures.skToPk key) (bound : 0 < preset.PTC_SIZE.toNat)
+    (keyed : validator.pubkey = Signatures.skToPk key) (bound : 0 < (ptcSize preset fork).toNat)
     (current : store.getCurrentSlot config = .ok message.data.slot) (before : fork < .pq) :
     store.validatePtcMessage config .bls state { message with signature := fun _ => signature }
       bound = .ok () := by
   have valid :=
     isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature signed found keyed
-      bound
+      (ptcSize_of_lt_pq (preset := preset) before ▸ bound)
   unfold Store.validatePtcMessage
   simp only [current, bind, Except.bind, ne_eq, not_true_eq_false, ite_false, dite_eq_left before,
     valid, Except.mapError, pure, Except.pure]
@@ -1373,7 +1373,7 @@ theorem validatePtcMessage_getPayloadAttestationMessageXmssSignature
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
     (keyPair : ∀ root,
       checks.xmss.verify validator.xmssPubkey root (prover.sign key leaf root) = true)
-    (bound : 0 < preset.PTC_SIZE.toNat)
+    (bound : 0 < (ptcSize preset fork).toNat)
     (current : store.getCurrentSlot config = .ok message.data.slot) :
     store.validatePtcMessage config checks state
       { message with xmssSignature := fun _ => signature } bound = .ok () := by

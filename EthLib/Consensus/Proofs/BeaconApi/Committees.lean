@@ -477,7 +477,7 @@ private theorem ptcWindowPosition_error_of {config : Config} {state : BeaconStat
 
 /-- From Gloas, an answer is the committee that the window of the state holds for the slot. -/
 theorem statePtc_ok_iff {config : Config} {state : BeaconState preset fork}
-    (gloas : .glamsterdam ≤ fork) {slot : Option Slot} {answer : PtcResponse preset} :
+    (gloas : .glamsterdam ≤ fork) {slot : Option Slot} {answer : PtcResponse preset fork} :
     statePtc config state slot = .ok answer ↔
       answer.slot = slot.getD state.slot ∧
       getPtc config state gloas answer.slot = .ok answer.validators := by
@@ -553,13 +553,14 @@ theorem statePtc_error_code {config : Config} {state : BeaconState preset fork}
 /-! ## The PTC response -/
 
 -- The two field names differ, and the vector of members is lawful once the PTC is not empty.
-instance [NeZero preset.PTC_SIZE.toNat] : Serialization.Ssz.LawfulSszType (PtcResponse preset) :=
+instance [NeZero (ptcSize preset fork).toNat] :
+    Serialization.Ssz.LawfulSszType (PtcResponse preset fork) :=
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
 /-- The PTC response in JSON refuses exactly when the answer does, with the same error.
 
-It needs a preset whose PTC is not empty. -/
-theorem ptcResponse_eq_error_iff [NeZero preset.PTC_SIZE.toNat] {config : Config}
+It needs a committee that is not empty at the fork of the state. -/
+theorem ptcResponse_eq_error_iff [NeZero (ptcSize preset fork).toNat] {config : Config}
     {state : BeaconState preset fork} {slot : Option Slot} {error : ErrorMessage} :
     ptcResponse config state slot = .error error ↔ statePtc config state slot = .error error := by
   unfold ptcResponse
@@ -567,18 +568,18 @@ theorem ptcResponse_eq_error_iff [NeZero preset.PTC_SIZE.toNat] {config : Config
 
 /-- Every error of the PTC response in JSON has code 400.
 
-It needs a preset whose PTC is not empty. -/
-theorem ptcResponse_error_code [NeZero preset.PTC_SIZE.toNat] {config : Config}
+It needs a committee that is not empty at the fork of the state. -/
+theorem ptcResponse_error_code [NeZero (ptcSize preset fork).toNat] {config : Config}
     {state : BeaconState preset fork} {slot : Option Slot} {error : ErrorMessage}
     (failed : ptcResponse config state slot = .error error) : error.code = 400 :=
   statePtc_error_code (ptcResponse_eq_error_iff.mp failed)
 
 /-- The PTC answer in SSZ refuses exactly when the answer does, with the same error.
 
-It needs a preset whose PTC is not empty, and whose answer stays below `2^32` bytes. -/
-theorem ptcSsz_eq_error_iff [NeZero preset.PTC_SIZE.toNat]
+It needs a committee that is not empty at the fork, and an answer below `2^32` bytes. -/
+theorem ptcSsz_eq_error_iff [NeZero (ptcSize preset fork).toNat]
     -- The answer has 8 bytes for the slot and 8 bytes for each member.
-    (small : 8 + preset.PTC_SIZE.toNat * 8 < 2 ^ 32) {config : Config}
+    (small : 8 + (ptcSize preset fork).toNat * 8 < 2 ^ 32) {config : Config}
     {state : BeaconState preset fork} {slot : Option Slot} {error : ErrorMessage} :
     ptcSsz config state slot = .error error ↔ statePtc config state slot = .error error := by
   unfold ptcSsz
@@ -588,9 +589,9 @@ theorem ptcSsz_eq_error_iff [NeZero preset.PTC_SIZE.toNat]
 
 /-- Every error of the PTC answer in SSZ has code 400.
 
-It needs a preset whose PTC is not empty, and whose answer stays below `2^32` bytes. -/
-theorem ptcSsz_error_code [NeZero preset.PTC_SIZE.toNat]
-    (small : 8 + preset.PTC_SIZE.toNat * 8 < 2 ^ 32) {config : Config}
+It needs a committee that is not empty at the fork, and an answer below `2^32` bytes. -/
+theorem ptcSsz_error_code [NeZero (ptcSize preset fork).toNat]
+    (small : 8 + (ptcSize preset fork).toNat * 8 < 2 ^ 32) {config : Config}
     {state : BeaconState preset fork} {slot : Option Slot} {error : ErrorMessage}
     (failed : ptcSsz config state slot = .error error) : error.code = 400 :=
   statePtc_error_code ((ptcSsz_eq_error_iff small).mp failed)

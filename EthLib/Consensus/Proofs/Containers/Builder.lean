@@ -100,6 +100,12 @@ instance {preset : Preset} [NeZero preset.PTC_SIZE.toNat] :
   .progressiveContainer ⟨rfl, by decide, rfl⟩ ⟨rfl, by simp, by decide⟩ (fun _ => rfl)
     (fun _ => rfl)
 
+-- A payload committee of any fork has a position when both sizes of the preset are positive.
+instance {preset : Preset} {fork : Base.Fork} [NeZero preset.PTC_SIZE.toNat]
+    [NeZero preset.PTC_SIZE_PQ.toNat] : NeZero (ptcSize preset fork).toNat := by
+  unfold ptcSize
+  split <;> infer_instance
+
 instance {preset : Preset} : LawfulSszType (IndexedPayloadAttestation preset) :=
   .progressiveContainer ⟨rfl, by decide, rfl⟩ ⟨rfl, by simp, by decide⟩ (fun _ => rfl)
     (fun _ => rfl)

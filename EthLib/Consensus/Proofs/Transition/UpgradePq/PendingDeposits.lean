@@ -64,7 +64,7 @@ theorem upgradeToPq_pendingDeposits {config : Config} {pre : BeaconState preset 
         let validator ← post.validators.data[i]?
         return { deposit with pubkey := requestPubkey validator.xmssPubkey }) =
       some (post.pendingDeposits (by decide)).data := by
-  obtain ⟨validators, -, -, -, made, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+  obtain ⟨validators, -, -, -, -, made, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
   exact mapM_migrated_eq_computePendingDeposits (computeValidators_ok made).1.symm
 
 end EthLib.Consensus

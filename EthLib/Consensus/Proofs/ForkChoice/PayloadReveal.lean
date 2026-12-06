@@ -29,7 +29,7 @@ variable {tally : Except ForkChoiceError VoteTally}
 /-- A verified payload of the previous slot is extended when it is timely and its data available. -/
 theorem shouldExtendPayload_of_timely {gloas : .glamsterdam ≤ fork} {root : Root}
     {block : BeaconBlock preset fork} {next : Slot}
-    {timelyVotes availableVotes : Vector (Option Bool) preset.PTC_SIZE.toNat}
+    {timelyVotes availableVotes : Vector (Option Bool) (ptcSize preset fork).toNat}
     (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
@@ -37,11 +37,11 @@ theorem shouldExtendPayload_of_timely {gloas : .glamsterdam ≤ fork} {root : Ro
     -- The payload committee of the slot votes on whether the payload came on time.
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
     -- More than half of the committee must vote that it came on time.
-    (timely : ptcThreshold preset < timelyVotes.toList.countP (· == some true))
+    (timely : (ptcSize preset fork).toNat / 2 < timelyVotes.toList.countP (· == some true))
     -- The committee also votes on whether the blob data of the payload is available.
     (availableFound : (store.payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
     -- More than half must also vote that its blob data is available.
-    (available : ptcThreshold preset < availableVotes.toList.countP (· == some true)) :
+    (available : (ptcSize preset fork).toNat / 2 < availableVotes.toList.countP (· == some true)) :
     store.shouldExtendPayload config gloas root = .ok true := by
   have onTime : store.payloadTimeliness gloas root true = .ok true := by
     rw [payloadTimeliness_of_verified timelyFound verified]
@@ -232,7 +232,7 @@ Each known block must sit at a later slot than its known parent. -/
 theorem isAncestor_full_getHead_of_timely (lower : store.ParentsBelow)
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {block : BeaconBlock preset fork} {next : Slot}
-    {timelyVotes availableVotes : Vector (Option Bool) preset.PTC_SIZE.toNat}
+    {timelyVotes availableVotes : Vector (Option Bool) (ptcSize preset fork).toNat}
     (found : store.blocks[root]? = some block)
     -- The block is of the previous slot.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
@@ -241,10 +241,10 @@ theorem isAncestor_full_getHead_of_timely (lower : store.ParentsBelow)
     (verified : store.isPayloadVerified gloas root = true)
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
     -- More than half of its payload committee voted that the payload came on time.
-    (timely : ptcThreshold preset < timelyVotes.toList.countP (· == some true))
+    (timely : (ptcSize preset fork).toNat / 2 < timelyVotes.toList.countP (· == some true))
     (availableFound : (store.payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
     -- More than half voted that its blob data is available.
-    (available : ptcThreshold preset < availableVotes.toList.countP (· == some true))
+    (available : (ptcSize preset fork).toNat / 2 < availableVotes.toList.countP (· == some true))
     -- Its full node is among the viable nodes.
     (tree : store.getFilteredNodeTree config = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
     (headOk : store.getHead config = .ok head)
@@ -270,15 +270,15 @@ theorem Reachable.isAncestor_full_getHead_of_timely {anchorState : BeaconState p
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {block : BeaconBlock preset fork} {next : Slot}
-    {timelyVotes availableVotes : Vector (Option Bool) preset.PTC_SIZE.toNat}
+    {timelyVotes availableVotes : Vector (Option Bool) (ptcSize preset fork).toNat}
     (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
-    (timely : ptcThreshold preset < timelyVotes.toList.countP (· == some true))
+    (timely : (ptcSize preset fork).toNat / 2 < timelyVotes.toList.countP (· == some true))
     (availableFound : (store.payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
-    (available : ptcThreshold preset < availableVotes.toList.countP (· == some true))
+    (available : (ptcSize preset fork).toNat / 2 < availableVotes.toList.countP (· == some true))
     (tree : store.getFilteredNodeTree config = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
     (headOk : store.getHead config = .ok head)
     (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :

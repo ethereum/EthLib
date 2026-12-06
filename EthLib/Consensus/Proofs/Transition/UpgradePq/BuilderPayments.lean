@@ -182,7 +182,7 @@ theorem upgradeToPq_builderPendingWithdrawals {config : Config} {pre : BeaconSta
           ((pre.builderPendingPayments (by decide)).elements.toList.filter
             (settlesAtPq pre ((getBuilderPqRegistrations pre).map (·.builderPubkey)) quorum)).map
             (·.withdrawal) := by
-  obtain ⟨_, _, _, _, -, -, computed, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+  obtain ⟨_, _, _, _, _, -, -, computed, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
   exact computeBuilderPendingWithdrawals_eq computed
 
 /-- After a successful upgrade to PQ, a payment slot without a bid stays as it was.
@@ -207,7 +207,7 @@ theorem upgradeToPq_builderPendingPayments {config : Config} {pre : BeaconState 
           if ((getBuilderPqRegistrations pre).map (·.builderPubkey)).contains builder.pubkey then
             payment
           else .empty) := by
-  obtain ⟨_, _, _, _, -, computed, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+  obtain ⟨_, _, _, _, _, -, computed, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
   exact computeBuilderPendingPayments_get computed i inside
 
 end EthLib.Consensus

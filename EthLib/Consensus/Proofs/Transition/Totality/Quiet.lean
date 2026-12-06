@@ -277,7 +277,7 @@ private theorem upgradeNext_quiet {pre : ForkedBeaconState preset}
   | hegota =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨after, afterOk, rfl⟩ := computed
-    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp afterOk
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp afterOk
     exact quiet_of_flags (fork := .hegota) (fork' := .pq) (by decide) (by decide)
       (kept_of_eq rfl) (kept_of_eq rfl)
   | _ => cases computed

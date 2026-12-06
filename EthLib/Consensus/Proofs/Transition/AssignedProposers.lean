@@ -128,7 +128,7 @@ private theorem assignedProposers_upgradeToPq {pre : BeaconState preset .hegota}
     (held : AssignedProposers pre) : AssignedProposers after := by
   intro late i member
   have same : after.proposerLookahead late = pre.proposerLookahead (by decide) := by
-    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp computed
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp computed
     rfl
   rw [same] at member
   obtain ⟨v, found, assigned⟩ := held (by decide) i member

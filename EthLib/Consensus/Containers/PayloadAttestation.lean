@@ -65,15 +65,30 @@ instance {fork : Fork} : SszType (PayloadAttestationMessage fork) :=
     (fun (validatorIndex, data, signature, xmssSignature) =>
       ⟨validatorIndex, data, signature, xmssSignature⟩)
 
-/-- The payload timeliness committee of one slot, in committee order. -/
-abbrev PayloadTimelinessCommittee (preset : Preset) :=
-  Vector ValidatorIndex preset.PTC_SIZE.toNat
+/-- The number of members of the payload timeliness committee of a slot at a fork.
 
-/-- The members of the committee that took part in a vote, at most the size of the committee. -/
+From PQ the preset gives the committee its own size, smaller on mainnet and on minimal. -/
+def ptcSize (preset : Preset) (fork : Fork) : UInt64 :=
+  if .pq ≤ fork then preset.PTC_SIZE_PQ else preset.PTC_SIZE
+
+/-- Before PQ the committee has `PTC_SIZE` members. -/
+theorem ptcSize_of_lt_pq {preset : Preset} {fork : Fork} (before : fork < .pq) :
+    ptcSize preset fork = preset.PTC_SIZE :=
+  ite_eq_right (Nat.not_le_of_lt before)
+
+/-- The payload timeliness committee of one slot at a fork, in committee order. -/
+abbrev PayloadTimelinessCommittee (preset : Preset) (fork : Fork) :=
+  Vector ValidatorIndex (ptcSize preset fork).toNat
+
+/-- The members of the committee that took part in a vote, at most the size of the committee.
+
+Only votes before PQ take this form, so the size is that of the committee before PQ. -/
 abbrev PayloadTimelinessCommitteeIndices (preset : Preset) :=
   SszList ValidatorIndex preset.PTC_SIZE.toNat
 
-/-- One bit for each member of the committee, in committee order, set when it took part. -/
+/-- One bit for each member of the committee, in committee order, set when it took part.
+
+Only votes before PQ take this form, so the bits cover the committee before PQ. -/
 abbrev PayloadTimelinessCommitteeBits (preset : Preset) := Bitvector preset.PTC_SIZE.toNat
 
 /-- The committees of the slots of the previous epoch, the current epoch and the lookahead.
@@ -81,8 +96,8 @@ abbrev PayloadTimelinessCommitteeBits (preset : Preset) := Bitvector preset.PTC_
 The lookahead is the epochs whose committees the seed already fixes.
 
 The window keeps its Merkle tree, since every slot takes the root of the state. -/
-abbrev PayloadTimelinessCommitteeWindow (preset : Preset) :=
-  RootedVector (PayloadTimelinessCommittee preset)
+abbrev PayloadTimelinessCommitteeWindow (preset : Preset) (fork : Fork) :=
+  RootedVector (PayloadTimelinessCommittee preset fork)
     ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)
 
 /-- One bit for each recent slot, at the slot modulo the length, set when its block has a payload.

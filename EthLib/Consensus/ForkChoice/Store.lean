@@ -415,10 +415,10 @@ structure Store where
   payloads : Since .glamsterdam fork (Std.TreeMap Root (ExecutionPayloadEnvelope preset fork))
   /-- The vote of each member of the payload committee on whether the payload came on time. -/
   payloadTimelinessVote :
-    Since .glamsterdam fork (Std.TreeMap Root (Vector (Option Bool) preset.PTC_SIZE.toNat))
+    Since .glamsterdam fork (Std.TreeMap Root (Vector (Option Bool) (ptcSize preset fork).toNat))
   /-- The vote of each member of the payload committee on whether the blob data is available. -/
   payloadDataAvailabilityVote :
-    Since .glamsterdam fork (Std.TreeMap Root (Vector (Option Bool) preset.PTC_SIZE.toNat))
+    Since .glamsterdam fork (Std.TreeMap Root (Vector (Option Bool) (ptcSize preset fork).toNat))
 
 variable {preset fork}
 
@@ -445,7 +445,7 @@ def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
   --
   -- From Gloas the anchor is timely for the deadline of the payload committee.
   let ptcTimeliness := Std.TreeMap.empty.insert anchorRoot true
-  let noVotes : Std.TreeMap Root (Vector (Option Bool) preset.PTC_SIZE.toNat) :=
+  let noVotes : Std.TreeMap Root (Vector (Option Bool) (ptcSize preset fork).toNat) :=
     Std.TreeMap.empty.insert anchorRoot (Vector.replicate _ none)
   return {
     timeMs, genesisTimeMs

@@ -745,7 +745,7 @@ theorem upgradeNext_supply_le {pre : ForkedBeaconState preset}
   case hegota =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
     refine ⟨Nat.le_of_eq ?_, rfl⟩
     rw [pendingDepositSum_of_electra (show Fork.pectra ≤ .pq by decide),
       pendingDepositSum_of_electra (show Fork.pectra ≤ .hegota by decide)]

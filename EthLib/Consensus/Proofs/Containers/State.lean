@@ -178,6 +178,7 @@ instance : NeZero
     ((Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat + 1) * Preset.mainnet.SLOTS_PER_EPOCH.toNat) :=
   ⟨by decide⟩
 instance : NeZero Preset.mainnet.PTC_SIZE.toNat := ⟨by decide⟩
+instance : NeZero Preset.mainnet.PTC_SIZE_PQ.toNat := ⟨by decide⟩
 instance : NeZero (2 * Preset.mainnet.SLOTS_PER_EPOCH.toNat) := ⟨by decide⟩
 instance : NeZero
     ((Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat + 2) * Preset.mainnet.SLOTS_PER_EPOCH.toNat) :=
@@ -194,6 +195,7 @@ instance : NeZero
     ((Preset.minimal.MIN_SEED_LOOKAHEAD.toNat + 1) * Preset.minimal.SLOTS_PER_EPOCH.toNat) :=
   ⟨by decide⟩
 instance : NeZero Preset.minimal.PTC_SIZE.toNat := ⟨by decide⟩
+instance : NeZero Preset.minimal.PTC_SIZE_PQ.toNat := ⟨by decide⟩
 instance : NeZero (2 * Preset.minimal.SLOTS_PER_EPOCH.toNat) := ⟨by decide⟩
 instance : NeZero
     ((Preset.minimal.MIN_SEED_LOOKAHEAD.toNat + 2) * Preset.minimal.SLOTS_PER_EPOCH.toNat) :=
@@ -204,7 +206,7 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
   [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)]
-  [NeZero preset.PTC_SIZE.toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
+  [NeZero (ptcSize preset fork).toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
 
 -- The fields of every fork make a tuple of fifty-four, beyond the default size of the search.

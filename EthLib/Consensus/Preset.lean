@@ -207,6 +207,8 @@ structure Preset where
   MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD : UInt64
   /-- From PQ: the most committees in one slot, the length of the committee bits. -/
   MAX_COMMITTEES_PER_SLOT_PQ : UInt64
+  /-- From PQ: the number of members of the payload timeliness committee of a slot. -/
+  PTC_SIZE_PQ : UInt64
   /-- From PQ: the fewest slots from the slot of an attestation to the block that includes it.
 
   [EIP-8530][eip8530-delay] raises it from one slot to two.
@@ -336,6 +338,7 @@ def mainnet : Preset where
   MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD := 2 ^ 10
   MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD := 2 ^ 10
   MAX_COMMITTEES_PER_SLOT_PQ := 2 ^ 4
+  PTC_SIZE_PQ := 2 ^ 7
   MIN_ATTESTATION_INCLUSION_DELAY_PQ := 2 ^ 1
   MAX_STARK_PROOF_SIZE := 2 ^ 20
   MAX_ATTESTATIONS_PQ := 2 ^ 4
@@ -374,6 +377,7 @@ def minimal : Preset :=
     MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE := 1462
     MAX_ATTESTER_SLASHING_SIZE := 131536
     MAX_COMMITTEES_PER_SLOT_PQ := 2 ^ 2
+    PTC_SIZE_PQ := 2 ^ 3
     PREREGISTRATIONS_LIMIT := 2 ^ 6
     PREREGISTRATION_EXPIRY_EPOCHS := 2 ^ 3
     MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ := 1051310

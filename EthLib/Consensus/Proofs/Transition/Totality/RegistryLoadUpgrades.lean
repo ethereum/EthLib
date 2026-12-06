@@ -368,7 +368,7 @@ theorem upgradeToPq_registryLoad_le {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after) :
     registryLoad after ≤ registryLoad pre := by
   have size := upgradeToPq_validators_size computed
-  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp computed
+  obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp computed
   unfold registryLoad
   rw [dite_eq_left (by decide), dite_eq_left (by decide)]
   simp only [upgradePqFields, computePendingDeposits, Array.size_map] at size ⊢

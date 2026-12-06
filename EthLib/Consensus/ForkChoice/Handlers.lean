@@ -240,8 +240,8 @@ def recordVote (equivocating : List ValidatorIndex) (message : LatestMessage for
 /-- The positions of a validator in a payload committee, in committee order.
 
 A validator may hold several positions, since the committee may draw it more than once. -/
-def ptcPositions (committee : PayloadTimelinessCommittee preset)
-    (validator : ValidatorIndex) : List (Fin preset.PTC_SIZE.toNat) :=
+def ptcPositions (committee : PayloadTimelinessCommittee preset fork)
+    (validator : ValidatorIndex) : List (Fin (ptcSize preset fork).toNat) :=
   -- Each position whose member is the validator.
   (List.finRange _).filter (committee[·] = validator)
 
@@ -572,7 +572,7 @@ So there is no indexed vote, and the leanXMSS check verifies the signature of th
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features
 -/
 def validatePtcMessage (checks : SignatureChecks) (state : BeaconState preset fork)
-    (message : PayloadAttestationMessage fork) (bound : 0 < preset.PTC_SIZE.toNat) :
+    (message : PayloadAttestationMessage fork) (bound : 0 < (ptcSize preset fork).toNat) :
     Except ForkChoiceError Unit := do
   -- The vote is for the current slot.
   let currentSlot ← store.getCurrentSlot config
@@ -581,7 +581,8 @@ def validatePtcMessage (checks : SignatureChecks) (state : BeaconState preset fo
   let valid ← if before : fork < .pq then
     -- Before PQ, its signature is valid as an indexed vote with the validator as its only signer.
     let indexed : IndexedPayloadAttestation preset :=
-      ⟨⟨#[message.validatorIndex], by simpa using Nat.succ_le_of_lt bound⟩, message.data,
+      ⟨⟨#[message.validatorIndex], by
+          simpa [ptcSize_of_lt_pq before] using Nat.succ_le_of_lt bound⟩, message.data,
         message.signature before⟩
     (isValidIndexedPayloadAttestation config checks state indexed).mapError .transition
   else do
@@ -599,7 +600,7 @@ def validatePtcMessage (checks : SignatureChecks) (state : BeaconState preset fo
 
 The store must hold votes for that block. -/
 def recordPtcVotes (gloas : .glamsterdam ≤ fork) (data : PayloadAttestationData)
-    (positions : List (Fin preset.PTC_SIZE.toNat)) :
+    (positions : List (Fin (ptcSize preset fork).toNat)) :
     Except ForkChoiceError (Store preset fork) := do
   -- The votes on the timeliness and the data availability of the payload of the block.
   --
@@ -761,8 +762,8 @@ def recordBlockPtcVotes (checks : SignatureChecks) (signed : SignedBeaconBlock p
     (blockRoot : Root) (state : BeaconState preset fork) :
     Except ForkChoiceError (Store preset fork) :=
   if gloas : .glamsterdam ≤ fork then
-    -- `PTC_SIZE` empty votes on the timeliness and on the data availability of the new block.
-    let noVotes := Vector.replicate preset.PTC_SIZE.toNat none
+    -- No vote yet at any position, on the timeliness and on the data availability of the block.
+    let noVotes := Vector.replicate (ptcSize preset fork).toNat none
     let timelinessVotes := (store.payloadTimelinessVote gloas).insert blockRoot noVotes
     let availabilityVotes := (store.payloadDataAvailabilityVote gloas).insert blockRoot noVotes
     let store := { store with

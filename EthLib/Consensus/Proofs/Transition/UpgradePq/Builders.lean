@@ -79,7 +79,7 @@ private theorem computeBuilders_getElem? (pre : BeaconState preset .hegota) :
 private theorem upgradeToPq_builders_eq {config : Config} {pre : BeaconState preset .hegota}
     {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post) :
     post.builders (by decide) = computeBuilders pre := by
-  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+  obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
   rfl
 
 /-- After a successful upgrade to PQ, the builder registry has the same length.

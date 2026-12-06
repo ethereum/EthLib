@@ -216,7 +216,7 @@ structure BeaconState (preset : Preset) (fork : Fork) where
   /-- From Gloas: the withdrawals that the payload of the latest block must apply. -/
   payloadExpectedWithdrawals : Since .glamsterdam fork (Withdrawals preset fork)
   /-- From Gloas: the payload committees of the previous, current and lookahead epochs. -/
-  ptcWindow : Since .glamsterdam fork (PayloadTimelinessCommitteeWindow preset)
+  ptcWindow : Since .glamsterdam fork (PayloadTimelinessCommitteeWindow preset fork)
   /-- At Heze: the PQ data that validators registered. -/
   validatorPqRegistrations : During .hegota .pq fork ValidatorPQRegistrations
   /-- At Heze: the PQ data that builders registered. -/
