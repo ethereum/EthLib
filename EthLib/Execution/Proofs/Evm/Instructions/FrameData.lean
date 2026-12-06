@@ -458,14 +458,18 @@ theorem rel_approveStep {P : TransactionState → TransactionState → Prop}
     exact refl _
   · exact rel_of_approved refl trans nonce balance store ha
 
+/-- The frame of a view, if any, may not approve payment. -/
+def NoPaymentFrame (frame : Option FrameView) : Prop :=
+  ∀ view, frame = some view → ∀ current, view.frame? = some current →
+    current.flags.approvePayment = false
+
 /-- The frame of the message, if any, may not approve payment.
 
 An approval with payment is the only one that writes the state, by EIP-8141.
 
 A message of no frame transaction has it, and so does each frame without the flag. -/
 def NoPayment (txEnv : TransactionEnvironment fork) : Prop :=
-  ∀ view, txEnv.frame = some view → ∀ frame, view.frame? = some frame →
-    frame.flags.approvePayment = false
+  NoPaymentFrame txEnv.frame
 
 omit [GasMeter Meter] in
 /-- A message of no frame transaction approves no payment. -/
@@ -474,6 +478,14 @@ theorem NoPayment.of_none {txEnv : TransactionEnvironment fork} (h : txEnv.frame
   intro view hv
   rw [h] at hv
   cases hv
+
+omit [GasMeter Meter] in
+/-- A message with the frame of a message that approves no payment approves none either. -/
+theorem NoPayment.of_frame_eq {txEnv txEnv' : TransactionEnvironment fork} (hp : NoPayment txEnv)
+    (h : txEnv'.frame = txEnv.frame) : NoPayment txEnv' := by
+  intro view hv
+  rw [h] at hv
+  exact hp view hv
 
 omit [GasMeter Meter] in
 /-- An approval of a frame that may not approve payment keeps the state, the pool and the payer. -/
