@@ -19,6 +19,7 @@ public import EthLib.Execution.Proofs.Transactions.FrameNoAccount
 public import EthLib.Execution.Proofs.Transactions.FrameOverflow
 public import EthLib.Execution.Proofs.Transactions.FrameNonceLe
 public import EthLib.Execution.Proofs.Transactions.FrameNoncesFit
+public import EthLib.Execution.Proofs.Transactions.FrameNoninterference
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Transactions.FrameSupply

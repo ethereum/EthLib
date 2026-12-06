@@ -1347,7 +1347,8 @@ theorem processMessage_agrees [LawfulGasMeter Meter] {block : BlockState}
     (hcurrent : message.currentTarget ∈ state.accountReads)
     -- In an assertion frame, TXTRACE reads the value before the transaction of each write.
     --
-    -- A fresh transaction state has no write, so every write is read there.
+    -- Every step, message and rollback keeps every write read, so it holds when an assertion frame
+    -- starts.
     (hwrites : AssertFrame message.txEnv → WritesRead fork message.txEnv.frame state)
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     -- A first run that fails with an error that aborts the execution is not covered.
@@ -1379,7 +1380,8 @@ theorem processCreateMessage_agrees [LawfulGasMeter Meter] {block : BlockState}
     (hcurrent : message.currentTarget ∈ state.accountReads)
     -- In an assertion frame, TXTRACE reads the value before the transaction of each write.
     --
-    -- A fresh transaction state has no write, so every write is read there.
+    -- Every step, message and rollback keeps every write read, so it holds when an assertion frame
+    -- starts.
     (hwrites : AssertFrame message.txEnv → WritesRead fork message.txEnv.frame state)
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     -- A first run that fails with an error that aborts the execution is not covered.

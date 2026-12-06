@@ -155,7 +155,8 @@ private theorem stepRules_senderStep : StepRules fork SenderStep where
       (hbc.2.2 (by rw [hab.1]; exact hkl) (by rw [hab.1]; exact hab.2.1.2 _ hc) address)⟩
   static h := ⟨h.message, stepRules_keepsNonceOrCode.static h, fun _ _ _ =>
     .inr (.of_sameOutside h.state List.not_mem_nil)⟩
-  sstore evm key value state h hr := ⟨rfl, stepRules_keepsNonceOrCode.sstore evm key value state h hr,
+  sstore evm key value state h hr :=
+    ⟨rfl, stepRules_keepsNonceOrCode.sstore evm key value state h hr,
     fun _ hc address => by
       by_cases ha : address = evm.message.currentTarget
       · rw [ha]

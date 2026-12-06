@@ -2253,6 +2253,13 @@ Not yet released.
   They state the coverage of the transaction at each index with the new `RunCovered`: through `checkInclusion` and `processTransaction` before Hegotá or for a transaction other than a frame transaction, and through `checkFrameInclusion` and `processFrameTransaction` for a frame transaction.
   New: `applyFrameTransaction_covers`, `applyBodyTransaction_extends`, `applyBodyTransaction_runCovered` and `RunCovered.mono`.
 
+- In Lean, each transaction of a block that passes depends only on what its block access list names, frame transactions of EIP-8141 included.
+  `stateTransition_transaction_agrees` (`Blocks/AccessListAgrees.lean`) drops its hypothesis `regular`, and states the transaction at each index with the new `RunAgrees`.
+  Before Hegotá, or for a transaction other than a frame transaction, its clause is the old conclusion.
+  For a frame transaction, `checkFrameInclusion` on an agreeing block state accepts it with a state that agrees, from which `processFrameTransaction` gives the same output up to an agreeing state.
+  The new `Transactions/FrameNoninterference.lean` proves it: `checkFrameInclusion_agrees` for any sets that hold the reads of the checks; `executeFrame_agrees`, `runFrames_agrees`, `processFrameTransaction_agrees` and `frameTransaction_agrees` for sets that also cover the block and hold the reads of the run.
+  These four take the nonce manager in the sets when the transaction has nonce keys; a block access list names it, since it names one of its slots.
+
 - In Lean, the nonce theorems of a block, its body and a run of blocks now cover the frame transactions of EIP-8141.
   `applyTransactions_keepsNonces`, `applyTransactions_nonce_gt`, `applyTransactions_sender_nonceAbove`, `applyTransactions_nonce_lt`, `applyBody_keepsNonces`, `applyBody_nonce_gt`, `applyBody_sender_nonceAbove`, `applyBody_nonce_lt`, `ChainRun.nonce_lt` and `ChainRun.eq_of_nonce_eq` (`Blocks/Replay.lean`) no longer ask for blocks with no frame transaction.
   A frame transaction lowers no nonce (`Transactions.processFrameTransaction_nonceLe`, new `Transactions/FrameNonceLe.lean`, with `Transactions.FrameNonceLe` and `Transactions.frameSteps_nonceLe`), and a transaction whose signature names a sender is no frame transaction (`recoverSender_not_frame`).

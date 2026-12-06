@@ -104,7 +104,8 @@ theorem frameStepRules_refundKept :
     ⟨hc', h1.trans h2⟩
   static h := .of_eq (stepRules_keepsPlain.static h) h.refund
     (nonceOrCodeSlots_of_readsMore slotsOf_clearedSlots h.tracker)
-  sstore evm key value state h hr := .of_keepsPlain (stepRules_keepsPlain.sstore evm key value state h hr)
+  sstore evm key value state h hr :=
+    .of_keepsPlain (stepRules_keepsPlain.sstore evm key value state h hr)
     fun hc => by
       -- The cleared slots change at the written slot only, as the refund of the write covers.
       have hcard := card_nonceOrCodeSlots_setStorage slotsOf_clearedSlots hc h

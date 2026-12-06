@@ -158,7 +158,9 @@ theorem consumeNonceSet_agrees (h : AgreesOn account slot code s1 s2) {tx : Fram
 
 A refusal or a halt in the first is the same in the second.
 
-An approval in the first is one in the second with agreeing states. -/
+An approval in the first is one in the second with agreeing states.
+
+An abort in the first says nothing of the second. -/
 def ApprovalAgrees (account : Address → Prop) (slot : Address → Bytes32 → Prop)
     (code : Base.Hash32 → Prop) : ApprovalOutcome → ApprovalOutcome → Prop
   | .refused, o2 => o2 = .refused

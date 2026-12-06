@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.AccessListComplete
 public import EthLib.Execution.Proofs.Blocks.CallsAgree
+public import EthLib.Execution.Proofs.Transactions.FrameNoninterference
 public import EthLib.Execution.Proofs.Transactions.NoninterferenceRun
 
 /-!
@@ -114,14 +115,47 @@ private theorem checkInclusion_of_sender {fork : Fork} {chainId : UInt64}
     simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, bind, Except.bind]
     rfl
 
+/-- A transaction that enters the body after `before` runs alike on agreeing block states.
+
+Those block states agree with the one of `before` on what the list `bal` names.
+
+Before Hegotá, or for a transaction other than a frame transaction, it is accepted alike.
+
+It then gives the same output.
+
+A frame transaction is accepted with an agreeing state, from which it gives the same output.
+
+Each output differs only in its state, which agrees on what the list names. -/
+def RunAgrees {fork : Fork} (env : BlockEnvironment fork) (before : BodyOutput fork)
+    (tx : Transaction) (bal : BlockAccessList) : Prop :=
+  ((fork < .hegota ∨ tx.isFrame = false) → ∃ included out,
+    checkInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok included ∧
+    processTransaction env before.block included tx = .ok out ∧
+    ∀ other, BlockState.AgreesOnList bal before.block other →
+      checkInclusion env.chainId env before.gas (.ofBlock other) tx = .ok included ∧
+      ∃ out', processTransaction env other included tx = .ok out' ∧
+        out' = { out with state := out'.state } ∧
+        TransactionState.AgreesOnList bal before.block out.state out'.state) ∧
+  ∀ frame, tx = .frame frame → ∃ included out,
+    checkFrameInclusion env.chainId env before.gas (.ofBlock before.block) frame =
+      .ok included ∧
+    processFrameTransaction fork env included.validation (included.env frame) included.fees
+      (baseFeeOf env) (blobGasPriceOf env) included.state = .ok out ∧
+    ∀ other, BlockState.AgreesOnList bal before.block other →
+      ∃ s', checkFrameInclusion env.chainId env before.gas (.ofBlock other) frame =
+          .ok { included with state := s' } ∧
+        TransactionState.AgreesOnList bal before.block included.state s' ∧
+        ∃ out', processFrameTransaction fork env included.validation (included.env frame)
+            included.fees (baseFeeOf env) (blobGasPriceOf env) s' = .ok out' ∧
+          out' = { out with state := out'.state } ∧
+          TransactionState.AgreesOnList bal before.block out.state out'.state
+
 /-- From Glamsterdam, each transaction of a block that passes depends only on what its list names.
 
-From Hegotá, the block must hold no frame transaction. -/
+That holds for frame transactions too. -/
 theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
-    (hFork : .glamsterdam ≤ fork)
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
-    (h : stateTransition chain block checkSeal = .ok post) :
+    (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body,
       recentHashes chain.recent = .ok hashes ∧
       env = blockEnvironment chain.config hashes block.header chain.parentFork ∧
@@ -132,37 +166,36 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
       startSystemCalls env block.header.parentHash (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok body ∧
       -- The transaction at index `i`, from 0, runs after the system calls.
       --
-      -- It also runs after the transactions before it.
-      ∀ i (hi : i < block.transactions.length), ∃ before included out,
+      -- It also runs after the transactions before it, and runs alike on agreeing block states.
+      ∀ i (hi : i < block.transactions.length), ∃ before,
         applyTransactions env body (block.transactions.take i) = .ok before ∧
-        checkInclusion env.chainId env before.gas (.ofBlock before.block)
-          block.transactions[i] = .ok included ∧
-        processTransaction env before.block included block.transactions[i] = .ok out ∧
-        -- Take another block state that agrees with the state before it on what the list names.
-        ∀ other, BlockState.AgreesOnList output.body.builder.build before.block other →
-          -- The transaction is accepted alike there.
-          checkInclusion env.chainId env before.gas (.ofBlock other) block.transactions[i] =
-            .ok included ∧
-          ∃ out', processTransaction env other included block.transactions[i] = .ok out' ∧
-            -- It gives the same gas used, block gas, logs and error.
-            out' = { out with state := out'.state } ∧
-            -- It leaves a state that agrees on what the list names, with the same tracker.
-            TransactionState.AgreesOnList output.body.builder.build before.block
-              out.state out'.state := by
+        RunAgrees env before block.transactions[i] output.body.builder.build := by
   obtain ⟨hashes, env, output, body, -, -, hHashes, hEnv, hOutput, hBal, -, hStart, -, hTx, -, -⟩ :=
     stateTransition_accessList_covers hFork h
   refine ⟨hashes, env, output, body, hHashes, hEnv, hOutput, hBal, hStart, fun i hi => ?_⟩
   obtain ⟨before, hBefore, hRunCovered⟩ := hTx i hi
-  obtain ⟨included, out, hIncluded, hRun, hCovers⟩ := hRunCovered.1
-    (regular.imp_right fun hall => hall _ (List.getElem_mem hi))
-  refine ⟨before, included, out, hBefore, hIncluded, hRun, fun other hagree => ?_⟩
   have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hFork
-  have hSender := hCovers.accountRead _ (sender_mem_processTransaction hParis hRun)
-  have hFresh := TransactionState.AgreesOn.ofBlock hagree
-  refine ⟨checkInclusion_of_sender hIncluded (hFresh.getAccount_eq (.inr hSender))
-    (hFresh.getCode_eq (.inr (.inr ⟨_, hSender, rfl⟩))), ?_⟩
-  exact processTransaction_agrees hParis ⟨fun address h => ⟨address, h, rfl⟩⟩ hagree hRun
-    hCovers.readsIn
+  have covers : CoversBlock before.block output.body.builder.build.NamesAccount
+      (output.body.builder.build.NamesCode before.block) := ⟨fun address h => ⟨address, h, rfl⟩⟩
+  refine ⟨before, hBefore, fun regular => ?_, fun frame hframe => ?_⟩
+  · obtain ⟨included, out, hIncluded, hRun, hCovers⟩ := hRunCovered.1 regular
+    refine ⟨included, out, hIncluded, hRun, fun other hagree => ?_⟩
+    have hSender := hCovers.accountRead _ (sender_mem_processTransaction hParis hRun)
+    have hFresh := TransactionState.AgreesOn.ofBlock hagree
+    refine ⟨checkInclusion_of_sender hIncluded (hFresh.getAccount_eq (.inr hSender))
+      (hFresh.getCode_eq (.inr (.inr ⟨_, hSender, rfl⟩))), ?_⟩
+    exact processTransaction_agrees hParis covers hagree hRun hCovers.readsIn
+  · obtain ⟨included, out, hIncluded, hRun, hCovers⟩ := hRunCovered.2 frame hframe
+    refine ⟨included, out, hIncluded, hRun, fun other hagree => ?_⟩
+    -- The list names the nonce manager when it names one of its slots.
+    have hnm : frame.nonceKeys ≠ [] → output.body.builder.build.NamesAccount
+        FrameTransactions.NONCE_MANAGER := fun hne => by
+      obtain ⟨key, hkey⟩ := List.exists_mem_of_ne_nil _ hne
+      obtain ⟨entry, hmem, haddr, -⟩ := hCovers.readsIn.slot _ _
+        ((readsLe_processFrameTransaction hRun).storageReads _ _
+          ((reads_checkFrameInclusion hIncluded).2 key hkey))
+      exact ⟨entry, hmem, haddr⟩
+    exact frameTransaction_agrees covers hagree hnm hIncluded hRun hCovers.readsIn
 
 /-- From Glamsterdam, the calls of a block that passes depend only on what its list names.
 
