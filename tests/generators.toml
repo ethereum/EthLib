@@ -176,6 +176,11 @@ computes = "the known-answer files of the Keccak team, whose program is not in t
 version = "KeccakKAT-3.zip (January 2011)"
 source = "bindings/python/tests/keccak/kat/README.md"
 
+[generators."Foundry cast keccak"]
+computes = "Keccak-256 of the literal key and domain bytes in each deposit key case"
+version = "cast 1.10.0"
+source = "tests/consensus/deposit_pubkey/README.md"
+
 [generators."NIST CAVS"]
 computes = "the Cryptographic Algorithm Validation System of NIST"
 version = "the version in each file header: SHA-256 and SHA-512 short and long messages 11.0, SHA-256 and SHA-512 Monte Carlo 11.1, AES ECB 11.1, AES-GCM 14.0"
@@ -511,6 +516,10 @@ generator = "Wycheproof, David Benjamin's scripts"
 [[directories."tests/cryptography/hash_to_curve"]]
 cases = ["**"]
 generator = "RFC 9380 proof of concept"
+
+[[directories."tests/consensus/deposit_pubkey"]]
+cases = ["*/data.yaml"]
+generator = "Foundry cast keccak"
 
 [[directories."tests/cryptography/keccak"]]
 cases = ["hash/hash_case_short_len_*/**", "hash/hash_case_long_len_*/**", "hash_512/**", "permutation/**"]

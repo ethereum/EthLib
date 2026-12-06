@@ -16,8 +16,9 @@ Not yet released.
   `prefix_of_drawAggregators` shows that the draws keep the aggregators drawn before first, in their order.
 
 - In Lean, `Consensus.computeDepositPubkey` reads a PQ deposit's 48-byte key field.
-  A field with the XMSS prefix recovers the original key; a legacy field gives the same derived XMSS key as fork migration.
-  `computeLegacyVrfRoot` derives the legacy validator's VRF root with a different domain byte.
+  `isLegacyPubkey_append_iff` shows that `isLegacyPubkey` compares the first 16 bytes with `XMSS_DEPOSIT_PREFIX`.
+  `computeDepositPubkey_prefixed` recovers the original XMSS key after that prefix; `computeDepositPubkey_legacy` gives the same key as `computeLegacyXmssPubkey` for any other prefix.
+  `computeLegacyXmssPubkey` and `computeLegacyVrfRoot` hash the old key followed by `LEGACY_XMSS_PUBKEY_DOMAIN` and `LEGACY_VRF_ROOT_DOMAIN`, respectively.
 
 - In Lean, `Totality/Departures.lean` counts the validators that leave the active set, and bounds the weight of the flags by that count (part of [#2601](https://github.com/ethereum/EthLib/issues/2601)).
   - `departingAt state epoch` counts the positions active at the epoch before and not at the epoch, and `departedSince state first` sums it over the epochs from a first one to the one before the current epoch.
