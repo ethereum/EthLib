@@ -4332,6 +4332,15 @@ touched pectra EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolve
 touched fusaka EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolve
 touched glamsterdam EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolve
 touched hegota EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolve
+touched phase0 EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolvedAuthData
+touched altair EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolvedAuthData
+touched bellatrix EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolvedAuthData
+touched shapella EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolvedAuthData
+touched dencun EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolvedAuthData
+touched pectra EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolvedAuthData
+touched fusaka EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolvedAuthData
+touched glamsterdam EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolvedAuthData
+touched hegota EthLib.Consensus.KeymanagerApi.BuilderEntrySetting.resolvedAuthData
 touched phase0 EthLib.Consensus.KeymanagerApi.DeleteStatus.carriesData
 touched altair EthLib.Consensus.KeymanagerApi.DeleteStatus.carriesData
 touched bellatrix EthLib.Consensus.KeymanagerApi.DeleteStatus.carriesData
