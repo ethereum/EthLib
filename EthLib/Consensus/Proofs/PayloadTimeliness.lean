@@ -680,4 +680,108 @@ theorem getPtc_initializePtcWindow {config : Config} {state : BeaconState preset
       .ok position := positionOk
   simp [getPtc, moved, bind, Except.bind, pure, Except.pure, inRange]
 
+/-- The validators that the search starts from are the first ones it returns. -/
+private theorem prefix_of_balanceWeightedSearch {indices : Array ValidatorIndex}
+    {balances : Array Gwei} {order : Nat → Nat} {seed : Bytes32} {size : Nat} :
+    ∀ {selected : Array ValidatorIndex} {bound : selected.size ≤ size} {i : Nat}
+      {random : { random // random = drawHash fork seed i }}
+      {result : Vector ValidatorIndex size},
+      balanceWeightedSearch preset fork indices balances order seed size selected bound i random =
+        .ok result →
+      selected.toList <+: result.toList := by
+  intro selected bound i random result found
+  obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
+  induction left using Nat.strongRecOn generalizing selected i random with
+  | _ left ih =>
+    unfold balanceWeightedSearch at found
+    split at found
+    · cases found
+      exact List.prefix_refl _
+    simp only [bind, Except.bind] at found
+    split at found
+    · cases found
+    split at found
+    · refine List.IsPrefix.trans ?_ (ih (2 ^ 64 - (i + 1)) (by omega) found rfl)
+      split
+      · simp only [Array.toList_push]
+        exact List.prefix_append _ _
+      · exact List.prefix_refl _
+    · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at found
+
+/-- When a search for more validators succeeds, a search for fewer draws its first ones.
+
+Both start from the same validators and the same draw. -/
+theorem balanceWeightedSearch_take {indices : Array ValidatorIndex} {balances : Array Gwei}
+    {order : Nat → Nat} {seed : Bytes32} {small big : Nat} (le : small ≤ big) :
+    ∀ {selected : Array ValidatorIndex} (fewer : selected.size ≤ small)
+      (more : selected.size ≤ big) {i : Nat} {random : { random // random = drawHash fork seed i }}
+      {result : Vector ValidatorIndex big},
+      balanceWeightedSearch preset fork indices balances order seed big selected more i random =
+        .ok result →
+      balanceWeightedSearch preset fork indices balances order seed small selected fewer i random =
+        .ok ((result.take small).cast (Nat.min_eq_left le)) := by
+  intro selected fewer more i random result found
+  obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
+  induction left using Nat.strongRecOn generalizing selected i random with
+  | _ left ih =>
+    by_cases full : selected.size = small
+    · -- The small search stops here, and the big one returns its validators first.
+      obtain ⟨rest, extended⟩ := prefix_of_balanceWeightedSearch found
+      rw [balanceWeightedSearch]
+      split
+      · congr 1
+        apply Vector.toList_inj.mp
+        simp only [Vector.toList_cast, Vector.toList_take, ← extended, Vector.toList_mk]
+        rw [List.take_left' (by simp [full])]
+      · contradiction
+    · -- Neither search is full, so both make the same draw.
+      unfold balanceWeightedSearch at found
+      rw [balanceWeightedSearch]
+      split at found
+      · omega
+      split
+      · contradiction
+      simp only [bind, Except.bind] at found ⊢
+      split at found
+      · cases found
+      rename_i accepted _
+      split at found
+      · rename_i inRange
+        simp only [inRange, ↓reduceIte]
+        -- The two searches take the same validators, under bounds of different types.
+        cases accepted <;> simp only [Bool.false_eq_true, ↓reduceIte] at found ⊢ <;>
+          exact ih (2 ^ 64 - (i + 1)) (by omega) _ _ found rfl
+      · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at found
+
+/-- When a selection of more validators succeeds, a selection of fewer draws its first ones. -/
+theorem computeBalanceWeightedSelection_take {state : BeaconState preset fork}
+    {indices : Array ValidatorIndex} {seed : Bytes32} {small big : UInt64} {shuffleIndices : Bool}
+    (le : small.toNat ≤ big.toNat) {result : Vector ValidatorIndex big.toNat}
+    (computed :
+      computeBalanceWeightedSelection state indices seed big shuffleIndices = .ok result) :
+    computeBalanceWeightedSelection state indices seed small shuffleIndices =
+      .ok ((result.take small.toNat).cast (Nat.min_eq_left le)) := by
+  unfold computeBalanceWeightedSelection at computed ⊢
+  by_cases empty : indices.size = 0
+  · simp [empty, bind, Except.bind, throw, throwThe, MonadExcept.throw,
+      MonadExceptOf.throw] at computed
+  by_cases fits : indices.size < 2 ^ 64
+  · simp only [empty, fits, ↓reduceIte, bind, Except.bind, pure, Except.pure] at computed ⊢
+    split at computed
+    · cases computed
+    split at computed
+    · cases computed
+    rename_i shuffleFree
+    -- A shuffled selection that fails for fewer validators fails for more.
+    split
+    · rename_i guard
+      obtain ⟨shuffled, nonzero, large⟩ := guard
+      refine absurd ⟨shuffled, fun zero => nonzero ?_, large⟩ shuffleFree
+      apply UInt64.toNat_inj.mp
+      simp only [zero, UInt64.toNat_zero] at le ⊢
+      omega
+    · exact balanceWeightedSearch_take le (Nat.zero_le _) (Nat.zero_le _) computed
+  · simp [empty, fits, bind, Except.bind, throw, throwThe, MonadExcept.throw,
+      MonadExceptOf.throw] at computed
+
 end EthLib.Consensus
