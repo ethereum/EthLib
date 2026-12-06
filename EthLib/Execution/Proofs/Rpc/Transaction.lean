@@ -32,13 +32,16 @@ open EthLib.Execution.Transactions
 
 /-- The parity of a typed transaction is below 256, so that it fits the byte of its JSON form.
 
-A legacy transaction has no parity, and always satisfies it. -/
+A legacy transaction has no parity, and always satisfies it.
+
+A frame transaction never satisfies it: its JSON form does not read back. -/
 def ParityIsByte : Transaction → Prop
   | .legacy _ => True
   | .accessList tx => tx.yParity.toNat < 256
   | .feeMarket tx => tx.yParity.toNat < 256
   | .blob tx => tx.yParity.toNat < 256
   | .setCode tx => tx.yParity.toNat < 256
+  | .frame _ => False
 
 /-- The reader of bytes reads back the quantity of any number below 256. -/
 private theorem byte_quantityJson (what : String) {n : Nat} (h : n < 256) :
@@ -82,7 +85,7 @@ private theorem names_distinct (gp : Nat) (tx : Transaction) :
 private def txNames : List String :=
   ["type", "nonce", "gas", "value", "input", "to", "gasPrice", "v", "r", "s", "chainId",
     "accessList", "yParity", "maxPriorityFeePerGas", "maxFeePerGas", "maxFeePerBlobGas",
-    "blobVersionedHashes", "authorizationList"]
+    "blobVersionedHashes", "authorizationList", "sender", "nonceKeys", "maxFee"]
 
 /-- Each field of a transaction has one of the names of `txNames`. -/
 private theorem names_subset (gp : Nat) (tx : Transaction) :
@@ -225,6 +228,7 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
   have ty3 : UInt8.toNat 3 = 3 := rfl
   have ty4 : UInt8.toNat 4 = 4 := rfl
   cases tx with
+  | frame _ => exact h.elim
   | legacy t =>
     obtain rfl := hg0 t rfl
     obtain ⟨fs, hfs, hl, rd⟩ := fields_transaction extra t.gasPrice.toNat (.legacy t) hx hdis
@@ -390,6 +394,7 @@ theorem parityIsByte_of_recoverSender {fork : Fork} {tx : Transaction} {sender :
   obtain ⟨a, ha⟩ := signingInput_of_recoverSender h
   cases tx with
   | legacy t => trivial
+  | frame t => simp [signingInput] at ha
   | _ =>
     obtain ⟨_, -, ha⟩ := bind_ok_iff.mp ha
     obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha

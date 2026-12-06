@@ -409,8 +409,10 @@ theorem effectiveGasPrice_description {baseFee : Nat} {tx : Transaction}
         -- The priority part is the least of two amounts.
         --
         -- They are the maximum fee minus the base fee, and the maximum priority fee.
-        baseFee + min ((t.maxFeePerGas.toNat : Int) - baseFee) t.maxPriorityFeePerGas.toNat := by
-  rcases tx with t | t | t | t | t <;>
+        baseFee + min ((t.maxFeePerGas.toNat : Int) - baseFee) t.maxPriorityFeePerGas.toNat
+      -- A frame transaction has no price per gas of its own here.
+      | .frame _ => 0 := by
+  rcases tx with t | t | t | t | t | t <;>
     simp only [Transaction.maxFeePerGas] at h <;>
     simp only [effectiveGasPrice, effectiveGasPrice.feeMarket] <;> omega
 
@@ -538,7 +540,8 @@ theorem Valid.effectiveGasPrice_receiptInfos {v : ChainView} {checkSeal : Bool}
       | .legacy t | .accessList t => t.gasPrice.toNat
       | .feeMarket t | .blob t | .setCode t => v.canonical[i + 1].baseFee +
           min ((t.maxFeePerGas.toNat : Int) - v.canonical[i + 1].baseFee)
-            t.maxPriorityFeePerGas.toNat := by
+            t.maxPriorityFeePerGas.toNat
+      | .frame _ => 0 := by
   obtain ⟨hk', hinfo'⟩ := List.getElem?_eq_some_iff.mp hinfo
   obtain ⟨-, -, hall⟩ := BlockRecord.receiptInfos_eq_ok h
   obtain ⟨tx', receipt, htx', -, hri⟩ := hall k hk'
@@ -606,8 +609,11 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
         v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork)) tx +
       Fees.BlobBaseFee.calculateTotalBlobGas tx * blobGasPriceOf (blockEnvironment v.config hashes
         v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork) := by
+    have hnf := validateTransaction_not_frame (checkInclusion_ok hinc).2.1
     rw [hprice, hbase, hblob]
-    rcases tx with t | t | t | t | t <;>
+    rcases tx with t | t | t | t | t | t
+    case frame => simp [Transaction.isFrame] at hnf
+    all_goals
       simp [Fees.BlobBaseFee.calculateTotalBlobGas, Fees.BlobBaseFee.GAS_PER_BLOB,
         blobGasPriceOf, blockEnvironment, Evm.BlockEnvironment.blobBaseFee]
   obtain ⟨hle, hbal, -⟩ := buyGas_sender hfee hbought

@@ -78,9 +78,11 @@ def typedFields (type : UInt8) (chainId : UInt64) (nonce : Nat) (gas value : U25
 
 /-- The fields of a signed transaction, with the price per gas that it pays as its gas price.
 
-Every kind has its type, its nonce, its gas, its value, its input and the two integers `r` and `s`.
+Every kind of one call has its type, nonce, gas, value, input and the two integers `r` and `s`.
 
-Every kind also has its recipient, and a creation has the recipient `null`. -/
+Every kind also has its recipient, and a creation has the recipient `null`.
+
+A frame transaction has none of these fields but its type: it shows its own. -/
 def transactionFields (gasPrice : Nat) : Transaction → List (String × Json)
   -- A legacy transaction also has its gas price and `v`.
   | .legacy tx =>
@@ -118,6 +120,16 @@ def transactionFields (gasPrice : Nat) : Transaction → List (String × Json)
         ("maxPriorityFeePerGas", u256Json tx.maxPriorityFeePerGas),
         ("maxFeePerGas", u256Json tx.maxFeePerGas),
         ("authorizationList", listJson authorizationJson tx.authorizations)]
+  -- No schema of the API defines a frame transaction yet, and the reader rejects type 6.
+  --
+  -- It shows the type, the chain, the sender, the nonce fields, the fees and the blob hashes.
+  | .frame tx =>
+    [("type", byteJson FrameTransactions.FRAME_TX_TYPE), ("chainId", quantityJson tx.chainId.toNat),
+      ("sender", dataJson tx.sender.toList), ("nonce", quantityJson tx.nonceSeq.toNat),
+      ("nonceKeys", listJson u256Json tx.nonceKeys), ("gasPrice", quantityJson gasPrice),
+      ("maxFee", quantityJson tx.fees.maxFee),
+      ("maxPriorityFeePerGas", quantityJson tx.fees.maxPriorityFeePerGas),
+      ("blobVersionedHashes", listJson versionedHashJson tx.blobVersionedHashes)]
 
 /-- A signed transaction as JSON, outside a block.
 

@@ -262,8 +262,8 @@ theorem validateTransaction_eq_ok_iff {fork : Fork} {sender : Address} {tx : Tra
         --
         -- Its priority fee per gas is at most its maximum fee per gas.
         --
-        -- Its type exists at the fork.
-        validateTransaction.feesInverted tx = false ∧ tx.fork ≤ fork := by
+        -- Its type exists at the fork, and it is not a frame transaction.
+        validateTransaction.feesInverted tx = false ∧ tx.fork ≤ fork ∧ tx.isFrame = false := by
   unfold validateTransaction
   by_cases hg : fork ≥ .glamsterdam
   · have hlt : ¬ fork < .glamsterdam := Nat.not_lt.mpr hg
@@ -271,18 +271,18 @@ theorem validateTransaction_eq_ok_iff {fork : Fork} {sender : Address} {tx : Tra
       Except.ok.injEq, hlt, false_implies, implies_true, forall_const, true_and,
       Bool.false_eq_true]
     constructor
-    · rintro ⟨hType, hNonce, hInit, hTotal, hFees, hContents, hMin, hBound, rfl⟩
-      exact ⟨rfl, hMin, hNonce, hInit, ⟨hTotal, hBound, hContents⟩, hFees, hType⟩
-    · rintro ⟨rfl, hMin, hNonce, hInit, ⟨hTotal, hBound, hContents⟩, hFees, hType⟩
-      exact ⟨hType, hNonce, hInit, hTotal, hFees, hContents, hMin, hBound, rfl⟩
+    · rintro ⟨hType, hFrame, hNonce, hInit, hTotal, hFees, hContents, hMin, hBound, rfl⟩
+      exact ⟨rfl, hMin, hNonce, hInit, ⟨hTotal, hBound, hContents⟩, hFees, hType, hFrame⟩
+    · rintro ⟨rfl, hMin, hNonce, hInit, ⟨hTotal, hBound, hContents⟩, hFees, hType, hFrame⟩
+      exact ⟨hType, hFrame, hNonce, hInit, hTotal, hFees, hContents, hMin, hBound, rfl⟩
   · have hlt : fork < .glamsterdam := Nat.lt_of_not_le hg
     simp only [hg, ↓reduceIte, bind_unit_ok_iff, ensure_ok_iff, pure, Except.pure,
       Except.ok.injEq, hlt, false_implies, forall_const, true_and, Bool.false_eq_true]
     constructor
-    · rintro ⟨hType, hMin, hInit, hCap, hNonce, hFees, rfl⟩
-      exact ⟨rfl, hMin, hNonce, hInit, hCap, hFees, hType⟩
-    · rintro ⟨rfl, hMin, hNonce, hInit, hCap, hFees, hType⟩
-      exact ⟨hType, hMin, hInit, hCap, hNonce, hFees, rfl⟩
+    · rintro ⟨hType, hFrame, hMin, hInit, hCap, hNonce, hFees, rfl⟩
+      exact ⟨rfl, hMin, hNonce, hInit, hCap, hFees, hType, hFrame⟩
+    · rintro ⟨rfl, hMin, hNonce, hInit, hCap, hFees, hType, hFrame⟩
+      exact ⟨hType, hFrame, hMin, hInit, hCap, hNonce, hFees, rfl⟩
 
 /-- Before Glamsterdam, the gas, nonce and fee rules give the same result for every sender. -/
 theorem validateTransaction_sender_of_lt_glamsterdam {fork : Fork} (h : fork < .glamsterdam)
@@ -316,8 +316,14 @@ theorem validateTransaction_ok {fork : Fork} {sender : Address} {tx : Transactio
 /-- A transaction that passes the type, gas, nonce and fee rules has a type that the fork has. -/
 theorem validateTransaction_fork_le {fork : Fork} {sender : Address} {tx : Transaction}
     {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.fork ≤ fork := by
-  obtain ⟨-, -, -, -, -, -, -, hType⟩ := validateTransaction_eq_ok_iff.mp h
+  obtain ⟨-, -, -, -, -, -, -, hType, -⟩ := validateTransaction_eq_ok_iff.mp h
   exact hType
+
+/-- A transaction that passes the type, gas, nonce and fee rules is not a frame transaction. -/
+theorem validateTransaction_not_frame {fork : Fork} {sender : Address} {tx : Transaction}
+    {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.isFrame = false := by
+  obtain ⟨-, -, -, -, -, -, -, -, hFrame⟩ := validateTransaction_eq_ok_iff.mp h
+  exact hFrame
 
 /-- Before Glamsterdam, rules that keep the caps at `2^24` give the check of a real block. -/
 theorem validateTransaction_of_gasCap {fork : Fork} (hg : fork < .glamsterdam) {sender : Address}

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Fees.BlobBaseFee
+public import EthLib.Execution.Transactions.BlobGas
 public import EthLib.Execution.FrameTransactions.Errors
 public import EthLib.Execution.FrameTransactions.Types
 
@@ -31,7 +32,7 @@ open EthLib.Execution.FrameTransactions
 /-- The blob gas of a frame transaction: the blob gas of one blob for each of its blobs. -/
 def frameBlobGas (tx : FrameTransaction) : Nat :=
   -- EIP-8141, Fee budget: `2^17` gas per blob.
-  GAS_PER_BLOB * tx.blobVersionedHashes.length
+  calculateTotalBlobGas (.frame tx)
 
 /-- The least fee of a frame transaction: its maximum gas and its blob gas at the base fees. -/
 def requiredMaxFee (tx : FrameTransaction) (maxGas baseFee blobBaseFee : Nat) : Nat :=

@@ -19,11 +19,12 @@ namespace EthLib.Execution.Fees.BlobBaseFee
 
 open EthLib.Execution.Transactions
 
-/-- A transaction that is not of type 3 uses no blob gas. -/
-theorem calculateTotalBlobGas_eq_zero {tx : Transaction} (h : ∀ b, tx ≠ .blob b) :
-    calculateTotalBlobGas tx = 0 := by
+/-- A transaction of neither type 3 nor type 6 uses no blob gas. -/
+theorem calculateTotalBlobGas_eq_zero {tx : Transaction} (h : ∀ b, tx ≠ .blob b)
+    (hFrame : tx.isFrame = false) : calculateTotalBlobGas tx = 0 := by
   cases tx with
   | blob b => exact absurd rfl (h b)
+  | frame _ => cases hFrame
   | _ => rfl
 
 /-- The fee of the blobs grows with the excess blob gas. -/

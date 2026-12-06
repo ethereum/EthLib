@@ -136,4 +136,14 @@ structure InsufficientMaxFee where
   required : Nat
   deriving DecidableEq, Repr
 
+/-- Why a frame transaction is invalid once its frames run. -/
+inductive FrameInvalidity where
+  /-- A `VERIFY` frame failed, at `index`, counted from 0. -/
+  | verifyFailed (index : Nat)
+  /-- A `SENDER` frame, at `index`, runs before the sender approved execution. -/
+  | senderNotApproved (index : Nat)
+  /-- No frame approved payment. -/
+  | noPayer
+  deriving DecidableEq, Repr
+
 end EthLib.Execution.FrameTransactions

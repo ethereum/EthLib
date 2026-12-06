@@ -61,17 +61,22 @@ def blobGasPriceOf {fork : Fork} (env : BlockEnvironment fork) : Nat :=
 
 /-! ## The price per gas -/
 
-/-- The most wei per gas that a transaction pays: its gas price, or its maximum fee. -/
+/-- The most wei per gas that a transaction pays: its gas price, or its maximum fee.
+
+It is 0 for a frame transaction, whose one maximum fee covers all its gas. -/
 def Transaction.maxFeePerGas : Transaction → Nat
   | .legacy tx => tx.gasPrice.toNat
   | .accessList tx => tx.gasPrice.toNat
   | .feeMarket tx => tx.maxFeePerGas.toNat
   | .blob tx => tx.maxFeePerGas.toNat
   | .setCode tx => tx.maxFeePerGas.toNat
+  | .frame _ => 0
 
 /-- The price per gas that a transaction pays, at a base fee per gas of `baseFee`.
 
-[EIP-1559](https://eips.ethereum.org/EIPS/eip-1559#specification) defines it. -/
+[EIP-1559](https://eips.ethereum.org/EIPS/eip-1559#specification) defines it.
+
+It is 0 for a frame transaction, whose price comes from its fee budget instead. -/
 def effectiveGasPrice (baseFee : Nat) : Transaction → Nat
   -- `p = T_p` if `T_x` is 0 or 1: a transaction with a gas price pays that price.
   | .legacy tx => tx.gasPrice.toNat
@@ -86,6 +91,7 @@ def effectiveGasPrice (baseFee : Nat) : Transaction → Nat
   | .feeMarket tx => feeMarket tx.maxPriorityFeePerGas.toNat tx.maxFeePerGas.toNat
   | .blob tx => feeMarket tx.maxPriorityFeePerGas.toNat tx.maxFeePerGas.toNat
   | .setCode tx => feeMarket tx.maxPriorityFeePerGas.toNat tx.maxFeePerGas.toNat
+  | .frame _ => 0
 where
   /-- The base fee plus the priority fee, capped so that the sum stays within the maximum fee. -/
   feeMarket (maxPriorityFee maxFee : Nat) : Nat :=

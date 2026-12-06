@@ -152,24 +152,34 @@ def Transaction.chainId (fork : Fork) : Transaction → Except TransactionError 
   | .feeMarket tx => .ok (some (.ofNat 256 tx.chainId.toNat))
   | .blob tx => .ok (some (.ofNat 256 tx.chainId.toNat))
   | .setCode tx => .ok (some (.ofNat 256 tx.chainId.toNat))
+  -- EIP-8141: a frame transaction carries its chain too.
+  | .frame tx => .ok (some (.ofNat 256 tx.chainId.toNat))
 
-/-- The first integer of the signature of a transaction. -/
+/-- The first integer of the signature of a transaction.
+
+It is 0 for a frame transaction, whose signature entries are not one signature. -/
 def Transaction.r : Transaction → U256
   | .legacy tx => tx.r
   | .accessList tx => tx.r
   | .feeMarket tx => tx.r
   | .blob tx => tx.r
   | .setCode tx => tx.r
+  | .frame _ => 0
 
-/-- The second integer of the signature of a transaction. -/
+/-- The second integer of the signature of a transaction.
+
+It is 0 for a frame transaction, whose signature entries are not one signature. -/
 def Transaction.s : Transaction → U256
   | .legacy tx => tx.s
   | .accessList tx => tx.s
   | .feeMarket tx => tx.s
   | .blob tx => tx.s
   | .setCode tx => tx.s
+  | .frame _ => 0
 
-/-- The hash that the sender of a transaction signs at `fork`, and the recovery id. -/
+/-- The hash that the sender of a transaction signs at `fork`, and the recovery id.
+
+A frame transaction has no such hash and id: its signature entries have rules of their own. -/
 def signingInput (fork : Fork) : Transaction → Except TransactionError (Hash32 × Fin 2)
   | .legacy tx => do
     let (chain, id) ← legacyRecovery fork tx.v
@@ -187,6 +197,7 @@ def signingInput (fork : Fork) : Transaction → Except TransactionError (Hash32
     return (← (signingHash4844 tx).mapError .encoding, ← parityRecovery tx.yParity)
   | .setCode tx => do
     return (← (signingHash7702 tx).mapError .encoding, ← parityRecovery tx.yParity)
+  | .frame _ => .error .frameTransaction
 
 /-! ## The sender -/
 
@@ -205,7 +216,9 @@ def validS (fork : Fork) (s : Nat) : Bool :=
 
 /-- The sender of a transaction at `fork`: the address of the key that its signature recovers.
 
-`r` lies in `[1, n - 1]`, and `s` must pass the rule of its fork. -/
+`r` lies in `[1, n - 1]`, and `s` must pass the rule of its fork.
+
+A frame transaction names its sender, and its `r` is 0, so it fails here as invalid. -/
 def recoverSender (fork : Fork) (tx : Transaction) : Except TransactionError Address :=
   -- Yellow Paper, Appendix F: the signature is invalid unless `0 < r < secp256k1n`.
   --

@@ -577,9 +577,10 @@ theorem transactionBytes_bodyItem {tx : Transaction} {item : Item} {bytes b : By
     rw [hb, he] at h
     simp only [Functor.map, Except.map, Except.ok.injEq] at h
     subst h
-    -- The first byte is the type, at most 4.
+    -- The first byte is the type, at most 6.
     obtain ⟨h0, -, htype⟩ := encodeTransaction_head he
-    have hne : tx.type ≠ 0 := fun h0' => hl (by cases tx <;> simp_all [Transaction.type])
+    have hne : tx.type ≠ 0 := fun h0' => hl (by
+      cases tx <;> simp_all [Transaction.type, FrameTransactions.FRAME_TX_TYPE])
     have hlow : b[0] < 0x80 := by
       rw [htype hne]
       exact UInt8.lt_of_le_of_lt (Transaction.type_le tx) (by decide)

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Execution.FrameTransactions.Codec
 public import EthLib.Execution.Transactions.Types
 public import EthLib.Serialization.Rlp.Codec
 
@@ -225,6 +226,8 @@ def encodeTransaction : Transaction → Except RlpError ByteArray
   | .feeMarket tx => typedBytes 2 <$> Codec.encode tx
   | .blob tx => typedBytes 3 <$> Codec.encode tx
   | .setCode tx => typedBytes 4 <$> Codec.encode tx
+  -- EIP-8141: `0x06 · RLP(payload)` for a frame transaction.
+  | .frame tx => typedBytes FrameTransactions.FRAME_TX_TYPE <$> tx.encode
 
 /-- The item of a transaction in the body of a block.
 
@@ -244,6 +247,9 @@ def decodePayload (type : UInt8) (payload : ByteArray) : Except TransactionError
   else if type = 2 then (.feeMarket <$> Codec.decode payload).mapError .decoding
   else if type = 3 then (.blob <$> Codec.decode payload).mapError .decoding
   else if type = 4 then (.setCode <$> Codec.decode payload).mapError .decoding
+  -- The payload of type 6 is the frame transaction of EIP-8141.
+  else if type = FrameTransactions.FRAME_TX_TYPE then
+    (.frame <$> FrameTransactions.FrameTransaction.decode payload).mapError .frameDecoding
   else .error (.unsupportedType type)
 
 /-- The transaction that `bytes` encodes at `fork`.

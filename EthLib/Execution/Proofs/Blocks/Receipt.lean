@@ -81,13 +81,15 @@ theorem not_le_of_typeFork {type : UInt8} {since : Fork} (h : typeFork type = so
   · subst_vars; decide
   split at h
   · subst_vars; decide
+  split at h
+  · subst_vars; decide
   · cases h
 
 /-- A type that some fork adds is not 0, the type of a legacy transaction. -/
 theorem ne_zero_of_typeFork {type : UInt8} {since : Fork} (h : typeFork type = some since) :
     type ≠ 0 := by
   rintro rfl
-  simp [typeFork] at h
+  simp [typeFork, FrameTransactions.FRAME_TX_TYPE] at h
 
 /-- The decoder gives back the type and the receipt from their bytes.
 

@@ -27,7 +27,7 @@ open EthLib.Execution.Fees.BlobBaseFee
 /-- Two errors with one code come from one constructor. -/
 theorem InclusionError.code_injective (e₁ e₂ : InclusionError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  -- A wrapped transaction error has a code of at most 16, and every other code is above 200.
+  -- A wrapped transaction error has a code of at most 22, and every other code is above 200.
   have apart : ∀ (e : TransactionError) (f : InclusionError), (∀ t, f ≠ .transaction t) →
       (InclusionError.transaction e).code ≠ f.code := by
     intro e f hf hc

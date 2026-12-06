@@ -353,8 +353,8 @@ theorem validateElided_of_firstHashMismatch {w : NetworkBlobTransaction} {index 
 
 /-! ## Error codes -/
 
-/-- A transaction error has a code of at most 16. -/
-theorem TransactionError.code_le (e : TransactionError) : e.code ≤ 16 := by
+/-- A transaction error has a code of at most 22. -/
+theorem TransactionError.code_le (e : TransactionError) : e.code ≤ 22 := by
   cases e <;> simp only [TransactionError.code] <;> decide
 
 /-- Two errors with the same code come from the same constructor. -/

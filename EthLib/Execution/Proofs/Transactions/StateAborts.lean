@@ -251,7 +251,7 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
     obtain ⟨-, -, -, -, -, hfee, -, hgas, -⟩ := checkInclusion_ok hcheck
     rw [hgas]
     refine Nat.lt_of_le_of_lt (effectiveGasPrice_le_maxFeePerGas hfee) ?_
-    cases tx <;> exact BitVec.isLt _
+    cases tx <;> first | exact BitVec.isLt _ | simp [Transaction.maxFeePerGas]
   -- From Hegotá on, a transaction aborts because its fork is not yet specified.
   have hhegota : ¬.hegota ≤ fork := Nat.not_le_of_lt before
   rw [processTransaction_unfold] at h

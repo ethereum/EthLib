@@ -5,14 +5,18 @@ public import EthLib.Base.Fork
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Kzg.Types
 public import EthLib.Execution.ErrorFormat
+public import EthLib.Execution.FrameTransactions.Errors
+public import EthLib.Execution.FrameTransactions.Types
 public import EthLib.Serialization.Rlp.Item
 
 /-!
 # `Transactions.Types`
 
-The five kinds of transaction, and the fork that adds each kind.
+The six kinds of transaction, and the fork that adds each kind.
 
 A transaction is legacy, or it is typed as [EIP-2718](https://eips.ethereum.org/EIPS/eip-2718) asks.
+
+The frame transaction of [EIP-8141][eip8141] has no single call, so most fields are not its own.
 
 Section 4.2 of the Yellow Paper, Shanghai version, puts the integer fields below 2^256.
 
@@ -40,6 +44,7 @@ Source: [`Paper.tex` at `efc5f9a`][yp].
 [eip1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation
+[eip8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#frame-transaction
 -/
 
 @[expose] public section
@@ -239,7 +244,7 @@ structure SetCodeTransaction where
   s : U256
   deriving DecidableEq
 
-/-- A transaction of one of the five kinds. -/
+/-- A transaction of one of the six kinds. -/
 inductive Transaction where
   /-- A legacy transaction. -/
   | legacy (tx : LegacyTransaction)
@@ -251,6 +256,8 @@ inductive Transaction where
   | blob (tx : BlobTransaction)
   /-- A transaction of type 4. -/
   | setCode (tx : SetCodeTransaction)
+  /-- A frame transaction, of type 6. -/
+  | frame (tx : FrameTransactions.FrameTransaction)
   deriving DecidableEq
 
 /-- The fork that adds the typed transactions of type `type`, or none for a type that no fork has.
@@ -265,6 +272,8 @@ def typeFork (type : UInt8) : Option Fork :=
   else if type = 3 then some .dencun
   -- EIP-7702 adds type 4, at Pectra by EIP-7600.
   else if type = 4 then some .pectra
+  -- EIP-8141 adds type 6, at Hegotá.
+  else if type = FrameTransactions.FRAME_TX_TYPE then some .hegota
   else none
 
 namespace Transaction
@@ -277,6 +286,7 @@ def type : Transaction → UInt8
   | .feeMarket _ => 2
   | .blob _ => 3
   | .setCode _ => 4
+  | .frame _ => FrameTransactions.FRAME_TX_TYPE
 
 /-- The fork that adds the kind of a transaction.
 
@@ -288,6 +298,7 @@ def fork (t : Transaction) : Fork :=
 /-- The versioned hashes of the blobs of a transaction, empty unless it carries blobs. -/
 def blobHashes : Transaction → List Cryptography.Kzg.VersionedHash
   | .blob tx => tx.blobVersionedHashes
+  | .frame tx => tx.blobVersionedHashes
   | _ => []
 
 /-- The transaction with a signature of 0, as a simulation runs a call. -/
@@ -300,6 +311,13 @@ def unsigned : Transaction → Transaction
   | .feeMarket tx => .feeMarket { tx with yParity := 0, r := 0, s := 0 }
   | .blob tx => .blob { tx with yParity := 0, r := 0, s := 0 }
   | .setCode tx => .setCode { tx with yParity := 0, r := 0, s := 0 }
+  -- A frame transaction names its sender, and its signature entries are not one signature.
+  | .frame tx => .frame tx
+
+/-- Whether a transaction is a frame transaction, which the rules of one call never read. -/
+def isFrame : Transaction → Bool
+  | .frame _ => true
+  | _ => false
 
 end Transaction
 
@@ -337,6 +355,20 @@ inductive TransactionError where
   | emptyAuthorizationList
   /-- The intrinsic gas or the floor, `gas`, is above the limit of the gas of a transaction. -/
   | intrinsicGasAboveLimit (gas : Nat)
+  /-- The payload of type 6 holds no frame transaction. -/
+  | frameDecoding (error : FrameTransactions.FrameDecodeError)
+  /-- A frame transaction fails a static rule of EIP-8141. -/
+  | frame (error : FrameTransactions.FrameError)
+  /-- A frame transaction fails the nonce check of EIP-8250. -/
+  | frameNonce (error : FrameTransactions.NonceError)
+  /-- The maximum fee of a frame transaction is below its least fee at the base fees of the block.
+  -/
+  | frameFee (error : FrameTransactions.InsufficientMaxFee)
+  /-- A frame transaction is invalid once its frames run. -/
+  | frameExecution (error : FrameTransactions.FrameInvalidity)
+  /-- A frame transaction reached a rule of a transaction with one call, which does not cover it.
+  -/
+  | frameTransaction
   deriving DecidableEq
 
 /-- A transaction error constructor, named in full, applied to its arguments. -/
@@ -371,6 +403,12 @@ def TransactionError.reprPrec : TransactionError → Nat → Std.Format
   | .emptyAuthorizationList, p => transactionErrorFormat "emptyAuthorizationList" [] p
   | .intrinsicGasAboveLimit gas, p =>
     transactionErrorFormat "intrinsicGasAboveLimit" [namedArg "gas" gas] p
+  | .frameDecoding error, p => transactionErrorFormat "frameDecoding" [reprArg error] p
+  | .frame error, p => transactionErrorFormat "frame" [reprArg error] p
+  | .frameNonce error, p => transactionErrorFormat "frameNonce" [reprArg error] p
+  | .frameFee error, p => transactionErrorFormat "frameFee" [reprArg error] p
+  | .frameExecution error, p => transactionErrorFormat "frameExecution" [reprArg error] p
+  | .frameTransaction, p => transactionErrorFormat "frameTransaction" [] p
 
 instance : Repr TransactionError := ⟨TransactionError.reprPrec⟩
 
@@ -396,5 +434,11 @@ def TransactionError.code : TransactionError → UInt32
   | .invalidBlobVersionedHash .. => 14
   | .emptyAuthorizationList => 15
   | .intrinsicGasAboveLimit _ => 16
+  | .frameDecoding _ => 17
+  | .frame _ => 18
+  | .frameNonce _ => 19
+  | .frameFee _ => 20
+  | .frameExecution _ => 21
+  | .frameTransaction => 22
 
 end EthLib.Execution.Transactions

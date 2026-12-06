@@ -50,15 +50,24 @@ open EthLib.Execution.Evm.GasCosts
 
 namespace Transaction
 
-/-- The gas limit of a transaction. -/
+/-! A frame transaction has no single call, so it has none of the fields below.
+
+Each field gives it a neutral value: 0, empty, or no recipient.
+
+Every rule that reads these fields first sends a frame transaction to the rules of EIP-8141.
+
+The rules here that see one fail with their own error. -/
+
+/-- The gas limit of a transaction, 0 for a frame transaction. -/
 def gas : Transaction → U256
   | .legacy tx => tx.gas
   | .accessList tx => tx.gas
   | .feeMarket tx => tx.gas
   | .blob tx => tx.gas
   | .setCode tx => tx.gas
+  | .frame _ => 0
 
-/-- The nonce of a transaction, as a 256-bit word. -/
+/-- The nonce of a transaction, as a 256-bit word, 0 for a frame transaction. -/
 def nonce : Transaction → U256
   | .legacy tx => tx.nonce
   | .accessList tx => tx.nonce
@@ -66,38 +75,45 @@ def nonce : Transaction → U256
   | .blob tx => tx.nonce
   -- A set-code transaction holds its nonce in 64 bits, which a word holds unchanged.
   | .setCode tx => BitVec.ofNat 256 tx.nonce.toNat
+  | .frame _ => 0
 
-/-- The ether that a transaction sends, in wei. -/
+/-- The ether that a transaction sends, in wei, 0 for a frame transaction. -/
 def value : Transaction → U256
   | .legacy tx => tx.value
   | .accessList tx => tx.value
   | .feeMarket tx => tx.value
   | .blob tx => tx.value
   | .setCode tx => tx.value
+  | .frame _ => 0
 
-/-- The call data of a transaction, or the init code of a contract creation. -/
+/-- The call data of a transaction, or the init code of a contract creation.
+
+It is empty for a frame transaction. -/
 def data : Transaction → ByteArray
   | .legacy tx => tx.data
   | .accessList tx => tx.data
   | .feeMarket tx => tx.data
   | .blob tx => tx.data
   | .setCode tx => tx.data
+  | .frame _ => .empty
 
-/-- The recipient of a transaction, or none for a contract creation. -/
+/-- The recipient of a transaction, or none for a contract creation or a frame transaction. -/
 def to : Transaction → Option Address
   | .legacy tx => tx.to
   | .accessList tx => tx.to
   | .feeMarket tx => tx.to
   | .blob tx => some tx.to
   | .setCode tx => some tx.to
+  | .frame _ => none
 
-/-- The access list of a transaction, empty for a legacy transaction. -/
+/-- The access list of a transaction, empty for a legacy transaction or a frame transaction. -/
 def accesses : Transaction → List Access
   | .legacy _ => []
   | .accessList tx => tx.accessList
   | .feeMarket tx => tx.accessList
   | .blob tx => tx.accessList
   | .setCode tx => tx.accessList
+  | .frame _ => []
 
 /-- The authorizations of a transaction, empty unless it sets code. -/
 def authorizations : Transaction → List Authorization
@@ -430,6 +446,8 @@ It returns the intrinsic gas.
 - The priority fee is at most the maximum fee, as EIP-1559 asks.
 - From Glamsterdam, the blobs and the authorizations pass their rules.
 
+A frame transaction fails here once its type exists, since the rules of EIP-8141 cover it.
+
 The first rule that fails gives the error, and the body marks the order of each fork.
 
 A simulation can lift the caps on the gas.
@@ -474,6 +492,8 @@ def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)
   --
   -- Decoding rejects an unknown type too.
   ensure (tx.fork ≤ fork) (.unsupportedType tx.type)
+  -- A frame transaction has no single call, so none of these rules covers it.
+  ensure (tx.isFrame = false) .frameTransaction
   if fork ≥ .glamsterdam then
     -- From Glamsterdam: the nonce, the init code, then the gas limit is at most `2^32 - 1`.
     nonceFits

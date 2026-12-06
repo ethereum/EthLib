@@ -23,7 +23,9 @@ open EthLib.Execution.Transactions
 def calculateTotalBlobGas : Transaction → Nat
   -- From Dencun, each versioned hash of a blob uses a fixed `GAS_PER_BLOB`.
   | .blob tx => GAS_PER_BLOB * tx.blobVersionedHashes.length
-  -- The EIP reads only blob transactions, and the other types carry no blob.
+  -- EIP-8141: a frame transaction carries blobs too, at the same blob gas each.
+  | .frame tx => GAS_PER_BLOB * tx.blobVersionedHashes.length
+  -- The EIP reads only blob transactions, and the other types before EIP-8141 carry no blob.
   --
   -- So they use none.
   | _ => 0

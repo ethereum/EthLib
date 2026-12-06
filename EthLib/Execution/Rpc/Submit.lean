@@ -95,6 +95,12 @@ def transactionErrorText : TransactionError → String
   | .emptyAuthorizationList => "a set code transaction carries no authorization"
   | .intrinsicGasAboveLimit gas =>
     s!"intrinsic gas or floor {gas} is above the limit of a transaction"
+  | .frameDecoding _ => "the payload of type 6 holds no frame transaction"
+  | .frame _ => "the frame transaction breaks a static rule"
+  | .frameNonce _ => "the nonce of the frame transaction does not match its sender"
+  | .frameFee e => s!"maximum fee {e.maxFee} is below the required {e.required}"
+  | .frameExecution _ => "the frame transaction is invalid once its frames run"
+  | .frameTransaction => "a frame transaction takes the rules of EIP-8141"
 
 /-- Why a transaction cannot enter its block, as the detail of its error. -/
 def inclusionErrorText : InclusionError → String
