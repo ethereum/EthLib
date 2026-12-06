@@ -521,7 +521,9 @@ There the registry must hold each signer's public key, and their secret keys mus
 
 From Gloas, the number of signers must fit the bound of the check.
 
-From PQ its STARK proof passes the check of its statements, which gossip and blocks run.
+From PQ its STARK proof passes the check of its statements, which gossip runs.
+
+Blocks check the same statements against the merged proof of the block.
 
 There each signer's leanXMSS key must accept the signatures of its secret key at the leaf used.
 
@@ -538,11 +540,11 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
         (xmssKey index) = .ok single)
         signers (singles.filter fun single =>
           single.data = data ∧ single.committeeIndex = committeeIndex))
-    (distinct : signers.Nodup)
+    (distinct : fork < .pq → signers.Nodup)
     (registered : fork < .pq → ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : fork < .pq → ((signers.map key).map (·.val)).sum ≠ 0)
-    (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
+    (bounded : fork < .pq → .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
     (keyPairs : ∀ pq : .pq ≤ fork, ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧
         ∀ leaf, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf → ∀ root,
@@ -565,6 +567,8 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
       (proves pq) built signed made
   have registered := registered before
   have sum := sum before
+  have distinct := distinct before
+  have bounded := bounded before
   -- Before PQ the proof is absent.
   obtain rfl : proof = .absent before := funext fun pq => absurd before (Nat.not_lt_of_le pq)
   obtain ⟨_, _, _, _, _, sameData, _, aggregateSignature⟩ :=
@@ -740,8 +744,8 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
   have never : ∀ pq : .pq ≤ fork, False := fun pq => Nat.not_lt_of_le pq bls
   obtain ⟨indexed, indexedOf, signature⟩ :=
     (isValidIndexedAttestation_constructAggregateOfSingleAttestations (aggregator := .zero)
-      (checks := .rejectAll) (proof := .absent bls) electra honest distinct (fun _ => registered)
-      (fun _ => sum) bounded (fun pq => (never pq).elim) (fun pq => (never pq).elim) built
+      (checks := .rejectAll) (proof := .absent bls) electra honest (fun _ => distinct)
+      (fun _ => registered) (fun _ => sum) (fun _ => bounded) (fun pq => (never pq).elim) (fun pq => (never pq).elim) built
       (fun pq => (never pq).elim)).1 bls
   simpa using validateAggregateInCommittee_eq_accept bls rootOf head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
@@ -753,6 +757,8 @@ The aggregate joins single attestations of honest signers, and its proof proves 
 The checks read the state of the construction, with the shuffle of the epoch of the slot.
 
 The aggregator is in the aggregation committee, and signs at the leaf of aggregates of the slot.
+
+The target epoch of the data is the epoch of its slot.
 
 Each leanXMSS key must accept the signatures of its secret key at the leaf used.
 
@@ -771,7 +777,7 @@ theorem aggregateSignaturesOutcome_constructAggregateOfSingleAttestations
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
     {committee : Array ValidatorIndex} {participants : List ValidatorIndex}
     {active : Array ValidatorIndex} {shuffled : Array UInt64} {members : AggregationCommittee}
-    {owner : Validator} {leaf : UInt64} {next : Unit → Except ForkChoiceError ValidationResult}
+    {owner : Validator} {aggregatorLeaf : UInt64} {next : Unit → Except ForkChoiceError ValidationResult}
     (pq : .pq ≤ fork)
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover data committeeIndex index (fun _ => key index)
@@ -797,9 +803,10 @@ theorem aggregateSignaturesOutcome_constructAggregateOfSingleAttestations
     (membersOk : getAggregationCommittee state pq data.slot index = .ok members)
     (selected : members.data.contains aggregatorIndex = true)
     (ownerOk : getValidator state aggregatorIndex = .ok owner)
-    (leafOk : computeXmssLeafIndex data.slot LEAF_OFFSET_AGGREGATE_AND_PROOF = .ok leaf)
+    (leafOk : computeXmssLeafIndex data.slot LEAF_OFFSET_AGGREGATE_AND_PROOF =
+      .ok aggregatorLeaf)
     (ownerPair : ∀ root, checks.xmss.verify owner.xmssPubkey root
-      (aggregator.sign (aggregatorXmssKey pq) leaf root) = true)
+      (aggregator.sign (aggregatorXmssKey pq) aggregatorLeaf root) = true)
     (sameEpoch : data.target.epoch = computeEpochAtSlot preset data.slot) :
     aggregateSignaturesOutcome config checks state signed index committee participants
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)) active

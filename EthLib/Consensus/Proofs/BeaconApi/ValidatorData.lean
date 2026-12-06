@@ -556,7 +556,9 @@ There the registry must hold each signer's public key, and their secret keys mus
 
 From Gloas, the number of signers must fit the bound of the check.
 
-From PQ its STARK proof passes the check of its statements, which gossip and blocks run.
+From PQ its STARK proof passes the check of its statements, which gossip runs.
+
+Blocks check the same statements against the merged proof of the block.
 
 There each signer's leanXMSS key must accept the signatures of its secret key at the leaf used.
 
@@ -576,11 +578,11 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
         (fun _ => key index) (xmssKey index) = .ok single)
         signers (singles.filter fun single =>
           single.data = aggregate.data ∧ single.committeeIndex = committeeIndex))
-    (distinct : signers.Nodup)
+    (distinct : fork < .pq → signers.Nodup)
     (registered : fork < .pq → ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : fork < .pq → ((signers.map key).map (·.val)).sum ≠ 0)
-    (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
+    (bounded : fork < .pq → .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
     (keyPairs : ∀ pq : .pq ≤ fork, ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧
         ∀ leaf, computeXmssAttestationLeafIndex aggregate.data.target.epoch = .ok leaf → ∀ root,

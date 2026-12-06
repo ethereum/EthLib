@@ -229,11 +229,11 @@ def constructAggregate (config : Config) (state : BeaconState preset fork) (befo
 
 It fails when no single attestation of that committee has that data.
 
-The aggregate signature verifies only if no attester comes twice.
+Before PQ the aggregate signature verifies only if no attester comes twice.
 
 It fails when the index is not below the number of committees of a slot.
 
-It also fails when the committee has no value, and when a signature does not decode.
+It also fails when the committee has no value, and before PQ when a signature does not decode.
 
 It fails when an attester holds no seat in the committee.
 

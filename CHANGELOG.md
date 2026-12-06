@@ -14,7 +14,8 @@ Not yet released.
   `XmssDuty.exists_leafIndex_of_inRange` gives each duty a leaf after the reserved leaves and inside the tree of 2^32 leaves, for the first 335,540,224 slots and the first 2^29 target epochs.
   Each duty function signs the signing root of its object, under its domain, at the leaf of its duty (`getBlockXmssSignature_signsAt` and the others).
 - In Lean, `getAggregateStark` proves the signatures of the attesters of an aggregate, and `verifyAggregates_getAggregateStark` (`Consensus/Proofs/HonestAggregation.lean`) shows that the proof passes the check of its one statement when the prover proves what it is given (`XMSSProver.ProveCompleteOn`).
-  From PQ, `verifyAggregates_constructAggregateOfSingleAttestations` (`Consensus/Proofs/HonestAggregateSignatures.lean`) shows that the proof of an aggregate of honest single attestations passes the check of its statements, when each signer's leanXMSS key accepts its signatures at the leaf used.
+  From PQ, `verifyAggregates_constructAggregateOfSingleAttestations` (`Consensus/Proofs/HonestAggregateSignatures.lean`) shows that the proof of an aggregate of honest single attestations passes the check of its statements, when each signer's leanXMSS key accepts its signatures at the leaf used and the prover of the aggregator proves what it is given (`XMSSProver.ProveCompleteOn`).
+  `getAggregateXmssSignatures_ok` gives those signatures in committee order, and `committeeAttesters_ofFn` gives the attesters of bits that test each seat, in order.
   `getAttestationStatements_constructAggregateOfSingleAttestations` gives the one statement of such an aggregate: the leanXMSS keys of the members that attest, in committee order, on the signing root of the data.
   `getAttestationStatements_of_attesterShuffle` reads the statements from the shuffle of the epoch, as gossip does.
   `aggregateSignaturesOutcome_constructAggregateOfSingleAttestations` closes the loop on gossip: from PQ the topic of aggregates accepts the aggregator and the STARK proof of an honest aggregate, so that the checks after them decide the outcome.
@@ -2091,8 +2092,8 @@ Not yet released.
     `aggregateAttestation_internal_iff_faults_of_electra` has five faults, and its signature faults carry that the fork is before PQ.
   - `isValidIndexedAttestation_constructAggregateOfSingleAttestations` and `aggregateAttestation_valid_of_electra` hold at every fork with a conclusion split by fork.
     They take the proof of the aggregate, `proof : Since .pq fork (AttestationProof preset)`.
-    Before PQ they conclude the BLS check of the indexed form, under the BLS hypotheses `registered` and `sum`, which now take `fork < .pq`.
-    From PQ they conclude that the proof passes the check of the statements of the aggregate, which gossip and blocks run.
+    Before PQ they conclude the BLS check of the indexed form, under the hypotheses `distinct`, `registered`, `sum` and `bounded`, which now take `fork < .pq`.
+    From PQ they conclude that the proof passes the check of the statements of the aggregate, which gossip runs.
     There they take the leanXMSS key pairs of the signers, `XMSSProver.ProveCompleteOn` for the prover of the aggregator, and that the proof is `getAggregateStark` of `getAggregateXmssSignatures`.
   - `honestAttestation_spec` keeps its statement, and now also holds from PQ, where the honest attestation is built.
   - `lt_pq_of_constructSingleAttestation` is removed, as a single attestation now exists at PQ, and `constructSingleAttestation_spec` gives the signature of each fork.

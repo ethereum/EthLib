@@ -174,7 +174,9 @@ From Electra its index is below the largest number of committees of a slot.
 
 The signatures of the data by the honest members do not aggregate to the point at infinity.
 
-The signers are BLS, so the theorem holds before PQ. -/
+The signers are BLS, so the theorem holds before PQ.
+
+From PQ the aggregate is built too, once each leanXMSS signature step has a leaf. -/
 theorem honestAttestation_exists_ok (beforePq : fork < .pq) {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {committee : Array ValidatorIndex}
@@ -498,8 +500,8 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
     have never : ∀ pq : .pq ≤ fork, False := fun pq => Nat.not_lt_of_le pq beforePq
     have valid := (isValidIndexedAttestation_constructAggregateOfSingleAttestations
       (aggregator := .zero) (checks := .rejectAll) (proof := .absent beforePq) electra
-      (by rw [kept]; exact made) (List.nodup_dedup _) (fun _ => registered) (fun _ => sum)
-      (fun gloas => absurd beforeGloas (Nat.not_lt_of_le gloas)) (fun pq => (never pq).elim)
+      (by rw [kept]; exact made) (fun _ => List.nodup_dedup _) (fun _ => registered)
+      (fun _ => sum) (fun _ gloas => absurd beforeGloas (Nat.not_lt_of_le gloas)) (fun pq => (never pq).elim)
       (fun pq => (never pq).elim) built (fun pq => (never pq).elim)).1 beforePq
     -- The bits of the committee mark an honest signer, so the committee has an attester.
     obtain ⟨attesters, attestersOk⟩ := committeeAttesters_ok
