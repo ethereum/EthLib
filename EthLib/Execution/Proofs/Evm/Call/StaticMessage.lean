@@ -614,19 +614,23 @@ variable {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
 
 The step must give static steps and static touch children from a static frame.
 
-The runner must end each static child with a state that differs from its caller's by touches. -/
-theorem staticTouchStep_runFrame [LawfulGasMeter Meter]
+The runner must end each static child with a state that differs from its caller's by touches.
+
+The frame of the transaction must satisfy `P`, which the run and its messages keep.
+
+The step and the runner may assume it. -/
+theorem staticTouchStep_runFrame [LawfulGasMeter Meter] {P : Option FrameView → Prop}
     (next : ∀ {evm after : Evm fork Meter}, StaticFrame evm →
-      fork < .hegota ∨ NoPayment evm.message.txEnv →
+      P evm.message.txEnv.frame →
       step evm = .ok (.next after) → StaticStep evm after)
     (child : ∀ {evm caller : Evm fork Meter} {message : Message fork}
       {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}, StaticFrame evm →
-      fork < .hegota ∨ NoPayment evm.message.txEnv →
+      P evm.message.txEnv.frame →
       step evm = .ok (.child caller message resume) →
       StaticTouchChild evm caller message resume)
     (runs : ∀ {caller : Evm fork Meter} {message : Message fork} {lt : message.gas < bound}
       {c : Evm fork Meter} {used : GasMeter.gasHeld c.gas ≤ message.gas},
-      StaticMessage caller.state message → fork < .hegota ∨ NoPayment message.txEnv →
+      StaticMessage caller.state message → P message.txEnv.frame →
       runChild caller message lt = .ok ⟨c, used⟩ →
       ∃ touched, TouchesOnly touched caller.state c.state ∧
         c.state.parent = caller.state.parent ∧
@@ -634,18 +638,18 @@ theorem staticTouchStep_runFrame [LawfulGasMeter Meter]
           ((.spuriousDragon ≤ fork → address ∈ c.substate.touchedAccounts) ∨
             address = c.message.currentTarget))
     {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
-    (hf : StaticFrame evm) (hp : fork < .hegota ∨ NoPayment evm.message.txEnv)
+    (hf : StaticFrame evm) (hp : P evm.message.txEnv.frame)
     (h : runFrame step decreases bound runChild evm within = .ok after) :
     ∃ touched, StaticTouchStep touched evm after := by
   refine rel_runFrame (R := fun a b => ∃ touched, StaticTouchStep touched a b)
     (C := fun caller message c => StaticMessage caller.state message →
-      fork < .hegota ∨ NoPayment message.txEnv →
+      P message.txEnv.frame →
       ∃ touched, TouchesOnly touched caller.state c.state ∧
         c.state.parent = caller.state.parent ∧
         ∀ address ∈ touched, c.error = none ∧ fork < .paris ∧
           ((.spuriousDragon ≤ fork → address ∈ c.substate.touchedAccounts) ∨
             address = c.message.currentTarget))
-    (Inv := fun e => StaticFrame e ∧ (fork < .hegota ∨ NoPayment e.message.txEnv))
+    (Inv := fun e => StaticFrame e ∧ P e.message.txEnv.frame)
     (fun _ => ⟨[], StaticTouchStep.refl _⟩)
     (fun ⟨_, hab⟩ ⟨_, hbc⟩ => ⟨_, hab.trans hbc⟩)
     (fun hf ⟨_, hab⟩ => ⟨StaticFrame.of_touchStep hab hf.1, by rw [hab.message]; exact hf.2⟩)
@@ -657,7 +661,7 @@ theorem staticTouchStep_runFrame [LawfulGasMeter Meter]
   | child caller message resume =>
     obtain ⟨c0, hmsg, hframe, hres⟩ := child hf'.1 hf'.2 hstep
     refine ⟨⟨[], .of_staticStep c0⟩, fun c after' hresumed hc => ?_⟩
-    obtain ⟨tc, kept, parent, hrec⟩ := hc hmsg (hf'.2.imp id (·.of_frame_eq hframe))
+    obtain ⟨tc, kept, parent, hrec⟩ := hc hmsg (hframe ▸ hf'.2)
     exact ⟨_, hres tc c after' hresumed kept parent hrec⟩
 
 end TouchLoop
@@ -745,6 +749,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
           · rename_i after hrun
             cases hdo
             obtain ⟨t2, ht2⟩ := staticTouchStep_runFrame
+              (P := fun frame => fork < .hegota ∨ NoPaymentFrame frame)
               (hf := StaticFrame.start hmsg1 _ _) (hp := hp) (h := hrun)
               (fun {evm' after'} hf' hp' hstep =>
                 staticTouchResult_step hf'.1 hf'.2.1 hf'.2.2 hp' hstep)

@@ -96,12 +96,9 @@ theorem MessageCallBurns.total_eq [LawfulGasMeter Meter] {chainId : Nat}
     (h' : MessageCallBurns (Meter := Meter) chainId message state substate auths paid ended log') :
     log'.total = log.total := by
   -- From Glamsterdam, no certificate counts a burn.
-  by_cases hfork : .glamsterdam ≤ fork
-  · rw [h.total_eq_zero_of_glamsterdam hfork, h'.total_eq_zero_of_glamsterdam hfork]
-  -- Before, APPROVE is no instruction, so both totals are the drop of the supply.
-  have early : fork < .hegota :=
-    Nat.lt_of_lt_of_le (Nat.not_le.mp hfork)
-      (by decide : Fork.glamsterdam.ctorIdx ≤ Fork.hegota.ctorIdx)
+  refine eq_of_glamsterdam_of_lt_hegota (fun hfork =>
+    ⟨h'.total_eq_zero_of_glamsterdam hfork, h.total_eq_zero_of_glamsterdam hfork⟩) fun early => ?_
+  -- Before Hegotá, APPROVE is no instruction, so both totals are the drop of the supply.
   have := h.supply (.inl early)
   have := h'.supply (.inl early)
   omega

@@ -619,6 +619,15 @@ theorem staticStep_approveStep_of_noPayment {evm after : Evm fork Meter}
   refine ⟨by rw [hst]; exact .refl _, hm, hc, ?_, ?_, ?_, ?_, ?_, ?_, hpay⟩ <;> rw [hsub]
   exact ⟨fun _ h => h, fun _ _ h => h⟩
 
+/-- APPROVE as an instruction of the fork is a static step before Hegotá or without payment.
+
+APPROVE is an instruction from Hegotá on, so the fork is Hegotá or later. -/
+theorem staticStep_approveStep_of_hegota {evm after : Evm fork Meter} (hfork : .hegota ≤ fork)
+    (hp : fork < .hegota ∨ NoPayment evm.message.txEnv) (h : approveStep evm = .ok after) :
+    StaticStep evm after :=
+  hp.elim (fun early => absurd hfork (Nat.not_le.mpr early))
+    (staticStep_approveStep_of_noPayment · h)
+
 /-- The instruction of SELFDESTRUCT is a static step in a static frame. -/
 theorem staticStep_selfdestructOpStep_of_isStatic {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -683,8 +692,7 @@ theorem staticStep_instruction_of_isStatic {op : Op}
       split at hf
       · rename_i hfork
         cases hf
-        exact hp.elim (fun early => absurd hfork (Nat.not_le.mpr early))
-          (staticStep_approveStep_of_noPayment · h)
+        exact staticStep_approveStep_of_hegota hfork hp h
       · cases hf
     · exact StaticStep.of_sameContext (frameStep_sameContext hf hop h)
   · -- SETCODEFROM fails in a static frame.

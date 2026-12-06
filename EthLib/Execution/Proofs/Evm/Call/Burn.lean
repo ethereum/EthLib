@@ -177,17 +177,17 @@ From Hegotá, an APPROVE with payment debits the payer by the maximal cost, by E
 
 That drop is not in the log.
 
-An approval without payment keeps the state, and APPROVE is no instruction before Hegotá.
+APPROVE is no instruction before Hegotá.
 
-So this hypothesis is the narrowest. -/
+An approval without payment keeps the state, so only frames that may approve payment are excluded.
+-/
 theorem supply_of_step_eq_next {evm after : Evm fork Meter}
     (hp : fork < .hegota ∨ NoPayment evm.message.txEnv)
     (h : step fork evm = .ok (.next after)) :
     after.state.supply + (stepBurnLog evm after).total = evm.state.supply := by
   have rules := ordinaryStepRules_supply (fork := fork) (Meter := Meter)
   rcases rules.toFrameStepRules.step_of_approveSince (fun hc => rules.incorporate hc)
-      (fun hfork _ ha => hp.elim (fun early => absurd hfork (Nat.not_le.mpr early))
-        fun hp => rules.static (staticStep_approveStep_of_noPayment hp ha)) h with
+      (fun hfork _ ha => rules.static (staticStep_approveStep_of_hegota hfork hp ha)) h with
     ⟨runs, _, next, sd⟩ | ⟨other, keeps⟩
   · cases next
     rw [stepBurnLog_of_runsSelfdestruct runs]

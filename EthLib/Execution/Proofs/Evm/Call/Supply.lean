@@ -403,9 +403,9 @@ An APPROVE with payment debits the payer by the maximal cost, by EIP-8141, so it
 
 The supply plus the escrow of the frame transaction stays exact then, as shown for the escrow.
 
-An approval without payment keeps the state, and APPROVE is no instruction before Hegotá.
+APPROVE is no instruction before Hegotá.
 
-So this hypothesis is the narrowest.
+An approval without payment keeps the state, so only frames that may approve payment are excluded.
 
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
 theorem processMessage_supplyLe [LawfulGasMeter Meter] (n : Nat) :
@@ -422,8 +422,7 @@ theorem processMessage_supplyLe [LawfulGasMeter Meter] (n : Nat) :
   have rules := (stepRules_supplyLe (fork := fork) (Meter := Meter)).and stepRules_parent
   rules.processMessage_of_approveSinceOn (Q := fun frame => fork < .hegota ∨ NoPaymentFrame frame)
     -- APPROVE is no instruction before Hegotá, and without payment it keeps the state.
-    (fun hfork hq ha => hq.elim (fun early => absurd hfork (Nat.not_le.mpr early))
-      fun hp => rules.static (staticStep_approveStep_of_noPayment hp ha))
+    (fun hfork hq ha => rules.static (staticStep_approveStep_of_hegota hfork hq ha))
     (M := fun _ state _ _ ended =>
       SupplyLe fork state ended.state ∧ ended.state.parent = state.parent)
     (fun {message state state1 _ _ _ ended} hentry hrun => by

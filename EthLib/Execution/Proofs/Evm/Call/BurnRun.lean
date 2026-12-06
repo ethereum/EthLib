@@ -251,7 +251,7 @@ theorem RunBurns.supply {start : BurnStart fork Meter} {ended : Evm fork Meter} 
   | halt => rfl
   | next _ step _ ih =>
     have := supply_of_step_eq_next nopay step
-    -- The step keeps the message, so the next frame is of no frame transaction too.
+    -- The step keeps the message, so the next frame approves no payment too.
     have ih := ih (by
       simp only [BurnStart.message]
       rw [(StepRules.step_keepsMessageCode step).1]
@@ -407,6 +407,15 @@ theorem RunBurns.total_eq_zero_of_glamsterdam {start : BurnStart fork Meter}
   have early := (of_selfdestructBurn_ne_zero fun zero => nonzero (hamount.trans zero)).2
   exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le early hfork)
 
+/-- Two numbers are equal when both are 0 from Glamsterdam and they are equal before Hegotá. -/
+theorem eq_of_glamsterdam_of_lt_hegota {a b : Nat} (late : .glamsterdam ≤ fork → a = 0 ∧ b = 0)
+    (early : fork < .hegota → a = b) : a = b := by
+  by_cases hfork : .glamsterdam ≤ fork
+  · rw [(late hfork).1, (late hfork).2]
+  -- Glamsterdam comes before Hegotá.
+  exact early (Nat.lt_of_lt_of_le (Nat.not_le.mp hfork)
+    (by decide : Fork.glamsterdam.ctorIdx ≤ Fork.hegota.ctorIdx))
+
 /-- Two certified runs from the same start have the same total.
 
 So the total is a function of the run, whatever the certificate. -/
@@ -414,12 +423,9 @@ theorem RunBurns.total_eq {start : BurnStart fork Meter} {ended ended' : Evm for
     {log log' : BurnLog} (h : RunBurns fork Meter start ended log)
     (h' : RunBurns fork Meter start ended' log') : log'.total = log.total := by
   -- From Glamsterdam, no log counts a burn.
-  by_cases hfork : .glamsterdam ≤ fork
-  · rw [h.total_eq_zero_of_glamsterdam hfork, h'.total_eq_zero_of_glamsterdam hfork]
-  -- Before, APPROVE is no instruction, so both totals are the drop of the supply.
-  have early : fork < .hegota :=
-    Nat.lt_of_lt_of_le (Nat.not_le.mp hfork)
-      (by decide : Fork.glamsterdam.ctorIdx ≤ Fork.hegota.ctorIdx)
+  refine eq_of_glamsterdam_of_lt_hegota (fun hfork =>
+    ⟨h'.total_eq_zero_of_glamsterdam hfork, h.total_eq_zero_of_glamsterdam hfork⟩) fun early => ?_
+  -- Before Hegotá, APPROVE is no instruction, so both totals are the drop of the supply.
   have same := h.ended_eq h'
   subst same
   have := h.supply (.inl early)
