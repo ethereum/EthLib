@@ -1283,30 +1283,30 @@ private theorem down_processBlock
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
     BalanceDown index state after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  obtain ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk,
-    eth1Ok⟩ := started
+  obtain ⟨_, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := started.exists_run
   -- From Gloas the payload of the parent runs first, and keeps the fields and the keys.
-  have paid : BalanceDown index state parented ∧ BlockFixed state parented ∧
-      validatorKeys state <+: validatorKeys parented := by
-    split at paidOk
-    · exact ⟨(down_processParentExecutionPayload paidOk).1,
+  have paid : BalanceDown index state run.parented ∧ BlockFixed state run.parented ∧
+      validatorKeys state <+: validatorKeys run.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · have paidOk := run.parentedOk gloas
+      exact ⟨(down_processParentExecutionPayload paidOk).1,
         (down_processParentExecutionPayload (index := index) paidOk).2,
         (frame_processParentExecutionPayload paidOk).pubkeysPrefix⟩
-    · cases paidOk
+    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
       exact ⟨BalanceDown.refl _ _, BlockFixed.refl _, List.prefix_refl _⟩
   -- The header reads the proposer of the block, and the later steps keep it.
-  have read := processBlockHeader_proposer headerOk
-  have before : Kept index parented input := by
-    refine (kept_processBlockHeader headerOk).trans (Kept.trans ?_
-      ((kept_processRandao randaoOk).trans ?_))
-    · split at executionOk
-      · exact kept_processBlockExecution executionOk
-      · cases executionOk
+  have read := processBlockHeader_proposer run.headedOk
+  have before : Kept index run.parented run.result := by
+    refine (kept_processBlockHeader run.headedOk).trans (Kept.trans ?_
+      ((kept_processRandao run.revealedOk).trans ?_))
+    · by_cases bellatrix : .bellatrix ≤ fork
+      · exact kept_processBlockExecution (run.executedOk bellatrix)
+      · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
         exact Kept.refl _ _
-    · split at eth1Ok
-      · exact kept_processEth1Data eth1Ok
-      · cases eth1Ok
+    · by_cases early : fork < .hegota
+      · exact kept_processEth1Data (run.votedOk early)
+      · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early)]
         exact Kept.refl _ _
   obtain ⟨now, atNow, sameKey⟩ :=
     validators_getElem?_of_validatorKeys_prefix (paid.2.2.trans before.2.2) found
@@ -1575,28 +1575,29 @@ theorem operationsInput_proposer
     getBeaconProposerIndex input = .ok block.proposerIndex ∧
       input.currentSyncCommittee = state.currentSyncCommittee ∧
       ∀ index, BalanceDown index state input := by
-  obtain ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk,
-    eth1Ok⟩ := started
+  obtain ⟨run, rfl⟩ := started.exists_run
   -- From Gloas the payload of the parent runs first, and keeps the fields.
-  have paid : (∀ index, BalanceDown index state parented) ∧ BlockFixed state parented := by
-    split at paidOk
-    · exact ⟨fun index => (down_processParentExecutionPayload (index := index) paidOk).1,
+  have paid : (∀ index, BalanceDown index state run.parented) ∧
+      BlockFixed state run.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · have paidOk := run.parentedOk gloas
+      exact ⟨fun index => (down_processParentExecutionPayload (index := index) paidOk).1,
         (down_processParentExecutionPayload (index := 0) paidOk).2⟩
-    · cases paidOk
+    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
       exact ⟨fun index => BalanceDown.refl _ _, BlockFixed.refl _⟩
   -- The header reads the proposer of the block, and the later steps keep it.
-  have read := processBlockHeader_proposer headerOk
-  have before : ∀ index, Kept index parented input := by
+  have read := processBlockHeader_proposer run.headedOk
+  have before : ∀ index, Kept index run.parented run.result := by
     intro index
-    refine (kept_processBlockHeader headerOk).trans (Kept.trans ?_
-      ((kept_processRandao randaoOk).trans ?_))
-    · split at executionOk
-      · exact kept_processBlockExecution executionOk
-      · cases executionOk
+    refine (kept_processBlockHeader run.headedOk).trans (Kept.trans ?_
+      ((kept_processRandao run.revealedOk).trans ?_))
+    · by_cases bellatrix : .bellatrix ≤ fork
+      · exact kept_processBlockExecution (run.executedOk bellatrix)
+      · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
         exact Kept.refl _ _
-    · split at eth1Ok
-      · exact kept_processEth1Data eth1Ok
-      · cases eth1Ok
+    · by_cases early : fork < .hegota
+      · exact kept_processEth1Data (run.votedOk early)
+      · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early)]
         exact Kept.refl _ _
   exact ⟨(Steady.proposer apart (before 0).2.1).trans read,
     (before 0).2.1.1.2.2.trans paid.2.2.2.1, fun index => (paid.1 index).trans (before index).1⟩

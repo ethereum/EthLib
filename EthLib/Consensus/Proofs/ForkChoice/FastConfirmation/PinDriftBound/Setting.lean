@@ -1395,13 +1395,21 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
   -- The proposer of the block is read at the state before its operations.
   have headerOk : processBlockHeader a block = .ok headed.1 :=
     (Internal.carryBalance_cases headedOk).1
+  -- Before Gloas no parent payload runs, and before Heze the vote runs.
   have input : OperationsInput config checks engine a block voted.1 :=
-    ⟨a, headed.1, executed.1, revealed.1, by simp [notGloas, pure, Except.pure], headerOk,
-      by
-        obtain ⟨_, _, _, action, _⟩ := recordBalance_single executedOk
-        simpa only [bellatrix, ↓reduceDIte] using action,
-      (Internal.carryBalance_cases revealedOk).1,
-      by simpa only [before, ↓reduceDIte] using (Internal.carryBalance_cases votedOk).1⟩
+    .of_run
+      { parented := a, parentedOk := fun gloas => absurd gloas notGloas,
+        parentedBefore := fun _ => rfl, headed := headed.1, headedOk := headerOk,
+        executed := executed.1,
+        executedOk := fun _ => by
+          obtain ⟨_, _, _, action, _⟩ := recordBalance_single executedOk
+          simpa only [bellatrix, ↓reduceDIte] using action,
+        executedBefore := fun pre => absurd bellatrix (Nat.not_le_of_lt pre),
+        revealed := revealed.1, revealedOk := (Internal.carryBalance_cases revealedOk).1,
+        voted := voted.1,
+        votedOk := fun _ => by
+          simpa only [before, ↓reduceDIte] using (Internal.carryBalance_cases votedOk).1,
+        votedSkipped := fun late => absurd before (Nat.not_lt_of_le late) }
   have read := (operationsInput_proposer apart input).1
   -- The operations apply the actions of the replay in order, so they keep that proposer.
   have operated : processOperations config checks voted.1 block.body a.latestBlockHeader.slot =

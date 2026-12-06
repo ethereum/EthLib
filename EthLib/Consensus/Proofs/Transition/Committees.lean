@@ -816,13 +816,17 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
     Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.pectra))
   have notGloas : ¬Fork.glamsterdam ≤ fork :=
     Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.glamsterdam))
-  have notBellatrix : ¬Fork.bellatrix ≤ fork :=
-    Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.bellatrix))
   have early : fork < .hegota := Nat.lt_trans before (by decide)
-  unfold processBlock at computed
-  simp only [notAltair, ↓reduceDIte, stateBeforeOperations, notGloas, notBellatrix, early,
-    pure_bind, bind_assoc, bind_ok_iff] at computed
-  obtain ⟨headed, headerOk, revealed, randaoOk, voted, eth1Ok, operationsOk⟩ := computed
+  obtain ⟨_, _, started, operationsOk, -, synced⟩ := processBlock_operationsInput computed
+  simp only [notAltair, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at synced
+  subst synced
+  obtain ⟨run, rfl⟩ := started.exists_run
+  -- Before Altair no parent payload and no execution part run.
+  have headerOk := run.headedOk
+  rw [run.parentedBefore (Nat.lt_trans before (by decide))] at headerOk
+  have randaoOk := run.revealedOk
+  rw [run.executedBefore (Nat.lt_trans before (by decide))] at randaoOk
+  have eth1Ok := run.votedOk early
   unfold processOperations at operationsOk
   simp only [notGloas, notElectra, ↓reduceDIte, bind_ok_iff, ensure_ok_iff,
     ← Array.foldlM_toList] at operationsOk
@@ -833,7 +837,7 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
   subst changesOk requestsOk
   have proposers := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans
     (fun _ _ _ ok => pendingFrame_processProposerSlashing ok) proposersOk
-  have attesters := foldlM_ok_invariant (PendingFrame voted)
+  have attesters := foldlM_ok_invariant (PendingFrame run.result)
     (fun _ _ _ holds ok => holds.trans (pendingFrame_processAttesterSlashing ok)) proposers
     attestersOk
   have deposits := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans

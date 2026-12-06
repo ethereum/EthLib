@@ -2147,6 +2147,30 @@ def OperationsInput (config : Config) (checks : SignatureChecks) {fork : Fork}
     (if early : fork < .hegota then processEth1Data early revealed block.body
       else pure revealed) = .ok input
 
+/-- A state at which a block starts its operations is the result of the steps before them.
+
+Each state that those steps reach comes with the step that gives it. -/
+theorem OperationsInput.exists_run {engine : ExecutionEngine preset fork}
+    {state input : BeaconState preset fork} {block : BeaconBlock preset fork}
+    (started : OperationsInput config checks engine state block input) :
+    ∃ run : StateBeforeOperationsRun config checks engine state block, input = run.result := by
+  obtain ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk,
+    eth1Ok⟩ := started
+  apply stateBeforeOperations_ok
+  simp only [stateBeforeOperations, bind_ok_iff]
+  exact ⟨parented, paidOk, headed, headerOk, executed, executionOk, revealed, randaoOk, eth1Ok⟩
+
+/-- Given a run, its result is a state at which the block starts its operations. -/
+theorem OperationsInput.of_run {engine : ExecutionEngine preset fork}
+    {state : BeaconState preset fork} {block : BeaconBlock preset fork}
+    (run : StateBeforeOperationsRun config checks engine state block) :
+    OperationsInput config checks engine state block run.result := by
+  have computed := stateBeforeOperations_eq_result run
+  simp only [stateBeforeOperations, bind_ok_iff] at computed
+  obtain ⟨parented, paidOk, headed, headerOk, executed, executionOk, revealed, randaoOk,
+    eth1Ok⟩ := computed
+  exact ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk, eth1Ok⟩
+
 /-- A state that a block reaches when the steps before its attester slashing at a position succeed.
 
 Those steps are the ones before its operations, its proposer slashings and earlier attester ones.
@@ -2191,28 +2215,27 @@ theorem OperationsInput.step_of
       processEth1Data before state block.body = .ok after → step state after)
     (started : OperationsInput config checks engine state block input) :
     step state input := by
-  obtain ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk,
-    eth1Ok⟩ := started
+  obtain ⟨run, rfl⟩ := started.exists_run
   -- From Gloas the payload of the parent runs before the header.
-  have paidStep : step state parented := by
-    split at paidOk
-    · exact paid _ paidOk
-    · cases paidOk
+  have paidStep : step state run.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · exact paid gloas (run.parentedOk gloas)
+    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
       exact refl _
   -- From Bellatrix the execution part runs between the header and the RANDAO reveal.
-  have executionStep : step headed executed := by
-    split at executionOk
-    · exact execution _ executionOk
-    · cases executionOk
+  have executionStep : step run.headed run.executed := by
+    by_cases bellatrix : .bellatrix ≤ fork
+    · exact execution bellatrix (run.executedOk bellatrix)
+    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact refl _
   -- Heze drops the vote on the deposit contract.
-  have eth1Step : step revealed input := by
-    split at eth1Ok
-    · exact eth1 _ eth1Ok
-    · cases eth1Ok
+  have eth1Step : step run.revealed run.voted := by
+    by_cases early : fork < .hegota
+    · exact eth1 early (run.votedOk early)
+    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
       exact refl _
-  exact trans paidStep <| trans (header headerOk) <|
-    trans executionStep <| trans (randao randaoOk) eth1Step
+  exact trans paidStep <| trans (header run.headedOk) <|
+    trans executionStep <| trans (randao run.revealedOk) eth1Step
 
 /-- The steps of a block before its operations are a block frame. -/
 theorem frame_operationsInput {engine : ExecutionEngine preset fork}
@@ -2265,19 +2288,15 @@ theorem processBlock_operationsInput {block : BeaconBlock preset fork}
     unfold processBlockAltair at computed
     simp only [bind_ok_iff] at computed
     obtain ⟨_, startedOk, _, operatedOk, synced⟩ := computed
-    simp only [stateBeforeOperations, bind_ok_iff] at startedOk
-    obtain ⟨_, paidOk, _, headedOk, _, executedOk, _, revealedOk, votedOk⟩ := startedOk
-    refine ⟨_, _, ⟨_, _, _, _, paidOk, headedOk, executedOk, revealedOk, votedOk⟩, operatedOk,
-      frame_processSyncAggregate synced, ?_⟩
+    obtain ⟨run, rfl⟩ := stateBeforeOperations_ok startedOk
+    refine ⟨_, _, .of_run run, operatedOk, frame_processSyncAggregate synced, ?_⟩
     simp only [altair, ↓reduceDIte]
     exact synced
   · rename_i altair
     simp only [bind_ok_iff] at computed
     obtain ⟨_, startedOk, operationsOk⟩ := computed
-    simp only [stateBeforeOperations, bind_ok_iff] at startedOk
-    obtain ⟨_, paidOk, _, headedOk, _, executedOk, _, revealedOk, votedOk⟩ := startedOk
-    refine ⟨_, _, ⟨_, _, _, _, paidOk, headedOk, executedOk, revealedOk, votedOk⟩, operationsOk,
-      BlockFrame.refl _, ?_⟩
+    obtain ⟨run, rfl⟩ := stateBeforeOperations_ok startedOk
+    refine ⟨_, _, .of_run run, operationsOk, BlockFrame.refl _, ?_⟩
     simp only [altair, ↓reduceDIte]
     rfl
 

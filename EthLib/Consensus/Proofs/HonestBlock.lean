@@ -992,9 +992,9 @@ theorem applySignedBlock_of_processBlock [LawfulSszType (BeaconState preset fork
         true = .ok after := by
   obtain ⟨validator, found, pubkey⟩ := owned
   -- The header step computes the root of the body of the block.
-  obtain ⟨input, last, ⟨_, headed, _, _, _, headerOk, _⟩, _⟩ :=
-    processBlock_operationsInput processed
-  obtain ⟨bodyRoot, bodied, -⟩ := processBlockHeader_eq headerOk
+  obtain ⟨_, _, started, -⟩ := processBlock_operationsInput processed
+  obtain ⟨run, -⟩ := started.exists_run
+  obtain ⟨bodyRoot, bodied, -⟩ := processBlockHeader_eq run.headedOk
   -- Before Gloas the preset bounds every count of the state.
   have afterSized : Sized after :=
     if before : fork < .glamsterdam then BeaconState.sized_of_lt before after

@@ -705,10 +705,15 @@ theorem blockReplay_proved :
           kept.1 kept.2 lifeBT sizeX ?_, (runFacts_consolidationRequest (x := x) actionOk).1,
           (runFacts_consolidationRequest (x := x) actionOk).2⟩
         intro grows
+        -- Before Gloas no parent payload runs, and before Heze the vote runs.
         exact Step.consolidationSites_of_request electra early
-          ⟨s, headed, executed, revealed, by simp only [notGloas, ↓reduceDIte]; rfl,
-            headerOk,
-            by simpa [bellatrix] using executionOk, randaoOk, by simpa [before] using eth1Ok⟩
+          (.of_run
+            { parented := s, parentedOk := fun gloas => absurd gloas notGloas,
+              parentedBefore := fun _ => rfl, headed, headedOk := headerOk, executed,
+              executedOk := fun _ => executionOk,
+              executedBefore := fun pre => absurd bellatrix (Nat.not_le_of_lt pre), revealed,
+              revealedOk := randaoOk, voted, votedOk := fun _ => eth1Ok,
+              votedSkipped := fun late => absurd before (Nat.not_lt_of_le late) })
           expectedOk countOk (by simpa only [← Array.foldlM_toList] using proposedOk)
           (by simpa only [← Array.foldlM_toList] using slashedOk)
           (by simpa only [← Array.foldlM_toList] using attestedOk)

@@ -371,13 +371,28 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     · simp only [early, ↓reduceDIte]
       exact ⟨_, rfl⟩
   obtain ⟨input, eth1Ok⟩ := votedExists
-  have started : OperationsInput config .bls engine state block input :=
-    ⟨state, headed, executed, revealed, by simp only [notGloas, ↓reduceDIte]; rfl, headerOk,
-      executionOk, randaoOk, eth1Ok⟩
+  -- Before Gloas no parent payload runs, so the steps start with the header on the state.
   have computed : stateBeforeOperations config .bls engine state block = .ok input := by
-    unfold stateBeforeOperations
-    simp only [notGloas, ↓reduceDIte, pure_bind, bind_ok_iff]
-    exact ⟨headed, headerOk, executed, executionOk, revealed, randaoOk, eth1Ok⟩
+    refine stateBeforeOperations_eq_result
+      { parented := state, parentedOk := fun gloas => absurd gloas notGloas,
+        parentedBefore := fun _ => rfl, headed, headedOk := headerOk, executed,
+        executedOk := fun bellatrix => ?_, executedBefore := fun early => ?_, revealed,
+        revealedOk := randaoOk, voted := input, votedOk := fun early => ?_,
+        votedSkipped := fun late => ?_ }
+    · simpa only [bellatrix, ↓reduceDIte] using executionOk
+    -- Before Bellatrix the execution part is skipped.
+    · have notBellatrix : ¬ .bellatrix ≤ fork := Nat.not_le_of_lt early
+      simp only [notBellatrix, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at executionOk
+      exact executionOk.symm
+    · simpa only [early, ↓reduceDIte] using eth1Ok
+    -- From Heze the vote is skipped.
+    · have dropped : ¬ fork < .hegota := Nat.not_lt_of_le late
+      simp only [dropped, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at eth1Ok
+      exact eth1Ok.symm
+  -- The state after those steps is the state at which the operations start.
+  have started : OperationsInput config .bls engine state block input := by
+    obtain ⟨run, same⟩ := stateBeforeOperations_ok computed
+    exact same ▸ .of_run run
   obtain ⟨proposer, sync, down⟩ := operationsInput_proposer apart started
   have frame := frame_operationsInput started
   have validators := started.validators_eq beforeGloas

@@ -806,11 +806,13 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
       early engine s block = .ok (t, events) := by
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   have before : fork < .hegota := Nat.lt_trans early (by decide)
-  obtain ⟨voted, operated, ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk,
-    randaoOk, eth1Ok⟩, operationsOk, _, syncOk⟩ := processBlock_operationsInput ok
-  simp only [gloas, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at paidOk
-  subst paidOk
-  simp only [before, ↓reduceDIte] at eth1Ok
+  obtain ⟨_, operated, started, operationsOk, _, syncOk⟩ := processBlock_operationsInput ok
+  obtain ⟨run, rfl⟩ := started.exists_run
+  -- Before Gloas no parent payload runs, so the header runs on the state before the block.
+  have headerOk := run.headedOk
+  rw [run.parentedBefore early] at headerOk
+  have randaoOk := run.revealedOk
+  have eth1Ok := run.votedOk before
   have executedReplay : ∃ events,
       (if bellatrix : Fork.bellatrix ≤ fork then
         recordBalance .withdrawals (fun site => do
@@ -818,14 +820,16 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
             return (0, ((← getExpectedWithdrawals site capella).withdrawals.toList.map
               fun w => w.amount.toNat).sum)
           else return (0, 0))
-          (processBlockExecution config checks engine · block.body bellatrix) (headed, [])
-        else pure (headed, [])) = (Except.ok (executed, events) : Except TransitionError _) := by
-    split at executionOk <;> rename_i h
+          (processBlockExecution config checks engine · block.body bellatrix) (run.headed, [])
+        else pure (run.headed, [])) =
+      (Except.ok (run.executed, events) : Except TransitionError _) := by
+    by_cases h : Fork.bellatrix ≤ fork
     · simp only [h, ↓reduceDIte]
+      have executionOk := run.executedOk h
       obtain ⟨_, limits, _⟩ := execution_bounds early engine block.body h executionOk
       exact recordBalance_result executionOk ⟨_, limits⟩ _ []
-    · simp only [pure, Except.pure, Except.ok.injEq] at executionOk
-      exact ⟨[], by simp only [h, ↓reduceDIte, ← executionOk]; rfl⟩
+    · have executionOk := run.executedBefore (Nat.lt_of_not_le h)
+      exact ⟨[], by simp only [h, ↓reduceDIte, executionOk]; rfl⟩
   obtain ⟨executionEvents, executionReplay⟩ := executedReplay
   simp only [processOperations, gloas, ↓reduceDIte, bind_ok_iff,
     ← Array.foldlM_toList] at operationsOk
@@ -838,7 +842,7 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
       (slashingLimits [sl.signedHeader1.message.proposerIndex])
       (processProposerSlashing config checks · sl) pre)
     (fun _ _ _ step events => recordBalance_result step (proposerLimits_result step) _ events)
-    _ voted proposed proposedOk executionEvents
+    _ run.result proposed proposedOk executionEvents
   obtain ⟨slashedEvents, slashedReplay⟩ := replay_fold_result
     (processAttesterSlashing config checks)
     (fun pre sl => recordBalance .slashings (slashingLimits (slashingIndices sl))
@@ -1005,9 +1009,15 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
-  obtain ⟨voted, operated, ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk,
-    randaoOk, eth1Ok⟩, operationsOk, _, syncOk⟩ := processBlock_operationsInput ok
-  simp only [gloas, bellatrix, early, altair, ↓reduceDIte] at paidOk executionOk eth1Ok syncOk
+  obtain ⟨_, operated, started, operationsOk, _, syncOk⟩ := processBlock_operationsInput ok
+  obtain ⟨run, rfl⟩ := started.exists_run
+  -- From Gloas to before Heze, each step before the operations runs.
+  have paidOk := run.parentedOk gloas
+  have headerOk := run.headedOk
+  have executionOk := run.executedOk bellatrix
+  have randaoOk := run.revealedOk
+  have eth1Ok := run.votedOk early
+  simp only [altair, ↓reduceDIte] at syncOk
   simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, early, bind_ok_iff,
     ← Array.foldlM_toList] at operationsOk
   obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
@@ -1035,7 +1045,7 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
       (slashingLimits [sl.signedHeader1.message.proposerIndex])
       (processProposerSlashing config checks · sl) pre)
     (fun _ _ _ step events => recordBalance_result step (proposerLimits_result step) _ events)
-    _ voted proposed proposedOk executionEvents
+    _ run.result proposed proposedOk executionEvents
   obtain ⟨slashedEvents, slashedReplay⟩ := replay_fold_result
     (processAttesterSlashing config checks)
     (fun pre sl => recordBalance .slashings (slashingLimits (slashingIndices sl))
