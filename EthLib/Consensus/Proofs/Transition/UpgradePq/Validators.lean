@@ -28,8 +28,7 @@ open Base Uint64
 
 variable {preset : Preset}
 
-/-- A fold of the eligible insertions gives, at an index, the data of its last eligible registration.
--/
+/-- A fold of the eligible insertions gives, at an index, the data of its last eligible one. -/
 private theorem lookup_eq_last_eligible (rs : Array ValidatorPQRegistration)
     (eligible : ValidatorPQRegistration → Bool) (k : ValidatorIndex) :
     ((rs.filter eligible).foldl (fun (m : Std.TreeMap ValidatorIndex (Vector UInt8 64)) r =>
