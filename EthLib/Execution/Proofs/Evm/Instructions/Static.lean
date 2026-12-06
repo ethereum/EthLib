@@ -619,9 +619,11 @@ theorem staticStep_approveStep_of_noPayment {evm after : Evm fork Meter}
   refine ⟨by rw [hst]; exact .refl _, hm, hc, ?_, ?_, ?_, ?_, ?_, ?_, hpay⟩ <;> rw [hsub]
   exact ⟨fun _ h => h, fun _ _ h => h⟩
 
-/-- APPROVE as an instruction of the fork is a static step before Hegotá or without payment.
+/-- From Hegotá, APPROVE is a static step when the fork is before Hegotá or there is no payment.
 
-APPROVE is an instruction from Hegotá on, so the fork is Hegotá or later. -/
+The first case cannot hold, so the step needs a frame that may not approve payment.
+
+That is the form a rule takes when APPROVE is an instruction only from Hegotá. -/
 theorem staticStep_approveStep_of_hegota {evm after : Evm fork Meter} (hfork : .hegota ≤ fork)
     (hp : fork < .hegota ∨ NoPayment evm.message.txEnv) (h : approveStep evm = .ok after) :
     StaticStep evm after :=
