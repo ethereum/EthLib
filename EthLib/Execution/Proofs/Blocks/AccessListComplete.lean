@@ -393,7 +393,7 @@ theorem stateTransition_accessList {chain : BlockChain} {block : Block fork Tran
 
 /-- From Glamsterdam, a block that passes the transition commits to a list that covers its body.
 
-Its transactions are covered when they hold no frame transaction, or before Hegotá. -/
+Its transactions are covered, frame transactions included. -/
 theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (hFork : .glamsterdam ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post) :

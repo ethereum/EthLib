@@ -139,7 +139,7 @@ theorem processFrameTransaction_ne_noAccount (hfork : .spuriousDragon ≤ fork)
   have vin : P included.state :=
     ready.imp_right fun hnc => ⟨(hw.keepsNonceOrCode hp).2 _ hnc, hp⟩
   rcases steps.processFrameTransaction_error h vin with
-    aborts | ⟨_, _, _, _, credited, he⟩
+    aborts | ⟨_, _, _, _, -, credited, he⟩
   · rcases aborts with ⟨-, keys, s, vs, absent⟩ | ⟨index, frame, run, s, vs, -,
       ⟨read, prepared, -⟩ | ⟨first, prepared, ran⟩⟩
     -- An approval aborts only for keyed nonces with no account at the nonce manager.

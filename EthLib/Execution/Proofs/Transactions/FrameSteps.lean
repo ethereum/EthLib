@@ -596,7 +596,10 @@ theorem processFrameTransaction (steps : FrameSteps fork blockEnv env fees.gasPr
     exact credit (credit vrun (mapError_ok_iff.mp hpaid)) (mapError_ok_iff.mp htipped)
   · cases h
 
-/-- An abort of a frame transaction is an abort of a frame, or of a credit of its fees. -/
+/-- An abort of a frame transaction is an abort of a frame, or of a credit of its fees.
+
+The first credit starts from a state with the property, and the second from one credit after such
+a state. -/
 theorem processFrameTransaction_error
     (steps : FrameSteps fork blockEnv env fees.gasPrice precompiles P) {e : EvmError}
     (h : Transactions.processFrameTransaction fork blockEnv validation env fees baseFee
@@ -604,19 +607,22 @@ theorem processFrameTransaction_error
     (valid : P state) :
     FrameAborts fork blockEnv env fees.gasPrice precompiles P e ∨
       ∃ (s : TransactionState) (address : Address) (amount : U256) (e' : StateError),
+        (P s ∨ ∃ (s0 : TransactionState) (address0 : Address) (amount0 : U256), P s0 ∧
+          s0.createEther fork address0 amount0 = .ok s) ∧
         s.createEther fork address amount = .error e' ∧ e = .state e' := by
   unfold Transactions.processFrameTransaction at h
-  rcases bind_eq_error h with h | ⟨_, -, h⟩
+  rcases bind_eq_error h with h | ⟨run, hrun, h⟩
   · exact .inl (steps.runFrames_error _ _ _ e h (loopHas_start valid))
+  have vrun := steps.runFrames _ _ _ run hrun (loopHas_start valid)
   split at h
-  · rcases bind_eq_error h with h | ⟨_, -, h⟩
+  · rcases bind_eq_error h with h | ⟨paid, hpaid, h⟩
     · obtain ⟨e', he', hee⟩ := mapError_eq_error h
       cases hee
-      exact .inr ⟨_, _, _, e', he', rfl⟩
+      exact .inr ⟨_, _, _, e', .inl vrun, he', rfl⟩
     rcases bind_eq_error h with h | ⟨_, -, h⟩
     · obtain ⟨e', he', hee⟩ := mapError_eq_error h
       cases hee
-      exact .inr ⟨_, _, _, e', he', rfl⟩
+      exact .inr ⟨_, _, _, e', .inr ⟨_, _, _, vrun, mapError_ok_iff.mp hpaid⟩, he', rfl⟩
     · cases h
   · cases h
 

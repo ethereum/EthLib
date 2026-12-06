@@ -2167,7 +2167,7 @@ Not yet released.
 - In Lean, the overflow theorems of a block and its body now cover the frame transactions of EIP-8141, and take no new hypothesis.
   `applyBody_ne_balanceOverflow` and `stateTransition_ne_balanceOverflow` (`Blocks/Overflow.lean`) no longer ask for blocks with no frame transaction.
   An approval of payment moves the escrow out of the balance of the payer, and the refund and the tip at the end are together at most that escrow (`Transactions.processFrameTransaction_ne_balanceOverflow`, new `Transactions/FrameOverflow.lean`, with `Transactions.attemptApproval_supply_le`, `Transactions.SupplyAtMost` and `Transactions.frameSteps_supplyAtMost`).
-  `Transactions.FrameSteps` loses its `credit` field: `FrameSteps.processFrameTransaction` takes the credit step as an argument, and the second case of `FrameSteps.processFrameTransaction_error` no longer states the property of the state that the credit starts from.
+  `Transactions.FrameSteps` loses its `credit` field: `FrameSteps.processFrameTransaction` takes the credit step as an argument, and the second case of `FrameSteps.processFrameTransaction_error` states the property for the state of the first credit, and one credit after such a state for the second.
   `Transactions.loopEscrow_start` is now public.
 
 - In Lean, the no-account theorems of a block and its body now cover the frame transactions of EIP-8141.
