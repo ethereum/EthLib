@@ -164,7 +164,7 @@ theorem onAttestation_equivocatingIndices {attestation : Attestation preset fork
     {source : AttestationSource fork}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     after.equivocatingIndices = store.equivocatingIndices := by
-  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   have first := storeTargetCheckpointState_equivocatingIndices storing
   exact first
 

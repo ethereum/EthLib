@@ -217,7 +217,7 @@ theorem onAttestation_boost {checks : SignatureChecks}
     {source : AttestationSource fork} {after : Store preset fork}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   have kept := storeTargetCheckpointState_boost storing
   exact kept
 

@@ -35,7 +35,7 @@ theorem onAttestation_latestMessages_rank {checks : SignatureChecks}
     (attested : store.onAttestation config checks attestation source = .ok after)
     (found : store.latestMessages[j]? = some old) :
     ∃ m, after.latestMessages[j]? = some m ∧ old.rank ≤ m.rank := by
-  obtain ⟨stored, -, attesters, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  obtain ⟨stored, -, attesters, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   have kept := (storeTargetCheckpointState_kept storing).1
   -- A vote replaces a latest vote only with a later rank.
   --

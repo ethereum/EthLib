@@ -169,7 +169,7 @@ private theorem onAttestation_keeps {checks : SignatureChecks}
     {after : Store preset fork}
     (attested : a.onAttestation config checks attestation source = .ok after) :
     Fixes a after := by
-  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   exact (storeTargetCheckpointState_keeps storing).trans (Fixes.of_fields (by rfl) (by rfl)
     (fun _ => by rfl) (fun _ => by rfl) (fun _ => by rfl))
 

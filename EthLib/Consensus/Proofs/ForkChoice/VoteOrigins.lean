@@ -204,7 +204,7 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
           validator ∈ attesters) := by
   have frame := onAttestation_frame attested
   have clock := (onAttestation_sameClock attested).getCurrentSlot (config := config)
-  obtain ⟨stored, targetState, attesters, valid, storing, stateFound, committeesOk, attestersOk,
+  obtain ⟨stored, targetState, attesters, valid, -, storing, stateFound, committeesOk, attestersOk,
     nonempty, signed, rfl⟩ := onAttestation_steps attested
   obtain ⟨keptMessages, -⟩ := storeTargetCheckpointState_kept storing
   rcases foldl_recordVote_cases _ _ found with old | ⟨voter, rfl⟩
@@ -248,7 +248,7 @@ theorem onAttestation_checkpointStates_of_found {checks : SignatureChecks}
     (attested : store.onAttestation config checks attestation source = .ok after)
     (found : store.checkpointStates[checkpoint]? = some state) :
     after.checkpointStates[checkpoint]? = some state := by
-  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   exact (storeTargetCheckpointState_kept storing).2 found
 
 end Store

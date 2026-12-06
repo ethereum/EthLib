@@ -481,7 +481,7 @@ private theorem onAttestation_checkpointStatesHold {checks : SignatureChecks}
     (holds : store.StatesHold) (kept : store.CheckpointStatesHold)
     (attested : store.onAttestation config checks attestation source = .ok after) :
     after.CheckpointStatesHold := by
-  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   have storedHolds : stored.CheckpointStatesHold := by
     unfold storeTargetCheckpointState at storing
     split at storing
@@ -1387,7 +1387,7 @@ private theorem Store.CheckpointStatesFromBlocks.onAttestation
     (attested : prior.onAttestation config checks attestation source = .ok after) :
     after.CheckpointStatesFromBlocks config allowed := by
   obtain ⟨-, -, states, -⟩ := Store.onAttestation_frame attested
-  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := Store.onAttestation_steps attested
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := Store.onAttestation_steps attested
   have storedFrom : stored.CheckpointStatesFromBlocks config allowed := by
     unfold Store.storeTargetCheckpointState at storing
     split at storing

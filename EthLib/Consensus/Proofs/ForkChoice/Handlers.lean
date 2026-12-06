@@ -534,6 +534,8 @@ theorem storeTargetCheckpointState_frame {checks : SignatureChecks} {target : Ch
 
 /-- An attestation that the store takes records the vote of its attesters.
 
+From PQ an attestation from a block passes the check that the block shares its shuffling.
+
 The store first keeps the state of its target, and reads its committees and attesters there.
 
 It has one attester at least.
@@ -544,6 +546,7 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
     (attested : store.onAttestation config checks attestation source = .ok after) :
     ∃ stored targetState attesters,
       store.validateOnAttestation config attestation source.isFromBlock = .ok () ∧
+      store.validateBlockShuffling attestation source = .ok () ∧
       store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
       stored.checkpointState attestation.data.target = .ok targetState ∧
       checkAttestationCommittees config targetState attestation = .ok () ∧
@@ -556,7 +559,7 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
       after = stored.updateLatestMessages attesters attestation := by
   unfold onAttestation at attested
   simp only [bind_ok_iff] at attested
-  obtain ⟨passed, validated, shuffled, -, stored, storing, targetState, found, _, mapped,
+  obtain ⟨passed, validated, shuffled, shuffledOk, stored, storing, targetState, found, _, mapped,
     attested⟩ := attested
   cases passed
   cases shuffled
@@ -577,8 +580,8 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
       -- A valid indexed attestation has one attester at least.
       have nonempty := (isValidIndexedAttestation_indices signed).1
       rw [listed, List.toList_toArray] at nonempty
-      refine ⟨stored, targetState, attesters, validated, storing, found, committees, attestersOk,
-        nonempty, fun _ => ⟨indexed, mapError_ok_iff.mp indexedOk, signed,
+      refine ⟨stored, targetState, attesters, validated, shuffledOk, storing, found, committees,
+        attestersOk, nonempty, fun _ => ⟨indexed, mapError_ok_iff.mp indexedOk, signed,
           by rw [listed, List.toList_toArray]⟩, ?_⟩
       rw [← attested, listed, List.toList_toArray]
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
@@ -589,7 +592,7 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
     · simp [throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map] at attested
     · rename_i nonempty
       simp only [pure, Except.pure, Except.ok.injEq] at attested
-      exact ⟨stored, targetState, attesters, validated, storing, found, committees,
+      exact ⟨stored, targetState, attesters, validated, shuffledOk, storing, found, committees,
         mapError_ok_iff.mp attestersOk, nonempty, fun pq => absurd pq before, attested.symm⟩
 
 /-- From PQ an attestation from a block that the store takes has the shuffling of its target.
@@ -624,7 +627,7 @@ theorem onAttestation_frame {checks : SignatureChecks} {attestation : Attestatio
       after.blockStates = store.blockStates ∧
       SameCheckpoints store after ∧
       after.unrealizedJustifications = store.unrealizedJustifications := by
-  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   obtain ⟨le, b, bs, -, checkpoints⟩ := storeTargetCheckpointState_frame storing
   exact ⟨le, b, bs, checkpoints⟩
 
@@ -649,7 +652,7 @@ theorem onAttestation_sameClock {checks : SignatureChecks} {attestation : Attest
     {source : AttestationSource fork} {after : Store preset fork}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     SameClock store after := by
-  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   exact (storeTargetCheckpointState_frame storing).2.2.2.1
 
 /-- An attester slashing keeps the clock. -/
@@ -1781,7 +1784,7 @@ theorem onAttestation_committees {checks : SignatureChecks}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     ∃ targetState, after.checkpointStates[attestation.data.target]? = some targetState ∧
       checkAttestationCommittees config targetState attestation = .ok () := by
-  obtain ⟨stored, targetState, -, -, -, found, committees, -, -, -, rfl⟩ :=
+  obtain ⟨stored, targetState, -, -, -, -, found, committees, -, -, -, rfl⟩ :=
     onAttestation_steps attested
   exact ⟨targetState, by simpa [updateLatestMessages] using checkpointState_ok_iff.mp found,
     committees⟩
@@ -1802,7 +1805,7 @@ theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestatio
       ∀ i ∈ indexed.attestingIndices.data.toList, i ∉ after.equivocatingIndices →
         ∃ m, after.latestMessages[i]? = some m ∧
           (LatestMessage.ofAttestation attestation).rank ≤ m.rank := by
-  obtain ⟨stored, targetState, attesters, -, -, found, -, attestersOk, -, -, rfl⟩ :=
+  obtain ⟨stored, targetState, attesters, -, -, -, found, -, attestersOk, -, -, rfl⟩ :=
     onAttestation_steps attested
   obtain ⟨indexed, indexedOk, listed, -⟩ :=
     getIndexedAttestation_of_getAttestingIndices proof attestersOk

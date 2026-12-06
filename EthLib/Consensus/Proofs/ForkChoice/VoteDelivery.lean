@@ -443,7 +443,7 @@ theorem Store.onAttestation_eq_of_reads {store after : Store preset fork}
         .ok withTarget ∧
       after = withTarget.updateLatestMessages indexed.attestingIndices.data.toList attestation := by
   obtain ⟨withTarget, targetState, stored, found, signed, later⟩ := reads
-  obtain ⟨withTarget', targetState', attesters, -, stored', found', -, attestersOk, -, -, rfl⟩ :=
+  obtain ⟨withTarget', targetState', attesters, -, -, stored', found', -, attestersOk, -, -, rfl⟩ :=
     Store.onAttestation_steps accepted
   rw [stored, Except.ok.injEq] at stored'
   subst stored'
