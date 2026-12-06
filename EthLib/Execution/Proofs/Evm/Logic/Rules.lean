@@ -1467,6 +1467,26 @@ theorem instruction_sstore : instruction (Meter := Nat) fork .sstore = some ssto
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
+/-- A refill of no state gas for a slot leaves a frame with one counter of gas as it is. -/
+theorem refillSlotStateGas_zero (evm : Evm fork Nat) (address : Address) (key : Bytes32) :
+    refillSlotStateGas evm address key 0 = evm := by
+  unfold refillSlotStateGas
+  split
+  · rfl
+  · rfl
+
+/-- A charge of no state gas for a slot records nothing of the frame. -/
+theorem chargeSlotStateGas_zero (evm : Evm fork Nat) (address : Address) (key : Bytes32) :
+    chargeSlotStateGas evm address key 0 = chargeStateGas evm 0 := by
+  unfold chargeSlotStateGas
+  cases chargeStateGas evm 0 with
+  | error e => rfl
+  | ok mid =>
+    show (match mid.message.txEnv.frame with
+      | some view => if 0 = 0 then pure mid else _
+      | none => pure mid) = Except.ok mid
+    split <;> rfl
+
 /-- The step of SSTORE from Berlin, with one counter of gas.
 
 It pops a key and a word, marks the slot of the current account accessed, and records its read. -/
@@ -1474,8 +1494,8 @@ theorem sstoreStep_eq (hfork : .berlin ≤ fork)
     {evm : Evm fork Nat} {key new : U256} {rest : List U256} {state' : State.TransactionState}
     -- The frame is not static, so it may change the state.
     (hst : evm.stack.val = key :: new :: rest) (hstatic : evm.message.isStatic = false)
-    -- In a frame transaction, the charge and refill of a slot record their frame, by EIP-8141.
-    (plain : evm.message.txEnv.frame = none)
+    -- From Glamsterdam, a frame transaction records the frame of each slot charge, by EIP-8141.
+    (plain : fork < .glamsterdam ∨ evm.message.txEnv.frame = none)
     (hstipend : CALL_STIPEND < evm.gas)
     (hgas : sstoreTotalCost fork
       (evm.state.getStorageOriginal evm.message.currentTarget (U256.toBeBytes key))
@@ -1535,12 +1555,28 @@ theorem sstoreStep_eq (hfork : .berlin ≤ fork)
   have hs : sstoreStateGas fork original current new ≤
       gas - sstoreCost fork original current new cold := by omega
   dsimp only [original, current, cold] at he hs
-  simp [sstoreStep, popWord, Stack.pop, bind, Except.bind, pure, Except.pure, hist,
-    GasMeter.gasLeft, Nat.not_le.mpr hstipend, accessStorageKey, hfork, recordStorageRead,
-    keepReads, refillSlotStateGas, chargeSlotStateGas, plain, refillStateGas, GasMeter.refill,
-    chargeGas, GasMeter.charge, Nat.not_lt.mpr he, chargeStateGas, GasMeter.chargeState,
-    Nat.not_lt.mpr hs, hstatic, hset,
-    Except.mapError, advance, sstoreTotalCost, Nat.sub_sub]
+  rcases plain with hglam | plain
+  · -- Before Glamsterdam, the refill and the charge of state gas are 0.
+    have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
+    have h0 : sstoreStateGas fork
+        (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+        (state.getStorage message.currentTarget (U256.toBeBytes key)) new = 0 := by
+      simp [sstoreStateGas_eq, hg]
+    have h1 : sstoreStateRefill fork
+        (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+        (state.getStorage message.currentTarget (U256.toBeBytes key)) new = 0 := by
+      simp [sstoreStateRefill_eq, hg]
+    simp [sstoreStep, popWord, Stack.pop, bind, Except.bind, pure, Except.pure, hist,
+      GasMeter.gasLeft, Nat.not_le.mpr hstipend, accessStorageKey, hfork, recordStorageRead,
+      keepReads, h0, h1, refillSlotStateGas_zero, chargeSlotStateGas_zero,
+      chargeGas, GasMeter.charge, Nat.not_lt.mpr he, chargeStateGas, GasMeter.chargeState,
+      hstatic, hset, Except.mapError, advance, sstoreTotalCost]
+  · simp [sstoreStep, popWord, Stack.pop, bind, Except.bind, pure, Except.pure, hist,
+      GasMeter.gasLeft, Nat.not_le.mpr hstipend, accessStorageKey, hfork, recordStorageRead,
+      keepReads, refillSlotStateGas, chargeSlotStateGas, plain, refillStateGas, GasMeter.refill,
+      chargeGas, GasMeter.charge, Nat.not_lt.mpr he, chargeStateGas, GasMeter.chargeState,
+      Nat.not_lt.mpr hs, hstatic, hset,
+      Except.mapError, advance, sstoreTotalCost, Nat.sub_sub]
 
 /-- The step of SSTORE from Berlin, with one counter of gas, in any transaction.
 
@@ -1579,7 +1615,7 @@ theorem sstoreStep_eq_frame (hfork : .berlin ≤ fork)
       after.returnData = evm.returnData := by
   cases hframe : evm.message.txEnv.frame with
   | none =>
-    obtain ⟨after, h⟩ := sstoreStep_eq hfork hst hstatic hframe hstipend hgas hset
+    obtain ⟨after, h⟩ := sstoreStep_eq hfork hst hstatic (.inr hframe) hstipend hgas hset
     exact ⟨after, evm.substate.frame, h⟩
   | some view =>
     have hist : Fork.istanbul ≤ fork := Nat.le_trans (by decide) hfork
@@ -1621,8 +1657,8 @@ theorem sstoreG (hfork : .berlin ≤ fork) {key new : U256}
     {rest : List U256} {cold : Bool} {state' : State.TransactionState}
     -- The frame is not static, so it may change the state.
     (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
-    -- In a frame transaction, the charge and refill of a slot record their frame, by EIP-8141.
-    (plain : message.txEnv.frame = none)
+    -- From Glamsterdam, a frame transaction records the frame of each slot charge, by EIP-8141.
+    (plain : fork < .glamsterdam ∨ message.txEnv.frame = none)
     -- The slot is cold when the transaction has not accessed it yet, by EIP-2929.
     (hcold : decide (U256.toBeBytes key ∉
       substate.accessedStorageKeys.getD message.currentTarget ∅) = cold)
@@ -1665,8 +1701,8 @@ theorem sstore (hfork : .berlin ≤ fork) {key new : U256}
     {rest : List U256} {cold : Bool} {state' : State.TransactionState}
     -- The frame is not static, so it may change the state.
     (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
-    -- In a frame transaction, the charge and refill of a slot record their frame, by EIP-8141.
-    (plain : message.txEnv.frame = none)
+    -- From Glamsterdam, a frame transaction records the frame of each slot charge, by EIP-8141.
+    (plain : fork < .glamsterdam ∨ message.txEnv.frame = none)
     -- The slot is cold when the transaction has not accessed it yet, by EIP-2929.
     (hcold : decide (U256.toBeBytes key ∉
       substate.accessedStorageKeys.getD message.currentTarget ∅) = cold)
@@ -1705,8 +1741,8 @@ It holds over the steps from frames that are monotone in gas. -/
 theorem sstore_of_accountG (hfork : .berlin ≤ fork)
     {key new : U256} {rest : List U256} {cold : Bool}
     (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
-    -- In a frame transaction, the charge and refill of a slot record their frame, by EIP-8141.
-    (plain : message.txEnv.frame = none)
+    -- From Glamsterdam, a frame transaction records the frame of each slot charge, by EIP-8141.
+    (plain : fork < .glamsterdam ∨ message.txEnv.frame = none)
     (hcold : decide (U256.toBeBytes key ∉
       substate.accessedStorageKeys.getD message.currentTarget ∅) = cold)
     (hstipend : CALL_STIPEND < gas)
@@ -1836,8 +1872,8 @@ The rest is as for SSTORE: a frame that may change the state, more than 2300 gas
 theorem sstore_of_account (hfork : .berlin ≤ fork)
     {key new : U256} {rest : List U256} {cold : Bool}
     (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
-    -- In a frame transaction, the charge and refill of a slot record their frame, by EIP-8141.
-    (plain : message.txEnv.frame = none)
+    -- From Glamsterdam, a frame transaction records the frame of each slot charge, by EIP-8141.
+    (plain : fork < .glamsterdam ∨ message.txEnv.frame = none)
     (hcold : decide (U256.toBeBytes key ∉
       substate.accessedStorageKeys.getD message.currentTarget ∅) = cold)
     (hstipend : CALL_STIPEND < gas)

@@ -66,7 +66,11 @@ inductive EvmError where
   | unknownBlockHash (number : Nat)
   /-- An instruction reads what this transaction does not have.
 
-  It has no frame transaction, an index is out of range, or the protocol withholds the value. -/
+  It has no frame transaction, an index is out of range, or the protocol withholds the value.
+
+  TXTRACE and EVENTDATACOPY fail so outside an assertion frame.
+
+  So does TXTRACE with a nonzero reserved index, and EVENTDATACOPY with a range past the end. -/
   | unavailable
   /-- SETCODEFROM runs as a system contract, whose code no instruction may change. -/
   | codeChangeInSystemContract

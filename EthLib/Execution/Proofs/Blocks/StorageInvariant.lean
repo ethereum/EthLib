@@ -112,7 +112,7 @@ def SystemCallApart (env : BlockEnvironment fork) (block : BlockState) (target :
 Each call that runs `code` at `address` must keep them, with the gas meter of the fork.
 
 The call must output or set no code that collides with `code`. -/
-theorem goodAt_systemCall (hyp : CodeHyp code) (safe : NonceSafe address Inv)
+theorem goodAt_systemCall (hyp : CodeHyp code)
     (frames : fork < .glamsterdam → FramesKeepCode address code fork Nat Inv)
     (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
     {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
@@ -135,13 +135,13 @@ theorem goodAt_systemCall (hyp : CodeHyp code) (safe : NonceSafe address Inv)
   · rename_i hglam
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
-    exact (goodAt_processMessageCall hyp safe (framesState hglam) recipient creates hcall
+    exact (goodAt_processMessageCall hyp (framesState hglam) (.inl rfl) recipient creates hcall
       (apart.2 hglam) good fresh).1
   · rename_i hglam
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
-    exact (goodAt_processMessageCall hyp safe (frames (Nat.lt_of_not_le hglam)) recipient creates
-      hcall (apart.1 (Nat.lt_of_not_le hglam)) good fresh).1
+    exact (goodAt_processMessageCall hyp (frames (Nat.lt_of_not_le hglam)) (.inl rfl) recipient
+      creates hcall (apart.1 (Nat.lt_of_not_le hglam)) good fresh).1
 
 variable (code) in
 /-- Every system call and transaction of a body outputs or sets no code that collides with `code`.
@@ -196,10 +196,10 @@ def BlockApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
 
 section Block
 
-variable (hyp : CodeHyp code) (safe : NonceSafe address Inv) (hfork : .dencun ≤ fork)
+variable (hyp : CodeHyp code) (hfork : .dencun ≤ fork)
   (frames : fork < .glamsterdam → FramesKeepCode address code fork Nat Inv)
   (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
-include hyp safe hfork frames framesState
+include hyp hfork frames framesState
 
 /-- From Cancun, the body of a block keeps the invariant and the account at `address`.
 
@@ -219,7 +219,7 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
   have call : ∀ {b : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput},
       P b → systemCall env b target data = .ok out → SystemCallApart code env b target data →
         GoodAt address code Inv out.state :=
-    fun hb hout hapart => goodAt_systemCall hyp safe frames framesState hout hapart hb
+    fun hb hout hapart => goodAt_systemCall hyp frames framesState hout hapart hb
   obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
     hRewards, -⟩ := applyBody_eq_ok h
   obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
@@ -261,7 +261,7 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       (fun before item after visits hb hstep => ?_) h₁ hTxs'
     obtain ⟨tx, index⟩ := item
     obtain ⟨included, out, hInclusion, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hstep
-    exact goodAt_join (goodAt_processTransaction hyp safe hfork frames framesState hRun
+    exact goodAt_join (goodAt_processTransaction hyp hfork frames framesState hRun
       (hTxApart before (tx, index) visits included out hInclusion hRun) hb) hJoin
   -- The withdrawals.
   have h₃ : P withdrawn.block := by
@@ -301,7 +301,7 @@ theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transact
     GoodAt address code Inv (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) := by
   obtain ⟨-, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ :=
-    goodAt_applyBody hyp safe hfork frames framesState regular hbody (apart hashes hhashes) good
+    goodAt_applyBody hyp hfork frames framesState regular hbody (apart hashes hhashes) good
   have hacc := State.BlockState.getAccount_applyChanges output.block address
   refine ⟨⟨by rw [hacc]; exact hhash, ?_⟩, ?_⟩
   · have e : (TransactionState.ofBlock ⟨output.block.applyChanges, ∅, ∅, ∅, ∅⟩).getCode
@@ -330,8 +330,6 @@ end Block
 
 The account must hold `code` and meet the invariant where the chain starts. -/
 theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
-    -- At the nonce manager, `Inv` must survive the keyed-nonce writes of APPROVE.
-    (safe : NonceSafe address Inv)
     {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
     -- Each block that the chain takes runs at a fork from Cancun on.
     (hforks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
@@ -349,7 +347,7 @@ theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
     (start : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
   reaches.invariant (P := fun state => GoodAt address code Inv (.ofBlock ⟨state, ∅, ∅, ∅, ∅⟩))
-    (fun hallowed transition good => goodAt_stateTransition hyp safe (hforks _ _ _ hallowed)
+    (fun hallowed transition good => goodAt_stateTransition hyp (hforks _ _ _ hallowed)
       (frames _ _ _ hallowed) (framesState _ _ _ hallowed) (regular _ _ _ hallowed) transition
       (apart _ _ _ hallowed) good)
     start

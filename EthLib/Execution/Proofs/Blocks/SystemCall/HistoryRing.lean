@@ -179,7 +179,7 @@ theorem codeHyp_CODE : CodeHyp CODE where
 /-- From Shapella, each call that runs the code keeps the ring, with one counter of gas. -/
 theorem framesKeepCode (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) :
     FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Nat Ring := by
-  intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
+  intro bound runChild _ message state substate meter after within hat hcode _ _ _ good _ hrun herr
   have start : At CODE message 0 [] .empty meter state substate .empty
       (startFrame message state substate meter) := by
     refine ⟨hcode, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -198,8 +198,7 @@ theorem ring_of_reaches {chain chain' : BlockChain}
       BlockApart CODE chain block) chain')
     (start : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt HISTORY_STORAGE_ADDRESS CODE Ring (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
-  -- The history contract is not the nonce manager.
-  reaches.goodAt codeHyp_CODE (NonceSafe.of_ne (by decide)) (fun _ _ _ h => h.1)
+  reaches.goodAt codeHyp_CODE (fun _ _ _ h => h.1)
     (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1))
     (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) (fun _ _ _ h => h.2.2)
     (fun _ _ _ h => .inl (Nat.lt_of_lt_of_le h.2.1 (by decide))) start

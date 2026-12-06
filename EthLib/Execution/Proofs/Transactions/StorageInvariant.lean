@@ -276,11 +276,14 @@ Each call that runs `code` at `address` must keep them.
 
 The message must output or set no code that collides with `code`.
 
-The transaction must not have created the account yet, and then it does not create it. -/
-theorem goodAt_processMessageCall (hyp : CodeHyp code) (safe : NonceSafe address Inv)
+The transaction must not have created the account yet, and then it does not create it.
+
+In a frame transaction, `Inv` must survive the writes of keyed-nonce slots by APPROVE. -/
+theorem goodAt_processMessageCall (hyp : CodeHyp code)
     (frames : FramesKeepCode address code fork Meter Inv) {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    (safe : ApproveSafe address Inv message)
     -- A call runs at its recipient, as the message of a transaction and a system call do.
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
     -- A creation runs the code of no account.
@@ -312,6 +315,11 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code) (safe : NonceSafe address
       rw [createdAccounts_prepareFirstFrame hfirst]
       exact fresh
     have runs1 := runs good.1
+    -- The first frame runs in the transaction of the message.
+    have safe1 : ApproveSafe address Inv first.message := by
+      unfold ApproveSafe
+      rw [txEnv_prepareFirstFrame hfirst]
+      exact safe
     split at h
     · -- A creation goes to an address without code.
       rename_i hnone
@@ -322,7 +330,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code) (safe : NonceSafe address
       have fr := createsFresh_processCreateMessage hrun
       rw [hnone] at far
       rw [state_ofFrame]
-      refine ⟨goodAt_processCreateMessage hyp safe frames hrun far
+      refine ⟨goodAt_processCreateMessage hyp frames safe1 hrun far
         ((hcodeAddress hnone).trans (creates hnone)) good1 hne, fun mem => ?_⟩
       rcases fr.fresh address mem fresh1 with h0 | h0
       · exact hcode1 h0.2
@@ -335,7 +343,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code) (safe : NonceSafe address
         .inl (codeHash_prepareFirstFrame (by rw [hsome, ← recipient t hsome]) hfirst hs)
       rw [hsome] at far
       rw [state_ofFrame]
-      refine ⟨goodAt_processMessage hyp safe frames hrun far good1 runs1, fun mem => ?_⟩
+      refine ⟨goodAt_processMessage hyp frames safe1 hrun far good1 runs1, fun mem => ?_⟩
       rcases fr.fresh address mem fresh1 with h0 | h0
       · exact hcode1 h0.2
       · exact h0.elim
@@ -345,7 +353,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code) (safe : NonceSafe address
 Each call that runs `code` at `address` must keep them.
 
 It runs with the gas meter `Meter`, and outputs or sets no code that collides with `code`. -/
-theorem goodAt_runTransaction (hyp : CodeHyp code) (safe : NonceSafe address Inv)
+theorem goodAt_runTransaction (hyp : CodeHyp code)
     (frames : FramesKeepCode address code fork Meter Inv) (hfork : .dencun ≤ fork)
     {env : BlockEnvironment fork} {block : State.BlockState} {included : Included}
     {tx : Transaction} {out : TransactionOutput}
@@ -393,7 +401,9 @@ theorem goodAt_runTransaction (hyp : CodeHyp code) (safe : NonceSafe address Inv
             Message fork).codeAddress = none :=
     fun hnone => codeAddress_transactionMessage (message := message) hmessage hnone
   obtain ⟨good2, fresh2⟩ :=
-    goodAt_processMessageCall hyp safe frames recipient creates houtput far good1 fresh
+    goodAt_processMessageCall hyp frames
+      (.inl (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage]))
+      recipient creates houtput far good1 fresh
   have good3 : GoodAt address code Inv settled := good2.of_keepsAt (keepsAt_settleGas hyp hsettle)
   -- From Cancun, the deletions change only accounts that the transaction created.
   have hout := same address (by
@@ -420,7 +430,7 @@ def TransactionApart (env : BlockEnvironment fork) (block : State.BlockState)
 Each call that runs `code` at `address` must keep them, with the gas meter of the fork.
 
 The transaction must output or set no code that collides with `code`. -/
-theorem goodAt_processTransaction (hyp : CodeHyp code) (safe : NonceSafe address Inv)
+theorem goodAt_processTransaction (hyp : CodeHyp code)
     (hfork : .dencun ≤ fork)
     (frames : fork < .glamsterdam → FramesKeepCode address code fork Nat Inv)
     (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
@@ -431,9 +441,9 @@ theorem goodAt_processTransaction (hyp : CodeHyp code) (safe : NonceSafe address
     (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam hglam ] at h
-    exact goodAt_runTransaction hyp safe (framesState hglam) hfork h (apart.2 hglam) good
+    exact goodAt_runTransaction hyp (framesState hglam) hfork h (apart.2 hglam) good
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
-    exact goodAt_runTransaction hyp safe (frames (Nat.lt_of_not_le hglam)) hfork h
+    exact goodAt_runTransaction hyp (frames (Nat.lt_of_not_le hglam)) hfork h
       (apart.1 (Nat.lt_of_not_le hglam)) good
 
 end EthLib.Execution.Transactions

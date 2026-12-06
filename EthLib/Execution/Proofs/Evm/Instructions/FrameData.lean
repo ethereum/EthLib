@@ -141,9 +141,9 @@ theorem frameStep_sameContext {op : Op}
     all_goals exact frameCopy_sameContext h
   · cases hstep
 
-/-- APPROVE stops the frame, keeps its message, its code and its destinations, and writes no log.
+/-- APPROVE stops the frame, and keeps its message, its code and its destinations.
 
-It changes at most the state, the meter, the records of the frame transaction and the output. -/
+It succeeds only in a frame transaction. -/
 theorem approveStep_eq_ok {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     after.running = false ∧ after.message = evm.message ∧ after.code = evm.code ∧
       after.validJumpDestinations = evm.validJumpDestinations ∧

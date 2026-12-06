@@ -2449,7 +2449,8 @@ The assumption under the state gas meter must give the one under one counter, fo
 Each call that runs that code at the account must keep the invariant, as a proof about the contract shows.
 The message must start where the account holds the code and its storage meets the invariant, run the code if it goes there, and return a frame.
 The protocol also writes the keyed-nonce slots of the nonce manager outside its code: APPROVE of EIP-8141 consumes the keyed nonces of EIP-8250.
-So at the nonce manager, the invariant must also survive each write of such a slot (`NonceSafe`); at any other address that hypothesis holds by `NonceSafe.of_ne`.
+For an invariant of the nonce manager, a message of a frame transaction also needs it to survive each write of such a slot (`ApproveSafe`).
+The message of a transaction that is no frame transaction, and of a system call, meets that hypothesis with no condition.
 `Execution/Proofs/Transactions/StorageInvariant.lean` and `Execution/Proofs/Blocks/StorageInvariant.lean` carry it to transactions, system calls, blocks and chains.
 The theorems over transactions, blocks and chains also need Cancun or later, where SELFDESTRUCT deletes only accounts that the transaction created.
 From Hegotá the theorems over blocks and chains also need blocks with no frame transaction.
