@@ -59,6 +59,24 @@ def starkCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
     getBlockStatements config site.attested site.signed.message.body site.pq = .ok call.1 ∧
       call.2 = ⟨(site.signed.message.body.proof site.pq).data⟩}
 
+/-- A run that ends before PQ makes no proof check of a block, since no block of it is at PQ. -/
+theorem starkCalls_eq_empty {g a : ForkedBeaconState preset} (run : Run config checks g a)
+    (early : a.fork < .pq) : starkCalls run = ∅ := by
+  ext call
+  simp only [Set.mem_empty_iff_false, iff_false]
+  rintro ⟨site, -⟩
+  exact absurd site.pq (Nat.not_le.mpr (site.toCheckSite.fork_lt_pq early))
+
+/-- Two validators of states at PQ or later with one BLS key field have one leanXMSS key.
+
+From PQ that field holds the request form of the leanXMSS key, which names the key. -/
+theorem _root_.EthLib.Consensus.Validator.xmssPubkey_eq_of_keysAt {one two : Fork}
+    {v w : Validator} (pqOne : .pq ≤ one) (pqTwo : .pq ≤ two) (keysV : v.KeysAt one)
+    (keysW : w.KeysAt two) (same : v.pubkey = w.pubkey) : v.xmssPubkey = w.xmssPubkey := by
+  unfold Validator.KeysAt at keysV keysW
+  simp only [pqOne, pqTwo, ↓reduceIte] at keysV keysW
+  exact requestPubkey_injective (keysV.symm.trans (same.trans keysW))
+
 /-- The attestation data of the blocks of the run whose proof check passed from PQ.
 
 Each comes with the attester domain that the check reads, at the target epoch of the data. -/
@@ -68,6 +86,14 @@ def starkSignings {g a : ForkedBeaconState preset} (run : Run config checks g a)
     attestation.data = signing.1 ∧
       getDomain config site.attested DOMAIN_BEACON_ATTESTER (some signing.1.target.epoch) =
         .ok signing.2}
+
+/-- A run that ends before PQ has no block whose proof check passed, so no signing of one. -/
+theorem starkSignings_eq_empty {g a : ForkedBeaconState preset} (run : Run config checks g a)
+    (early : a.fork < .pq) : starkSignings run = ∅ := by
+  ext signing
+  simp only [Set.mem_empty_iff_false, iff_false]
+  rintro ⟨site, -⟩
+  exact absurd site.pq (Nat.not_le.mpr (site.toCheckSite.fork_lt_pq early))
 
 /-- From PQ, a vote that a block of the run casts is a leanXMSS signature by its validator.
 
@@ -144,10 +170,8 @@ theorem _root_.EthLib.Consensus.Run.xmssSignedIn_of_vote {g a : ForkedBeaconStat
     have keysBefore := reachable_keysOfFork pre genesis
     have oldKeys := keysBefore v (Array.mem_of_getElem? found)
     have newKeys := frame.keysOfFork keysBefore current (Array.mem_of_getElem? foundCurrent)
-    unfold Validator.KeysAt at oldKeys newKeys
-    simp only [pq, ↓reduceIte] at oldKeys newKeys
     have xmssEq : current.xmssPubkey = v.xmssPubkey :=
-      requestPubkey_injective (newKeys.symm.trans (currentKey.trans oldKeys))
+      Validator.xmssPubkey_eq_of_keysAt pq pq newKeys oldKeys currentKey
     -- The domain is that of the genesis root of the run and of the versions before the block.
     have rooted : ops.attested.genesisValidatorsRoot = g.state.genesisValidatorsRoot :=
       frame.genesisValidatorsRoot.trans pre.genesisValidatorsRoot

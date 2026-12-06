@@ -86,6 +86,39 @@ structure AttestationCheck {g a : ForkedBeaconState preset} (run : Run config ch
     checked.validators.data[i.toNat]? = some v ∧ v.pubkey = key
   valid : isValidIndexedAttestation config checks checked indexed = .ok true
 
+/-- A vote that a block step of the run accepted for `data` and `key` comes with a check.
+
+The block executed the check, on an indexed attestation with the data `data`, and it accepted.
+
+An index of that attestation holds `key` at the state of the check.
+
+It holds for any signature checks, with more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
+
+The step is before PQ, so its block checks the BLS signatures of its attestations. -/
+theorem _root_.EthLib.Consensus.Run.attestationCheck_of_step_accepted
+    {g a : ForkedBeaconState preset} {run : Run config checks g a}
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    {x y : ForkedBeaconState preset} {step : Step config checks x y} (member : run.Contains step)
+    (bls : x.fork < .pq) {key : BLSPubkey} {data : AttestationData}
+    (accepted : step.Accepted key data) :
+    -- The check is at the fork of the step.
+    ∃ c : AttestationCheck run key, c.fork = x.fork ∧ c.indexed.data = data := by
+  obtain ⟨i, v, vote, found, keyEq⟩ := accepted
+  cases step with
+  | slot ok => simp [Step.votes] at vote
+  | @block fork before after engine signed due applied =>
+    obtain ⟨_, processed, _⟩ := applySignedBlock_ok applied
+    obtain ⟨input, checked, indexed, started, site, signs, dataEq, valid⟩ :=
+      blockVotes_verified lookahead bls processed vote
+    -- The validator of the vote keeps its key from the state before the block to the check.
+    obtain ⟨current, foundCurrent, currentKey⟩ :=
+      validators_getElem?_of_validatorKeys_prefix
+        ((frame_operationsInput started).toFrame.trans site.frame).pubkeysPrefix found
+    exact ⟨⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩,
+      checked, indexed, site, ⟨i, signs, current, foundCurrent, currentKey.trans keyEq⟩, valid⟩,
+      rfl, dataEq⟩
+
 /-- A vote that the run accepted for `data` and `key` comes with a check that a block executed.
 
 The check is of an indexed attestation with the data `data`, and it accepted.
@@ -101,22 +134,10 @@ theorem _root_.EthLib.Consensus.Run.attestationCheck_of_accepted {g a : ForkedBe
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) (bls : a.fork < .pq)
     {key : BLSPubkey} {data : AttestationData} (accepted : run.Accepted key data) :
     ∃ c : AttestationCheck run key, c.indexed.data = data := by
-  obtain ⟨x, y, step, member, i, v, vote, found, keyEq⟩ := accepted
-  cases step with
-  | slot ok => simp [Step.votes] at vote
-  | @block fork before after engine signed due applied =>
-    obtain ⟨_, processed, _⟩ := applySignedBlock_ok applied
-    -- The run ends before PQ, so the block is before PQ.
-    obtain ⟨input, checked, indexed, started, site, signs, dataEq, valid⟩ :=
-      blockVotes_verified lookahead (Nat.lt_of_le_of_lt (run.fork_le_of_contains member) bls)
-        processed vote
-    -- The validator of the vote keeps its key from the state before the block to the check.
-    obtain ⟨current, foundCurrent, currentKey⟩ :=
-      validators_getElem?_of_validatorKeys_prefix
-        ((frame_operationsInput started).toFrame.trans site.frame).pubkeysPrefix found
-    exact ⟨⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩,
-      checked, indexed, site, ⟨i, signs, current, foundCurrent, currentKey.trans keyEq⟩, valid⟩,
-      dataEq⟩
+  obtain ⟨_, _, _, member, accepted⟩ := accepted
+  obtain ⟨c, -, dataEq⟩ := Run.attestationCheck_of_step_accepted lookahead member
+    (Nat.lt_of_le_of_lt (run.fork_le_of_contains member) bls) accepted
+  exact ⟨c, dataEq⟩
 
 end DirectSafety
 end EthLib.Consensus

@@ -2098,6 +2098,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the signed theorems of direct accountable safety now hold at every fork, assuming that the PQ upgrade lies in the shared prefix when a run reaches PQ.
+  `signedConflict_of_accountable`, `accountableKeys_subset_signedConflictKeys`, `accountable_safety_signed`, `accountable_safety_signed_third`, `accountable_safety_signed_indices` and `accountable_safety_signed_third_indices` no longer ask that both runs end before PQ.
+  They take the hypothesis that the PQ upgrade lies in the shared prefix when a run reaches PQ, and three leanXMSS soundness assumptions: on the proof checks of blocks (`starkCalls`), on the proof checks of attester slashings (the new `xmssAggregateCalls`), and on the leanXMSS header checks (`xmssVerifyCalls`).
+  `accountable_safety_signed_of_lt_pq` and `accountable_safety_signed_third_of_lt_pq` keep the old hypotheses, and count the signers with no leanXMSS signature at all; `xmssSoundOn_of_lt_pq` and `pqInSharedPrefix_of_lt_pq` discharge the new hypotheses for runs that end before PQ.
+  In `SignedConflict` each vote of a slashable pair is a BLS signature by the key or, through the new `VoteSignedIn`, a leanXMSS signature by a validator with the key at the last common state, which is at PQ or later, with its leanXMSS key there; a pair across the PQ fork counts only when the BLS key of the earlier vote equals the key at the last common state.
+  Its header case now names that leanXMSS key: the key of the proposer at the last common state, where it was free before.
+  `SigningEvidence` reads the vote signings through the new `voteSignings`, which adds `starkSignings` to `attestationSignings`; `voteSignings_eq_of_lt_pq` shows that nothing is added for a run that ends before PQ.
+  These definitions and theorems move from `DirectSafety/Signatures.lean` to the new `DirectSafety/SignedSafety.lean`, with `AttestationCheck.voteSignedIn` and `Run.voteSignedIn_of_accepted`.
+  `AttestationCheck.xmssSignedIn`, `Run.attestationCheck_of_step_accepted`, `attestationSignings_subset_voteSignings`, `starkCalls_eq_empty`, `starkSignings_eq_empty`, `xmssAggregateCalls_eq_empty` and `Validator.xmssPubkey_eq_of_keysAt` are new.
+
 - In Lean, the gas bounds of a block body now cover the frame transactions of EIP-8141.
   `applyTransactions_execution_le_of_glamsterdam`, `applyTransactions_state_le_of_glamsterdam` and `applyTransactions_gas_le` no longer ask for a body with no frame transaction, and take no new hypothesis.
   `applyTransactions_cumulativeGasUsed_le_sum`, `stateTransition_gas_lt_of_fusaka` and `stateTransition_gas_lt` keep that condition, since their proof goes through the receipt sum bound, and a frame transaction has no gas limit of its own.
