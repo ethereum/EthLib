@@ -7,6 +7,7 @@ import pytest
 
 from ethlib import JsonValue
 from ethlib.execution import blocks
+from ethlib.serialization import rlp
 from json_values import as_int, as_list, as_str, load
 from raising import raises
 
@@ -137,3 +138,19 @@ def test_make_receipts_rejects_results_of_another_type() -> None:
         # A wrong type on purpose: the test asserts the runtime rejection.
         blocks.make_receipts("frontier", "c0")  # ty: ignore[invalid-argument-type]
     assert error.value.code == 0
+
+
+def test_frame_status_out_of_range_rejected() -> None:
+    # EIP-8141: a frame status is 0, 1 or 2, so the status 3 holds no frame receipt.
+    frame = [b"\x03", [b"\x64", b""], []]
+    receipt = b"\x06" + rlp.encode([b"\x52\x08", bytes(20), [frame]])
+    with raises(
+        ValueError,
+        (
+            "receipt rejected: EthLib.Execution.Blocks.ReceiptError.decoding\n  "
+            "(EthLib.Serialization.Rlp.RlpError.inField\n    2\n    "
+            "(EthLib.Serialization.Rlp.RlpError.inField 0 "
+            "(EthLib.Serialization.Rlp.RlpError.scalarOutOfRange 3 3)))"
+        ),
+    ):
+        blocks.receipt_reencode("hegota", receipt)

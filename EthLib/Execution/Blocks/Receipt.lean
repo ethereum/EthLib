@@ -68,7 +68,7 @@ instance {fork : Fork} : Codec (Outcome fork) := ⟨Outcome.toItem, Outcome.ofIt
 
 /-- A frame status is the scalar of its code: 0, 1 or 2.
 
-No other scalar is a status, and such a scalar fails as one too large for a status. -/
+No other scalar is a status, and such a scalar fails as out of the range of the codes. -/
 instance : Codec Evm.FrameStatus where
   -- EIP-8141, Receipt Encoding: the return code of the call, or `0x2` for a skipped frame.
   toItem s := .scalar s.code
@@ -77,7 +77,7 @@ instance : Codec Evm.FrameStatus where
     | 0 => return .failure
     | 1 => return .success
     | 2 => return .skipped
-    | code => throw (.scalarTooLarge code 2)
+    | code => throw (.scalarOutOfRange code 3)
 
 /-- The gas that a frame used is the list `[execution, state]`, as its gas limits are. -/
 instance : Codec Evm.FrameGasUsed where
