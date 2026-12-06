@@ -382,7 +382,7 @@ theorem applyAuthorizations_rebuildState {block : BlockState} {chainId : Nat}
 /-- Preparing the first frame keeps the rebuild property, and a nonce or code of the caller.
 
 A call that runs code runs it at a target with a nonce or code. -/
-private theorem prepareFirstFrame_rebuildState_of_caller {block : BlockState} {chainId : Nat}
+theorem prepareFirstFrame_rebuildState_of_caller {block : BlockState} {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (apart : .hegota ≤ fork → IndicatorsApart auths state) (valid : RebuildState fork block state)

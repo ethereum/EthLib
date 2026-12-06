@@ -259,7 +259,7 @@ theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork T
           UInt64.toNat (output.body.builder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
   let ⟨hashes, output, hHashes, hOutput, hHash, hall⟩ :=
-    stateTransition_rebuild hFork regular hkeep htx hstart hlength hwipes h
+    stateTransition_rebuild hFork hkeep htx hstart hlength hwipes h
   ⟨hashes, output, hHashes, hOutput, hHash, fun address =>
     (toNat_ofNat_nonce (stateTransition_noncesFit regular hfit h) address).trans
       (congrArg UInt64.toNat (hall address).2.1)⟩
