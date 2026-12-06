@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/PayloadTimeliness.lean` shows that a balance-weighted selection of fewer validators draws the first ones that a selection of more draws, from the same candidates and seed: `balanceWeightedSearch_take` and `computeBalanceWeightedSelection_take`.
+  `computeBalanceWeightedSelection_cutPtc` applies it to the payload committee: cut to its size at PQ, a committee is the selection that the same draw makes at that size, from the same state, fork, candidates and seed.
+  So each committee that the upgrade cuts keeps the members that the draw of its Heze state selects at the PQ size; the draw on the PQ state is not compared.
+
 - In Lean, `PqUncrossed first last` (`Consensus/Proofs/Transition/ForkBoundary.lean`) names a span of forks that does not cross into PQ: it ends before PQ, or it starts at PQ.
   `PqUncrossed.of_lt_pq`, `PqUncrossed.of_pq_le` and `PqUncrossed.refl` give it, `PqUncrossed.suffix` and `PqUncrossed.prefix` keep it on the end and the start of a span, and `Run.pqUncrossed_suffix` and `Run.pqUncrossed_prefix` do so for runs.
   The hypotheses `last.fork < .pq ∨ .pq ≤ first.fork` of the run lemmas now read `PqUncrossed first.fork last.fork`, which is the same proposition, so callers are unchanged.
