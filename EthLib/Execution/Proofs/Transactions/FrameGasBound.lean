@@ -39,15 +39,18 @@ theorem settleFrameGas_gasUsed_le_max
 
 /-! ## The receipts -/
 
-/-- Each receipt holds at most the state gas limit of its frame. -/
-private def Capped (receipts : List FrameReceipt) (frames : List Frame) : Prop :=
-  List.Forall₂ (fun r f => r.gasUsed.state ≤ f.limits.state.toNat) receipts frames
+/-- Each receipt holds at most the state gas that `bound` gives its frame. -/
+private def Capped (bound : Frame → Nat) (receipts : List FrameReceipt) (frames : List Frame) :
+    Prop :=
+  List.Forall₂ (fun r f => r.gasUsed.state ≤ bound f) receipts frames
+
+variable {bound : Frame → Nat}
 
 /-- Receipts without state gas are capped by any frames of the same number. -/
 private theorem capped_of_zero :
     ∀ (receipts : List FrameReceipt) (frames : List Frame),
       (∀ r ∈ receipts, r.gasUsed.state = 0) → receipts.length = frames.length →
-      Capped receipts frames
+      Capped bound receipts frames
   | [], [], _, _ => .nil
   | r :: rs, f :: fs, hz, hl =>
     .cons (by rw [hz r List.mem_cons_self]; exact Nat.zero_le _)
@@ -57,13 +60,13 @@ private theorem capped_of_zero :
 
 /-- Capped receipts followed by capped receipts are capped by the frames in order. -/
 private theorem Capped.append {r₁ r₂ : List FrameReceipt} {f₁ f₂ : List Frame}
-    (h₁ : Capped r₁ f₁) (h₂ : Capped r₂ f₂) : Capped (r₁ ++ r₂) (f₁ ++ f₂) :=
+    (h₁ : Capped bound r₁ f₁) (h₂ : Capped bound r₂ f₂) : Capped bound (r₁ ++ r₂) (f₁ ++ f₂) :=
   List.rel_append h₁ h₂
 
 /-- Taking the refills off the receipts keeps them capped. -/
 private theorem Capped.applyRefunds {receipts : List FrameReceipt} {frames : List Frame}
-    (h : Capped receipts frames) (refunds : Std.ExtTreeMap Nat Nat) :
-    Capped (Transactions.applyRefunds receipts refunds) frames := by
+    (h : Capped bound receipts frames) (refunds : Std.ExtTreeMap Nat Nat) :
+    Capped bound (Transactions.applyRefunds receipts refunds) frames := by
   unfold Capped at h ⊢
   rw [List.forall₂_iff_get] at h ⊢
   refine ⟨by simp [Transactions.applyRefunds, h.1], fun i h1 h2 => ?_⟩
@@ -74,9 +77,9 @@ private theorem Capped.applyRefunds {receipts : List FrameReceipt} {frames : Lis
 
 /-- A rollback to a capped point, from capped receipts, keeps them capped. -/
 private theorem Capped.rollback {run : FrameRun} {point : FrameCheckpoint} {all : List Frame}
-    {n : Nat} (h : Capped run.receipts (all.take n)) (hp : Capped point.run.receipts
+    {n : Nat} (h : Capped bound run.receipts (all.take n)) (hp : Capped bound point.run.receipts
       (all.take point.first)) (hle : point.first ≤ n) :
-    Capped (run.rollback point).receipts (all.take n) := by
+    Capped bound (run.rollback point).receipts (all.take n) := by
   have split := List.take_append_drop point.first (all.take n)
   rw [List.take_take, Nat.min_eq_left hle] at split
   rw [← split]
@@ -89,18 +92,19 @@ private theorem Capped.rollback {run : FrameRun} {point : FrameCheckpoint} {all 
 /-- The receipts of the loop state and of each point it can roll back to are capped.
 
 The loop runs the frame at `index` of `all` next. -/
-private def LoopCapped (all : List Frame) (index : Nat) (loop : FrameLoop) : Prop :=
-  Capped loop.run.receipts (all.take index) ∧
+private def LoopCapped (bound : Frame → Nat) (all : List Frame) (index : Nat) (loop : FrameLoop) :
+    Prop :=
+  Capped bound loop.run.receipts (all.take index) ∧
     (∀ point, loop.batch = some point → point.first ≤ index ∧
-      Capped point.run.receipts (all.take point.first)) ∧
+      Capped bound point.run.receipts (all.take point.first)) ∧
     (∀ point, loop.prefixEnd = some point → point.first ≤ index ∧
-      Capped point.run.receipts (all.take point.first))
+      Capped bound point.run.receipts (all.take point.first))
 
 /-- A skipped frame keeps the receipts of the loop capped. -/
 private theorem LoopCapped.skip {all : List Frame} {index : Nat} {loop : FrameLoop}
-    (valid : LoopCapped all index loop) (batched : Bool) {run : FrameRun}
-    (hrun : Capped run.receipts (all.take (index + 1))) :
-    LoopCapped all (index + 1) (if batched = true then { loop with run } else
+    (valid : LoopCapped bound all index loop) (batched : Bool) {run : FrameRun}
+    (hrun : Capped bound run.receipts (all.take (index + 1))) :
+    LoopCapped bound all (index + 1) (if batched = true then { loop with run } else
       { loop with run, batch := none, skip := false }) := by
   split
   · exact ⟨hrun, fun p hp => ⟨Nat.le_succ_of_le (valid.2.1 p hp).1, (valid.2.1 p hp).2⟩,
@@ -110,8 +114,8 @@ private theorem LoopCapped.skip {all : List Frame} {index : Nat} {loop : FrameLo
 
 /-- The loop after a frame, whose receipts are capped, keeps the receipts of the loop capped. -/
 private theorem LoopCapped.after {all : List Frame} {index : Nat} {loop : FrameLoop}
-    (valid : LoopCapped all index loop) {run : FrameRun}
-    (hrun : Capped run.receipts (all.take (index + 1))) (failed ends : Prop)
+    (valid : LoopCapped bound all index loop) {run : FrameRun}
+    (hrun : Capped bound run.receipts (all.take (index + 1))) (failed ends : Prop)
     [Decidable failed] [Decidable ends] :
     let l1 : FrameLoop := { loop with run }
     let l2 : FrameLoop := match l1.batch with
@@ -121,20 +125,20 @@ private theorem LoopCapped.after {all : List Frame} {index : Nat} {loop : FrameL
           else { l1 with run := run.rollback point, skip := true }
         else if ends then { l1 with batch := none } else l1
       | none => l1
-    LoopCapped all (index + 1) (if l2.prefixEnd.isNone ∧ l2.run.st.payer.isSome then
+    LoopCapped bound all (index + 1) (if l2.prefixEnd.isNone ∧ l2.run.st.payer.isSome then
       { l2 with prefixEnd := some ⟨index + 1, l2.run⟩ } else l2) := by
   intro l1 l2
   have pre : ∀ p, l1.prefixEnd = some p → p.first ≤ index + 1 ∧
-      Capped p.run.receipts (all.take p.first) :=
+      Capped bound p.run.receipts (all.take p.first) :=
     fun p hp => ⟨Nat.le_succ_of_le (valid.2.2 p hp).1, (valid.2.2 p hp).2⟩
-  have w2 : LoopCapped all (index + 1) l2 := by
+  have w2 : LoopCapped bound all (index + 1) l2 := by
     dsimp only [l2, l1]
     split
     · rename_i point hpoint
       have hb := valid.2.1 point hpoint
       have back := Capped.rollback (run := run) hrun hb.2 (Nat.le_succ_of_le hb.1)
       have bat : ∀ p, loop.batch = some p → p.first ≤ index + 1 ∧
-          Capped p.run.receipts (all.take p.first) :=
+          Capped bound p.run.receipts (all.take p.first) :=
         fun p hp => ⟨Nat.le_succ_of_le (valid.2.1 p hp).1, (valid.2.1 p hp).2⟩
       split
       · split
@@ -191,12 +195,18 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
     · cases h
       exact ⟨rfl, Nat.zero_le _⟩
 
-/-- The frames from any index on leave receipts capped by all the frames. -/
+/-- The frames from any index on leave receipts capped by all the frames.
+
+It needs each frame to leave a receipt within the bound of the frame. -/
 private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
-    {gasPrice : Nat} {precompiles : Address → Option Address} (all : List Frame) :
+    {gasPrice : Nat} {precompiles : Address → Option Address}
+    (hframe : ∀ index frame run outcome,
+      executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome →
+        outcome.receipt.gasUsed.state ≤ bound frame)
+    (all : List Frame) :
     ∀ (frames : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
       runFrames fork blockEnv env gasPrice precompiles frames index loop = .ok run →
-      all.drop index = frames → LoopCapped all index loop → Capped run.receipts all
+      all.drop index = frames → LoopCapped bound all index loop → Capped bound run.receipts all
   | [], index, loop, run, h, hd, valid => by
     cases h
     rw [← List.take_of_length_le (List.drop_eq_nil_iff.mp hd)]
@@ -207,8 +217,9 @@ private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : Frame
     have htake : all.take (index + 1) = all.take index ++ [frame] := by
       rw [List.take_add_one, hget]; rfl
     rw [runFrames] at h
-    have v1 : LoopCapped all index (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true
-        then { loop with batch := some ⟨index, loop.run⟩ } else loop) := by
+    have v1 : LoopCapped bound all index
+        (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
+          { loop with batch := some ⟨index, loop.run⟩ } else loop) := by
       split
       · refine ⟨valid.1, fun point hp => ?_, valid.2.2⟩
         cases hp
@@ -220,7 +231,7 @@ private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : Frame
     by_cases hskip : loop.skip = true
     -- A frame of a failed batch never runs, and its receipt has no state gas.
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hskip)] at h
-      refine runFrames_capped all rest (index + 1) _ run h hrest (v1.skip _ ?_)
+      refine runFrames_capped hframe all rest (index + 1) _ run h hrest (v1.skip _ ?_)
       rw [htake]
       exact v1.1.append (.cons (Nat.zero_le _) .nil)
     rw [ite_eq_right_of_eq_false _ _ (eq_false hskip)] at h
@@ -228,10 +239,11 @@ private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : Frame
     split at h
     · cases h
     obtain ⟨outcome, hout, h⟩ := bind_ok_iff.mp h
-    obtain ⟨hkeep, hcap⟩ := executeFrame_receipt (mapError_ok_iff.mp hout)
+    have hkeep := (executeFrame_receipt (mapError_ok_iff.mp hout)).1
+    have hcap := hframe _ _ _ _ (mapError_ok_iff.mp hout)
     extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 at h
     -- The refills lower the receipts so far, and the receipt of the frame is within its limit.
-    have hr2 : Capped r2.receipts (all.take (index + 1)) := by
+    have hr2 : Capped bound r2.receipts (all.take (index + 1)) := by
       rw [htake]
       refine Capped.append ?_ (.cons hcap .nil)
       rw [show r1.receipts = loop.run.receipts from hkeep]
@@ -253,19 +265,19 @@ private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : Frame
       · intro r hr
         obtain ⟨_, -, rfl⟩ := List.mem_map.mp hr
         rfl
-    exact runFrames_capped all rest (index + 1) l3 run h hrest (v1.after hr2 _ _)
+    exact runFrames_capped hframe all rest (index + 1) l3 run h hrest (v1.after hr2 _ _)
 
 /-- The state gas of capped receipts is at most the state gas limits of the frames. -/
 private theorem Capped.sum_le {receipts : List FrameReceipt} {frames : List Frame}
-    (h : Capped receipts frames) :
-    (receipts.map (·.gasUsed.state)).sum ≤ (frames.map fun f => f.limits.state.toNat).sum := by
+    (h : Capped bound receipts frames) :
+    (receipts.map (·.gasUsed.state)).sum ≤ (frames.map bound).sum := by
   induction h with
   | nil => exact Nat.le_refl _
   | cons hr _ ih => simp only [List.map_cons, List.sum_cons]; omega
 
 /-- The state gas limits of the frames are at most their unused gas plus the state gas used. -/
 private theorem Capped.stateLimits_le {receipts : List FrameReceipt} {frames : List Frame}
-    (h : Capped receipts frames) :
+    (h : Capped (·.limits.state.toNat) receipts frames) :
     (frames.map fun f => f.limits.state.toNat).sum ≤
       ((frames.zip receipts).map fun p => (p.1.limits.execution.toNat - p.2.gasUsed.execution) +
         (p.1.limits.state.toNat - p.2.gasUsed.state)).sum +
@@ -287,7 +299,29 @@ theorem processFrameTransaction_stateGas_le
     (out.receipts.map (·.gasUsed.state)).sum ≤ stateLimits env.tx := by
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
-  have hcap := runFrames_capped env.tx.frames _ 0 _ run hrun rfl
+  have hcap := runFrames_capped (bound := (·.limits.state.toNat))
+    (fun _ _ _ _ h => (executeFrame_receipt h).2) env.tx.frames _ 0 _ run hrun rfl
+    ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+  split at h
+  · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact hcap.sum_le
+  · cases h
+
+/-- The state gas of the receipts of a frame transaction is at most the sum of a bound per frame.
+
+It needs each run of a frame to leave a receipt within the bound of the frame. -/
+theorem processFrameTransaction_stateGas_le_sum
+    (hframe : ∀ index frame run outcome,
+      executeFrame fork blockEnv env fees.gasPrice precompiles index frame run = .ok outcome →
+        outcome.receipt.gasUsed.state ≤ bound frame)
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    (out.receipts.map (·.gasUsed.state)).sum ≤ (env.tx.frames.map bound).sum := by
+  unfold processFrameTransaction at h
+  obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
+  have hcap := runFrames_capped hframe env.tx.frames _ 0 _ run hrun rfl
     ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
   split at h
   · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
@@ -360,7 +394,8 @@ theorem processFrameTransaction_executionGas_le {chainId : UInt64}
   have hStd := checkFrameTransaction_standardGasLimit hCheck
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
-  have hcap := runFrames_capped env.tx.frames _ 0 _ run hrun rfl
+  have hcap := runFrames_capped (bound := (·.limits.state.toNat))
+    (fun _ _ _ _ h => (executeFrame_receipt h).2) env.tx.frames _ 0 _ run hrun rfl
     ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
   -- The gas left unused covers the state gas limits that the receipts do not use.
   have hle := hcap.stateLimits_le

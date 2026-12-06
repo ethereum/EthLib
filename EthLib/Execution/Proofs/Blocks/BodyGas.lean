@@ -6,6 +6,7 @@ public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.StateGas
 import EthLib.Execution.Proofs.Fees.GasLimit
 import EthLib.Execution.Proofs.Transactions.FrameGasBound
+public import EthLib.Execution.Proofs.Transactions.FrameStateGas
 
 /-!
 # Proofs: the gas counts of a block body
@@ -338,6 +339,67 @@ theorem applyTransactions_cumulativeGasUsed_le_sum {env : BlockEnvironment fork}
   intro p hp
   exact Nat.le_trans ((applyTransactions_receipts h).2.2 p hp) hSum
 
+/-- A frame transaction that enters a body settles at most the gas bound of a frame transaction.
+
+It needs each run of a frame at the fork to record at most the bound of the frame. -/
+theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
+    {overrides : BodyOverrides} (paid : FrameStatePaid fork)
+    (h : applyFrameTransaction (N := Except BlockError) env index before tx overrides =
+      .ok after) :
+    after.cumulativeGasUsed ≤ before.cumulativeGasUsed + frameGasBound := by
+  obtain ⟨included, out, hIncluded, hOut, -, -, hCumulative, -⟩ := applyFrameTransaction_eq_ok h
+  have hCheck := (checkFrameInclusion_ok hIncluded).1
+  -- The execution gas is within the cap of EIP-7825.
+  have hExec := processFrameTransaction_executionGas_le hCheck rfl hOut
+  have hValid : validateFrameTransaction fork tx = .ok included.validation := by
+    unfold checkFrameTransaction at hCheck
+    split at hCheck
+    · exact mapError_ok_iff.mp hCheck
+    · cases hCheck
+  obtain ⟨-, -, hKeys, -, -, -, -, -, -, -, hCap, -⟩ := validateFrameTransaction_ok hValid
+  dsimp only [FrameIncluded.env] at hExec
+  -- The state gas is within the ratio of each frame and its allowance.
+  have hState := processFrameTransaction_stateGas_le_ratio hCheck
+    (fun index frame run outcome => paid _ _ _ _ index frame run outcome hKeys) hOut
+  rw [← processFrameTransaction_stateGas hOut] at hState
+  have hUsed := processFrameTransaction_gasUsed_le hOut
+  rw [hCumulative]
+  simp only [frameGasBound, Nat.add_mul, Nat.one_mul]
+  omega
+
+/-- A body that runs records in each receipt at most the sum of a weight of its transactions.
+
+A frame transaction weighs the gas bound of a frame transaction, and any other its gas limit.
+
+It needs each run of a frame at the fork to record at most the bound of the frame. -/
+theorem applyTransactions_cumulativeGasUsed_le_weights {env : BlockEnvironment fork}
+    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    (paid : FrameStatePaid fork) (h : applyTransactions env body transactions = .ok output) :
+    ∀ p ∈ output.receipts, p.2.cumulativeGasUsed ≤
+      (transactions.map fun tx => if tx.isFrame then frameGasBound else tx.gas.toNat).sum := by
+  -- Each transaction adds to the cumulative gas at most its weight.
+  rw [applyTransactions_unfold] at h
+  have hFold := foldlM_le_add_sum_of_mem (·.cumulativeGasUsed)
+    (fun x : Transaction × Nat => if x.1.isFrame then frameGasBound else x.1.gas.toNat)
+    (fun _ x _ _ hStep => by
+      rcases applyBodyTransaction_cases hStep with ⟨hRegular, hStep⟩ | ⟨frame, hFrame, -, hStep⟩
+      · obtain ⟨included, out, hIncluded, hOut, -, hCumulative, -⟩ :=
+          applyTransaction_eq_ok hStep
+        have hMin := (validateTransaction_ok (checkInclusion_eq_ok_iff.mp hIncluded).2.2.1).2.1
+        have hUsed := processTransaction_gasUsed_le_gas hMin hOut
+        simp only [hRegular, Bool.false_eq_true, ↓reduceIte]
+        omega
+      · rw [hFrame]
+        exact applyFrameTransaction_gasUsed_le paid hStep) h
+  -- The fold pairs each transaction with its index, which the sum ignores.
+  have hSum : output.cumulativeGasUsed ≤
+      (transactions.map fun tx => if tx.isFrame then frameGasBound else tx.gas.toNat).sum := by
+    rw [← List.zipIdx_map_fst 0 transactions, List.map_map]
+    simpa [Function.comp_def] using hFold
+  intro p hp
+  exact Nat.le_trans ((applyTransactions_receipts h).2.2 p hp) hSum
+
 /-- A block that passes its transition has a parent, the last recent block.
 
 The gas limit rule keeps 1024 times the gas limit of the block below 1025 times that of the parent.
@@ -460,6 +522,58 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
     omega
   · rw [hReceipts] at hp
     have hReceipt := applyTransactions_cumulativeGasUsed_le_sum regular hTxs p hp
+    omega
+
+/-- From Fusaka, a block that passes its transition records its gas in 64 bits, when its frames
+are paid.
+
+It holds for a parent of any gas limit.
+
+It needs each run of a frame at the fork to record at most the bound of the frame. -/
+theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
+    (hFork : .fusaka ≤ fork) (paid : FrameStatePaid fork)
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- Each of its transactions has a gas limit below `2^64`.
+    (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
+      ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
+        applyBody chain.config (blockEnvironment chain.config hashes block.header
+            chain.parentFork) block
+          ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+        -- Each receipt that its body gives has a cumulative gas below `2^64`.
+        ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
+  obtain ⟨-, hCheck, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨state, body, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
+  have hCap := applyTransactions_txGas_le_of_fusaka hFork hTxs
+  simp only [GasCosts.TX_MAX_TOTAL_GAS_LIMIT] at hCap
+  -- At most 8 MiB of transactions, each weighing below `2^37`, sum below `2^64`.
+  have hCount := length_transactions_le_of_checkBlock hFork hCheck
+  have hWeight : ∀ tx ∈ block.transactions,
+      (if tx.isFrame then frameGasBound else tx.gas.toNat) ≤ frameGasBound := by
+    intro tx htx
+    have hTx := hCap tx htx
+    split
+    · exact Nat.le_refl _
+    · simp only [frameGasBound, frameStateRatio, frameStateAllowance, frameApprovalAllowance,
+        GasCosts.TX_MAX_GAS_LIMIT, FrameTransactions.MAX_FRAMES,
+        FrameTransactions.MAX_NONCE_KEYS, GasCosts.NEW_ACCOUNT_STATE_GAS,
+        GasCosts.STORAGE_SET_STATE_GAS, GasCosts.STATE_BYTES_PER_NEW_ACCOUNT,
+        GasCosts.STATE_BYTES_PER_STORAGE_SET, GasCosts.CPSB]
+      omega
+  have hSum := sum_map_le hWeight
+  have hBound : block.transactions.length * frameGasBound < 2 ^ 64 := by
+    have := Nat.mul_le_mul_right frameGasBound hCount
+    simp only [frameGasBound, frameStateRatio, frameStateAllowance, frameApprovalAllowance,
+      MAX_RLP_BLOCK_SIZE, GasCosts.TX_MAX_GAS_LIMIT, FrameTransactions.MAX_FRAMES, FrameTransactions.MAX_NONCE_KEYS,
+      GasCosts.NEW_ACCOUNT_STATE_GAS, GasCosts.STORAGE_SET_STATE_GAS,
+      GasCosts.STATE_BYTES_PER_NEW_ACCOUNT, GasCosts.STATE_BYTES_PER_STORAGE_SET,
+      GasCosts.CPSB] at this ⊢
+    omega
+  refine ⟨fun tx htx => ?_, hashes, output, hHashes, hApply, fun p hp => ?_⟩
+  · have hTx := hCap tx htx
+    omega
+  · rw [hReceipts] at hp
+    have hReceipt := applyTransactions_cumulativeGasUsed_le_weights paid hTxs p hp
     omega
 
 /-- A block that passes its transition records its gas in 64 bits, at every fork.

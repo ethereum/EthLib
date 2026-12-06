@@ -1210,20 +1210,15 @@ theorem runBody_fillHeader {fork : Fork} {chain : BlockChain} {transactions : Li
       runBody chain ⟨header, transactions, [], withdrawals⟩ :=
   rfl
 
-/-- From Fusaka, a block that passes its checks has fewer than `2^32 - 1` transactions.
+/-- From Fusaka, a block that passes its checks has at most 8 MiB of transactions.
 
 The RLP of the block is at most 8 MiB, by [EIP-7934][eip7934], and each transaction takes a byte.
 
-So every position of its body fits 32 bits, that of the last system calls included.
-
-A position of the block access list of [EIP-7928][eip7928] is such a 32-bit number.
-
-[eip7934]: https://eips.ethereum.org/EIPS/eip-7934#specification
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#specification -/
-theorem length_transactions_lt_of_checkBlock {fork : Fork} {config : ChainConfig}
+[eip7934]: https://eips.ethereum.org/EIPS/eip-7934#specification -/
+theorem length_transactions_le_of_checkBlock {fork : Fork} {config : ChainConfig}
     {checkSeal : Bool} {recent : List RecentBlock} {block : Block fork Transaction}
     (hFork : .fusaka ≤ fork) (h : checkBlock config checkSeal recent block = .ok ()) :
-    block.transactions.length < 2 ^ 32 - 1 := by
+    block.transactions.length ≤ MAX_RLP_BLOCK_SIZE := by
   unfold checkBlock at h
   obtain ⟨items, hitems, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, hsize, -⟩ := bind_ok_iff.mp h
@@ -1243,7 +1238,24 @@ theorem length_transactions_lt_of_checkBlock {fork : Fork} {config : ChainConfig
     -- Each transaction takes at least 1 byte of that encoding.
     have hcount := (Serialization.Rlp.encode_list_size_gt _ ex hex).1
     simp only [Serialization.Rlp.Codec.toItem, List.length_map] at hcount
-    simp only [MAX_RLP_BLOCK_SIZE] at hle
     omega
+
+/-- From Fusaka, a block that passes its checks has fewer than `2^32 - 1` transactions.
+
+The RLP of the block is at most 8 MiB, by [EIP-7934][eip7934], and each transaction takes a byte.
+
+So every position of its body fits 32 bits, that of the last system calls included.
+
+A position of the block access list of [EIP-7928][eip7928] is such a 32-bit number.
+
+[eip7934]: https://eips.ethereum.org/EIPS/eip-7934#specification
+[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#specification -/
+theorem length_transactions_lt_of_checkBlock {fork : Fork} {config : ChainConfig}
+    {checkSeal : Bool} {recent : List RecentBlock} {block : Block fork Transaction}
+    (hFork : .fusaka ≤ fork) (h : checkBlock config checkSeal recent block = .ok ()) :
+    block.transactions.length < 2 ^ 32 - 1 := by
+  have hle := length_transactions_le_of_checkBlock hFork h
+  simp only [MAX_RLP_BLOCK_SIZE] at hle
+  omega
 
 end EthLib.Execution.Blocks
