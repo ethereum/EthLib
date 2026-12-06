@@ -2003,19 +2003,21 @@ theorem capAt_le_capMax {z : ForkedBeaconState preset} (caps : CapOrder preset)
 
 /-- A key with an assigned exit epoch is inactive at every epoch from the exit on, along a run.
 
-The run keeps an assigned exit epoch.
-
-The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
+The run keeps an assigned exit epoch set, and never raises it. -/
 theorem inactive_from_exit {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (within : PqUncrossed x.fork y.fork) {i : ℕ} {v : Validator}
+    (caps : CapOrder preset) {i : ℕ} {v : Validator}
     (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) {e : Epoch} (reached : v.exitEpoch ≤ e) :
     isActiveAt y.state e i = false := by
-  obtain ⟨later, foundLater, kept⟩ := (tail.registryLifecycle within).validators i v found
-  have inactive : isActiveValidator later e = false := by
+  have exitStep := tail.exitStep caps
+  -- The validator keeps its position, and its exit epoch only falls.
+  have inside := Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp found).1 exitStep.size
+  have foundLater := Array.getElem?_eq_getElem inside
+  obtain ⟨-, lower, -⟩ := exitStep.exits i v _ found foundLater assigned
+  have inactive : isActiveValidator y.state.validators.data[i] e = false := by
     unfold isActiveValidator
     simp
-    exact fun _ => by rw [kept.exitEpoch assigned]; exact reached
+    exact fun _ => UInt64.le_trans lower reached
   simp [isActiveAt, foundLater, inactive]
 
 /-- A key that exited before the finalized epoch stays within its finalized balance and credits. -/
@@ -2069,10 +2071,7 @@ theorem exited_ceiling (h : Setting config checks g split fin pulled anc counted
     have previous := getPreviousEpoch_toNat zs
     have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r1.chainSteps)
     simp only at epochs
-    have inactive := Internal.inactive_from_exit r1
-      (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps)
-        (Internal.Setting.beforePq h)))
-      found notFar (e := getPreviousEpoch zs)
+    have inactive := Internal.inactive_from_exit r1 h.caps found notFar (e := getPreviousEpoch zs)
       (UInt64.le_iff_toNat_le.mpr (by omega))
     obtain ⟨v, foundV, isActive⟩ := (mem_getActiveValidatorIndices within).mp active
     rw [index] at foundV

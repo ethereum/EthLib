@@ -2755,7 +2755,7 @@ theorem voter_late (h : Setting config checks g split fin pulled anc counted V)
     have idle : ∀ e : Epoch, uF'.exitEpoch ≤ e → isActiveValidator uC e = false :=
       fun e reached => by
         have inactive :=
-          Internal.inactive_from_exit (fromFin.append tailC) (Nat.lt_or_ge _ _) foundF' assigned
+          Internal.inactive_from_exit (fromFin.append tailC) h.caps foundF' assigned
             reached
         cases act : isActiveValidator uC e
         · rfl
@@ -3442,12 +3442,11 @@ theorem slashR_le (config : Config)
 
 /-- A key that exited by the epoch of a run's start is inactive at the end of the run.
 
-The run keeps an assigned exit epoch, and the epoch of its end is not before that of its start.
-
-The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
+The run never raises an assigned exit epoch, and the epoch of its end is not before that of its
+start. -/
 theorem inactive_of_exited (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (within : PqUncrossed x.fork y.fork) {i : ℕ} {v : Validator}
+    (caps : CapOrder preset) {i : ℕ} {v : Validator}
     (found : x.state.validators.data[i]? = some v)
     (exited : v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat) :
     isActiveAt y.state (getCurrentEpoch y.state) i = false := by
@@ -3459,7 +3458,7 @@ theorem inactive_of_exited (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     simp only [UInt64.size] at bound
     exact getCurrentEpoch_ne_farFuture twoSlots x.state (UInt64.toNat_inj.mp (by omega))
   have forward := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
-  exact Internal.inactive_from_exit tail within found assigned
+  exact Internal.inactive_from_exit tail caps found assigned
     (UInt64.le_iff_toNat_le.mpr (Nat.le_trans exited forward))
 
 /-- No block of a run from the finalized state has as proposer a key that exited by that state.
@@ -3478,7 +3477,7 @@ theorem exited_not_proposer (h : Setting config checks g split fin pulled anc co
   intro proposer same
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨w0, foundFin, kept⟩ := Internal.exit_kept_of_le_fin h foundPulled exited
-  have inactive := Internal.inactive_of_exited h.twoSlots run (.inl early) foundFin
+  have inactive := Internal.inactive_of_exited h.twoSlots run h.caps foundFin
     (by rw [kept]; exact exited)
   have look := Run.lookaheadActive h.facts.covers h.genesis (toFin.append run) early
   have active := look.proposer_active proposer

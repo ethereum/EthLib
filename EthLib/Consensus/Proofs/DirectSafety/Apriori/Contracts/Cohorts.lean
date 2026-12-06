@@ -454,8 +454,7 @@ private theorem prefix_account_regime
         have same := Option.some.inj (located.symm.trans final)
         subst last
         simp [clean] at marked
-    refine ⟨unmarked, prefix_exit_gt_of_endpoint post
-      (.inl (Nat.lt_trans early (by decide))) w u found final retained,
+    refine ⟨unmarked, prefix_exit_gt_of_endpoint post caps w u found final retained,
       short_window_of_guard guard endpoint ((Run.nil.snoc step).append post),
       slashing_quotient_le_of_regime (shared.append pre) genesis endpoint guard head
         (regime_prefix regime ((Run.nil.snoc step).append post)), ?_⟩
@@ -517,8 +516,7 @@ private theorem firstUpdate_of_guarded_slot_regime
       (regime_prefix regime (Run.nil.snoc (.slot ok))) outerEarly
       (outerEpoch.trans endpoint) (outerEpoch.trans localEndpoint) i v u initial located
       unslashed unmarked activated
-      (prefix_exit_gt_of_endpoint edge (.inl (Nat.lt_trans early (by decide))) u w located final
-        retained) prefixReplay
+      (prefix_exit_gt_of_endpoint edge caps u w located final retained) prefixReplay
   have parameters := guard
   obtain ⟨_, _, _, _, _, _, _, _, _, delay, _⟩ := parameters
   obtain ⟨first⟩ := firstUpdate_of_slot_replay shared pre post ok split genesis caps aligned
@@ -574,8 +572,7 @@ private theorem firstUpdate_of_firstDown_regime
     (regime_prefix regime post)
     nEarly (epochOrder.trans endpoint) (epochOrder.trans localEndpoint) i v u nextValidator
     initial located found unslashed unmarked activated
-    (prefix_exit_gt_of_endpoint post (.inl (Nat.lt_trans early (by decide))) nextValidator w
-      found final retained) advanceOk lower
+    (prefix_exit_gt_of_endpoint post caps nextValidator w found final retained) advanceOk lower
     (noEarlier_of_localized_decrease tail pre (.slot ok) post split offset ordered) prefixReplay
 private theorem Stop.firstUpdate_of_firstDown_regime
     {i : ValidatorIndex} {tail : Run config checks x y} (stop : Stop tail i.toNat)
@@ -598,7 +595,7 @@ private theorem Stop.firstUpdate_of_firstDown_regime
     (regime_prefix regime stop.post) i v u
     initial final unslashed clean activated
     (localHigh := (getCurrentEpoch stop.state.state).toNat) (by omega)
-    (stop.selected_prefix_exit_gt chosen Run.nil (Nat.lt_or_ge _ _) u final
+    (stop.selected_prefix_exit_gt chosen Run.nil caps u final
       (getCurrentEpoch_succ_lt_farFuture twoSlots stop.state.state)) replayed drop
 private theorem effectiveAt_eq_of_epoch_zero
     (tail : Run config checks x y)
@@ -674,7 +671,7 @@ private theorem retained_effective_loss_positive_regime
       (if FirstDown tail i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
   obtain ⟨genesis, _parameters, caps, _aligned, early, endpoint, guard⟩ := supported
   obtain ⟨localReplay, exits⟩ :=
-      retained_local_replay tail (Nat.lt_trans early (by decide)) positiveEpoch endpoint replayed w
+      retained_local_replay tail caps positiveEpoch endpoint replayed w
         final active
   have positive := guard
   obtain ⟨increment, _, _, _, _, _, _, quotient, _, delay, _⟩ := positive

@@ -1168,42 +1168,44 @@ structure Stop {x y : ForkedBeaconState preset} (tail : Run config checks x y) (
 private theorem Stop.selected_prefix_exit_unset {x y m : ForkedBeaconState preset}
     {tail : Run config checks x y} (stop : Stop tail i)
     (chosen : stop.charge = some c) (rest : Run config checks m stop.state)
-    (within : PqUncrossed m.fork stop.state.fork)
+    (caps : CapOrder preset)
     (v : Validator) (found : m.state.validators.data[i]? = some v) :
     v.exitEpoch = FAR_FUTURE_EPOCH := by
   have actual := stop.selected
   rw [chosen] at actual
   obtain ⟨next, step, remaining, fullSplit, occurs, before, after,
     atStop, atNext, unset, assigned, epoch⟩ := actual.2.2.2
-  obtain ⟨last, located, kept⟩ := (rest.registryLifecycle within).validators i v found
-  have same := Option.some.inj (located.symm.trans atStop)
-  subst last
+  -- A set exit epoch stays set along the run to the stop, where it is unset.
   by_contra set
-  have fixed := kept.exitEpoch set
-  exact set (fixed.symm.trans unset)
+  exact (((rest.exitStep caps).exits i v before found atStop set).1 unset).elim
 /-- A key charged at a stop has an exit above any finite cutoff at each earlier state.
 
-The run to the stop must not cross into PQ, whose upgrade sets the exits of unregistered keys. -/
+The run to the stop keeps a set exit epoch set. -/
 theorem Stop.selected_prefix_exit_gt {x y m : ForkedBeaconState preset}
     {tail : Run config checks x y} (stop : Stop tail i)
     (chosen : stop.charge = some c) (rest : Run config checks m stop.state)
-    (within : PqUncrossed m.fork stop.state.fork) (v : Validator) (found : m.state.validators.data[i]? = some v)
+    (caps : CapOrder preset) (v : Validator) (found : m.state.validators.data[i]? = some v)
     (finite : cutoff < FAR_FUTURE_EPOCH.toNat) : cutoff < v.exitEpoch.toNat := by
-  rw [stop.selected_prefix_exit_unset chosen rest within v found]
+  rw [stop.selected_prefix_exit_unset chosen rest caps v found]
   exact finite
 /-- An exit above a cutoff at the end of a run is above it at the start.
 
-The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
+The run never raises an exit epoch. -/
 theorem prefix_exit_gt_of_endpoint
-    {i cutoff : Nat}
-    (rest : Run config checks m y) (within : PqUncrossed m.fork y.fork) (v w : Validator)
+    {m y : ForkedBeaconState preset} {i cutoff : Nat}
+    (rest : Run config checks m y) (caps : CapOrder preset) (v w : Validator)
     (before : m.state.validators.data[i]? = some v)
     (after : y.state.validators.data[i]? = some w)
     (retained : cutoff < w.exitEpoch.toNat) : cutoff < v.exitEpoch.toNat := by
-  obtain ⟨last, found, life⟩ := (rest.registryLifecycle within).validators i v before
-  have same := Option.some.inj (found.symm.trans after)
-  subst last
-  exact retained.trans_le (floor_exit_le life)
+  by_cases set : v.exitEpoch = FAR_FUTURE_EPOCH
+  · -- An unset exit epoch is the largest epoch.
+    rw [set]
+    have bound := w.exitEpoch.toNat_lt_size
+    have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+    simp only [UInt64.size] at bound
+    omega
+  · obtain ⟨-, lower, -⟩ := (rest.exitStep caps).exits i v w before after set
+    exact Nat.lt_of_lt_of_le retained (UInt64.le_iff_toNat_le.mp lower)
 theorem Stop.exists {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (i : Nat) : Nonempty (Stop tail i) := by
   induction tail with

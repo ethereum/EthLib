@@ -2159,6 +2159,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the lemmas that a run never raises an exit epoch hold at every fork, through `Run.exitStep`.
+  `inactive_from_exit`, `inactive_of_exited`, `Stop.selected_prefix_exit_gt` and `prefix_exit_gt_of_endpoint` take `caps : CapOrder preset` in place of their argument `within`, and `retained_local_replay` takes it in place of `early`.
+
 - In Lean, the run lemmas on slashed and retired validators hold at every fork, through `Run.exitStep`.
   `run_slashed_exit_assigned` drops its argument `early`, and `Run.newly_slashed_initial_exited_unwithdrawable`, `Run.newly_slashed_withdrawableEpoch`, `Run.slashed_withdrawableEpoch_mono_epoch`, `Run.slashed_withdrawable_eq`, `Run.compounding_of_exit_assigned`, `Run.retired_validator`, `epochPrefix_slashedSpan` and `newly_slashed_unwithdrawable` drop their argument `within`.
 

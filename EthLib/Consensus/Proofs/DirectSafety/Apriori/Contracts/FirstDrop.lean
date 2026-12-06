@@ -312,11 +312,9 @@ theorem balanceEvents_eq_of_endpoint_le
     simp only [Run.balanceEvents, ih first second, first, second, ↓reduceIte]
 /-- A key active past the end of a run replays the run with the local horizon.
 
-Its exit stays above that horizon at each earlier state.
-
-The run must end before PQ, whose upgrade sets the exits of unregistered keys. -/
+Its exit stays above that horizon at each earlier state, since a run never raises an exit. -/
 theorem retained_local_replay
-    {i : Nat} (tail : Run config checks x y) (early : y.fork < .pq)
+    {i : Nat} (tail : Run config checks x y) (caps : CapOrder preset)
     (positive : 0 < (getCurrentEpoch y.state).toNat)
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (replayed : tail.balanceEvents high = .ok events)
@@ -330,11 +328,11 @@ theorem retained_local_replay
   · rw [← balanceEvents_eq_of_endpoint_le tail endpoint (by omega)]
     exact replayed
   · intro m rest v found
-    have cutoff := prefix_exit_gt_of_endpoint rest (.inl early) v w found final active
+    have cutoff := prefix_exit_gt_of_endpoint rest caps v w found final active
     omega
 private theorem Stop.selected_local_replay
     {tail : Run config checks x y} (stop : Stop tail i)
-    (chosen : stop.charge = some c) (early : stop.state.fork < .pq)
+    (chosen : stop.charge = some c) (caps : CapOrder preset)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (endpoint : (getCurrentEpoch stop.state.state).toNat ≤ high + 1)
     (replayed : stop.pre.balanceEvents high = .ok events) :
@@ -346,7 +344,7 @@ private theorem Stop.selected_local_replay
   · rw [← balanceEvents_eq_of_endpoint_le stop.pre endpoint (by omega)]
     exact replayed
   · intro m rest v found
-    exact stop.selected_prefix_exit_gt chosen rest (.inl early) v found
+    exact stop.selected_prefix_exit_gt chosen rest caps v found
       (getCurrentEpoch_succ_lt_farFuture twoSlots stop.state.state)
 /-- The effective balance of a key reached from genesis is at most its largest. -/
 theorem effectiveAt_le_withdrawalMax (shared : Run config checks g x)
@@ -1976,7 +1974,7 @@ private theorem Stop.selected_effective_loss
       ((events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum) +
       (if FirstDown stop.pre i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
   obtain ⟨localReplay, exits⟩ :=
-    stop.selected_local_replay chosen (Nat.lt_trans early (by decide)) twoSlots endpoint replayed
+    stop.selected_local_replay chosen caps twoSlots endpoint replayed
   have localGuards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n stop.state),
       (pre.snoc step).append post = stop.pre → ∀ u,
