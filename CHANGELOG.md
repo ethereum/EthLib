@@ -2060,6 +2060,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the bridge from one counter of gas to the state gas meter of EIP-8037 accepts TXPARAM of EIP-8141 right after a PUSH of its parameter, for every parameter but `0x0C`.
+  Parameter `0x0C` pushes the state gas pool, which is zero under one counter and the reservoir under the state gas meter, so a later JUMPI can branch apart.
+  `Evm.Logic.SupportedCode` checks that TXPARAM follows only such a PUSH (`Evm.Logic.FixesParam`) and that the code does not start with it.
+  `Evm.Logic.MeterReady` gains `Evm.Logic.PoolUnread`: a running frame at TXPARAM has no `0x0C` on top of its stack.
+  `Reaches.meterCovers`, `Reaches.followsMeter`, `Reaches.followsMeter_revert` and the `ready` hypotheses of `Spec.covered`, `Costs.covered`, `HoareUnder.meterCovers`, `SpecUnder.covered` and `HoareUnder.runsAsMeter` ask for it of the first frame.
+  `At.ready` takes a position whose byte is no TXPARAM: `start_of_supportedCode` gives it at the start of checked code, and `decode_ne_txparam` at a known byte.
+
 - In Python, `transactions.check` and `transactions.intrinsic_gas` take a frame transaction of EIP-8141 from Hegotá: the check passes the chain and the static rules, and returns the sender that the transaction names with its intrinsic gas.
   `transactions.run` runs a frame transaction as a block runs it, and `Run` gains the field `receipt`, the typed encoding of the receipt.
   `Run.succeeded` is `None` for a frame transaction, whose frames each have a status.

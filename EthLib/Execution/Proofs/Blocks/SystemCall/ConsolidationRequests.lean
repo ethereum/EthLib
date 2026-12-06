@@ -351,7 +351,8 @@ theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
             (logData message.caller message.data) state substate evm
         else Answer state none evm) :=
   (spec_add (returnData := returnData) hfork hcaller hstatic hacc hsize hfits hgas).covered
-    (fun _ hat => hat.ready supportedCode_CODE (zero_boundary CODE)) fun _ => carried_of_added
+    (fun _ hat => hat.ready supportedCode_CODE (zero_boundary CODE)
+      (start_of_supportedCode supportedCode_CODE)) fun _ => carried_of_added
 
 /-! ## The system call -/
 

@@ -381,7 +381,8 @@ theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
             (logData message.caller message.data) state substate evm
         else Answer state none evm) :=
   (spec_add (returnData := returnData) hfork hcaller hstatic hacc hsize hfits hgas).covered
-    (fun _ hat => hat.ready supportedCode_CODE (zero_boundary CODE)) fun _ => carried_of_added
+    (fun _ hat => hat.ready supportedCode_CODE (zero_boundary CODE)
+      (start_of_supportedCode supportedCode_CODE)) fun _ => carried_of_added
 
 /-- From Shapella, a call that pays the fee adds its request, for at most the gas of the bound.
 
@@ -447,7 +448,8 @@ theorem costs_add_covered {m : Nat} (hfork : .shapella ≤ fork)
           (2266 + 87 * m + 150000 * storageGasScale fork) := by
   obtain ⟨after, reached, ⟨low, ⟨stopped, added⟩, follows, fits⟩, bound⟩ :=
     (costs_add hfork hcaller hstatic hacc hsize hfits hpays hgas).covered
-      (fun _ hat => hat.ready supportedCode_CODE (zero_boundary CODE))
+      (fun _ hat => hat.ready supportedCode_CODE (zero_boundary CODE)
+        (start_of_supportedCode supportedCode_CODE))
       (fun _ h => ⟨h.1, .inl h.2.1⟩) covered
   refine ⟨after, reached, ?_, ⟨low, added, follows, fits⟩, bound⟩
   -- The frame under the state gas meter stops as the frame under one counter does.

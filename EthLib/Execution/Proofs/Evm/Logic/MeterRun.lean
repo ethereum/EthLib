@@ -162,7 +162,7 @@ theorem LowReady.child {low caller child after : Evm fork Nat} {message : Messag
 /-- A frame that halts exceptionally stays ready. -/
 theorem LowReady.exceptionalHalt (low : Evm fork Nat) (ready : LowReady low) (e : EvmError) :
     LowReady (exceptionalHalt low e) :=
-  ⟨⟨ready.1.1, ready.1.2.1, fun h => by cases h⟩, fun h => by cases h⟩
+  ⟨⟨ready.1.1, ready.1.2.1, (fun h => by cases h), fun h => by cases h⟩, fun h => by cases h⟩
 
 /-! ## The joint run -/
 
@@ -583,9 +583,12 @@ theorem HoareUnder.meterCovers {callee : Evm fork Nat → Message fork → Evm f
     {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
     {P Q : Evm fork Nat → Prop} (h : HoareUnder fork callee P Q)
     -- Each frame of the precondition has checked code, its flags, an opcode position and no error.
+    --
+    -- It reads no state gas pool.
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
       low.validJumpDestinations = validJumpDestinations low.code ∧
-      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none)
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none ∧
+      PoolUnread low)
     (ends : ∀ low, Q low → Carried low.error)
     -- A frame that ends a covering message meets the assumption under one counter, gas capped.
     (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
@@ -594,9 +597,9 @@ theorem HoareUnder.meterCovers {callee : Evm fork Nat → Message fork → Evm f
     HoareUnder (Meter := StateGasMeter) fork calleeH (Covered P)
       fun high => ∃ low, Q low ∧ MeterCovers low high := by
   rintro bound runChild meets high ⟨low, hp, follows, fits⟩ within
-  obtain ⟨supported, flags, boundary, normal⟩ := ready low hp
+  obtain ⟨supported, flags, boundary, normal, pool⟩ := ready low hp
   have startReady : JointReady bound (low, high) :=
-    ⟨⟨⟨supported, flags, fun _ => boundary⟩, fun _ => normal⟩, fun _ => ⟨fits, .inl follows⟩,
+    ⟨⟨⟨supported, flags, fun _ => boundary, pool⟩, fun _ => normal⟩, fun _ => ⟨fits, .inl follows⟩,
       within⟩
   obtain ⟨last, reach, endsIn⟩ := h low.gas (tableRunner runChild (low, high) low.gas)
     (tableRunner_meets startReady meets compat) low hp (Nat.le_refl _)
@@ -610,7 +613,8 @@ theorem SpecUnder.covered {callee : Evm fork Nat → Message fork → Evm fork N
     {P Q : Evm fork Nat → Prop} (h : SpecUnder fork callee P Q)
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
       low.validJumpDestinations = validJumpDestinations low.code ∧
-      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none)
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none ∧
+      PoolUnread low)
     (ends : ∀ low, Q low → Carried low.error)
     (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
       MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →

@@ -16,7 +16,9 @@ The execution gas of the state gas meter must initially cover the counter.
 
 The execution gas that it holds must fit a word.
 
-The supported instructions are all but the creations and TXPARAM, and GAS only right before a call.
+The supported instructions are all but the creations, and GAS only right before a call.
+
+TXPARAM is supported right after a PUSH of its parameter, for every parameter but 0x0C.
 
 A call that sends a message ends such a run.
 
@@ -42,9 +44,17 @@ def meterSupported : Op → Bool
   --
   -- A call is supported: in a run of steps without a message, it sends none or halts.
   | .create | .create2 => false
-  -- TXPARAM 0x0C pushes the state gas pool of EIP-8141, which is zero under one counter.
+  -- TXPARAM takes its parameter from the stack, so no table of opcodes can tell its cases apart.
   --
-  -- The state gas meter pushes its reservoir there, so a later JUMPI can branch apart.
+  -- The code check accepts it right after a PUSH of a parameter other than 0x0C.
+  --
+  -- Parameter 0x0C is the one case left out: it pushes the state gas pool of EIP-8141.
+  --
+  -- That pool is zero under one counter, and it is the reservoir under the state gas meter.
+  --
+  -- For example, PUSH1 0x0C, TXPARAM, PUSH1 d, JUMPI jumps to `d` only with a nonzero reservoir.
+  --
+  -- Every other parameter reads the transaction alone, alike under each meter.
   | .txparam => false
   | _ => true
 
@@ -72,23 +82,37 @@ theorem step_of_callKindOf {Meter : Type} [GasMeter Meter] {evm : Evm fork Meter
       (by simp [messageInstruction, callInstruction, callInstructionFor, HOrElse.hOrElse,
         OrElse.orElse, Option.orElse, since])
 
-/-- Every opcode position contains a supported instruction, GAS right before a call, or no opcode.
--/
-def SupportedCode (code : ByteArray) : Bool :=
-  -- EIP-8024 keeps the jump analysis, so the immediate byte of DUPN, SWAPN or EXCHANGE is read too.
-  --
-  -- So a byte of a creation there fails the check, and so does a byte of GAS before no call.
-  (opcodePositions code).all fun pc => (Op.decode (byteAtOrZero code pc)).all fun op =>
-    -- GAS takes one byte, so the next opcode is right after it.
-    meterSupported op || op == .gas &&
-      (Op.decode (byteAtOrZero code (pc + 1))).any fun next => (callKindOf next).isSome
-
 /-- The bytes that an instruction takes: its own, the data of a PUSH, or an immediate byte. -/
 def opWidth : Op → Nat
   | .push n => 1 + n.val
   -- From Glamsterdam, DUPN, SWAPN and EXCHANGE read the byte after them and move two bytes on.
   | .dupn | .swapn | .exchange => 2
   | _ => 1
+
+/-- TXPARAM does not follow the opcode at `pc`, or that opcode is a PUSH of a word other than 0x0C.
+-/
+def FixesParam (code : ByteArray) (pc : Nat) (op : Op) : Bool :=
+  -- A frame that neither jumps nor halts moves on by the width of the opcode.
+  Op.decode (byteAtOrZero code (pc + opWidth op)) != some .txparam ||
+    match op with
+    | .push n => pushData code pc n != 12
+    | _ => false
+
+/-- Every opcode position contains a supported instruction, GAS right before a call, TXPARAM, or no
+opcode.
+
+TXPARAM follows only a PUSH of a parameter other than 0x0C, and the code does not start with it. -/
+def SupportedCode (code : ByteArray) : Bool :=
+  -- A frame that starts the code finds no parameter pushed before a TXPARAM there.
+  Op.decode (byteAtOrZero code 0) != some .txparam &&
+  -- EIP-8024 keeps the jump analysis, so the immediate byte of DUPN, SWAPN or EXCHANGE is read too.
+  --
+  -- So a byte of a creation there fails the check, and so does a byte of GAS before no call.
+  (opcodePositions code).all fun pc => (Op.decode (byteAtOrZero code pc)).all fun op =>
+    -- GAS takes one byte, so the next opcode is right after it.
+    (meterSupported op || op == .txparam || op == .gas &&
+      (Op.decode (byteAtOrZero code (pc + 1))).any fun next => (callKindOf next).isSome) &&
+    FixesParam code pc op
 
 /-- The next opcode starts past the bytes that an opcode with no immediate byte takes. -/
 theorem nextOpcode_eq {code : ByteArray} {pc : Nat} {op : Op}
@@ -409,6 +433,69 @@ private theorem approveStep_bridge : Bridge (fork := fork) 1 approveStep approve
     exact Sim.pure ⟨⟨meter, below, rfl⟩, keeps, hc, hf, fun h => by simp at h, fun h => he ▸ h,
       fun h => by simp at h⟩
 
+/-- A TXPARAM of a parameter other than 0x0C reads the transaction alone, not the pool. -/
+theorem txParam_pool (view : FrameView) {param : U256} (pool pool' : Nat) (other : param ≠ 12) :
+    FrameTxEnv.txParam view pool param = FrameTxEnv.txParam view pool' param := by
+  have other : param.toNat ≠ 0x0C := fun h => other (BitVec.eq_of_toNat_eq (by simpa using h))
+  unfold FrameTxEnv.txParam
+  split <;> simp_all
+
+/-- A pop gives the word on top of the stack. -/
+private theorem head_of_popWord {evm after : Evm fork Nat} {x : U256}
+    (h : popWord evm = .ok (x, after)) : evm.stack.val.head? = some x := by
+  obtain ⟨⟨y, st⟩, hp, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, -⟩ := h
+  rw [Stack.pop_eq_ok_iff.mp hp]
+  rfl
+
+/-- TXPARAM runs alike under the state gas meter, from a frame with no 0x0C on top of its stack. -/
+private theorem txparamStep_sim {evm : Evm fork Nat} {startMeter : StateGasMeter}
+    (below : evm.gas ≤ startMeter.gasLeft) (fixed : evm.stack.val.head? ≠ some 12) :
+    Sim (Lands evm startMeter (evm.pc + 1)) (txparamStep evm)
+      (txparamStep (withStateGas evm startMeter)) := by
+  unfold txparamStep
+  refine ((Tracks.init below).popWord.and (P := fun a => a.1 ≠ 12) (Q := fun _ => True)
+    (fun ⟨x, _⟩ ha same => fixed (same ▸ head_of_popWord ha)) fun _ _ => trivial).bind ?_
+  rintro ⟨x, _⟩ ⟨_, _⟩ ⟨⟨rfl, t⟩, other, -⟩
+  refine (t.chargeGas _).bind fun low _ t => ?_
+  split_tracks t
+  simp only [message_withStateGas]
+  refine (available_sim _).bind ?_
+  rintro view _ rfl
+  rw [txParam_pool view (GasMeter.reservoir (withStateGas low meter).gas)
+    (GasMeter.reservoir low.gas) other]
+  refine (available_sim _).bind ?_
+  rintro _ _ rfl
+  refine (Tracks.pushWord (by keep) _).bind fun _ _ t => ?_
+  exact Sim.pure (t.advance 1)
+
+/-- The instruction of TXPARAM, from Hegotá. -/
+private theorem instruction_txparam {Meter : Type} [GasMeter Meter] (since : Op.txparam.since ≤ fork) :
+    instruction (Meter := Meter) fork .txparam = some txparamStep := by
+  simp only [Op.since] at since
+  simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
+    environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
+    selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, since]
+
+/-- The instruction of PUSHn is the push of `n` bytes. -/
+private theorem run_of_push {n : Fin 33} {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+    (dispatch : instruction fork (.push n) = some run) : run = pushN n :=
+  (Option.some.inj dispatch).symm
+
+/-- PUSHn leaves the word that it reads on top of the stack. -/
+private theorem pushN_head {n : Fin 33} {evm after : Evm fork Nat} (h : pushN n evm = .ok after) :
+    after.stack.val.head? = some (pushData evm.code evm.pc n) := by
+  obtain ⟨charged, paid, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  obtain ⟨gas, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp paid
+  obtain ⟨pushed, hp, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  obtain ⟨st, hst, hx⟩ := EthLib.Base.bind_ok_iff.mp hp
+  simp only [pure, Except.pure, Except.ok.injEq] at hx
+  subst hx
+  simp [advance, (Stack.push_eq_ok_iff.mp hst).2]
+
 /-- Two optional instructions that are both absent, or both present and a bridge. -/
 def Bridges (width : Nat) :
     Option (Evm fork Nat → Except EvmError (Evm fork Nat)) →
@@ -572,24 +659,45 @@ theorem instruction_bridge {op : Op} {run : Evm fork Nat → Except EvmError (Ev
   | none => rw [high] at h; exact h.elim
   | some highRun => rw [high] at h; exact ⟨highRun, rfl, h⟩
 
-/-- An opcode decoded at a listed position is supported, or it is GAS right before a call. -/
+/-- An opcode decoded at a listed position is supported, TXPARAM, or GAS right before a call. -/
 theorem meterSupported_of_supportedCode {code : ByteArray} {pc : Nat} {op : Op}
     (supported : SupportedCode code = true) (boundary : pc ∈ opcodePositions code)
     (decoded : Op.ofByte fork (byteAtOrZero code pc) = some op) :
-    meterSupported op = true ∨ op = .gas ∧ ∃ next kind,
+    meterSupported op = true ∨ op = .txparam ∨ op = .gas ∧ ∃ next kind,
       Op.decode (byteAtOrZero code (pc + 1)) = some next ∧ callKindOf next = some kind := by
-  have h := List.all_eq_true.mp supported pc boundary
+  have h := List.all_eq_true.mp (Bool.and_eq_true_iff.mp supported).2 pc boundary
   have hd := (Option.filter_eq_some_iff.mp decoded).1
   simp only [hd, Option.all_some, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
-  rcases h with h | ⟨rfl, h⟩
-  · exact .inl h
-  · refine .inr ⟨rfl, ?_⟩
+  rcases h.1 with (yes | rfl) | ⟨rfl, nextCall⟩
+  · exact .inl yes
+  · exact .inr (.inl rfl)
+  · refine .inr (.inr ⟨rfl, ?_⟩)
     cases hn : Op.decode (byteAtOrZero code (pc + 1)) with
-    | none => simp [hn] at h
+    | none => simp [hn] at nextCall
     | some next =>
-      simp only [hn, Option.any_some, Option.isSome_iff_exists] at h
-      obtain ⟨kind, hk⟩ := h
+      simp only [hn, Option.any_some, Option.isSome_iff_exists] at nextCall
+      obtain ⟨kind, hk⟩ := nextCall
       exact ⟨next, kind, rfl, hk⟩
+
+/-- TXPARAM right after an opcode at a listed position follows a PUSH of a word other than 0x0C. -/
+theorem fixesParam_of_supportedCode {code : ByteArray} {pc : Nat} {op : Op}
+    (supported : SupportedCode code = true) (boundary : pc ∈ opcodePositions code)
+    (decoded : Op.decode (byteAtOrZero code pc) = some op)
+    (next : Op.decode (byteAtOrZero code (pc + opWidth op)) = some .txparam) :
+    ∃ n, op = .push n ∧ pushData code pc n ≠ 12 := by
+  have h := List.all_eq_true.mp (Bool.and_eq_true_iff.mp supported).2 pc boundary
+  simp only [decoded, Option.all_some, Bool.and_eq_true] at h
+  have fixes := h.2
+  simp only [FixesParam, next, bne_self_eq_false, Bool.false_or] at fixes
+  split at fixes
+  · exact ⟨_, rfl, by simpa using fixes⟩
+  · cases fixes
+
+/-- Checked code does not start with TXPARAM. -/
+theorem start_of_supportedCode {code : ByteArray} (supported : SupportedCode code = true) :
+    Op.decode (byteAtOrZero code 0) ≠ some .txparam := by
+  have h := (Bool.and_eq_true_iff.mp supported).1
+  simpa using h
 
 private theorem boundaryFrom_next {code : ByteArray} {start pc : Nat}
     (boundary : BoundaryFrom code start pc) (inside : nextOpcode code pc < code.size) :
@@ -628,11 +736,43 @@ private theorem landing {low after : Evm fork Nat} {op : Op}
   · rw [← nextOpcode_eq decoded (by simpa only [not_or] using reads)]
     exact next_boundary boundary
 
-/-- Checked code with the flags of its scan, at an opcode position when the frame runs. -/
+/-- A running frame at TXPARAM has no 0x0C on top of its stack, so it reads no state gas pool. -/
+def PoolUnread (evm : Evm fork Nat) : Prop :=
+  evm.running = true → Op.decode (byteAtOrZero evm.code evm.pc) = some .txparam →
+    evm.stack.val.head? ≠ some 12
+
+/-- A frame that moves on from an opcode of checked code reads no state gas pool next.
+
+A PUSH must leave the word that it reads on top of the stack. -/
+private theorem poolUnread_next {low after : Evm fork Nat} {op : Op}
+    (supported : SupportedCode low.code = true)
+    (flags : low.validJumpDestinations = validJumpDestinations low.code)
+    (boundary : low.pc ∈ opcodePositions low.code)
+    (decoded : Op.decode (byteAtOrZero low.code low.pc) = some op)
+    (fields : MeterFields low after (low.pc + opWidth op))
+    (pushed : ∀ n, op = .push n → after.stack.val.head? = some (pushData low.code low.pc n)) :
+    PoolUnread after := by
+  obtain ⟨code, -, pc, -, -⟩ := fields
+  intro runs next
+  rw [code] at next
+  rcases pc runs with hn | hj
+  · rw [hn] at next
+    obtain ⟨n, rfl, other⟩ := fixesParam_of_supportedCode supported boundary decoded next
+    rw [pushed n rfl]
+    exact fun h => other (Option.some.inj h)
+  · -- A jump lands on JUMPDEST, which is no TXPARAM.
+    rw [flags] at hj
+    rw [(isValidJumpDest_iff.mp hj).2] at next
+    exact absurd next (by decide)
+
+/-- Checked code with the flags of its scan, at an opcode position when the frame runs.
+
+The frame reads no state gas pool. -/
 def MeterReady (evm : Evm fork Nat) : Prop :=
   SupportedCode evm.code = true ∧
     evm.validJumpDestinations = validJumpDestinations evm.code ∧
-    (evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code)
+    (evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code) ∧
+    PoolUnread evm
 
 /-- The frame under the state gas meter covers the frame under one counter.
 
@@ -714,7 +854,7 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
       (Carried after.error → ∀ high, MeterCovers low high → ∃ high',
         MeterCovers after high' ∧ Step fork high high' ∧
           ∀ excess, Ledger excess low high → Ledger excess after high') := by
-  obtain ⟨supported, flags, boundary⟩ := ready
+  obtain ⟨supported, flags, boundary, pool⟩ := ready
   have running := h.running
   -- An exceptional halt stops the frame, and carries an error other than a revert.
   have halted : ∀ e : EvmError, e ≠ .revert →
@@ -724,7 +864,8 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
         ∀ high, MeterCovers low high → ∃ high',
           MeterCovers (exceptionalHalt low e) high' ∧ Step fork high high' ∧
             ∀ excess, Ledger excess low high → Ledger excess (exceptionalHalt low e) high') :=
-    fun e other => ⟨⟨supported, flags, fun h => (by cases h)⟩, fun h => (by cases h),
+    fun e other => ⟨⟨supported, flags, fun h => (by cases h), fun h => (by cases h)⟩,
+      fun h => (by cases h),
       fun h => (by cases h), fun carried => by
         rcases carried with h | h <;> simp only [exceptionalHalt, reduceCtorEq,
           Option.some.injEq] at h
@@ -760,9 +901,13 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
           rw [hs] at hn
           have lifted := (callStep_bridge kind (evm := low) (meter := StateGasMeter.start low.gas 0)
             (Nat.le_refl _)).1 _ hn
-          obtain ⟨⟨code, sameFlags, pc, normal, keeps⟩, -⟩ := lifted
+          have fields := lifted.1
+          obtain ⟨code, sameFlags, pc, normal, keeps⟩ := lifted.1
+          have one : opWidth op = 1 := by cases op <;> simp_all [callKindOf, opWidth]
           refine ⟨⟨by simpa only [code] using supported,
-            by simpa only [code, sameFlags] using flags, ?_⟩, normal, keeps, ?_⟩
+            by simpa only [code, sameFlags] using flags, ?_,
+            poolUnread_next supported flags boundary hdecode (by rw [one]; exact fields)
+              fun n hn => by subst hn; simp [callKindOf] at kindOf⟩, normal, keeps, ?_⟩
           · intro runs
             rcases pc runs with hn | hj
             · rw [code, hn, ← width]
@@ -796,7 +941,7 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
               ∃ high', MeterCovers after high' ∧ Step fork high high' ∧
                 ∀ excess, Ledger excess low high → Ledger excess after high' := by
           rcases meterSupported_of_supportedCode supported boundary decodedAt with
-            supportedOp | ⟨rfl, nextCall⟩
+            supportedOp | rfl | ⟨rfl, nextCall⟩
           · obtain ⟨run, dispatch⟩ := Option.isSome_iff_exists.mp
               (instruction_isSome_of_meterSupported supportedOp kindOf since)
             obtain ⟨highRun, dispatchHigh, bridge⟩ := instruction_bridge supportedOp dispatch
@@ -810,6 +955,25 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
             have hs : Step fork (withStateGas low meter) highNext := .next running (by
               rw [step_of_instruction (evm := withStateGas low meter) inside decoded
                 dispatchHigh, highOk]
+              rfl)
+            refine ⟨highNext, covers.step hs follows, hs, fun excess ledger => ?_⟩
+            simp only [Ledger, Keeps, gas_withStateGas] at ledger keeps ⊢
+            omega
+          · -- TXPARAM of a parameter other than 0x0C runs alike under each meter.
+            have fixed := pool running hdecode
+            have kept : ∀ meter : StateGasMeter, low.gas ≤ meter.gasLeft →
+                KeptLifts low meter (low.pc + 1) (txparamStep low)
+                  (txparamStep (withStateGas low meter)) :=
+              fun meter below => (txparamStep_sim below fixed).kept
+            have start := kept (StateGasMeter.start low.gas 0) (Nat.le_refl _)
+            refine ⟨txparamStep, instruction_txparam since, fun after ok => (start.1.1 after ok).1,
+              start.1.2, fun after ok carried high covers => ?_⟩
+            obtain ⟨meter, below, rfl⟩ := covers.followsMeter hdecode kindOf
+            obtain ⟨highNext, highOk, follows⟩ := ((kept meter below).1.1 after ok).2 carried
+            have keeps := (kept meter below).2 after highNext ok highOk carried
+            have hs : Step fork (withStateGas low meter) highNext := .next running (by
+              rw [step_of_instruction (evm := withStateGas low meter) inside decoded
+                (instruction_txparam since), highOk]
               rfl)
             refine ⟨highNext, covers.step hs follows, hs, fun excess ledger => ?_⟩
             simp only [Ledger, Keeps, gas_withStateGas] at ledger keeps ⊢
@@ -869,7 +1033,11 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
             subst next
             obtain ⟨code, sameFlags, pc, normal, keeps⟩ := fields after ok
             refine ⟨⟨by simpa only [code] using supported,
-              by simpa only [code, sameFlags] using flags, ?_⟩, normal, keeps, lift after ok⟩
+              by simpa only [code, sameFlags] using flags, ?_,
+              poolUnread_next supported flags boundary hdecode (fields after ok) fun n hn => by
+                subst hn
+                rw [run_of_push dispatch] at ok
+                exact pushN_head ok⟩, normal, keeps, lift after ok⟩
             intro runs
             rcases pc runs with hn | hj
             · rw [code, hn]
@@ -882,7 +1050,8 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
     | next _ hn =>
       rw [hs] at hn
       cases hn
-      refine ⟨⟨supported, flags, fun h => by simp [advance] at h⟩, id, fun h => by
+      refine ⟨⟨supported, flags, fun h => by simp [advance] at h, fun h => by simp [advance] at h⟩,
+        id, fun h => by
         simp [advance] at h, fun _ high covers => ?_⟩
       -- Past the end of the code, the byte is STOP, which is no call.
       have stop : Op.decode (byteAtOrZero low.code low.pc) = some .stop := by
@@ -904,7 +1073,7 @@ theorem MeterReady.child {low caller : Evm fork Nat} {message : Message fork}
     ∃ kind, (∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter), evm.pc = low.pc →
         evm.code = low.code → step fork evm = callStep kind evm) ∧
       ∀ after, MeterFields low after (low.pc + 1) → MeterReady after := by
-  obtain ⟨supported, flags, boundary⟩ := ready
+  obtain ⟨supported, flags, boundary, -⟩ := ready
   have inside : low.pc < low.code.size := Nat.lt_of_not_le fun outside => by
     rw [step_of_size_le outside] at sent
     cases sent
@@ -923,9 +1092,10 @@ theorem MeterReady.child {low caller : Evm fork Nat} {message : Message fork}
       have since := since_le_of_ofByte_eq_some decoded
       obtain ⟨run, dispatch⟩ : ∃ run, instruction (Meter := Nat) fork op = some run := by
         rcases meterSupported_of_supportedCode supported boundary decodedAt with
-          supportedOp | ⟨rfl, -⟩
+          supportedOp | rfl | ⟨rfl, -⟩
         · exact Option.isSome_iff_exists.mp
             (instruction_isSome_of_meterSupported supportedOp kindOf since)
+        · exact ⟨_, instruction_txparam since⟩
         · exact ⟨_, instruction_gas⟩
       rw [step_of_instruction inside decoded dispatch] at sent
       cases hr : run low <;> simp [hr, Functor.map, Except.map] at sent
@@ -943,9 +1113,12 @@ theorem MeterReady.child {low caller : Evm fork Nat} {message : Message fork}
             cases op <;> simp_all [callKindOf]
           rw [nextOpcode_eq hdecode plain]
           cases op <;> simp_all [callKindOf, opWidth]
+        have one : opWidth op = 1 := by cases op <;> simp_all [callKindOf, opWidth]
+        have unread := poolUnread_next supported flags boundary hdecode (by rw [one]; exact fields)
+          fun n hn => by subst hn; simp [callKindOf] at kindOf
         obtain ⟨code, sameFlags, pc, -, -⟩ := fields
         refine ⟨by simpa only [code] using supported,
-          by simpa only [code, sameFlags] using flags, fun runs => ?_⟩
+          by simpa only [code, sameFlags] using flags, fun runs => ?_, unread⟩
         rcases pc runs with hn | hj
         · rw [code, hn, ← width]
           exact next_boundary boundary
@@ -1013,11 +1186,11 @@ theorem Reaches.meterCovers {low after : Evm fork Nat} {high : Evm fork StateGas
     (r : Reaches (Step fork) low after) (supported : SupportedCode low.code = true)
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
     (boundary : low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code)
-    (start : low.running = true → low.error = none) (ends : Carried after.error)
-    (covers : MeterCovers low high) :
+    (pool : PoolUnread low) (start : low.running = true → low.error = none)
+    (ends : Carried after.error) (covers : MeterCovers low high) :
     ∃ high', MeterCovers after high' ∧ Reaches (Step fork) high high' ∧
       ∀ excess, Ledger excess low high → Ledger excess after high' :=
-  carried_of_meterReady r ⟨supported, flags, fun _ => boundary⟩ start ends high covers
+  carried_of_meterReady r ⟨supported, flags, fun _ => boundary, pool⟩ start ends high covers
 
 /-- A frame that covers a stopped frame follows it. -/
 theorem MeterCovers.followsMeter_of_stopped {low : Evm fork Nat} {high : Evm fork StateGasMeter}
@@ -1034,12 +1207,13 @@ theorem Reaches.followsMeter {low after : Evm fork Nat} {meter : StateGasMeter}
     (r : Reaches (Step fork) low after) (supported : SupportedCode low.code = true)
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
     (boundary : low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code)
-    (normal : after.error = none) (stopped : after.running = false)
+    (pool : PoolUnread low) (normal : after.error = none) (stopped : after.running = false)
     (below : low.gas ≤ meter.gasLeft) (fits : GasMeter.gasHeld meter < 2 ^ 256) :
     ∃ m, after.gas ≤ m.gasLeft ∧
       Reaches (Step fork) (withStateGas low meter) (withStateGas after m) := by
-  obtain ⟨_, covers, reached, -⟩ := r.meterCovers supported flags boundary
-    (fun _ => normal_of_meterReady r ⟨supported, flags, fun _ => boundary⟩ normal) (.inl normal)
+  obtain ⟨_, covers, reached, -⟩ := r.meterCovers supported flags boundary pool
+    (fun _ => normal_of_meterReady r ⟨supported, flags, fun _ => boundary, pool⟩ normal)
+    (.inl normal)
     ⟨fits, .inl ⟨meter, below, rfl⟩⟩
   obtain ⟨m, hm, rfl⟩ := covers.followsMeter_of_stopped stopped
   exact ⟨m, hm, reached⟩
@@ -1051,17 +1225,17 @@ theorem Reaches.followsMeter_revert {low after : Evm fork Nat} {meter : StateGas
     (r : Reaches (Step fork) low after) (supported : SupportedCode low.code = true)
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
     (boundary : low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code)
-    (start : low.error = none) (reverted : after.error = some .revert)
+    (pool : PoolUnread low) (start : low.error = none) (reverted : after.error = some .revert)
     (below : low.gas ≤ meter.gasLeft) (fits : GasMeter.gasHeld meter < 2 ^ 256) :
     ∃ m, after.gas ≤ m.gasLeft ∧
       Reaches (Step fork) (withStateGas low meter) (withStateGas after m) := by
-  obtain ⟨_, covers, reached, -⟩ := r.meterCovers supported flags boundary (fun _ => start)
+  obtain ⟨_, covers, reached, -⟩ := r.meterCovers supported flags boundary pool (fun _ => start)
     (.inr reverted) ⟨fits, .inl ⟨meter, below, rfl⟩⟩
   -- A running frame keeps the error of the first frame, so a frame that reverts has stopped.
   have stopped : after.running = false := by
     cases runs : after.running
     · rfl
-    · have := error_of_meterReady r ⟨supported, flags, fun _ => boundary⟩ runs
+    · have := error_of_meterReady r ⟨supported, flags, fun _ => boundary, pool⟩ runs
       rw [reverted, start] at this
       cases this
   obtain ⟨m, hm, rfl⟩ := covers.followsMeter_of_stopped stopped
@@ -1073,18 +1247,27 @@ theorem zero_boundary (code : ByteArray) : code.size ≤ 0 ∨ 0 ∈ opcodePosit
   · exact .inl (by omega)
   · exact .inr (mem_opcodePositions_iff.mpr (.here (by omega)))
 
-/-- A frame of checked code at an opcode position is ready for the state gas meter. -/
+/-- A position of a byte other than TXPARAM holds no TXPARAM. -/
+theorem decode_ne_txparam {code : ByteArray} {pc : Nat} {byte : UInt8} (inside : pc < code.size)
+    (hbyte : code[pc] = byte) (other : Op.decode byte ≠ some .txparam) :
+    Op.decode (byteAtOrZero code pc) ≠ some .txparam := by
+  simpa only [byteAtOrZero, inside, dite_true, hbyte] using other
+
+/-- A frame of checked code at an opcode position other than TXPARAM is ready for the state gas
+meter. -/
 theorem At.ready {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
     {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
     {returnData : ByteArray} {low : Evm fork Nat}
     (hat : At code message pc stack memory gas state substate returnData low)
     (supported : SupportedCode code = true)
-    (boundary : code.size ≤ pc ∨ pc ∈ opcodePositions code) :
+    (boundary : code.size ≤ pc ∨ pc ∈ opcodePositions code)
+    (other : Op.decode (byteAtOrZero code pc) ≠ some .txparam) :
     SupportedCode low.code = true ∧ low.validJumpDestinations = validJumpDestinations low.code ∧
-      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none := by
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none ∧
+      PoolUnread low := by
   obtain ⟨hc, hf, -, hp, -, -, -, -, he, -⟩ := hat
   subst hc hp
-  exact ⟨supported, hf, boundary, he⟩
+  exact ⟨supported, hf, boundary, he, fun _ h => absurd h other⟩
 
 /-- A frame under the state gas meter that follows a frame of `P` under one counter.
 
@@ -1099,15 +1282,18 @@ The execution gas held under that meter fits a word.
 Each frame of the postcondition must stop with no error or with a revert. -/
 theorem Spec.covered {P Q : Evm fork Nat → Prop} (h : Spec fork P Q)
     -- Each frame of the precondition has checked code, its flags, an opcode position and no error.
+    --
+    -- It reads no state gas pool.
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
       low.validJumpDestinations = validJumpDestinations low.code ∧
-      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none)
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none ∧
+      PoolUnread low)
     (ends : ∀ low, Q low → Carried low.error) :
     Spec (Meter := StateGasMeter) fork (Covered P) (Covered Q) := by
   rintro _ ⟨low, hp, ⟨meter, below, rfl⟩, fits⟩
-  obtain ⟨supported, flags, boundary, start⟩ := ready low hp
+  obtain ⟨supported, flags, boundary, start, pool⟩ := ready low hp
   obtain ⟨stopped, reached, halted, hq⟩ := h low hp
-  obtain ⟨high, covers, highReached, -⟩ := reached.meterCovers supported flags boundary
+  obtain ⟨high, covers, highReached, -⟩ := reached.meterCovers supported flags boundary pool
     (fun _ => start) (ends stopped hq) ⟨fits, .inl ⟨meter, below, rfl⟩⟩
   obtain ⟨m, hm, rfl⟩ := covers.followsMeter_of_stopped halted
   exact ⟨_, highReached, halted, stopped, hq, ⟨m, hm, rfl⟩, covers.1⟩

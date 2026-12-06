@@ -137,7 +137,8 @@ theorem meets_runsAsMeter {code : ByteArray}
   obtain ⟨target, ht⟩ := Option.isSome_iff_exists.mp htarget
   simp only [processRunner, ht] at ran
   have covered := (hspec message caller.state caller.substate.child hcode hg).covered
-    (fun _ hat => hat.ready supported (zero_boundary code)) (fun _ hq => ends _ _ _ _ hq) compat
+    (fun _ hat => hat.ready supported (zero_boundary code)
+      (start_of_supportedCode supported)) (fun _ hq => ends _ _ _ _ hq) compat
   -- The frame that the message starts covers the same frame under one counter.
   have start : Covered (At code message 0 [] .empty message.gas
       (startState fork message caller.state) caller.substate.child .empty)
@@ -168,9 +169,12 @@ theorem HoareUnder.runsAsMeter {code : ByteArray}
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
     {P R : Evm fork Nat → Prop} (h : HoareUnder fork (RunsAsUpToGas code G Q) P R)
     -- Each frame of the precondition has checked code, its flags, an opcode position and no error.
+    --
+    -- It reads no state gas pool.
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
       low.validJumpDestinations = validJumpDestinations low.code ∧
-      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none)
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none ∧
+      PoolUnread low)
     (ends : ∀ low, R low → Carried low.error)
     (gCovers : ∀ message message' state substate, MessageCovers message message' →
       G message state substate → G message' state substate) :
@@ -227,7 +231,8 @@ theorem staticcall_noCode_meter (hfork : .berlin ≤ fork)
           childGas)
         state' substate' .empty after) := by
   refine (HoareUnder.meterCovers (staticcall_noCode hfork hlt hbyte hcode hpre hdepth hcold hgas)
-    (fun _ hat => hat.ready supported (.inr boundary))
+    (fun _ hat => hat.ready supported (.inr boundary)
+      (decode_ne_txparam hlt hbyte (by decide)))
     (fun _ ⟨_, _, _, hat⟩ => .inl hat.2.2.2.2.2.2.2.2.1)
     fun _ _ _ _ _ _ covers _ h => h.lowerMeter covers).consequence (fun _ hp => hp) ?_
   rintro high ⟨low, ⟨childGas, state', substate', hat⟩, covers⟩
@@ -267,7 +272,8 @@ theorem staticcall_noCode_returndatasize_meter (hfork : .berlin ≤ fork)
         (0 :: 1 :: rest) memory' gas' state' substate' .empty after) := by
   refine (HoareUnder.meterCovers (staticcall_noCode_returndatasize hfork hlt hbyte hbyteNext hcode
     hpre hdepth hcold hgas hgasNext hstack)
-    (fun _ hat => hat.ready supported (.inr boundary))
+    (fun _ hat => hat.ready supported (.inr boundary)
+      (decode_ne_txparam (by omega) hbyte (by decide)))
     (fun _ ⟨_, _, _, _, hat⟩ => .inl hat.2.2.2.2.2.2.2.2.1)
     fun _ _ _ _ _ _ covers _ h => h.lowerMeter covers).consequence (fun _ hp => hp) ?_
   rintro high ⟨low, ⟨memory', gas', state', substate', hat⟩, covers⟩
@@ -498,7 +504,8 @@ theorem staticcall_returnsWord_meter (hfork : .berlin ≤ fork) {calleeCode : By
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
           outputStart.toNat (wordBytes word)) outputStart.toNat (wordBytes word)) := by
   refine ((staticcall_returnsWord hfork hlt hbyte hbyteNext hcode hdel hpre hdepth hcold hgas
-    hgasNext hstack hmod hG hQ).runsAsMeter (fun _ hat => hat.ready supported (.inr boundary))
+    hgasNext hstack hmod hG hQ).runsAsMeter (fun _ hat => hat.ready supported (.inr boundary)
+      (decode_ne_txparam (by omega) hbyte (by decide)))
     (fun _ ⟨_, _, _, hat, _⟩ => .inl hat.2.2.2.2.2.2.2.2.1) gCovers).consequence
     (fun _ hp => hp) ?_
   rintro high ⟨low, ⟨childGas, state', substate', hat, holds⟩, covers⟩

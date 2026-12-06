@@ -344,12 +344,12 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
       (at_startFrame hcodeM _ _)
     have hbound : low.pc ∈ opcodePositions low.code :=
       mem_opcodePositions_iff.mpr (.here (by change 0 < message.code.size; rw [hcodeM]; omega))
-    obtain ⟨after, _, highReached⟩ := reached.followsMeter
-      (by
-        change SupportedCode message.code = true
-        rw [hcodeM]
-        exact supported (Nat.le_of_not_gt hglam))
-      rfl (.inr hbound) herr halted (Nat.le_of_eq hheld)
+    have hsupported : SupportedCode low.code = true := by
+      change SupportedCode message.code = true
+      rw [hcodeM]
+      exact supported (Nat.le_of_not_gt hglam)
+    obtain ⟨after, _, highReached⟩ := reached.followsMeter hsupported rfl (.inr hbound)
+      (fun _ h => absurd h (start_of_supportedCode hsupported)) herr halted (Nat.le_of_eq hheld)
       (Nat.lt_of_le_of_lt held (by rw [hgas]; decide))
     exact ⟨_, runFrame_of_reaches highReached halted held, herr, hq⟩
 
