@@ -14,6 +14,7 @@ public import EthLib.Execution.Proofs.Transactions.FrameCodes
 public import EthLib.Execution.Proofs.Transactions.FrameFees
 public import EthLib.Execution.Proofs.Transactions.FrameGasBound
 public import EthLib.Execution.Proofs.Transactions.FrameInclusion
+public import EthLib.Execution.Proofs.Transactions.FrameNoncesFit
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Transactions.FrameSupply

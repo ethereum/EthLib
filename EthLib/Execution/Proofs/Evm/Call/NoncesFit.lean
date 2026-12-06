@@ -310,15 +310,14 @@ private theorem noncesFit_prepareCreation_depositCode {state prepared : Transact
     exact hevm
   · exact NoncesFit.of_nonceLe (nonceLe_setCode_rev hs) hevm
 
-/-- A successful APPROVE keeps every nonce within the bound.
+/-- An approval keeps every nonce within the bound.
 
 It raises the nonce of the sender only below the greatest sequence, by EIP-8250. -/
-theorem noncesFit_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after)
-    (hfit : evm.state.NoncesFit) : after.state.NoncesFit := by
-  rcases (approveStep_writes h).2 with hs | ⟨view, _, _, _, ha⟩
-  · rw [hs]
-    exact hfit
-  rcases attemptApproval_approved ha with hs | ⟨mid, target, value, hc, hb, -, hseq⟩
+theorem noncesFit_attemptApproval {state state' : TransactionState} {view : FrameView}
+    {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
+    (h : attemptApproval fork state view pool st scope = .approved state' pool' st')
+    (hfit : state.NoncesFit) : state'.NoncesFit := by
+  rcases attemptApproval_approved h with hs | ⟨mid, target, value, hc, hb, -, hseq⟩
   · rw [hs]
     exact hfit
   refine NoncesFit.of_nonceLe (nonceLe_setAccountBalance_rev hb) ?_
@@ -330,9 +329,8 @@ theorem noncesFit_approveStep {evm after : Evm fork Meter} (h : approveStep evm 
     unfold FrameTransactions.MAX_NONCE_SEQ at this
     omega
   · -- Each key of the nonce domain writes one slot, which keeps every nonce.
-    clear hb ha hseq
+    clear hb h hseq
     dsimp only at hc
-    generalize evm.state = state at hc hfit
     generalize view.env.tx.nonceKeys = keys at hc
     induction keys generalizing state with
     | nil =>
@@ -344,7 +342,15 @@ theorem noncesFit_approveStep {evm after : Evm fork Meter} (h : approveStep evm 
       obtain ⟨_, hs, hc⟩ := Base.bind_ok_iff.mp hc
       have hfit' := NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ =>
         (TransactionState.getAccountOptional_setStorage hs).symm) hfit
-      first | exact ih _ hc hfit' | exact ih _ hfit' hc
+      exact ih hfit' hc
+
+/-- A successful APPROVE keeps every nonce within the bound. -/
+theorem noncesFit_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after)
+    (hfit : evm.state.NoncesFit) : after.state.NoncesFit := by
+  rcases (approveStep_writes h).2 with hs | ⟨view, _, _, _, ha⟩
+  · rw [hs]
+    exact hfit
+  exact noncesFit_attemptApproval ha hfit
 
 /-- Every call and creation that returns a frame keeps every nonce within the bound.
 

@@ -2098,6 +2098,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the nonce theorems of a block now cover the frame transactions of EIP-8141.
+  `applyTransactions_noncesFit`, `applyBody_noncesFit`, `stateTransition_noncesFit`, `stateTransition_rebuild_nonce` and `applyBody_nonceChanges_le` no longer ask for blocks with no frame transaction, and take no new hypothesis.
+  `stateTransition_rebuild_nonce_of_wipeAllowed` and `stateTransition_rebuild_nonce_of_rebuildableBlock` take, in place of that condition, the hypothesis on the nonce manager that `stateTransition_rebuild_of_wipeAllowed` takes.
+  The new module `Transactions/FrameNoncesFit.lean` proves `processFrameTransaction_noncesFit` and `checkFrameInclusion_noncesFit`, through `FrameNoncesFit`, `FrameNoncesFit.of_sameWrites` and `frameSteps_noncesFit`.
+  `applyFrameTransaction_noncesFit` and `applyBodyTransaction_noncesFit` are new, and so is `noncesFit_attemptApproval`, which `noncesFit_approveStep` now uses.
+
 - In Lean, the supply theorems of a block now cover the frame transactions of EIP-8141.
   `applyBody_bodyBurns`, `stateTransition_supply_eq`, `applyBody_supply`, `applyBody_supply_le`, `applyBody_supply_of_glamsterdam`, `stateTransition_supply_le` and `stateTransition_supply_of_glamsterdam` no longer ask for blocks with no frame transaction.
   `applyFrameTransaction_supply` (`Blocks/Burn.lean`) shows that a frame transaction burns exactly its gas used at the base fee plus its blob gas at the blob base fee, and the new `frame` case of `TransactionsBurns` carries it.
