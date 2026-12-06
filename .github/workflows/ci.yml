@@ -218,8 +218,19 @@ jobs:
             .lake/config
           key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
+      # EthLib reaches only part of the Mathlib cache, so the step fetches only that part.
+      # The script reads the imports of the packages, which `lake env true` clones if their cache missed.
       - name: fetch the Mathlib cache
-        run: lake exe cache get
+        shell: bash
+        run: |
+          lake env true
+          listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules)
+          mapfile -t modules <<< "$listed"
+          if [ -z "$listed" ]; then
+            echo "::error::scripts/mathlib_cache.py listed no module"
+            exit 1
+          fi
+          lake exe cache get "${modules[@]}"
 
       - name: restore dependency builds
         if: inputs.clean_build != true
@@ -243,6 +254,12 @@ jobs:
             exit 1
           fi
           bash scripts/build_timing_report.sh run proofs_build "$BUILD_TIMING_RESULTS" -- lake build --wfail "${targets[@]}"
+
+      # A cached module that the list above missed would build from source, which only slows the run.
+      - name: no Mathlib module built from source
+        run: >-
+          uv run --no-project --python 3.12 python scripts/mathlib_cache.py check-log
+          "$BUILD_TIMING_LOG_DIR/proofs_build.log"
 
       - name: stage shard artifacts
         run: >-
@@ -336,8 +353,19 @@ jobs:
             .lake/config
           key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
+      # EthLib reaches only part of the Mathlib cache, so the step fetches only that part.
+      # The script reads the imports of the packages, which `lake env true` clones if their cache missed.
       - name: fetch the Mathlib cache
-        run: lake exe cache get
+        shell: bash
+        run: |
+          lake env true
+          listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules)
+          mapfile -t modules <<< "$listed"
+          if [ -z "$listed" ]; then
+            echo "::error::scripts/mathlib_cache.py listed no module"
+            exit 1
+          fi
+          lake exe cache get "${modules[@]}"
 
       # The Mathlib cache does not hold these packages, so without this step every run builds them.
       # Lake compares content hashes, so it rebuilds any restored module whose inputs differ.
@@ -387,6 +415,13 @@ jobs:
         id: proofs
         if: ${{ !cancelled() }}
         run: bash scripts/build_timing_report.sh run proofs_build "$BUILD_TIMING_RESULTS" -- lake build --wfail
+
+      # A cached module that the fetch missed would build from source, which only slows the run.
+      - name: no Mathlib module built from source
+        if: ${{ !cancelled() && steps.proofs.outcome == 'success' }}
+        run: >-
+          uv run --no-project --python 3.12 python scripts/mathlib_cache.py check-log
+          "$BUILD_TIMING_LOG_DIR/exports_build.log" "$BUILD_TIMING_LOG_DIR/proofs_build.log"
 
       # Elaborate each Lean file that the pull request adds or changes once more.
       # The job summary shows its time and its peak memory.

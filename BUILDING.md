@@ -147,6 +147,16 @@ Each successful push to `master` saves this cache under a new key, and a run res
 So a module of these packages that EthLib starts to import is cached after the next push to `master`.
 Lake compares content hashes, so it rebuilds a restored module whose inputs differ.
 
+The jobs that build proofs fetch only the part of the Mathlib cache that EthLib reaches.
+`scripts/mathlib_cache.py modules` lists each module of Mathlib, or of a package that Mathlib requires, that a Lean file of the repository imports.
+It follows the imports of the other packages, such as VCVio, whose builds the Mathlib cache does not hold.
+`lake exe cache get` then fetches the listed modules and the modules that they import.
+After the build, `scripts/mathlib_cache.py check-log` reads the Lake logs.
+It fails the job if Lake built a module of Mathlib from source.
+The cache holds every module of Mathlib, so the list then missed that module.
+A module of a package that Mathlib requires, such as Batteries, only warns.
+The cache holds such a module only if Mathlib imports it.
+
 The manual workflow's `clean_build` input skips these restores, and that of the package sources.
 The run then clones the packages, and builds EthLib and these packages from scratch.
 
