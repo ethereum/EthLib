@@ -73,6 +73,22 @@ theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
       prepareFirstFrame_call_eq_ok htarget h <;>
     rfl
 
+/-- The first frame of a transaction keeps the approval context of the substate it is given. -/
+theorem frame_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    first.substate.frame = substate.frame := by
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    rfl
+  | some _ =>
+    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h <;>
+    rfl
+
 /-- The output of a frame has the state of that frame. -/
 theorem state_ofFrame (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address) :
     (CallOutput.ofFrame evm refund touched).state = evm.state := by

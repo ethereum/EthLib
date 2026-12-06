@@ -507,11 +507,15 @@ theorem attemptApproval_of_noPayment {state state' : TransactionState} {view : F
        obtain ⟨rfl, rfl, rfl⟩ := h
        simp_all)
 
-/-- APPROVE in a frame that may not approve payment keeps the state and the payer.
+/-- APPROVE keeps the state and the payer when each approval that it may reach does.
 
 It changes only the records of the frame transaction in the substate. -/
-theorem approveStep_of_noPayment {evm after : Evm fork Meter}
-    (hp : NoPayment evm.message.txEnv) (h : approveStep evm = .ok after) :
+theorem approveStep_of_keeps {evm after : Evm fork Meter}
+    (keeps : ∀ {view : FrameView} {pool scope pool' : Nat} {state' : TransactionState}
+      {st' : FrameTxState}, evm.message.txEnv.frame = some view →
+      attemptApproval fork evm.state view pool evm.substate.frame scope =
+        .approved state' pool' st' → state' = evm.state ∧ st'.payer = evm.substate.frame.payer)
+    (h : approveStep evm = .ok after) :
     after.state = evm.state ∧ after.substate.frame.payer = evm.substate.frame.payer ∧
       after.substate = { evm.substate with frame := after.substate.frame } := by
   obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -544,9 +548,35 @@ theorem approveStep_of_noPayment {evm after : Evm fork Meter}
     cases h5
     cases h
     rw [c.state, c.substate] at happ
-    -- An approval without payment keeps the state and the payer.
-    obtain ⟨hst, -, hpay⟩ := attemptApproval_of_noPayment (hp view hview) happ
+    obtain ⟨hst, hpay⟩ := keeps hview happ
     exact ⟨hst, hpay, by simp only [c.substate]⟩
+
+/-- APPROVE in a frame that may not approve payment keeps the state and the payer.
+
+It changes only the records of the frame transaction in the substate. -/
+theorem approveStep_of_noPayment {evm after : Evm fork Meter}
+    (hp : NoPayment evm.message.txEnv) (h : approveStep evm = .ok after) :
+    after.state = evm.state ∧ after.substate.frame.payer = evm.substate.frame.payer ∧
+      after.substate = { evm.substate with frame := after.substate.frame } :=
+  approveStep_of_keeps (fun hview happ => by
+    -- An approval without payment keeps the state and the payer.
+    obtain ⟨hst, -, hpay⟩ := attemptApproval_of_noPayment (hp _ hview) happ
+    exact ⟨hst, hpay⟩) h
+
+/-- APPROVE in a frame whose approval context has a payer keeps the state and the payer.
+
+Only an approval with payment writes the state, and it needs that no payer is set.
+
+It changes only the records of the frame transaction in the substate. -/
+theorem approveStep_of_payer {evm after : Evm fork Meter}
+    (hp : evm.substate.frame.payer.isSome) (h : approveStep evm = .ok after) :
+    after.state = evm.state ∧ after.substate.frame.payer = evm.substate.frame.payer ∧
+      after.substate = { evm.substate with frame := after.substate.frame } :=
+  approveStep_of_keeps (fun _ happ => by
+    rcases attemptApproval_pool happ with ⟨hst, -, hpay⟩ | ⟨-, -, -, -, -, -, -, hnone, -⟩
+    · exact ⟨hst, hpay⟩
+    · rw [hnone] at hp
+      cases hp) h
 
 /-! ## The size of memory -/
 
