@@ -14,9 +14,9 @@ From PQ: the upgrade of a Heze state, as [EIP-8530] specifies.
 
 A validator that registered its PQ data at Heze takes its keys; another one exits at the fork.
 
-The fork boundary does not run this upgrade yet, since EthLib does not yet model the deposits of PQ.
+The fork boundary does not run this upgrade yet.
 
-A builder keeps its BLS key, where EIP-8530 gives it a leanXMSS key: EthLib lacks its PQ layout.
+A builder takes its leanXMSS key in the request form, in its 48-byte key field, as a validator does.
 
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
 -/
@@ -100,15 +100,21 @@ def computePendingDeposits (pre : BeaconState preset .hegota) (validators : Arra
 
 /-- The builders of a Heze state, at PQ.
 
-A builder that did not register becomes withdrawable at the current epoch, unless sooner.
+The 48-byte key of each builder becomes the request form of its leanXMSS key.
 
-Each builder keeps its BLS key, where EIP-8530 gives it a leanXMSS key. -/
+A builder that did not register takes the key derived from its BLS key, and becomes withdrawable
+at the current epoch, unless sooner. -/
 def computeBuilders (pre : BeaconState preset .hegota) : Builders :=
   let epoch := getCurrentEpoch pre
-  let registered := (getBuilderPqRegistrations pre).map (·.builderPubkey)
+  let registrations := getBuilderPqRegistrations pre
   ⟨(pre.builders (by decide)).data.map fun builder =>
-    if registered.contains builder.pubkey then builder
-    else { builder with withdrawableEpoch := min builder.withdrawableEpoch epoch }⟩
+    -- A later registration of the same key takes the place of an earlier one.
+    match registrations.findRev? (·.builderPubkey == builder.pubkey) with
+    | some registration => { builder with pubkey := requestPubkey ⟨registration.pqData⟩ }
+    | none =>
+      { builder with
+        pubkey := requestPubkey (computeLegacyXmssPubkey builder.pubkey.bytes)
+        withdrawableEpoch := min builder.withdrawableEpoch epoch }⟩
 
 /-- The builder withdrawals of a Heze state, with the payments of unregistered builders.
 
@@ -210,9 +216,7 @@ def upgradePqFields (config : Config) (pre : BeaconState preset .hegota)
 /-- The PQ state of a Heze state, at the first slot of the fork epoch.
 
 The duties that the proposer lookahead and the payload committees give to the validators that did
-not register are missed, since both carry over.
-
-Each builder keeps its BLS key, where EIP-8530 gives it a leanXMSS key. -/
+not register are missed, since both carry over. -/
 def upgradeToPq (config : Config) (pre : BeaconState preset .hegota) :
     Except TransitionError (BeaconState preset .pq) := do
   let validators ← computeValidators config pre

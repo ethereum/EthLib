@@ -59,7 +59,7 @@ def computeDepositPubkey (key : Vector UInt8 48) : XMSSPubkey :=
   -- With the zero prefix, the final 32 bytes are already the XMSS key.
   else ⟨key.extract 16 48⟩
 
-/-- The key that a deposit names a validator by, in the form the registry holds.
+/-- The key that a deposit names a validator or builder by, in the form the registry holds.
 
 From PQ that is the request form of the leanXMSS key, and a legacy BLS key names its derived key.
 -/

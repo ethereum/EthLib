@@ -272,7 +272,7 @@ theorem builderRequests_paymentFields {gloas : .glamsterdam ≤ fork}
       s.builderPendingWithdrawals = state.builderPendingWithdrawals ∧
       s.latestExecutionPayloadBid = state.latestExecutionPayloadBid)
     (fun _ _ _ before ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
       exact before) ⟨rfl, rfl, rfl, rfl⟩ depositsOk
   exact foldlM_ok_invariant (fun s => s.slot = state.slot ∧
       s.builderPendingPayments = state.builderPendingPayments ∧
@@ -403,9 +403,44 @@ private theorem BuilderDebtSettled.pushBuilder {gloas : .glamsterdam ≤ fork} {
     cases now
     exact ⟨Nat.le_refl _, id⟩
 
+/-- The index of a new builder owes nothing: a reused builder has no balance left. -/
+private theorem BuilderDebtSettled.newBuilderOwesNothing {gloas : .glamsterdam ≤ fork}
+    (holds : BuilderDebtSettled state gloas) {index : BuilderIndex}
+    (position : index.toNat = getIndexForNewBuilder state gloas) :
+    pendingBuilderTotal state gloas index = 0 := by
+  have covered := holds.covered index
+  suffices builderBalance state gloas index = 0 by omega
+  unfold builderBalance
+  rw [position]
+  by_cases inside : getIndexForNewBuilder state gloas < (state.builders gloas).data.size
+  · have reusable := isReusableBuilder_of_getIndexForNewBuilder_lt inside
+    simp only [isReusableBuilder, Bool.and_eq_true, beq_iff_eq] at reusable
+    simp [inside, reusable.2]
+  · simp [Array.getElem?_eq_none_iff.mpr (Nat.not_lt.mp inside)]
+
+/-- Registering a builder keeps the form: its index owes nothing. -/
+private theorem BuilderDebtSettled.addBuilderToRegistry {gloas : .glamsterdam ≤ fork}
+    {pubkey : Cryptography.Bls.BLSPubkey} {version : UInt8} {executionAddress : ExecutionAddress}
+    {amount : Gwei} {slot : Slot} (holds : BuilderDebtSettled state gloas)
+    (computed : addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
+      .ok after) :
+    BuilderDebtSettled after gloas := by
+  simp only [Consensus.addBuilderToRegistry, bind_ok_iff] at computed
+  obtain ⟨_, _, computed⟩ := computed
+  split at computed
+  · rename_i inside
+    cases computed
+    have reusable := isReusableBuilder_of_getIndexForNewBuilder_lt inside
+    simp only [isReusableBuilder, Bool.and_eq_true, beq_iff_eq] at reusable
+    exact holds.putBuilder (by simp [reusable.2]) fun far => absurd rfl far
+  · cases computed
+    exact holds.pushBuilder
+
 /-- A builder deposit keeps the form.
 
-It raises a balance, or registers a builder at an index that owes nothing. -/
+It raises a balance, or registers a builder at an index that owes nothing.
+
+From PQ the builder of a legacy deposit starts to exit; its index still owes nothing. -/
 private theorem BuilderDebtSettled.processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderDepositRequest} (holds : BuilderDebtSettled state gloas)
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
@@ -414,24 +449,53 @@ private theorem BuilderDebtSettled.processBuilderDepositRequest {gloas : .glamst
   split at computed
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
     exact computed ▸ holds
+  cases used : useBuilderPreregistration state request with
+  | none =>
+    simp only [used] at computed
+    cases computed
+    exact holds
+  | some mid =>
+  simp only [used] at computed
+  obtain ⟨_, same⟩ := useBuilderPreregistration_eq used
+  replace holds := BuilderDebtSettled.of_eq (state := state) (after := mid) (by rw [same])
+    (by rw [same]) (by rw [same]) (by rw [same]) holds
+  clear same used
+  unfold Consensus.applyBuilderDeposit at computed
   split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
+  · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
     split at computed
-    · simp only [addBuilderToRegistry, bind_ok_iff] at computed
-      obtain ⟨_, _, computed⟩ := computed
+    · obtain ⟨added, addedOk, computed⟩ := bind_ok_iff.mp computed
+      have holdsAdded := holds.addBuilderToRegistry addedOk
       split at computed
-      · rename_i inside
-        cases computed
-        have reusable := isReusableBuilder_of_getIndexForNewBuilder_lt inside
-        simp only [isReusableBuilder, Bool.and_eq_true, beq_iff_eq] at reusable
-        exact holds.putBuilder (by simp [reusable.2]) fun far => absurd rfl far
-      · cases computed
-        exact holds.pushBuilder
+      · -- The builder of a legacy deposit starts to exit at once.
+        obtain ⟨index, indexOk, computed⟩ := bind_ok_iff.mp computed
+        rw [liftAccessor_ok, liftArith, mapError_ok_iff] at indexOk
+        have owes := holds.newBuilderOwesNothing (Uint64.ofNatChecked_ok_iff.mp indexOk).2
+        have exited := liftAccessor_ok.mp computed
+        simp only [initiateBuilderExit, bind_ok_iff] at exited
+        obtain ⟨_, _, _, _, set⟩ := exited
+        obtain ⟨_, rfl⟩ := setBuilder_ok set
+        refine BuilderDebtSettled.of_builders (state := added) rfl rfl rfl
+          (by simp [BeaconState.putBuilder]) (fun other => ?_) holdsAdded
+        by_cases same : other = index
+        · subst same
+          obtain ⟨_, rfl⟩ := addBuilderToRegistry_builders addedOk
+          exact .inl owes
+        · refine .inr fun old builder before now => ?_
+          have differ : index.toNat ≠ other.toNat := fun equal =>
+            same (UInt64.toNat_inj.mp equal).symm
+          simp only [builders_putBuilder, differ, ↓reduceIte, before] at now
+          cases now
+          exact ⟨Nat.le_refl _, id⟩
+      · simp only [pure, Except.pure, Except.ok.injEq] at computed
+        exact computed ▸ holdsAdded
     · simp only [pure, Except.pure, Except.ok.injEq] at computed
       exact computed ▸ holds
   · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
     dsimp only at computed
+    split at computed
+    · simp only [pure, Except.pure, Except.ok.injEq] at computed
+      exact computed ▸ holds
     split at computed
     all_goals
       simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,

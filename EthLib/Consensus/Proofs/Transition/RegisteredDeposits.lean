@@ -352,7 +352,7 @@ private theorem Kept.processParentExecutionPayload {gloas : .glamsterdam ≤ for
     (fun _ _ _ _ ok => .processConsolidationRequest ok) consolidationsOk
   have four := Kept.foldlM (inputs := inputs) (config := config) (checks := checks)
     (fun _ _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
+      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
       exact .of_validators) buildersOk
   have five := Kept.foldlM (inputs := inputs) (config := config) (checks := checks)
     (fun _ _ _ _ ok => by

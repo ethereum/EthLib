@@ -2077,6 +2077,16 @@ Not yet released.
     The fields `used`, `appliedFilter`, `movedFilter` and `statusOk` of `PassPendingDepositsFacts` hold before PQ.
   - `balanceNotRaised_processPendingDeposits` and the inactivity leak theorems that read the pending deposits name each deposit by `depositRegistryKey`.
 
+- In Lean, from PQ a builder deposit names a leanXMSS key, meets the preregistration of its key, and carries no signature, as EIP-8530 and EIP-8205 specify.
+  - `processBuilderDepositRequest` checks the builder prefix, then meets the preregistration (`useBuilderPreregistration`), then applies the deposit (`applyBuilderDeposit`).
+    A request whose credentials differ from those of the preregistration changes nothing, and a matching request removes the preregistration.
+  - `applyBuilderDeposit` finds the builder by `depositRegistryKey`, so the 48-byte key field of a builder holds the request form from PQ.
+    From PQ a new builder needs no signature, and the builder of a legacy deposit starts to exit at once.
+  - From PQ a legacy deposit tops up only a builder with the same execution address, as a proposed change to EIP-8530 states (ethereum/EIPs#12817).
+  - `processBuilderDepositRequest_builders` and `processBuilderDepositRequest_eq` also let the preregistrations of builders change.
+  - `builderBalanceSum_processBuilderDepositRequest_known` and `builderBalanceSum_processBuilderDepositRequest_new` become `builderBalanceSum_applyBuilderDeposit_known` and `builderBalanceSum_applyBuilderDeposit_new`, and `processBuilderDepositRequest_error_of_le` becomes `applyBuilderDeposit_error_of_le`.
+    `processBuilderDepositRequest_of_invalid` takes that the fork is before PQ.
+
 - In Lean, `Invariant` gains the field `keysOfFork`: each validator holds zero in the fields that the layout of its fork omits (`KeysOfFork`).
   So each state of a run from genesis meets the hypothesis of `BeaconState.ofValue_toValue_of_keys` (`reachable_keysOfFork`).
   - `Frame` gains the field `keysOfFork`, a law that holds at every fork.
@@ -2120,7 +2130,7 @@ Not yet released.
     A registration of a legacy key is ignored (`getValidatorPqRegistrations`, `getBuilderPqRegistrations`).
   - A pending deposit for a validator names its leanXMSS key after 16 zero bytes (`computePendingDeposits`).
   - A builder that did not register becomes withdrawable at the fork, its payments that reached the quorum join the builder withdrawals, and the others are cleared (`computeBuilders`, `computeBuilderPendingWithdrawals`, `computeBuilderPendingPayments`).
-    A builder keeps its BLS key, since EthLib does not yet model the PQ layout of a builder.
+    The 48-byte key field of each builder holds the request form of its leanXMSS key: the registered key, or the key derived from its BLS key.
   - The window of aggregation committees is computed on the new state; the preregistrations start empty.
   - `carryBid` carries a bid to a later fork, and `upgradeBidToHeze` is now that function at Heze.
 

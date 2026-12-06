@@ -1075,7 +1075,7 @@ private theorem fixedZ_processParentExecutionPayload {gloas : .glamsterdam ≤ f
   have builders {s t : BeaconState preset fork} {request : BuilderDepositRequest}
       (ok : processBuilderDepositRequest config checks s gloas request = .ok t) :
       BalanceDown index s t := by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
+    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
     exact BalanceDown.of_balances rfl
   have exits {s t : BeaconState preset fork} {request : BuilderExitRequest}
       (ok : processBuilderExitRequest config s gloas request = .ok t) : BalanceDown index s t := by
@@ -1098,7 +1098,7 @@ private theorem fixedZ_processParentExecutionPayload {gloas : .glamsterdam ≤ f
       (BalanceDown.foldlM (fun _ _ _ ok => builders ok) buildersOk).trans <|
       (BalanceDown.foldlM (fun _ _ _ ok => exits ok) exitsOk).trans
         (BalanceDown.of_balances rfl), fixed.1⟩, fixed.2⟩
-  · obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
+  · obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
     exact FixedZ.of_eq
   · obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact FixedZ.of_eq

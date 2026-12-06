@@ -933,7 +933,7 @@ theorem potentialRise_parentPayload {epoch : Nat} {s t : BeaconState preset fork
     consolidationsOk
   have builders := PotentialRiseOn.foldlM_zero (P := PotentialShape epoch) (epoch := epoch)
     (fun _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
       exact PotentialRise.of_same rfl rfl rfl rfl rfl) buildersOk
   have exits := PotentialRiseOn.foldlM_zero (P := PotentialShape epoch) (epoch := epoch)
     (fun _ _ _ ok => by

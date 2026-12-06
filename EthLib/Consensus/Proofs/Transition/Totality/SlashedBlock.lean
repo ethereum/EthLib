@@ -180,7 +180,7 @@ private theorem same_parentPayload {s t : BeaconState preset fork}
   have settledSame : settled.slashings = s.slashings := by
     rw [settleParentPayment_eq settledOk]
   have builders := same_foldlM (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
     rfl) buildersOk
   have exits := same_foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok

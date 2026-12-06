@@ -410,7 +410,7 @@ private theorem processParentExecutionPayload_registryLoad_le {gloas : .glamster
   have three := foldlM_registryLoad_le
     (fun _ _ _ ok => processConsolidationRequest_registryLoad_le ok) _ consolidationsOk
   have four := (LoadKept.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
+    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
     exact LoadKept.of_validators) buildersOk).registryLoad_eq
   have five := (LoadKept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok

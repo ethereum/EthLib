@@ -1895,7 +1895,7 @@ private theorem parent_switch_bounds {fork : Fork} {s t : BeaconState preset for
   have builders : builderDeposited.balances = consolidated.balances :=
     foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances) (fun _ => rfl)
       (fun one two => two.trans one)
-      (fun _ _ _ ok => by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)
+      (fun _ _ _ ok => by obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)
       buildersOk
   have exitsKept : exited.balances = builderDeposited.balances :=
     foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances) (fun _ => rfl)

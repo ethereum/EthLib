@@ -582,7 +582,7 @@ theorem lives_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
   have builders := foldlM_ok_invariant
     (fun u : BeaconState preset fork => u.validators = consolidated.validators)
     (fun _ _ _ before ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
+      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
       exact before) rfl buildersOk
   have exits := foldlM_ok_invariant
     (fun u : BeaconState preset fork => u.validators = consolidated.validators)
@@ -1531,7 +1531,7 @@ theorem ledger_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
   have settledEq := settleParentPayment_eq settledOk
   have settle := Ledger.of_eq (s := s) (t := settled) (by rw [settledEq]) (by rw [settledEq])
   have builders := Ledger.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
+    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
     exact Ledger.of_eq rfl rfl) buildersOk
   have exits := Ledger.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok

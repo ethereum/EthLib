@@ -12,6 +12,8 @@ A deposit to a key that no builder has registers a new builder, if its signature
 
 A deposit to a known key adds to the balance of that builder, with no signature check.
 
+From PQ a deposit first meets the preregistration of its key, if any: other credentials void it.
+
 Only a deposit whose credentials carry the builder prefix counts, a top-up included.
 
 [EIP-8282][prefix] checks the prefix before every other step.
@@ -21,6 +23,12 @@ A new builder takes the first index of a builder that has exited and been paid o
 An exit request, sent from the address of a builder, starts the exit of that builder.
 
 The builder must be active and owe nothing, or the request is ignored.
+
+From PQ a deposit names a leanXMSS key and carries no signature that is checked.
+
+A legacy deposit names the key derived from its BLS key, and its new builder exits at once.
+
+A legacy deposit tops up only a builder with the execution address of its credentials.
 
 A 64-bit overflow is an error.
 
@@ -110,29 +118,64 @@ def credentialAddress (credentials : Bytes32) : ExecutionAddress :=
   -- Byte `i` of the address is byte `i + 12` of the credentials.
   Vector.ofFn fun i => credentials[i.val + 12]
 
-/-- The state after a builder deposit.
+/-- From PQ: the state after a builder deposit meets the preregistration of its key, if any.
 
-[EIP-8282] states the registration and the top-up.
+A request with other credentials gives no state: the deposit changes nothing.
+
+A matching request removes the preregistration; before PQ, or without one, nothing changes. -/
+def useBuilderPreregistration (state : BeaconState preset fork) (request : BuilderDepositRequest) :
+    Option (BeaconState preset fork) :=
+  if pq : .pq ≤ fork then
+    let key := computeDepositPubkey request.pubkey.bytes
+    let records := (state.builderPreregistrations pq).data
+    match records.find? (·.pubkey == key) with
+    | some record =>
+      if request.withdrawalCredentials = record.withdrawalCredentials then
+        -- The other records keep their order.
+        some { state with builderPreregistrations := fun _ =>
+          ⟨records.filter (·.pubkey != key)⟩ }
+      else none
+    | none => some state
+  else some state
+
+/-- The state after a builder deposit with the builder prefix, once its preregistration is met.
+
+[EIP-8282] states the registration and the top-up; [EIP-8530] states the changes from PQ.
+
+A change to EIP-8530 proposes the check of the address on a legacy top-up
+([ethereum/EIPs#12817][pr]).
 
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
+[pr]: https://github.com/tcoratger/EIPs/blob/12ff5c07f9b1db0d14515708a349c27758c68a13/EIPS/eip-8530.md#execution-requests
 -/
-def processBuilderDepositRequest (config : Config) (checks : SignatureChecks)
+def applyBuilderDeposit (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (request : BuilderDepositRequest) : Except TransitionError (BeaconState preset fork) := do
-  -- A deposit whose credentials lack the builder prefix changes nothing, a top-up included.
-  if isBuilderWithdrawalCredential request.withdrawalCredentials = false then return state
-  match findBuilderByPubkey state gloas request.pubkey with
+  -- The key in the form of the registry; from PQ a legacy BLS key names its derived key.
+  match findBuilderByPubkey state gloas (depositRegistryKey fork request.pubkey) with
   | none =>
-    -- A new key registers a payload builder if the signature is valid, and else changes nothing.
+    -- A new key registers a payload builder if the signature is accepted, and else changes nothing.
     --
-    -- The signature is under the builder deposit domain.
-    if ← isValidBuilderDepositSignature config checks request then
-      addBuilderToRegistry state gloas request.pubkey PAYLOAD_BUILDER_VERSION
-        (credentialAddress request.withdrawalCredentials) request.amount state.slot
+    -- Before PQ it must be valid under the builder deposit domain; from PQ none is checked.
+    if ← (if .pq ≤ fork then pure true else isValidBuilderDepositSignature config checks request)
+    then
+      let added ← addBuilderToRegistry state gloas (depositRegistryKey fork request.pubkey)
+        PAYLOAD_BUILDER_VERSION (credentialAddress request.withdrawalCredentials) request.amount
+        state.slot
+      -- From PQ the builder of a legacy deposit starts to exit at once, so the sweep refunds it.
+      if .pq ≤ fork ∧ isLegacyPubkey request.pubkey.bytes then
+        let index ← liftAccessor (liftArith (ofNatChecked (getIndexForNewBuilder state gloas)))
+        liftAccessor (initiateBuilderExit config added gloas index)
+      else return added
     else return state
   | some index =>
     let _ ← liftAccessor (liftArith (ofNatChecked index.val))
     let builder := (state.builders gloas).data[index]
+    -- From PQ a legacy deposit tops up only a builder with the same execution address.
+    if .pq ≤ fork ∧ isLegacyPubkey request.pubkey.bytes ∧
+        credentialAddress request.withdrawalCredentials ≠ builder.executionAddress then
+      return state
     -- Let `e` be the current epoch.
     --
     -- A builder that has exited with a balance of 0 gets the withdrawable epoch `e + D`.
@@ -146,6 +189,24 @@ def processBuilderDepositRequest (config : Config) (checks : SignatureChecks)
     -- A known key adds the amount to the balance of its builder.
     let balance ← liftAccessor (liftArith (addChecked builder.balance request.amount))
     return state.putBuilder gloas index index.isLt { builder with withdrawableEpoch, balance }
+
+/-- The state after a builder deposit.
+
+[EIP-8282] states the deposit, and [EIP-8205] the preregistration from PQ.
+
+[EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
+[EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md
+-/
+def processBuilderDepositRequest (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (request : BuilderDepositRequest) : Except TransitionError (BeaconState preset fork) := do
+  -- A deposit whose credentials lack the builder prefix changes nothing, a top-up included.
+  if isBuilderWithdrawalCredential request.withdrawalCredentials = false then return state
+  -- From PQ a preregistration of the key binds its credentials.
+  --
+  -- A request with other credentials changes nothing, and else it uses the preregistration up.
+  let some state := useBuilderPreregistration state request | return state
+  applyBuilderDeposit config checks state gloas request
 
 /-- The state after a builder exit request, as [EIP-8282] specifies.
 

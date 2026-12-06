@@ -1837,9 +1837,8 @@ theorem frame_processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     BlockFrame state after := by
-  have grows := processBuilderDepositRequest_buildersGrow computed
-  obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders computed
-  exact frame_setBuilders state _ fun _ => grows
+  obtain ⟨_, _, rfl, grows⟩ := processBuilderDepositRequest_grows computed
+  exact (frame_setBuilders state _ fun _ => grows).trans (BlockFrame.of_validators ⟨rfl, rfl⟩)
 
 theorem frame_processBuilderExitRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderExitRequest}
@@ -1890,7 +1889,7 @@ theorem processParentExecutionPayload_step_of
         consolidationsOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processBuilderDepositRequest ok)
-        (by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) buildersOk) <|
+        (by obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) buildersOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processBuilderExitRequest ok)
         (by obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) exitsOk)

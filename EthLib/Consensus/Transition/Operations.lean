@@ -479,7 +479,7 @@ tops up only a validator with the same withdrawal credentials.
 
 A change to EIP-8530 proposes this rule ([ethereum/EIPs#12817][pr]); the pinned EIP lacks it.
 
-[pr]: https://github.com/tcoratger/EIPs/blob/12ff5c07f9b1db0d14515708a349c27758c68a13/EIPS/eip-8530.md#key-migration -/
+[pr]: https://github.com/tcoratger/EIPs/blob/12ff5c07f9b1db0d14515708a349c27758c68a13/EIPS/eip-8530.md#execution-requests -/
 def topUpRefused (state : BeaconState preset fork) (index : ValidatorIndex)
     (deposit : PendingDeposit) : Except AccessorError Bool :=
   if .pq ≤ fork ∧ isLegacyPubkey deposit.pubkey.bytes = true then do

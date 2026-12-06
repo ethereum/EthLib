@@ -360,7 +360,7 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
     (Kept.foldlM (fun _ _ _ => Kept.withdrawalRequest) withdrawalsOk).listed <|
     (Kept.foldlM (fun _ _ _ => Kept.depositRequest) depositsOk).listed (settled.listed listed)
   have builders := Kept.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) buildersOk
   have exits := Kept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
@@ -477,7 +477,7 @@ private theorem kept_parentPayload {gloas : .glamsterdam ≤ fork}
     rw [settleParentPayment_eq settledOk]
     exact BlockKept.of_eq
   have builders := BlockKept.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
     exact BlockKept.of_eq) buildersOk
   have exits := BlockKept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
