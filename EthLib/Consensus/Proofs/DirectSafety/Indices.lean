@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
+import EthLib.Consensus.Proofs.DepositPubkey
+import EthLib.Consensus.Proofs.Transition.ChainRoots
 
 /-!
 # Validators named by their index in the registry of the shared prefix
@@ -46,6 +48,28 @@ theorem PqInSharedPrefix.le_fork {x a u v : ForkedBeaconState preset}
     {step : Step config checks u v} (member : tail.Contains step) : .pq ≤ u.fork := by
   obtain ⟨pre, -, -⟩ := tail.contains_split step member
   exact Nat.le_trans upgraded (fork_le_of_chainSteps pre.chainSteps)
+
+/-- With the PQ upgrade in the shared prefix, a tail keeps the leanXMSS key of each validator.
+
+The validators are those of `x`, and the runs start at a genesis built from deposits. -/
+theorem PqInSharedPrefix.xmssPubkey_eq {g x a : ForkedBeaconState preset}
+    (upgraded : PqInSharedPrefix x) (shared : Run config checks g x) (tail : Run config checks x a)
+    (genesis : Genesis config checks g) {i : Nat} {old : Validator}
+    (found : x.state.validators.data[i]? = some old) :
+    ∃ current, a.state.validators.data[i]? = some current ∧
+      current.xmssPubkey = old.xmssPubkey := by
+  -- A tail keeps the BLS keys of `x` as a prefix.
+  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1
+  obtain ⟨current, later, key⟩ := validators_getElem?_of_validatorKeys_prefix kept found
+  -- Both states are at PQ or later, so each BLS key field is the request form of the key.
+  have pqA : .pq ≤ a.fork := Nat.le_trans upgraded (fork_le_of_chainSteps tail.chainSteps)
+  have oldKeys := reachable_keysOfFork shared genesis old (Array.mem_of_getElem? found)
+  have currentKeys := reachable_keysOfFork (shared.append tail) genesis current
+    (Array.mem_of_getElem? later)
+  unfold Validator.KeysAt at oldKeys currentKeys
+  have pqX : .pq ≤ x.fork := upgraded
+  simp only [pqX, pqA, ↓reduceIte] at oldKeys currentKeys
+  exact ⟨current, later, requestPubkey_injective (currentKeys.symm.trans (key.trans oldKeys))⟩
 
 /-- A slashing of a block of the step names the validator at index `i`.
 

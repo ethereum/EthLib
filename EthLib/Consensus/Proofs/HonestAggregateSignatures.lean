@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.HonestAggregation
 public import EthLib.Consensus.Transition.Block
+public import EthLib.Consensus.Proofs.Transition.StarkStatements
 import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 import EthLib.Consensus.Proofs.Gossip.Attestation
 import EthLib.Consensus.Proofs.HonestValidator
@@ -337,19 +338,6 @@ private theorem forall₂_of_array_mapM_ok {α β ε : Type} {f : α → Except 
     simp only [listed, Functor.map, Except.map, Except.ok.injEq] at mapped
     subst mapped
     simpa using List.mapM_eq_ok_iff_forall₂.mp listed
-
-/-- From PQ the statements of an attestation are those cut from the shuffle of its epoch. -/
-theorem getAttestationStatements_of_attesterShuffle {state : BeaconState preset fork}
-    {attestation : Attestation preset fork} {active : Array ValidatorIndex}
-    {shuffled : Array UInt64} (pq : .pq ≤ fork)
-    (shuffleOk : attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) =
-      .ok (active, shuffled)) :
-    getAttestationStatements config state pq attestation =
-      attestationStatementsOf config state pq attestation
-        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset attestation.data.slot))
-        active shuffled := by
-  simp only [getAttestationStatements, shuffleOk, liftAccessor, Except.mapError, bind,
-    Except.bind]
 
 /-- From PQ an aggregate of single attestations has one statement, for the members that attest.
 

@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/Transition/StarkStatements.lean` proves what the proof of a block at PQ covers.
+  `exists_statement_of_attester` (and `exists_statement_of_attestingIndicesOf`, for a given shuffle) gives each attester of an attestation a statement of it that holds its leanXMSS key, with the signing root of the data under the attester domain at its target epoch as message; `getAttestationStatements_subset_getBlockStatements` puts the statements of each attestation of a block among those of the block; `committeesAttestersOf_of_groups` flattens the groups of attesters into the attesters.
+  `processAttestation_signingInputsKept` and `foldAttestations_signingInputsKept` show that an attestation and the attestations of a block keep the registry, the RANDAO mixes, the fork versions and the genesis validators root, and `getDomain_eq_of_eq` reads the domain of an epoch from the last two.
+  `getAttestationStatements_of_attesterShuffle` moves there from `HonestAggregateSignatures`.
+  `PqInSharedPrefix.xmssPubkey_eq` shows that a tail from a state at PQ, reached from a genesis built from deposits, keeps the leanXMSS key of each validator of that state, through `requestPubkey_injective`.
+
 - In Lean, `Consensus/Proofs/DirectSafety/IndexSafety.lean` states the four headline bounds of direct accountable safety counted by index: `accountable_safety_indices`, `accountable_safety_third_indices`, `accountable_safety_signed_indices` and `accountable_safety_signed_third_indices`.
   Each has the hypotheses of its form keyed by BLS key, and weighs the unslashed active indices of the last common state against the accountable indices, or against `signedConflictIndices`, with `indexWeight`.
   The keys of a run from genesis are distinct, so each follows from its keyed form through the stake equalities; the keyed statements do not change.
