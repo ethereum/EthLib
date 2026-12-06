@@ -61,6 +61,21 @@ jobs:
       - name: fetch the Mathlib cache
         run: lake exe cache get
 
+      # The Mathlib cache does not hold VCVio, PolyFun and cslib, so without this step each replay builds them.
+      # The `build` job of ci.yml saves their builds on master.
+      # With no entry for this manifest, the newest entry for this toolchain restores, and Lake rebuilds what changed.
+      - name: restore dependency builds
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages/VCVio/.lake/build
+            .lake/packages/PolyFun/.lake/build
+            .lake/packages/cslib/.lake/build
+          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
+
       - name: build
         run: lake build --wfail
 
