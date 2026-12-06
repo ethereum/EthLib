@@ -380,14 +380,23 @@ def getSlotSignature (config : Config) (state : BeaconState preset fork) (slot :
   -- The signature of the slot under the selection proof domain at the epoch of the slot.
   signAtEpoch config state DOMAIN_SELECTION_PROOF (computeEpochAtSlot preset slot) slot key
 
-/-- An aggregate with the index of its aggregator and its selection proof. -/
+/-- An aggregate with the index of its aggregator, and the proof that goes with it.
+
+Before PQ the proof is the selection proof of the slot of the aggregate, which the key signs.
+
+From PQ it is the given STARK proof of the signatures of its attesters, and the key signs nothing.
+-/
 def getAggregateAndProof (config : Config) (state : BeaconState preset fork)
     (aggregatorIndex : ValidatorIndex) (aggregate : Attestation preset fork)
-    (key : Signatures.SecretKey) : Except ValidatorDutyError (AggregateAndProof preset fork) := do
-  -- The aggregate and its aggregator, with the selection proof of the slot of the aggregate.
-  return {
-    aggregatorIndex, aggregate,
-    selectionProof := ← getSlotSignature config state aggregate.data.slot key }
+    (proof : Since .pq fork (AttestationProof preset)) (key : Signatures.SecretKey) :
+    Except ValidatorDutyError (AggregateAndProof preset fork) := do
+  -- Before PQ, the selection proof of the slot of the aggregate.
+  let selectionProof : Until .pq fork BLSSignature ← if before : fork < .pq then do
+      let signature ← getSlotSignature config state aggregate.data.slot key
+      pure fun _ => signature
+    else pure fun early => absurd early before
+  -- The aggregate and its aggregator, with that selection proof and the given STARK proof.
+  return { aggregatorIndex, aggregate, selectionProof, proof }
 
 /-- The signature of an aggregate and proof, in the epoch of the aggregate's slot. -/
 def getAggregateAndProofSignature (config : Config) (state : BeaconState preset fork)

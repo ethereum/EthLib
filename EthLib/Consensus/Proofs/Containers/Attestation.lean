@@ -72,13 +72,34 @@ instance : LawfulSszType (IndexedAttestation preset fork) :=
 instance : LawfulSszType (AttesterSlashing preset fork) :=
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
+/-- The fields of an aggregate and proof at a fork: three, the last one changing at PQ. -/
+theorem AggregateAndProof.names_eq :
+    AggregateAndProof.names fork =
+      ["aggregator_index", "aggregate", if fork < .pq then "selection_proof" else "proof"] := by
+  by_cases before : fork < .pq
+  · have absent : ¬Base.Fork.pq ≤ fork := Nat.not_le.mpr before
+    simp [AggregateAndProof.names, untilNames, sinceNames, before, absent]
+  · have present : Base.Fork.pq ≤ fork := Nat.le_of_not_lt before
+    simp [AggregateAndProof.names, untilNames, sinceNames, before, present]
+
+-- Before PQ the selection proof is the third field, and from PQ the STARK proof.
 instance [NeZero (maxCommitteesPerSlot preset fork).toNat] :
     LawfulSszType (AggregateAndProof preset fork) :=
-  .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
+  .container ⟨by
+      rw [AggregateAndProof.names_eq]
+      by_cases before : fork < .pq
+      · have absent : ¬Base.Fork.pq ≤ fork := Nat.not_le.mpr before
+        simp [SszFields.descs, before, absent]
+      · have present : Base.Fork.pq ≤ fork := Nat.le_of_not_lt before
+        simp [SszFields.descs, before, present],
+     by simp [AggregateAndProof.names_eq],
+     by rw [AggregateAndProof.names_eq]; split <;> decide⟩
+    (fun _ => rfl) (fun _ => rfl)
 
 instance [NeZero (maxCommitteesPerSlot preset fork).toNat] :
     LawfulSszType (SignedAggregateAndProof preset fork) :=
-  .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
+  .container ⟨by rw [SszFields.descs_signed_length]; rfl, by simp, by decide⟩ (fun _ => rfl)
+    (fun _ => rfl)
 
 instance : LawfulSszType (SingleAttestation fork) :=
   .container ⟨by

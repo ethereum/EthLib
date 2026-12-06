@@ -628,6 +628,25 @@ def committeesAttestersOf (preset : Preset) (slot : Slot) (bits : Array Bool) (p
     return here ++ (← committeesAttestersOf preset slot bits perSlot active shuffled rest
       (offset + committee.size))
 
+/-- From PQ: the attesters of each committee in a list, one list per committee, in its order.
+
+The bits of the committees follow one another, from an offset.
+
+The committees are cut from the given active validators, shuffle and count of committees per slot.
+
+Each list keeps the order of its committee, with no sorting. -/
+def committeesAttesterGroupsOf (preset : Preset) (slot : Slot) (bits : Array Bool)
+    (perSlot : UInt64) (active : Array ValidatorIndex) (shuffled : Array UInt64) :
+    List CommitteeIndex → Nat → Except AccessorError (List (List ValidatorIndex))
+  | [], _ => .ok []
+  | index :: rest, offset => do
+    -- The attesters of each committee, its bits from the offset.
+    let committee ← beaconCommitteeOf preset slot index perSlot active shuffled
+    let here ← committeeAttesters bits offset committee
+    -- The offset then grows by the size of the committee.
+    return here :: (← committeesAttesterGroupsOf preset slot bits perSlot active shuffled rest
+      (offset + committee.size))
+
 /-- The validators that an attestation shows as signers, cut from a given shuffle, as a set.
 
 The committees are cut from the given active validators, shuffle and count of committees per slot.

@@ -149,6 +149,48 @@ def isValidIndexedAttestation (config : Config) (checks : SignatureChecks)
     return checks.fastAggregateVerify pubkeys (packBytes signingRoot)
       attestation.signature
 
+/-- From PQ: the statements that the signatures of an attestation prove, cut from a given shuffle.
+
+There is one statement for each committee of the attestation, in increasing order of index.
+
+It holds the leanXMSS keys of the attesters of that committee, in committee order.
+
+Its message is the signing root of the data, under the domain of attesters at the target epoch.
+
+A STARK proof states the signatures of these statements, as [EIP-8530][eip-8530] specifies.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
+-/
+def attestationStatementsOf (config : Config) (state : BeaconState preset fork)
+    (pq : .pq ≤ fork) (attestation : Attestation preset fork) (perSlot : UInt64)
+    (active : Array ValidatorIndex) (shuffled : Array UInt64) :
+    Except TransitionError (Array XMSSAggregateStatement) := do
+  -- The message: the signing root of the data, under the domain of attesters at its target epoch.
+  let domain ← liftAccessor
+    (getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch))
+  let message ← liftSsz (computeSigningRoot attestation.data domain)
+  -- The attesters of each committee of the committee bits, in order, its bits after the others.
+  let committees := getCommitteeIndices (attestation.committeeBits (Nat.le_trans (by decide) pq))
+  let groups ← liftAccessor (committeesAttesterGroupsOf preset attestation.data.slot
+    attestation.aggregationBits.bits perSlot active shuffled committees 0)
+  -- Each committee gives the leanXMSS keys of its attesters, with the message.
+  groups.toArray.mapM fun group => do
+    let pubkeys ← group.toArray.mapM fun index => do
+      return (← liftAccessor (getValidator state index)).xmssPubkey
+    return { pubkeys, message }
+
+/-- From PQ: the statements that the signatures of an attestation prove.
+
+The committees share one shuffle of the epoch of the slot, computed once. -/
+def getAttestationStatements (config : Config) (state : BeaconState preset fork)
+    (pq : .pq ≤ fork) (attestation : Attestation preset fork) :
+    Except TransitionError (Array XMSSAggregateStatement) := do
+  -- The active validators, the shuffle and the count of committees per slot of the epoch.
+  let epoch := computeEpochAtSlot preset attestation.data.slot
+  let (active, shuffled) ← liftAccessor (attesterShuffle state epoch)
+  attestationStatementsOf config state pq attestation (getCommitteeCountPerSlot config state epoch)
+    active shuffled
+
 /-- The check that a signed header is signed by a signer, in the epoch of its slot.
 
 The signer has a BLS key and a leanXMSS key, and the fork reads one of them. -/

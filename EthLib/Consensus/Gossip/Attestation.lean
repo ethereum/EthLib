@@ -306,6 +306,75 @@ def Seen.aggregateBitsFor (seen : Seen) (key : Root × CommitteeIndex) : List (L
   -- The bits of each recorded aggregate whose key is the key, in the order of the record.
   seen.aggregateBits.filterMap fun (seenKey, bits) => if seenKey = key then some bits else none
 
+/-- The checks of the aggregator of an aggregate and of the signatures it carries.
+
+The state is that of the target epoch, and the committee and participants those of the aggregate.
+
+They are cut from the given active validators, shuffle and count of committees per slot.
+
+The checks that follow run once these pass.
+
+Before PQ the selection proof selects the aggregator, and BLS signatures sign.
+
+From PQ the aggregation committee of the committee holds the aggregator.
+
+Its leanXMSS signature signs the message, and a STARK proof shows the signatures of the aggregate.
+
+[EIP-8530][eip-8530] specifies the change at PQ.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
+-/
+def aggregateSignaturesOutcome (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (signed : SignedAggregateAndProof preset fork)
+    (index : CommitteeIndex) (committee : Array ValidatorIndex) (participants : List ValidatorIndex)
+    (perSlot : UInt64) (active : Array ValidatorIndex) (shuffled : Array UInt64)
+    (next : Unit → Except ForkChoiceError ValidationResult) :
+    Except ForkChoiceError ValidationResult :=
+  let proof := signed.message
+  let aggregate := proof.aggregate
+  let data := aggregate.data
+  if pq : .pq ≤ fork then do
+    -- REJECT unless the aggregator is in the aggregation committee of the committee.
+    let members ← (getAggregationCommittee state pq data.slot index).mapError .accessor
+    (rejectUnless (members.data.contains proof.aggregatorIndex)
+      "validator is not selected as aggregator").andThenM fun _ => do
+    -- REJECT unless the aggregator signed the message, under `DOMAIN_AGGREGATE_AND_PROOF`.
+    let aggregator ← (getValidator state proof.aggregatorIndex).mapError .accessor
+    let signedByAggregator ← isValidForkSignatureAtEpoch config checks state
+      DOMAIN_AGGREGATE_AND_PROOF data.target.epoch proof aggregator.pubkey aggregator.xmssPubkey
+      signed.signature signed.xmssSignature
+    (rejectUnless signedByAggregator "invalid aggregator signature").andThenM fun _ => do
+    -- REJECT unless the proof shows the signatures of the attesters of the aggregate.
+    let statements ← (attestationStatementsOf config state pq aggregate perSlot active
+      shuffled).mapError .transition
+    (rejectUnless (checks.xmss.verifyAggregates statements ⟨(proof.proof pq).data⟩)
+      "invalid aggregate stark").andThenM next
+  else do
+    have before : fork < .pq := Nat.lt_of_not_le pq
+    -- REJECT unless the selection proof selects the aggregator, for the size of the committee.
+    (rejectUnless (isAggregator committee.size (proof.selectionProof before))
+      "validator is not selected as aggregator").andThenM fun _ =>
+    -- REJECT unless the aggregator is a member of the committee.
+    (rejectUnless (committee.contains proof.aggregatorIndex)
+      "aggregator is not a member of the committee").andThenM fun _ => do
+    -- REJECT unless the selection proof is the signature of the aggregator on the slot.
+    --
+    -- The domain is that of `DOMAIN_SELECTION_PROOF` at the target epoch.
+    let aggregator ← (getValidator state proof.aggregatorIndex).mapError .accessor
+    let selected ← isValidSignatureAtEpoch config checks state DOMAIN_SELECTION_PROOF
+      data.target.epoch data.slot aggregator.pubkey (proof.selectionProof before)
+    (rejectUnless selected "invalid selection proof signature").andThenM fun _ => do
+    -- REJECT unless the aggregator signed the message, under `DOMAIN_AGGREGATE_AND_PROOF`.
+    let signedByAggregator ← isValidSignatureAtEpoch config checks state
+      DOMAIN_AGGREGATE_AND_PROOF data.target.epoch proof aggregator.pubkey (signed.signature before)
+    (rejectUnless signedByAggregator "invalid aggregator signature").andThenM fun _ => do
+    -- REJECT unless the aggregate, in indexed form, is valid: its participants signed its data.
+    --
+    -- The indexed form alone would compute the same participants again.
+    let indexed ← (indexedAttestationOf aggregate participants).mapError .accessor
+    let valid ← (isValidIndexedAttestation config checks state indexed).mapError .transition
+    (rejectUnless valid "invalid aggregate signature").andThenM next
+
 /-- The checks of a signed aggregate once its committee is known, at a time in milliseconds.
 
 From Electra the committee comes from the committee bits, and before from the data.
@@ -361,29 +430,9 @@ def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (s
   -- REJECT unless the aggregate has one participant at least.
   let participants ← (attestingIndicesOf aggregate perSlot active shuffled).mapError .accessor
   (rejectUnless (!participants.isEmpty) "aggregate has no participants").andThenM fun _ =>
-  -- REJECT unless the selection proof selects the aggregator, for the size of the committee.
-  (rejectUnless (isAggregator committee.size proof.selectionProof)
-    "validator is not selected as aggregator").andThenM fun _ =>
-  -- REJECT unless the aggregator is a member of the committee.
-  (rejectUnless (committee.contains proof.aggregatorIndex)
-    "aggregator is not a member of the committee").andThenM fun _ => do
-  -- REJECT unless the selection proof is the signature of the aggregator on the slot.
-  --
-  -- The domain is that of `DOMAIN_SELECTION_PROOF` at the target epoch.
-  let aggregator ← (getValidator state proof.aggregatorIndex).mapError .accessor
-  let selected ← isValidSignatureAtEpoch config checks state DOMAIN_SELECTION_PROOF
-    data.target.epoch data.slot aggregator.pubkey proof.selectionProof
-  (rejectUnless selected "invalid selection proof signature").andThenM fun _ => do
-  -- REJECT unless the aggregator signed the message, under `DOMAIN_AGGREGATE_AND_PROOF`.
-  let signedByAggregator ← isValidSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
-    data.target.epoch proof aggregator.pubkey signed.signature
-  (rejectUnless signedByAggregator "invalid aggregator signature").andThenM fun _ => do
-  -- REJECT unless the aggregate, in indexed form, is valid: its participants signed its data.
-  --
-  -- The indexed form alone would compute the same participants again.
-  let indexed ← (indexedAttestationOf aggregate participants).mapError .accessor
-  let valid ← (isValidIndexedAttestation config checks state indexed).mapError .transition
-  (rejectUnless valid "invalid aggregate signature").andThenM fun _ =>
+  -- The checks of the aggregator and of the signatures.
+  aggregateSignaturesOutcome config checks state signed index committee participants perSlot
+    active shuffled fun _ =>
   -- The checks of the target and of the finalized checkpoint, then from Gloas of the payload.
   voteOutcome store statuses data
 

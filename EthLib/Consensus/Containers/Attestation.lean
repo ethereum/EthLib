@@ -105,31 +105,60 @@ instance {preset : Preset} {fork : Fork} : SszType (AttesterSlashing preset fork
   .container ["attestation_1", "attestation_2"] (fun s => (s.attestation1, s.attestation2))
     (fun (attestation1, attestation2) => ⟨attestation1, attestation2⟩)
 
-/-- An aggregate that a validator selected as aggregator publishes, with its proof of selection. -/
+/-- An aggregate that an aggregator publishes, with the proof that goes with it.
+
+Before PQ the proof is a selection proof, a signature of the slot that selects the aggregator.
+
+From PQ an aggregation committee selects the aggregators, so the selection proof goes away.
+
+The aggregate then carries no signature, and a STARK proof shows the signatures of its attesters.
+
+[EIP-8530][eip-8530] specifies the change.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
+-/
 structure AggregateAndProof (preset : Preset) (fork : Fork) where
   /-- The aggregator. -/
   aggregatorIndex : ValidatorIndex
   /-- The aggregate attestation. -/
   aggregate : Attestation preset fork
-  /-- The signature of the slot by the aggregator, which shows that it was selected. -/
-  selectionProof : BLSSignature
+  /-- Before PQ: the signature of the slot by the aggregator, which shows that it was selected. -/
+  selectionProof : Until .pq fork BLSSignature
+  /-- From PQ: the STARK proof of the signatures of the attesters of the aggregate. -/
+  proof : Since .pq fork (AttestationProof preset)
+
+namespace AggregateAndProof
+
+/-- The names of the fields of an aggregate and proof at a fork, in their order. -/
+def names (fork : Fork) : List String :=
+  ["aggregator_index", "aggregate"] ++ untilNames .pq fork ["selection_proof"] ++
+    sinceNames .pq fork ["proof"]
 
 instance {preset : Preset} {fork : Fork} : SszType (AggregateAndProof preset fork) :=
-  .container ["aggregator_index", "aggregate", "selection_proof"]
-    (fun a => (a.aggregatorIndex, a.aggregate, a.selectionProof))
-    (fun (aggregatorIndex, aggregate, selectionProof) =>
-      ⟨aggregatorIndex, aggregate, selectionProof⟩)
+  .container (names fork)
+    (fun a => (a.aggregatorIndex, a.aggregate, a.selectionProof, a.proof))
+    (fun (aggregatorIndex, aggregate, selectionProof, proof) =>
+      ⟨aggregatorIndex, aggregate, selectionProof, proof⟩)
 
-/-- An aggregate and its proof, with the signature of the aggregator. -/
+end AggregateAndProof
+
+/-- An aggregate and its proof, with the signature of the aggregator.
+
+The signature is BLS before PQ, and leanXMSS from PQ, as [EIP-8530][eip-8530] specifies.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
+-/
 structure SignedAggregateAndProof (preset : Preset) (fork : Fork) where
   /-- The aggregate and its proof. -/
   message : AggregateAndProof preset fork
-  /-- The signature of the message by the aggregator. -/
-  signature : BLSSignature
+  /-- Before PQ: the BLS signature of the message by the aggregator. -/
+  signature : Until .pq fork BLSSignature
+  /-- From PQ: the leanXMSS signature of the message by the aggregator. -/
+  xmssSignature : Since .pq fork XMSSSignature
 
 instance {preset : Preset} {fork : Fork} : SszType (SignedAggregateAndProof preset fork) :=
-  .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+  .container ["message", "signature"] (fun s => (s.message, s.signature, s.xmssSignature))
+    (fun (message, signature, xmssSignature) => ⟨message, signature, xmssSignature⟩)
 
 /-- From Gloas: an attestation of Fulu in its Gloas form, with the same bits and fields. -/
 def Attestation.upgradeToGloas {preset : Preset} (pre : Attestation preset .fusaka) :

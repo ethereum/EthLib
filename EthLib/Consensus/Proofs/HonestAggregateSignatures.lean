@@ -319,7 +319,8 @@ The honest construction passes the aggregate signature check, so that check is n
 
 The state must be the state of the construction, and the other computations succeed. -/
 theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Config}
-    {state : BeaconState preset fork} {before : fork < .pectra} {data : AttestationData}
+    {state : BeaconState preset fork} {before : fork < .pectra} (bls : fork < .pq)
+    {data : AttestationData}
     {signers : List ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {attestations : List (Attestation preset fork)}
     {seen : Seen} {store : Store preset fork} {statuses : PayloadStatuses}
@@ -349,10 +350,10 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (selectedOf : isValidSignatureAtEpoch config .bls state DOMAIN_SELECTION_PROOF
       signed.message.aggregate.data.target.epoch signed.message.aggregate.data.slot
-      aggregator.pubkey signed.message.selectionProof = .ok selected)
+      aggregator.pubkey (signed.message.selectionProof bls) = .ok selected)
     (signedOf : isValidSignatureAtEpoch config .bls state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
-      signed.signature = .ok byAggregator)
+      (signed.signature bls) = .ok byAggregator)
     (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
     validateAggregateInCommittee config .bls seen store statuses signed index currentTimeMs =
         .ok accept ↔
@@ -367,23 +368,25 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
         signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
-        participants ≠ [] ∧ isAggregator committee.size signed.message.selectionProof = true ∧
+        participants ≠ [] ∧
+          isAggregator committee.size (signed.message.selectionProof bls) = true ∧
         signed.message.aggregatorIndex ∈ committee ∧ selected = true ∧ byAggregator = true ∧
         ancestry = accept := by
   obtain ⟨indexed, indexedOf, signature⟩ :=
     isValidIndexedAttestation_constructAggregate honest distinct registered sum built
-  simpa using validateAggregateInCommittee_eq_accept rootOf head clock committeeOf
+  simpa using validateAggregateInCommittee_eq_accept bls rootOf head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
 
 /-- The topic's committee check accepts an honest aggregate exactly when its other checks pass.
 
-This holds from Electra.
+This holds from Electra to Heze, while honest attesters sign with BLS.
 
 The honest construction passes the aggregate signature check, so that check is not a condition.
 
 The state must be the state of the construction, and the other computations succeed. -/
 theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_accept
     {config : Config} {state : BeaconState preset fork} (electra : .pectra ≤ fork)
+    (bls : fork < .pq)
     {data : AttestationData} {committeeIndex : CommitteeIndex} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {singles : List (SingleAttestation fork)}
     {seen : Seen} {store : Store preset fork} {statuses : PayloadStatuses}
@@ -415,10 +418,10 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (selectedOf : isValidSignatureAtEpoch config .bls state DOMAIN_SELECTION_PROOF
       signed.message.aggregate.data.target.epoch signed.message.aggregate.data.slot
-      aggregator.pubkey signed.message.selectionProof = .ok selected)
+      aggregator.pubkey (signed.message.selectionProof bls) = .ok selected)
     (signedOf : isValidSignatureAtEpoch config .bls state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
-      signed.signature = .ok byAggregator)
+      (signed.signature bls) = .ok byAggregator)
     (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
     validateAggregateInCommittee config .bls seen store statuses signed index currentTimeMs =
         .ok accept ↔
@@ -433,13 +436,14 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
         signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
-        participants ≠ [] ∧ isAggregator committee.size signed.message.selectionProof = true ∧
+        participants ≠ [] ∧
+          isAggregator committee.size (signed.message.selectionProof bls) = true ∧
         signed.message.aggregatorIndex ∈ committee ∧ selected = true ∧ byAggregator = true ∧
         ancestry = accept := by
   obtain ⟨indexed, indexedOf, signature⟩ :=
     isValidIndexedAttestation_constructAggregateOfSingleAttestations electra honest distinct
       registered sum bounded built
-  simpa using validateAggregateInCommittee_eq_accept rootOf head clock committeeOf
+  simpa using validateAggregateInCommittee_eq_accept bls rootOf head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
 
 end EthLib.Consensus

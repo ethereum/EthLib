@@ -652,12 +652,12 @@ theorem validateAggregateAndProof_of_electra (electra : .pectra ≤ fork)
         currentTimeMs := by
   simp [validateAggregateAndProof, dataIndexOutcome, electra, validIndex, one]
 
-/-- The checks of an aggregate in its committee equal those that call the accessors.
+/-- Before PQ, the checks of an aggregate in its committee equal those that call the accessors.
 
 There the committee, the participants and the indexed form are each read from the state.
 
 The two sides fail with the same error too. -/
-theorem validateAggregateInCommittee_eq_accessors :
+theorem validateAggregateInCommittee_eq_accessors (before : fork < .pq) :
     validateAggregateInCommittee config checks seen store statuses signed index currentTimeMs =
       (do
         let proof := signed.message
@@ -684,22 +684,25 @@ theorem validateAggregateInCommittee_eq_accessors :
           "aggregation bits length does not match committee size").andThenM fun _ => do
         let participants ← (getAttestingIndices config state aggregate).mapError .accessor
         (rejectUnless (!participants.isEmpty) "aggregate has no participants").andThenM fun _ =>
-        (rejectUnless (isAggregator committee.size proof.selectionProof)
+        (rejectUnless (isAggregator committee.size (proof.selectionProof before))
           "validator is not selected as aggregator").andThenM fun _ =>
         (rejectUnless (committee.contains proof.aggregatorIndex)
           "aggregator is not a member of the committee").andThenM fun _ => do
         let aggregator ← (getValidator state proof.aggregatorIndex).mapError .accessor
         let selected ← isValidSignatureAtEpoch config checks state DOMAIN_SELECTION_PROOF
-          data.target.epoch data.slot aggregator.pubkey proof.selectionProof
+          data.target.epoch data.slot aggregator.pubkey (proof.selectionProof before)
         (rejectUnless selected "invalid selection proof signature").andThenM fun _ => do
         let signedByAggregator ← isValidSignatureAtEpoch config checks state
-          DOMAIN_AGGREGATE_AND_PROOF data.target.epoch proof aggregator.pubkey signed.signature
+          DOMAIN_AGGREGATE_AND_PROOF data.target.epoch proof aggregator.pubkey
+          (signed.signature before)
         (rejectUnless signedByAggregator "invalid aggregator signature").andThenM fun _ => do
         let indexed ← (getIndexedAttestation config state aggregate).mapError .accessor
         let valid ← (isValidIndexedAttestation config checks state indexed).mapError .transition
         (rejectUnless valid "invalid aggregate signature").andThenM fun _ =>
         voteOutcome store statuses data) := by
-  simp only [validateAggregateInCommittee, getBeaconCommittee, getIndexedAttestation]
+  have absent : ¬Fork.pq ≤ fork := Nat.not_le.mpr before
+  simp only [validateAggregateInCommittee, aggregateSignaturesOutcome, absent, ↓reduceDIte,
+    getBeaconCommittee, getIndexedAttestation]
   cases store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch with
   | error e => simp only [bind, Except.bind]
@@ -765,6 +768,7 @@ The participants and the signatures must be computed too.
 
 The checks of the clock and of the ancestors are computed too, and have their own lemmas. -/
 theorem validateAggregateInCommittee_eq
+    (before : fork < .pq)
     (rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
     (head : store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
@@ -777,10 +781,10 @@ theorem validateAggregateInCommittee_eq
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (selectedOf : isValidSignatureAtEpoch config checks state DOMAIN_SELECTION_PROOF
       signed.message.aggregate.data.target.epoch signed.message.aggregate.data.slot
-      aggregator.pubkey signed.message.selectionProof = .ok selected)
+      aggregator.pubkey (signed.message.selectionProof before) = .ok selected)
     (signedOf : isValidSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
-      signed.signature = .ok byAggregator)
+      (signed.signature before) = .ok byAggregator)
     (indexedOf : getIndexedAttestation config state signed.message.aggregate = .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
@@ -803,7 +807,7 @@ theorem validateAggregateInCommittee_eq
         (rejectUnless (signed.message.aggregate.aggregationBits.bits.size == committee.size)
           "aggregation bits length does not match committee size").andThen fun _ =>
         (rejectUnless (!participants.isEmpty) "aggregate has no participants").andThen fun _ =>
-        (rejectUnless (isAggregator committee.size signed.message.selectionProof)
+        (rejectUnless (isAggregator committee.size (signed.message.selectionProof before))
           "validator is not selected as aggregator").andThen fun _ =>
         (rejectUnless (committee.contains signed.message.aggregatorIndex)
           "aggregator is not a member of the committee").andThen fun _ =>
@@ -811,7 +815,7 @@ theorem validateAggregateInCommittee_eq
         (rejectUnless byAggregator "invalid aggregator signature").andThen fun _ =>
         (rejectUnless valid "invalid aggregate signature").andThen fun _ =>
         ancestry) := by
-  rw [validateAggregateInCommittee_eq_accessors]
+  rw [validateAggregateInCommittee_eq_accessors before]
   simp only [rootOf, head, clock, committeeOf, participantsOf, getValidator, found, selectedOf,
     signedOf, indexedOf, signature, ancestryOf, bind, Except.bind, pure, Except.pure,
     Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM,
@@ -825,6 +829,7 @@ theorem validateAggregateInCommittee_eq
 
 This holds once its inputs are computed. -/
 theorem validateAggregateInCommittee_eq_accept
+    (before : fork < .pq)
     (rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
     (head : store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
@@ -837,10 +842,10 @@ theorem validateAggregateInCommittee_eq_accept
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (selectedOf : isValidSignatureAtEpoch config checks state DOMAIN_SELECTION_PROOF
       signed.message.aggregate.data.target.epoch signed.message.aggregate.data.slot
-      aggregator.pubkey signed.message.selectionProof = .ok selected)
+      aggregator.pubkey (signed.message.selectionProof before) = .ok selected)
     (signedOf : isValidSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
-      signed.signature = .ok byAggregator)
+      (signed.signature before) = .ok byAggregator)
     (indexedOf : getIndexedAttestation config state signed.message.aggregate = .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
@@ -857,10 +862,11 @@ theorem validateAggregateInCommittee_eq_accept
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
         signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
-        participants ≠ [] ∧ isAggregator committee.size signed.message.selectionProof = true ∧
+        participants ≠ [] ∧
+          isAggregator committee.size (signed.message.selectionProof before) = true ∧
         signed.message.aggregatorIndex ∈ committee ∧ selected = true ∧ byAggregator = true ∧
         valid = true ∧ ancestry = accept := by
-  rw [validateAggregateInCommittee_eq rootOf head clock committeeOf participantsOf found
+  rw [validateAggregateInCommittee_eq before rootOf head clock committeeOf participantsOf found
     selectedOf signedOf indexedOf signature ancestryOf]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept,
     votedBlockOutcome_eq_accept]
@@ -877,6 +883,7 @@ Or the finalized checkpoint is not an ancestor of its block.
 
 Each case needs the checks before it to pass. -/
 theorem validateAggregateInCommittee_ignored
+    (before : fork < .pq)
     (rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
     (head : store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
@@ -889,10 +896,10 @@ theorem validateAggregateInCommittee_ignored
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (selectedOf : isValidSignatureAtEpoch config checks state DOMAIN_SELECTION_PROOF
       signed.message.aggregate.data.target.epoch signed.message.aggregate.data.slot
-      aggregator.pubkey signed.message.selectionProof = .ok selected)
+      aggregator.pubkey (signed.message.selectionProof before) = .ok selected)
     (signedOf : isValidSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
-      signed.signature = .ok byAggregator)
+      (signed.signature before) = .ok byAggregator)
     (indexedOf : getIndexedAttestation config state signed.message.aggregate = .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
@@ -909,10 +916,11 @@ theorem validateAggregateInCommittee_ignored
             computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
           index < getCommitteeCountPerSlot config state signed.message.aggregate.data.target.epoch ∧
           signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
-          participants ≠ [] ∧ isAggregator committee.size signed.message.selectionProof = true ∧
+          participants ≠ [] ∧
+          isAggregator committee.size (signed.message.selectionProof before) = true ∧
           signed.message.aggregatorIndex ∈ committee ∧ selected = true ∧ byAggregator = true ∧
           valid = true ∧ ∃ reason, ancestry = .ignore reason) := by
-  rw [validateAggregateInCommittee_eq rootOf head clock committeeOf participantsOf found
+  rw [validateAggregateInCommittee_eq before rootOf head clock committeeOf participantsOf found
     selectedOf signedOf indexedOf signature ancestryOf]
   simp only [Except.ok.injEq, andThen_eq_ignore, ignoreUnless_eq_ignore, rejectUnless_ne_ignore,
     ignoreUnless_eq_accept, rejectUnless_eq_accept, votedBlockOutcome_eq_accept,
