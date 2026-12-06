@@ -576,8 +576,7 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover aggregate.data committeeIndex index
         (fun _ => key index) (xmssKey index) = .ok single)
-        signers (singles.filter fun single =>
-          single.data = aggregate.data ∧ single.committeeIndex = committeeIndex))
+        signers (committeeSingles aggregate.data committeeIndex singles))
     (distinct : fork < .pq → signers.Nodup)
     (registered : fork < .pq → ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
@@ -811,12 +810,11 @@ theorem mem_filter_data_of_find?_matchesRequest
 /-- The first match is among the single attestations of the committee with its data.
 
 The construction from Electra joins exactly those. -/
-theorem mem_filter_data_committee_of_find?_singleMatchesRequest
+theorem mem_committeeSingles_of_find?_singleMatchesRequest
     {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {first : SingleAttestation fork}
     (found : singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) = some first) :
-    first ∈ singles.filter (fun single =>
-      single.data = first.data ∧ single.committeeIndex = committeeIndex) := by
+    first ∈ committeeSingles first.data committeeIndex singles := by
   have matched := List.find?_some found
   simp only [singleMatchesRequest, Bool.and_eq_true, beq_iff_eq] at matched
   exact List.mem_filter.mpr ⟨List.mem_of_find?_eq_some found, by simp [matched.2]⟩
@@ -886,18 +884,16 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
         ((∃ error, getBeaconCommittee config state slot committeeIndex = .error error) ∨
           ∃ committee, getBeaconCommittee config state slot committeeIndex = .ok committee ∧
             -- A single attestation of the committee with that data has an attester outside it.
-            ((∃ single ∈ singles.filter (fun single =>
-                single.data = first.data ∧ single.committeeIndex = committeeIndex),
+            ((∃ single ∈ committeeSingles first.data committeeIndex singles,
                 single.attesterIndex ∉ committee) ∨
               -- Before Gloas, the committee has more members than the limit of an attestation.
               (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) ∨
               -- The signature of such a single attestation does not decode.
-              (∃ before : fork < .pq, ∃ single ∈ singles.filter (fun single =>
-                single.data = first.data ∧ single.committeeIndex = committeeIndex),
+              (∃ before : fork < .pq, ∃ single ∈ committeeSingles first.data committeeIndex singles,
                 ∃ error, G2.uncompress (single.signature before) = .error error) ∨
               -- Their signatures aggregate to the point at infinity.
-              ∃ before : fork < .pq, Signatures.aggregate ((singles.filter (fun single =>
-                single.data = first.data ∧ single.committeeIndex = committeeIndex)).map
+              ∃ before : fork < .pq,
+                Signatures.aggregate ((committeeSingles first.data committeeIndex singles).map
                   (·.signature before)).toArray = .ok Signatures.G2_POINT_AT_INFINITY)) := by
   rw [aggregateAttestation_internal_iff_of_electra electra]
   refine exists_congr fun first => and_congr_right fun found => and_congr_right fun _ =>
@@ -907,9 +903,9 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
   simp only [singleMatchesRequest, Bool.and_eq_true, beq_iff_eq] at matched
   rw [exists_constructAggregateOfSingleAttestations_eq_error_iff, matched.1.2]
   simp only [Signatures.exists_aggregate_map_eq_error_iff
-      (mem_filter_data_committee_of_find?_singleMatchesRequest found)]
+      (mem_committeeSingles_of_find?_singleMatchesRequest found)]
   -- An index in range is not a fault, and the first match is a single attestation to join.
-  have nonempty := List.ne_nil_of_mem (mem_filter_data_committee_of_find?_singleMatchesRequest found)
+  have nonempty := List.ne_nil_of_mem (mem_committeeSingles_of_find?_singleMatchesRequest found)
   simp only [UInt64.not_le.mpr inside, nonempty, false_or]
 
 /-! ## Sync committee contributions -/

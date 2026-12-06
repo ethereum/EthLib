@@ -225,6 +225,11 @@ def constructAggregate (config : Config) (state : BeaconState preset fork) (befo
         aggregationBits := ⟨bits, fun _ => bound⟩, data, signature := fun _ => signature
         committeeBits := fun electra => absurd electra (Nat.not_le_of_lt before) }
 
+/-- From Electra: the single attestations of a committee that vote for some data, in order. -/
+def committeeSingles (data : AttestationData) (committeeIndex : CommitteeIndex)
+    (singles : List (SingleAttestation fork)) : List (SingleAttestation fork) :=
+  singles.filter fun single => single.data = data ∧ single.committeeIndex = committeeIndex
+
 /-- From Electra: the aggregate of the single attestations of a committee that vote for some data.
 
 It fails when no single attestation of that committee has that data.
@@ -254,8 +259,7 @@ def constructAggregateOfSingleAttestations (config : Config) (state : BeaconStat
   -- The committee index `i` is below the most committees in a slot.
   if inside : committeeIndex < maxCommitteesPerSlot preset fork then
     -- The single attestations `S` of committee `i` with that data.
-    let same := singles.filter fun single =>
-      single.data = data ∧ single.committeeIndex = committeeIndex
+    let same := committeeSingles data committeeIndex singles
     -- No such attestation is an error.
     if same.isEmpty then throw (.noMessages data.slot data.beaconBlockRoot)
     else
@@ -311,8 +315,7 @@ def getAggregateXmssSignatures (config : Config) (state : BeaconState preset for
     (singles : List (SingleAttestation fork)) :
     Except ValidatorDutyError (Array XMSSSignature) := do
   -- The single attestations `S` of committee `i` with that data.
-  let same := singles.filter fun single =>
-    single.data = data ∧ single.committeeIndex = committeeIndex
+  let same := committeeSingles data committeeIndex singles
   -- The committee `C` of index `i` at the slot of the data.
   let committee ← (getBeaconCommittee config state data.slot committeeIndex).mapError .accessor
   -- For each member of `C` in order, the signature of its first element of `S`, if any.

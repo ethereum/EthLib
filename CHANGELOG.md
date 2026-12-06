@@ -2096,6 +2096,10 @@ Not yet released.
     From PQ they conclude that the proof passes the check of the statements of the aggregate, which gossip runs.
     There they take the leanXMSS key pairs of the signers, `XMSSProver.ProveCompleteOn` for the prover of the aggregator, and that the proof is `getAggregateStark` of `getAggregateXmssSignatures`.
   - `honestAttestation_spec` keeps its statement, and now also holds from PQ, where the honest attestation is built.
+  - `honestAttestation_exists_ok` no longer takes `fork < .pq`.
+    From PQ it takes that the target epoch of the data has a leanXMSS leaf (`computeXmssAttestationLeafIndex`), and its hypothesis `apart` on the BLS signatures takes `fork < .pq`.
+  - `committeeSingles` names the single attestations of a committee that vote for given data, which `constructAggregateOfSingleAttestations` and `getAggregateXmssSignatures` both select.
+    The statements that spelled out that filter now read `committeeSingles`, and `mem_filter_data_committee_of_find?_singleMatchesRequest` is now `mem_committeeSingles_of_find?_singleMatchesRequest`.
   - `lt_pq_of_constructSingleAttestation` is removed, as a single attestation now exists at PQ, and `constructSingleAttestation_spec` gives the signature of each fork.
   - `getSignedProposerPreferences_ok` is now `getSignedProposerPreferences_ok_of_lt_pq`, with `getSignedProposerPreferences_ok_of_pq_le` beside it.
   - `Store.onAttestation_steps` also gives that the attestation passes `validateBlockShuffling`, after `validateOnAttestation`.
@@ -2210,7 +2214,7 @@ Not yet released.
   - Gossip checks the signature of each through `SignatureChecks.verifyAt` with the leanXMSS key of the validator from PQ: `validateSingleAttestation` and `validatePayloadAttestationMessage` through `isValidForkSignatureAtEpoch` and `isValidForkSignatureAtSlot`, and `isValidProposerPreferencesSignature` directly.
     The theorems `validateSingleAttestation_eq`, `_eq_accept`, `_ignored` and `validatePayloadAttestationMessage_eq`, `_ignored`, `_eq_accept` take the result of that fork check in place of the BLS check.
   - The fork choice checks a payload attestation message from the wire as an indexed vote before PQ, and with `SignatureChecks.verifyAt` under the leanXMSS key of the validator from PQ, where blocks carry no payload attestations (`Store.validatePtcMessage`).
-  - `honestAttestation_exists_ok`, `honestSlotAggregate_exists_ok`, `validatePtcMessage_getPayloadAttestationMessageSignature` and `isValidProposerPreferencesSignature_of_sign` take `fork < .pq`: their honest signer is BLS.
+  - `honestSlotAggregate_exists_ok`, `validatePtcMessage_getPayloadAttestationMessageSignature` and `isValidProposerPreferencesSignature_of_sign` take `fork < .pq`: their honest signer is BLS.
 
 - In Lean, from PQ the signed beacon block and the signed block header carry a leanXMSS signature in place of the BLS one, as EIP-8530 specifies.
   - `SignedBeaconBlock` and `SignedBeaconBlockHeader fork` hold `signature : Until .pq fork BLSSignature` and `xmssSignature : Since .pq fork XMSSSignature`, under the one SSZ name `signature`; `SszFields.descs_signed_length` counts their fields.

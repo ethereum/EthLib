@@ -710,19 +710,17 @@ theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset 
       .ok aggregate) :
     committeeIndex < maxCommitteesPerSlot preset fork ∧
     ∃ committee, getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
-      (∀ single ∈ singles.filter (fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex),
+      (∀ single ∈ committeeSingles data committeeIndex singles,
         single.attesterIndex ∈ committee) ∧
       aggregate.aggregationBits.bits = Array.ofFn (fun seat : Fin committee.size =>
-        (singles.filter (fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex)).any
+        (committeeSingles data committeeIndex singles).any
             (·.attesterIndex = committee[seat])) ∧
       aggregate.data = data ∧
       (∀ electra, aggregate.committeeBits electra =
         ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
           index.val.toUInt64 == committeeIndex⟩) ∧
-      ∀ before : fork < .pq, Signatures.aggregate ((singles.filter (fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex)).map
+      ∀ before : fork < .pq,
+        Signatures.aggregate ((committeeSingles data committeeIndex singles).map
             (·.signature before)).toArray =
         .ok (aggregate.signature before) := by
   unfold constructAggregateOfSingleAttestations at built
@@ -736,8 +734,7 @@ theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset 
     split at built
     · simp [throw, throwThe, MonadExceptOf.throw] at built
     rename_i found
-    have seated : ∀ single ∈ singles.filter (fun single =>
-        single.data = data ∧ single.committeeIndex = committeeIndex),
+    have seated : ∀ single ∈ committeeSingles data committeeIndex singles,
         single.attesterIndex ∈ committee := fun single member => by
       simpa using List.find?_eq_none.mp found single member
     split at built
@@ -803,16 +800,19 @@ theorem mem_getAttestingIndices_constructAggregateOfSingleAttestations
     constructor
     · rintro ⟨seat, inside, rfl, set⟩
       simp only [bits, Array.getD_eq_getD_getElem?, Array.getElem?_ofFn, Nat.zero_add, inside,
-        ↓reduceDIte, Option.getD_some, List.any_eq_true, List.mem_filter, decide_eq_true_eq]
+        ↓reduceDIte, Option.getD_some, List.any_eq_true, committeeSingles, List.mem_filter,
+        decide_eq_true_eq]
         at set
       obtain ⟨single, ⟨member, sameSingle, sameIndex⟩, attester⟩ := set
       exact ⟨single, member, sameSingle, sameIndex, attester⟩
     · rintro ⟨single, member, sameSingle, sameIndex, rfl⟩
       obtain ⟨seat, inside, found⟩ :=
-        Array.mem_iff_getElem.mp (seated single (by simp [member, sameSingle, sameIndex]))
+        Array.mem_iff_getElem.mp (seated single
+          (by simp [committeeSingles, member, sameSingle, sameIndex]))
       refine ⟨seat, inside, found, ?_⟩
       simp only [bits, Array.getD_eq_getD_getElem?, Array.getElem?_ofFn, Nat.zero_add, inside,
-        ↓reduceDIte, Option.getD_some, List.any_eq_true, List.mem_filter, decide_eq_true_eq]
+        ↓reduceDIte, Option.getD_some, List.any_eq_true, committeeSingles, List.mem_filter,
+        decide_eq_true_eq]
       exact ⟨single, ⟨member, sameSingle, sameIndex⟩, found.symm⟩
 
 /-- Constructing the aggregate of single attestations fails exactly when one of six faults occurs.
@@ -837,19 +837,17 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
     (∃ fault, constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .error fault) ↔
       maxCommitteesPerSlot preset fork ≤ committeeIndex ∨
-        singles.filter (fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex) = [] ∨
+        committeeSingles data committeeIndex singles = [] ∨
         (∃ error, getBeaconCommittee config state data.slot committeeIndex = .error error) ∨
         ∃ committee, getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
-          ((∃ single ∈ singles.filter (fun single =>
-              single.data = data ∧ single.committeeIndex = committeeIndex),
+          ((∃ single ∈ committeeSingles data committeeIndex singles,
               single.attesterIndex ∉ committee) ∨
             (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) ∨
-            (∃ before : fork < .pq, ∃ error, Signatures.aggregate ((singles.filter (fun single =>
-              single.data = data ∧ single.committeeIndex = committeeIndex)).map
+            (∃ before : fork < .pq, ∃ error,
+              Signatures.aggregate ((committeeSingles data committeeIndex singles).map
                 (·.signature before)).toArray = .error error) ∨
-            ∃ before : fork < .pq, Signatures.aggregate ((singles.filter (fun single =>
-              single.data = data ∧ single.committeeIndex = committeeIndex)).map
+            ∃ before : fork < .pq,
+              Signatures.aggregate ((committeeSingles data committeeIndex singles).map
                 (·.signature before)).toArray = .ok Signatures.G2_POINT_AT_INFINITY) := by
   unfold constructAggregateOfSingleAttestations
   by_cases inside : committeeIndex < maxCommitteesPerSlot preset fork
@@ -858,8 +856,7 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
     exact iff_of_true ⟨_, rfl⟩ (.inl (UInt64.not_lt.mp inside))
   rw [dite_eq_left inside]
   simp only [UInt64.not_le.mpr inside, false_or]
-  generalize singles.filter (fun single =>
-    single.data = data ∧ single.committeeIndex = committeeIndex) = same
+  generalize committeeSingles data committeeIndex singles = same
   by_cases empty : same = []
   · subst empty
     exact iff_of_true ⟨_, rfl⟩ (.inl rfl)

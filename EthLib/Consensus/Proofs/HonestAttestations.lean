@@ -121,6 +121,31 @@ private theorem constructSingleAttestation_exists_ok {config : Config} {data : A
      xmssSignature := fun pq => absurd before (Nat.not_lt_of_le pq) },
     by unfold constructSingleAttestation; rw [dite_eq_left before, signed, ok_bind]; rfl⟩
 
+/-- From PQ, a single attestation is built whenever the target epoch of the data has a leaf.
+
+It takes the domain and the signing root of the data, which always have values. -/
+private theorem constructSingleAttestation_exists_ok_of_pq_le {config : Config}
+    {data : AttestationData} {committeeIndex : CommitteeIndex} {index : ValidatorIndex}
+    {key : Until .pq fork Signatures.SecretKey} {prover : XMSSProver}
+    {xmssKey : Since .pq fork Bytes32} {domain : Domain} {root : Root} (pq : .pq ≤ fork)
+    (domained : getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) =
+      .ok domain)
+    (rooted : computeSigningRoot data domain = .ok root)
+    (leaf : ∃ leaf, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf) :
+    ∃ single, constructSingleAttestation config state prover data committeeIndex index key
+      xmssKey = .ok single := by
+  obtain ⟨leaf, leafOk⟩ := leaf
+  refine ⟨{ committeeIndex, attesterIndex := index, data
+            signature := fun before => absurd pq (Nat.not_le_of_lt before)
+            xmssSignature := fun _ => prover.sign (xmssKey pq) leaf root }, ?_⟩
+  unfold constructSingleAttestation
+  split
+  · rename_i before
+    exact absurd pq (Nat.not_le_of_lt before)
+  · unfold getAttestationXmssSignature xmssSignAtEpoch
+    simp only [domained, rooted, leafOk, mapError_ok_bind]
+    rfl
+
 /-- Before Electra, the attestation of a member of the committee of the data is built.
 
 The committee must fit the bits of an attestation. -/
@@ -144,8 +169,7 @@ private theorem filter_singles_eq {config : Config} {data : AttestationData}
     (made : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover data committeeIndex index (fun _ => key index)
         (xmssKey index) = .ok single) signers singles) :
-    singles.filter (fun single =>
-      single.data = data ∧ single.committeeIndex = committeeIndex) = singles := by
+    committeeSingles data committeeIndex singles = singles := by
   refine List.filter_eq_self.mpr fun single member => ?_
   obtain ⟨index, -, made⟩ := exists_mem_of_forall₂ made.flip member
   obtain ⟨-, sameData, sameIndex, -⟩ := constructSingleAttestation_spec made
@@ -172,12 +196,11 @@ The committee has a value, and before Gloas it fits the bits of an attestation.
 
 From Electra its index is below the largest number of committees of a slot.
 
-The signatures of the data by the honest members do not aggregate to the point at infinity.
+Before PQ the signatures of the data by the honest members do not aggregate to the point at
+infinity.
 
-The signers are BLS, so the theorem holds before PQ.
-
-From PQ the aggregate is built too, once each leanXMSS signature step has a leaf. -/
-theorem honestAttestation_exists_ok (beforePq : fork < .pq) {honest : Finset ValidatorIndex}
+From PQ the target epoch of the data has a leanXMSS leaf, so each honest member signs it. -/
+theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {committee : Array ValidatorIndex}
     (indexed : ¬.pectra ≤ fork → data.index = committeeIndex)
@@ -185,14 +208,15 @@ theorem honestAttestation_exists_ok (beforePq : fork < .pq) {honest : Finset Val
     (fits : fork < .glamsterdam → committee.size ≤ maxAttesters preset fork)
     (below : .pectra ≤ fork → committeeIndex < maxCommitteesPerSlot preset fork)
     (someSigner : honestSigners honest committee ≠ [])
-    (apart : ∀ domain root,
+    (leaf : .pq ≤ fork → ∃ leaf, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf)
+    (apart : fork < .pq → ∀ domain root,
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
       computeSigningRoot data domain = .ok root →
         Signatures.Apart ((honestSigners honest committee).map key) (packBytes root)) :
     ∃ attestation,
       honestAttestation config state honest key data committeeIndex = .ok attestation := by
   obtain ⟨domain, root, domained, rooted, signs⟩ := getAttestationSignature_eq config state data
-  have apart := apart domain root domained rooted
+  have apart := fun before : fork < .pq => apart before domain root domained rooted
   -- The message that every key signs.
   generalize packBytes root = message at signs apart
   have nonempty : (honestSigners honest committee).map key ≠ [] := by
@@ -209,7 +233,11 @@ theorem honestAttestation_exists_ok (beforePq : fork < .pq) {honest : Finset Val
       (f := fun index =>
         constructSingleAttestation config state .zero data committeeIndex index
           (fun _ => key index) fun _ => default)
-      fun index _ => constructSingleAttestation_exists_ok beforePq (signed index).choose_spec
+      fun index _ =>
+        if before : fork < .pq then constructSingleAttestation_exists_ok before
+          (signed index).choose_spec
+        else constructSingleAttestation_exists_ok_of_pq_le (Nat.le_of_not_lt before) domained
+          rooted (leaf (Nat.le_of_not_lt before))
     have made := List.mapM_eq_ok_iff_forall₂.mp mapped
     have kept := filter_singles_eq made
     have aggregated : ∃ aggregate : Attestation preset fork,
@@ -228,31 +256,34 @@ theorem honestAttestation_exists_ok (beforePq : fork < .pq) {honest : Finset Val
       rw [committeeOk, Except.ok.injEq] at otherOk
       subst otherOk
       rw [kept] at fault
-      -- The signatures are those of one message by the keys.
-      have keysSigned : List.Forall₂
+      -- Before PQ the signatures are those of one message by the keys.
+      have keysSigned (before : fork < .pq) : List.Forall₂
           (fun secret signature => Signatures.sign secret message = .ok signature)
-          ((honestSigners honest committee).map key) (singles.map (·.signature beforePq)) := by
+          ((honestSigners honest committee).map key) (singles.map (·.signature before)) := by
         rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
         exact made.imp fun index single made => mapError_ok_iff.mp
-          ((signs _).symm.trans ((constructSingleAttestation_spec made).2.2.2.1 beforePq))
+          ((signs _).symm.trans ((constructSingleAttestation_spec made).2.2.2.1 before))
       rcases fault with ⟨single, member, outside⟩ | ⟨earlier, above⟩ |
-        ⟨_, error, failedAggregate⟩ | ⟨_, infinity⟩
+        ⟨before, error, failedAggregate⟩ | ⟨before, infinity⟩
       · -- The attester of a single attestation is an honest member of the committee.
         obtain ⟨index, signer, made⟩ := exists_mem_of_forall₂ made.flip member
         obtain ⟨attester, -⟩ := constructSingleAttestation_spec made
         exact outside (attester ▸ (mem_honestSigners.mp signer).1)
       · exact Nat.not_le_of_lt above (fits earlier)
       · -- So they aggregate.
-        obtain ⟨signature, aggregated⟩ := Signatures.aggregate_sign_exists_ok keysSigned nonempty
+        obtain ⟨signature, aggregated⟩ :=
+          Signatures.aggregate_sign_exists_ok (keysSigned before) nonempty
         rw [aggregated] at failedAggregate
         cases failedAggregate
       · -- And they do not aggregate to the point at infinity.
-        exact apart _ keysSigned infinity
+        exact apart before _ (keysSigned before) infinity
     obtain ⟨aggregate, aggregated⟩ := aggregated
     exact ⟨aggregate, bind_ok_iff.mpr ⟨committee, mapError_ok_iff.mpr committeeOk,
       bind_ok_iff.mpr ⟨singles, List.mapM_eq_ok_iff_forall₂.mpr made, aggregated⟩⟩⟩
   · rw [dite_eq_right electra]
     have before : fork < .pectra := Nat.lt_of_not_le electra
+    have beforePq : fork < .pq := Nat.lt_trans before (by decide)
+    have apart := apart beforePq
     -- Before Electra the data names the committee, and the committee fits the bits.
     have committeeOk' : getBeaconCommittee config state data.slot data.index = .ok committee :=
       indexed electra ▸ committeeOk

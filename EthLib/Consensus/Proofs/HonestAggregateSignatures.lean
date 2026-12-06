@@ -370,8 +370,7 @@ theorem getAttestationStatements_constructAggregateOfSingleAttestations
       statements = #[statement] ∧ statement.message = root ∧
       List.Forall₂ (fun index pubkey => ∃ validator,
           getValidator state index = .ok validator ∧ validator.xmssPubkey = pubkey)
-        (committee.toList.filter fun member => (singles.filter fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex).any
+        (committee.toList.filter fun member => (committeeSingles data committeeIndex singles).any
             (·.attesterIndex = member))
         statement.pubkeys.toList := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
@@ -389,7 +388,7 @@ theorem getAttestationStatements_constructAggregateOfSingleAttestations
   simp only [committeesAttesterGroupsOf, committeeOf, bits, liftAccessor,
     liftSsz, bind, Except.bind, pure, Except.pure, Except.mapError] at stated
   have attesters := committeeAttesters_ofFn committee fun member =>
-    (singles.filter fun single => single.data = data ∧ single.committeeIndex = committeeIndex).any
+    (committeeSingles data committeeIndex singles).any
       (·.attesterIndex = member)
   simp only [attesters] at stated
   cases domained : getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) with
@@ -428,8 +427,7 @@ theorem getAggregateXmssSignatures_ok {state : BeaconState preset fork} {pq : .p
       .ok signatures) :
     ∃ committee, getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
       signatures.toList = committee.toList.filterMap fun member =>
-        ((singles.filter fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex).find?
+        ((committeeSingles data committeeIndex singles).find?
             (·.attesterIndex = member)).map (·.xmssSignature pq) := by
   unfold getAggregateXmssSignatures at signed
   obtain ⟨committee, committeeOk, signed⟩ := bind_ok_iff.mp signed
@@ -451,8 +449,7 @@ theorem verifyAggregates_constructAggregateOfSingleAttestations {state : BeaconS
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover data committeeIndex index (fun _ => key index)
         (xmssKey index) = .ok single)
-        signers (singles.filter fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex))
+        signers (committeeSingles data committeeIndex singles))
     (keyPairs : ∀ index ∈ signers, ∃ validator, getValidator state index = .ok validator ∧
       ∀ leaf, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf → ∀ root,
         checks.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) = true)
@@ -480,13 +477,11 @@ theorem verifyAggregates_constructAggregateOfSingleAttestations {state : BeaconS
   rw [listed]
   -- Each member that attests has the signature of its first single attestation.
   have picked := forall₂_filter_filterMap
-    (test := fun member => (singles.filter fun single =>
-      single.data = data ∧ single.committeeIndex = committeeIndex).any (·.attesterIndex = member))
-    (pick := fun member => ((singles.filter fun single =>
-      single.data = data ∧ single.committeeIndex = committeeIndex).find?
+    (test := fun member =>
+      (committeeSingles data committeeIndex singles).any (·.attesterIndex = member))
+    (pick := fun member => ((committeeSingles data committeeIndex singles).find?
         (·.attesterIndex = member)).map (·.xmssSignature pq))
-    (related := fun member signature => ∃ single ∈ singles.filter (fun single =>
-      single.data = data ∧ single.committeeIndex = committeeIndex),
+    (related := fun member signature => ∃ single ∈ committeeSingles data committeeIndex singles,
         single.attesterIndex = member ∧ single.xmssSignature pq = signature)
     (fun member => Bool.eq_iff_iff.mpr (by rw [Option.isSome_map, List.find?_isSome,
       List.any_eq_true]))
@@ -538,8 +533,7 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover data committeeIndex index (fun _ => key index)
         (xmssKey index) = .ok single)
-        signers (singles.filter fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex))
+        signers (committeeSingles data committeeIndex singles))
     (distinct : fork < .pq → signers.Nodup)
     (registered : fork < .pq → ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
@@ -601,8 +595,7 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
   obtain ⟨domain, root, domained, rooted⟩ := attestation_signing_root (signedOne before)
   have signed : List.Forall₂ (fun secret signature =>
       Signatures.sign secret (Base.packBytes root) = .ok signature)
-      (signers.map key) ((singles.filter fun single =>
-        single.data = data ∧ single.committeeIndex = committeeIndex).map
+      (signers.map key) ((committeeSingles data committeeIndex singles).map
           (·.signature before)) := by
     rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
     exact honest.imp fun _ _ made => sign_of_getAttestationSignature domained rooted
@@ -697,8 +690,8 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     {time ancestry : ValidationResult}
     (honest : List.Forall₂ (fun validatorIndex single =>
       constructSingleAttestation config state prover data committeeIndex validatorIndex
-        (fun _ => key validatorIndex) (xmssKey validatorIndex) = .ok single) signers (singles.filter fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex))
+        (fun _ => key validatorIndex) (xmssKey validatorIndex) = .ok single) signers
+        (committeeSingles data committeeIndex singles))
     (distinct : signers.Nodup)
     (registered : ∀ validatorIndex ∈ signers, ∃ validator,
       getValidator state validatorIndex = .ok validator ∧
@@ -782,8 +775,7 @@ theorem aggregateSignaturesOutcome_constructAggregateOfSingleAttestations
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state prover data committeeIndex index (fun _ => key index)
         (xmssKey index) = .ok single)
-        signers (singles.filter fun single =>
-          single.data = data ∧ single.committeeIndex = committeeIndex))
+        signers (committeeSingles data committeeIndex singles))
     (keyPairs : ∀ index ∈ signers, ∃ validator, getValidator state index = .ok validator ∧
       ∀ leaf, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf → ∀ root,
         checks.xmss.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) =

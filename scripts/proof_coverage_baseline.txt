@@ -8974,6 +8974,15 @@ touched pectra EthLib.Consensus.committeePositions
 touched fusaka EthLib.Consensus.committeePositions
 touched glamsterdam EthLib.Consensus.committeePositions
 touched hegota EthLib.Consensus.committeePositions
+touched phase0 EthLib.Consensus.committeeSingles
+touched altair EthLib.Consensus.committeeSingles
+touched bellatrix EthLib.Consensus.committeeSingles
+touched shapella EthLib.Consensus.committeeSingles
+touched dencun EthLib.Consensus.committeeSingles
+touched pectra EthLib.Consensus.committeeSingles
+touched fusaka EthLib.Consensus.committeeSingles
+touched glamsterdam EthLib.Consensus.committeeSingles
+touched hegota EthLib.Consensus.committeeSingles
 touched phase0 EthLib.Consensus.committeeWindowPosition
 touched altair EthLib.Consensus.committeeWindowPosition
 touched bellatrix EthLib.Consensus.committeeWindowPosition

@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1429 | 15 |
-| altair | 1448 | 15 |
-| bellatrix | 1459 | 15 |
-| shapella | 1469 | 15 |
-| dencun | 1483 | 15 |
-| pectra | 1508 | 15 |
-| fusaka | 1513 | 15 |
-| glamsterdam | 1633 | 17 |
-| hegota | 1619 | 17 |
+| phase0 | 1430 | 15 |
+| altair | 1449 | 15 |
+| bellatrix | 1460 | 15 |
+| shapella | 1470 | 15 |
+| dencun | 1484 | 15 |
+| pectra | 1509 | 15 |
+| fusaka | 1514 | 15 |
+| glamsterdam | 1634 | 17 |
+| hegota | 1620 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -6173,7 +6173,8 @@ That attestation is built by the functions of the honest validator: each honest 
 From Electra the aggregate names its one committee in its committee bits.
 The aggregate assumes that the votes of the honest members reach the aggregator in time.
 `honestAttestation_exists_ok` shows that it is built when the committee has an honest member and fits the bits of an attestation.
-It also assumes that the signatures of the honest members on the data do not aggregate to the point at infinity, where the aggregator broadcasts nothing.
+Before PQ it also assumes that the signatures of the honest members on the data do not aggregate to the point at infinity, where the aggregator broadcasts nothing.
+From PQ it assumes instead that the target epoch of the data has a leanXMSS leaf.
 With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair until Gloas.
 Each honest member of the committee then holds the timely target flag, under the same condition on the target root.
 If the secret keys summed to zero, the aggregate key would be the point at infinity, which key validation rejects.
@@ -8173,7 +8174,7 @@ From Electra that refusal also needs a committee index below `MAX_COMMITTEES_PER
 The construction fails exactly when the committee has no value, an attestation with the data has bits of another size, or their aggregate signature fails or is the point at infinity.
 `exists_constructAggregateOfSingleAttestations_eq_error_iff` states it for single attestations, with the faults of the committee and the signatures.
 The other faults are an index not below `MAX_COMMITTEES_PER_SLOT`, an attester outside the committee, and a committee above the limit of an attestation before Gloas.
-`mem_filter_data_of_find?_matchesRequest` and `mem_filter_data_committee_of_find?_singleMatchesRequest` state that the first match is in the list that the construction joins, so that list is never empty.
+`mem_filter_data_of_find?_matchesRequest` and `mem_committeeSingles_of_find?_singleMatchesRequest` state that the first match is in the list that the construction joins, so that list is never empty.
 `getBeaconCommittee_exists` (`Consensus/Proofs/Accessors.lean`) gives the committee a value for an index below the count of its slot, when the bounds fit.
 The converse fails: the lookup does not check the index against that count, so an index at or above it can still give a committee.
 The source defines the lookup the same way, and leaves that check to its callers: block processing and the gossip rules check it.
@@ -8189,7 +8190,7 @@ The committee has no value, or an attestation with the data of that match has bi
 The third is that the signature of such an attestation does not decode.
 The fourth is that their signatures aggregate to the point at infinity, so that there is no aggregate to serve.
 `aggregateAttestation_internal_iff_faults_of_electra` gives the same from Electra with five faults, for an index below `MAX_COMMITTEES_PER_SLOT`.
-It combines the same lemma with `aggregateAttestation_internal_iff_of_electra`, `exists_constructAggregateOfSingleAttestations_eq_error_iff` and `mem_filter_data_committee_of_find?_singleMatchesRequest`.
+It combines the same lemma with `aggregateAttestation_internal_iff_of_electra`, `exists_constructAggregateOfSingleAttestations_eq_error_iff` and `mem_committeeSingles_of_find?_singleMatchesRequest`.
 The committee has no value, an attester is outside it, or before Gloas it is above the limit of an attestation.
 The fourth is that a single attestation of the committee with the data of the first match has a signature that does not decode.
 The fifth is that the signatures of those single attestations aggregate to the point at infinity.
