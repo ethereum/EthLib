@@ -9,7 +9,7 @@ import EthLib.Consensus.Proofs.Transition.ParticipationFlagsKept
 /-!
 # Proofs: the attestation steps accept a list of honest attestations, and flag honest members
 
-From Altair until Gloas, the attestation steps of a block accept a list of honest attestations.
+From Altair, the attestation steps of a block accept a list of honest attestations.
 
 From Electra the same holds for a list of honest aggregates, each covering one slot.
 -/
@@ -83,22 +83,37 @@ private theorem withinBudget_raise {budget scoreBound raised : Nat}
         Nat.le_trans (holds.carried electra).2 (by omega)⟩⟩
     simpa [BalancesMatch, BeaconState.putBalance, setEpochParticipation] using matched
 
-/-- Writing flags and then raising one balance changes only the balances and the flags. -/
-private theorem shaped_raise {other after : BeaconState preset fork} {current : Bool}
+/-- A state that differs from another only in balances, flags and pending payments. -/
+private def Shaped (state other : BeaconState preset fork) : Prop :=
+  ∃ balances previous current payments, other = { state with
+    balances := balances, previousEpochParticipation := previous,
+    currentEpochParticipation := current, builderPendingPayments := payments }
+
+/-- A state differs from itself in nothing. -/
+private theorem Shaped.refl (state : BeaconState preset fork) : Shaped state state :=
+  ⟨state.balances, state.previousEpochParticipation, state.currentEpochParticipation,
+    state.builderPendingPayments, rfl⟩
+
+/-- A shaped state has the registry of the first. -/
+private theorem Shaped.validators {other : BeaconState preset fork} (shaped : Shaped state other) :
+    other.validators = state.validators := by
+  obtain ⟨_, _, _, _, rfl⟩ := shaped
+  rfl
+
+/-- Writing flags, raising one balance, then writing payments changes only those fields. -/
+private theorem shaped_raise {other raised after : BeaconState preset fork} {current : Bool}
     {updated : EpochParticipation preset fork} {proposer : ValidatorIndex} {reward : Gwei}
-    (shaped : ∃ balances previous current, other = { state with
-      balances := balances, previousEpochParticipation := previous,
-      currentEpochParticipation := current })
+    (shaped : Shaped state other)
     (computed : increaseBalance (setEpochParticipation other current updated) proposer reward =
-      .ok after) :
-    ∃ balances previous current, after = { state with
-      balances := balances, previousEpochParticipation := previous,
-      currentEpochParticipation := current } := by
-  obtain ⟨balances, previous, current', rfl⟩ := shaped
+      .ok raised)
+    (written : after = { raised with builderPendingPayments := after.builderPendingPayments }) :
+    Shaped state after := by
+  obtain ⟨balances, previous, current', payments, rfl⟩ := shaped
   obtain ⟨inside, -, rfl⟩ := increaseBalance_eq_ok_iff.mp computed
+  rw [written]
   cases current
-  · exact ⟨_, _, _, rfl⟩
-  · exact ⟨_, _, _, rfl⟩
+  · exact ⟨_, _, _, _, rfl⟩
+  · exact ⟨_, _, _, _, rfl⟩
 
 /-- Writing flags of the size of the registry and raising one balance keeps the sizes of flags. -/
 private theorem participationMatches_raise {after : BeaconState preset fork} {current : Bool}
@@ -115,6 +130,14 @@ private theorem participationMatches_raise {after : BeaconState preset fork} {cu
   · exact ⟨sized, current'⟩
   · exact ⟨previous, sized⟩
 
+/-- The bounds of a budget do not read the pending payments. -/
+private theorem withinBudget_withPayments {budget scoreBound : Nat}
+    (holds : WithinBudget budget scoreBound state)
+    (payments : Since .glamsterdam fork (BuilderPendingPayments preset)) :
+    WithinBudget budget scoreBound { state with builderPendingPayments := payments } :=
+  ⟨holds.within, holds.matched, holds.capped, holds.funded, holds.slashed, holds.scored,
+    holds.carried⟩
+
 /-- From Altair, a list of attestations keeps each target flag. -/
 private theorem foldlM_processAttestation_targetFlag {checks : SignatureChecks}
     {parentSlot : Slot} (altair : .altair ≤ fork) (current : Bool) (position : Nat)
@@ -130,10 +153,12 @@ private theorem foldlM_processAttestation_targetFlag {checks : SignatureChecks}
     (fun _ _ _ held ok => processAttestation_keepsFlag ok altair current position _ held)
     (targetFlagAt_iff.mp flagged) computed)
 
-/-- An attestation step from Altair until Gloas writes flags, then raises one balance. -/
+/-- From Altair an attestation step writes flags and raises one balance.
+
+From Gloas it then writes only the pending payments. -/
 private theorem processAttestation_raise {budget scoreBound : Nat} {checks : SignatureChecks}
     {after : BeaconState preset fork} {attestation : Attestation preset fork} {parentSlot : Slot}
-    (altair : .altair ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (altair : .altair ≤ fork)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (holds : WithinBudget budget scoreBound state)
@@ -141,15 +166,16 @@ private theorem processAttestation_raise {budget scoreBound : Nat} {checks : Sig
     (fits : preset.baseRewardCeiling < 2 ^ 64)
     (room : budget + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
-    ∃ current updated proposer reward,
-      increaseBalance (setEpochParticipation state current updated) proposer reward = .ok after ∧
+    ∃ current updated proposer reward raised,
+      increaseBalance (setEpochParticipation state current updated) proposer reward = .ok raised ∧
+      after = { raised with builderPendingPayments := after.builderPendingPayments } ∧
       updated.data.size = state.validators.data.size ∧
       reward.toNat ≤ state.validators.data.size * (64 * preset.baseRewardCeiling) / 448 := by
   rw [processAttestation_of_altair altair] at computed
-  -- Before Gloas the step ends with the proposer reward.
-  obtain ⟨-, earned, indexed, total, attesters, updated, numerator, proposer, -, indexedOk,
-    validOk, totalOk, attestersOk, folded, -, raisedOk⟩ :=
-    processAttestationAltair_reads_of_lt_gloas beforeGloas computed
+  -- The proposer reward comes last but for the payments.
+  obtain ⟨-, earned, indexed, total, attesters, updated, numerator, proposer, raised, -, indexedOk,
+    validOk, totalOk, attestersOk, folded, -, raisedOk, written⟩ :=
+    processAttestationAltair_reads computed
   obtain ⟨named, namedOk, indices⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
   rw [attestersOk, Except.ok.injEq] at namedOk
   subst namedOk
@@ -175,28 +201,25 @@ private theorem processAttestation_raise {budget scoreBound : Nat} {checks : Sig
       (by simp only [UInt64.toNat_zero]; omega)
   rw [folded, Except.ok.injEq, Prod.mk.injEq] at folded'
   obtain ⟨rfl, rfl⟩ := folded'
-  refine ⟨_, updated, proposer, _, raisedOk, ?_, ?_⟩
-  · exact foldlM_ok_invariant
-      (fun (carried : EpochParticipation preset fork × Gwei) =>
-        carried.1.data.size = state.validators.data.size)
-      (fun ⟨_, _⟩ _ ⟨_, _⟩ holds ok => (addAttesterFlags_keeps ok).1.trans holds) sized folded
+  refine ⟨_, updated, proposer, _, raised, raisedOk, written, ?_, ?_⟩
+  · exact (foldlM_addAttesterFlags_zero folded).1.trans sized
   · -- The reward is the numerator over 448, and the numerator is at most the bound.
     have denominator : ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
         PROPOSER_WEIGHT).toNat = 448 := by decide
     rw [UInt64.toNat_div, denominator]
     exact Nat.div_le_div_right (by simp only [UInt64.toNat_zero] at numeratorLe; omega)
 
-/-- One attestation step of a list, from Altair until Gloas, spends one reward share of the budget.
+/-- One attestation step of a list, from Altair, spends one reward share of the budget.
 
 The state it reaches keeps the registry, the flag sizes and the budget with one more share.
 
-If the state before differs from the first only in balances and flags, so does the state after.
+If the state before differs from the first only in balances, flags and payments, so does the next.
 
 The budget must leave room for the shares of the rest of the list. -/
 private theorem processAttestation_budgetStep {budget scoreBound spent rest : Nat}
     {checks : SignatureChecks} {parentSlot : Slot} {attestation : Attestation preset fork}
     {first middle : BeaconState preset fork} (altair : .altair ≤ fork)
-    (beforeGloas : fork < .glamsterdam) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (positive : 0 < state.validators.data.size) (validators : first.validators = state.validators)
     (holds : WithinBudget (budget + spent * (state.validators.data.size *
@@ -209,22 +232,16 @@ private theorem processAttestation_budgetStep {budget scoreBound spent rest : Na
     middle.validators = state.validators ∧
       WithinBudget (budget + (spent + 1) * (state.validators.data.size *
         (64 * preset.baseRewardCeiling) / 448)) scoreBound middle ∧
-      ParticipationMatches middle ∧
-      ((∃ balances previous current, first = { state with
-        balances := balances, previousEpochParticipation := previous,
-        currentEpochParticipation := current }) →
-        ∃ balances previous current, middle = { state with
-          balances := balances, previousEpochParticipation := previous,
-          currentEpochParticipation := current }) := by
+      ParticipationMatches middle ∧ (Shaped state first → Shaped state middle) := by
   have ceilingLe : 64 * preset.baseRewardCeiling ≤
       state.validators.data.size * (64 * preset.baseRewardCeiling) :=
     Nat.le_mul_of_pos_left _ positive
   have spentLe : spent * (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) ≤
       (spent + (rest + 1)) * (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) :=
     Nat.mul_le_mul_right _ (by omega)
-  -- The step writes flags and pays the proposer one share at most.
-  obtain ⟨written, updated, payee, reward, raised, sized, rewardLe⟩ :=
-    processAttestation_raise altair beforeGloas increment scaled holds participation
+  -- The step writes flags and pays the proposer one share at most, then writes only payments.
+  obtain ⟨written, updated, payee, reward, raised, raisedOk, final, sized, rewardLe⟩ :=
+    processAttestation_raise altair increment scaled holds participation
       (by omega) (by rw [validators]; omega) processed
   rw [validators] at rewardLe
   have shareStep : (spent + 1) *
@@ -232,44 +249,51 @@ private theorem processAttestation_budgetStep {budget scoreBound spent rest : Na
       spent * (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) / 448 :=
     Nat.succ_mul _ _
-  have middleValidators : middle.validators = state.validators := by
-    obtain ⟨_, -, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
+  have raisedValidators : raised.validators = state.validators := by
+    obtain ⟨_, -, rfl⟩ := increaseBalance_eq_ok_iff.mp raisedOk
     cases written <;> exact validators
-  exact ⟨middleValidators, withinBudget_raise holds raised (by omega),
-    participationMatches_raise participation sized raised, fun shaped => shaped_raise shaped raised⟩
+  have raisedHolds := withinBudget_raise holds raisedOk
+    (raised := budget + (spent + 1) * (state.validators.data.size *
+      (64 * preset.baseRewardCeiling) / 448)) (by omega)
+  have raisedParticipation := participationMatches_raise participation sized raisedOk
+  refine ⟨?_, ?_, ?_, fun shaped => shaped_raise shaped raisedOk final⟩
+  · rw [final]
+    exact raisedValidators
+  · rw [final]
+    exact withinBudget_withPayments raisedHolds _
+  · rw [final]
+    exact raisedParticipation
 
-/-- The attestation steps from a state that differs from the first only in balances and flags.
+/-- The attestation steps from a state that differs from the first in balances, flags, payments.
 
 Each attestation of the list passes on every such state within a budget with room for one reward.
+
+From Gloas each payment of that state must also have room for the validators that may weigh it.
 
 It then flags the validators that it marks, in the flags of its epoch.
 
 Each step of the list may spend one reward share of the budget. -/
 private theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
-    (altair : .altair ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (altair : .altair ≤ fork)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (positive : 0 < state.validators.data.size) {parentSlot : Slot} {ι : Type}
+    (positive : 0 < state.validators.data.size)
+    (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (slotsFit : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64) {parentSlot : Slot} {ι : Type}
     (marked : ι → ValidatorIndex → Prop) (isCurrent : ι → Bool)
     {items : List ι} {attestations : List (Attestation preset fork)}
     (accepted : List.Forall₂ (fun item attestation =>
-      ∀ (funds : Nat) (first : BeaconState preset fork),
-        (∃ balances previous current, first = { state with
-          balances := balances, previousEpochParticipation := previous,
-          currentEpochParticipation := current }) →
-        WithinBudget funds scoreBound first → ParticipationMatches first →
+      ∀ (funds : Nat) (first : BeaconState preset fork), Shaped state first →
+        WithinBudget funds scoreBound first → ParticipationMatches first → PaymentRoom first →
         funds + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64 →
         ∃ middle, processAttestation config .bls first parentSlot attestation = .ok middle ∧
           ∀ index, marked item index →
             TargetFlagAt (recentParticipation middle altair (isCurrent item)) index.toNat)
       items attestations)
-    (first : BeaconState preset fork) (spent : Nat)
-    (shaped : ∃ balances previous current, first = { state with
-      balances := balances, previousEpochParticipation := previous,
-      currentEpochParticipation := current })
+    (first : BeaconState preset fork) (spent : Nat) (shaped : Shaped state first)
     (holds : WithinBudget (budget + spent * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448)) scoreBound first)
-    (participation : ParticipationMatches first)
+    (participation : ParticipationMatches first) (paid : PaymentRoom first)
     (room : budget + (spent + items.length) * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64) :
@@ -285,16 +309,14 @@ private theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : 
           (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) :=
       Nat.mul_le_mul_right _ (by omega)
     -- The first attestation passes on the state the list starts from.
-    obtain ⟨middle, processed, flagged⟩ := head _ first shaped holds participation (by omega)
-    have firstValidators : first.validators = state.validators := by
-      obtain ⟨_, _, _, rfl⟩ := shaped
-      rfl
+    obtain ⟨middle, processed, flagged⟩ :=
+      head _ first shaped holds participation paid (by omega)
     -- The step spends one share of the budget, and the rest of the list runs on its state.
     obtain ⟨-, raisedHolds, raisedParticipation, raisedShape⟩ :=
-      processAttestation_budgetStep altair beforeGloas increment scaled positive firstValidators
+      processAttestation_budgetStep altair increment scaled positive shaped.validators
         holds participation room processed
     obtain ⟨after, folded, rest⟩ := ih middle (spent + 1) (raisedShape shaped) raisedHolds
-      raisedParticipation
+      raisedParticipation (processAttestation_paymentRoom slots slotsFit processed paid)
       (by rw [show spent + 1 + items.length = spent + (items.length + 1) by omega]; exact room)
     refine ⟨after, by rw [List.foldlM_cons, processed]; exact folded, ?_⟩
     intro other member index chosen
@@ -303,7 +325,7 @@ private theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : 
       exact foldlM_processAttestation_targetFlag altair _ _ folded (flagged index chosen)
     · exact rest other member index chosen
 
-/-- From Altair until Gloas, the attestation steps accept the honest attestations of committees.
+/-- From Altair, the attestation steps accept the honest attestations of committees.
 
 Each vote names its data and its committee, and its attestation is built from the state.
 
@@ -311,18 +333,29 @@ The data and the state meet the checks of the attestation step, and the state is
 
 The budget must leave room for the rewards of the proposer, one for each attestation of the list.
 
+From Gloas the index of each vote is its payload vote, 0 for a vote at its own slot.
+
+From Gloas each committee holds at most the largest number of attesters.
+
+From Gloas each pending payment plus the budget fits, and the buffer of roots reaches two epochs.
+
 Each honest member of each committee then holds the timely target flag of its target epoch.
 
 That needs the state to hold the target root for the first slot of that epoch. -/
 theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
-    (altair : .altair ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (altair : .altair ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     (parentSlot : Slot) (roots : preset.RootsReachPreviousEpoch)
+    (gloasRoots : .glamsterdam ≤ fork →
+      2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (holds : WithinBudget budget scoreBound state)
     (participation : ParticipationMatches state)
+    (paymentRoom : ∀ gloas : .glamsterdam ≤ fork,
+      ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
+        payment.weight.toNat + budget < 2 ^ 64)
     {votes : List (AttestationData × CommitteeIndex)}
     -- Each reward is at most 64 base reward ceilings for each validator of the registry, over 448.
     --
@@ -338,8 +371,13 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
       vote.1.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
     (deadline : ∀ vote ∈ votes, fork < .dencun →
       state.slot.toNat ≤ vote.1.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
-    (indexed : ∀ vote ∈ votes, vote.1.index = if .pectra ≤ fork then 0 else vote.2)
+    (indexed : ∀ vote ∈ votes, if .glamsterdam ≤ fork then
+        vote.1.index < 2 ∧ (isAttestationSameSlot state vote.1 = .ok true → vote.1.index = 0)
+      else vote.1.index = if .pectra ≤ fork then 0 else vote.2)
     (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot state vote.1.target.epoch)
+    (bounded : .glamsterdam ≤ fork → ∀ vote ∈ votes, ∀ committee,
+      getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
+        committee.size ≤ maxAttesters preset fork)
     (source : ∀ vote ∈ votes, vote.1.source =
       if vote.1.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
@@ -363,13 +401,17 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
   have positive : 0 < state.validators.data.size := by
     obtain ⟨index, -, inside⟩ := proposer
     omega
+  -- An epoch has two slots at least, and twice its slots fit in the buffer of roots.
+  have twoSlots := roots.twoSlots
+  have reach := roots.reach
+  have fitsRoots := preset.SLOTS_PER_HISTORICAL_ROOT.toNat_lt
   -- A block runs its attestations one after the other, each on the state that the one before left.
   --
   -- Each attestation pays the proposer a reward, which the budget must leave room for.
   --
   -- Each attestation passes on every state like the first, which has spent no budget.
-  obtain ⟨after, folded, flagged⟩ := foldlM_processAttestation_of_accepted_from altair beforeGloas
-    increment scaled positive
+  obtain ⟨after, folded, flagged⟩ := foldlM_processAttestation_of_accepted_from altair
+    increment scaled positive (by omega) (by omega)
     (fun (vote : AttestationData × CommitteeIndex) index =>
       getBlockRoot state vote.1.target.epoch = .ok vote.1.target.root ∧
       ∃ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee ∧
@@ -379,10 +421,10 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
       ⟨fun vote member => And.intro (recent vote member) (And.intro (slotEpoch vote member)
         (And.intro (past vote member) (And.intro (early vote member)
           (And.intro (deadline vote member) (And.intro (indexed vote member) (And.intro
-            (below vote member) (And.intro (source vote member) (sum vote member)))))))),
-        built⟩).imp
-      fun vote attestation ⟨⟨recent, slotEpoch, past, early, deadline, indexed, below, source, sum⟩,
-        head⟩ funds first shaped holds participation room => by
+            (below vote member) (And.intro (source vote member) (And.intro (sum vote member)
+              fun gloas => bounded gloas vote member)))))))), built⟩).imp
+      fun vote attestation ⟨⟨recent, slotEpoch, past, early, deadline, indexed, below, source, sum,
+        bounded⟩, head⟩ funds first shaped holds participation paid room => by
       -- The committee of the vote has a value, since its honest attestation reads it.
       obtain ⟨committee, committeeOk⟩ :
           ∃ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee := by
@@ -393,35 +435,39 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
           exact ⟨committee, mapError_ok_iff.mp found⟩
         · rename_i electra
           obtain ⟨committee, found, -⟩ := bind_ok_iff.mp read
-          rw [indexed, ite_eq_right electra] at found
+          have notGloas : ¬.glamsterdam ≤ fork := fun gloas =>
+            electra (Nat.le_trans (by decide) gloas)
+          rw [ite_eq_right notGloas, ite_eq_right electra] at indexed
+          rw [indexed] at found
           exact ⟨committee, mapError_ok_iff.mp found⟩
       -- An attestation changes only the flags of its attesters and the balance of the proposer.
       --
       -- So the next attestation reads the same committees, checkpoints, roots and keys.
-      obtain ⟨balances, previous, current, rfl⟩ := shaped
+      obtain ⟨balances, previous, current, payments, rfl⟩ := shaped
       -- Its honest attestation is the same on each such state, since it reads only those values.
       --
       -- The step reads only what the first state holds, so the honest attestation is accepted.
       obtain ⟨middle, processed, flagged⟩ := processAttestation_honestAttestation
         (state := { state with
           balances := balances, previousEpochParticipation := previous,
-          currentEpochParticipation := current }) altair beforeGloas parentSlot roots slotRoom
-        increment scaled holds participation room recent slotEpoch past early deadline indexed
-        below committeeOk source
+          currentEpochParticipation := current, builderPendingPayments := payments }) altair
+        parentSlot roots gloasRoots slotRoom increment scaled holds participation paid room recent
+        slotEpoch past early deadline
+        indexed
+        below committeeOk (fun gloas => bounded gloas committee committeeOk) source
         (fun index signer => registered index (mem_honestSigners.mp signer).2)
         (sum committee committeeOk) proposer head
       refine ⟨middle, processed, fun index ⟨rooted, other, otherOk, inside, honestIndex⟩ => ?_⟩
       rw [committeeOk, Except.ok.injEq] at otherOk
       subst otherOk
       exact flagged rooted index inside honestIndex)
-    state 0
-    ⟨state.balances, state.previousEpochParticipation, state.currentEpochParticipation, rfl⟩
-    (by rwa [Nat.zero_mul, Nat.add_zero]) participation (by rwa [Nat.zero_add])
+    state 0 (Shaped.refl state) (by rwa [Nat.zero_mul, Nat.add_zero]) participation
+    (paymentRoom_of_weight holds paymentRoom) (by rwa [Nat.zero_add])
   -- A flag once set stays set, so each honest member of each committee ends with the target flag.
   exact ⟨after, folded, fun vote member rooted committee committeeOk index inside honestIndex =>
     flagged vote member index ⟨rooted, committee, committeeOk, inside, honestIndex⟩⟩
 
-/-- From Electra until Gloas, the attestation steps accept the honest aggregates of slots.
+/-- From Electra, the attestation steps accept the honest aggregates of slots.
 
 Each aggregate covers the committees of the slot of its data that have an honest member.
 
@@ -433,18 +479,29 @@ The secret keys of the honest members of the committees of each slot must not su
 
 The active validators times the committees of each epoch must fit in 64 bits.
 
+From Gloas the index of each aggregate is its payload vote, 0 for a vote at its own slot.
+
+From Gloas the committees of each slot hold at most the largest number of attesters.
+
+From Gloas each pending payment plus the budget fits, and the buffer of roots reaches two epochs.
+
 Each honest member of each committee of each slot then holds the timely target flag.
 
 That needs the state to hold the target root for the first slot of the target epoch. -/
 theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
-    (electra : .pectra ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (electra : .pectra ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     (parentSlot : Slot) (roots : preset.RootsReachPreviousEpoch)
+    (gloasRoots : .glamsterdam ≤ fork →
+      2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (holds : WithinBudget budget scoreBound state)
     (participation : ParticipationMatches state)
+    (paymentRoom : ∀ gloas : .glamsterdam ≤ fork,
+      ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
+        payment.weight.toNat + budget < 2 ^ 64)
     {datas : List AttestationData}
     -- Each reward is at most 64 base reward ceilings for each validator of the registry, over 448.
     --
@@ -458,7 +515,9 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     (past : ∀ data ∈ datas, data.slot.toNat < state.slot.toNat)
     (early : ∀ data ∈ datas,
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
-    (indexed : ∀ data ∈ datas, data.index = 0)
+    (indexed : ∀ data ∈ datas, if .glamsterdam ≤ fork then
+        data.index < 2 ∧ (isAttestationSameSlot state data = .ok true → data.index = 0)
+      else data.index = 0)
     (shuffleRoom : ∀ data ∈ datas, (getActiveValidatorIndices state data.target.epoch).length *
       ((getCommitteeCountPerSlot state data.target.epoch).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
@@ -471,6 +530,10 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
         (getCommitteeCountPerSlot state data.target.epoch).toNat).mapM
       (fun position => getBeaconCommittee state data.slot position.toUInt64) = .ok committees →
         (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0)
+    (bounded : .glamsterdam ≤ fork → ∀ data ∈ datas, ∀ committees, (List.range
+        (getCommitteeCountPerSlot state data.target.epoch).toNat).mapM
+      (fun position => getBeaconCommittee state data.slot position.toUInt64) = .ok committees →
+        (committees.map (·.size)).sum ≤ maxAttesters preset fork)
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size)
     {attestations : List (Attestation preset fork)}
@@ -490,9 +553,13 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
   have positive : 0 < state.validators.data.size := by
     obtain ⟨index, -, inside⟩ := proposer
     omega
+  -- An epoch has two slots at least, and twice its slots fit in the buffer of roots.
+  have twoSlots := roots.twoSlots
+  have reach := roots.reach
+  have fitsRoots := preset.SLOTS_PER_HISTORICAL_ROOT.toNat_lt
   -- Each aggregate passes on every state like the first, which has spent no budget.
-  obtain ⟨after, folded, flagged⟩ := foldlM_processAttestation_of_accepted_from altair beforeGloas
-    increment scaled positive
+  obtain ⟨after, folded, flagged⟩ := foldlM_processAttestation_of_accepted_from altair
+    increment scaled positive (by omega) (by omega)
     (fun (data : AttestationData) index =>
       getBlockRoot state data.target.epoch = .ok data.target.root ∧
       ∃ committeeIndex committee,
@@ -504,33 +571,37 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
       ⟨fun data member => And.intro (recent data member) (And.intro (slotEpoch data member)
         (And.intro (past data member) (And.intro (early data member)
           (And.intro (indexed data member) (And.intro (shuffleRoom data member)
-            (And.intro (source data member) (sum data member))))))), built⟩).imp
-      fun data attestation ⟨⟨recent, slotEpoch, past, early, indexed, shuffleRoom, source, sum⟩,
-        head⟩ funds first shaped holds participation room => by
+            (And.intro (source data member) (And.intro (sum data member)
+              fun gloas => bounded gloas data member))))))), built⟩).imp
+      fun data attestation ⟨⟨recent, slotEpoch, past, early, indexed, shuffleRoom, source, sum,
+        bounded⟩, head⟩ funds first shaped holds participation paid room => by
       -- The committees of the slot have values, since the aggregate reads them.
       obtain ⟨committees, committeesOk⟩ := committees_of_honestSlotAggregate electra head
       rw [← slotEpoch] at committeesOk
-      obtain ⟨balances, previous, current, rfl⟩ := shaped
+      obtain ⟨balances, previous, current, payments, rfl⟩ := shaped
       -- The step reads only what the first state holds, so the honest aggregate is accepted.
       obtain ⟨middle, processed, flagged⟩ := processAttestation_honestSlotAggregate
         (state := { state with
           balances := balances, previousEpochParticipation := previous,
-          currentEpochParticipation := current }) electra beforeGloas parentSlot roots slotRoom
-        increment scaled holds participation room recent slotEpoch past early indexed
-        (by rw [← slotEpoch]; exact committeesOk) (by rw [← slotEpoch]; exact shuffleRoom) source
+          currentEpochParticipation := current, builderPendingPayments := payments }) electra
+        parentSlot roots gloasRoots slotRoom increment scaled holds participation paid room recent
+        slotEpoch past early
+        indexed
+        (by rw [← slotEpoch]; exact committeesOk)
+        (fun gloas => bounded gloas committees committeesOk)
+        (by rw [← slotEpoch]; exact shuffleRoom) source
         registered (sum committees committeesOk) proposer head
       refine ⟨middle, processed, fun index ⟨rooted, committeeIndex, committee, below, committeeOk,
         inside, honestIndex⟩ => ?_⟩
       exact flagged rooted committee (mem_of_mapM_getBeaconCommittee committeesOk
         (UInt64.lt_iff_toNat_lt.mp below) committeeOk) index inside honestIndex)
-    state 0
-    ⟨state.balances, state.previousEpochParticipation, state.currentEpochParticipation, rfl⟩
-    (by rwa [Nat.zero_mul, Nat.add_zero]) participation (by rwa [Nat.zero_add])
+    state 0 (Shaped.refl state) (by rwa [Nat.zero_mul, Nat.add_zero]) participation
+    (paymentRoom_of_weight holds paymentRoom) (by rwa [Nat.zero_add])
   exact ⟨after, folded, fun data member rooted committeeIndex committee below committeeOk index
     inside honestIndex => flagged data member index
       ⟨rooted, committeeIndex, committee, below, committeeOk, inside, honestIndex⟩⟩
 
-/-- From Altair until Gloas, the attestation steps keep a budget that grows with each step.
+/-- From Altair, the attestation steps keep a budget that grows with each step.
 
 Each step may raise it by one reward share, the bound of the reward of the proposer.
 
@@ -539,7 +610,7 @@ The registry must not be empty, and the budget must leave room for every share a
 The flags keep one entry for each validator. -/
 theorem foldlM_processAttestation_withinBudget {budget scoreBound : Nat}
     {checks : SignatureChecks} {parentSlot : Slot} (altair : .altair ≤ fork)
-    (beforeGloas : fork < .glamsterdam) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     (positive : 0 < state.validators.data.size) :
     ∀ {attestations : List (Attestation preset fork)} {after : BeaconState preset fork}
@@ -566,9 +637,9 @@ theorem foldlM_processAttestation_withinBudget {budget scoreBound : Nat}
     rw [List.length_cons] at room
     -- The step spends one share of the budget, and the rest of the list runs on its state.
     obtain ⟨middleValidators, raisedHolds, raisedParticipation, -⟩ :=
-      processAttestation_budgetStep altair beforeGloas increment scaled positive validators holds
+      processAttestation_budgetStep altair increment scaled positive validators holds
         participation room processed
-    have kept := foldlM_processAttestation_withinBudget altair beforeGloas increment scaled
+    have kept := foldlM_processAttestation_withinBudget altair increment scaled
       positive (spent := spent + 1) middleValidators raisedHolds raisedParticipation
       (by rw [show spent + 1 + rest.length = spent + (rest.length + 1) by omega]; exact room)
       computed
