@@ -148,7 +148,7 @@ def _code_with(forks: list[tuple[str, int]], message: str) -> int:
     [
         ([(FORK, 1)], "the first fork does not start at block 0"),
         ([("homestead", 0), (FORK, 5)], "the forks are not in the order of the timeline"),
-        ([(FORK, 0), ("hegota", 5)], "fork hegota not yet specified"),
+        ([(FORK, 0), ("pq", 5)], "fork pq not yet specified"),
     ],
 )
 def test_forks_that_no_chain_runs(forks: list[tuple[str, int]], message: str) -> None:

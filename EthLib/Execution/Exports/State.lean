@@ -107,8 +107,8 @@ The block is decoded at the fork, which must be Shapella or later. -/
 def withdrawalsRootExport (fork input block : ByteArray) : Result ByteArray := do
   -- An unknown fork has code 0.
   --
-  -- So does Hegotá, which is not yet specified.
-  let fork ← forkUpTo .glamsterdam fork
+  -- So does PQ, which is not yet specified.
+  let fork ← forkUpTo .hegota fork
   let pre ← toResult none (ofInput input)
   -- A block that does not decode has code 0.
   let b : Blocks.Block fork Item ← toResult none
@@ -140,7 +140,7 @@ From Paris on, a block pays no reward. -/
 def rewardsRootExport (forks input block : ByteArray) : Result ByteArray := do
   -- Forks of a chain that do not decode, or that break the order of the timeline, have code 0.
   --
-  -- So do an unknown fork and Hegotá.
+  -- So does an unknown fork.
   let config ← toResult none
     ((Blocks.Exports.chainOfForks forks).mapError fun (_, m) => UnreadArgument.mk m)
   let pre ← toResult none (ofInput input)

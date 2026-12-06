@@ -81,8 +81,8 @@ def test_logs_changed() -> None:
 
 
 def test_fork_not_specified() -> None:
-    with raises(EthWireError, "fork hegota not yet specified") as info:
-        receipts_match(69, "hegota", bytes(32), rlp.encode([]))
+    with raises(EthWireError, "fork pq not yet specified") as info:
+        receipts_match(69, "pq", bytes(32), rlp.encode([]))
     assert info.value.code == 0
 
 

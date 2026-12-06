@@ -31,7 +31,7 @@ Each ommer is at the fork of its own number on the chain `config`. -/
 def recentOf (config : ChainConfig) (block : String × ByteArray × List ByteArray) :
     Result RecentBlock := do
   let (name, header, ommers) := block
-  let fork ← forkUpTo .glamsterdam name.toUTF8
+  let fork ← forkUpTo .hegota name.toUTF8
   return ⟨fork, ← toResult "recent header rejected" (Codec.decode header),
     ← toResult "recent ommers rejected" (ommers.mapM fun ommer => do
       Header.ofItemAtNumber (forkAtBlock config) (← decode ommer))⟩
@@ -65,8 +65,8 @@ Each ommer is at the fork of its own number on the chain `config`.
 A block or a transaction that does not decode has the code of its block error. -/
 def blockOf (config : ChainConfig) (fork : String) (block : ByteArray) :
     Result ((fork : Fork) × Block fork Transactions.Transaction) := do
-  -- The transition holds up to Glamsterdam, and fails from Hegotá as not yet specified.
-  let fork ← forkUpTo .glamsterdam fork.toUTF8
+  -- The transition holds up to Hegotá, and fails at PQ as not yet specified.
+  let fork ← forkUpTo .hegota fork.toUTF8
   let raw : Block fork Item ← toResult none
     ((Block.decode (forkAtBlock config) block).mapError BlockError.encoding)
   let transactions ← raw.transactions.zipIdx.mapM fun (item, index) =>
@@ -124,7 +124,7 @@ def genesisOf (args : String × GenesisFields × ByteArray) : Result ByteArray :
     coinbase := coinbase, difficulty := difficulty, gasLimit := gasLimit, timestamp := timestamp,
     extraData := extraData, prevRandao := prevRandao, nonce := nonce,
     baseFeePerGas := baseFeePerGas, excessBlobGas := excessBlobGas, slotNumber := slotNumber }
-  let fork ← forkUpTo .glamsterdam fork.toUTF8
+  let fork ← forkUpTo .hegota fork.toUTF8
   -- The state is read by the export itself, so its errors have code 0.
   let alloc ← toResult none
     ((State.Exports.ofInput state).mapError fun e => UnreadArgument.mk e.message)

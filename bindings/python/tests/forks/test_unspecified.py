@@ -122,9 +122,40 @@ AT_GLAMSTERDAM = {
 }
 
 # The exports whose rules hold at Hegotá:
+# - the forms of transactions, blocks and receipts
+# - the checks of a header, of a transaction and of a block body
+# - the check of ommers, and the state roots after withdrawals and rewards
+# - the precompiles
 # - the preset parameters of Heze
 # - the containers that Heze keeps, such as a checkpoint
-AT_HEGOTA = {"consensus_parameters", "ssz_static", "api_json", "api_ssz"}
+#
+# Proof of work and the blob schedule stay rejected at Hegotá.
+AT_HEGOTA = {
+    "tx_type",
+    "tx_hash",
+    "recover_sender",
+    "intrinsic_gas",
+    "check",
+    "header_hash",
+    "reencode",
+    "transactions_root",
+    "withdrawals_root",
+    "validate_header",
+    "check_header",
+    "validate_size",
+    "validate_ommers",
+    "receipt_reencode",
+    "receipt_logs_bloom",
+    "state_withdrawals_root",
+    "state_rewards_root",
+    "check_body",
+    "precompile_run",
+    "precompile_price",
+    "consensus_parameters",
+    "ssz_static",
+    "api_json",
+    "api_ssz",
+}
 
 
 def _rejects(export: str, fork: str) -> None:

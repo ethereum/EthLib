@@ -244,8 +244,8 @@ def test_future_schedule_keeps_past_answers(answers: dict[str, dict[str, Any]]) 
 def test_unsupported_block_fork_is_rejected() -> None:
     """A block at an unspecified fork cannot be read under the last supported fork's rules."""
     chain = replay_chain()
-    chain = replace(chain, blocks=(("hegota", chain.blocks[0][1]), *chain.blocks[1:]))
-    with raises(rpc.RpcError, "fork hegota not yet specified") as error:
+    chain = replace(chain, blocks=(("pq", chain.blocks[0][1]), *chain.blocks[1:]))
+    with raises(rpc.RpcError, "fork pq not yet specified") as error:
         chain.serve([_request(METHODS[0], ["latest"])])
     assert error.value.code == 0
 
