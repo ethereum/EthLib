@@ -8333,7 +8333,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after a signed block of a fork, from a state of that fork or an earlier one.\n\nThe state advances to the slot of the block and upgrades at each fork epoch on the way.\n\nThe fork epochs are those of the configuration, with its replacements.\n\nThe block must be of the fork that the state then has.\n\nThe preset, the configuration and both forks are named by `str`, each fork up to Heze.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after a signed block of a fork, from a state of that fork or an earlier one.\n\nThe state advances to the slot of the block and upgrades at each fork epoch on the way.\n\nThe fork epochs are those of the configuration, with its replacements.\n\nThe block must be of the fork that the state then has.\n\nThe preset, the configuration and both forks are named by `str`, each fork up to PQ.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The state after signed blocks in order, as SSZ bytes, with each state root checked.",
    "signature":
@@ -8531,7 +8531,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after signed blocks in order, as SSZ bytes, across the fork epochs on the way.\n\nThe state may be of the fork of the first block or of an earlier one.\n\nBefore each block, the state advances to the slot of the block and upgrades at each fork epoch.\n\nEach block names its fork, which must be the fork that the state then has.\n\nThe preset, the configuration and every fork are named by `str`, each fork up to Heze.\n\nThe first block that fails stops the call with its error, as does a count of forks that differs.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after signed blocks in order, as SSZ bytes, across the fork epochs on the way.\n\nThe state may be of the fork of the first block or of an earlier one.\n\nBefore each block, the state advances to the slot of the block and upgrades at each fork epoch.\n\nEach block names its fork, which must be the fork that the state then has.\n\nThe preset, the configuration and every fork are named by `str`, each fork up to PQ.\n\nThe first block that fails stops the call with its error, as does a count of forks that differs.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The candidate genesis state of a block of the proof-of-work chain, as SSZ bytes.",
    "signature":
@@ -10386,7 +10386,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state that the upgrade to a fork makes of a state of the fork before, as SSZ bytes.\n\nThe preset, the configuration and the target fork are named by `str`.\n\nThe upgrades are those from Altair to Heze, each from the consensus fork before it.\n\nThe signature checks of the deposits at the upgrade to Gloas run unless the last argument is false."},
+   "The state that the upgrade to a fork makes of a state of the fork before, as SSZ bytes.\n\nThe preset, the configuration and the target fork are named by `str`.\n\nThe upgrades are those from Altair to PQ, each from the consensus fork before it.\n\nThe signature checks of the deposits at the upgrade to Gloas run unless the last argument is false."},
   {"summary":
    "The handler outcomes of each step of a fork choice case, from an anchor state and block.",
    "signature":

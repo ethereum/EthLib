@@ -30,11 +30,13 @@ One export runs a block operation on a state, and another one step of the epoch 
 
 Two more advance a state by some slots, and run the whole transition of a signed block.
 
-They take and return states as SSZ bytes, and accept forks up to Heze.
+They take and return states as SSZ bytes, and accept forks up to PQ.
 
 From Gloas, only the steps whose Gloas rule EthLib holds run.
 
-Another export upgrades a state to the next consensus fork, from Altair to Heze.
+At PQ the voluntary exit requests and the preregistration requests have no handler yet.
+
+Another export upgrades a state to the next consensus fork, from Altair to PQ.
 
 Another runs a signed block from a state of an earlier fork, across the fork epochs between.
 
@@ -47,6 +49,10 @@ The configuration of a name holds, with the replacements that a `dict` gives.
 The exports take the tuple of their arguments as typed Python values.
 
 It checks the BLS signatures, or accepts every signature for the vectors with placeholder ones.
+
+The BLS checks reject every leanXMSS signature and STARK proof.
+
+So a valid PQ case runs with the checks off.
 
 The vectors fix the answer of the execution layer to a payload, and so does the operation export.
 
@@ -100,9 +106,12 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
       toResult none (processSyncAggregate config checks state altair
         (← decodeInput (SyncAggregate preset) operation))
     else rejectArgument none s!"no operation sync_aggregate at {fork.name}"
-  | "voluntary_exit" | "voluntary_exit_churn" => do
-    toResult none (processVoluntaryExit config checks state
-      (← decodeInput SignedVoluntaryExit operation))
+  | "voluntary_exit" | "voluntary_exit_churn" =>
+    -- From PQ a voluntary exit is an execution request, not a block operation.
+    if fork < .pq then do
+      toResult none (processVoluntaryExit config checks state
+        (← decodeInput SignedVoluntaryExit operation))
+    else rejectArgument none s!"no operation {handler} at {fork.name}"
   | "execution_payload" =>
     if bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam then do
       toResult none (processExecutionPayload config (.constant executionValid) state
@@ -180,7 +189,9 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
 
 From Gloas a block must hold no deposit, and the execution payload leaves the block.
 
-The two PQ registration handlers run from Heze. -/
+The two PQ registration handlers run from Heze.
+
+It also holds the handlers that PQ drops, and the operation step rejects them at PQ. -/
 def gloasOperations : List String :=
   ["block_header", "payload_attestation", "execution_payload_bid", "builder_deposit_request",
     "builder_exit_request", "withdrawals", "proposer_slashing", "attester_slashing",
@@ -189,9 +200,10 @@ def gloasOperations : List String :=
     "bls_to_execution_change", "validator_pq_registration_request",
     "builder_pq_registration_request"]
 
-/-- The preset and the fork that UTF-8 names name, at a fork up to Heze. -/
-def transitionPresetAndFork (name fork : ByteArray) : Result (Preset × Fork) := do
-  return (← presetOf (← nameOf name), ← forkOf fork)
+/-- The preset and the fork that UTF-8 names name, at a fork up to `last`, Heze by default. -/
+def transitionPresetAndFork (name fork : ByteArray) (last : Fork := .hegota) :
+    Result (Preset × Fork) := do
+  return (← presetOf (← nameOf name), ← forkOf fork last)
 
 /-- The state after one step of the epoch transition of a handler of the vectors. -/
 def runEpochStep {preset : Preset} {fork : Fork} (config : Config) (handler : String)
@@ -260,7 +272,7 @@ def processOperationOf
     (args : String × String × String × ByteArray × ByteArray × Option PyValue × Bool × Bool) :
     Result ByteArray := do
   let (name, fork, handler, pre, operation, replacements, verify, executionValid) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   if .glamsterdam ≤ fork ∧ handler ∉ gloasOperations then
@@ -285,7 +297,7 @@ def processEpochOf
     (args : String × String × String × ByteArray × Option PyValue) :
     Result ByteArray := do
   let (name, fork, handler, pre, replacements) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) pre
   let after ← runEpochStep config handler state
@@ -305,7 +317,7 @@ def processSlotsOf
     (args : String × String × ByteArray × Option PyValue × UInt64) :
     Result ByteArray := do
   let (name, fork, pre, replacements, slots) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) pre
   let target ← toResult none (liftAccessor (liftArith (Uint64.addChecked state.slot slots)))
@@ -328,7 +340,7 @@ def stateTransitionOf
     (args : String × String × ByteArray × ByteArray × Option PyValue × Bool) :
     Result ByteArray := do
   let (name, fork, pre, block, replacements, verify) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   let state ← decodeInput (BeaconState preset fork) pre
@@ -347,7 +359,7 @@ The execution layer accepts every payload, as in the vectors, which fix no answe
 @[export eth_consensus_state_transition]
 def stateTransitionExport (args : PyValue) : Result PyValue := pyExport stateTransitionOf args
 
-/-- The consensus fork before a fork, from Altair to Heze. -/
+/-- The consensus fork before a fork, from Altair to PQ. -/
 def forkBefore : Fork → Result Fork
   | .altair => pure .phase0
   | .bellatrix => pure .altair
@@ -357,6 +369,7 @@ def forkBefore : Fork → Result Fork
   | .fusaka => pure .pectra
   | .glamsterdam => pure .fusaka
   | .hegota => pure .glamsterdam
+  | .pq => pure .hegota
   | fork => rejectArgument none s!"no upgrade to {fork.name}"
 
 /-- The state that the upgrade to a fork makes of a state of the fork before, as SSZ bytes. -/
@@ -366,7 +379,7 @@ def upgradeStateOf
   let (name, fork, pre, replacements, verify) := args
   let preset ← presetOf name
   -- The name is read as it is: a fork that is not a consensus fork, such as BPO2, has no upgrade.
-  let previous ← forkBefore (← forkUpTo .hegota fork.toUTF8)
+  let previous ← forkBefore (← forkUpTo .pq fork.toUTF8)
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   let state ← decodeInput (BeaconState preset previous) pre
@@ -378,7 +391,7 @@ def upgradeStateOf
 
 The preset, the configuration and the target fork are named by `str`.
 
-The upgrades are those from Altair to Heze, each from the consensus fork before it.
+The upgrades are those from Altair to PQ, each from the consensus fork before it.
 
 The signature checks of the deposits at the upgrade to Gloas run unless the last argument is false.
 -/
@@ -390,8 +403,8 @@ def stateTransitionAcrossOf
     (args : String × String × ByteArray × String × ByteArray × Option PyValue × Bool) :
     Result ByteArray := do
   let (name, fork, pre, blockFork, block, replacements, verify) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
-  let (_, blockFork) ← transitionPresetAndFork name.toUTF8 blockFork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
+  let (_, blockFork) ← transitionPresetAndFork name.toUTF8 blockFork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   let state ← decodeInput (BeaconState preset fork) pre
@@ -409,7 +422,7 @@ The fork epochs are those of the configuration, with its replacements.
 
 The block must be of the fork that the state then has.
 
-The preset, the configuration and both forks are named by `str`, each fork up to Heze.
+The preset, the configuration and both forks are named by `str`, each fork up to PQ.
 
 The signature checks run unless the last argument is false.
 
@@ -423,7 +436,7 @@ def stateTransitionsOf
     (args : String × String × ByteArray × Array ByteArray × Option PyValue × Bool) :
     Result ByteArray := do
   let (name, fork, pre, blocks, replacements, verify) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   let mut state ← decodeInput (BeaconState preset fork) pre
@@ -450,14 +463,14 @@ def stateTransitionsAcrossOf
     (args : String × String × ByteArray × Array String × Array ByteArray × Option PyValue × Bool) :
     Result ByteArray := do
   let (name, fork, pre, blockForks, blocks, replacements, verify) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   if blockForks.size != blocks.size then
     rejectArgument none s!"{blockForks.size} block forks for {blocks.size} blocks"
   let mut forked : ForkedBeaconState preset := ⟨fork, ← decodeInput (BeaconState preset fork) pre⟩
   for (blockFork, block) in blockForks.zip blocks do
-    let (_, blockFork) ← transitionPresetAndFork name.toUTF8 blockFork.toUTF8
+    let (_, blockFork) ← transitionPresetAndFork name.toUTF8 blockFork.toUTF8 .pq
     let signed ← decodeInput (SignedBeaconBlock preset blockFork) block
     forked := ⟨blockFork,
       ← toResult none (stateTransitionAcross config checks (.constant true) forked signed)⟩
@@ -472,7 +485,7 @@ Before each block, the state advances to the slot of the block and upgrades at e
 
 Each block names its fork, which must be the fork that the state then has.
 
-The preset, the configuration and every fork are named by `str`, each fork up to Heze.
+The preset, the configuration and every fork are named by `str`, each fork up to PQ.
 
 The first block that fails stops the call with its error, as does a count of forks that differs.
 
