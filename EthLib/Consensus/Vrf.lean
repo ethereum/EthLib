@@ -42,6 +42,11 @@ def computeVrfLeaf (secret : Bytes32) (index : UInt64) : Bytes32 :=
   Cryptography.Hash.Keccak.keccak256
     (VRF_LEAF_DOMAIN ++ ⟨secret.toArray⟩ ++ ⟨(ByteOrder.toLE 8 index.toNat).toArray⟩)
 
+/-- The node of a tree of secrets above two children: the hash of the left one, then the right. -/
+def hashVrfChildren (left right : Bytes32) : Bytes32 :=
+  -- `H(left || right)`, with `H` Keccak-256.
+  Cryptography.Hash.Keccak.keccak256 ⟨left.toArray ++ right.toArray⟩
+
 /-- Whether a reveal opens, under a VRF root, the leaf at the index of a slot.
 
 The leaf commits to the whole slot, and the low 31 bits of the slot choose the path. -/
@@ -52,8 +57,7 @@ def isValidVrfProof (vrfRoot : Bytes32) (slot : UInt64) (proof : VRFProof) : Boo
   --
   -- `v = H(proof_(h+1) || v)` if bit `h` of the slot is 1, else `v = H(v || proof_(h+1))`.
   let rebuilt := (Cryptography.Merkle.climb (m := Id)
-    (fun _ left right => Cryptography.Hash.Keccak.keccak256 ⟨left.toArray ++ right.toArray⟩)
-    ⟨0, slot.toNat⟩ leaf (proof.toList.drop 1)).run
+    (fun _ left right => hashVrfChildren left right) ⟨0, slot.toNat⟩ leaf (proof.toList.drop 1)).run
   -- The reveal is valid when the climb ends at the VRF root.
   rebuilt == vrfRoot
 

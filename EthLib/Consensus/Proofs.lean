@@ -208,6 +208,7 @@ public import EthLib.Consensus.Proofs.HonestContributionSignatures
 public import EthLib.Consensus.Proofs.HonestSlotAggregate
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.HonestProposer
+public import EthLib.Consensus.Proofs.HonestVrf
 public import EthLib.Consensus.Proofs.LightClient.Accountable
 public import EthLib.Consensus.Proofs.LightClient.Authenticate
 public import EthLib.Consensus.Proofs.LightClient.BestUpdates
