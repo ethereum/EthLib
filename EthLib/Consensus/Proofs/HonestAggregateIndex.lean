@@ -87,7 +87,7 @@ theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations
     {epoch : Epoch} {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex}
     {index : CommitteeIndex} {slot : Slot} {headRoot : Root} {headSlot : Slot}
     {committeeIndex : CommitteeIndex} {payloadStatus : PayloadStatus} {data : AttestationData}
-    {singles : List SingleAttestation} {aggregate : Attestation preset fork}
+    {singles : List (SingleAttestation fork)} {aggregate : Attestation preset fork}
     (assigned :
       getCommitteeAssignment config dutyState epoch validatorIndex = .ok (some (committee, index,
         slot)))

@@ -199,8 +199,9 @@ def Seen.recordExecutionPayloadEnvelope (seen : Seen)
 
 /-- From Gloas: the checks of a vote of the payload timeliness committee, at a time in ms. -/
 def validatePayloadAttestationMessage (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork) (message : PayloadAttestationMessage)
-    (currentTimeMs : UInt64) : Except ForkChoiceError ValidationResult :=
+    (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+    (message : PayloadAttestationMessage fork) (currentTimeMs : UInt64) :
+    Except ForkChoiceError ValidationResult :=
   let data := message.data
   let index := message.validatorIndex
   -- REJECT unless the epoch of the slot of the vote is at least `GLOAS_FORK_EPOCH`.
@@ -233,13 +234,15 @@ def validatePayloadAttestationMessage (config : Config) (checks : SignatureCheck
   (rejectUnless (committee.toList.contains index)
     "validator is not in the payload timeliness committee").andThenM fun _ => do
   -- REJECT unless it signed the data, under `DOMAIN_PTC_ATTESTER` at the epoch of the slot.
-  let valid ← isValidSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER data.slot data
-    validator.pubkey message.signature
+  --
+  -- The signature is BLS before PQ, and leanXMSS from PQ.
+  let valid ← isValidForkSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER data.slot data
+    validator.pubkey validator.xmssPubkey message.signature message.xmssSignature
   return rejectUnless valid "invalid payload attestation signature"
 
 /-- The keys after a valid vote on a payload: its slot and its member. -/
-def Seen.recordPayloadAttestationMessage (seen : Seen) (message : PayloadAttestationMessage) :
-    Seen :=
+def Seen.recordPayloadAttestationMessage (seen : Seen)
+    (message : PayloadAttestationMessage fork) : Seen :=
   { seen with
     payloadAttestationValidators :=
       (message.data.slot, message.validatorIndex) :: seen.payloadAttestationValidators }

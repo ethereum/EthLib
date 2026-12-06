@@ -163,7 +163,7 @@ def matchesRequest (attestation : Attestation preset fork) (dataRoot : Root) (sl
     attestation.data.index == committeeIndex
 
 /-- Whether a single attestation matches a request: its data root, slot and committee. -/
-def singleMatchesRequest (single : SingleAttestation) (dataRoot : Root) (slot : Slot)
+def singleMatchesRequest (single : SingleAttestation fork) (dataRoot : Root) (slot : Slot)
     (committeeIndex : CommitteeIndex) : Bool :=
   -- The source: the same data root, slot and committee index; the index is that of the message.
   hasRoot single.data dataRoot && single.data.slot == slot &&
@@ -172,7 +172,7 @@ def singleMatchesRequest (single : SingleAttestation) (dataRoot : Root) (slot : 
 /-- The aggregate of the collected attestations that match a data root, a slot and a committee. -/
 def aggregateAttestation (config : Config) (state : BeaconState preset fork)
     (optimistic : OptimisticStore preset fork) (attestations : List (Attestation preset fork))
-    (singles : List SingleAttestation) (dataRoot : Root) (slot : Slot)
+    (singles : List (SingleAttestation fork)) (dataRoot : Root) (slot : Slot)
     (committeeIndex : CommitteeIndex) : Except ErrorMessage (Attestation preset fork) :=
   -- Before Electra: the attestations.
   if before : fork < .pectra then do
@@ -254,7 +254,7 @@ def payloadAttestationDataResponse (config : Config) (store : Store preset fork)
 /-- The response of the aggregate endpoint, which names the consensus version of the state. -/
 def aggregateAttestationResponse (config : Config) (state : BeaconState preset fork)
     (optimistic : OptimisticStore preset fork) (attestations : List (Attestation preset fork))
-    (singles : List SingleAttestation) (dataRoot : Root) (slot : Slot)
+    (singles : List (SingleAttestation fork)) (dataRoot : Root) (slot : Slot)
     (committeeIndex : CommitteeIndex) : Except ErrorMessage ApiEnvelope :=
   -- The source: the version of the fork, and the aggregate as data.
   versioned fork

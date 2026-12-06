@@ -1174,7 +1174,7 @@ theorem getUpcomingProposalSlots_spec {state : BeaconState preset fork}
 
 /-- From Gloas: a signed payload attestation message passes the check at the epoch of its slot. -/
 theorem isValidSignatureAtSlot_getPayloadAttestationMessageSignature
-    {config : Config} {state : BeaconState preset fork} {message : PayloadAttestationMessage}
+    {config : Config} {state : BeaconState preset fork} {message : PayloadAttestationMessage fork}
     {key : Signatures.SecretKey} {signature : BLSSignature}
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature) :
     isValidSignatureAtSlot config .bls state DOMAIN_PTC_ATTESTER message.data.slot message.data
@@ -1188,7 +1188,8 @@ The fork choice checks it as an indexed vote whose one signer is the validator.
 The validator must have the public key of the secret key. -/
 theorem isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature
     {config : Config} {state : BeaconState preset fork}
-    {message : PayloadAttestationMessage} {key : Signatures.SecretKey} {signature : BLSSignature}
+    {message : PayloadAttestationMessage fork} {key : Signatures.SecretKey}
+    {signature : BLSSignature}
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
     (keyed : validator.pubkey = Signatures.skToPk key) (bound : 0 < preset.PTC_SIZE.toNat) :
@@ -1209,27 +1210,31 @@ theorem isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature
     SignatureChecks.bls]
   exact congrArg Except.ok verifies
 
-/-- From Gloas: a signed payload attestation message of the current slot passes the wire checks.
+/-- From Gloas to Heze: a signed payload attestation of the current slot passes the wire checks.
 
 These checks of the fork choice read only the slot of the message and its signature.
 
 The handler of the message also needs a known block, the slot of the state and a committee seat.
 
-The validator must have the public key of the secret key. -/
+The validator must have the public key of the secret key.
+
+The signer is BLS, so the theorem holds before PQ. -/
 theorem validatePtcMessage_getPayloadAttestationMessageSignature
     {config : Config} {store : Store preset fork} {state : BeaconState preset fork}
-    {message : PayloadAttestationMessage} {key : Signatures.SecretKey} {signature : BLSSignature}
+    {message : PayloadAttestationMessage fork} {key : Signatures.SecretKey}
+    {signature : BLSSignature}
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
     (keyed : validator.pubkey = Signatures.skToPk key) (bound : 0 < preset.PTC_SIZE.toNat)
-    (current : store.getCurrentSlot config = .ok message.data.slot) :
-    store.validatePtcMessage config .bls state { message with signature } bound = .ok () := by
+    (current : store.getCurrentSlot config = .ok message.data.slot) (before : fork < .pq) :
+    store.validatePtcMessage config .bls state { message with signature := fun _ => signature }
+      bound = .ok () := by
   have valid :=
     isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature signed found keyed
       bound
   unfold Store.validatePtcMessage
-  simp only [current, bind, Except.bind, ne_eq, not_true_eq_false, ite_false, valid,
-    Except.mapError, pure, Except.pure]
+  simp only [current, bind, Except.bind, ne_eq, not_true_eq_false, ite_false, dite_eq_left before,
+    valid, Except.mapError, pure, Except.pure]
   rfl
 
 /-- The root of preferences reads only the root of the genesis validators of the state. -/
@@ -1241,19 +1246,21 @@ theorem proposerPreferencesSigningRoot_of_genesisValidatorsRoot {config : Config
   unfold proposerPreferencesSigningRoot
   rw [sameChain]
 
-/-- From Gloas: preferences signed by their validator pass the check of their signature.
+/-- From Gloas to Heze: preferences signed by their validator pass the check of their signature.
 
 The validator must have the public key of the secret key in the state of the check.
 
-The signer may hold another state, of the same chain: the states share the genesis validators. -/
+The signer may hold another state, of the same chain: the states share the genesis validators.
+
+The signer is BLS, so the theorem holds before PQ. -/
 theorem isValidProposerPreferencesSignature_of_sign {config : Config}
-    {state signer : BeaconState preset fork} {signed : SignedProposerPreferences}
-    {key : Signatures.SecretKey} {validator : Validator}
+    {state signer : BeaconState preset fork} {signed : SignedProposerPreferences fork}
+    {key : Signatures.SecretKey} {validator : Validator} (before : fork < .pq)
     (registered : getValidator state signed.message.validatorIndex = .ok validator)
     (owned : validator.pubkey = Signatures.skToPk key)
     (sameChain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot)
     (signedBy : getProposerPreferencesSignature config signer signed.message key =
-      .ok signed.signature) :
+      .ok (signed.signature before)) :
     isValidProposerPreferencesSignature config .bls state signed = .ok true := by
   unfold getProposerPreferencesSignature at signedBy
   rw [proposerPreferencesSigningRoot_of_genesisValidatorsRoot sameChain] at signedBy
@@ -1264,8 +1271,8 @@ theorem isValidProposerPreferencesSignature_of_sign {config : Config}
   rw [signs', Except.ok.injEq] at signs
   subst signs
   unfold isValidProposerPreferencesSignature
-  simp only [registered, rooted, Except.mapError, bind, Except.bind, pure, Except.pure, owned,
-    SignatureChecks.bls]
+  simp only [registered, rooted, Except.mapError, bind, Except.bind, pure, Except.pure,
+    SignatureChecks.verifyAt, dite_eq_left before, owned, SignatureChecks.bls]
   exact congrArg Except.ok verifies
 
 /-- From Gloas: signed preferences name the dependent root of the head and the given values.
@@ -1274,11 +1281,14 @@ The dependent root is the ancestor of the head at the dependent slot of the prop
 
 The preferences pass the check of their signature.
 
-The state of the check must be of the same chain, and give the validator the key's public key. -/
+The state of the check must be of the same chain, and give the validator the key's public key.
+
+From PQ the signer makes no preferences, so the theorem says nothing there. -/
 theorem getSignedProposerPreferences_ok {config : Config}
     {store : Store preset fork} {signer state : BeaconState preset fork} {headRoot : Root}
     {proposalSlot : Slot} {validatorIndex : ValidatorIndex} {feeRecipient : ExecutionAddress}
-    {targetGasLimit : UInt64} {key : Signatures.SecretKey} {signed : SignedProposerPreferences}
+    {targetGasLimit : UInt64} {key : Signatures.SecretKey}
+    {signed : SignedProposerPreferences fork}
     (made : getSignedProposerPreferences config store signer headRoot proposalSlot validatorIndex
       feeRecipient targetGasLimit key = .ok signed)
     {validator : Validator} (registered : getValidator state validatorIndex = .ok validator)
@@ -1292,12 +1302,16 @@ theorem getSignedProposerPreferences_ok {config : Config}
       signed.message.targetGasLimit = targetGasLimit ∧
       isValidProposerPreferencesSignature config .bls state signed = .ok true := by
   unfold getSignedProposerPreferences at made
+  by_cases later : Fork.pq ≤ fork
+  · simp [later, throw, throwThe, MonadExceptOf.throw] at made
+  rw [dite_eq_right later] at made
   obtain ⟨dependentRoot, rooted, made⟩ := bind_ok_iff.mp made
   rw [mapError_ok_iff] at rooted
   obtain ⟨signature, signedBy, made⟩ := bind_ok_iff.mp made
   simp only [pure, Except.pure, Except.ok.injEq] at made
   subst made
   exact ⟨rooted, rfl, rfl, rfl, rfl,
-    isValidProposerPreferencesSignature_of_sign registered owned sameChain signedBy⟩
+    isValidProposerPreferencesSignature_of_sign (Nat.lt_of_not_le later) registered owned
+      sameChain signedBy⟩
 
 end EthLib.Consensus

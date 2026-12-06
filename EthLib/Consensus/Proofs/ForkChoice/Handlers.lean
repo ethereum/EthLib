@@ -754,7 +754,7 @@ theorem recordPtcVotes_onlyPtcVotes {gloas : .glamsterdam ≤ fork}
 
 /-- A vote of the payload committee changes only the vote maps. -/
 theorem onPayloadAttestationMessage_onlyPtcVotes {checks : SignatureChecks}
-    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     {after : Store preset fork}
     (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :
@@ -777,7 +777,7 @@ theorem onPayloadAttestationMessage_onlyPtcVotes {checks : SignatureChecks}
 
 /-- From Gloas, a vote of the payload committee keeps the clock. -/
 theorem onPayloadAttestationMessage_sameClock {checks : SignatureChecks}
-    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     {after : Store preset fork}
     (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :
@@ -1791,7 +1791,7 @@ theorem validatePayloadVote_ok_iff {gloas : .glamsterdam ≤ fork}
 
 /-- A vote of the payload committee for another slot than its block's changes nothing. -/
 theorem onPayloadAttestationMessage_of_other_slot {checks : SignatureChecks}
-    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     {state : BeaconState preset fork}
     (found : store.blockStates[message.data.beaconBlockRoot]? = some state)
     (other : message.data.slot ≠ state.slot) :
@@ -1801,7 +1801,7 @@ theorem onPayloadAttestationMessage_of_other_slot {checks : SignatureChecks}
 
 /-- A vote of the payload committee from a block does not read the signature checks. -/
 theorem onPayloadAttestationMessage_from_block {checks checks' : SignatureChecks}
-    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} :
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} :
     store.onPayloadAttestationMessage config checks gloas message true =
       store.onPayloadAttestationMessage config checks' gloas message true := by
   simp [onPayloadAttestationMessage]
@@ -1812,7 +1812,7 @@ The validator holds at least one position in the committee of that slot.
 
 At each of its positions, the store then holds both values of the vote for that block. -/
 theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
-    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     {state : BeaconState preset fork} {after : Store preset fork}
     (found : store.blockStates[message.data.beaconBlockRoot]? = some state)
     (same : message.data.slot = state.slot)

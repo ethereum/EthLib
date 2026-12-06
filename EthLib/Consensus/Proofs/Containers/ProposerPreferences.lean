@@ -20,7 +20,8 @@ open Serialization.Ssz
 instance : LawfulSszType ProposerPreferences :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulSszType SignedProposerPreferences :=
-  .container (by decide) (fun _ => rfl) (fun _ => rfl)
+instance {fork : Base.Fork} : LawfulSszType (SignedProposerPreferences fork) :=
+  .container ⟨by rw [SszFields.descs_signed_length]; rfl, by simp, by decide⟩ (fun _ => rfl)
+    (fun _ => rfl)
 
 end EthLib.Consensus

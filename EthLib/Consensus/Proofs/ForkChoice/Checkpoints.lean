@@ -228,7 +228,7 @@ theorem onAttesterSlashing_ordered {checks : SignatureChecks}
 
 /-- From Gloas, a vote of the payload committee keeps the checkpoints. -/
 theorem onPayloadAttestationMessage_ordered {checks : SignatureChecks}
-    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     (ordered : store.EpochsOrdered)
     (voted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :

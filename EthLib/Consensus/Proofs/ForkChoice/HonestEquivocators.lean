@@ -176,7 +176,7 @@ theorem onAttestation_equivocatingIndices {attestation : Attestation preset fork
 
 /-- From Gloas, a vote of the payload committee keeps the equivocators. -/
 theorem onPayloadAttestationMessage_equivocatingIndices {gloas : .glamsterdam ≤ fork}
-    {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     (voted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :
     after.equivocatingIndices = store.equivocatingIndices := by

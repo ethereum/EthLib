@@ -80,7 +80,14 @@ instance [NeZero (maxCommitteesPerSlot preset fork).toNat] :
     LawfulSszType (SignedAggregateAndProof preset fork) :=
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulSszType SingleAttestation := .container (by decide) (fun _ => rfl) (fun _ => rfl)
+instance : LawfulSszType (SingleAttestation fork) :=
+  .container ⟨by
+      by_cases before : fork < .pq
+      · have absent : ¬Base.Fork.pq ≤ fork := Nat.not_le.mpr before
+        simp [SszFields.descs, before, absent]
+      · have present : Base.Fork.pq ≤ fork := Nat.le_of_not_lt before
+        simp [SszFields.descs, before, present], by simp, by decide⟩
+    (fun _ => rfl) (fun _ => rfl)
 
 /-- The upgrade of an attestation to Gloas keeps its bits, data, signature and committee bits. -/
 theorem Attestation.upgradeToGloas_spec (pre : Attestation preset .fusaka) :

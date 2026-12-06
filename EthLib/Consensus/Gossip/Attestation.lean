@@ -241,7 +241,7 @@ def Seen.recordAttestation (seen : Seen) (target : Epoch) (attester : ValidatorI
 From Gloas the payload it sees is checked with the statuses of payloads. -/
 def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen : Seen)
     (store : Store preset fork) (statuses : PayloadStatuses) (_electra : .pectra ≤ fork)
-    (attestation : SingleAttestation) (currentTimeMs subnetId : UInt64) :
+    (attestation : SingleAttestation fork) (currentTimeMs subnetId : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let data := attestation.data
   let index := attestation.committeeIndex
@@ -282,9 +282,12 @@ def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen
   (rejectUnless (committee.contains attestation.attesterIndex)
     "attester is not a member of the committee").andThenM fun _ => do
   -- REJECT unless the attester signed the data, under `DOMAIN_BEACON_ATTESTER` at the target epoch.
+  --
+  -- The signature is BLS before PQ, and leanXMSS from PQ.
   let attester ← (getValidator state attestation.attesterIndex).mapError .accessor
-  let valid ← isValidSignatureAtEpoch config checks state DOMAIN_BEACON_ATTESTER data.target.epoch
-    data attester.pubkey attestation.signature
+  let valid ← isValidForkSignatureAtEpoch config checks state DOMAIN_BEACON_ATTESTER
+    data.target.epoch data attester.pubkey attester.xmssPubkey attestation.signature
+    attestation.xmssSignature
   (rejectUnless valid "invalid attestation signature").andThenM fun _ =>
   -- The checks of the target and of the finalized checkpoint, then from Gloas of the payload.
   voteOutcome store statuses data

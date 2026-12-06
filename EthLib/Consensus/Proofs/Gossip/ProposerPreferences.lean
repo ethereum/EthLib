@@ -20,7 +20,7 @@ open Base Uint64 Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {seen : Seen} {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
-  {signed : SignedProposerPreferences} {currentTimeMs : UInt64}
+  {signed : SignedProposerPreferences fork} {currentTimeMs : UInt64}
 
 /-- Preferences whose proposal slot and dependent root have valid preferences already are ignored.
 -/
@@ -33,7 +33,7 @@ theorem validateProposerPreferences_of_seen {earlier : ProposerPreferences}
 
 /-- Valid preferences record their key, so preferences with the same key are then ignored. -/
 theorem validateProposerPreferences_recordProposerPreferences
-    {other : SignedProposerPreferences}
+    {other : SignedProposerPreferences fork}
     (sameSlot : other.message.proposalSlot = signed.message.proposalSlot)
     (sameRoot : other.message.dependentRoot = signed.message.dependentRoot) :
     validateProposerPreferences config checks (seen.recordProposerPreferences signed) store gloas

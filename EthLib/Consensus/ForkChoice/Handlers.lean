@@ -504,19 +504,36 @@ def onAttesterSlashing (checks : SignatureChecks) (slashing : AttesterSlashing p
 
 /-- Check a vote of the payload committee from the wire: it is for the current slot, and signed.
 
-The signature is checked as an indexed vote with the validator as its only signer. -/
+Before PQ the signature is checked as an indexed vote with the validator as its only signer.
+
+From PQ blocks no longer carry the votes of the committee, as [EIP-8530][eip-8530] says.
+
+So there is no indexed vote, and the leanXMSS check verifies the signature of the validator.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features
+-/
 def validatePtcMessage (checks : SignatureChecks) (state : BeaconState preset fork)
-    (message : PayloadAttestationMessage) (bound : 0 < preset.PTC_SIZE.toNat) :
+    (message : PayloadAttestationMessage fork) (bound : 0 < preset.PTC_SIZE.toNat) :
     Except ForkChoiceError Unit := do
   -- The vote is for the current slot.
   let currentSlot ← store.getCurrentSlot config
   if message.data.slot ≠ currentSlot then
     throw (.ptcVoteNotCurrent message.data.slot currentSlot)
-  -- Its signature is valid as an indexed vote with the validator as its only signer.
-  let indexed : IndexedPayloadAttestation preset :=
-    ⟨⟨#[message.validatorIndex], by simpa using Nat.succ_le_of_lt bound⟩, message.data,
-      message.signature⟩
-  unless ← (isValidIndexedPayloadAttestation config checks state indexed).mapError .transition do
+  let valid ← if before : fork < .pq then
+    -- Before PQ, its signature is valid as an indexed vote with the validator as its only signer.
+    let indexed : IndexedPayloadAttestation preset :=
+      ⟨⟨#[message.validatorIndex], by simpa using Nat.succ_le_of_lt bound⟩, message.data,
+        message.signature before⟩
+    (isValidIndexedPayloadAttestation config checks state indexed).mapError .transition
+  else do
+    -- From PQ, the validator signed the vote under `DOMAIN_PTC_ATTESTER` at the epoch of its slot.
+    let validator ← (getValidator state message.validatorIndex).mapError .accessor
+    let domain ← (getDomain config state DOMAIN_PTC_ATTESTER
+      (some (computeEpochAtSlot preset message.data.slot))).mapError .accessor
+    let signingRoot ← (computeSigningRoot message.data domain).mapError .ssz
+    pure (checks.verifyAt validator.pubkey validator.xmssPubkey signingRoot message.signature
+      message.xmssSignature)
+  unless valid do
     throw (.invalidPayloadAttestation message.validatorIndex message.data.slot)
 
 /-- The store with both votes of a payload vote at the given positions, for its block.
@@ -547,7 +564,7 @@ The store must hold the state after the block that the vote names.
 
 A vote from a block skips the checks of the wire, since the block checked it. -/
 def onPayloadAttestationMessage (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
-    (message : PayloadAttestationMessage) (isFromBlock : Bool) :
+    (message : PayloadAttestationMessage fork) (isFromBlock : Bool) :
     Except ForkChoiceError (Store preset fork) := do
   -- A vote for another slot than that of the block it names changes nothing.
   let state ← store.blockState message.data.beaconBlockRoot
@@ -572,12 +589,15 @@ def notifyPtcMessages (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
     Except ForkChoiceError (Store preset fork) := do
   -- Nothing changes at slot 0.
   if state.slot = 0 then return store
-  -- Each signer of each aggregate votes in turn, as a vote from a block, with no signature.
+  -- Each signer of each aggregate votes in turn, as a vote from a block.
+  --
+  -- A vote from a block is not checked again, so its signature is all zero bytes.
   attestations.foldlM (init := store) fun store attestation => do
     let indexed ← (getIndexedPayloadAttestation config state gloas attestation).mapError .accessor
     indexed.attestingIndices.data.toList.foldlM (init := store) fun store index =>
       store.onPayloadAttestationMessage config checks gloas
-        ⟨index, attestation.data, Vector.replicate 96 0⟩ true
+        ⟨index, attestation.data, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩
+        true
 
 /-- The store with whether a block arrived in its own slot, before the attestations are due.
 

@@ -42,20 +42,28 @@ instance : SszType PayloadAttestationData :=
     (fun (beaconBlockRoot, slot, payloadPresent, blobDataAvailable) =>
       ⟨beaconBlockRoot, slot, payloadPresent, blobDataAvailable⟩)
 
-/-- The vote of one member of the committee, with its signature. -/
-structure PayloadAttestationMessage where
+/-- The vote of one member of the committee, with its signature.
+
+The signature is BLS before PQ, and leanXMSS from PQ, as [EIP-8530][eip-8530] specifies.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
+-/
+structure PayloadAttestationMessage (fork : Fork) where
   /-- The member. -/
   validatorIndex : ValidatorIndex
   /-- The vote. -/
   data : PayloadAttestationData
-  /-- The signature of the member on the vote. -/
-  signature : BLSSignature
-  deriving DecidableEq, Repr
+  /-- Before PQ: the BLS signature of the member on the vote. -/
+  signature : Until .pq fork BLSSignature
+  /-- From PQ: the leanXMSS signature of the member on the vote. -/
+  xmssSignature : Since .pq fork XMSSSignature
+  deriving DecidableEq
 
-instance : SszType PayloadAttestationMessage :=
+instance {fork : Fork} : SszType (PayloadAttestationMessage fork) :=
   .container ["validator_index", "data", "signature"]
-    (fun m => (m.validatorIndex, m.data, m.signature))
-    (fun (validatorIndex, data, signature) => ⟨validatorIndex, data, signature⟩)
+    (fun m => (m.validatorIndex, m.data, m.signature, m.xmssSignature))
+    (fun (validatorIndex, data, signature, xmssSignature) =>
+      ⟨validatorIndex, data, signature, xmssSignature⟩)
 
 /-- The payload timeliness committee of one slot, in committee order. -/
 abbrev PayloadTimelinessCommittee (preset : Preset) :=

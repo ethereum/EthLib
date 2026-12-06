@@ -40,8 +40,14 @@ instance : LawfulSszType BuilderExitRequest := .container (by decide) (fun _ => 
 instance : LawfulSszType PayloadAttestationData :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulSszType PayloadAttestationMessage :=
-  .container (by decide) (fun _ => rfl) (fun _ => rfl)
+instance {fork : Base.Fork} : LawfulSszType (PayloadAttestationMessage fork) :=
+  .container ⟨by
+      by_cases before : fork < .pq
+      · have absent : ¬Base.Fork.pq ≤ fork := Nat.not_le.mpr before
+        simp [SszFields.descs, before, absent]
+      · have present : Base.Fork.pq ≤ fork := Nat.le_of_not_lt before
+        simp [SszFields.descs, before, present], by simp, by decide⟩
+    (fun _ => rfl) (fun _ => rfl)
 
 instance {preset : Preset} [NeZero preset.PTC_SIZE.toNat] :
     LawfulSszType (PayloadAttestation preset) :=

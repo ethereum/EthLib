@@ -161,7 +161,7 @@ def getValidatorSignatureOf
     | "payload_attestation_message" => do
       let ⟨_⟩ ← gloasOf fork
       toResult none (getPayloadAttestationMessageSignature config state
-        (← decodeInput PayloadAttestationMessage object) key)
+        (← decodeInput (PayloadAttestationMessage fork) object) key)
     | "proposer_preferences" => do
       toResult none (getProposerPreferencesSignature config state
         (← decodeInput ProposerPreferences object) key)

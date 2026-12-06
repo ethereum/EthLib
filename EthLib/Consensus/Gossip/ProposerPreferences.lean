@@ -52,14 +52,17 @@ def proposerPreferencesSigningRoot (config : Config) (state : BeaconState preset
 
 /-- Whether the validator of some preferences signed them, under its key in a state.
 
+The signature is BLS before PQ, and leanXMSS from PQ.
+
 A validator index outside the registry is an error. -/
 def isValidProposerPreferencesSignature (config : Config) (checks : SignatureChecks)
-    (state : BeaconState preset fork) (signed : SignedProposerPreferences) :
+    (state : BeaconState preset fork) (signed : SignedProposerPreferences fork) :
     Except ForkChoiceError Bool := do
   -- The signature verifies under the key of the validator, on the signing root of the preferences.
   let validator ← (getValidator state signed.message.validatorIndex).mapError .accessor
   let root ← (proposerPreferencesSigningRoot config state signed.message).mapError .ssz
-  return checks.verify validator.pubkey (packBytes root) signed.signature
+  return checks.verifyAt validator.pubkey validator.xmssPubkey root signed.signature
+    signed.xmssSignature
 
 /-! ## The lookahead -/
 
@@ -82,8 +85,9 @@ def Seen.proposerPreferencesFor (seen : Seen) (key : Slot × Root) : Option Prop
 
 /-- From Gloas: the checks of the preferences of a proposer on their topic, at a time in ms. -/
 def validateProposerPreferences (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork) (signed : SignedProposerPreferences)
-    (currentTimeMs : UInt64) : Except ForkChoiceError ValidationResult :=
+    (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+    (signed : SignedProposerPreferences fork) (currentTimeMs : UInt64) :
+    Except ForkChoiceError ValidationResult :=
   let preferences := signed.message
   -- Let `e` be the epoch of the proposal slot.
   let proposalEpoch := computeEpochAtSlot preset preferences.proposalSlot
@@ -135,7 +139,8 @@ def validateProposerPreferences (config : Config) (checks : SignatureChecks) (se
   return rejectUnless valid "invalid proposer preferences signature"
 
 /-- The keys after valid preferences: their proposal slot and dependent root, with them. -/
-def Seen.recordProposerPreferences (seen : Seen) (signed : SignedProposerPreferences) : Seen :=
+def Seen.recordProposerPreferences (seen : Seen) (signed : SignedProposerPreferences fork) :
+    Seen :=
   let preferences := signed.message
   { seen with
     proposerPreferences :=

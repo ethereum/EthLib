@@ -260,7 +260,7 @@ end Envelope
 
 section PayloadAttestation
 
-variable {message : PayloadAttestationMessage} {currentTimeMs : UInt64} {current : Bool}
+variable {message : PayloadAttestationMessage fork} {currentTimeMs : UInt64} {current : Bool}
   {block : BeaconBlock preset fork} {blockState state : BeaconState preset fork}
   {validator : Validator} {committee : PayloadTimelinessCommittee preset} {valid : Bool}
 
@@ -275,7 +275,7 @@ theorem validatePayloadAttestationMessage_of_seen
 /-- A valid vote records its key, so a vote of the same member at the same slot is then ignored.
 -/
 theorem validatePayloadAttestationMessage_recordPayloadAttestationMessage
-    {other : PayloadAttestationMessage}
+    {other : PayloadAttestationMessage fork}
     (gloasSlot : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset other.data.slot)
     (sameSlot : other.data.slot = message.data.slot)
     (sameValidator : other.validatorIndex = message.validatorIndex) :
@@ -295,8 +295,9 @@ theorem validatePayloadAttestationMessage_eq
     (head : store.headState config = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seated : getPtc config state gloas message.data.slot = .ok committee)
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER message.data.slot
-      message.data validator.pubkey message.signature = .ok valid) :
+    (signature : isValidForkSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER
+      message.data.slot message.data validator.pubkey validator.xmssPubkey message.signature
+      message.xmssSignature = .ok valid) :
     validatePayloadAttestationMessage config checks seen store gloas message currentTimeMs =
       .ok ((rejectUnless (config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset message.data.slot)
           "payload attestation's slot is pre-gloas").andThen fun _ =>
@@ -326,8 +327,9 @@ theorem validatePayloadAttestationMessage_ignored
     (head : store.headState config = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seated : getPtc config state gloas message.data.slot = .ok committee)
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER message.data.slot
-      message.data validator.pubkey message.signature = .ok valid) :
+    (signature : isValidForkSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER
+      message.data.slot message.data validator.pubkey validator.xmssPubkey message.signature
+      message.xmssSignature = .ok valid) :
     (∃ reason, validatePayloadAttestationMessage config checks seen store gloas message
         currentTimeMs = .ok (.ignore reason)) ↔
       config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset message.data.slot ∧
@@ -349,8 +351,9 @@ theorem validatePayloadAttestationMessage_eq_accept
     (head : store.headState config = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seated : getPtc config state gloas message.data.slot = .ok committee)
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER message.data.slot
-      message.data validator.pubkey message.signature = .ok valid) :
+    (signature : isValidForkSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER
+      message.data.slot message.data validator.pubkey validator.xmssPubkey message.signature
+      message.xmssSignature = .ok valid) :
     validatePayloadAttestationMessage config checks seen store gloas message currentTimeMs =
         .ok accept ↔
       config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset message.data.slot ∧

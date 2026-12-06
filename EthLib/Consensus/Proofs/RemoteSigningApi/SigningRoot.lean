@@ -333,7 +333,7 @@ theorem getExecutionPayloadEnvelopeSignature_eq_of_requestSigningRoot
 
 /-- The root of the data of a payload attestation is the root its member signs. -/
 theorem getPayloadAttestationMessageSignature_eq_of_requestSigningRoot
-    {message : PayloadAttestationMessage} (forked : signing.forkInfo = .ofState state)
+    {message : PayloadAttestationMessage fork} (forked : signing.forkInfo = .ofState state)
     (rooted : requestSigningRoot (preset := preset) config
       (.payloadAttestationMessage signing message.data) = .ok root) :
     getPayloadAttestationMessageSignature config state message key =

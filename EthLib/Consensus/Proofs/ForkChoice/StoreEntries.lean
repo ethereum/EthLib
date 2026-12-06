@@ -199,7 +199,7 @@ private theorem recordPtcVotes_keeps {gloas : .glamsterdam ≤ fork}
       fun _ => rfl⟩
 
 private theorem onPayloadAttestationMessage_keeps {checks : SignatureChecks}
-    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     {after : Store preset fork}
     (accepted : a.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) : Fixes a after := by
@@ -610,7 +610,7 @@ theorem onAttesterSlashing_blockTimeliness {checks : SignatureChecks}
 
 /-- From Gloas, a vote of the payload committee keeps the timeliness of every block. -/
 theorem onPayloadAttestationMessage_blockTimeliness {checks : SignatureChecks}
-    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     {after : Store preset fork}
     (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :

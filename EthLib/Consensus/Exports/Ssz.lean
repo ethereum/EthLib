@@ -101,7 +101,7 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "AttesterSlashing", preset, fork => some ⟨AttesterSlashing preset fork⟩
   | "AggregateAndProof", preset, fork => some ⟨AggregateAndProof preset fork⟩
   | "SignedAggregateAndProof", preset, fork => some ⟨SignedAggregateAndProof preset fork⟩
-  | "SingleAttestation", _, fork => if .pectra ≤ fork then some ⟨SingleAttestation⟩ else none
+  | "SingleAttestation", _, fork => if .pectra ≤ fork then some ⟨SingleAttestation fork⟩ else none
   | "SyncCommittee", preset, fork => if .altair ≤ fork then some ⟨SyncCommittee preset⟩ else none
   | "SyncAggregate", preset, fork => if .altair ≤ fork then some ⟨SyncAggregate preset⟩ else none
   | "SyncCommitteeMessage", _, fork => if .altair ≤ fork then some ⟨SyncCommitteeMessage⟩ else none
@@ -189,7 +189,7 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "PayloadAttestationData", _, fork =>
     if .glamsterdam ≤ fork then some ⟨PayloadAttestationData⟩ else none
   | "PayloadAttestationMessage", _, fork =>
-    if .glamsterdam ≤ fork then some ⟨PayloadAttestationMessage⟩ else none
+    if .glamsterdam ≤ fork then some ⟨PayloadAttestationMessage fork⟩ else none
   | "PayloadAttestation", preset, fork =>
     if .glamsterdam ≤ fork then some ⟨PayloadAttestation preset⟩ else none
   | "IndexedPayloadAttestation", preset, fork =>
@@ -207,7 +207,7 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "ProposerPreferences", _, fork =>
     if .glamsterdam ≤ fork then some ⟨ProposerPreferences⟩ else none
   | "SignedProposerPreferences", _, fork =>
-    if .glamsterdam ≤ fork then some ⟨SignedProposerPreferences⟩ else none
+    if .glamsterdam ≤ fork then some ⟨SignedProposerPreferences fork⟩ else none
   -- From Bellatrix to Fulu the names also cover the containers of the Builder and Relay APIs.
   | "ValidatorRegistrationV1", _, fork =>
     if HasBuilderApi fork then some ⟨ValidatorRegistrationV1⟩ else none

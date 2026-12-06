@@ -106,14 +106,16 @@ private theorem honestSigners_ne_nil {honest : Finset ValidatorIndex}
     (sum : (((honestSigners honest committee).map key).map (·.val)).sum ≠ 0) :
     honestSigners honest committee ≠ [] := fun empty => sum (by simp [empty])
 
-/-- A single attestation is built whenever the signature of the data is. -/
+/-- Before PQ, a single attestation is built whenever the signature of the data is. -/
 private theorem constructSingleAttestation_exists_ok {config : Config} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {index : ValidatorIndex} {key : Signatures.SecretKey}
-    {signature : BLSSignature}
+    {signature : BLSSignature} (before : fork < .pq)
     (signed : getAttestationSignature config state data key = .ok signature) :
     ∃ single, constructSingleAttestation config state data committeeIndex index key = .ok single :=
-  ⟨{ committeeIndex, attesterIndex := index, data, signature },
-    by rw [constructSingleAttestation, signed, ok_bind]; rfl⟩
+  have later : ¬Fork.pq ≤ fork := Nat.not_le_of_lt before
+  ⟨{ committeeIndex, attesterIndex := index, data, signature := fun _ => signature
+     xmssSignature := fun pq => absurd pq later },
+    by rw [constructSingleAttestation, dite_eq_right later, signed, ok_bind]; rfl⟩
 
 /-- Before Electra, the attestation of a member of the committee of the data is built.
 
@@ -133,7 +135,7 @@ private theorem constructAttestation_exists_ok {config : Config} {before : fork 
 /-- Single attestations of signers on the data and the committee are all kept by their filter. -/
 private theorem filter_singles_eq {config : Config} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {signers : List ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} {singles : List SingleAttestation}
+    {key : ValidatorIndex → Signatures.SecretKey} {singles : List (SingleAttestation fork)}
     (made : List.Forall₂ (fun index single =>
       constructSingleAttestation config state data committeeIndex index (key index) = .ok single)
         signers singles) :
@@ -165,8 +167,10 @@ The committee has a value, and before Gloas it fits the bits of an attestation.
 
 From Electra its index is below the largest number of committees of a slot.
 
-The signatures of the data by the honest members do not aggregate to the point at infinity. -/
-theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
+The signatures of the data by the honest members do not aggregate to the point at infinity.
+
+The signers are BLS, so the theorem holds before PQ. -/
+theorem honestAttestation_exists_ok (beforePq : fork < .pq) {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {committee : Array ValidatorIndex}
     (indexed : ¬.pectra ≤ fork → data.index = committeeIndex)
@@ -197,7 +201,7 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     obtain ⟨singles, mapped⟩ := mapM_exists_ok (xs := honestSigners honest committee)
       (f := fun index =>
         constructSingleAttestation config state data committeeIndex index (key index))
-      fun index _ => constructSingleAttestation_exists_ok (signed index).choose_spec
+      fun index _ => constructSingleAttestation_exists_ok beforePq (signed index).choose_spec
     have made := List.mapM_eq_ok_iff_forall₂.mp mapped
     have kept := filter_singles_eq made
     have aggregated : ∃ aggregate : Attestation preset fork,
@@ -215,17 +219,19 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
       -- The signatures are those of one message by the keys.
       have keysSigned : List.Forall₂
           (fun secret signature => Signatures.sign secret message = .ok signature)
-          ((honestSigners honest committee).map key) (singles.map (·.signature)) := by
+          ((honestSigners honest committee).map key) (singles.map (·.signature beforePq)) := by
         rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
         exact made.imp fun index single made => mapError_ok_iff.mp
-          ((signs _).symm.trans (constructSingleAttestation_spec made).2.2.2)
-      rcases fault with ⟨single, member, outside⟩ | ⟨earlier, above⟩ | ⟨error, failedAggregate⟩ |
-        infinity
+          ((signs _).symm.trans (constructSingleAttestation_spec made).2.2.2.2)
+      rcases fault with ⟨single, member, outside⟩ | ⟨earlier, above⟩ | later |
+        ⟨_, error, failedAggregate⟩ | ⟨_, infinity⟩
       · -- The attester of a single attestation is an honest member of the committee.
         obtain ⟨index, signer, made⟩ := exists_mem_of_forall₂ made.flip member
         obtain ⟨attester, -⟩ := constructSingleAttestation_spec made
         exact outside (attester ▸ (mem_honestSigners.mp signer).1)
       · exact Nat.not_le_of_lt above (fits earlier)
+      · -- The signers are BLS before PQ.
+        exact absurd later (Nat.not_le_of_lt beforePq)
       · -- So they aggregate.
         obtain ⟨signature, aggregated⟩ := Signatures.aggregate_sign_exists_ok keysSigned nonempty
         rw [aggregated] at failedAggregate
@@ -312,13 +318,13 @@ theorem honestAttestation_spec (electra : .pectra ≤ fork) {honest : Finset Val
   obtain ⟨singles, singlesOk, built⟩ := bind_ok_iff.mp built
   have made := List.mapM_eq_ok_iff_forall₂.mp singlesOk
   have kept := filter_singles_eq made
-  obtain ⟨-, other, otherOk, -, bits, sameData, -, aggregated⟩ :=
+  obtain ⟨-, other, otherOk, -, bits, sameData, -, before, aggregated⟩ :=
     constructAggregateOfSingleAttestations_spec built
   rw [committeeOk, Except.ok.injEq] at otherOk
   subst otherOk
   refine ⟨committee, committeeOk,
     getCommitteeIndices_constructAggregateOfSingleAttestations electra built, sameData, ?_,
-    singles.map (·.signature), ?_, by rw [kept] at aggregated; exact aggregated⟩
+    singles.map (·.signature before), ?_, by rw [kept] at aggregated; exact aggregated⟩
   · -- The attesters of the single attestations are exactly the honest signers.
     rw [bits, kept]
     congr 1
@@ -337,7 +343,7 @@ theorem honestAttestation_spec (electra : .pectra ≤ fork) {honest : Finset Val
       exact ⟨single, member,
         decide_eq_true_iff.mpr (constructSingleAttestation_spec singleMade).1⟩
   · rw [List.forall₂_map_right_iff]
-    exact made.imp fun _ _ singleMade => (constructSingleAttestation_spec singleMade).2.2.2
+    exact made.imp fun _ _ singleMade => (constructSingleAttestation_spec singleMade).2.2.2.2
 
 /-- Before Electra, the honest attestation of a committee holds its data.
 

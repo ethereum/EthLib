@@ -365,7 +365,7 @@ theorem producePayloadAttestationData_internal_iff {config : Config}
 /-- Before Electra, a built aggregate comes from the first matching attestation. -/
 private theorem aggregateAttestation_lt {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (before : fork < .pectra)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
@@ -388,7 +388,7 @@ private theorem aggregateAttestation_lt {state : BeaconState preset fork}
 /-- From Electra, a built aggregate comes from the first matching single attestation. -/
 private theorem aggregateAttestation_ge {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
@@ -413,7 +413,7 @@ private theorem aggregateAttestation_ge {state : BeaconState preset fork}
 /-- An aggregate has the requested data root and slot, and the node it votes for is verified. -/
 theorem aggregateAttestation_matching {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
@@ -440,7 +440,7 @@ theorem aggregateAttestation_matching {state : BeaconState preset fork}
 That data has the requested committee index. -/
 theorem aggregateAttestation_construct_of_lt_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (before : fork < .pectra)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
@@ -457,7 +457,7 @@ theorem aggregateAttestation_construct_of_lt_electra {state : BeaconState preset
 /-- From Electra, an aggregate is the honest aggregate of the single attestations with its data. -/
 theorem aggregateAttestation_construct_of_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
@@ -474,7 +474,7 @@ theorem aggregateAttestation_construct_of_electra {state : BeaconState preset fo
 The aggregate and each such attestation have one bit for each member of the committee. -/
 theorem aggregateAttestation_bits_of_lt_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (before : fork < .pectra)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
@@ -500,7 +500,7 @@ theorem aggregateAttestation_bits_of_lt_electra {state : BeaconState preset fork
 A single attestation matches when it has the data of the aggregate and the requested committee. -/
 theorem aggregateAttestation_attesters_of_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
@@ -515,7 +515,7 @@ theorem aggregateAttestation_attesters_of_electra {state : BeaconState preset fo
 /-- From Electra, the committee bits of an aggregate mark the requested committee alone. -/
 theorem aggregateAttestation_committeeBits_of_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
@@ -529,7 +529,7 @@ theorem aggregateAttestation_committeeBits_of_electra {state : BeaconState prese
 The registry must hold each signer's public key, and their secret keys must not sum to zero. -/
 theorem aggregateAttestation_valid_of_lt_electra {config : Config}
     {state : BeaconState preset fork} {optimistic : OptimisticStore preset fork}
-    {attestations : List (Attestation preset fork)} {singles : List SingleAttestation}
+    {attestations : List (Attestation preset fork)} {singles : List (SingleAttestation fork)}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex}
     {aggregate : Attestation preset fork} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} (before : fork < .pectra)
@@ -554,7 +554,7 @@ The registry must hold each signer's public key, and their secret keys must not 
 From Gloas, the number of signers must fit the bound of the check. -/
 theorem aggregateAttestation_valid_of_electra {config : Config}
     {state : BeaconState preset fork} {optimistic : OptimisticStore preset fork}
-    {attestations : List (Attestation preset fork)} {singles : List SingleAttestation}
+    {attestations : List (Attestation preset fork)} {singles : List (SingleAttestation fork)}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex}
     {aggregate : Attestation preset fork} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} (electra : .pectra ≤ fork)
@@ -602,7 +602,7 @@ private theorem constructAggregate_ne_indexOutOfRange {state : BeaconState prese
 That case is a committee index not below the most committees a slot can have. -/
 private theorem constructAggregateOfSingleAttestations_indexOutOfRange_iff
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
-    {singles : List SingleAttestation} :
+    {singles : List (SingleAttestation fork)} :
     (∃ index limit,
       constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .error (.indexOutOfRange index limit)) ↔
@@ -623,7 +623,9 @@ private theorem constructAggregateOfSingleAttestations_indexOutOfRange_iff
   split at failed
   · simp [throw, throwThe, MonadExceptOf.throw] at failed
   split at failed
-  · rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
+  · split at failed
+    · simp [throw, throwThe, MonadExceptOf.throw] at failed
+    rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
     · obtain ⟨_, -, mapped⟩ := mapError_eq_error_iff.mp failed
       cases mapped
     · rename_i signature
@@ -635,7 +637,7 @@ private theorem constructAggregateOfSingleAttestations_indexOutOfRange_iff
 It needs a code other than 500, the code of an internal error. -/
 theorem aggregateAttestation_error_iff_of_lt_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {code : Nat} (before : fork < .pectra)
     (notInternal : code ≠ 500) :
     (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
@@ -665,7 +667,7 @@ theorem aggregateAttestation_error_iff_of_lt_electra {state : BeaconState preset
 It needs a code other than 500, the code of an internal error. -/
 theorem aggregateAttestation_error_iff_of_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {code : Nat} (electra : .pectra ≤ fork)
     (notInternal : code ≠ 500) :
     (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
@@ -707,7 +709,7 @@ The construction joins the attestations with the data of the first match.
 That refusal also needs a match whose block is verified. -/
 theorem aggregateAttestation_internal_iff_of_lt_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (before : fork < .pectra) :
     (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
@@ -734,7 +736,7 @@ The construction joins the single attestations of the committee with the data of
 That refusal also needs a match whose node is verified. -/
 theorem aggregateAttestation_internal_iff_of_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (electra : .pectra ≤ fork) :
     (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
@@ -783,8 +785,9 @@ theorem mem_filter_data_of_find?_matchesRequest
 /-- The first match is among the single attestations of the committee with its data.
 
 The construction from Electra joins exactly those. -/
-theorem mem_filter_data_committee_of_find?_singleMatchesRequest {singles : List SingleAttestation}
-    {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex} {first : SingleAttestation}
+theorem mem_filter_data_committee_of_find?_singleMatchesRequest
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
+    {committeeIndex : CommitteeIndex} {first : SingleAttestation fork}
     (found : singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) = some first) :
     first ∈ singles.filter (fun single =>
       single.data = first.data ∧ single.committeeIndex = committeeIndex) := by
@@ -803,7 +806,7 @@ The third is that the signature of such an attestation does not decode.
 The fourth is that their signatures aggregate to the point at infinity. -/
 theorem aggregateAttestation_internal_iff_faults_of_lt_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (before : fork < .pectra) :
     (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
@@ -832,18 +835,20 @@ theorem aggregateAttestation_internal_iff_faults_of_lt_electra {state : BeaconSt
   rw [Signatures.exists_aggregate_map_eq_error_iff
       (mem_filter_data_of_find?_matchesRequest found)]
 
-/-- From Electra, code 500 of the aggregate answer comes exactly when one of five faults occurs.
+/-- From Electra, code 500 of the aggregate answer comes exactly when one of six faults occurs.
 
 That refusal also needs a verified first match, and an index below the most committees of a slot.
 
 The committee has no value, an attester is outside it, or before Gloas it is too large.
 
-The fourth is that the signature of a joined single attestation does not decode.
+The fourth is that the fork is PQ or later, where the single attestations carry no BLS signature.
 
-The fifth is that their signatures aggregate to the point at infinity. -/
+The fifth is that the signature of a joined single attestation does not decode.
+
+The sixth is that their signatures aggregate to the point at infinity. -/
 theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (electra : .pectra ≤ fork) :
     (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
@@ -860,22 +865,24 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
                 single.attesterIndex ∉ committee) ∨
               -- Before Gloas, the committee has more members than the limit of an attestation.
               (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) ∨
+              -- From PQ, the single attestations carry no BLS signature.
+              Fork.pq ≤ fork ∨
               -- The signature of such a single attestation does not decode.
-              (∃ single ∈ singles.filter (fun single =>
+              (∃ before : fork < .pq, ∃ single ∈ singles.filter (fun single =>
                 single.data = first.data ∧ single.committeeIndex = committeeIndex),
-                ∃ error, G2.uncompress single.signature = .error error) ∨
+                ∃ error, G2.uncompress (single.signature before) = .error error) ∨
               -- Their signatures aggregate to the point at infinity.
-              Signatures.aggregate ((singles.filter (fun single =>
+              ∃ before : fork < .pq, Signatures.aggregate ((singles.filter (fun single =>
                 single.data = first.data ∧ single.committeeIndex = committeeIndex)).map
-                  (·.signature)).toArray = .ok Signatures.G2_POINT_AT_INFINITY)) := by
+                  (·.signature before)).toArray = .ok Signatures.G2_POINT_AT_INFINITY)) := by
   rw [aggregateAttestation_internal_iff_of_electra electra]
   refine exists_congr fun first => and_congr_right fun found => and_congr_right fun _ =>
     and_congr_right fun inside => ?_
   -- The first match has the requested slot.
   have matched := List.find?_some found
   simp only [singleMatchesRequest, Bool.and_eq_true, beq_iff_eq] at matched
-  rw [exists_constructAggregateOfSingleAttestations_eq_error_iff, matched.1.2,
-    Signatures.exists_aggregate_map_eq_error_iff
+  rw [exists_constructAggregateOfSingleAttestations_eq_error_iff, matched.1.2]
+  simp only [Signatures.exists_aggregate_map_eq_error_iff
       (mem_filter_data_committee_of_find?_singleMatchesRequest found)]
   -- An index in range is not a fault.
   simp only [UInt64.not_le.mpr inside, false_or]
@@ -1209,7 +1216,7 @@ theorem produceSyncCommitteeContribution_internal_iff {state : BeaconState prese
 It needs a code other than 500, the code of an internal error. -/
 theorem aggregateAttestationResponse_error_iff {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
-    {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
+    {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {code : Nat} (notInternal : code ≠ 500) :
     (∃ error, aggregateAttestationResponse config state optimistic attestations singles dataRoot
       slot committeeIndex = .error error ∧ error.code = code) ↔
@@ -1276,7 +1283,7 @@ It needs a preset with at least one committee per slot. -/
 theorem aggregateAttestationResponse_eq_error_iff
     [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     {state : BeaconState preset fork} {optimistic : OptimisticStore preset fork}
-    {attestations : List (Attestation preset fork)} {singles : List SingleAttestation}
+    {attestations : List (Attestation preset fork)} {singles : List (SingleAttestation fork)}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex} {error : ErrorMessage} :
     aggregateAttestationResponse config state optimistic attestations singles dataRoot slot
         committeeIndex = .error error ↔

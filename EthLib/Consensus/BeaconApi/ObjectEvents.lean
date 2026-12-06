@@ -64,7 +64,7 @@ inductive ObjectEvent (preset : Preset) (fork : Fork) where
   /-- Before Electra: an attestation that passed gossip. -/
   | attestation (early : fork < .pectra) (attestation : Attestation preset fork)
   /-- From Electra: a single attestation that passed gossip. -/
-  | singleAttestation (electra : .pectra ≤ fork) (attestation : SingleAttestation)
+  | singleAttestation (electra : .pectra ≤ fork) (attestation : SingleAttestation fork)
   /-- A voluntary exit that passed gossip. -/
   | voluntaryExit (signed : SignedVoluntaryExit)
   /-- From Capella: a change of credentials that passed gossip. -/
@@ -89,9 +89,11 @@ inductive ObjectEvent (preset : Preset) (fork : Fork) where
   | executionPayloadBid (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadBid preset fork)
   /-- From Gloas: a payload vote that passed gossip. -/
-  | payloadAttestationMessage (gloas : .glamsterdam ≤ fork) (message : PayloadAttestationMessage)
+  | payloadAttestationMessage (gloas : .glamsterdam ≤ fork)
+    (message : PayloadAttestationMessage fork)
   /-- From Gloas: proposer preferences that passed gossip. -/
-  | proposerPreferences (gloas : .glamsterdam ≤ fork) (signed : SignedProposerPreferences)
+  | proposerPreferences (gloas : .glamsterdam ≤ fork)
+    (signed : SignedProposerPreferences fork)
 
 namespace ObjectEvent
 

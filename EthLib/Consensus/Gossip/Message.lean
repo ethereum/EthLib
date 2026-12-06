@@ -43,7 +43,7 @@ inductive GossipMessage (preset : Preset) (fork : Fork) where
   | beaconAttestation (early : fork < .pectra) (attestation : Attestation preset fork)
     (subnetId : UInt64)
   /-- From Electra: a single attestation, on an attestation subnet. -/
-  | singleAttestation (electra : .pectra ≤ fork) (attestation : SingleAttestation)
+  | singleAttestation (electra : .pectra ≤ fork) (attestation : SingleAttestation fork)
     (subnetId : UInt64)
   /-- A signed aggregate of attestations, with the proof that its sender aggregates. -/
   | aggregateAndProof (signed : SignedAggregateAndProof preset fork)
@@ -59,12 +59,14 @@ inductive GossipMessage (preset : Preset) (fork : Fork) where
   | dataColumnSidecar (fulu : .fusaka ≤ fork) (sidecar : DataColumnSidecar preset fork)
     (subnetId : UInt64)
   /-- From Gloas: the signed preferences of a proposer. -/
-  | proposerPreferences (gloas : .glamsterdam ≤ fork) (signed : SignedProposerPreferences)
+  | proposerPreferences (gloas : .glamsterdam ≤ fork)
+    (signed : SignedProposerPreferences fork)
   /-- From Gloas: a signed envelope that reveals the payload of a block. -/
   | executionPayloadEnvelope (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadEnvelope preset fork)
   /-- From Gloas: a vote of the payload timeliness committee. -/
-  | payloadAttestationMessage (gloas : .glamsterdam ≤ fork) (message : PayloadAttestationMessage)
+  | payloadAttestationMessage (gloas : .glamsterdam ≤ fork)
+    (message : PayloadAttestationMessage fork)
   /-- From Gloas: a signed bid of a builder. -/
   | executionPayloadBid (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadBid preset fork)

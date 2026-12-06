@@ -91,10 +91,10 @@ The report itself also prints the number of rules at each fork.
 | bellatrix | 1419 | 15 |
 | shapella | 1430 | 15 |
 | dencun | 1439 | 15 |
-| pectra | 1461 | 15 |
-| fusaka | 1467 | 15 |
-| glamsterdam | 1601 | 17 |
-| hegota | 1587 | 17 |
+| pectra | 1462 | 15 |
+| fusaka | 1468 | 15 |
+| glamsterdam | 1602 | 17 |
+| hegota | 1588 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.

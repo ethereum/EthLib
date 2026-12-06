@@ -218,7 +218,8 @@ inductive Reachable (config : Config) (anchorState : BeaconState preset fork)
       Reachable config anchorState anchorBlock after
   /-- From Gloas, the store after a vote of a member of the payload committee. -/
   | payloadAttestation {store after : Store preset fork} {checks : SignatureChecks}
-      {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool} :
+      {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork}
+      {isFromBlock : Bool} :
     Reachable config anchorState anchorBlock store →
       store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
       Reachable config anchorState anchorBlock after

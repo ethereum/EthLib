@@ -48,7 +48,7 @@ def GossipTopic.messageDesc (preset : Preset) (fork : Fork) : GossipTopic → De
   | .beaconBlock => SszType.desc (SignedBeaconBlock preset fork)
   | .beaconAggregateAndProof => SszType.desc (SignedAggregateAndProof preset fork)
   | .beaconAttestation _ =>
-    if .pectra ≤ fork then SszType.desc SingleAttestation
+    if .pectra ≤ fork then SszType.desc (SingleAttestation fork)
     else SszType.desc (Attestation preset fork)
   | .voluntaryExit => SszType.desc SignedVoluntaryExit
   | .proposerSlashing => SszType.desc (ProposerSlashing fork)
@@ -62,8 +62,8 @@ def GossipTopic.messageDesc (preset : Preset) (fork : Fork) : GossipTopic → De
   | .dataColumnSidecar _ => SszType.desc (DataColumnSidecar preset fork)
   | .executionPayloadBid => SszType.desc (SignedExecutionPayloadBid preset fork)
   | .executionPayload => SszType.desc (SignedExecutionPayloadEnvelope preset fork)
-  | .payloadAttestationMessage => SszType.desc PayloadAttestationMessage
-  | .proposerPreferences => SszType.desc SignedProposerPreferences
+  | .payloadAttestationMessage => SszType.desc (PayloadAttestationMessage fork)
+  | .proposerPreferences => SszType.desc (SignedProposerPreferences fork)
 
 /-- The SSZ type of the message of a topic at a fork, if the fork lists the topic. -/
 def topicDesc (preset : Preset) (config : Config) (fork : Fork) (topic : GossipTopic) :

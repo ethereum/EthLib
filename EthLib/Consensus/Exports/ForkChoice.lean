@@ -129,7 +129,7 @@ def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks 
       return (·, none) <$> store.onExecutionPayloadEnvelope config checks sources gloas signed
     else rejectArgument none "an envelope needs Gloas or later"
   | .payloadAttestationMessage data => do
-    let message ← decodeInput PayloadAttestationMessage data
+    let message ← decodeInput (PayloadAttestationMessage fork) data
     if gloas : .glamsterdam ≤ fork then
       return (·, none) <$> store.onPayloadAttestationMessage config checks gloas message false
     else rejectArgument none "a vote of the payload committee needs Gloas or later"

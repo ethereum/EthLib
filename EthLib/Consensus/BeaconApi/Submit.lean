@@ -176,7 +176,7 @@ inductive PoolRequest (preset : Preset) (fork : Fork) where
   /-- Before Electra: attestations. -/
   | attestations (early : fork < .pectra) (items : List (Attestation preset fork))
   /-- From Electra: single attestations. -/
-  | singleAttestations (electra : .pectra ≤ fork) (items : List SingleAttestation)
+  | singleAttestations (electra : .pectra ≤ fork) (items : List (SingleAttestation fork))
   /-- One attester slashing. -/
   | attesterSlashing (slashing : AttesterSlashing preset fork)
   /-- One proposer slashing. -/
@@ -188,14 +188,16 @@ inductive PoolRequest (preset : Preset) (fork : Fork) where
   /-- From Altair: sync committee messages. -/
   | syncCommitteeMessages (altair : .altair ≤ fork) (items : List SyncCommitteeMessage)
   /-- From Gloas: payload votes. -/
-  | payloadAttestations (gloas : .glamsterdam ≤ fork) (items : List PayloadAttestationMessage)
+  | payloadAttestations (gloas : .glamsterdam ≤ fork)
+    (items : List (PayloadAttestationMessage fork))
   /-- Aggregates. -/
   | aggregateAndProofs (items : List (SignedAggregateAndProof preset fork))
   /-- From Altair: contributions. -/
   | contributionAndProofs (altair : .altair ≤ fork)
     (items : List (SignedContributionAndProof preset))
   /-- From Gloas: preferences of proposers. -/
-  | proposerPreferences (gloas : .glamsterdam ≤ fork) (items : List SignedProposerPreferences)
+  | proposerPreferences (gloas : .glamsterdam ≤ fork)
+    (items : List (SignedProposerPreferences fork))
   /-- From Gloas: one bid of a builder. -/
   | executionPayloadBid (gloas : .glamsterdam ≤ fork) (bid : SignedExecutionPayloadBid preset fork)
 

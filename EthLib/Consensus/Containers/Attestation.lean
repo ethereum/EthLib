@@ -152,22 +152,29 @@ def AttesterSlashing.upgradeToGloas {preset : Preset} (pre : AttesterSlashing pr
   attestation1 := pre.attestation1.upgradeToGloas
   attestation2 := pre.attestation2.upgradeToGloas
 
-/-- From Electra: the vote of one validator, as it travels before aggregation. -/
-structure SingleAttestation where
+/-- From Electra: the vote of one validator, as it travels before aggregation.
+
+The signature is BLS before PQ, and leanXMSS from PQ, as [EIP-8530][eip-8530] specifies.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
+-/
+structure SingleAttestation (fork : Fork) where
   /-- The committee of the validator. -/
   committeeIndex : CommitteeIndex
   /-- The validator. -/
   attesterIndex : ValidatorIndex
   /-- What the validator votes for. -/
   data : AttestationData
-  /-- The signature of the validator. -/
-  signature : BLSSignature
-  deriving DecidableEq, Repr
+  /-- Before PQ: the BLS signature of the validator. -/
+  signature : Until .pq fork BLSSignature
+  /-- From PQ: the leanXMSS signature of the validator. -/
+  xmssSignature : Since .pq fork XMSSSignature
+  deriving DecidableEq
 
-instance : SszType SingleAttestation :=
+instance {fork : Fork} : SszType (SingleAttestation fork) :=
   .container ["committee_index", "attester_index", "data", "signature"]
-    (fun a => (a.committeeIndex, a.attesterIndex, a.data, a.signature))
-    (fun (committeeIndex, attesterIndex, data, signature) =>
-      ⟨committeeIndex, attesterIndex, data, signature⟩)
+    (fun a => (a.committeeIndex, a.attesterIndex, a.data, a.signature, a.xmssSignature))
+    (fun (committeeIndex, attesterIndex, data, signature, xmssSignature) =>
+      ⟨committeeIndex, attesterIndex, data, signature, xmssSignature⟩)
 
 end EthLib.Consensus

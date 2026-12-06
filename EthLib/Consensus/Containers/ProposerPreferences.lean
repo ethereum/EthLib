@@ -48,16 +48,24 @@ instance : SszType ProposerPreferences :=
     (fun (dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit) =>
       ⟨dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit⟩)
 
-/-- Preferences with the signature of their proposer. -/
-structure SignedProposerPreferences where
+/-- Preferences with the signature of their proposer.
+
+The signature is BLS before PQ, and leanXMSS from PQ, as [EIP-8530][eip-8530] specifies.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
+-/
+structure SignedProposerPreferences (fork : Fork) where
   /-- The preferences. -/
   message : ProposerPreferences
-  /-- The signature of the preferences by the proposer. -/
-  signature : BLSSignature
+  /-- Before PQ: the BLS signature of the preferences by the proposer. -/
+  signature : Until .pq fork BLSSignature
+  /-- From PQ: the leanXMSS signature of the preferences by the proposer. -/
+  xmssSignature : Since .pq fork XMSSSignature
   deriving DecidableEq
 
-instance : SszType SignedProposerPreferences :=
-  .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+instance {fork : Fork} : SszType (SignedProposerPreferences fork) :=
+  .container ["message", "signature"]
+    (fun s => (s.message, s.signature, s.xmssSignature))
+    (fun (message, signature, xmssSignature) => ⟨message, signature, xmssSignature⟩)
 
 end EthLib.Consensus

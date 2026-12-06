@@ -160,14 +160,22 @@ def constructAttestation (config : Config) (state : BeaconState preset fork)
 
 /-- From Electra: the single attestation of a validator in a committee.
 
-It fails when the signature fails. -/
+It fails when the signature fails.
+
+From PQ the attestation carries a leanXMSS signature, which a BLS key does not make: an error. -/
 def constructSingleAttestation (config : Config) (state : BeaconState preset fork)
     (data : AttestationData) (committeeIndex : CommitteeIndex) (validatorIndex : ValidatorIndex)
-    (key : Signatures.SecretKey) : Except ValidatorDutyError SingleAttestation := do
+    (key : Signatures.SecretKey) : Except ValidatorDutyError (SingleAttestation fork) := do
+  -- From PQ, a BLS key does not sign the attestation.
+  if later : .pq ≤ fork then throw .noBlsSignatureFromPq else
   -- The signature of the data at its target epoch.
   let signature ← getAttestationSignature config state data key
   -- The single attestation names the committee and the attester beside the data.
-  return { committeeIndex, attesterIndex := validatorIndex, data, signature }
+  --
+  -- Its signature is BLS, and it has no leanXMSS signature before PQ.
+  return {
+    committeeIndex, attesterIndex := validatorIndex, data, signature := fun _ => signature
+    xmssSignature := fun pq => absurd pq later }
 
 /-- Before Electra: the aggregate of the attestations that vote for some data.
 
@@ -226,10 +234,20 @@ It fails when an attester holds no seat in the committee.
 
 Before Gloas it fails when the committee exceeds the limit of an attestation.
 
-It fails when the aggregate signature is the point at infinity. -/
+It fails when the aggregate signature is the point at infinity.
+
+From PQ the single attestations carry leanXMSS signatures, and an aggregate has no signature.
+
+[EIP-8530][eip-8530] proves their signatures with a STARK proof instead.
+
+This aggregate holds a BLS signature, so from PQ its signature step is an error.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
+-/
 def constructAggregateOfSingleAttestations (config : Config) (state : BeaconState preset fork)
     (data : AttestationData) (committeeIndex : CommitteeIndex)
-    (singles : List SingleAttestation) : Except ValidatorDutyError (Attestation preset fork) := do
+    (singles : List (SingleAttestation fork)) :
+    Except ValidatorDutyError (Attestation preset fork) := do
   -- The committee index `i` is below the most committees in a slot.
   if inside : committeeIndex < maxCommitteesPerSlot preset fork then
     -- The single attestations `S` of committee `i` with that data.
@@ -249,11 +267,14 @@ def constructAggregateOfSingleAttestations (config : Config) (state : BeaconStat
           same.any (·.attesterIndex = committee[seat])
         -- Before Gloas, the bits fit the limit of an attestation.
         if bound : fork < .glamsterdam → bits.size ≤ maxAttesters preset fork then
+          -- From PQ, the single attestations have no BLS signature to aggregate.
+          if later : .pq ≤ fork then throw .noBlsSignatureFromPq else
           -- The signature is the aggregate of the signatures of `S`, in order.
           --
           -- At the point at infinity there is no aggregate.
+          let before := Nat.lt_of_not_le later
           let some signature ← (blsAggregateSignatures
-            (same.map (·.signature)).toArray).mapError .bls | throw .aggregateAtInfinity
+            (same.map (·.signature before)).toArray).mapError .bls | throw .aggregateAtInfinity
           -- The committee bits set only bit `i`.
           return {
             aggregationBits := ⟨bits, bound⟩, data, signature

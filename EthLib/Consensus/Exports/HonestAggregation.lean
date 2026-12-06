@@ -158,7 +158,7 @@ def constructAggregateOfSingleAttestationsExport (name fork state data : ByteArr
   let ⟨_⟩ ← holds (.pectra ≤ fork) s!"no aggregate of single attestations at {fork.name}"
   let state ← decodeInput (BeaconState preset fork) state
   let data ← decodeInput AttestationData data
-  let singles ← singles.toList.mapM (decodeInput SingleAttestation)
+  let singles ← singles.toList.mapM (decodeInput (SingleAttestation fork))
   let aggregate ← toResult none
     (constructAggregateOfSingleAttestations (← configOf (← nameOf name)) state data committeeIndex
       singles)

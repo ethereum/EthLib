@@ -213,7 +213,8 @@ def decodeGossipInput {preset : Preset} {fork : Fork} (topic : String) (input : 
   | "beacon_block" => return .beaconBlock (← decodeInput (SignedBeaconBlock preset fork) input.data)
   | "beacon_attestation" =>
     if electra : .pectra ≤ fork then
-      return .singleAttestation electra (← decodeInput SingleAttestation input.data) input.subnetId
+      return .singleAttestation electra (← decodeInput (SingleAttestation fork) input.data)
+        input.subnetId
     else
       return .beaconAttestation (Nat.lt_of_not_le electra)
         (← decodeInput (Attestation preset fork) input.data) input.subnetId
@@ -236,7 +237,7 @@ def decodeGossipInput {preset : Preset} {fork : Fork} (topic : String) (input : 
     if fulu : .fusaka ≤ fork then return .dataColumnSidecar fulu sidecar input.subnetId
     else rejectArgument none "column sidecars travel only from Fulu"
   | "proposer_preferences" =>
-    let signed ← decodeInput SignedProposerPreferences input.data
+    let signed ← decodeInput (SignedProposerPreferences fork) input.data
     if gloas : .glamsterdam ≤ fork then return .proposerPreferences gloas signed
     else rejectArgument none "the preferences of proposers travel only from Gloas"
   | "execution_payload" =>
@@ -244,7 +245,7 @@ def decodeGossipInput {preset : Preset} {fork : Fork} (topic : String) (input : 
     if gloas : .glamsterdam ≤ fork then return .executionPayloadEnvelope gloas signed
     else rejectArgument none "the envelopes of payloads travel only from Gloas"
   | "payload_attestation_message" =>
-    let message ← decodeInput PayloadAttestationMessage input.data
+    let message ← decodeInput (PayloadAttestationMessage fork) input.data
     if gloas : .glamsterdam ≤ fork then return .payloadAttestationMessage gloas message
     else rejectArgument none "the votes on payloads travel only from Gloas"
   | "execution_payload_bid" =>

@@ -93,6 +93,8 @@ inductive ValidatorDutyError where
   | pendingPayloadStatus (slot headSlot : Slot)
   /-- The aggregate signature is the point at infinity, so the aggregate is not broadcast. -/
   | aggregateAtInfinity
+  /-- From PQ the message has no BLS signature, so no BLS key or aggregate makes it. -/
+  | noBlsSignatureFromPq
 
 /-- The code of an error at the C boundary, one for each constructor. -/
 def ValidatorDutyError.code : ValidatorDutyError → UInt32
@@ -110,6 +112,7 @@ def ValidatorDutyError.code : ValidatorDutyError → UInt32
   | .indexOutOfRange .. => 12
   | .pendingPayloadStatus .. => 13
   | .aggregateAtInfinity => 14
+  | .noBlsSignatureFromPq => 15
 
 /-- The message of an error, with the values that its check compared. -/
 instance : ToString ValidatorDutyError where
@@ -136,6 +139,7 @@ instance : ToString ValidatorDutyError where
       s!"the head block at slot {headSlot}, not the slot {slot} of the vote, " ++
         "has a pending payload status"
     | .aggregateAtInfinity => "the aggregate signature is the point at infinity"
+    | .noBlsSignatureFromPq => "from PQ the message has no BLS signature"
 
 /-! ## Assignments -/
 
@@ -430,11 +434,13 @@ def getContributionAndProofSignature (config : Config) (state : BeaconState pres
   signAtEpoch config state DOMAIN_CONTRIBUTION_AND_PROOF
     (computeEpochAtSlot preset contributionAndProof.contribution.slot) contributionAndProof key
 
-/-- From Gloas: the signature of the data of a payload attestation message, at its slot's epoch.
+/-- From Gloas to Heze: the signature of the data of a payload attestation message, in its epoch.
 
-The message names its validator, but the signature covers only the data. -/
+The message names its validator, but the signature covers only the data.
+
+From PQ the message carries a leanXMSS signature, which a BLS key does not make. -/
 def getPayloadAttestationMessageSignature (config : Config) (state : BeaconState preset fork)
-    (message : PayloadAttestationMessage) (key : Signatures.SecretKey) :
+    (message : PayloadAttestationMessage fork) (key : Signatures.SecretKey) :
     Except ValidatorDutyError BLSSignature :=
   -- The signature of the data alone under the PTC attester domain at the epoch of its slot.
   signAtEpoch config state DOMAIN_PTC_ATTESTER (computeEpochAtSlot preset message.data.slot)
@@ -455,17 +461,24 @@ def getProposerPreferencesSignature (config : Config) (state : BeaconState prese
 
 /-- From Gloas: the signed preferences of a proposer for a slot, on the chain of a head.
 
-The dependent root is the block that fixes the proposers of the epoch of the slot, on that chain. -/
+The dependent root is the block that fixes the proposers of the epoch of the slot, on that chain.
+
+From PQ the preferences carry a leanXMSS signature, which a BLS key does not make: an error. -/
 def getSignedProposerPreferences (config : Config) (store : Store preset fork)
     (state : BeaconState preset fork) (headRoot : Root) (proposalSlot : Slot)
     (validatorIndex : ValidatorIndex) (feeRecipient : ExecutionAddress) (targetGasLimit : UInt64)
-    (key : Signatures.SecretKey) : Except ValidatorDutyError SignedProposerPreferences := do
+    (key : Signatures.SecretKey) : Except ValidatorDutyError (SignedProposerPreferences fork) := do
+  -- From PQ, a BLS key does not sign the preferences.
+  if later : .pq ≤ fork then throw .noBlsSignatureFromPq else
   -- The dependent root of the epoch of the proposal slot, on the chain of the head.
   let dependentRoot ← (store.getShufflingDependentRoot headRoot
     (computeEpochAtSlot preset proposalSlot)).mapError .forkChoice
   -- The preferences of the validator for the slot, with that root.
   let message := { dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit }
-  -- The preferences with their signature.
-  return { message, signature := ← getProposerPreferencesSignature config state message key }
+  -- The preferences with their BLS signature, and no leanXMSS signature before PQ.
+  let signature ← getProposerPreferencesSignature config state message key
+  return {
+    message, signature := fun _ => signature
+    xmssSignature := fun pq => absurd pq later }
 
 end EthLib.Consensus

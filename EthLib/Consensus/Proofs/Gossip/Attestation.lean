@@ -218,7 +218,7 @@ theorem validatePayloadVote_of_attestationPayloadOutcome {attestation : Attestat
 
 /-- A single attestation whose attester has a valid one for its target epoch is ignored. -/
 theorem validateSingleAttestation_of_seen {electra : .pectra ≤ fork}
-    {attestation : SingleAttestation}
+    {attestation : SingleAttestation fork}
     (known : (attestation.data.target.epoch, attestation.attesterIndex) ∈
       seen.attestationValidatorEpochs) :
     validateSingleAttestation config checks seen store statuses electra attestation currentTimeMs
@@ -228,7 +228,7 @@ theorem validateSingleAttestation_of_seen {electra : .pectra ≤ fork}
 
 /-- A valid single attestation records its key, so the same attestation is then ignored. -/
 theorem validateSingleAttestation_recordAttestation {electra : .pectra ≤ fork}
-    {attestation : SingleAttestation} :
+    {attestation : SingleAttestation fork} :
     validateSingleAttestation config checks
         (seen.recordAttestation attestation.data.target.epoch attestation.attesterIndex) store
         statuses electra attestation currentTimeMs subnetId =
@@ -239,7 +239,7 @@ theorem validateSingleAttestation_recordAttestation {electra : .pectra ≤ fork}
 
 That check comes right after the check of the seen keys. -/
 theorem validateSingleAttestation_of_gloas_index {electra : .pectra ≤ fork}
-    {attestation : SingleAttestation} (gloas : .glamsterdam ≤ fork)
+    {attestation : SingleAttestation fork} (gloas : .glamsterdam ≤ fork)
     (fresh : (attestation.data.target.epoch, attestation.attesterIndex) ∉
       seen.attestationValidatorEpochs)
     (large : 1 < attestation.data.index) :
@@ -252,7 +252,7 @@ theorem validateSingleAttestation_of_gloas_index {electra : .pectra ≤ fork}
 
 section Single
 
-variable {electra : .pectra ≤ fork} {attestation : SingleAttestation}
+variable {electra : .pectra ≤ fork} {attestation : SingleAttestation fork}
   {state : BeaconState preset fork} {subnet : SubnetID} {time ancestry : ValidationResult}
   {committee : Array ValidatorIndex} {attester : Validator} {valid : Bool}
 
@@ -274,9 +274,9 @@ theorem validateSingleAttestation_eq
       getBeaconCommittee config state attestation.data.slot attestation.committeeIndex =
         .ok committee)
     (found : state.validators.data[attestation.attesterIndex.toNat]? = some attester)
-    (signature : isValidSignatureAtEpoch config checks state DOMAIN_BEACON_ATTESTER
-      attestation.data.target.epoch attestation.data attester.pubkey attestation.signature =
-      .ok valid)
+    (signature : isValidForkSignatureAtEpoch config checks state DOMAIN_BEACON_ATTESTER
+      attestation.data.target.epoch attestation.data attester.pubkey attester.xmssPubkey
+      attestation.signature attestation.xmssSignature = .ok valid)
     (ancestryOf : voteOutcome store statuses attestation.data = .ok ancestry) :
     validateSingleAttestation config checks seen store statuses electra attestation currentTimeMs
         subnetId =
@@ -323,9 +323,9 @@ theorem validateSingleAttestation_eq_accept
       getBeaconCommittee config state attestation.data.slot attestation.committeeIndex =
         .ok committee)
     (found : state.validators.data[attestation.attesterIndex.toNat]? = some attester)
-    (signature : isValidSignatureAtEpoch config checks state DOMAIN_BEACON_ATTESTER
-      attestation.data.target.epoch attestation.data attester.pubkey attestation.signature =
-      .ok valid)
+    (signature : isValidForkSignatureAtEpoch config checks state DOMAIN_BEACON_ATTESTER
+      attestation.data.target.epoch attestation.data attester.pubkey attester.xmssPubkey
+      attestation.signature attestation.xmssSignature = .ok valid)
     (ancestryOf : voteOutcome store statuses attestation.data = .ok ancestry) :
     validateSingleAttestation config checks seen store statuses electra attestation currentTimeMs
         subnetId =
@@ -366,9 +366,9 @@ theorem validateSingleAttestation_ignored
       getBeaconCommittee config state attestation.data.slot attestation.committeeIndex =
         .ok committee)
     (found : state.validators.data[attestation.attesterIndex.toNat]? = some attester)
-    (signature : isValidSignatureAtEpoch config checks state DOMAIN_BEACON_ATTESTER
-      attestation.data.target.epoch attestation.data attester.pubkey attestation.signature =
-      .ok valid)
+    (signature : isValidForkSignatureAtEpoch config checks state DOMAIN_BEACON_ATTESTER
+      attestation.data.target.epoch attestation.data attester.pubkey attester.xmssPubkey
+      attestation.signature attestation.xmssSignature = .ok valid)
     (ancestryOf : voteOutcome store statuses attestation.data = .ok ancestry) :
     (∃ reason, validateSingleAttestation config checks seen store statuses electra attestation
         currentTimeMs subnetId = .ok (.ignore reason)) ↔

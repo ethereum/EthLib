@@ -611,9 +611,12 @@ The honest signatures of the data in each committee do not aggregate to the poin
 
 Neither do those of all the honest members of the slot.
 
-The committee counts of the configuration must be valid, though only PQ reads them. -/
+The committee counts of the configuration must be valid, though only PQ reads them.
+
+The signers are BLS, so the theorem holds before PQ. -/
 theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid preset)
-    (electra : .pectra ≤ fork) (positive : 0 < maxCommitteesPerSlot preset fork)
+    (electra : .pectra ≤ fork) (beforePq : fork < .pq)
+    (positive : 0 < maxCommitteesPerSlot preset fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {data : AttestationData} {committees : List (Array ValidatorIndex)}
     (committeesOk : (List.range
@@ -650,7 +653,7 @@ theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid prese
     fun committeeIndex member => by
       obtain ⟨pair, kept, rfl⟩ := List.mem_map.mp member
       obtain ⟨below, committeeOk, someSigner⟩ := good pair kept
-      exact honestAttestation_exists_ok (fun before => absurd electra before) committeeOk
+      exact honestAttestation_exists_ok beforePq (fun before => absurd electra before) committeeOk
         (fun gloas => (sized pair kept).trans (fits gloas))
         (fun _ => Uint64.toUInt64_lt_of_lt (Nat.lt_of_lt_of_le below countBelow))
         someSigner (committeesApart pair.2 (within pair kept) someSigner)

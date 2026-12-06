@@ -136,8 +136,14 @@ theorem topicBound_eq_pectra (named : preset = .mainnet ∨ preset = .minimal)
           decide +kernel
     · -- From Electra, an attestation subnet carries a single attestation, with no size limit.
       have single : ∀ fork, .pectra ≤ fork → (GossipTopic.beaconAttestation subnet).messageDesc
-          preset fork = SszType.desc SingleAttestation := fun _ later => ite_eq_left later
-      rw [single fork electra, single .pectra (by decide),
+          preset fork = SszType.desc (SingleAttestation fork) := fun _ later => ite_eq_left later
+      -- Before PQ its signature is BLS, as at Electra.
+      have sameDesc : SszType.desc (SingleAttestation fork) =
+          SszType.desc (SingleAttestation .pectra) := by
+        have pectraBefore : Base.Fork.pectra < .pq := by decide
+        have pectraNotPq : ¬Base.Fork.pq ≤ .pectra := by decide
+        simp [SszType.desc, SszFields.descs, beforePq, notPq, pectraBefore, pectraNotPq]
+      rw [single fork electra, single .pectra (by decide), sameDesc,
         show (GossipTopic.beaconAttestation subnet).sizeLimit preset Config.mainnet fork = none
           from rfl]
       exact beq_self_eq_true _

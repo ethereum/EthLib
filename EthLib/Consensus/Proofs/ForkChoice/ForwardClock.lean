@@ -57,7 +57,8 @@ inductive ForwardReachable (config : Config) (anchorState : BeaconState preset f
       ForwardReachable config anchorState anchorBlock after
   /-- From Gloas, the store after a vote of a member of the payload committee. -/
   | payloadAttestation {store after : Store preset fork} {checks : SignatureChecks}
-      {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool} :
+      {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork}
+      {isFromBlock : Bool} :
     ForwardReachable config anchorState anchorBlock store →
       store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
       ForwardReachable config anchorState anchorBlock after
@@ -107,7 +108,7 @@ inductive ForwardReachableWith (config : Config) (checks : SignatureChecks)
       ForwardReachableWith config checks anchorState anchorBlock after
   /-- From Gloas, the store after a vote of a member of the payload committee. -/
   | payloadAttestation {store after : Store preset fork} {gloas : .glamsterdam ≤ fork}
-      {message : PayloadAttestationMessage} {isFromBlock : Bool} :
+      {message : PayloadAttestationMessage fork} {isFromBlock : Bool} :
     ForwardReachableWith config checks anchorState anchorBlock store →
       store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after

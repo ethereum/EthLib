@@ -35,7 +35,7 @@ inductive Message (preset : Preset) (fork : Fork)
   /-- An attester slashing. -/
   | attesterSlashing (slashing : AttesterSlashing preset fork)
   /-- From Gloas, a vote of a member of the payload committee. -/
-  | payloadAttestation (gloas : .glamsterdam ≤ fork) (message : PayloadAttestationMessage)
+  | payloadAttestation (gloas : .glamsterdam ≤ fork) (message : PayloadAttestationMessage fork)
   /-- From Gloas, a signed envelope. -/
   | envelope (gloas : .glamsterdam ≤ fork) (signed : SignedExecutionPayloadEnvelope preset fork)
 
@@ -94,7 +94,7 @@ inductive Handles (config : Config) (checks : SignatureChecks) (sources : BlockS
       Handles config checks sources time view store after
   /-- From Gloas, the store after a vote of the payload committee from the view. -/
   | payloadAttestation {after : Store preset fork} {gloas : .glamsterdam ≤ fork}
-      {message : PayloadAttestationMessage} :
+      {message : PayloadAttestationMessage fork} :
     .payloadAttestation gloas message ∈ view →
       store.onPayloadAttestationMessage config checks gloas message false = .ok after →
       Handles config checks sources time view store after
