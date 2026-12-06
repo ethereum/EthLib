@@ -2261,6 +2261,18 @@ That price is the access to the address, the access to the delegate if any, and 
 Instead of failing, the step may halt the frame with an error.
 Each holds for every kind of call with the one-counter meter: the first two from Berlin, the third from Pectra.
 
+A delegation to a precompile address runs no code, by [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator).
+`processMessage_of_disablePrecompiles` (`Proofs/Evm/Call/MessageCall.lean`) proves it for one message.
+A message to a precompile address with precompiles off ends with no error, no output and the gas meter it starts with, whatever its code.
+`processMessage_callMessage_of_delegatedPrecompile` (`Proofs/Evm/Call/Instructions.lean`) proves it for the message of a call that follows a delegation.
+`processMessageCall_of_delegatedPrecompile` (`Proofs/Transactions/PrecompileDelegation.lean`) proves it, from Pectra, for a call transaction whose recipient delegates: it ends with no error and no output.
+The precompile is the one that the transaction maps the address to.
+In a simulated block, a delegation to an address that a move or a code override takes out of the map runs the code at that address, as any delegation does.
+While the transaction maps the address to a precompile, the code that the state holds there never runs through a delegation, even when it is not empty.
+So code that an earlier simulated block set there stays in the state, and a delegation to it in a later block still runs nothing.
+The value that the message carries is still transferred, and a transfer that fails ends the run with an error, so the theorems say nothing of it.
+Before Pectra no code names a delegate.
+
 Every message that a step of a call or a creation sends is within the depth limit of 1024 (`depth_le_of_step_eq_child`, `Proofs/Evm/Call/Depth.lean`).
 A transaction and a system call build their message at depth 0 (`transactionMessage` in `Transactions/Process.lean`, `systemMessage` in `Blocks/SystemCall.lean`), and no other message is built outside a step.
 The message processing of execution-specs first checks that a message is within the depth limit.
@@ -7536,6 +7548,7 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - the base block must be canonical, so that the hashes before each block are those of its chain;
 - code at the address that a precompile moved to replaces that precompile too, since the schema applies the move before the code;
 - a move of a precompile holds in the block of its overrides only, as the fixture `ethSimulate-move-ecrecover-twice-and-call` shows, and so does code that replaces a precompile, on which the schema is silent; the code itself stays in the state of the later blocks;
+- in a later block, an EIP-7702 delegation to such a precompile address runs empty code although the code stays in the state, as the notes at the fixture pin `32fae20` add ([#981](https://github.com/ethereum/execution-apis/pull/981)), which `test_delegation_to_precompile` checks;
 - from Fusaka to BPO5 with validation, the default gas of a call is at most `2^24`, the cap of EIP-7825, so that the call fits a real block;
 - from Fusaka to BPO5 without validation, the cap of EIP-7825 does not apply, and the default gas of a call is the gas that its block has left, as the table of the notes gives; the notes lift a cap at `2^24` only from Amsterdam, but say that a simulation without validation behaves like `eth_call`, which ignores that cap (`validateTransaction_gas_le_of_gasCap` keeps it with validation);
 - before London, a call without a type or a fee cap is legacy, or type 1 with an access list from Berlin;

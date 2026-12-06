@@ -816,4 +816,21 @@ theorem gas_accessDelegation [GasMeter Meter] {evm after : Evm fork Meter}
   · cases h
     rfl
 
+/-- A call delegated to an address that the transaction maps to a precompile runs no code.
+
+It ends with no error, no output and its meter. -/
+theorem processMessage_callMessage_of_delegatedPrecompile [GasMeter Meter] [LawfulGasMeter Meter]
+    {kind : CallKind} {call : CallOperands} {callee : Callee} {subCall reservoir : Nat}
+    {evm : Evm fork Meter} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ (callMessage kind call callee subCall reservoir evm).gas}
+    {ended : { after : Evm fork Meter //
+      GasMeter.gasHeld after.gas ≤ (callMessage kind call callee subCall reservoir evm).gas }}
+    {precompile : Base.Address} (hdel : callee.delegated = true)
+    (hmap : evm.message.txEnv.precompiles callee.codeAddress = some precompile)
+    (hpre : Precompiles.isPrecompile fork precompile.toU256.toNat = true)
+    (h : processMessage fork (callMessage kind call callee subCall reservoir evm) state substate
+      meter held = .ok ended) :
+    ended.val.error = none ∧ ended.val.output = .empty ∧ ended.val.gas = meter :=
+  processMessage_of_disablePrecompiles (precompileAddress_of_precompiles rfl hmap hpre) hdel h
+
 end EthLib.Execution.Evm
