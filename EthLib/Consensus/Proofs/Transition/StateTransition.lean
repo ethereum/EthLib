@@ -534,9 +534,9 @@ theorem StateTransitionRun.advanced_slot {signed : SignedBeaconBlock preset fork
     run.advanced.slot = signed.message.slot :=
   (processSlots_slot run.advancedOk).2
 
-/-- A successful transition of a signed block processes the slots up to it, then the block.
+/-- A successful transition of a signed block gives a run whose result is the state it returns.
 
-When the result is validated, the signature and the state root of the block are checked. -/
+When the result is validated, the run holds that the signature and state root checks pass. -/
 theorem stateTransition_steps {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     ∃ run : StateTransitionRun config checks engine state signed validateResult,
@@ -551,7 +551,7 @@ theorem StateTransitionRun.applied {signed : SignedBeaconBlock preset fork}
     {validateResult : Bool}
     (run : StateTransitionRun config checks engine state signed validateResult) :
     applySignedBlock config checks engine run.advanced signed validateResult = .ok run.result := by
-  -- Without validation the two checks pass, and with it the facts of the run pass them.
+  -- Without validation the two checks are skipped, and with it the facts of the run pass them.
   cases validateResult
   · simp only [applySignedBlock, checkBlockSignature, checkStateRoot, run.processedOk,
       Bool.false_eq_true, ↓reduceIte, bind, Except.bind, pure, Except.pure]
