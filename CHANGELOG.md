@@ -75,12 +75,12 @@ Not yet released.
 
 - In Lean, `Consensus/Proofs/DirectSafety/IndexSafety.lean` states the four headline bounds of direct accountable safety counted by index: `accountable_safety_indices`, `accountable_safety_third_indices`, `accountable_safety_signed_indices` and `accountable_safety_signed_third_indices`.
   Each has the hypotheses of its form keyed by BLS key, and weighs the unslashed active indices of the last common state against the accountable indices, or against `signedConflictIndices`, with `indexWeight`.
-  The keys of a run from genesis are distinct, so each follows from its keyed form through the stake equalities; the keyed statements do not change.
+  The keys of a run from genesis are distinct, so the signed forms follow from their keyed forms through the stake equalities, and the unsigned forms from the keyed bound restricted to votes from the left finalized epoch; the keyed statements do not change.
   The BLS key field of a validator holds the request form of its leanXMSS key from PQ, not a BLS key; two docstrings that called every such key zero now say it holds the request form of the leanXMSS key.
 
 - In Lean, `Consensus/Proofs/DirectSafety/Indices.lean` names a validator of accountable safety by its index in the registry of the shared prefix, the first step toward accountable safety at PQ, where the upgrade rewrites each validator key from the registrations of its own chain.
   `AccountableAt` and `accountableIndices` are the index forms of `Accountable` and `accountableKeys`; an index past the registry of the last common state is never accountable, since each branch appends its own validators.
-  With distinct BLS keys at the last common state, `accountableKeys_eq_image` gives the accountable keys as the keys of the accountable indices, and `stake_accountableKeys` and `stake_unslashedKeys` give equal stakes, weighed by index with `indexWeight`.
+  With distinct BLS keys at the last common state, `stake_unslashedKeys` weighs the unslashed active keys as their indices, with `indexWeight`, and `stake_accountableFrom_le_accountableIndices` bounds the keys accountable from the left finalized epoch by the accountable indices.
   `PqInSharedPrefix` names the hypothesis that the PQ upgrade lies in the shared prefix, so that the leanXMSS key of an index is the same on both branches.
 
 - In Lean, `Consensus/Proofs/XmssLeaves.lean` shows that an honest signer whose counter of leaves only moves forward never draws one leanXMSS leaf twice, so its signatures at two draws use two leaves.
@@ -2176,7 +2176,10 @@ Not yet released.
   The move from keys to indices counts only the two slashable votes, which target the left finalized epoch or later, and slashing evidence in a tail at any epoch.
   The new `SlashableFrom`, `AccountableFrom` and `accountable_safety_from` (`DirectSafety/Conflict.lean`, `DirectSafety/Safety.lean`) state it.
   `view_same_epoch` and `view_conflicting_fields_quorums` conclude `SlashableFrom` in place of `Slashable` for the common voters; a caller that needs `Slashable` drops the last two conjuncts.
-  `stake_accountableKeys`, `accountableKeys_eq_image`, `accountableAt_iff`, `votes_of_accepted_keyAt`, `accepted_keyAt_of_votes`, `slashingEvidence_keyAt_of_at` and `keyAt_of_prefix` (`DirectSafety/Indices.lean`) are removed: nothing reads them once the headlines no longer move every vote.
+  `stake_accountableKeys`, `accountableKeys_eq_image`, `accountableAt_iff`, `accepted_keyAt_of_votes`, `slashingEvidence_keyAt_of_at` and `keyAt_of_prefix` (`DirectSafety/Indices.lean`) are removed: nothing reads them once the headlines no longer move every vote.
+  `votes_of_accepted_keyAt` takes `within`, that each step casting a vote for the data does not cross into PQ before the end of the run, in place of `within : PqUncrossed g.fork a.fork`.
+  The new `accountableAt_of_accountableFrom` and `stake_accountableFrom_le_accountableIndices` move a key accountable from a settled epoch to its index.
+  `PqSettledFrom.uncrossed_of_vote` (`DirectSafety/Settled.lean`) gives that a step casting a vote from the settled epoch is on the PQ side of the end of the run; `SlashableFrom.slashable` and `AccountableFrom.accountable` drop the epoch bounds.
   `accountable_safety`, `accountable_safety_at_calls_reference` and `conflicting_fields_quorums` keep their statements.
 
 - In Lean, `processMessageCall_ne_noAccount` (`Execution/Proofs/Transactions/NoAccount.lean`) covers frame transactions ([#5588](https://github.com/ethereum/EthLib/issues/5588)): its hypothesis `plain` becomes `hosted`, that each first frame finds the nonce manager settled when the transaction has nonce keys (`ApproveHosted` of the first state).

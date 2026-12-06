@@ -113,8 +113,7 @@ private theorem stake_filter_accountableFrom_le {g x a b : ForkedBeaconState pre
       Models.stake w (reference.filter (Accountable shared left right)) :=
   Models.stake_mono fun _ member =>
     have ⟨inside, accountable⟩ := Finset.mem_filter.mp member
-    Finset.mem_filter.mpr ⟨inside, accountable.imp_left
-      fun ⟨d₁, d₂, one, two, slashable, _, _⟩ => ⟨d₁, d₂, one, two, slashable⟩⟩
+    Finset.mem_filter.mpr ⟨inside, accountable.accountable⟩
 
 open Classical in
 /-- Two quorums with slashable common voters bound a subset of the unslashed stake at `x`.
@@ -309,7 +308,7 @@ theorem conflict_starts {g x a b : ForkedBeaconState preset}
 open Classical in
 /-- The conflict's selected calls transfer a reference chosen from their target epochs.
 
-A key counts through two slashable votes that both target the earlier finalized epoch or later.
+A key counts through two slashable votes that both target the left finalized epoch or later.
 
 It also counts through a slashing in either tail, at any epoch. -/
 private theorem accountable_safety_at_calls_reference_from {g x a b : ForkedBeaconState preset}
@@ -524,15 +523,11 @@ private theorem either_call_drift_le {g x a b : ForkedBeaconState preset}
       upper).trans (Nat.le_max_right _ _)
 
 open Classical in
-/-- Conflicting finalized fields give the direct-safety bound.
+/-- Conflicting finalized fields give the direct-safety bound with fewer accountable keys.
 
-The bound holds with only the keys accountable from the left finalized epoch.
+A key counts through two slashable votes that both target the left finalized epoch or later.
 
-A key counts when the runs accepted two of its votes that a slashing punishes.
-
-Both votes must target the left finalized epoch or later.
-
-A key also counts when a block of either tail applied a slashing that names it, at any epoch.
+It also counts through a slashing in either tail, at any epoch.
 
 The other alternatives and the hypotheses are those of direct accountable safety. -/
 theorem accountable_safety_from {g x a b : ForkedBeaconState preset}

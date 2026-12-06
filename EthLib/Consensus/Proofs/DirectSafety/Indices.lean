@@ -24,6 +24,8 @@ The PQ upgrade rewrites the key of each validator from the registrations of its 
 So from PQ a key is no stable name across the branches, and an index of that registry is.
 
 With distinct BLS keys, a set of indices of the registry weighs what the set of their keys weighs.
+
+A key accountable from an epoch where the runs are settled names an accountable index.
 -/
 
 @[expose] public section
@@ -238,5 +240,95 @@ theorem stake_unslashedKeys {fork : Fork} {s : BeaconState preset fork}
   refine stake_image_keyAt unique _ fun i member => ?_
   obtain ⟨-, v, found, -⟩ := Finset.mem_filter.mp member
   exact (Array.getElem?_eq_some_iff.mp found).1
+
+/-- A vote accepted under the key at index `i` of `x` is a vote by index `i`.
+
+The keys at the end of the run extend those of `x` and are distinct.
+
+Each step that casts a vote for the data must not cross into PQ before the end of the run. -/
+theorem votes_of_accepted_keyAt {g x a : ForkedBeaconState preset} (run : Run config checks g a)
+    (kept : validatorKeys x.state <+: validatorKeys a.state) (unique : PubkeysDistinct a.state)
+    {i : ValidatorIndex} (inside : i.toNat < x.state.validators.data.size)
+    {data : AttestationData}
+    (within : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      run.Contains step → ∀ j, (j, data) ∈ step.votes → PqUncrossed u.fork a.fork)
+    (accepted : run.Accepted (keyAt x.state i.toNat) data) : (i, data) ∈ run.votes := by
+  obtain ⟨u, v, step, member, j, w, vote, found, key⟩ := accepted
+  -- The voter at `j` keeps its key to the end of the run.
+  obtain ⟨-, post, -⟩ := run.contains_split step member
+  have stepKept := (validatorKeys_prefix_and_distinct_of_chainSteps
+    ((Run.nil.snoc step).append post).chainSteps (within step member j vote)).1
+  obtain ⟨current, currentFound, same⟩ :=
+    validators_getElem?_of_validatorKeys_prefix stepKept found
+  -- So it holds the key of `i` at the end of the run, which only `i` holds there.
+  have : j = i :=
+    UInt64.toNat_inj.mp (index_eq_of_keyAt kept unique inside currentFound (same.trans key))
+  subst this
+  exact ⟨u, v, step, member, vote⟩
+
+/-- An index of `x` whose key at `x` is accountable from a settled epoch is accountable.
+
+Neither tail crosses into PQ, and no two keys of the prefix derive one legacy key.
+
+The end of the prefix is no later than the first slot of the epoch. -/
+theorem accountableAt_of_accountableFrom {g x a b : ForkedBeaconState preset}
+    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (uncrossedA : PqUncrossed x.fork a.fork) (uncrossedB : PqUncrossed x.fork b.fork)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) {epoch : Nat}
+    (starts : x.state.slot.toNat ≤ epoch * preset.SLOTS_PER_EPOCH.toNat) {i : ValidatorIndex}
+    (inside : i.toNat < x.state.validators.data.size)
+    (accountable : AccountableFrom shared left right epoch (keyAt x.state i.toNat)) :
+    AccountableAt shared left right i := by
+  have uniqueA := (shared.append left).pubkeysDistinct_of_keys genesis
+    (shared.not_legacyKeyCollision_append left keys uncrossedA)
+  have uniqueB := (shared.append right).pubkeysDistinct_of_keys genesis
+    (shared.not_legacyKeyCollision_append right keys uncrossedB)
+  have keptA := (validatorKeys_prefix_and_distinct_of_chainSteps left.chainSteps uncrossedA).1
+  have keptB := (validatorKeys_prefix_and_distinct_of_chainSteps right.chainSteps uncrossedB).1
+  have settledA : PqSettledFrom (shared.append left) epoch :=
+    PqSettledFrom.of_append shared left uncrossedA starts
+  have settledB : PqSettledFrom (shared.append right) epoch :=
+    PqSettledFrom.of_append shared right uncrossedB starts
+  -- A vote that targets the epoch or later is cast where the run is settled.
+  have either : ∀ data, epoch ≤ data.target.epoch.toNat →
+      AcceptedEither (shared.append left) (shared.append right) (keyAt x.state i.toNat) data →
+        (i, data) ∈ (shared.append left).votes ∨ (i, data) ∈ (shared.append right).votes :=
+    fun data late => Or.imp
+      (votes_of_accepted_keyAt _ keptA uniqueA inside fun _ member _ cast =>
+        settledA.uncrossed_of_vote parameters.lookahead member cast late)
+      (votes_of_accepted_keyAt _ keptB uniqueB inside fun _ member _ cast =>
+        settledB.uncrossed_of_vote parameters.lookahead member cast late)
+  refine ⟨inside, ?_⟩
+  rcases accountable with ⟨d₁, d₂, one, two, slashable, late₁, late₂⟩ | evidence | evidence
+  · exact .inl ⟨d₁, d₂, either d₁ late₁ one, either d₂ late₂ two, slashable⟩
+  · exact .inr (.inl (slashingEvidenceAt_of_keyAt left uncrossedA uniqueA inside evidence))
+  · exact .inr (.inr (slashingEvidenceAt_of_keyAt right uncrossedB uniqueB inside evidence))
+
+open Classical in
+/-- Unslashed keys of `x` accountable from a settled epoch weigh at most the accountable indices.
+
+The hypotheses are those of the transfer of one index. -/
+theorem stake_accountableFrom_le_accountableIndices {g x a b : ForkedBeaconState preset}
+    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (uncrossedA : PqUncrossed x.fork a.fork) (uncrossedB : PqUncrossed x.fork b.fork)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys) {epoch : Nat}
+    (starts : x.state.slot.toNat ≤ epoch * preset.SLOTS_PER_EPOCH.toNat) :
+    Models.stake (effectiveWeight x.state)
+        ((unslashedKeys x.state).filter (AccountableFrom shared left right epoch)) ≤
+      Models.stake (indexWeight x.state) (accountableIndices shared left right) := by
+  classical
+  have unique := shared.pubkeysDistinct_of_keys genesis keys
+  have inside : ∀ i ∈ unslashedIndices x.state, i.toNat < x.state.validators.data.size :=
+    fun i member => by
+      obtain ⟨-, v, found, -⟩ := Finset.mem_filter.mp member
+      exact (Array.getElem?_eq_some_iff.mp found).1
+  rw [unslashedKeys_eq_image unique, Finset.filter_image,
+    stake_image_keyAt unique _ fun i member => inside i (Finset.mem_filter.mp member).1]
+  refine Models.stake_mono fun i member => ?_
+  obtain ⟨unslashed, accountable⟩ := Finset.mem_filter.mp member
+  exact Finset.mem_filter.mpr ⟨unslashed, accountableAt_of_accountableFrom shared left right
+    parameters genesis uncrossedA uncrossedB keys starts (inside i unslashed) accountable⟩
 
 end EthLib.Consensus.DirectSafety

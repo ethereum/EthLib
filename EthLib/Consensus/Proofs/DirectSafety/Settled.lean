@@ -95,6 +95,25 @@ theorem PqSettledFrom.mono {g a : ForkedBeaconState preset} {run : Run config ch
     PqSettledFrom run later :=
   fun step member late => settled step member (Nat.le_trans (Nat.mul_le_mul_right _ le) late)
 
+/-- A step of a settled run that casts a vote from the settled epoch is on the PQ side of the end.
+
+It needs more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+theorem PqSettledFrom.uncrossed_of_vote {g a u w : ForkedBeaconState preset}
+    {run : Run config checks g a}
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    {epoch : Nat} (settled : PqSettledFrom run epoch) {step : Step config checks u w}
+    (member : run.Contains step) {vote : ValidatorIndex × AttestationData}
+    (cast : vote ∈ step.votes) (late : epoch ≤ vote.2.target.epoch.toNat) :
+    PqUncrossed u.fork a.fork := by
+  apply settled step member
+  -- The step runs in an epoch no earlier than the target, so from its first slot on.
+  have bound := Step.vote_epoch_le lookahead cast
+  rw [getCurrentEpoch_toNat] at bound
+  rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
+  · simp [zero]
+  · exact (Nat.le_div_iff_mul_le positive).mp (Nat.le_trans late bound)
+
 /-- A shared prefix and a tail that does not cross into PQ settle from an epoch after the prefix.
 
 The end of the prefix must be no later than the first slot of that epoch.
@@ -128,15 +147,9 @@ theorem settled_vote_key {g a : ForkedBeaconState preset} (run : Run config chec
     (i : ValidatorIndex) (data : AttestationData)
     (v : Validator) (found : a.state.validators.data[i.toNat]? = some v)
     (voted : (i, data) ∈ run.votes) (late : epoch ≤ data.target.epoch.toNat) :
-    run.Accepted v.pubkey data := by
-  refine vote_key_of_uncrossed run i data v found voted fun step member cast => ?_
-  apply settled step member
-  -- The step runs in an epoch no earlier than the target, so from its first slot on.
-  have bound := Step.vote_epoch_le lookahead cast
-  rw [getCurrentEpoch_toNat] at bound
-  rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
-  · simp [zero]
-  · exact (Nat.le_div_iff_mul_le positive).mp (Nat.le_trans late bound)
+    run.Accepted v.pubkey data :=
+  vote_key_of_uncrossed run i data v found voted fun _ member cast =>
+    settled.uncrossed_of_vote lookahead member cast late
 
 /-! ## The PQ upgrade in the shared prefix -/
 

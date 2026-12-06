@@ -57,12 +57,27 @@ def Accountable {g x a b : ForkedBeaconState preset} (shared : Run config checks
 
 It is also accountable when a block of either tail applied a slashing that names it.
 
-That slashing has no restriction on its epoch, as in `Accountable`. -/
+That slashing has no restriction on its epoch, as for an accountable key. -/
 def AccountableFrom {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
     (left : Run config checks x a) (right : Run config checks x b) (epoch : Nat)
     (key : BLSPubkey) : Prop :=
   SlashableFrom (shared.append left) (shared.append right) epoch key ∨
     left.SlashingEvidence key ∨ right.SlashingEvidence key
+
+/-- A key slashable from an epoch is slashable. -/
+theorem SlashableFrom.slashable {g a b : ForkedBeaconState preset} {left : Run config checks g a}
+    {right : Run config checks g b} {epoch : Nat} {key : BLSPubkey}
+    (slashable : SlashableFrom left right epoch key) : Slashable left right key :=
+  have ⟨d₁, d₂, one, two, punished, _, _⟩ := slashable
+  ⟨d₁, d₂, one, two, punished⟩
+
+/-- A key accountable from an epoch is accountable. -/
+theorem AccountableFrom.accountable {g x a b : ForkedBeaconState preset}
+    {shared : Run config checks g x} {left : Run config checks x a}
+    {right : Run config checks x b} {epoch : Nat} {key : BLSPubkey}
+    (accountable : AccountableFrom shared left right epoch key) :
+    Accountable shared left right key :=
+  accountable.imp_left SlashableFrom.slashable
 
 /-- A quorum call of either run.
 
@@ -329,8 +344,7 @@ theorem conflicting_fields_quorums {g a b : ForkedBeaconState preset}
   · obtain ⟨one, rfl⟩ := one.eq_inl_of_realized
     obtain ⟨two, rfl⟩ := two.eq_inl_of_realized
     exact .inl ⟨.inl one, .inr two, lowerOne, upperOne, lowerTwo, upperTwo, fun key member =>
-      have ⟨d₁, d₂, accepted₁, accepted₂, slashable, _, _⟩ := overlap key member
-      ⟨d₁, d₂, accepted₁, accepted₂, slashable⟩⟩
+      (overlap key member).slashable⟩
   · exact .inr hashes
 
 end EthLib.Consensus.DirectSafety
