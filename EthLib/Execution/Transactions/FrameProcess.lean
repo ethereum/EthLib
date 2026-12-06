@@ -86,16 +86,15 @@ def defaultVerifyCode (fork : Fork) (state : TransactionState) (view : FrameView
   -- EIP-8141, Default code: the scope that the flags of the frame allow, which must not be empty.
   let scope := frame.flags.toNat % 4
   if scope = 0 then .refused
-  else
-    -- The entry at index 0 for a frame that may approve execution, else the entry at index 1.
-    let index := if frame.flags.approveExecution then 0 else 1
-    match env.tx.signatures[index]?, env.resolvedSigners[index]? with
-    | some s, some signer =>
-      -- A secp256k1 entry over the canonical hash, whose signer is the target of the frame.
-      if s.scheme = .secp256k1 ∧ s.message = none ∧ signer = some target then
-        attemptApproval fork state view pool st scope
-      else .refused
-    | _, _ => .refused
+  -- The data of the frame must be empty.
+  else if frame.data.size ≠ 0 then .refused
+  -- The transaction must prove the claim of the target, left-padded, on the canonical hash.
+  --
+  -- The claim is that of the secp256k1 verifier, as `HASCLAIM` tests it.
+  else if env.hasClaim SECP256K1_VERIFIER.toU256 target.toU256
+      (U256.fromBeBytes env.signatureHash) then
+    attemptApproval fork state view pool st scope
+  else .refused
 
 /-- The caller of a frame, which ORIGIN returns at every depth. -/
 def frameOrigin (env : FrameTxEnv) (frame : Frame) : Address :=
@@ -133,6 +132,59 @@ def frameCall (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
       frame := run.st }
   (message, substate)
 
+/-- The access sets of a proof frame when it starts: the precompiles and the protocol verifiers. -/
+def proofFrameWarm (fork : Fork) : Std.ExtTreeSet Address :=
+  (∅ : Std.ExtTreeSet Address).insertMany (precompileAddresses fork ++ protocolVerifierAddresses)
+
+/-- Whether the claim of the proof frame at `index` holds, and the state with its reads.
+
+The frame uses its own access sets, so it warms nothing for the frames after it.
+
+It changes no state: a contract verifier runs as a static call, and its accesses go. -/
+def proveClaim (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
+    (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
+    (run : FrameRun) : Except EvmError (Bool × TransactionState) := do
+  let target := env.tx.resolveTarget frame
+  let budget := frame.limits.execution.toNat
+  -- EIP-8141, Proof Frames: the claim, with the canonical signature hash for a zero message.
+  let (key, msg, proof) := frame.resolveClaim (U256.fromBeBytes env.signatureHash)
+  let key := key.toBeBytes
+  let msg := msg.toBeBytes
+  -- The access to the verifier, against the own access sets of the frame, before anything else.
+  --
+  -- A frame that cannot pay it halts.
+  let warm := proofFrameWarm fork
+  let access := accountAccessCost fork (target ∉ warm)
+  if budget < access then return (false, run.state)
+  let gas := budget - access
+  -- A protocol verifier evaluates the claim natively, and reads no state.
+  if isProtocolVerifier fork target then
+    return (proveWithProtocolVerifier blockEnv.verifiers target key msg proof gas, run.state)
+  -- The frame reads its verifier, which EIP-7928 records.
+  let state := run.state.recordAccountRead target
+  -- A precompile, an account with no code and a delegated account are no verifiers.
+  if target ∈ precompileAddresses fork then return (false, state)
+  let account := state.getAccount target
+  if account.codeHash = EMPTY_CODE_HASH then return (false, state)
+  let code ← (state.getCode account.codeHash).mapError .state
+  if isValidDelegation code then return (false, state)
+  -- A contract verifier runs in the pure context, on `key ‖ msg ‖ proof`, with no value.
+  --
+  -- The claim holds when the call succeeds, whatever it returns.
+  let txEnv : TransactionEnvironment fork :=
+    { origin := ENTRY_POINT, gasPrice, blobVersionedHashes := fun _ => env.tx.blobVersionedHashes,
+      precompiles, frame := some ⟨env, index, run.receipts⟩ }
+  let message : Message fork :=
+    { blockEnv, txEnv, caller := ENTRY_POINT, target := some target, currentTarget := target, gas,
+      reservoir := 0, value := 0, data := ⟨key.toArray⟩ ++ ⟨msg.toArray⟩ ++ proof,
+      codeAddress := some target, code, depth := 0, shouldTransferValue := false,
+      isStatic := true, disablePrecompiles := false }
+  let substate : Substate :=
+    { Substate.empty with accessedAddresses := warm.insert target, frame := run.st }
+  let ⟨evm, _⟩ ← processMessage (Meter := FrameGasMeter) fork message state substate
+  -- The reads of the call stay, and nothing else does.
+  return (evm.error.isNone, state.withReadsOf evm.state)
+
 /-- Run the frame at `index`, with execution gas `budget` and state gas `stateBudget`. -/
 def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
@@ -140,6 +192,13 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   let tx := env.tx
   let target := tx.resolveTarget frame
   let budget := frame.limits.execution.toNat
+  -- EIP-8141: a proof frame is charged its whole execution limit, and leaves only its reads.
+  --
+  -- A claim that fails makes the transaction invalid, so its receipt is never kept.
+  if frame.mode = .proof then
+    let (holds, state) ← proveClaim fork blockEnv env gasPrice precompiles index frame run
+    let status := if holds then FrameStatus.success else .failure
+    return ⟨⟨status, ⟨budget, 0⟩, []⟩, 0, { run with state }⟩
   let stateBudget := frame.limits.state.toNat
   let origin := frameOrigin env frame
   let view : FrameView := ⟨env, index, run.receipts⟩
@@ -153,9 +212,11 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   let state := run.state.recordAccountRead target
   let run := { run with state }
   let account := state.getAccount target
-  -- A `VERIFY` frame whose target has no code and is no precompile runs the default code.
+  -- A `VERIFY` frame whose target has no code runs the default code.
+  --
+  -- The target must be no precompile, and from Hegotá no protocol verifier, by EIP-8141.
   if frame.mode = .verify ∧ target ∉ precompileAddresses fork ∧
-      account.codeHash = EMPTY_CODE_HASH then
+      !isProtocolVerifier fork target ∧ account.codeHash = EMPTY_CODE_HASH then
     match defaultVerifyCode fork state view stateBudget run.st frame with
     | .approved state pool st =>
       let receipt : FrameReceipt := ⟨.success, ⟨access, stateBudget - pool⟩, []⟩
@@ -267,6 +328,8 @@ def runFrames (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
     let outcome ← (executeFrame fork blockEnv env gasPrice precompiles index frame run).mapError
       .aborted
     let receipt := outcome.receipt
+    -- A proof frame whose claim fails makes the transaction invalid.
+    if frame.mode = .proof ∧ receipt.status = .failure then throw (.invalid (.claimFailed index))
     -- A `VERIFY` frame that fails makes the transaction invalid.
     if frame.mode = .verify ∧ receipt.status = .failure then throw (.invalid (.verifyFailed index))
     -- The refills of this frame come off the receipts of the frames that paid them.

@@ -233,6 +233,8 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
     have hr := readsLe_prepareFirstFrame_error hprep
     have hm : state.ReadsMore (state.withReadsOf read) := ⟨rfl, hr.accountReads, hr.storageReads⟩
     exact ⟨valid.1.trans (.of_readsMore hm), valid.2.of_readsMore hm⟩
+  claim valid h := ⟨valid.1.trans (.of_readsMore (proveClaim_readsMore h)),
+    valid.2.of_readsMore (proveClaim_readsMore h)⟩
   approve henv valid h := by
     refine ⟨valid.1.trans (rel_of_approved (P := KeepsCodeOrigin fork) KeepsCodeOrigin.refl
       KeepsCodeOrigin.trans (fun h => .incrementNonce h) (fun h => .setAccountBalance h)
@@ -308,14 +310,139 @@ theorem defaultVerifyCode_agrees {s1 s2 : TransactionState} (h : AgreesOn accoun
     rfl
   simp only [hs, ↓reduceIte]
   split
-  · rename_i sig signer _ _
-    by_cases hc : sig.scheme = .secp256k1 ∧ sig.message = none ∧
-        signer = some (view.env.tx.resolveTarget frame)
-    · simp only [hc]
-      exact attemptApproval_agrees h hframe htarget hsender hslots hnm _ _ _
-    · simp only [hc, ↓reduceIte]
-      rfl
   · rfl
+  split
+  · exact attemptApproval_agrees h hframe htarget hsender hslots hnm _ _ _
+  · rfl
+
+/-- The claim of a proof frame with its reads in the sets holds alike on an agreeing state.
+
+The two states after it agree. -/
+theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block account code)
+    {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
+    {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
+    (hframe : env.tx.frames[index]? = some frame) (hproof : frame.mode = .proof)
+    (hsender : account env.tx.sender)
+    (hslots : ∀ key ∈ env.tx.nonceKeys, slot NONCE_MANAGER (nonceSlot env.tx.sender key))
+    (hnm : env.tx.nonceKeys ≠ [] → account NONCE_MANAGER) {run : FrameRun}
+    {other : TransactionState} (hagree : AgreesOn account slot code run.state other)
+    (horigin : CodeOrigin fork block run.state) {holds : Bool} {state : TransactionState}
+    (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (holds, state))
+    (hreads : ReadsIn account slot state) :
+    ∃ state', proveClaim fork blockEnv env gasPrice precompiles index frame
+        { run with state := other } = .ok (holds, state') ∧
+      AgreesOn account slot code state state' := by
+  unfold proveClaim at h ⊢
+  dsimp only at h ⊢
+  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h ⊢
+  obtain ⟨key, msg, proof⟩ := claim
+  simp only [bind, Except.bind, pure, Except.pure] at h ⊢
+  -- The access to the verifier costs the same in both runs.
+  by_cases hlt : frame.limits.execution.toNat <
+      accountAccessCost fork (decide ¬env.tx.resolveTarget frame ∈ proofFrameWarm fork)
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at h ⊢
+    cases h
+    exact ⟨_, rfl, hagree⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)] at h ⊢
+  -- A protocol verifier reads no state.
+  by_cases hver : isProtocolVerifier fork (env.tx.resolveTarget frame) = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hver)] at h ⊢
+    cases h
+    exact ⟨_, rfl, hagree⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hver)] at h ⊢
+  have hag1 := hagree.recordAccountRead (env.tx.resolveTarget frame)
+  have hmem1 : (env.tx.resolveTarget frame) ∈
+      (run.state.recordAccountRead (env.tx.resolveTarget frame)).accountReads :=
+    (TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)
+  by_cases hpre : (env.tx.resolveTarget frame) ∈ precompileAddresses fork
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hpre)] at h ⊢
+    cases h
+    exact ⟨_, rfl, hag1⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hpre)] at h ⊢
+  -- The state after the claim holds every read of the verifier.
+  have hgrow : (run.state.recordAccountRead (env.tx.resolveTarget frame)).ReadsLe state := by
+    have h' := h
+    split at h'
+    · cases h'
+      exact .refl _
+    split at h'
+    · cases h'
+    split at h'
+    · cases h'
+      exact .refl _
+    split at h'
+    · cases h'
+    · rename_i hrun
+      cases h'
+      have hr := readsLe_processMessage hrun
+      exact ⟨hr.accountReads, hr.storageReads⟩
+  have hin : ∀ a, a ∈ (run.state.recordAccountRead (env.tx.resolveTarget frame)).accountReads →
+      account a :=
+    fun a ha => hreads.account _ (hgrow.accountReads _ ha)
+  have ht : account (env.tx.resolveTarget frame) := hin _ hmem1
+  rw [hag1.getAccount_eq (.inr ht)]
+  by_cases hempty :
+      ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+        (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hempty)] at h ⊢
+    cases h
+    exact ⟨_, rfl, hag1⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hempty)] at h ⊢
+  -- Both runs fetch the same code for the verifier.
+  have horigin1 : CodeOrigin fork block
+      (run.state.recordAccountRead (env.tx.resolveTarget frame)) :=
+    horigin.of_readsMore (.recordAccountRead _ _)
+  have hcode : (other.recordAccountRead (env.tx.resolveTarget frame)).getCode
+      ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+        (env.tx.resolveTarget frame)).codeHash =
+      (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+        ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+          (env.tx.resolveTarget frame)).codeHash := by
+    refine hag1.getCode_eq ?_
+    rcases horigin1 (env.tx.resolveTarget frame) with he | hw | heq | ⟨-, source, hs, heq⟩
+    · exact .inl he
+    · exact .inr (.inl hw)
+    · rw [heq]
+      exact .inr (.inr (covers.code (env.tx.resolveTarget frame) ht))
+    · rw [heq]
+      exact .inr (.inr (covers.code source (hin source hs)))
+  rw [hcode]
+  generalize Except.mapError EvmError.state
+    ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+      ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+        (env.tx.resolveTarget frame)).codeHash) = fetched at h ⊢
+  rcases fetched with _ | verifierCode
+  · cases h
+  dsimp only at h ⊢
+  by_cases hdel : isValidDelegation verifierCode = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hdel)] at h ⊢
+    cases h
+    exact ⟨_, rfl, hag1⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hdel)] at h ⊢
+  split at h
+  · cases h
+  rename_i ended hrun
+  cases h
+  -- A contract verifier runs alike, in a proof frame, which is no assertion frame.
+  obtain ⟨⟨evm', hheld'⟩, hrun', hrest, hstate⟩ := processMessage_agrees covers
+    (fun view hview => by
+      obtain rfl := (Option.some.inj hview).symm
+      exact ⟨hsender, hslots, hnm⟩)
+    hag1 horigin1 hmem1
+    (fun ⟨view, fr, hv, hf, hm⟩ => by
+      obtain rfl := (Option.some.inj hv).symm
+      change env.tx.frames[index]? = some fr at hf
+      rw [hframe] at hf
+      cases hf
+      rw [hproof] at hm
+      cases hm)
+    hrun ⟨hreads.account, hreads.slot⟩
+  dsimp only at hrest hstate
+  rw [hrun']
+  dsimp only
+  generalize evm'.state = s' at hrest hstate
+  subst hrest
+  exact ⟨_, rfl, hag1.withReadsOf hstate.tracker⟩
 
 /-- A frame with its reads in the sets gives the same outcome on an agreeing state.
 
@@ -346,6 +473,16 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
       AgreesOn account slot code outcome.run.state outcome'.run.state := by
   unfold executeFrame at h ⊢
   dsimp only [frameWarm] at h ⊢
+  -- A proof frame keeps only the state of its claim, which agrees.
+  by_cases hproof : frame.mode = .proof
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hproof)] at h ⊢
+    obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
+    cases h
+    obtain ⟨state', hc', hag⟩ := proveClaim_agrees covers hframe hproof hsender hslots hnm hagree
+      horigin hc hreads
+    rw [hc']
+    exact ⟨_, rfl, rfl, hag⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hproof)] at h ⊢
   generalize htdef : env.tx.resolveTarget frame = target at h ⊢
   have hag1 := hagree.recordAccountRead target
   have hmem1 : target ∈ (run.state.recordAccountRead target).accountReads :=
@@ -358,6 +495,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     exact ⟨_, rfl, rfl, hagree⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)] at h ⊢
   by_cases hv : frame.mode = FrameMode.verify ∧ ¬target ∈ precompileAddresses fork ∧
+      (!isProtocolVerifier fork target) = true ∧
       ((run.state.recordAccountRead target).getAccount target).codeHash = EMPTY_CODE_HASH
   -- The default code of a `VERIFY` frame.
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hv)] at h
@@ -367,7 +505,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     have hgoal : ∀ ht : account target, ((other.recordAccountRead target).getAccount
         target).codeHash = EMPTY_CODE_HASH := fun ht => by
       rw [hag1.getAccount_eq (.inr ht)]
-      exact hv.2.2
+      exact hv.2.2.2
     cases hd : defaultVerifyCode fork (run.state.recordAccountRead target)
       ⟨env, index, run.receipts⟩ frame.limits.state.toNat run.st frame with
     | approved st' pool' stt =>
@@ -378,7 +516,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
         (fun hab hbc => hab.trans hbc) (fun h => readsLe_modifyState h)
         (fun h => readsLe_modifyState h) (fun h => readsLe_setStorage h) ha
       have ht : account target := hreads.account _ (hle.accountReads _ hmem1)
-      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hgoal ht⟩)]
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hv.2.2.1, hgoal ht⟩)]
       have hd2 := hdv ht
       rw [hd] at hd2
       obtain ⟨state', heq, hagS⟩ := hd2
@@ -388,7 +526,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
       rw [hd] at h
       cases h
       have ht : account target := hreads.account _ hmem1
-      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hgoal ht⟩)]
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hv.2.2.1, hgoal ht⟩)]
       have hd2 := hdv ht
       rw [hd] at hd2
       change _ = _ at hd2
@@ -398,7 +536,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
       rw [hd] at h
       cases h
       have ht : account target := hreads.account _ hmem1
-      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hgoal ht⟩)]
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hv.2.2.1, hgoal ht⟩)]
       have hd2 := hdv ht
       rw [hd] at hd2
       change _ = _ at hd2
@@ -582,7 +720,10 @@ theorem runFrames_readsLe :
     have gout : loop.run.state.ReadsLe outcome.run.state :=
       have g := FrameSteps.executeFrame_readsLe (mapError_ok_iff.mp hout)
       ⟨fun a ha => g.accountReads a ha, fun a k hk => g.storageReads a k hk⟩
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 at h
+    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    split at h
+    · cases h
+    change (if _ then _ else _) = _ at h
     split at h
     · cases h
     change (if _ then _ else _) = _ at h
@@ -796,12 +937,20 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
     -- Every read of the frame stays to the end of the run.
     have hgrowO : outcome.run.state.ReadsLe run.state := by
       have h' := h
-      split at h'
-      · cases h'
-      split at h'
-      · cases h'
+      by_cases hcf : frame.mode = FrameMode.proof ∧ outcome.receipt.status = FrameStatus.failure
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hcf)] at h'
+        cases h'
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hcf)] at h'
+      by_cases hvf : frame.mode = FrameMode.verify ∧ outcome.receipt.status = FrameStatus.failure
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hvf)] at h'
+        cases h'
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hvf)] at h'
+      by_cases haf : frame.mode = FrameMode.assert ∧ outcome.receipt.status = FrameStatus.failure
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true haf)] at h'
+        cases h'
         split <;> exact ⟨fun _ h => h, fun _ _ h => h⟩
-      · refine TransactionState.ReadsLe.trans ?_ (runFrames_readsLe rest (index + 1) _ run h')
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false haf)] at h'
+        refine TransactionState.ReadsLe.trans ?_ (runFrames_readsLe rest (index + 1) _ run h')
         repeat' split
         all_goals exact ⟨fun _ h => h, fun _ _ h => h⟩
     obtain ⟨outcome', hex', hsameO, hagO⟩ := executeFrame_agrees covers hframe hsender hslots hnm
@@ -814,6 +963,11 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
     generalize outcome'.run.state = t at hsameO hagO
     subst hsameO
     dsimp only
+    -- A failed proof frame makes both runs invalid.
+    by_cases hcf : frame.mode = FrameMode.proof ∧ outcome.receipt.status = FrameStatus.failure
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hcf)] at h
+      cases h
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hcf)] at h ⊢
     -- A failed `VERIFY` frame makes both runs invalid.
     by_cases hvf : frame.mode = FrameMode.verify ∧ outcome.receipt.status = FrameStatus.failure
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hvf)] at h

@@ -311,6 +311,8 @@ theorem At.ruleGA_of_follows {byte : UInt8} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)} {post : Evm fork Nat → Prop}
     (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
     (hrun : instruction fork op = some run)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true)
     (mono : ∀ evm, At code message pc stack memory gas state substate returnData evm →
       ∀ k low, evm = Logic.addGas k low → Follows k (run low) (run evm))
     (never : ∀ evm, NoAbort (run evm))
@@ -322,17 +324,19 @@ theorem At.ruleGA_of_follows {byte : UInt8} {op : Op}
   obtain ⟨after, ok, hpost⟩ := h evm hp
   have hmono := mono evm hp
   have running := hp.2.2.2.2.2.2.2.1
+  have hadm := hp.2.2.1 ▸ admitted
   obtain ⟨hcode, -, -, hpc, -⟩ := hp
   subst hcode hpc
   have hdec : Op.ofByte fork evm.code[evm.pc] = some op := by rw [hbyte]; exact decoded
-  refine ⟨after, ⟨⟨Step.of_instruction running hlt hdec hrun ok,
+  refine ⟨after, ⟨⟨Step.of_instruction running hlt hdec hrun hadm ok,
     gasMono_of_follows hlt hdec hrun hmono⟩, ?_⟩, hpost⟩
   rintro k low hlow
   have hc : low.code = evm.code := by rw [hlow]; rfl
   have hp' : low.pc = evm.pc := by rw [hlow]; rfl
+  have hm : low.message = evm.message := by rw [hlow]; rfl
   have hlt' : low.pc < low.code.size := by rw [hc, hp']; exact hlt
   have hdec' : Op.ofByte fork low.code[low.pc] = some op := by simp only [hc, hp', hdec]
-  rw [step_of_instruction hlt' hdec' hrun]
+  rw [step_of_instruction hlt' hdec' hrun (hm ▸ hadm)]
   exact NoAbort.map _ (never low)
 
 /-- The rule of an opcode whose instruction is monotone in gas and never aborts.
@@ -341,12 +345,15 @@ It comes from the instruction that its byte runs on a frame of the code. -/
 theorem At.ruleGA {byte : UInt8} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)} {post : Evm fork Nat → Prop}
     (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
-    (hrun : instruction fork op = some run) (mono : RunMono run) (never : ∀ evm, NoAbort (run evm))
+    (hrun : instruction fork op = some run)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true) (mono : RunMono run)
+    (never : ∀ evm, NoAbort (run evm))
     (h : ∀ evm, At code message pc stack memory gas state substate returnData evm →
       ∃ after, run evm = .ok after ∧ post after) :
     HoareGA fork (At code message pc stack memory gas state substate returnData) post :=
-  At.ruleGA_of_follows hlt hbyte decoded hrun (fun _ _ k low h => by subst h; exact mono low k)
-    never h
+  At.ruleGA_of_follows hlt hbyte decoded hrun admitted
+    (fun _ _ k low h => by subst h; exact mono low k) never h
 
 /-! ## The loop never returns an error -/
 

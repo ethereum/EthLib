@@ -62,7 +62,7 @@ theorem assertView_eq_ok {evm : Evm fork Meter} {view : FrameView}
   · cases h
 
 /-- A copy of the bytes of a frame transaction keeps the message, state, substate and code. -/
-theorem frameCopy_sameContext {base : Nat} {source : FrameTxEnv → U256 → Option ByteArray}
+theorem frameCopy_sameContext {base : Nat} {source : FrameView → U256 → Option ByteArray}
     {evm after : Evm fork Meter} (h : frameCopy base source evm = .ok after) :
     SameContext evm after := by
   obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -109,9 +109,9 @@ theorem txparamStep_sameContext {evm after : Evm fork Meter} (h : txparamStep ev
 /-- Each read of two words keeps the message, the state, the substate and the code. -/
 theorem twoWordRead_sameContext {evm after : Evm fork Meter}
     (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after ∨
-      sigparamStep evm = .ok after ∨ txtraceStep evm = .ok after) :
+      txtraceStep evm = .ok after) :
     SameContext evm after := by
-  rcases h with h | h | h | h <;>
+  rcases h with h | h | h <;>
   · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -121,6 +121,20 @@ theorem twoWordRead_sameContext {evm after : Evm fork Meter}
     cases h
     exact ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
       (chargeGas_sameContext h3)).trans (pushWord_sameContext h4)).advance
+
+/-- HASCLAIM keeps the message, the state, the substate and the code. -/
+theorem hasclaimStep_sameContext {evm after : Evm fork Meter}
+    (h : hasclaimStep evm = .ok after) : SameContext evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact (((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
+    (popWord_sameContext h3)).trans (chargeGas_sameContext h4)).trans
+    (pushWord_sameContext h5)).advance
 
 /-- Each instruction of a frame transaction but APPROVE keeps the message, state, substate and code.
 -/
@@ -135,8 +149,8 @@ theorem frameStep_sameContext {op : Op}
     case txparam => exact txparamStep_sameContext h
     case framedataload => exact twoWordRead_sameContext (.inl h)
     case frameparam => exact twoWordRead_sameContext (.inr (.inl h))
-    case sigparam => exact twoWordRead_sameContext (.inr (.inr (.inl h)))
-    case txtrace => exact twoWordRead_sameContext (.inr (.inr (.inr h)))
+    case hasclaim => exact hasclaimStep_sameContext h
+    case txtrace => exact twoWordRead_sameContext (.inr (.inr h))
     case eventdatacopy => exact eventdatacopyStep_sameContext h
     all_goals exact frameCopy_sameContext h
   · cases hstep
@@ -598,9 +612,9 @@ theorem size_eventData {diff : TransactionDiff} {index start size : U256} {value
 /-- A read of two words keeps memory. -/
 theorem memory_twoWordRead {evm after : Evm fork Meter}
     (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after ∨
-      sigparamStep evm = .ok after ∨ txtraceStep evm = .ok after) :
+      txtraceStep evm = .ok after) :
     after.memory = evm.memory := by
-  rcases h with h | h | h | h <;>
+  rcases h with h | h | h <;>
   · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -610,6 +624,20 @@ theorem memory_twoWordRead {evm after : Evm fork Meter}
     cases h
     simp only [advance]
     rw [memory_pushWord h4, memory_chargeGas h3, (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]
+
+/-- HASCLAIM keeps memory. -/
+theorem memory_hasclaimStep {evm after : Evm fork Meter} (h : hasclaimStep evm = .ok after) :
+    after.memory = evm.memory := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  simp only [advance]
+  rw [memory_pushWord h5, memory_chargeGas h4, (popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1,
+    (popWord_eq_ok h1).2.1]
 
 /-- Each instruction of a frame transaction keeps the size of memory a multiple of 32. -/
 theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -631,8 +659,8 @@ theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError 
       exact hmod
     case framedataload => exact memory_twoWordRead (.inl h) ▸ hmod
     case frameparam => exact memory_twoWordRead (.inr (.inl h)) ▸ hmod
-    case sigparam => exact memory_twoWordRead (.inr (.inr (.inl h))) ▸ hmod
-    case txtrace => exact memory_twoWordRead (.inr (.inr (.inr h))) ▸ hmod
+    case hasclaim => exact memory_hasclaimStep h ▸ hmod
+    case txtrace => exact memory_twoWordRead (.inr (.inr h)) ▸ hmod
     case approve =>
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h

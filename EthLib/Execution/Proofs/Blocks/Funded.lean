@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Blocks.Failures
 public import EthLib.Execution.Proofs.Transactions.Funded
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
@@ -107,7 +108,7 @@ private theorem processFrameTransaction_ne_insufficientBalance {env : BlockEnvir
   rcases Transactions.FrameSteps.always.processFrameTransaction_error h trivial with
     aborts | ⟨_, _, _, _, -, credited, he⟩
   · rcases aborts with aborts | ⟨index, frame, run, s, -, pays, ⟨read, prepared, -⟩ |
-      ⟨first, prepared, ran⟩⟩
+      ⟨first, prepared, ran⟩⟩ | ⟨index, frame, run, -, claimed⟩
     · cases aborts.1
     · exact Transactions.prepareFirstFrame_ne_state (fun _ h => by cases h) read prepared
     -- The caller of the frame holds its value, so its first message is funded.
@@ -121,6 +122,13 @@ private theorem processFrameTransaction_ne_insufficientBalance {env : BlockEnvir
           exact pays hv
       exact processMessage_ne_insufficientBalance
         (Transactions.funded_prepareFirstFrame funded prepared) address ran
+    -- The claim reads code, or calls its verifier with no value.
+    · rcases Transactions.proveClaim_error claimed with ⟨se, hse, he⟩ |
+        ⟨_, _, _, _, -, transfers, -, ran⟩
+      · cases he
+        exact getCode_ne_insufficientBalance _ _ _ hse
+      · exact processMessage_ne_insufficientBalance (fun h => by simp [transfers] at h) address
+          ran
   · cases he
     cases TransactionState.error_createEther credited
 

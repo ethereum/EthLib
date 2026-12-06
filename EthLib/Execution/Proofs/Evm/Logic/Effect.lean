@@ -50,6 +50,8 @@ def RunsFrom (code : ByteArray) (G : Message fork → TransactionState → Subst
   --
   -- It may move a value.
   message.code = code → message.target.isSome → precompileAddress fork message = none →
+    -- From Hegotá, the code address is no protocol verifier, which runs no code, by EIP-8141.
+    message.codeAddress.filter (isProtocolVerifier fork) = none →
     -- `G` holds of it and of its caller.
     G message caller.state caller.substate.child →
     -- Then the frame that ends it is a stopped frame of `Q`.
@@ -92,7 +94,7 @@ theorem meets_runsAll {ι : Type} {code : ι → ByteArray}
   -- The proof is an induction on that bound, since each message has less gas than the bound.
   induction bound using Nat.strongRecOn with
   | _ bound ih =>
-  refine ⟨fun caller message lt child ran => ⟨fun i hcode htarget noPrecompile hg => ?_,
+  refine ⟨fun caller message lt child ran => ⟨fun i hcode htarget noPrecompile plain hg => ?_,
     (hB bound).ok caller message lt child ran⟩, (meets_process fork bound).aborts⟩
   obtain ⟨target, ht⟩ := Option.isSome_iff_exists.mp htarget
   simp only [processRunner, ht] at ran
@@ -103,21 +105,21 @@ theorem meets_runsAll {ι : Type} {code : ι → ByteArray}
         (ih message.gas lt) (at_startFrame hcode _ _) (Nat.le_refl _) with
       ⟨stopped, hrun, hq⟩ | ⟨e, hrun, -⟩
     · have h := processMessage_map_val_value (state := caller.state) transfers hmoved
-        noPrecompile hrun
+        plain noPrecompile hrun
       rw [ran] at h
       exact ⟨stopped, hq, Except.ok.inj h⟩
     · have h := processMessage_map_val_value (state := caller.state) transfers hmoved
-        noPrecompile hrun
+        plain noPrecompile hrun
       rw [ran] at h
       cases h
   · rcases (hspec i message caller.state caller.substate.child _ _ hcode hg
         (.inl ⟨transfers, rfl, rfl⟩)).runFrame
         (ih message.gas lt) (at_startFrame hcode _ _) (Nat.le_refl _) with
       ⟨stopped, hrun, hq⟩ | ⟨e, hrun, -⟩
-    · have h := processMessage_map_val (state := caller.state) transfers noPrecompile hrun
+    · have h := processMessage_map_val (state := caller.state) transfers plain noPrecompile hrun
       rw [ran] at h
       exact ⟨stopped, hq, Except.ok.inj h⟩
-    · have h := processMessage_map_val (state := caller.state) transfers noPrecompile hrun
+    · have h := processMessage_map_val (state := caller.state) transfers plain noPrecompile hrun
       rw [ran] at h
       cases h
 
@@ -635,7 +637,10 @@ theorem callKind_stored (hfork : .berlin ≤ fork) {kind : CallKind}
         -- It also says that such a frame outputs `returned` when it ends with no error.
         (child.error = none → child.output = returned) ∧
         -- It also says that `failed` holds of the output of such a frame that ends with an error.
-        (child.error ≠ none → failed child.output)) :
+        (child.error ≠ none → failed child.output))
+    -- A pure frame runs only an admitted opcode, and calls only an allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = true →
+      op.pureAdmitted = true ∧ pureCallee fork (toAddressMasked to) = true) :
     HoareUnder fork callee
       -- CALL and CALLCODE with no value, STATICCALL and DELEGATECALL send no value of their own.
       (Stored code message pc (asked :: to :: ((if kind.sendsValue then [0] else []) ++
@@ -656,6 +661,7 @@ theorem callKind_stored (hfork : .berlin ≤ fork) {kind : CallKind}
     (substate := evm.substate) (returnData := returnData) hfork hlt hbyte decoded hnone hrun
     hcode' hdel hdepth rfl
     (by rw [hext]; exact Nat.le_trans (callBaseCost_le_cold fork _) hgas)
+    hpure
   rw [hext] at hcall
   obtain ⟨final, hreach, hq | aborted⟩ := hcall bound runChild meets evm hat within
   · refine ⟨final, hreach, .inl ?_⟩
@@ -696,7 +702,8 @@ theorem call_stored (hfork : .berlin ≤ fork)
         caller.substate.accessedStorageKeys →
       Effects change caller child ∧ (sure = true → child.error = none) ∧
         (child.error = none → child.output = returned) ∧
-        (child.error ≠ none → failed child.output)) :
+        (child.error ≠ none → failed child.output))
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork callee
       (Stored code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size
@@ -706,6 +713,7 @@ theorem call_stored (hfork : .berlin ≤ fork)
   callKind_stored (kind := .call) hfork hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
     messageInstruction_call hinput hlen houtput hcode hdel hdepth hgas heffect
+    (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- From Berlin, STATICCALL from a frame that knows slots.
 
@@ -731,7 +739,9 @@ theorem staticcall_stored (hfork : .berlin ≤ fork)
         caller.substate.accessedStorageKeys →
       Effects change caller child ∧ (sure = true → child.error = none) ∧
         (child.error = none → child.output = returned) ∧
-        (child.error ≠ none → failed child.output)) :
+        (child.error ≠ none → failed child.output))
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : message.txEnv.pure = true → pureCallee fork (toAddressMasked to) = true) :
     HoareUnder fork callee
       (Stored code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size facts gas
@@ -741,7 +751,7 @@ theorem staticcall_stored (hfork : .berlin ≤ fork)
   callKind_stored (kind := .staticcall) hfork hlt hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_staticcall
     (messageInstruction_staticcall (Nat.le_trans (by decide) hfork)) hinput hlen houtput hcode hdel
-    hdepth hgas heffect
+    hdepth hgas heffect fun h => ⟨rfl, hpure h⟩
 
 /-- From Berlin, DELEGATECALL from a frame that knows slots.
 
@@ -769,7 +779,8 @@ theorem delegatecall_stored (hfork : .berlin ≤ fork)
         caller.substate.accessedStorageKeys →
       Effects change caller child ∧ (sure = true → child.error = none) ∧
         (child.error = none → child.output = returned) ∧
-        (child.error ≠ none → failed child.output)) :
+        (child.error ≠ none → failed child.output))
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork callee
       (Stored code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size facts gas
@@ -779,7 +790,7 @@ theorem delegatecall_stored (hfork : .berlin ≤ fork)
   callKind_stored (kind := .delegatecall) hfork hlt hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_delegatecall
     (messageInstruction_delegatecall (Nat.le_trans (by decide) hfork)) hinput hlen houtput hcode
-    hdel hdepth hgas heffect
+    hdel hdepth hgas heffect (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- From Berlin, CALLCODE with no value from a frame that knows slots.
 
@@ -805,7 +816,8 @@ theorem callcode_stored (hfork : .berlin ≤ fork)
         caller.substate.accessedStorageKeys →
       Effects change caller child ∧ (sure = true → child.error = none) ∧
         (child.error = none → child.output = returned) ∧
-        (child.error ≠ none → failed child.output)) :
+        (child.error ≠ none → failed child.output))
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork callee
       (Stored code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size
@@ -815,6 +827,7 @@ theorem callcode_stored (hfork : .berlin ≤ fork)
   callKind_stored (kind := .callcode) hfork hlt hbyte
     (ofByte_of_decode (op := .callcode) rfl (Fork.frontier_le _)) instruction_callcode
     messageInstruction_callcode hinput hlen houtput hcode hdel hdepth hgas heffect
+    (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- The message that CALL with a value sends from a frame, to the code of an address.
 
@@ -873,7 +886,9 @@ theorem callValue_stored (hfork : .berlin ≤ fork)
         -- It also says that such a frame outputs `returned` when it ends with no error.
         (child.error = none → child.output = returned) ∧
         -- It also says that `failed` holds of the output of such a frame that ends with an error.
-        (child.error ≠ none → failed child.output)) :
+        (child.error ≠ none → failed child.output))
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork callee
       (Stored code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size
@@ -909,7 +924,7 @@ theorem callValue_stored (hfork : .berlin ≤ fork)
       have := callBaseCost_le_cold fork
         (decide (toAddressMasked to ∉ evm.substate.accessedAddresses))
       dsimp only
-      omega)
+      omega) hpure
   rw [hext, hnew, Nat.add_assoc] at hcall
   obtain ⟨final, hreach, hq | aborted⟩ := hcall bound runChild meets evm hat within
   · refine ⟨final, hreach, .inl ?_⟩

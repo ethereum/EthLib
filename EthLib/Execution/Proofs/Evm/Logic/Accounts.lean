@@ -80,12 +80,15 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory : ByteAr
 
 The hash is 0 for a block that is not one of the 256 before the current one. -/
 theorem blockhash_rule {number : U256} (hlt : pc < code.size) (hbyte : code[pc] = 0x40)
-    (hgas : 20 ≤ gas) :
+    (hgas : 20 ≤ gas)
+    -- A pure frame halts on BLOCKHASH, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Hoare fork (At code message pc (number :: rest) memory gas state substate returnData)
       (At code message (pc + 1)
         (blockHash message.blockEnv.blockHashes message.blockEnv.number number.toNat :: rest)
         memory (gas - 20) state substate returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .blockhash) rfl (Fork.frontier_le _)) rfl
+    (by simp [hpure])
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [blockhashStep_cons hst, charge_nat (by rw [hg]; exact hgas)]
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], by simp [hm], hmem,
@@ -97,12 +100,14 @@ It costs 3 gas, by EIP-4844.
 
 The hash is 0 for an index past the hashes of the transaction. -/
 theorem blobhash_rule (hfork : .dencun ≤ fork) {index : U256} (hlt : pc < code.size)
-    (hbyte : code[pc] = 0x49) (hgas : 3 ≤ gas) :
+    (hbyte : code[pc] = 0x49) (hgas : 3 ≤ gas)
+    -- A pure frame halts on BLOBHASH, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Hoare fork (At code message pc (index :: rest) memory gas state substate returnData)
       (At code message (pc + 1) (blobHash (message.txEnv.blobVersionedHashes hfork) index :: rest)
         memory (gas - 3) state substate returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .blobhash) rfl hfork)
-    (instruction_blobhash hfork)
+    (instruction_blobhash hfork) (by simp [hpure])
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [blobhashStep_cons hfork hst, charge_nat (by rw [hg]; exact hgas)]
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], by simp [hm], hmem,
@@ -114,12 +119,15 @@ theorem blobhash_rule (hfork : .dencun ≤ fork) {index : U256} (hlt : pc < code
 
 It costs 100 gas, by EIP-1153. -/
 theorem tload_rule (hfork : .dencun ≤ fork) {key : U256} (hlt : pc < code.size)
-    (hbyte : code[pc] = 0x5c) (hgas : 100 ≤ gas) :
+    (hbyte : code[pc] = 0x5c) (hgas : 100 ≤ gas)
+    -- A pure frame halts on TLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Hoare fork (At code message pc (key :: rest) memory gas state substate returnData)
       (At code message (pc + 1)
         (state.getTransientStorage message.currentTarget (U256.toBeBytes key) :: rest) memory
         (gas - 100) state substate returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .tload) rfl hfork) (instruction_tload hfork)
+    (by simp [hpure])
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [tloadStep_cons hst, charge_nat (by rw [hg]; exact hgas)]
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], by simp [hm, hs], hmem,
@@ -137,6 +145,7 @@ theorem tstore_rule (hfork : .dencun ≤ fork) {key value : U256} (hlt : pc < co
         (state.setTransientStorage message.currentTarget (U256.toBeBytes key) value) substate
         returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .tstore) rfl hfork) (instruction_tstore hfork)
+    (fun _ => rfl)
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   have hstack : evm.stack = ⟨key :: value :: rest, hst ▸ evm.stack.property⟩ := Subtype.ext hst
   have hcharge : GasMeter.charge evm.gas OPCODE_TSTORE = .ok (gas - 100) := by
@@ -156,12 +165,14 @@ It records the read of the account.
 
 The stack needs room for one more word. -/
 theorem selfbalance_rule (hfork : .istanbul ≤ fork) {stack : List U256} (hlt : pc < code.size)
-    (hbyte : code[pc] = 0x47) (hgas : 5 ≤ gas) (hstack : stack.length < STACK_LIMIT) :
+    (hbyte : code[pc] = 0x47) (hgas : 5 ≤ gas) (hstack : stack.length < STACK_LIMIT)
+    -- A pure frame halts on SELFBALANCE, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Hoare fork (At code message pc stack memory gas state substate returnData)
       (At code message (pc + 1) ((state.getAccount message.currentTarget).balance :: stack)
         memory (gas - 5) (state.recordAccountRead message.currentTarget) substate returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .selfbalance) rfl hfork)
-    (instruction_selfbalance hfork)
+    (instruction_selfbalance hfork) (by simp [hpure])
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [readFrame_of_length_lt (by simp only [recordAccountRead, hst]; exact hstack),
     charge_nat (by simp only [recordAccountRead, hg, OPCODE_SELFBALANCE, FAST_STEP]; exact hgas)]
@@ -178,7 +189,9 @@ It adds the address to the accessed set, pays the access, cold or warm, then rec
 theorem balance_rule (hfork : .berlin ≤ fork) {word : U256} {cold : Bool}
     (hlt : pc < code.size) (hbyte : code[pc] = 0x31)
     (hcold : decide (toAddressMasked word ∉ substate.accessedAddresses) = cold)
-    (hgas : balanceCost fork cold ≤ gas) :
+    (hgas : balanceCost fork cold ≤ gas)
+    -- A pure frame halts on BALANCE, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Hoare fork (At code message pc (word :: rest) memory gas state substate returnData)
       (At code message (pc + 1) ((state.getAccount (toAddressMasked word)).balance :: rest)
         memory (gas - balanceCost fork cold) (state.recordAccountRead (toAddressMasked word))
@@ -186,7 +199,7 @@ theorem balance_rule (hfork : .berlin ≤ fork) {word : U256} {cold : Bool}
           accessedAddresses := substate.accessedAddresses.insert (toAddressMasked word) }
         returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .balance) rfl (Fork.frontier_le _))
-    instruction_balance
+    instruction_balance (by simp [hpure])
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [balanceStep_cons hst]
   simp only [accessAddress, hfork, ↓reduceIte, hss, hcold, hg, charge_nat hgas]
@@ -201,7 +214,9 @@ It adds the address to the accessed set, pays the access, cold or warm, then rec
 theorem extcodehash_rule (hfork : .berlin ≤ fork) {word : U256} {cold : Bool}
     (hlt : pc < code.size) (hbyte : code[pc] = 0x3f)
     (hcold : decide (toAddressMasked word ∉ substate.accessedAddresses) = cold)
-    (hgas : extcodehashCost fork cold ≤ gas) :
+    (hgas : extcodehashCost fork cold ≤ gas)
+    -- A pure frame halts on EXTCODEHASH, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Hoare fork (At code message pc (word :: rest) memory gas state substate returnData)
       (At code message (pc + 1) (codeHashWord (state.getAccount (toAddressMasked word)) :: rest)
         memory (gas - extcodehashCost fork cold)
@@ -211,7 +226,7 @@ theorem extcodehash_rule (hfork : .berlin ≤ fork) {word : U256} {cold : Bool}
         returnData) := by
   apply At.rule hlt hbyte
     (ofByte_of_decode (op := .extcodehash) rfl (Nat.le_trans (by decide) hfork))
-    (instruction_extcodehash (Nat.le_trans (by decide) hfork))
+    (instruction_extcodehash (Nat.le_trans (by decide) hfork)) (by simp [hpure])
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [extcodehashStep_cons hst]
   simp only [accessAddress, hfork, ↓reduceIte, hss, hcold, hg, charge_nat hgas]

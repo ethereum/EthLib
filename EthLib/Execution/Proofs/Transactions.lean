@@ -41,6 +41,7 @@ public import EthLib.Execution.Proofs.Transactions.Overflow
 public import EthLib.Execution.Proofs.Transactions.Overrides
 public import EthLib.Execution.Proofs.Transactions.PrecompileDelegation
 public import EthLib.Execution.Proofs.Transactions.Process
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.Rebuild
 public import EthLib.Execution.Proofs.Transactions.Refund
 public import EthLib.Execution.Proofs.Transactions.RefundStack

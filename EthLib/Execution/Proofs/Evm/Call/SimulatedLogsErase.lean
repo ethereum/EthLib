@@ -696,7 +696,7 @@ private theorem frameStep_keeps {op : Op}
   · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
       intro logs evm <;>
       simp only [approveStep, txparamStep, framedataloadStep, frameCopy, frameparamStep,
-        sigparamStep, txtraceStep, eventdatacopyStep] <;>
+        hasclaimStep, txtraceStep, eventdatacopyStep] <;>
       prepend_free
   · cases hstep
 
@@ -894,13 +894,17 @@ theorem step_prependSimulatedLogs (logs : Array Blocks.Log) (evm : Evm fork Mete
     rcases Op.ofByte fork evm.code[evm.pc] with _ | op
     · rfl
     · dsimp only
-      rcases hi : instruction fork op with _ | run
-      · dsimp only
-        rcases hm : messageInstruction fork op with _ | run
-        · rfl
-        · exact messageInstruction_keeps hm logs evm
-      · simp only [instruction_keeps hi logs evm, Functor.map_map]
+      by_cases hp : (evm.message.txEnv.pure && !op.pureAdmitted) = true
+      · simp only [hp, ite_true]
         rfl
+      · simp only [hp, Bool.false_eq_true, ↓reduceIte]
+        rcases hi : instruction fork op with _ | run
+        · dsimp only
+          rcases hm : messageInstruction fork op with _ | run
+          · rfl
+          · exact messageInstruction_keeps hm logs evm
+        · simp only [instruction_keeps hi logs evm, Functor.map_map]
+          rfl
   · simp only [prepend_proj, h, dite_false, stopStep_keeps logs evm, Functor.map_map]
     rfl
 
@@ -1090,6 +1094,14 @@ theorem processMessage_prependSimulatedLogs [LawfulGasMeter Meter] (logs : Array
     · simp only [startFrame_mk, pure, Except.pure]
       refine Eq.trans ?_ (map_prependEnded logs _ (fun x => Subtype.ext ?_) _)
       · refine congrArg (_ <$> ·) ?_
+        rcases hw : message.codeAddress.filter (isProtocolVerifier fork) with _ | vaddr
+        case some =>
+          dsimp only
+          by_cases hd : message.disablePrecompiles = true
+          · simp only [hd, ite_true]
+            rfl
+          · simp only [hd, Bool.false_eq_true, ite_false]
+            rfl
         rcases hp : precompileAddress fork message with _ | address
         · exact runFrameWith_prepend logs _ (fun _ _ _ => rfl) _ _ _
         · dsimp only
@@ -1106,6 +1118,14 @@ theorem processMessage_prependSimulatedLogs [LawfulGasMeter Meter] (logs : Array
   · simp only [ht, ite_false, pure, bind, Except.bind, Except.pure, startFrame_mk]
     refine Eq.trans ?_ (map_prependEnded logs _ (fun x => Subtype.ext ?_) _)
     · refine congrArg (_ <$> ·) ?_
+      rcases hw : message.codeAddress.filter (isProtocolVerifier fork) with _ | vaddr
+      case some =>
+        dsimp only
+        by_cases hd : message.disablePrecompiles = true
+        · simp only [hd, ite_true]
+          rfl
+        · simp only [hd, Bool.false_eq_true, ite_false]
+          rfl
       rcases hp : precompileAddress fork message with _ | address
       · exact runFrameWith_prepend logs _ (fun _ _ _ => rfl) _ _ _
       · dsimp only

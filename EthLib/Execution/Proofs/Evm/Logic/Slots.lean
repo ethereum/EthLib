@@ -316,7 +316,9 @@ It makes the slot warm, and pays 2100 for a cold slot and 100 for a warm one, by
 theorem sload_stored (hfork : .berlin ≤ fork) {fact : SlotFact} {rest : List U256}
     (hlt : pc < code.size) (hbyte : code[pc] = 0x54) (hfact : fact ∈ slots)
     (haddress : fact.address = message.currentTarget)
-    (hgas : (if fact.warm then 100 else 2100) ≤ gas) :
+    (hgas : (if fact.warm then 100 else 2100) ≤ gas)
+    -- A pure frame halts on SLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Hoare fork (Stored code message pc (fact.key :: rest) size facts gas slots refund base accessed
         returnData)
       (Stored code message (pc + 1) (fact.current :: rest) size facts
@@ -332,7 +334,7 @@ theorem sload_stored (hfork : .berlin ≤ fork) {fact : SlotFact} {rest : List U
     rw [← hw]
     simp
   obtain ⟨after, hreach, hat'⟩ :=
-    sload hfork hlt hbyte hcold (by rw [hprice]; exact hgas) evm hat
+    sload hfork hlt hbyte hcold (by rw [hprice]; exact hgas) hpure evm hat
   rw [hc, hprice] at hat'
   have hm := hat'.2.2.2.2.2.1
   refine ⟨after, hreach, stored_of_known

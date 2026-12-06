@@ -91,6 +91,8 @@ theorem spec_dequeue {system revert rest : Nat}
           WritesStorage message.currentTarget (afterDequeue c.maxPerBlock c.targetPerBlock r) S
             evm.state)
     (hfork : .shapella ≤ fork) (hcaller : message.caller = SYSTEM_ADDRESS)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The account of the contract exists, and its counters meet the bounds of the queue.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     (hbounded : Bounded (storageOf state message.currentTarget))
@@ -151,10 +153,10 @@ theorem spec_dequeue {system revert rest : Nat}
   start_step
   start_step
   refine sload_then (Nat.le_trans (by decide) hfork) (by start_code) (by start_code) (by omega)
-    fun g₁ ss₁ hg₁ _ => ?_
+    hpure fun g₁ ss₁ hg₁ _ => ?_
   start_step
   refine sload_then (Nat.le_trans (by decide) hfork) (by start_code) (by start_code) (by omega)
-    fun g₂ ss₂ hg₂ _ => ?_
+    hpure fun g₂ ss₂ hg₂ _ => ?_
   simp only [storageOf_recordStorageRead, hr]
   have hS : storageOf ((state.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
       ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)) message.currentTarget =

@@ -76,6 +76,10 @@ theorem callStep_fails {kind : CallKind} {evm : Evm fork Meter} {e : EvmError}
   split at h
   · cases h
     exact .writeInStaticContext
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
+    exact ⟨fun h => by simp at h, fun h => by simp at h, fun _ => rfl⟩
   have m2 := accessAddress_moves e1 call.address
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · rw [checkGas_error h]

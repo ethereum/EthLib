@@ -263,6 +263,37 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
 
 /-! ## Frame transactions -/
 
+/-- The claim of a proof frame aborts only with an error of the state, or in its call.
+
+The call runs on the loop state with the read of the verifier.
+
+It runs in the block and at the gas price of the frame. -/
+private theorem proveClaim_error_call {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
+    {gasPrice : Nat} {precompiles : Base.Address → Option Base.Address} {index : Nat}
+    {frame : FrameTransactions.Frame} {run : FrameRun} {e : EvmError}
+    (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .error e) :
+    (∃ error, e = .state error) ∨
+      ∃ (message : Message fork) (substate : Substate) (meter : FrameGasMeter)
+        (held : GasMeter.gasHeld meter ≤ message.gas),
+        message.blockEnv = blockEnv ∧ message.txEnv.gasPrice = gasPrice ∧
+        processMessage fork message (run.state.recordAccountRead (env.tx.resolveTarget frame))
+          substate meter held = .error e := by
+  unfold proveClaim at h
+  generalize frame.resolveClaim (Base.U256.fromBeBytes env.signatureHash) = claim at h
+  obtain ⟨key, msg, proof⟩ := claim
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  repeat' split at h
+  all_goals try (cases h; done)
+  -- The code of the verifier is missing.
+  · next _ _ _ hget =>
+      cases h
+      obtain ⟨se, -, rfl⟩ := Base.mapError_eq_error_iff.mp hget
+      exact .inl ⟨se, rfl⟩
+  -- The call of the verifier aborts.
+  · next _ _ _ _ _ _ _ hrun =>
+      cases h
+      exact .inr ⟨_, _, _, _, rfl, rfl, hrun⟩
+
 /-- A frame transaction aborts only with an error of the state.
 
 This holds when it passes its checks on a block whose nonces fit.
@@ -292,7 +323,7 @@ theorem processFrameTransaction_eq_error {blockEnv : BlockEnvironment fork} {cha
   rcases (frameSteps_noncesFit block).processFrameTransaction_error h vin with
     aborts | ⟨_, _, _, e', -, -, he⟩
   · rcases aborts with aborts | ⟨_, _, _, _, vs, -, ⟨read, prepared, hab⟩ |
-      ⟨first, prepared, ran⟩⟩
+      ⟨first, prepared, ran⟩⟩ | ⟨_, _, _, vs, hclaim⟩
     · exact ⟨_, aborts.1⟩
     · exact calm_prepareFirstFrame prepared hab
     -- The call starts on a state whose nonces fit, in the environment of the frame.
@@ -302,6 +333,15 @@ theorem processFrameTransaction_eq_error {blockEnv : BlockEnvironment fork} {cha
         rw [hblock, htx]
         exact ⟨hwords, hprice⟩
       exact processMessage_eq_error fit words ran
+    -- The claim calls its verifier on a state whose nonces fit, after a read.
+    · rcases proveClaim_error_call hclaim with hs | ⟨message, _, _, _, hblock, hgas, ran⟩
+      · exact hs
+      · have words : WordsFit message.blockEnv message.txEnv := by
+          unfold WordsFit
+          rw [hblock, hgas]
+          exact ⟨hwords, hprice⟩
+        exact processMessage_eq_error
+          (FrameNoncesFit.of_sameWrites (SameWrites.recordAccountRead _ _) rfl vs).1 words ran
   · exact ⟨e', he⟩
 
 end EthLib.Execution.Transactions

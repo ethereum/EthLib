@@ -47,9 +47,14 @@ theorem callStep_fails_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
     (hgas : evm.gas <
       callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
       routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
-      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) :
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost)
+    -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
+    (hverifier : route.isSome → isProtocolVerifier fork (toAddressMasked a) = false)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
     StepFails (callStep kind evm) := by
   obtain ⟨stack, -, h⟩ := callStep_of_routes hfork hst hcode hroute rfl rfl rfl
+    hverifier hpure
   simp only at h
   generalize callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) =
     cb at h hgas
@@ -89,7 +94,11 @@ theorem callStep_deep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
     -- The gas of the frame covers at least the price of the access, the route and memory.
     (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
       routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
-      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
+    -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
+    (hverifier : route.isSome → isProtocolVerifier fork (toAddressMasked a) = false)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
     ∃ after, callStep kind evm = .ok (.next after) ∧
       after.code = evm.code ∧ after.validJumpDestinations = evm.validJumpDestinations ∧
       -- The frame then pushes 0 and goes on to the next opcode, with empty return data.
@@ -106,6 +115,7 @@ theorem callStep_deep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
         routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) := by
   obtain ⟨stack, hstack, h⟩ := callStep_of_routes hfork hst hcode hroute rfl rfl rfl
+    hverifier hpure
   simp only at h
   generalize callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) =
     cb at h hgas ⊢
@@ -160,7 +170,9 @@ theorem callStep_fails_of_missing {kind : CallKind}
       g :: a :: ((if kind.sendsValue then [0] else []) ++ i :: isz :: o :: osz :: rest))
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     (hpectra : .pectra ≤ fork) (hdelegate : delegatedAddress calleeCode = some d)
-    (hmissing : evm.state.getCode (evm.state.getAccount d).codeHash = .error e) :
+    (hmissing : evm.state.getCode (evm.state.getAccount d).codeHash = .error e)
+    -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
+    (hverifier : isProtocolVerifier fork (toAddressMasked a) = false) :
     StepFails (callStep kind evm) := by
   rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
     state, substate, error⟩
@@ -168,8 +180,16 @@ theorem callStep_fails_of_missing {kind : CallKind}
   subst hst
   simp only at hcode hmissing ⊢
   have hfork : Fork.berlin ≤ fork := Nat.le_trans (by decide) hpectra
-  have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = some d := by
-    simp [hpectra, hdelegate]
+  have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
+      then delegatedAddress calleeCode else none) = some d := by
+    simp [hpectra, hdelegate, hverifier]
+  -- A pure frame halts on a call to an address that is no allowed precompile.
+  by_cases himpure : message.txEnv.pure = true ∧ pureCallee fork (toAddressMasked a) = false
+  · refine .inl ⟨.impureInstruction 0xfa, ?_⟩
+    cases kind <;>
+    simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
+      bind, Except.bind, pure, Except.pure, himpure, throw, throwThe, MonadExceptOf.throw]
+  have impure := eq_false himpure
   have hab : (EvmError.state e).aborts = true := rfl
   have hab' : EvmError.outOfGas.aborts = false := rfl
   by_cases hG : fork ≥ .glamsterdam
@@ -180,7 +200,7 @@ theorem callStep_fails_of_missing {kind : CallKind}
       cases kind <;>
       simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
         bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG, callValueCost,
-        hk1, GasMeter.gasLeft, throw, throwThe, MonadExceptOf.throw]
+        hk1, GasMeter.gasLeft, throw, throwThe, MonadExceptOf.throw, impure]
     · by_cases hk2 : gas <
           callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
           (extendMemory memory.size [(i, isz), (o, osz)]).cost +
@@ -191,7 +211,7 @@ theorem callStep_fails_of_missing {kind : CallKind}
         simp [hab', callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord,
           Stack.pop, bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG,
           accessDelegation, bindDelegation, accountCode, recordAccountRead,
-          hcode, hdel',
+          hcode, hdel', impure,
           Except.mapError, keepReads, callValueCost, hk1, hk2, GasMeter.gasLeft, exceptionalHalt,
           throw, throwThe, MonadExceptOf.throw]
       · refine .inl ⟨.state e, ?_⟩
@@ -199,13 +219,13 @@ theorem callStep_fails_of_missing {kind : CallKind}
         simp [hab, callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord,
           Stack.pop, bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG,
           accessDelegation, bindDelegation, accountCode, recordAccountRead,
-          hcode, hdel', hmissing,
+          hcode, hdel', hmissing, impure,
           Except.mapError, keepReads, callValueCost, hk1, hk2, GasMeter.gasLeft]
   · refine .inl ⟨.state e, ?_⟩
     cases kind <;>
     simp [hab, callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
       bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG, accessDelegation,
-      bindDelegation, accountCode, recordAccountRead, hcode, hdel', hmissing,
+      bindDelegation, accountCode, recordAccountRead, hcode, hdel', hmissing, impure,
       Except.mapError, keepReads]
 
 end EthLib.Execution.Evm.Logic

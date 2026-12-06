@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.Escrow
 public import EthLib.Execution.Proofs.Transactions.FrameFees
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 
 /-!
 # Proofs: a frame transaction burns exactly its fee at the base fees
@@ -64,6 +65,12 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
   have v2 : s2.supply = run.state.supply ∧ s2.parent = run.state.parent := by
     subst hs2
     split <;> exact ⟨rfl, rfl⟩
+  -- A proof frame only reads, and keeps the approval context of the loop.
+  split at h
+  · obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
+    cases h
+    obtain ⟨hw, hp, -⟩ := proveClaim_sameWrites hc
+    exact ⟨by rw [TransactionState.supply_eq_of_getAccountOptional (hw.getAccountOptional hp)], hp⟩
   split at h
   · cases h
     exact ⟨rfl, rfl⟩
@@ -243,12 +250,15 @@ theorem runFrames_escrow (hfork : .glamsterdam ≤ fork) :
     obtain ⟨outcome, hout, h⟩ := bind_ok_iff.mp h
     -- The frame runs after the transient storage goes, which keeps the supply and the block.
     obtain ⟨vout, pout⟩ := executeFrame_escrow hfork (mapError_ok_iff.mp hout)
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 at h
+    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
     -- Emptying the refunds keeps the payer.
     have v2 : r2.state.supply + escrowOf env.maxCost r2.st = v := by
       rw [← v1.1]
       exact vout
     have p2 : r2.state.parent = loop.run.state.parent := pout
+    split at h
+    · cases h
+    change (if _ then _ else _) = _ at h
     split at h
     · cases h
     change (if _ then _ else _) = _ at h

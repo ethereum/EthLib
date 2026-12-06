@@ -116,7 +116,11 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
     -- It pays `dc` for the route.
     (hdc : routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route = dc)
     -- It pays `growth` for memory.
-    (hgrowth : extendMemory evm.memory.size [(i, isz), (o, osz)] = growth) :
+    (hgrowth : extendMemory evm.memory.size [(i, isz), (o, osz)] = growth)
+    -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
+    (hverifier : route.isSome → isProtocolVerifier fork (toAddressMasked a) = false)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
     ∃ stack : Stack, stack.val = rest ∧
       let read := { evm with
         stack, state := evm.state.recordAccountRead (toAddressMasked a)
@@ -154,7 +158,11 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
     subst hst
     cases kind <;> exact ⟨_, rfl, rfl⟩
   refine ⟨stack, hstack, ?_⟩
+  have himpure : ¬(evm.message.txEnv.pure = true ∧
+      (!pureCallee fork (toAddressMasked a)) = true) := fun ⟨hp, hc⟩ => by
+    simp [hpure hp] at hc
   simp only [callStep_eq, hpop, bind, Except.bind, ne_eq, not_true_eq_false, and_false, ite_false,
+    himpure,
     accessAddress, ge_iff_le, hfork, ite_true, hcb, hgrowth, callValueCost, checkGas,
     recordAccountRead, GasMeter.gasLeft, Nat.add_zero]
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
@@ -175,9 +183,10 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
       rw [hs]
       simpa using hcode
     rcases route with _ | ⟨d, dCode⟩
-    · have hdel : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
+    · have hdel : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
+          then delegatedAddress calleeCode else none) = none := by
         split
-        · exact hroute ‹_›
+        · exact hroute (‹_ ∧ _›).1
         · rfl
       simp only [routeCost] at hdc
       subst hdc
@@ -186,8 +195,9 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
         Except.mapError, bind, Except.bind,
         pure, Except.pure, routeAddr, routeCode, routeState, routeSub]
     · obtain ⟨hpec, hdel, hdcode⟩ := hroute
-      have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = some d := by
-        simp [hpec, hdel]
+      have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
+          then delegatedAddress calleeCode else none) = some d := by
+        simp [hpec, hdel, hverifier rfl]
       have hdc' : accountAccessCost fork (!decide (d ∈ e.substate.accessedAddresses)) = dc := by
         rw [hsub, ← hdc, routeCost]
         simp
@@ -336,7 +346,11 @@ theorem callStep_child_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
       routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
-      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
+    -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
+    (hverifier : route.isSome → isProtocolVerifier fork (toAddressMasked a) = false)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
     ∃ stack : Stack, stack.val = rest ∧
       let growth := extendMemory evm.memory.size [(i, isz), (o, osz)]
       let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
@@ -363,6 +377,7 @@ theorem callStep_child_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
           callGas.subCall 0 caller)
         (resumeCall fork caller 0 o osz)) := by
   obtain ⟨stack, hstack, h⟩ := callStep_of_routes hfork hst hcode hroute rfl rfl rfl
+    hverifier hpure
   refine ⟨stack, hstack, ?_⟩
   simp only at h ⊢
   generalize callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) =
@@ -439,7 +454,12 @@ theorem callKindRoute (hfork : .berlin ≤ fork) {kind : CallKind} {byte : UInt8
     (hgas : callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
       routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
+    (hverifier : route.isSome → isProtocolVerifier fork (toAddressMasked to) = false)
+    -- A pure frame runs only an admitted opcode, and calls only an allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = true →
+      op.pureAdmitted = true ∧ pureCallee fork (toAddressMasked to) = true) :
     HoareOn fork callee
       -- The call sends one message.
       --
@@ -484,8 +504,9 @@ theorem callKindRoute (hfork : .berlin ≤ fork) {kind : CallKind} {byte : UInt8
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun', herr, hout, hs, hss, -⟩
   subst hm hg hs hss hmem
   obtain ⟨stack, hstack, hstep⟩ := callStep_child_of_routes hfork hst hcode hroute hdepth hgas
+    hverifier (fun h => (hpure h).2)
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
-    (by simp only [hc, hpc, hbyte]; exact decoded) hnone hrun, hstep]
+    (by simp only [hc, hpc, hbyte]; exact decoded) hnone hrun (fun h => (hpure h).1), hstep]
   refine ⟨hrun', _, _, _, rfl, by unfold CallSends; and_intros <;> rfl, ?_⟩
   · intro child hchild hcallee
     refine .inl ((resumeCall_eq (child := child) (o := outputStart) (osz := outputSize) ?_).elim

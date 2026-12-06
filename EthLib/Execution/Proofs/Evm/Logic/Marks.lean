@@ -75,6 +75,8 @@ inductive Visits [LawfulGasMeter Meter] (fork : Fork) :
       ∀ lt : message.gas < bound, processRunner fork bound caller message lt = .ok ended →
       -- That message must end without an error, so that the frames of its code count.
       ended.val.error = none →
+      -- The message does not go to a protocol verifier, which runs no frame.
+      message.codeAddress.filter (isProtocolVerifier fork) = none →
       -- The code of the message starts from the state and the child substate of the sender.
       --
       -- It starts with a new meter.
@@ -93,6 +95,7 @@ theorem runFrame_of_processMessage [LawfulGasMeter Meter] {message : Message for
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended} {start : Evm fork Meter}
     (h : processMessage fork message state substate meter held = .ok ended)
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (starts : FrameStarts fork message state substate meter start)
     (ok : ended.val.error = none) :
     ∃ (within : GasMeter.gasHeld start.gas ≤ message.gas) (last : Evm fork Meter),
@@ -107,7 +110,7 @@ theorem runFrame_of_processMessage [LawfulGasMeter Meter] {message : Message for
   dsimp only at hdo
   split at hdo
   all_goals obtain ⟨state1, hm, hdo⟩ := Base.bind_ok_iff.mp hdo
-  all_goals simp only [hpa] at hdo
+  all_goals simp only [plain, hpa] at hdo
   all_goals split at hdo
   · cases hdo
   · rename_i transfers _ after hrun
@@ -139,6 +142,7 @@ theorem runFrame_of_codeStarts [LawfulGasMeter Meter] {message : Message fork}
     (h : (match message.target with
       | some _ => processMessage fork message state substate meter held
       | none => processCreateMessage fork message state substate meter held) = .ok ended)
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (starts : CodeStarts fork message state substate meter start)
     (ok : ended.val.error = none) :
     ∃ (within : GasMeter.gasHeld start.gas ≤ message.gas) (last : Evm fork Meter),
@@ -149,7 +153,7 @@ theorem runFrame_of_codeStarts [LawfulGasMeter Meter] {message : Message fork}
   cases ht : message.target with
   | some _ =>
     simp only [ht] at h starts
-    exact runFrame_of_processMessage h starts ok
+    exact runFrame_of_processMessage h plain starts ok
   | none =>
     simp only [ht] at h starts
     obtain ⟨prepared, hp, starts⟩ := starts
@@ -164,7 +168,8 @@ theorem runFrame_of_codeStarts [LawfulGasMeter Meter] {message : Message fork}
     · rename_i after hd
       cases h
       obtain ⟨within, last, hlast, err, sub⟩ :=
-        runFrame_of_processMessage (ended := ⟨evm, used⟩) hrun starts (error_depositCode hd ok)
+        runFrame_of_processMessage (ended := ⟨evm, used⟩) hrun plain starts
+          (error_depositCode hd ok)
       exact ⟨within, last, hlast, err, ((createdAccounts_depositCode hd).2.trans sub)⟩
 
 /-! ## The end of a run -/
@@ -186,7 +191,7 @@ theorem toDeleteLe_of_visits [LawfulGasMeter Meter] {bound : Nat}
     rw [Logic.runFrame_eq_of_reaches StepBy.gasHeld_le StepBy.runFrame_eq hreach within] at h
     exact toDeleteLe_runFrame h
   | @child bound evm mid caller start inner message resume ended hreach running sent lt ran eok
-      starts _ ih =>
+      plain starts _ ih =>
     rw [Logic.runFrame_eq_of_reaches StepBy.gasHeld_le StepBy.runFrame_eq hreach within] at h
     cases resumed : resume ended.val with
     | error e =>
@@ -200,7 +205,7 @@ theorem toDeleteLe_of_visits [LawfulGasMeter Meter] {bound : Nat}
         cases h
     | ok r =>
       rw [runFrame_of_step_eq_child running sent lt ran resumed] at h
-      obtain ⟨within', last, hlast, err, sub⟩ := runFrame_of_codeStarts ran starts eok
+      obtain ⟨within', last, hlast, err, sub⟩ := runFrame_of_codeStarts ran plain starts eok
       have inner_last := ih (within := within') hlast err
       have last_r : ToDeleteLe ended.val r := toDeleteLe_resume sent resumed eok
       intro x hx
@@ -217,10 +222,11 @@ theorem toDeleteLe_of_codeStarts [LawfulGasMeter Meter] {message : Message fork}
     (h : (match message.target with
       | some _ => processMessage fork message state substate meter held
       | none => processCreateMessage fork message state substate meter held) = .ok ended)
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (starts : CodeStarts fork message state substate meter start)
     (visits : Visits fork message.gas start inner) (ok : ended.val.error = none) :
     ToDeleteLe inner ended.val := by
-  obtain ⟨within, last, hlast, err, sub⟩ := runFrame_of_codeStarts h starts ok
+  obtain ⟨within, last, hlast, err, sub⟩ := runFrame_of_codeStarts h plain starts ok
   intro x hx
   rw [sub]
   exact toDeleteLe_of_visits visits hlast err x hx

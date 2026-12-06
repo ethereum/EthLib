@@ -911,15 +911,18 @@ private theorem pays_induction (hfork : .glamsterdam ≤ fork) (n : Nat) :
   processMessage_frame_byKind
     (F := fun a b => FrameInv a → a.error = none → FrameRel a b)
     (Mcall := CallPays) (Mcreate := CreatePays)
-    (fun runs _ h hinv _ =>
+    (fun runs _ _ h hinv _ =>
       rel_runFrame frameRel_refl frameRel_trans frameInv_keeps
         (fun evm error _ => frameRel_halt evm error)
         (fun hinv running h => frameRel_step hfork hinv running h)
         (fun caller message lt ended _ hran => runs caller message lt ended hran) hinv h)
+    (fun _ _ _ _ _ herr => frameRel_of_staticStep (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
+      (meterRules_kept.refl _) (Or.inr ⟨fun hf => hf.2.1 herr, fun _ => ⟨herr, le_rfl⟩⟩))
+    (fun _ _ _ hrp _ herr => frameRel_of_staticStep (staticStep_runPrecompile hrp)
+      (meterRules_kept.runPrecompile hrp) (paysSlots_runPrecompile herr hrp))
     (fun _ _ _ _ herr => frameRel_of_staticStep (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
       (meterRules_kept.refl _) (Or.inr ⟨fun hf => hf.2.1 herr, fun _ => ⟨herr, le_rfl⟩⟩))
-    (fun _ _ hrp _ herr => frameRel_of_staticStep (staticStep_runPrecompile hrp)
-      (meterRules_kept.runPrecompile hrp) (paysSlots_runPrecompile herr hrp))
+    (fun evm _ _ _ _ => frameRel_halt evm _)
     (fun hentry hrun => callPays_rollbackOnError hentry hrun)
     (fun hp hm hd => createPays_depositCode hfork hp hm hd) n
 

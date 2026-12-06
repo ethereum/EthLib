@@ -113,6 +113,8 @@ def stepErrorText : EvmError → String
   | .unknownBlockHash _ => "block hash unknown"
   | .unavailable => "value unavailable"
   | .codeChangeInSystemContract => "code change in system contract"
+  | .impureInstruction _ => "instruction outside the pure context"
+  | .protocolVerifierCall _ => "call to a protocol verifier"
 
 /-- Memory as words of 32 bytes, the last one padded with zeros. -/
 def memoryWords (memory : ByteArray) : List Json :=

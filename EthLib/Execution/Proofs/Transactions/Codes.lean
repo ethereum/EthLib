@@ -396,7 +396,8 @@ theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : Nat}
       rcases Base.bind_eq_error h with h | ⟨code', -, h⟩
       · rw [hcode] at h
         cases h
-      generalize (if fork ≥ .pectra then delegatedAddress code' else none) = delegate at h
+      generalize (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
+        delegatedAddress code' else none) = delegate at h
       rcases delegate with _ | delegate
       · cases h
       · obtain ⟨code'', hcode''⟩ := (v2.recordAccountRead delegate).1 delegate

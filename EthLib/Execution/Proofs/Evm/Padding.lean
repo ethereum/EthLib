@@ -103,6 +103,11 @@ theorem step_padCode {evm : Evm fork Meter} (k : Nat)
     · rfl
     have hop' : op ≠ .codesize := fun h => hsize hlt (h ▸ hop)
     dsimp only
+    -- A pure context halts the same way on both frames, which share their message.
+    by_cases hp : (evm.message.txEnv.pure && !op.pureAdmitted) = true
+    · simp only [hp, ite_true]
+      rfl
+    simp only [hp, Bool.false_eq_true, ite_false]
     rcases hi : instruction fork op with _ | run
     · rcases hm : messageInstruction fork op with _ | run
       · rfl
@@ -147,7 +152,10 @@ theorem step_padCode {evm : Evm fork Meter} (k : Nat)
       have hstop : Op.ofByte fork 0 = some .stop :=
         Op.ofByte_eq_some_iff.mpr ⟨rfl, Nat.zero_le fork.ctorIdx⟩
       have hinst : instruction (Meter := Meter) fork .stop = some stopStep := rfl
-      simp only [hlt', ↓reduceDIte, hzero, hstop, hinst]
+      -- A pure context admits STOP.
+      have hadm : Op.stop.pureAdmitted = true := rfl
+      simp only [hlt', ↓reduceDIte, hzero, hstop, hinst, hadm, Bool.not_true, Bool.and_false,
+        Bool.false_eq_true, ite_false]
       rfl
     · simp only [hlt', ↓reduceDIte]
       rfl

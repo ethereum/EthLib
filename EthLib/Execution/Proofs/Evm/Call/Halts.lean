@@ -107,7 +107,7 @@ local macro "errkept_tac" : tactic => `(tactic| (
     blockhashStep, blobhashStep, balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
     accessAddress, accessStorageKey, accountCode, sloadStep, sstoreStep, tloadStep, tstoreStep,
     logStep, selfdestructStep, finishSelfdestruct, checkGas, txparamStep, framedataloadStep,
-    frameCopy, frameparamStep, sigparamStep,
+    frameCopy, frameparamStep, hasclaimStep,
     assertView, txtraceStep, eventdatacopyStep, approveStep, available, setcodefromStep,
     bind_assoc, pure_bind] at h
   repeat' (first
@@ -367,6 +367,9 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
   split at h
   · obtain ⟨_, h, -⟩ := Base.bind_ok_iff.mp h
     cases h
+  split at h
+  · obtain ⟨_, h, -⟩ := Base.bind_ok_iff.mp h
+    cases h
   have err2 : (accessAddress e1 call.address).2.error = e1.error := by
     unfold accessAddress
     split <;> rfl
@@ -453,6 +456,8 @@ private theorem resultKept_step {evm : Evm fork Meter} {result : StepResult fork
   dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
+    split at h
+    · cases h
     split at h
     · cases h
     · split at h
@@ -628,9 +633,11 @@ private theorem processMessage_noAbort [LawfulGasMeter Meter] (n : Nat) :
         NoAbort ended.val) :=
   processMessage_frame_byKind (F := fun a b => NoAbort a → NoAbort b)
     (Mcall := fun _ _ _ _ ended => NoAbort ended) (Mcreate := fun _ _ _ _ ended => NoAbort ended)
-    (fun _ _ h start => noAbort_runFrame start h)
+    (fun _ _ _ h start => noAbort_runFrame start h)
+    (fun _ _ _ _ start => start)
+    (fun _ _ _ h start => noAbort_runPrecompile h start)
     (fun _ _ _ start => start)
-    (fun _ _ h start => noAbort_runPrecompile h start)
+    (fun _ _ _ _ e he => by cases he; rfl)
     (fun _ hF => noAbort_rollbackOnError (hF fun _ he => by cases he))
     (fun _ hm hd => noAbort_depositCode hm hd) n
 

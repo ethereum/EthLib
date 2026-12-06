@@ -1519,19 +1519,19 @@ private theorem txparamStep_stateFree :
   simp only [txparamStep]
   state_free
 
-private theorem twoWordRead_stateFree :
+private theorem frameRead_stateFree :
     StateFree (framedataloadStep (fork := fork) (Meter := Meter)) ∧
       StateFree (frameparamStep (fork := fork) (Meter := Meter)) ∧
-      StateFree (sigparamStep (fork := fork) (Meter := Meter)) := by
+      StateFree (hasclaimStep (fork := fork) (Meter := Meter)) := by
   refine ⟨fun evm other => ?_, fun evm other => ?_, fun evm other => ?_⟩
   · simp only [framedataloadStep]
     state_free
   · simp only [frameparamStep]
     state_free
-  · simp only [sigparamStep]
+  · simp only [hasclaimStep]
     state_free
 
-private theorem frameCopy_stateFree (base : Nat) (source : FrameTxEnv → U256 → Option ByteArray) :
+private theorem frameCopy_stateFree (base : Nat) (source : FrameView → U256 → Option ByteArray) :
     StateFree (frameCopy (fork := fork) (Meter := Meter) base source) := by
   intro evm other
   simp only [frameCopy]
@@ -1726,9 +1726,9 @@ private theorem frameStep_keeps {op : Op}
     · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
       case approve => exact absurd rfl hop
       case txparam => exact txparamStep_stateFree _ _
-      case framedataload => exact twoWordRead_stateFree.1 _ _
-      case frameparam => exact twoWordRead_stateFree.2.1 _ _
-      case sigparam => exact twoWordRead_stateFree.2.2 _ _
+      case framedataload => exact frameRead_stateFree.1 _ _
+      case frameparam => exact frameRead_stateFree.2.1 _ _
+      case hasclaim => exact frameRead_stateFree.2.2 _ _
       case txtrace =>
         exact txtraceStep_withState _ _ hrel.state fun ha => hwrites ha (by assumption)
       case eventdatacopy => exact eventdatacopyStep_stateFree _ _

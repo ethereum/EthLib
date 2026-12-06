@@ -348,7 +348,7 @@ theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : 
   have hCheck := (checkFrameInclusion_ok hIncluded).1
   -- The execution gas is within the cap of EIP-7825.
   have hExec := processFrameTransaction_executionGas_le hCheck rfl hOut
-  obtain ⟨-, -, hKeys, -, -, -, -, -, -, -, hCap, -⟩ :=
+  obtain ⟨-, -, hKeys, -, -, -, -, -, -, hCap, -, -⟩ :=
     validateFrameTransaction_ok (validateFrameTransaction_of_check hCheck)
   dsimp only [FrameIncluded.env] at hExec
   -- The state gas is within the ratio of each frame and its allowance.

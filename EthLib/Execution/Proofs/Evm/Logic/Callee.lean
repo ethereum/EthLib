@@ -28,6 +28,8 @@ variable {fork : Fork}
 
 The frame that ends the message is the stopped frame of that run, rolled back on a failure.
 
+Its code address is no protocol verifier, whose message runs no code.
+
 The frame starts with any lawful meter `meter` that holds at most the gas of the message.
 
 A run that fails makes the message fail with the same error. -/
@@ -35,6 +37,8 @@ theorem processMessage_map_val {Meter : Type} [GasMeter Meter] [LawfulGasMeter M
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {result : Except EvmError (Evm fork Meter)}
     (noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0))
+    -- From Hegotá, a message to a protocol verifier runs no code, by EIP-8141.
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (noPrecompile : precompileAddress fork message = none)
     (ran : runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
       (startFrame message (startState fork message state) substate meter) held = result) :
@@ -44,7 +48,7 @@ theorem processMessage_map_val {Meter : Type} [GasMeter Meter] [LawfulGasMeter M
     (processMessage fork message state substate meter held).map Subtype.val =
       result.map (rollbackOnError state) := by
   rw [← ran, processMessage, processMessageWith.eq_def]
-  simp only [noValue, ite_false, pure_bind, noPrecompile, runFrame]
+  simp only [noValue, ite_false, pure_bind, plain, noPrecompile, runFrame]
   -- Projecting the bounded frame after rollback gives the rollback of its projection.
   change Functor.map (f := Except EvmError) _ _ = Functor.map (f := Except EvmError) _ _
   rw [Functor.map_map, Functor.map_map]
@@ -54,6 +58,8 @@ theorem processMessage_map_val {Meter : Type} [GasMeter Meter] [LawfulGasMeter M
 
 The value moves from the caller to the target first, and the frame starts from that state.
 
+Its code address is no protocol verifier, whose message runs no code.
+
 The frame starts with any lawful meter `meter` that holds at most the gas of the message. -/
 theorem processMessage_map_val_value {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     {message : Message fork} {state movedState : TransactionState} {substate : Substate}
@@ -62,6 +68,8 @@ theorem processMessage_map_val_value {Meter : Type} [GasMeter Meter] [LawfulGasM
     (transfers : message.shouldTransferValue = true ∧ message.value ≠ 0)
     (moved : (startState fork message state).moveEther fork message.caller message.currentTarget
       message.value = .ok movedState)
+    -- From Hegotá, a message to a protocol verifier runs no code, by EIP-8141.
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (noPrecompile : precompileAddress fork message = none)
     (ran : runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
       (startFrame message movedState
@@ -75,7 +83,7 @@ theorem processMessage_map_val_value {Meter : Type} [GasMeter Meter] [LawfulGasM
       result.map (rollbackOnError state) := by
   rw [← ran, processMessage, processMessageWith.eq_def]
   simp only [transfers, ne_eq, not_false_eq_true, and_self, ite_true, moved, Except.mapError,
-    liftExcept, pure_bind, noPrecompile, runFrame]
+    liftExcept, pure_bind, plain, noPrecompile, runFrame]
   -- Projecting the bounded frame after rollback gives the rollback of its projection.
   change Functor.map (f := Except EvmError) _ _ = Functor.map (f := Except EvmError) _ _
   rw [Functor.map_map, Functor.map_map]
@@ -100,10 +108,14 @@ theorem moveEther_of_processMessage_eq_ok {message : Message fork} {state : Tran
 
 The specification holds from the frame that the message starts, and sends no message.
 
+Its code address is no protocol verifier, whose message runs no code.
+
 The frame that ends the message is that stopped frame, rolled back on a failure. -/
 theorem processMessage_of_spec {message : Message fork} {state : TransactionState}
     {substate : Substate} {P Q : Evm fork Nat → Prop} (h : Spec fork P Q)
     (noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0))
+    -- From Hegotá, a message to a protocol verifier runs no code, by EIP-8141.
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (noPrecompile : precompileAddress fork message = none)
     (start : P (startFrame message (startState fork message state) substate
       (GasMeter.start message.gas message.reservoir))) :
@@ -112,7 +124,7 @@ theorem processMessage_of_spec {message : Message fork} {state : TransactionStat
         .ok (rollbackOnError state stopped) := by
   obtain ⟨stopped, ran, hq⟩ := h.runFrame (bound := message.gas)
     (runChild := processRunner fork message.gas) start (Nat.le_refl _)
-  exact ⟨stopped, hq, processMessage_map_val noValue noPrecompile ran⟩
+  exact ⟨stopped, hq, processMessage_map_val noValue plain noPrecompile ran⟩
 
 /-- A frame that stopped with no error needs no rollback. -/
 theorem rollbackOnError_of_error_eq_none {snapshot : TransactionState} {evm : Evm fork Nat}
@@ -144,13 +156,17 @@ theorem runFrame_startFrame_empty {message : Message fork} {state : TransactionS
         .ok stopped ∧ stopped.error = none ∧ stopped.state = state :=
   ⟨_, runFrame_startFrame_of_code_empty hcode, rfl, rfl⟩
 
-/-- A message with value to no code ends with no error, in the state that the move gives. -/
+/-- A message with value to no code ends with no error, in the state that the move gives.
+
+Its code address is no protocol verifier, whose message runs no code. -/
 theorem processMessage_empty_value {message : Message fork} {state movedState : TransactionState}
     {substate : Substate} {ended : { evm : Evm fork Nat // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (hcode : message.code = .empty)
     (transfers : message.shouldTransferValue = true ∧ message.value ≠ 0)
     (moved : (startState fork message state).moveEther fork message.caller message.currentTarget
       message.value = .ok movedState)
+    -- From Hegotá, a message to a protocol verifier halts, by EIP-8141.
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (noPrecompile : precompileAddress fork message = none)
     (h : processMessage fork message state substate = .ok ended) :
     ended.val.error = none ∧ ended.val.state = movedState := by
@@ -161,7 +177,7 @@ theorem processMessage_empty_value {message : Message fork} {state movedState : 
       simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
         message.currentTarget message.value message.isCallCode })
     (runChild := processRunner fork message.gas) (within := Nat.le_refl _) hcode
-  have hmap := processMessage_map_val_value transfers moved noPrecompile ran
+  have hmap := processMessage_map_val_value transfers moved plain noPrecompile ran
   rw [h] at hmap
   have he : ended.val = rollbackOnError state stopped := Except.ok.inj hmap
   rw [he, rollbackOnError_of_error_eq_none herr]
@@ -186,8 +202,11 @@ def RunsAs (code : ByteArray) (G : Message fork → TransactionState → Substat
   -- The code is the one that the message names, and a rule for a call ties it to the address.
   message.code = code → message.target.isSome →
     ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) →
+    precompileAddress fork message = none →
+    -- From Hegotá, the code address is no protocol verifier, which runs no code, by EIP-8141.
+    message.codeAddress.filter (isProtocolVerifier fork) = none →
     -- `G` holds of the message, and of the state and the substate that it starts from.
-    precompileAddress fork message = none → G message caller.state caller.substate.child →
+    G message caller.state caller.substate.child →
     -- Then the frame that ends it is a stopped frame of `Q`.
     ∃ stopped, Q message caller.state caller.substate.child stopped ∧
       -- That frame is the one that the callee stopped in, after the rollback of a failure.
@@ -206,7 +225,9 @@ def RunsAsUpToGas (code : ByteArray) (G : Message fork → TransactionState → 
   -- The premises are those of the assumption that fixes the gas of the frame.
   message.code = code → message.target.isSome →
     ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) →
-    precompileAddress fork message = none → G message caller.state caller.substate.child →
+    precompileAddress fork message = none →
+    message.codeAddress.filter (isProtocolVerifier fork) = none →
+    G message caller.state caller.substate.child →
     -- The specification holds of a message that differs at most in its gas and its reservoir.
     ∃ message' stopped, MessageCovers message message' ∧
       Q message' caller.state caller.substate.child stopped ∧
@@ -223,8 +244,8 @@ theorem RunsAs.upToGas {code : ByteArray} {G : Message fork → TransactionState
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
     {caller : Evm fork Nat} {message : Message fork} {child : Evm fork Nat}
     (h : RunsAs code G Q caller message child) : RunsAsUpToGas code G Q caller message child := by
-  intro hcode htarget noValue noPrecompile hg
-  obtain ⟨stopped, hq, rfl⟩ := h hcode htarget noValue noPrecompile hg
+  intro hcode htarget noValue noPrecompile plain hg
+  obtain ⟨stopped, hq, rfl⟩ := h hcode htarget noValue noPrecompile plain hg
   refine ⟨message, stopped, ⟨Nat.le_refl _, rfl⟩, hq, ?_, ?_, ?_⟩ <;> unfold rollbackOnError <;>
     split <;> simp only [GasMeter.rollback, ite_self, Nat.min_le_left]
 
@@ -254,17 +275,17 @@ theorem meets_of_specUnder {code : ByteArray}
     -- The runner of the interpreter must meet `A` for every bound on the gas of messages.
     (meets : ∀ bound, Meets A (processRunner fork bound)) (bound : Nat) :
     Meets (RunsAs code G Q) (processRunner fork bound) := by
-  refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile hg => ?_,
+  refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile plain hg => ?_,
     (meets_process fork bound).aborts⟩
   obtain ⟨target, ht⟩ := Option.isSome_iff_exists.mp htarget
   simp only [processRunner, ht] at ran
   rcases (hspec message caller.state caller.substate.child hcode hg).runFrame
       (meets message.gas) (at_startFrame hcode _ _) (Nat.le_refl _) with
     ⟨stopped, hrun, hq⟩ | ⟨e, hrun, -⟩
-  · have h := processMessage_map_val (state := caller.state) noValue noPrecompile hrun
+  · have h := processMessage_map_val (state := caller.state) noValue plain noPrecompile hrun
     rw [ran] at h
     exact ⟨stopped, hq, Except.ok.inj h⟩
-  · have h := processMessage_map_val (state := caller.state) noValue noPrecompile hrun
+  · have h := processMessage_map_val (state := caller.state) noValue plain noPrecompile hrun
     rw [ran] at h
     cases h
 
@@ -286,11 +307,15 @@ theorem meets_of_spec {code : ByteArray} {G : Message fork → TransactionState 
 
 /-- The assumption that a call with value to no code moves the value and ends with no error.
 
-The message has no code, a target and no precompile, and moves a value that is not 0.
+The message has no code, a target, no precompile and no protocol verifier.
+
+It moves a value that is not 0.
 
 The frame that ends it has the state that the move of the value gives, from the start state. -/
 def PaidNoCode (caller : Evm fork Nat) (message : Message fork) (child : Evm fork Nat) : Prop :=
   message.code = .empty → message.target.isSome → precompileAddress fork message = none →
+    -- From Hegotá, the code address is no protocol verifier, which halts, by EIP-8141.
+    message.codeAddress.filter (isProtocolVerifier fork) = none →
     message.shouldTransferValue = true ∧ message.value ≠ 0 →
     ∃ movedState, (startState fork message caller.state).moveEther fork message.caller
         message.currentTarget message.value = .ok movedState ∧
@@ -301,11 +326,11 @@ def PaidNoCode (caller : Evm fork Nat) (message : Message fork) (child : Evm for
 That holds for every bound. -/
 theorem meets_paidNoCode (bound : Nat) :
     Meets (PaidNoCode (fork := fork)) (processRunner fork bound) := by
-  refine ⟨fun caller message _ child ran hcode htarget noPrecompile transfers => ?_,
+  refine ⟨fun caller message _ child ran hcode htarget noPrecompile plain transfers => ?_,
     (meets_process fork bound).aborts⟩
   obtain ⟨target, ht⟩ := Option.isSome_iff_exists.mp htarget
   simp only [processRunner, ht] at ran
   obtain ⟨movedState, moved⟩ := moveEther_of_processMessage_eq_ok transfers ran
-  exact ⟨movedState, moved, processMessage_empty_value hcode transfers moved noPrecompile ran⟩
+  exact ⟨movedState, moved, processMessage_empty_value hcode transfers moved plain noPrecompile ran⟩
 
 end EthLib.Execution.Evm.Logic

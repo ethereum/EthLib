@@ -324,6 +324,8 @@ private theorem callStep_eq_resolve (kind : CallKind) (evm : Evm fork Meter) :
     let (call, evm) ← popCallOperands kind evm
     if fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 then
       throw .writeInStaticContext
+    if evm.message.txEnv.pure ∧ !pureCallee fork call.address then
+      throw (.impureInstruction 0xfa)
     let ranges := [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
     let growth := extendMemory evm.memory.size ranges
     let (cold, evm) := accessAddress evm call.address
@@ -412,7 +414,8 @@ private theorem accessDelegation_rel {g1 g2 : Evm fork Meter}
     · cases h
   | ok bytes =>
     simp only [bind, Except.bind]
-    cases (if fork ≥ .pectra then delegatedAddress bytes else none) with
+    cases (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then delegatedAddress bytes
+        else none) with
     | none =>
       dsimp only [pure, Except.pure]
       constructor
@@ -633,6 +636,11 @@ private theorem callStep_sim {e1 e2 : Evm fork Meter}
     rw [k1, k2]
     exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false static)] at k1 k2
+  by_cases pure : p1.message.txEnv.pure = true ∧ (!pureCallee fork call.address) = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true pure)] at k1 k2
+    rw [k1, k2]
+    exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false pure)] at k1 k2
   have hqs : (accessAddress p1 call.address).2.state = e1.state := by
     rw [state_accessAddress, hpe]
   have hqm : (accessAddress p1 call.address).2.message = e1.message := by
@@ -1029,6 +1037,10 @@ theorem step_agrees {account : Address → Prop}
     | none => exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
     | some op =>
       dsimp only
+      by_cases hpure : (e1.message.txEnv.pure && !op.pureAdmitted) = true
+      · simp only [hpure, ↓reduceIte]
+        exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
+      simp only [hpure, Bool.false_eq_true, ↓reduceIte]
       cases hi : instruction (Meter := Meter) fork op with
       | some run =>
         dsimp only

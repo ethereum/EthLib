@@ -284,7 +284,7 @@ private theorem fine_frameStep [LawfulGasMeter Meter] {op : Op}
   split at hstep
   · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
       simp only [approveStep, txparamStep, framedataloadStep, frameCopy, frameparamStep,
-        sigparamStep, txtraceStep, eventdatacopyStep, assertView] <;>
+        hasclaimStep, txtraceStep, eventdatacopyStep, assertView] <;>
       fine
   · cases hstep
 
@@ -417,6 +417,8 @@ private theorem fine_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     split
     · exact ErrorsMeet.throw trivial
     · rename_i op decoded
+      split
+      · exact ErrorsMeet.throw trivial
       split
       · exact ErrorsMeet.map _ (fine_instruction (by assumption) evm hwords)
       · rename_i hi

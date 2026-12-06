@@ -150,8 +150,10 @@ theorem prepareFirstFrame_keepsAt (hyp : CodeHyp code) {chainId : Nat} {message 
     · refine ⟨base'.trans (keepsAt_recordAccountRead _ _), fun hold hat => ?_, nofun⟩
       -- A call to `address` finds no delegate, since its code names none.
       obtain ⟨rfl, rfl⟩ := hcode hat hold
-      rw [hyp.noDelegateAt] at hdel
-      cases hdel
+      split at hdel
+      · rw [hyp.noDelegate] at hdel
+        cases hdel
+      · cases hdel
 
 /-- The purchase of gas keeps the account that holds `code`. -/
 theorem keepsAt_buyGas (hyp : CodeHyp code) {env : BlockEnvironment fork}

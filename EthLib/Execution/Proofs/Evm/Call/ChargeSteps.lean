@@ -711,9 +711,9 @@ theorem txparamStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
 /-- Each read of two words keeps the relation. -/
 theorem twoWordRead_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
     (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after ∨
-      sigparamStep evm = .ok after ∨ txtraceStep evm = .ok after) :
+      txtraceStep evm = .ok after) :
     R evm after := by
-  rcases h with h | h | h | h <;>
+  rcases h with h | h | h <;>
   · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -723,6 +723,20 @@ theorem twoWordRead_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
     cases h
     exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
       (rules.trans (rules.chargeGas_keeps h3) (rules.pushWord_keeps h4))))
+
+/-- HASCLAIM keeps the relation. -/
+theorem hasclaimStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
+    (h : hasclaimStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.popWord_keeps h3)
+      (rules.trans (rules.chargeGas_keeps h4) (rules.pushWord_keeps h5)))))
 
 /-- A copy to memory of four words of operands keeps the relation. -/
 theorem fourWordCopy_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
@@ -754,8 +768,8 @@ theorem frameStep_keeps_of_ne_approve (rules : ChargeRules R) {op : Op}
     case txparam => exact rules.txparamStep_keeps h
     case framedataload => exact rules.twoWordRead_keeps (.inl h)
     case frameparam => exact rules.twoWordRead_keeps (.inr (.inl h))
-    case sigparam => exact rules.twoWordRead_keeps (.inr (.inr (.inl h)))
-    case txtrace => exact rules.twoWordRead_keeps (.inr (.inr (.inr h)))
+    case hasclaim => exact rules.hasclaimStep_keeps h
+    case txtrace => exact rules.twoWordRead_keeps (.inr (.inr h))
     case eventdatacopy => exact rules.fourWordCopy_keeps (.inr h)
     all_goals exact rules.fourWordCopy_keeps (.inl ⟨_, _, h⟩)
   · cases hf

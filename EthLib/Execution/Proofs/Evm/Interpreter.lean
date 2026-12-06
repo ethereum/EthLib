@@ -33,29 +33,45 @@ theorem step_of_ofByte_eq_none {evm : Evm fork Meter} (h : evm.pc < evm.code.siz
 
 /-- A step on a call or a creation runs it.
 
-A step on an opcode with no instruction yet fails with an error that aborts the run. -/
+A step on an opcode with no instruction yet fails with an error that aborts the run.
+
+A pure context must admit the opcode. -/
 theorem step_of_instruction_eq_none {evm : Evm fork Meter} {op : Op}
     (h : evm.pc < evm.code.size) (decoded : Op.ofByte fork evm.code[evm.pc] = some op)
     (noInstruction : instruction (Meter := Meter) fork op = none)
-    (noMessage : messageInstruction (Meter := Meter) fork op = none) :
+    (noMessage : messageInstruction (Meter := Meter) fork op = none)
+    (admitted : evm.message.txEnv.pure = true → op.pureAdmitted = true) :
     step fork evm = .error (.unspecifiedOpcode evm.code[evm.pc]) := by
-  simp [step, stepWith, h, decoded, noInstruction, noMessage, throw, throwThe, MonadExceptOf.throw]
+  have pure : (evm.message.txEnv.pure && !op.pureAdmitted) = false := by
+    cases hpure : evm.message.txEnv.pure <;> simp_all
+  simp [step, stepWith, h, decoded, noInstruction, noMessage, pure, throw, throwThe,
+    MonadExceptOf.throw]
 
-/-- A step on an opcode with an instruction runs that instruction. -/
+/-- A step on an opcode with an instruction runs that instruction.
+
+A pure context must admit the opcode. -/
 theorem step_of_instruction {evm : Evm fork Meter} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} (h : evm.pc < evm.code.size)
-    (decoded : Op.ofByte fork evm.code[evm.pc] = some op) (hrun : instruction fork op = some run) :
+    (decoded : Op.ofByte fork evm.code[evm.pc] = some op) (hrun : instruction fork op = some run)
+    (admitted : evm.message.txEnv.pure = true → op.pureAdmitted = true) :
     step fork evm = .next <$> run evm := by
-  simp [step, stepWith, h, decoded, hrun]
+  have pure : (evm.message.txEnv.pure && !op.pureAdmitted) = false := by
+    cases hpure : evm.message.txEnv.pure <;> simp_all
+  simp [step, stepWith, h, decoded, hrun, pure]
 
-/-- A step on a call or a creation runs it, and it may give a message to run first. -/
+/-- A step on a call or a creation runs it, and it may give a message to run first.
+
+A pure context must admit the opcode. -/
 theorem step_of_messageInstruction {evm : Evm fork Meter} {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} (h : evm.pc < evm.code.size)
     (decoded : Op.ofByte fork evm.code[evm.pc] = some op)
     (noInstruction : instruction (Meter := Meter) fork op = none)
-    (hrun : messageInstruction fork op = some run) :
+    (hrun : messageInstruction fork op = some run)
+    (admitted : evm.message.txEnv.pure = true → op.pureAdmitted = true) :
     step fork evm = run evm := by
-  simp [step, stepWith, h, decoded, noInstruction, hrun]
+  have pure : (evm.message.txEnv.pure && !op.pureAdmitted) = false := by
+    cases hpure : evm.message.txEnv.pure <;> simp_all
+  simp [step, stepWith, h, decoded, noInstruction, hrun, pure]
 
 /-- Every opcode has an instruction at each fork from the fork that adds it.
 
@@ -79,21 +95,24 @@ theorem since_le_of_ofByte_eq_some {b : UInt8} {op : Op} (h : Op.ofByte fork b =
 
 /-- A step on an opcode of the fork runs an instruction of that opcode.
 
-So the step never fails with an unspecified opcode. -/
+So the step never fails with an unspecified opcode.
+
+A pure context must admit the opcode. -/
 theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < evm.code.size)
-    (decoded : Op.ofByte fork evm.code[evm.pc] = some op) :
+    (decoded : Op.ofByte fork evm.code[evm.pc] = some op)
+    (admitted : evm.message.txEnv.pure = true → op.pureAdmitted = true) :
     (∃ run, instruction fork op = some run ∧ step fork evm = .next <$> run evm) ∨
       ∃ run, instruction (Meter := Meter) fork op = none ∧ messageInstruction fork op = some run ∧
         step fork evm = run evm := by
   rcases instruction_or_messageInstruction_isSome (Meter := Meter)
     (since_le_of_ofByte_eq_some decoded) with hi | hm
   · obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hi
-    exact .inl ⟨run, hrun, step_of_instruction h decoded hrun⟩
+    exact .inl ⟨run, hrun, step_of_instruction h decoded hrun admitted⟩
   · cases hi : instruction (Meter := Meter) fork op with
-    | some run => exact .inl ⟨run, rfl, step_of_instruction h decoded hi⟩
+    | some run => exact .inl ⟨run, rfl, step_of_instruction h decoded hi admitted⟩
     | none =>
       obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hm
-      exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun⟩
+      exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun admitted⟩
 
 /-- A step that gives charges ran the message instruction of the opcode at the program counter.
 -/
@@ -109,12 +128,16 @@ private theorem stepWithCharges_of_charge {evm : Evm fork Meter} {c : StepCharge
     cases decoded : Op.ofByte fork evm.code[evm.pc] with
     | none => simp [decoded, throw, throwThe, MonadExceptOf.throw] at h
     | some op =>
-      cases hi : instruction (Meter := Meter) fork op with
-      | some run => simp [decoded, hi] at h
-      | none =>
-        cases hm : stepWithCharges.message (Meter := Meter) fork op with
-        | none => simp [decoded, hi, hm, throw, throwThe, MonadExceptOf.throw] at h
-        | some run => exact ⟨op, run, rfl, hm, by simp only [hi, hm]⟩
+      cases impure : (evm.message.txEnv.pure && !op.pureAdmitted) with
+      | true => simp [decoded, impure, throw, throwThe, MonadExceptOf.throw] at h
+      | false =>
+        cases hi : instruction (Meter := Meter) fork op with
+        | some run => simp [decoded, impure, hi] at h
+        | none =>
+          cases hm : stepWithCharges.message (Meter := Meter) fork op with
+          | none => simp [decoded, impure, hi, hm, throw, throwThe, MonadExceptOf.throw] at h
+          | some run =>
+            exact ⟨op, run, rfl, hm, by simp only [impure, hi, hm, Bool.false_eq_true, ite_false]⟩
   · simp [inCode] at h
 
 /-- A step that gives call charges ran a CALL-family opcode, and its call step gave them. -/

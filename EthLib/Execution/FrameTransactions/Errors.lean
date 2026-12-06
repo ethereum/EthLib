@@ -10,8 +10,8 @@ Why a frame transaction fails: at decoding, the static rules, the nonce check or
 
 [EIP-8141][eip-8141] gives the rules, with the nonce rules of [EIP-8250][eip-8250].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#constraints
-[eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#stateful-validity
+[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#constraints
+[eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#stateful-validity
 -/
 
 @[expose] public section
@@ -28,30 +28,6 @@ inductive FrameDecodeError where
   | unknownMode (code : Nat)
   /-- A frame has the flags `flags`, which set a reserved bit. -/
   | reservedFlags (flags : Nat)
-  /-- A signature entry has the scheme `code`, which is reserved. -/
-  | unknownScheme (code : Nat)
-  deriving DecidableEq, Repr
-
-/-- Why a signature entry fails its check. -/
-inductive SignatureFault where
-  /-- The entry signs the explicit digest zero, which stands for the canonical hash. -/
-  | zeroMessage
-  /-- The signer has `length` bytes, neither 0 nor 20. -/
-  | signerLength (length : Nat)
-  /-- An arbitrary entry names a signer. -/
-  | arbitrarySigner
-  /-- The signature has `length` bytes, not the length of its scheme. -/
-  | signatureLength (length : Nat)
-  /-- The secp256k1 recovery id is `v`, neither 0 nor 1. -/
-  | recoveryId (v : Nat)
-  /-- The first integer `r` is not in `[1, n - 1]` for the order `n` of the curve. -/
-  | rOutOfRange (r : Nat)
-  /-- The second integer `s` is not in `[1, n / 2]` for the order `n` of the curve. -/
-  | sOutOfRange (s : Nat)
-  /-- The signature recovers or verifies under no key. -/
-  | noKey
-  /-- The key belongs to another address than the signer. -/
-  | signerMismatch
   deriving DecidableEq, Repr
 
 /-- A rule that one frame of a transaction breaks. -/
@@ -86,6 +62,20 @@ inductive FrameRule where
   | expiryStateGas
   /-- The data of an expiry verifier frame has `length` bytes, not 8. -/
   | expiryDataLength (length : Nat)
+  /-- A proof frame follows a frame that is not a proof frame. -/
+  | proofNotLeading
+  /-- A proof frame sets a flag other than the committed proof. -/
+  | proofFlags
+  /-- A proof frame has a state gas limit. -/
+  | proofStateGas
+  /-- The data of a proof frame has `length` bytes, fewer than the 64 of a claim. -/
+  | proofDataLength (length : Nat)
+  /-- The key of a proof frame is zero. -/
+  | proofZeroKey
+  /-- A proof frame commits to its proof, and its message is zero, the signature hash. -/
+  | proofCommitZeroMessage
+  /-- A frame other than a proof frame sets the committed proof flag. -/
+  | proofFlagOutsideProof
   deriving DecidableEq, Repr
 
 /-- Why a frame transaction fails its static rules. -/
@@ -108,8 +98,6 @@ inductive FrameError where
   | frameCount (count : Nat)
   /-- The transaction, as the signature hash covers it, has no RLP encoding. -/
   | encoding (error : RlpError)
-  /-- The signature entry at `index`, counted from 0, fails its check. -/
-  | invalidSignature (index : Nat) (fault : SignatureFault)
   /-- The frame at `index`, counted from 0, breaks a rule. -/
   | invalidFrame (index : Nat) (rule : FrameRule)
   /-- The execution gas `gas` that the cap of EIP-7825 bounds is above `2^24`. -/
@@ -136,6 +124,8 @@ structure InsufficientMaxFee where
 
 /-- Why a frame transaction is invalid once its frames run. -/
 inductive FrameInvalidity where
+  /-- The claim of the proof frame at `index`, counted from 0, does not hold. -/
+  | claimFailed (index : Nat)
   /-- A `VERIFY` frame failed, at `index`, counted from 0. -/
   | verifyFailed (index : Nat)
   /-- A `SENDER` frame, at `index`, runs before the sender approved execution. -/

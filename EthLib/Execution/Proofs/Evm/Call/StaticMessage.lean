@@ -517,6 +517,10 @@ theorem staticTouchResult_callStep {kind : CallKind} {evm : Evm fork Meter}
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
+  -- A pure context fails a call to an impure callee.
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
   have s3 := (c1.trans (staticStep_accessAddress e1 call.address)).trans
     (staticStep_recordAccountRead _ call.address)
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
@@ -586,19 +590,21 @@ theorem staticTouchResult_step {evm : Evm fork Meter} {result : StepResult fork 
     split at h
     · cases h
     · split at h
-      · rename_i hop
-        cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm with
-        | error => simp [hr, Functor.map, Except.map] at h
-        | ok after =>
-          simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
-          subst h
-          exact staticStep_instruction_of_isStatic hop static hp hr
+      · cases h
       · split at h
-        · rename_i hcall
-          refine staticTouchResult_messageInstruction hcall static (hhold ?_) h
-          rw [← hcode]
-          omega
-        · cases h
+        · rename_i hop
+          cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm with
+          | error => simp [hr, Functor.map, Except.map] at h
+          | ok after =>
+            simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
+            subst h
+            exact staticStep_instruction_of_isStatic hop static hp hr
+        · split at h
+          · rename_i hcall
+            refine staticTouchResult_messageInstruction hcall static (hhold ?_) h
+            rw [← hcode]
+            omega
+          · cases h
   · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
     subst h
     exact StaticStep.of_sameContext (controlFlowStep_sameContext (op := .stop) rfl rfl)
@@ -742,6 +748,17 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
              exact ⟨ht0, hpar0, hmsg0⟩)
       all_goals
         obtain ⟨h1, hp1, hmsg1⟩ := hS1
+        -- A protocol verifier stops or halts the frame, which keeps the state.
+        rcases hvf : message.codeAddress.filter (isProtocolVerifier fork) with _ | verifier
+        rotate_left
+        · simp only [hvf] at hdo
+          split at hdo
+          · cases hdo
+            exact stepCore h1 hp1
+              (.of_staticStep ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩)
+          · cases hdo
+            exact stepCore h1 hp1 (.of_staticStep (staticStep_exceptionalHalt _ _))
+        simp only [hvf] at hdo
         rcases hpa : precompileAddress fork message with _ | addr
         · simp only [hpa] at hdo
           split at hdo

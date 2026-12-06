@@ -69,13 +69,15 @@ def stackWords (op : Op) (immediate : UInt8) : Option (Nat × Nat) :=
   -- EIP-8141: APPROVE takes a range of memory and a scope, as RETURN takes a range.
   | .approve => some (3, 0)
   | .txparam => some (1, 1)
-  -- FRAMEDATALOAD takes an offset and a frame index, FRAMEPARAM and SIGPARAM an index and a key.
-  | .framedataload | .frameparam | .sigparam => some (2, 1)
+  -- FRAMEDATALOAD takes an offset and a frame index, FRAMEPARAM an index and a key.
+  | .framedataload | .frameparam => some (2, 1)
+  -- HASCLAIM takes a verifier, a key and a message.
+  | .hasclaim => some (3, 1)
   -- EIP-7906: TXTRACE takes a key and an index, EVENTDATACOPY an index and three copy words.
   | .txtrace => some (2, 1)
   | .eventdatacopy => some (4, 0)
-  -- FRAMEDATACOPY and SIGDATACOPY take the three words of CALLDATACOPY and an index.
-  | .framedatacopy | .sigdatacopy => some (4, 0)
+  -- FRAMEDATACOPY takes the three words of CALLDATACOPY and an index.
+  | .framedatacopy => some (4, 0)
 
 /-- A price that each run of the opcode pays at the fork, whatever its operands, accesses and state.
 
@@ -185,10 +187,9 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   | .txparam => OPCODE_TXPARAM
   | .framedataload => OPCODE_FRAMEDATALOAD
   | .frameparam => OPCODE_FRAMEPARAM
-  | .sigparam => OPCODE_SIGPARAM
+  | .hasclaim => OPCODE_HASCLAIM
   -- A copy pays its words and the growth of memory on top.
   | .framedatacopy => OPCODE_FRAMEDATACOPY_BASE
-  | .sigdatacopy => OPCODE_SIGDATACOPY_BASE
   -- EIP-7906.
   | .txtrace => OPCODE_TXTRACE
   | .eventdatacopy => OPCODE_EVENTDATACOPY_BASE

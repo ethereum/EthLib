@@ -317,7 +317,10 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     let state := state.recordAccountRead target
     let code ← (state.getCode (state.getAccount target).codeHash).mapError (.state ·, state)
     -- From Pectra, a code that is a delegation indicator names a delegate.
-    match if fork ≥ .pectra then delegatedAddress code else none with
+    --
+    -- From Hegotá, an indicator at a protocol verifier names none, by EIP-8141.
+    match if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress code
+      else none with
     | some delegate =>
       -- The access to the delegate costs the price of a warm access if it is accessed, else cold.
       --

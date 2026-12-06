@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.Rebuild
 public import EthLib.Execution.Transactions.FrameInclusion
 
@@ -94,6 +95,9 @@ theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bloc
   read _ valid := valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
   clearTransient valid := valid.clearTransient
   withReads valid _ := valid.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
+  claim valid h :=
+    have hc := proveClaim_sameWrites h
+    valid.of_sameWrites hc.1 hc.2.1 hc.2.2
   approve henv valid h := valid.attemptApproval (henv ▸ nm) h
   call {index frame run state first ended} valid hprep hrun := by
     -- The message of a frame is a call with no authorization, which runs at its target.

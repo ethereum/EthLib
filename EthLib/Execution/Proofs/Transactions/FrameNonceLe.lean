@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 
 /-!
 # Proofs: a frame transaction lowers no nonce
@@ -47,6 +48,9 @@ theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironme
   read _ valid := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
   clearTransient valid := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
   withReads valid _ := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
+  claim valid h :=
+    have hc := proveClaim_sameWrites h
+    FrameNonceLe.of_getAccountOptional (hc.1.getAccountOptional hc.2.1) hc.2.1 valid
   approve _ valid h := by
     -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
     have keeps : FrameNonceLe _ _ := rel_of_approved (P := FrameNonceLe)

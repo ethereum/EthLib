@@ -93,9 +93,19 @@ theorem gasMono_of_follows {evm : Evm fork Nat} {op : Op}
     (decoded : Op.ofByte fork evm.code[evm.pc] = some op) (hrun : instruction fork op = some run)
     (mono : ∀ k low, evm = addGas k low → Follows k (run low) (run evm)) : GasMono evm := by
   rintro k low rfl
-  rw [step_of_instruction (evm := low) hlt decoded hrun,
-    step_of_instruction (evm := addGas k low) hlt decoded hrun]
-  exact (mono k low rfl).next
+  by_cases admitted : low.message.txEnv.pure = true → op.pureAdmitted = true
+  · rw [step_of_instruction (evm := low) hlt decoded hrun admitted,
+      step_of_instruction (evm := addGas k low) hlt decoded hrun admitted]
+    exact (mono k low rfl).next
+  -- A pure context that does not admit the opcode fails the step from every frame.
+  · have hpure : low.message.txEnv.pure = true := by
+      cases hp : low.message.txEnv.pure <;> simp_all
+    have hadm : op.pureAdmitted = false := by
+      cases ha : op.pureAdmitted <;> simp_all
+    have hlow : low.pc < low.code.size := hlt
+    have hdec : Op.ofByte fork low.code[low.pc] = some op := decoded
+    exact .inl (.inl ⟨.impureInstruction low.code[low.pc], by
+      simp [step, stepWith, hlow, hdec, hpure, hadm, throw, throwThe, MonadExceptOf.throw]⟩)
 
 /-- A frame at an opcode whose instruction is monotone in gas is monotone in gas. -/
 theorem gasMono_of_run {evm : Evm fork Nat} {op : Op}
@@ -152,6 +162,8 @@ theorem At.ruleG_of_follows {byte : UInt8} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)} {post : Evm fork Nat → Prop}
     (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
     (hrun : instruction fork op = some run)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true)
     (mono : ∀ evm, At code message pc stack memory gas state substate returnData evm →
       ∀ k low, evm = addGas k low → Follows k (run low) (run evm))
     (h : ∀ evm, At code message pc stack memory gas state substate returnData evm →
@@ -160,7 +172,8 @@ theorem At.ruleG_of_follows {byte : UInt8} {op : Op}
   apply Triple.of_step
   intro evm hp
   obtain ⟨after, ok, hpost⟩ := h evm hp
-  refine ⟨after, ⟨Step.of_code hp.2.2.2.2.2.2.2.1 hp.1 hp.2.2.2.1 hlt hbyte decoded hrun ok, ?_⟩,
+  refine ⟨after, ⟨Step.of_code hp.2.2.2.2.2.2.2.1 hp.1 hp.2.2.2.1 hlt hbyte decoded hrun
+    (hp.2.2.1 ▸ admitted) ok, ?_⟩,
     hpost⟩
   have hmono := mono evm hp
   obtain ⟨hcode, -, -, hpc, -⟩ := hp
@@ -173,11 +186,14 @@ It comes from the instruction that its byte runs on a frame of the code. -/
 theorem At.ruleG {byte : UInt8} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)} {post : Evm fork Nat → Prop}
     (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
-    (hrun : instruction fork op = some run) (mono : RunMono run)
+    (hrun : instruction fork op = some run)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true) (mono : RunMono run)
     (h : ∀ evm, At code message pc stack memory gas state substate returnData evm →
       ∃ after, run evm = .ok after ∧ post after) :
     HoareG fork (At code message pc stack memory gas state substate returnData) post :=
-  At.ruleG_of_follows hlt hbyte decoded hrun (fun _ _ k low h => by subst h; exact mono low k) h
+  At.ruleG_of_follows hlt hbyte decoded hrun admitted
+    (fun _ _ k low h => by subst h; exact mono low k) h
 
 /-- A frame of a code with some gas, with `k` more gas, is the frame of the code with `k` more. -/
 theorem At.addGas {evm : Evm fork Nat}

@@ -302,6 +302,9 @@ private theorem callStep_paysSlots (hfork : .glamsterdam ≤ fork) {kind : CallK
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
   let e2 := (accessAddress e1 call.address).2
   have ha := surplusKept_accessAddress e1 call.address
   -- The pops, the access and the read of the address keep the surplus.
@@ -506,6 +509,8 @@ theorem paysSlots_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasM
     split at h
     · cases h
     · rename_i op decoded
+      split at h
+      · cases h
       split at h
       · -- An instruction that gives the next frame pays by its own rule.
         rename_i run hop

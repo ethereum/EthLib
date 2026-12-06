@@ -1044,7 +1044,7 @@ private theorem refund_induction [LawfulGasMeter Meter] (hfork : .spuriousDragon
     (F := fun a b => CodeAtNonceOrCode a → (.hegota ≤ fork → CodeAtCodeOrCreated a) →
       RefundFrame a b)
     (Mcall := CallRefund) (Mcreate := CreateRefund)
-    (fun runs _ h hinv home =>
+    (fun runs _ _ h hinv home =>
       rel_runFrame
         (Inv := fun e => CodeAtNonceOrCode e ∧ (.hegota ≤ fork → CodeAtCodeOrCreated e))
         refundFrame_refl refundFrame_trans
@@ -1052,8 +1052,10 @@ private theorem refund_induction [LawfulGasMeter Meter] (hfork : .spuriousDragon
         (fun evm error _ => refundFrame_of_staticStep (staticStep_exceptionalHalt evm error))
         (fun hinv _ h => refundFrame_step hinv.1 hinv.2 h)
         (fun caller message lt ended _ hran => runs caller message lt ended hran) ⟨hinv, home⟩ h)
+    (fun _ _ _ _ _ _ => refundFrame_of_staticStep (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩))
+    (fun _ _ _ hrp _ _ => refundFrame_of_staticStep (staticStep_runPrecompile hrp))
     (fun _ _ _ _ _ => refundFrame_of_staticStep (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩))
-    (fun _ _ hrp _ _ => refundFrame_of_staticStep (staticStep_runPrecompile hrp))
+    (fun evm _ _ _ _ => refundFrame_of_staticStep (staticStep_exceptionalHalt evm _))
     (fun hentry hrun => callRefund_rollbackOnError hentry hrun)
     (fun hp hm hd => createRefund_depositCode hfork hp hm hd) n
 

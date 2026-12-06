@@ -41,7 +41,9 @@ theorem callStep_child (hfork : .berlin ≤ fork) {kind : CallKind}
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
-      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
     -- The frame pops the operands.
     ∃ stack : Stack, stack.val = rest ∧
       let growth := extendMemory evm.memory.size [(i, isz), (o, osz)]
@@ -66,7 +68,7 @@ theorem callStep_child (hfork : .berlin ≤ fork) {kind : CallKind}
           ⟨toAddressMasked a, calleeCode, false, 0⟩ callGas.subCall 0 caller)
         (resumeCall fork caller 0 o osz)) := by
   obtain ⟨stack, hstack, h⟩ := callStep_child_of_routes (route := none) hfork hst hcode hdel hdepth
-    (by simpa only [routeCost, Nat.add_zero] using hgas)
+    (by simpa only [routeCost, Nat.add_zero] using hgas) (by simp) hpure
   exact ⟨stack, hstack, h⟩
 
 /-- The step of CALL with no value sends a message to the address, with its input as data. -/
@@ -77,7 +79,9 @@ theorem callStep_call (hfork : .berlin ≤ fork)
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
-      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
     -- The frame pops the operands.
     ∃ stack : Stack, stack.val = rest ∧
       let growth := extendMemory evm.memory.size [(i, isz), (o, osz)]
@@ -101,7 +105,7 @@ theorem callStep_call (hfork : .berlin ≤ fork)
         (callMessage .call ⟨g, toAddressMasked a, 0, i, isz, o, osz⟩
           ⟨toAddressMasked a, calleeCode, false, 0⟩ callGas.subCall 0 caller)
         (resumeCall fork caller 0 o osz)) :=
-  callStep_child (kind := .call) hfork hst hcode hdel hdepth hgas
+  callStep_child (kind := .call) hfork hst hcode hdel hdepth hgas hpure
 
 /-- The step of STATICCALL sends a static message to the address, with its input as data. -/
 theorem callStep_staticcall (hfork : .berlin ≤ fork)
@@ -111,7 +115,9 @@ theorem callStep_staticcall (hfork : .berlin ≤ fork)
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
-      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
     -- The frame pops the operands.
     ∃ stack : Stack, stack.val = rest ∧
       let growth := extendMemory evm.memory.size [(i, isz), (o, osz)]
@@ -135,7 +141,7 @@ theorem callStep_staticcall (hfork : .berlin ≤ fork)
         (callMessage .staticcall ⟨g, toAddressMasked a, 0, i, isz, o, osz⟩
           ⟨toAddressMasked a, calleeCode, false, 0⟩ callGas.subCall 0 caller)
         (resumeCall fork caller 0 o osz)) :=
-  callStep_child (kind := .staticcall) hfork hst hcode hdel hdepth hgas
+  callStep_child (kind := .staticcall) hfork hst hcode hdel hdepth hgas hpure
 
 /-- One counter refills no state gas, so the caller resumes the same, whatever that state gas.
 
@@ -185,7 +191,9 @@ theorem callStep_value (hfork : .berlin ≤ fork)
     -- From Glamsterdam, it adds the state gas of that new account instead, by EIP-8037.
     (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
-      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
     -- The frame pops the operands.
     ∃ stack : Stack, stack.val = rest ∧
       let growth := extendMemory evm.memory.size [(i, isz), (o, osz)]
@@ -214,10 +222,13 @@ theorem callStep_value (hfork : .berlin ≤ fork)
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hgas hdepth hstatic hbal ⊢
-  have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
+  simp only at hcode hgas hdepth hstatic hbal hpure ⊢
+  have himpure : ¬(message.txEnv.pure = true ∧ pureCallee fork (toAddressMasked a) = false) :=
+    fun ⟨hp, hc⟩ => by simp [hpure hp] at hc
+  have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
+      then delegatedAddress calleeCode else none) = none := by
     split
-    · exact hdel ‹_›
+    · exact hdel (‹_ ∧ _›).1
     · rfl
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
   have hv' : ¬v = 0#256 := hv
@@ -251,7 +262,7 @@ theorem callStep_value (hfork : .berlin ≤ fork)
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
       bindDelegation,
-      accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
+      accountCode, recordAccountRead, hcode, hdel', himpure, htw, Except.mapError,
       callExtraGas, callNewAccountExecutionGas, callNewAccountGas,
       callNewAccountCost,
       callNewAccountStateGas, hC, hv',
@@ -278,7 +289,7 @@ theorem callStep_value (hfork : .berlin ≤ fork)
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
       bindDelegation,
-      accountCode, recordAccountRead, hcode, hdel', htw, hsd, Except.mapError,
+      accountCode, recordAccountRead, hcode, hdel', himpure, htw, hsd, Except.mapError,
       callExtraGas, callNewAccountExecutionGas,
       callNewAccountCost, callNewAccountStateGas,
       callValueCost, hv',
@@ -308,7 +319,9 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
-      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
     ∃ after, callStep .call evm = .ok (.next after) ∧
       after.code = evm.code ∧ after.validJumpDestinations = evm.validJumpDestinations ∧
       after.message = evm.message ∧ after.pc = evm.pc + 1 ∧ after.stack.val = 0 :: rest ∧
@@ -334,10 +347,13 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hgas hstatic hbal ⊢
-  have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
+  simp only at hcode hgas hstatic hbal hpure ⊢
+  have himpure : ¬(message.txEnv.pure = true ∧ pureCallee fork (toAddressMasked a) = false) :=
+    fun ⟨hp, hc⟩ => by simp [hpure hp] at hc
+  have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork (toAddressMasked a) = false
+      then delegatedAddress calleeCode else none) = none := by
     split
-    · exact hdel ‹_›
+    · exact hdel (‹_ ∧ _›).1
     · rfl
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
   have hv' : ¬v = 0#256 := hv
@@ -370,7 +386,7 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
       bindDelegation,
-      accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
+      accountCode, recordAccountRead, hcode, hdel', himpure, htw, Except.mapError,
       callExtraGas, callNewAccountExecutionGas, callNewAccountGas,
       callNewAccountCost,
       callNewAccountStateGas, hC, hv',
@@ -395,7 +411,7 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
       bindDelegation,
-      accountCode, recordAccountRead, hcode, hdel', htw, hsd, Except.mapError,
+      accountCode, recordAccountRead, hcode, hdel', himpure, htw, hsd, Except.mapError,
       callExtraGas, callNewAccountExecutionGas,
       callNewAccountCost, callValueCost, hv',
       payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
@@ -453,7 +469,10 @@ theorem callKindWith (hfork : .berlin ≤ fork) {kind : CallKind}
     -- It also pays the growth of memory for both ranges.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- A pure frame runs only an admitted opcode, and calls only an allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = true →
+      op.pureAdmitted = true ∧ pureCallee fork (toAddressMasked to) = true) :
     HoareUnder fork callee
       -- CALL and CALLCODE pop a value, here 0, and DELEGATECALL and STATICCALL pop none.
       (At code message pc (asked :: to :: ((if kind.sendsValue then [0] else []) ++
@@ -521,7 +540,7 @@ theorem callKindWith (hfork : .berlin ≤ fork) {kind : CallKind}
           child.output after := by
   subst hcold
   refine (callKindRoute (route := none) hfork hlt hbyte decoded hnone hrun hcode hdel hdepth
-    (by simpa only [routeCost, Nat.add_zero] using hgas)).toUnder.consequence
+    (by simpa only [routeCost, Nat.add_zero] using hgas) (by simp) hpure).toUnder.consequence
     (fun _ h => h) ?_
   rintro after ⟨caller, msg, child,
     ⟨s1, s2, m1, -, m2, m3, mt, mca, mc, -, md, m5, -, m6, m7, -, -⟩, hcallee, hchild, hat⟩
@@ -542,7 +561,9 @@ theorem callWith (hfork : .berlin ≤ fork)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork callee
       (At code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
@@ -594,6 +615,7 @@ theorem callWith (hfork : .berlin ≤ fork)
   callKindWith (kind := .call) hfork hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
     messageInstruction_call hcode hdel hdepth hcold hgas
+    (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- CALL with no value, to `to`, along the route `route`, with a range of input and one of output.
 
@@ -613,7 +635,11 @@ theorem callRoute (hfork : .berlin ≤ fork)
     (hgas : callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
       routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
+    (hverifier : route.isSome → isProtocolVerifier fork (toAddressMasked to) = false)
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     HoareOn fork callee
       -- The runner may fail on that message, with any error, and then the run ends there.
       (CallSends .call message memory gas state substate asked to inputStart inputSize outputStart
@@ -651,7 +677,8 @@ theorem callRoute (hfork : .berlin ≤ fork)
           child.output after :=
   callKindRoute (kind := .call) hfork hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
-    messageInstruction_call hcode hroute hdepth hgas
+    messageInstruction_call hcode hroute hdepth hgas hverifier
+    (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- CALL with no value and empty ranges of input and output, to the address `to`. -/
 theorem call (hfork : .berlin ≤ fork)
@@ -664,7 +691,9 @@ theorem call (hfork : .berlin ≤ fork)
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
-    (hgas : (callBaseCost fork cold) ≤ gas) :
+    (hgas : (callBaseCost fork cold) ≤ gas)
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork callee
       (At code message pc (asked :: to :: 0 :: inputStart :: 0 :: outputStart :: 0 :: rest)
         memory gas state substate returnData)
@@ -697,7 +726,7 @@ theorem call (hfork : .berlin ≤ fork)
     simp [extendMemory]
   have h := callWith (callee := callee) (asked := asked) (inputSize := 0) (outputSize := 0)
     (rest := rest) (returnData := returnData) hfork hlt hbyte hcode hdel hdepth hcold
-    (by rw [hext]; exact hgas)
+    (by rw [hext]; exact hgas) hpure
   rw [hext] at h
   refine h.consequence (fun _ hp => hp) ?_
   rintro evm ⟨caller, msg, child, hc, hle, hst, hss, hmg, rest'⟩
@@ -732,7 +761,9 @@ theorem staticcallWith (hfork : .berlin ≤ fork)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : message.txEnv.pure = true → pureCallee fork (toAddressMasked to) = true) :
     HoareUnder fork callee
       (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
@@ -784,6 +815,7 @@ theorem staticcallWith (hfork : .berlin ≤ fork)
   callKindWith (kind := .staticcall) hfork hlt hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_staticcall
     (messageInstruction_staticcall (Nat.le_trans (by decide) hfork)) hcode hdel hdepth hcold hgas
+    fun h => ⟨rfl, hpure h⟩
 
 /-- From Berlin, STATICCALL with empty ranges of input and output, to `to`. -/
 theorem staticcall (hfork : .berlin ≤ fork)
@@ -796,7 +828,9 @@ theorem staticcall (hfork : .berlin ≤ fork)
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
-    (hgas : (callBaseCost fork cold) ≤ gas) :
+    (hgas : (callBaseCost fork cold) ≤ gas)
+    -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
+    (hpure : message.txEnv.pure = true → pureCallee fork (toAddressMasked to) = true) :
     HoareUnder fork callee
       (At code message pc (asked :: to :: inputStart :: 0 :: outputStart :: 0 :: rest)
         memory gas state substate returnData)
@@ -828,7 +862,7 @@ theorem staticcall (hfork : .berlin ≤ fork)
     simp [extendMemory]
   have h := staticcallWith (callee := callee) (asked := asked) (inputSize := 0) (outputSize := 0)
     (rest := rest) (returnData := returnData) hfork hlt hbyte hcode hdel hdepth hcold
-    (by rw [hext]; exact hgas)
+    (by rw [hext]; exact hgas) hpure
   rw [hext] at h
   refine h.consequence (fun _ hp => hp) ?_
   rintro evm ⟨caller, msg, child, hc, hle, hst, hss, hmg, rest'⟩
@@ -863,7 +897,9 @@ theorem delegatecallWith (hfork : .berlin ≤ fork)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork callee
       (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
@@ -919,6 +955,7 @@ theorem delegatecallWith (hfork : .berlin ≤ fork)
   callKindWith (kind := .delegatecall) hfork hlt hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_delegatecall
     (messageInstruction_delegatecall (Nat.le_trans (by decide) hfork)) hcode hdel hdepth hcold hgas
+    (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- CALLCODE is no instruction of the frame alone: it sends a message. -/
 theorem instruction_callcode : instruction (Meter := Nat) fork .callcode = none := by
@@ -945,7 +982,9 @@ theorem callcodeWith (hfork : .berlin ≤ fork)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork callee
       (At code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
@@ -1002,6 +1041,7 @@ theorem callcodeWith (hfork : .berlin ≤ fork)
   callKindWith (kind := .callcode) hfork hlt hbyte
     (ofByte_of_decode (op := .callcode) rfl (Fork.frontier_le _)) instruction_callcode
     messageInstruction_callcode hcode hdel hdepth hcold hgas
+    (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- CALL with a value `v`, which is not 0, to the address `to`, with ranges of input and output. -/
 theorem callValue (hfork : .berlin ≤ fork)
@@ -1029,7 +1069,9 @@ theorem callValue (hfork : .berlin ≤ fork)
     (hgas : (callBaseCost fork cold +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork callee
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
@@ -1080,9 +1122,10 @@ theorem callValue (hfork : .berlin ≤ fork)
   subst hm hg hs hss hcold hmem
   obtain ⟨stack, hstack, hstep⟩ :=
     callStep_value hfork hst hv hstatic hbal hcode hdel hdepth hgas
+      (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
     (by simp only [hc, hpc, hbyte]; exact ofByte_of_decode (op := .call) rfl (Fork.frontier_le _))
-    instruction_call messageInstruction_call, hstep]
+    instruction_call messageInstruction_call (by simp [hpure]), hstep]
   refine ⟨hrun, _, _, _, rfl, fun child hchild hcallee => ?_⟩
   refine .inl ((resumeCall_eq (child := child) (o := outputStart) (osz := outputSize) ?_).elim
     fun after ⟨hres, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ =>
@@ -1114,7 +1157,9 @@ theorem callValueLow (hfork : .berlin ≤ fork)
     (hgas : (callBaseCost fork cold +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Hoare fork
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
@@ -1143,17 +1188,20 @@ theorem callValueLow (hfork : .berlin ≤ fork)
   subst hm hg hs hss hcold hmem
   obtain ⟨after, hstep, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, ar, a10, a11⟩ :=
     callStep_value_low hfork hst hv hstatic hbal hcode hdel hgas
+      (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
   refine ⟨after, .next hrun ?_, by rw [a1, hc], by rw [a2, hj], a3, by rw [a4, hpc], a5, a6, a7,
     by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11, ar⟩
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
     (by simp only [hc, hpc, hbyte]; exact ofByte_of_decode (op := .call) rfl (Fork.frontier_le _))
-    instruction_call messageInstruction_call]
+    instruction_call messageInstruction_call (by simp [hpure])]
   exact hstep
 
 /-- The assumption that a call to no code and no precompile ends with no error and no output. -/
 def NoCodeSucceeds {Meter : Type} [GasMeter Meter] (_caller : Evm fork Meter)
     (message : Message fork) (child : Evm fork Meter) : Prop :=
   message.code = .empty → message.target.isSome = true → precompileAddress fork message = none →
+    -- From Hegotá, the code address is no protocol verifier, which halts, by EIP-8141.
+    message.codeAddress.filter (isProtocolVerifier fork) = none →
     child.error = none ∧ child.output = .empty
 
 /-- A running frame past the end of its code stops at once, and keeps its error and output. -/
@@ -1188,6 +1236,8 @@ theorem processMessage_of_empty {Meter : Type} [GasMeter Meter] [LawfulGasMeter 
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (hcode : message.code = .empty) (hpre : precompileAddress fork message = none)
+    -- From Hegotá, a message to a protocol verifier halts, by EIP-8141.
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (h : processMessage fork message state substate = .ok ended) :
     ended.val.error = none ∧ ended.val.output = .empty := by
   rw [processMessage_unfold] at h
@@ -1196,7 +1246,7 @@ theorem processMessage_of_empty {Meter : Type} [GasMeter Meter] [LawfulGasMeter 
   split at hdo <;> (dsimp only at hdo; split at hdo)
   all_goals
     obtain ⟨state1, -, hdo⟩ := Base.bind_ok_iff.mp hdo
-    simp only [hpre] at hdo
+    simp only [plain, hpre] at hdo
     split at hdo
     · cases hdo
     · rename_i after hrun
@@ -1212,8 +1262,10 @@ theorem error_processMessage_of_empty {Meter : Type} [GasMeter Meter] [LawfulGas
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (hcode : message.code = .empty) (hpre : precompileAddress fork message = none)
+    -- From Hegotá, a message to a protocol verifier halts, by EIP-8141.
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (h : processMessage fork message state substate = .ok ended) : ended.val.error = none :=
-  (processMessage_of_empty hcode hpre h).1
+  (processMessage_of_empty hcode hpre plain h).1
 
 /-- The interpreter meets the assumption that a call to no code ends with no error and no output.
 
@@ -1222,10 +1274,11 @@ theorem meets_process_noCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Met
     (bound : Nat) :
     Meets (bound := bound) (NoCodeSucceeds (fork := fork) (Meter := Meter))
       (processRunner fork (Meter := Meter) bound) := by
-  refine ⟨fun caller message _ child h hcode htarget hpre => ?_, (meets_process fork bound).aborts⟩
+  refine ⟨fun caller message _ child h hcode htarget hpre plain => ?_,
+    (meets_process fork bound).aborts⟩
   unfold processRunner at h
   split at h
-  · exact processMessage_of_empty hcode hpre h
+  · exact processMessage_of_empty hcode hpre plain h
   · rename_i hnone
     simp [hnone] at htarget
 
@@ -1238,11 +1291,15 @@ theorem staticcall_noCode (hfork : .berlin ≤ fork)
     -- The transaction maps `to` to no precompile of the fork.
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- From Hegotá, `to` is no protocol verifier, which halts, by EIP-8141.
+    (hverifier : isProtocolVerifier fork (toAddressMasked to) = false)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
-        gas) :
+        gas)
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     -- Under the assumption that a call to no code ends with no error and no output.
     HoareUnder fork NoCodeSucceeds
       (At code message pc
@@ -1272,7 +1329,8 @@ theorem staticcall_noCode (hfork : .berlin ≤ fork)
     hfork hlt hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_staticcall
     (messageInstruction_staticcall (Nat.le_trans (by decide) hfork)) hcode
-    (fun _ => rfl) hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
+    (fun _ => rfl) hdepth (by simpa only [routeCost, Nat.add_zero] using hgas) (by simp)
+    (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
   refine h.toUnder.consequence (fun _ h => h) ?_
   rintro after ⟨caller, msg, child,
     ⟨-, -, -, -, -, -, mt, mca, mc, -, -, -, -, -, -, -, mtx⟩, hcallee, -, hat⟩
@@ -1285,6 +1343,7 @@ theorem staticcall_noCode (hfork : .berlin ≤ fork)
     | none => rfl
     | some address => simp [hpre address h]
   obtain ⟨herr, hout⟩ := hcallee (by simpa [routeCode] using mc) (by simp [mt]) hp
+    (by simp [mca, routeAddr, hverifier])
   refine ⟨child.gas, (incorporateChild fork caller child).state,
     (incorporateChild fork caller child).substate, ?_⟩
   simp only [routeCost, Nat.add_zero, herr, hout] at hat
@@ -1302,6 +1361,8 @@ theorem staticcall_noCode_returndatasize (hfork : .berlin ≤ fork)
     -- The transaction maps `to` to no precompile of the fork.
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- From Hegotá, `to` is no protocol verifier, which halts, by EIP-8141.
+    (hverifier : isProtocolVerifier fork (toAddressMasked to) = false)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     (hgas : (callBaseCost fork cold) +
@@ -1313,7 +1374,9 @@ theorem staticcall_noCode_returndatasize (hfork : .berlin ≤ fork)
       (callBaseCost fork cold)).cost +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost))
     -- The stack has room for the word of RETURNDATASIZE, as it always has after the call.
-    (hstack : rest.length + 1 < STACK_LIMIT) :
+    (hstack : rest.length + 1 < STACK_LIMIT)
+    -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     HoareUnder fork NoCodeSucceeds
       (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
@@ -1321,7 +1384,7 @@ theorem staticcall_noCode_returndatasize (hfork : .berlin ≤ fork)
       -- A check that the return data holds 32 bytes then compares 32 with 0, and fails.
       fun after => ∃ memory' gas' state' substate', At code message (pc + 2) (0 :: 1 :: rest)
         memory' gas' state' substate' .empty after := by
-  refine (staticcall_noCode hfork (by omega) hbyte hcode hpre hdepth hcold hgas).seq
+  refine (staticcall_noCode hfork (by omega) hbyte hcode hpre hverifier hdepth hcold hgas hpure).seq
     (HoareUnder.of_exists (R := fun (x : Nat × State.TransactionState × Substate) =>
       At code message (pc + 1) (1 :: rest)
         (memoryExtend memory

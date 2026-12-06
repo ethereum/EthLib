@@ -86,12 +86,16 @@ theorem prepareFirstFrame_call_eq_ok {target : Address} (htarget : message.targe
       (read.recordAccountRead target).getCode
         ((read.recordAccountRead target).getAccount target).codeHash = .ok code ∧
       -- With no delegate, the frame runs `code`, with the accessed addresses and refund of `done`.
-      ((if fork ≥ .pectra then delegatedAddress code else none) = none ∧
+      --
+      -- A protocol verifier from Hegotá names no delegate.
+      ((if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress code else none) =
+          none ∧
         first = .ofMeter { message with code } (read.recordAccountRead target)
           { substate with accessedAddresses := done.accessed } done.refund meter ∨
       ∃ (delegate : Address) (meter' : Meter) (code' : ByteArray),
         -- From Pectra, `code` can be a delegation indicator that names `delegate`.
-        (if fork ≥ .pectra then delegatedAddress code else none) = some delegate ∧
+        (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress code
+          else none) = some delegate ∧
         -- From Glamsterdam, the access to the delegate is paid.
         (if fork ≥ .glamsterdam then
           GasMeter.charge meter (accountAccessCost fork (delegate ∉ done.accessed)) = .ok meter'
@@ -116,7 +120,8 @@ theorem prepareFirstFrame_call_eq_ok {target : Address} (htarget : message.targe
   obtain ⟨meter, hmeter, h⟩ := ite_mapError_bind_eq_ok h
   obtain ⟨code, hcode, h⟩ := bind_ok_iff.mp h
   refine ⟨done, hdone, _, meter, code, rfl, hmeter, mapError_ok_iff.mp hcode, ?_⟩
-  generalize (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h ⊢
+  generalize (if fork ≥ .pectra ∧ !isProtocolVerifier fork target' then delegatedAddress code
+    else none) = delegate at h ⊢
   rcases delegate with _ | delegate
   · cases h
     exact .inl ⟨rfl, rfl⟩

@@ -213,6 +213,14 @@ private theorem process_modify
     simp only [ht', hmv, ite_true, liftExcept, Except.mapError, pure, bind, StateT.bind,
       StateT.pure, Except.bind, Except.pure]
     all_goals
+      split <;> rename_i hv <;> rw [hv]
+      · dsimp only
+        by_cases hd : message.disablePrecompiles = true
+        · rw [ite_eq_left hd, ite_eq_left hd]
+          rfl
+        · rw [ite_eq_right hd, ite_eq_right hd]
+          rfl
+      dsimp only
       split <;> rename_i hp <;> rw [hp]
       · dsimp only
         by_cases hd : message.disablePrecompiles = true

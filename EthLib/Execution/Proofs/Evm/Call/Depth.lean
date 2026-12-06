@@ -59,6 +59,8 @@ private theorem depth_callStep {kind : CallKind} {evm caller : Evm fork Meter}
   dsimp only at h
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h; cases h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h; cases h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨_, hc⟩
   · obtain ⟨⟨callee, e4⟩, -, h⟩ := Base.bind_ok_iff.mp h
@@ -151,6 +153,8 @@ theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Messa
     split at h
     · cases h
     · split at h
+      · cases h
+      split at h
       · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h
         cases hc
       · split at h
@@ -311,6 +315,11 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
       simp only [pure, bind, StateT.bind, StateT.pure, Except.bind, Except.pure] at run
     -- Either way, the precompile runs no observer, and a frame of code runs the observed loop.
     all_goals
+      rcases hv : message.codeAddress.filter (isProtocolVerifier fork) with _ | vaddr
+      rotate_left
+      · simp only [hv] at run
+        split at run <;> (cases run; exact start)
+      simp only [hv] at run
       rcases hp : precompileAddress fork message with _ | address
       · simp only [hp] at run
         refine runFrameWith_inv (bound := message.gas) Q inv f keeps ends closed

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Proofs.Forall2
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Transactions.FrameValidity
 
@@ -168,6 +169,11 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
   generalize frameOrigin env frame = origin at h
   generalize (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h
+  -- A proof frame keeps the receipts, with no state gas.
+  split at h
+  · obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact ⟨rfl, Nat.zero_le _⟩
   split at h
   · cases h
     exact ⟨rfl, Nat.zero_le _⟩
@@ -241,13 +247,16 @@ private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : Frame
     obtain ⟨outcome, hout, h⟩ := bind_ok_iff.mp h
     have hkeep := (executeFrame_receipt (mapError_ok_iff.mp hout)).1
     have hcap := hframe _ _ _ _ (mapError_ok_iff.mp hout)
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 at h
+    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
     -- The refills lower the receipts so far, and the receipt of the frame is within its limit.
     have hr2 : Capped bound r2.receipts (all.take (index + 1)) := by
       rw [htake]
       refine Capped.append ?_ (.cons hcap .nil)
       rw [show r1.receipts = loop.run.receipts from hkeep]
       exact v1.1.applyRefunds _
+    split at h
+    · cases h
+    change (if _ then _ else _) = _ at h
     split at h
     · cases h
     change (if _ then _ else _) = _ at h
@@ -375,7 +384,7 @@ theorem checkFrameTransaction_standardGasLimit {chainId : UInt64} {tx : FrameTra
       validation.intrinsic.execution + executionLimits tx + stateLimits tx := by
   unfold checkFrameTransaction at h
   split at h
-  · exact (validateFrameTransaction_ok (mapError_ok_iff.mp h)).2.2.2.2.2.2.2.2.2.2.2.1
+  · exact (validateFrameTransaction_ok (mapError_ok_iff.mp h)).2.2.2.2.2.2.2.2.2.2.1
   · cases h
 
 /-- The execution gas that a frame transaction settles is at most its execution reservation.
@@ -417,7 +426,7 @@ theorem checkFrameTransaction_maxGas {chainId : UInt64} {tx : FrameTransaction}
     (h : checkFrameTransaction fork chainId tx = .ok validation) :
     validation.maxGas =
       max validation.standardGasLimit (validation.intrinsic.calldataFloor + stateLimits tx) := by
-  exact (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.2.2
+  exact (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.2
 
 /-- The checks of a frame transaction compute its fees at the base fees of the block. -/
 theorem checkFrameInclusion_frameFees {chainId : UInt64} {env : Evm.BlockEnvironment fork}

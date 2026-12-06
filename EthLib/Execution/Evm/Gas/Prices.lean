@@ -316,8 +316,8 @@ def OPCODE_TXPARAM : Nat := BASE
 def OPCODE_FRAMEDATALOAD : Nat := VERY_LOW
 /-- The price of FRAMEPARAM, from EIP-8141. -/
 def OPCODE_FRAMEPARAM : Nat := BASE
-/-- The price of SIGPARAM, from EIP-8141. -/
-def OPCODE_SIGPARAM : Nat := BASE
+/-- The price of HASCLAIM, from EIP-8141. -/
+def OPCODE_HASCLAIM : Nat := VERY_LOW
 /-- The price of TXTRACE, from EIP-7906, a warm access. -/
 def OPCODE_TXTRACE : Nat := WARM_ACCESS
 
@@ -331,8 +331,6 @@ def OPCODE_CALLDATACOPY_BASE : Nat := VERY_LOW
 def OPCODE_CODECOPY_BASE : Nat := VERY_LOW
 /-- The base price of FRAMEDATACOPY, from EIP-8141, that of CALLDATACOPY. -/
 def OPCODE_FRAMEDATACOPY_BASE : Nat := VERY_LOW
-/-- The base price of SIGDATACOPY, from EIP-8141, that of CALLDATACOPY. -/
-def OPCODE_SIGDATACOPY_BASE : Nat := VERY_LOW
 /-- The base price of EVENTDATACOPY, from EIP-7906, that of CALLDATACOPY. -/
 def OPCODE_EVENTDATACOPY_BASE : Nat := VERY_LOW
 /-- The base price of MCOPY, from EIP-5656. -/

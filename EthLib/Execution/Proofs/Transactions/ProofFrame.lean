@@ -1,0 +1,227 @@
+module
+
+public import EthLib.Execution.Proofs.Evm.Call.MessageCall
+public import EthLib.Execution.Transactions.FrameProcess
+
+/-!
+# Proofs: the proof frames of EIP-8141
+
+A protocol verifier proves a claim exactly when the gas covers its price and its check accepts.
+
+A proof frame is charged its whole execution limit, and keeps only the reads of its claim.
+
+A claim that fails makes the frame transaction invalid.
+
+The pure context of a contract verifier runs only the opcodes that the EIP admits.
+
+Source: [EIP-8141][eip-8141].
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#proof-frames
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution
+
+open EthLib.Base
+open EthLib.Execution.FrameTransactions
+
+namespace Evm
+
+/-! ## The protocol verifiers -/
+
+/-- A protocol verifier proves a claim exactly when:
+
+- the gas covers its price;
+- its check accepts the proof.
+
+Any other address proves none. -/
+theorem proveWithProtocolVerifier_eq_true_iff {verifiers : ProofVerifiers} {address : Address}
+    {key msg : Bytes32} {proof : ByteArray} {gas : Nat} :
+    proveWithProtocolVerifier verifiers address key msg proof gas = true ↔
+      (address = SECP256K1_VERIFIER ∧ SECP256K1_VERIFIER_GAS ≤ gas ∧
+          secp256k1Verifier key msg proof = true) ∨
+        (address = P256_VERIFIER ∧ P256_VERIFIER_GAS ≤ gas ∧ p256Verifier key msg proof = true) ∨
+        (address = LEANSPHINCS_VERIFIER ∧ LEANSPHINCS_VERIFIER_GAS ≤ gas ∧
+          leanSphincsVerifier verifiers key msg proof = true) := by
+  -- The three addresses differ.
+  have d12 : SECP256K1_VERIFIER ≠ P256_VERIFIER := by decide
+  have d13 : SECP256K1_VERIFIER ≠ LEANSPHINCS_VERIFIER := by decide
+  have d23 : P256_VERIFIER ≠ LEANSPHINCS_VERIFIER := by decide
+  by_cases h1 : address = SECP256K1_VERIFIER
+  · subst h1
+    simp [proveWithProtocolVerifier, protocolVerifierGas, d12, d13]
+  by_cases h2 : address = P256_VERIFIER
+  · subst h2
+    simp [proveWithProtocolVerifier, protocolVerifierGas, d12.symm, d23]
+  by_cases h3 : address = LEANSPHINCS_VERIFIER
+  · subst h3
+    simp [proveWithProtocolVerifier, protocolVerifierGas, d13.symm, d23.symm]
+  simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2, h3]
+
+/-! ## The pure context -/
+
+/-- From Hegotá, the code of a view whose frame is a proof frame runs in the pure context. -/
+theorem TransactionEnvironment.pure_of_proof {txEnv : TransactionEnvironment fork}
+    {view : FrameView} {frame : Frame} (hfork : .hegota ≤ fork) (hview : txEnv.frame = some view)
+    (hframe : view.frame? = some frame) (hproof : frame.mode = .proof) : txEnv.pure = true := by
+  simp [TransactionEnvironment.pure, hfork, hview, hframe, hproof]
+
+/-- Before Hegotá, no code runs in the pure context. -/
+theorem TransactionEnvironment.pure_of_lt_hegota (hfork : fork < .hegota)
+    (txEnv : TransactionEnvironment fork) : txEnv.pure = false := by
+  simp only [TransactionEnvironment.pure, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+  exact .inl (Nat.not_le_of_lt hfork)
+
+/-- In the pure context, an opcode that EIP-8141 does not admit halts the frame. -/
+theorem step_eq_impure {Meter : Type} [GasMeter Meter] {evm : Evm fork Meter} {op : Op}
+    (hpc : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
+    (hpure : evm.message.txEnv.pure = true) (hadmitted : op.pureAdmitted = false) :
+    step fork evm = .error (.impureInstruction evm.code[evm.pc]) := by
+  simp only [step, stepWith, hpc, ↓reduceDIte, hop, hpure, hadmitted, Bool.not_false,
+    Bool.and_self, ite_true, id]
+  rfl
+
+/-- In the pure context, a STATICCALL to an address other than an allowed precompile halts. -/
+theorem callStep_staticcall_impure {Meter : Type} [GasMeter Meter] {evm after : Evm fork Meter}
+    {call : CallOperands} (hpop : popCallOperands .staticcall evm = .ok (call, after))
+    (hpure : after.message.txEnv.pure = true) (hcallee : pureCallee fork call.address = false) :
+    callStep .staticcall evm = .error (.impureInstruction 0xfa) := by
+  have hkind : ¬(CallKind.staticcall = CallKind.call) := by decide
+  simp only [callStep, callStepUsing, hpop, bind, Except.bind, hkind, false_and, and_false,
+    ite_false, hpure, hcallee, Bool.not_false, and_self, ite_true]
+  rfl
+
+/-- The halt of an opcode that the pure context bans only stops the frame, as any halt does. -/
+theorem impureInstruction_aborts (code : UInt8) :
+    (EvmError.impureInstruction code).aborts = false :=
+  rfl
+
+end Evm
+
+namespace Transactions
+
+open Evm
+
+variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
+  {precompiles : Address → Option Address} {index : Nat} {frame : Frame} {run : FrameRun}
+
+/-! ## The claim of a proof frame -/
+
+/-- At a protocol verifier, a claim holds exactly when:
+
+- the frame pays its warm access;
+- the verifier proves the claim with the rest of its execution limit.
+
+The claim reads no state. -/
+theorem proveClaim_of_isProtocolVerifier
+    (hverifier : isProtocolVerifier fork (env.tx.resolveTarget frame) = true) :
+    proveClaim fork blockEnv env gasPrice precompiles index frame run =
+      .ok (decide (accountAccessCost fork false ≤ frame.limits.execution.toNat) &&
+          proveWithProtocolVerifier blockEnv.verifiers (env.tx.resolveTarget frame)
+            (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).1.toBeBytes
+            (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1.toBeBytes
+            (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.2
+            (frame.limits.execution.toNat - accountAccessCost fork false),
+        run.state) := by
+  -- The verifier is warm, in the own access sets of the frame.
+  have hwarm : env.tx.resolveTarget frame ∈ proofFrameWarm fork := by
+    have hmem : env.tx.resolveTarget frame ∈ protocolVerifierAddresses := by
+      simp only [isProtocolVerifier, Bool.and_eq_true, List.contains_iff_mem] at hverifier
+      exact hverifier.2
+    simp [proofFrameWarm, Std.ExtTreeSet.mem_insertMany_list, hmem]
+  unfold proveClaim
+  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
+  obtain ⟨key, msg, proof⟩ := claim
+  by_cases hpay : accountAccessCost fork false ≤ frame.limits.execution.toNat
+  · simp [hwarm, hverifier, hpay, Nat.not_lt.mpr hpay]
+    rfl
+  · simp [hwarm, hpay, Nat.lt_of_not_le hpay]
+    rfl
+
+/-- A claim only reads: it keeps the writes of the state, its block and its created accounts. -/
+theorem proveClaim_sameWrites {holds : Bool} {state : State.TransactionState}
+    (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (holds, state)) :
+    SameWrites state run.state ∧ state.parent = run.state.parent ∧
+      state.createdAccounts = run.state.createdAccounts := by
+  unfold proveClaim at h
+  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h
+  obtain ⟨key, msg, proof⟩ := claim
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  -- Each branch keeps the state, records the read of the verifier, or copies the reads of its run.
+  repeat' split at h
+  all_goals
+    cases h <;> first
+      | exact ⟨.refl _, rfl, rfl⟩
+      | exact ⟨SameWrites.recordAccountRead _ _, rfl, rfl⟩
+      | exact ⟨(SameWrites.withReadsOf _ _).trans (SameWrites.recordAccountRead _ _), rfl, rfl⟩
+
+/-- A proof frame is charged its whole execution limit, with no state gas and no logs.
+
+It succeeds exactly when its claim holds, and it keeps only the state of the claim. -/
+theorem executeFrame_of_proof (hproof : frame.mode = .proof) :
+    executeFrame fork blockEnv env gasPrice precompiles index frame run =
+      (proveClaim fork blockEnv env gasPrice precompiles index frame run).map fun claim =>
+        ⟨⟨if claim.1 then .success else .failure, ⟨frame.limits.execution.toNat, 0⟩, []⟩, 0,
+          { run with state := claim.2 }⟩ := by
+  unfold executeFrame
+  simp only [hproof, ite_true]
+  cases proveClaim fork blockEnv env gasPrice precompiles index frame run <;> rfl
+
+/-- A proof frame that runs and fails makes the frame transaction invalid. -/
+theorem runFrames_claimFailed {rest : List Frame} {loop : FrameLoop} {outcome : FrameOutcome}
+    (hskip : loop.skip = false) (hproof : frame.mode = .proof)
+    (hrun : executeFrame fork blockEnv env gasPrice precompiles index frame
+      { loop.run with state := { loop.run.state with transientStorage := ∅ } } = .ok outcome)
+    (hfail : outcome.receipt.status = .failure) :
+    runFrames fork blockEnv env gasPrice precompiles (frame :: rest) index loop =
+      .error (.invalid (.claimFailed index)) := by
+  rw [runFrames]
+  -- Opening a batch changes neither the skip flag nor the loop state.
+  split <;> simp [hskip, hproof, hrun, hfail, bind, Except.bind, Except.mapError] <;> rfl
+
+/-- A frame transaction whose frames make it invalid is invalid, for the same reason. -/
+theorem processFrameTransaction_of_runFrames_invalid {validation : FrameValidation}
+    {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : State.TransactionState}
+    {reason : FrameInvalidity}
+    (hrun : runFrames fork blockEnv env fees.gasPrice precompiles env.tx.frames 0
+      (.start env.tx state) = .error (.invalid reason)) :
+    processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .error (.invalid reason) := by
+  simp only [processFrameTransaction, hrun, bind, Except.bind]
+
+/-- A claim aborts only when the code of its verifier is missing from the state, or its call aborts.
+
+The call runs in the frame, sends no value, and runs at an account with code. -/
+theorem proveClaim_error {e : EvmError}
+    (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .error e) :
+    (∃ se, (run.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+        ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+          (env.tx.resolveTarget frame)).codeHash = .error se ∧ e = .state se) ∨
+      ∃ (message : Message fork) (substate : Substate) (meter : FrameGasMeter)
+        (held : GasMeter.gasHeld meter ≤ message.gas),
+        message.txEnv.frame = some ⟨env, index, run.receipts⟩ ∧
+        message.shouldTransferValue = false ∧
+        ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+          message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH ∧
+        processMessage fork message (run.state.recordAccountRead (env.tx.resolveTarget frame))
+          substate meter held = .error e := by
+  unfold proveClaim at h
+  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h
+  obtain ⟨key, msg, proof⟩ := claim
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  repeat' split at h
+  all_goals try (cases h; done)
+  -- The code of the verifier is missing.
+  · next _ _ _ hget =>
+      cases h
+      obtain ⟨se, hse, rfl⟩ := mapError_eq_error_iff.mp hget
+      exact .inl ⟨se, hse, rfl⟩
+  -- The call of the verifier aborts.
+  · next hcode _ _ _ _ _ _ hrun =>
+      cases h
+      exact .inr ⟨_, _, _, _, rfl, rfl, hcode, hrun⟩
+
+end Transactions
+
+end EthLib.Execution

@@ -6,6 +6,7 @@ public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.CodeRules
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.Noninterference
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
@@ -521,6 +522,11 @@ private theorem frameSteps_keeps (block : BlockState) {blockEnv : BlockEnvironme
   withReads valid hprep := valid.trans (keeps_of_reads (by
     have hr := Transactions.readsLe_prepareFirstFrame_error hprep
     exact ⟨hr.accountReads, hr.storageReads⟩) rfl rfl rfl)
+  claim valid h := by
+    -- A claim only reads.
+    obtain ⟨hw, hp, -⟩ := Transactions.proveClaim_sameWrites h
+    exact valid.trans (keeps_of_reads (Transactions.proveClaim_readsMore h).readsLe hp
+      hw.codeWrites hw.accountWrites)
   approve _ valid h := valid.trans (rel_of_approved (P := Keeps fork) Keeps.refl Keeps.trans
     (fun h => ⟨.incrementNonce h, .of_codeWrites (codeWrites_modifyState h)⟩)
     (fun h => ⟨.setAccountBalance h, .of_codeWrites (codeWrites_modifyState h)⟩)

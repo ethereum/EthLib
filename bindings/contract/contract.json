@@ -16477,7 +16477,8 @@
       {"constructor": "frameExecution", "code": 21},
       {"constructor": "frameTransaction", "code": 22}]}],
    "error_class": "TransactionError",
-   "docstring": "The hash of a transaction: the Keccak-256 hash of its bytes."},
+   "docstring":
+   "The hash of a transaction: the Keccak-256 hash of its bytes.\n\nA frame transaction hashes its signature hash and the digests of its proofs instead."},
   {"summary":
    "The sender of a transaction at `fork`: the address of the key that its signature recovers.",
    "signature": "(fork: str, tx: bytes) -> bytes",

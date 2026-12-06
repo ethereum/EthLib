@@ -32,12 +32,15 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 theorem Step.of_instruction {evm after : Evm fork Meter} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} (running : evm.running = true)
     (h : evm.pc < evm.code.size) (decoded : Op.ofByte fork evm.code[evm.pc] = some op)
-    (hrun : instruction fork op = some run) (ok : run evm = .ok after) : Step fork evm after :=
+    (hrun : instruction fork op = some run)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : evm.message.txEnv.pure = true → op.pureAdmitted = true)
+    (ok : run evm = .ok after) : Step fork evm after :=
   -- The frame meets the weakest precondition of the opcode for the frame that it gives.
   --
   -- So one step reaches that frame.
   let ⟨_, step, same⟩ := (wp_iff_step (runChild := noMessage) (Q := (· = after)) running h
-    decoded hrun).mp ((wp_iff_ends h decoded hrun).mpr (by rw [ok]; rfl))
+    decoded hrun admitted).mp ((wp_iff_ends h decoded hrun admitted).mpr (by rw [ok]; rfl))
   same ▸ step
 
 /-- The same step, with the code, the program counter and the byte given apart from the frame.
@@ -47,9 +50,11 @@ theorem Step.of_code {evm after : Evm fork Meter} {code : ByteArray} {pc : Nat} 
     {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (running : evm.running = true) (hcode : evm.code = code) (hpc : evm.pc = pc)
     (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
-    (hrun : instruction fork op = some run) (ok : run evm = .ok after) : Step fork evm after := by
+    (hrun : instruction fork op = some run)
+    (admitted : evm.message.txEnv.pure = true → op.pureAdmitted = true)
+    (ok : run evm = .ok after) : Step fork evm after := by
   subst hcode hpc
-  exact Step.of_instruction running hlt (by rw [hbyte]; exact decoded) hrun ok
+  exact Step.of_instruction running hlt (by rw [hbyte]; exact decoded) hrun admitted ok
 
 /-- A byte whose opcode a fork has decodes to that opcode at the fork. -/
 theorem ofByte_of_decode {byte : UInt8} {op : Op} (h : Op.decode byte = some op)
@@ -127,16 +132,19 @@ theorem At.rule {byte : UInt8} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)} {post : Evm fork Nat → Prop}
     (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
     (hrun : instruction fork op = some run)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true)
     (h : ∀ evm, At code message pc stack memory gas state substate returnData evm →
       ∃ after, run evm = .ok after ∧ post after) :
     Hoare fork (At code message pc stack memory gas state substate returnData) post := by
   -- Each frame meets the weakest precondition of the opcode, since its instruction ends in `post`.
-  refine Hoare.of_wp hrun fun evm hp => ?_
+  refine Hoare.of_wp hrun (fun evm hp => hp.2.2.1 ▸ admitted) fun evm hp => ?_
   obtain ⟨after, ok, hpost⟩ := h evm hp
-  obtain ⟨hcode, -, -, hpc, -, -, -, running, -⟩ := hp
+  obtain ⟨hcode, -, hmsg, hpc, -, -, -, running, -⟩ := hp
   subst hcode hpc
   have hdec : Op.ofByte fork evm.code[evm.pc] = some op := by rw [hbyte]; exact decoded
-  exact ⟨running, hlt, hdec, (wp_iff_ends hlt hdec hrun).mpr (by rw [ok]; exact hpost)⟩
+  exact ⟨running, hlt, hdec,
+    (wp_iff_ends hlt hdec hrun (hmsg ▸ admitted)).mpr (by rw [ok]; exact hpost)⟩
 
 /-- The byte `0x5f + n`, for `n` from 1 to 32, decodes as PUSHn. -/
 theorem decode_push (n : Fin 33) (hn : n.val ≠ 0) :

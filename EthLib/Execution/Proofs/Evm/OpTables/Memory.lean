@@ -249,10 +249,9 @@ theorem txparamStep_moves {evm after : Evm fork Meter} (h : txparamStep evm = .o
 theorem twoWordRead_moves {cost : Nat} {evm after : Evm fork Meter}
     (h : (framedataloadStep evm = .ok after ∧ cost = OPCODE_FRAMEDATALOAD) ∨
       (frameparamStep evm = .ok after ∧ cost = OPCODE_FRAMEPARAM) ∨
-      (sigparamStep evm = .ok after ∧ cost = OPCODE_SIGPARAM) ∨
       (txtraceStep evm = .ok after ∧ cost = OPCODE_TXTRACE)) :
     Moves 2 1 cost evm after := by
-  rcases h with ⟨h, rfl⟩ | ⟨h, rfl⟩ | ⟨h, rfl⟩ | ⟨h, rfl⟩ <;>
+  rcases h with ⟨h, rfl⟩ | ⟨h, rfl⟩ | ⟨h, rfl⟩ <;>
   · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -263,8 +262,21 @@ theorem twoWordRead_moves {cost : Nat} {evm after : Evm fork Meter}
     exact (((((popWord_moves h1).trans (popWord_moves h2)).trans (chargeGas_moves h3)).trans
       (pushWord_moves h4)).trans (advance_moves _ _)).weaken
 
+/-- HASCLAIM takes three words, leaves one and pays at least its price. -/
+theorem hasclaimStep_moves {evm after : Evm fork Meter} (h : hasclaimStep evm = .ok after) :
+    Moves 3 1 OPCODE_HASCLAIM evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact ((((((popWord_moves h1).trans (popWord_moves h2)).trans (popWord_moves h3)).trans
+    (chargeGas_moves h4)).trans (pushWord_moves h5)).trans (advance_moves _ _)).weaken
+
 /-- A copy of the bytes of a frame transaction takes four words and pays at least its price. -/
-theorem frameCopy_moves {base : Nat} {source : FrameTxEnv → U256 → Option ByteArray}
+theorem frameCopy_moves {base : Nat} {source : FrameView → U256 → Option ByteArray}
     {evm after : Evm fork Meter} (h : frameCopy base source evm = .ok after) :
     Moves 4 0 base evm after := by
   obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -340,8 +352,8 @@ theorem frameStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (Evm f
     case txparam => exact txparamStep_moves h
     case framedataload => exact twoWordRead_moves (.inl ⟨h, rfl⟩)
     case frameparam => exact twoWordRead_moves (.inr (.inl ⟨h, rfl⟩))
-    case sigparam => exact twoWordRead_moves (.inr (.inr (.inl ⟨h, rfl⟩)))
-    case txtrace => exact twoWordRead_moves (.inr (.inr (.inr ⟨h, rfl⟩)))
+    case hasclaim => exact hasclaimStep_moves h
+    case txtrace => exact twoWordRead_moves (.inr (.inr ⟨h, rfl⟩))
     case eventdatacopy => exact eventdatacopyStep_moves h
     all_goals exact frameCopy_moves h
   · cases hf

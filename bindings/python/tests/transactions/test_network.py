@@ -297,8 +297,8 @@ def test_elided_after_hegota() -> None:
 
 
 def _frame_body(hashes: list[rlp.Item]) -> list[rlp.Item]:
-    """The eight fields of a frame transaction, with no frame and no signature entry."""
-    return [_int(1), [], _int(0), b"\x11" * 20, [], [], [_int(10), _int(1)], hashes]
+    """The seven fields of a frame transaction, with no frame."""
+    return [_int(1), [], _int(0), b"\x11" * 20, [], [_int(10), _int(1)], hashes]
 
 
 def _frame(body: list[rlp.Item], blobs: list[bytes], commitments: list[bytes]) -> bytes:
@@ -309,7 +309,7 @@ def test_frame() -> None:
     blobs, commitments = _blobs()
     body = _frame_body([_versioned_hash(c) for c in commitments])
     tx = transactions.network_check("hegota", _frame(body, blobs, commitments))
-    # The transaction alone is the type 6, then the eight fields, as a block holds it.
+    # The transaction alone is the type 6, then the seven fields, as a block holds it.
     assert tx == b"\x06" + rlp.encode(body)
 
 

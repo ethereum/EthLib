@@ -224,15 +224,12 @@ theorem ChainView.proofsVerify_of_sendRawTransaction {v : ChainView} {bytes : By
     proofsVerify v.setup (v.head.nextFork v.config) w = .ok true :=
   ((validateNetwork_eq_ok_iff _ _ _).mp (validateNetwork_of_sendRawTransaction hok hd)).2.2.2
 
-/-- An accepted submission not in a network form has the Keccak-256 hash of its bytes.
+/-- An accepted submission of a type other than 3 and 6 has the Keccak-256 hash of its bytes.
 
-Its first byte is not 3, and after a first byte 6 its payload is not a list that starts with a list.
-
-Only a blob transaction, of type 3, and a frame transaction, of type 6, come in a network form. -/
+A frame transaction, of type 6, hashes its signature hash and its proofs instead. -/
 theorem ChainView.sendRawTransaction_keccak {v : ChainView} {bytes : ByteArray} {h : Hash32}
     (hok : v.sendRawTransaction bytes = .ok h) (hType : bytes.data[0]? ≠ some 3)
-    (hFrame : bytes.data[0]? = some FrameTransactions.FRAME_TX_TYPE →
-      Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ = false) :
+    (hFrame : bytes.data[0]? ≠ some FrameTransactions.FRAME_TX_TYPE) :
     h = keccak256 bytes := by
   obtain ⟨raw, hd, hh⟩ := ChainView.sendRawTransaction_hash hok
   cases raw with
@@ -243,15 +240,23 @@ theorem ChainView.sendRawTransaction_keccak {v : ChainView} {bytes : ByteArray} 
     | blob b => simp [hw, BlobCarrier.type] at h0; exact absurd h0 hType
     | frame f =>
       simp only [hw, BlobCarrier.type] at h0
-      have hs := hFrame h0
-      rw [startsWithList_of_decodeNetwork hn hw] at hs
-      cases hs
+      exact absurd h0 hFrame
   | plain t =>
     have hdt := ((decodeRawTransaction_eq_ok_iff _ _ _).mp hd).1
     have he := (encodeTransaction_of_decodeTransaction hdt).1
-    simp only [RawTransaction.tx, transactionHash, he] at hh
-    cases hh
-    rfl
+    cases t with
+    | frame f =>
+      -- The bytes of a frame transaction start with its type.
+      simp only [encodeTransaction, map_ok_iff] at he
+      obtain ⟨payload, -, rfl⟩ := he
+      refine absurd ?_ hFrame
+      simp only [typedBytes, ByteArray.data_append]
+      rw [Array.getElem?_append_left (by simp)]
+      rfl
+    | _ =>
+      simp only [RawTransaction.tx, transactionHash, he] at hh
+      cases hh
+      rfl
 
 /-- The method answers `eth_sendRawTransaction` with the hash of the bytes that it reads. -/
 theorem ChainView.call_sendRawTransaction (v : ChainView) (j : Lean.Json) :

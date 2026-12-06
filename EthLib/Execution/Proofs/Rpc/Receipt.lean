@@ -705,11 +705,18 @@ theorem Valid.exists_transactionHash {v : ChainView} {checkSeal : Bool} (hv : v.
     {i : Nat} (hi : i + 1 < v.canonical.length) :
     ∀ tx ∈ v.canonical[i + 1].block.transactions, ∃ hash, transactionHash tx = .ok hash := by
   intro tx htx
-  obtain ⟨-, result, hrun, -⟩ := hv.follows i hi
-  obtain ⟨-, -, -, hroots⟩ := Blocks.runBody_eq_ok.mp hrun
-  obtain ⟨values, hvalues, -⟩ := transactionsRoot_eq_ok_iff.mp (outputRoots_transactions hroots)
-  obtain ⟨bytes, -, hbytes⟩ := exists_mem_of_mapM_ok hvalues htx
-  exact ⟨_, by simp only [transactionHash, hbytes, bind, Except.bind, pure, Except.pure]; rfl⟩
+  cases tx with
+  -- A frame transaction hashes its signature hash and the digest of its proofs.
+  | frame f =>
+    obtain ⟨sh, hsh⟩ := hv.exists_frameSignatureHash hi f htx
+    exact frameTransactionHash_of_signatureHash hsh
+  | _ =>
+    obtain ⟨-, result, hrun, -⟩ := hv.follows i hi
+    obtain ⟨-, -, -, hroots⟩ := Blocks.runBody_eq_ok.mp hrun
+    obtain ⟨values, hvalues, -⟩ :=
+      transactionsRoot_eq_ok_iff.mp (outputRoots_transactions hroots)
+    obtain ⟨bytes, -, hbytes⟩ := exists_mem_of_mapM_ok hvalues htx
+    exact ⟨_, by simp only [transactionHash, hbytes]; rfl⟩
 
 /-- In a valid view, take a canonical block after the lowest.
 

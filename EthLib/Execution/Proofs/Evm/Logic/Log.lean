@@ -90,7 +90,7 @@ theorem logGA {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List 
                 (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
                 start.toNat size.toNat } } returnData) := by
   apply At.ruleGA hlt hbyte (ofByte_of_decode decoded (Fork.frontier_le _)) (instruction_log n)
-    (runMono_log n.val) (noAbort_log n.val)
+    (fun _ => rfl) (runMono_log n.val) (noAbort_log n.val)
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   subst hm hg hs hss hmem
   have hl := evm.stack.property

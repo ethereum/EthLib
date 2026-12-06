@@ -4,6 +4,8 @@ public import EthLib.Execution.Evm.Gas.CallGas
 public import EthLib.Execution.Evm.Call.Child
 public import EthLib.Execution.Evm.Delegation
 public import EthLib.Execution.Evm.Measure
+public import EthLib.Execution.Evm.Precompiles.Table
+public import EthLib.Execution.Evm.ProtocolVerifiers
 
 /-!
 # `Evm.Call.Instructions`
@@ -92,7 +94,10 @@ structure Callee where
   -- The code of the account at the address.
   let code ← accountCode evm address
   -- From Pectra, a code that is a delegation indicator names a delegate; else none, at no cost.
-  let delegate := if fork ≥ .pectra then delegatedAddress code else none
+  --
+  -- From Hegotá, an indicator at a protocol verifier names none: a call to it halts, by EIP-8141.
+  let delegate :=
+    if fork ≥ .pectra ∧ !isProtocolVerifier fork address then delegatedAddress code else none
   match delegate with
   | some delegate =>
     -- The access to the delegate costs a warm access if the delegate is accessed, else a cold one.
@@ -432,6 +437,15 @@ structure CallCharge where
   It is none when a child runs. -/
   returnedReservoir : Option Nat
 
+/-- Whether a verifier in the pure context may call `address`.
+
+It may call an active precompile that reads no state.
+
+From Hegotá, ECRECOVER reads the code of the account that signed, by EIP-8151. -/
+def pureCallee (fork : Fork) (address : Base.Address) : Bool :=
+  let number := address.toU256.toNat
+  Precompiles.isPrecompile fork number && !(fork ≥ .hegota && number = 0x01)
+
 /-- Step a call, with a handler for the halt and one for the outcome of a paid call. -/
 @[inline] def callStepUsing {α : Type}
     (halted : Evm fork Meter → α)
@@ -445,6 +459,13 @@ structure CallCharge where
   -- It fails right after its pops.
   if fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 then
     throw .writeInStaticContext
+  -- EIP-8141, Pure Context: a verifier calls only a precompile that reads no state.
+  --
+  -- It fails right after its pops, before it reads the address.
+  --
+  -- The pure context runs no other call, so the call is a STATICCALL, opcode `0xfa`.
+  if evm.message.txEnv.pure ∧ !pureCallee fork call.address then
+    throw (.impureInstruction 0xfa)
   -- The growth of memory for the input and the output ranges, which needs no state.
   let ranges := [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
   let growth := extendMemory evm.memory.size ranges
@@ -509,6 +530,8 @@ theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) : callStep kind evm
     let (call, evm) ← popCallOperands kind evm
     if fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 then
       throw .writeInStaticContext
+    if evm.message.txEnv.pure ∧ !pureCallee fork call.address then
+      throw (.impureInstruction 0xfa)
     let ranges := [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
     let growth := extendMemory evm.memory.size ranges
     let (cold, evm) := accessAddress evm call.address
@@ -526,6 +549,8 @@ theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) : callStep kind evm
   apply bind_congr
   rintro ⟨call, before⟩
   dsimp only
+  split
+  · rfl
   split
   · rfl
   apply bind_congr
@@ -743,6 +768,8 @@ theorem callStep_decreases [LawfulGasMeter Meter] {kind : CallKind} {evm : Evm f
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   split at h
   · cases h
   rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩

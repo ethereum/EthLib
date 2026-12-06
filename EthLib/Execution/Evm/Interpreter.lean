@@ -51,6 +51,10 @@ def stepWith {α : Type} (fork : Fork)
     -- §9.4.2: `delta_w = ∅` for a byte that is no instruction at the fork, so `Z` holds.
     | none => ordinary (throw (.invalidOpcode byte))
     | some op =>
+      -- EIP-8141, Pure Context: a verifier in a proof frame runs only the admitted opcodes.
+      if evm.message.txEnv.pure && !op.pureAdmitted then
+        ordinary (throw (.impureInstruction byte))
+      else
       -- Yellow Paper §9.5: `O` applies the instruction `w`, as Appendix H defines it.
       match instruction fork op with
       | some run => ordinary (.next <$> run evm)
@@ -151,6 +155,8 @@ theorem step_decreases [LawfulGasMeter Meter] (fork : Fork) {evm : Evm fork Mete
     split at h
     · cases h
     · split at h
+      · cases h
+      split at h
       · rename_i hop
         cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm with
         | error => simp [hr, Functor.map, Except.map] at h

@@ -39,7 +39,7 @@ theorem running_eq_false_of_sstore_of_isStatic (hlt : pc < code.size) (hbyte : c
     have hdec : Op.ofByte fork evm.code[evm.pc] = some .sstore := by
       simp only [hc, hpc, hbyte]
       exact ofByte_of_decode rfl (Fork.frontier_le _)
-    rw [step_of_instruction hin hdec instruction_sstore] at hstep
+    rw [step_of_instruction hin hdec instruction_sstore (fun _ => rfl)] at hstep
     rcases hss : sstoreStep evm with _ | after'
     · rw [hss] at hstep
       cases hstep
@@ -62,7 +62,7 @@ theorem running_eq_false_of_log_of_isStatic {n : Fin 5} {byte : UInt8} (hlt : pc
     have hdec : Op.ofByte fork evm.code[evm.pc] = some (.log n) := by
       simp only [hc, hpc, hbyte]
       exact ofByte_of_decode decoded (Fork.frontier_le _)
-    rw [step_of_instruction hin hdec (instruction_log n)] at hstep
+    rw [step_of_instruction hin hdec (instruction_log n) (fun _ => rfl)] at hstep
     rcases hls : logStep n.val evm with _ | after'
     · rw [hls] at hstep
       cases hstep

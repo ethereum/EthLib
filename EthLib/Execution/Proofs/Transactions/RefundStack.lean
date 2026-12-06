@@ -167,9 +167,11 @@ theorem RunBurns.ends_byKind {R : Evm fork Meter → Evm fork Meter → Prop}
     have ra := (steps hinv hstep).2 _ _ resumed (BurnStart.ends_child ihRun)
     exact trans ra (ihTail (keeps hinv ra))
   | failedResume => exact fun hinv => halt _ _ hinv
-  | bodyFrame _ _ ih => exact ih
+  | bodyFrame _ _ _ ih => exact ih
   | skipPrecompile evm => exact fun hinv => stop evm hinv
-  | precompile _ _ hrun => exact fun hinv => precompile hrun hinv
+  | verifierSkip evm => exact fun hinv => stop evm hinv
+  | verifierHalt => exact fun hinv => halt _ _ hinv
+  | precompile _ _ _ hrun => exact fun hinv => precompile hrun hinv
   | call entered _ _ ih => exact call entered ih
   | createRollback preparation _ deposit _ _ ih | createKeep preparation _ deposit _ ih =>
     exact create preparation ih deposit

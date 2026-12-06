@@ -270,6 +270,8 @@ It holds from Shapella, with the one-counter meter.
 From Glamsterdam, a run with no error carries to the state gas meter of the protocol. -/
 theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size ≠ 96)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
     (hbound : message.data.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
@@ -284,7 +286,8 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
       -- Its state reads as the state it starts from.
       (Answer state (getFeeResult (storageOf state message.currentTarget) message.data
         message.value)) :=
-  CONSOLIDATION_REQUEST.spec_getFee feePathCode_CODE rfl hfork hcaller hsize hbound hfits (by omega)
+  CONSOLIDATION_REQUEST.spec_getFee feePathCode_CODE rfl hfork hcaller hsize hpure hbound hfits
+    (by omega)
 
 /-! ## A call that adds a request -/
 
@@ -293,6 +296,8 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
 It holds from Shapella, with the one-counter meter, on a frame that may change the state. -/
 theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the source validator, then that of the target validator.
@@ -317,10 +322,10 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
       -- Otherwise it reverts with no output, and its state reads as the state it starts from.
       else Answer state none evm := by
   have hscale := one_le_storageGasScale fork
-  refine CONSOLIDATION_REQUEST.spec_pay feePathCode_CODE rfl hfork hcaller hsize hfits (by omega)
-    fun _ g ss hg hlogs => Spec.consequence (addPathCode_CODE.spec_add
+  refine CONSOLIDATION_REQUEST.spec_pay feePathCode_CODE rfl hfork hcaller hsize hpure hfits
+    (by omega) fun _ g ss hg hlogs => Spec.consequence (addPathCode_CODE.spec_add
       (S := state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) hfork
-      hstatic hacc hsize (by omega)) (fun _ h => h) ?_
+      hstatic hpure hacc hsize (by omega)) (fun _ h => h) ?_
   rintro evm ⟨⟨herr, hout, hw, hlog⟩, -⟩
   exact ⟨herr, hout, hw, by rw [hlog, hlogs]; rfl⟩
 
@@ -331,6 +336,8 @@ That meter is the one of every fork from Glamsterdam.
 Its execution gas alone must cover `gas`, and the reservoir is not used. -/
 theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the source validator, then that of the target validator.
@@ -350,7 +357,7 @@ theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
           Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
             (logData message.caller message.data) state substate evm
         else Answer state none evm) :=
-  (spec_add (returnData := returnData) hfork hcaller hstatic hacc hsize hfits hgas).covered
+  (spec_add (returnData := returnData) hfork hcaller hstatic hpure hacc hsize hfits hgas).covered
     (fun _ hat => hat.ready supportedCode_CODE (zero_boundary CODE)
       (start_of_supportedCode supportedCode_CODE)) fun _ => carried_of_added
 
@@ -423,7 +430,7 @@ theorem holds_record {M M₁ M₂ M₃ M₄ pre : ByteArray} {off e₁ e₂ e₃
 The memory holds the first `k` records, and grows to hold one more. -/
 private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Substate}
     {M : ByteArray} {g k c : Nat} {tail : U256} {Q : Evm fork Nat → Prop}
-    (hfork : .shapella ≤ fork) (hk : k < c) (hc : c ≤ 2)
+    (hfork : .shapella ≤ fork) (hpure : message.txEnv.pure = false) (hk : k < c) (hc : c ≤ 2)
     (hread : storageOf S message.currentTarget = read) (hM : Holds M 0 (taken record read k))
     (hMs : M.size = 128 * k) (hg : 9000 ≤ g)
     (next : ∀ M' S' g' ss', Holds M' 0 (taken record read (k + 1)) → M'.size = 128 * (k + 1) →
@@ -467,7 +474,7 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
   generalize hsl' : 4 + 4 * (read 2 + BitVec.ofNat 256 k) = sl
   evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
-    (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) fun g0 ss0 hg0 _ => ?_
+    (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) hpure fun g0 ss0 hg0 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
@@ -481,7 +488,7 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
-    (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) fun g1 ss1 hg1 _ => ?_
+    (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) hpure fun g1 ss1 hg1 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
   refine mstore_then (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
     hM₁s (t := off.toNat + 20) (by rw [← hgo]; rcases k01 with rfl | rfl <;> decide) (e := 32)
@@ -493,7 +500,7 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
-    (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) fun g2 ss2 hg2 _ => ?_
+    (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) hpure fun g2 ss2 hg2 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
   refine mstore_then (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
     hM₂s (t := off.toNat + 52) (by rw [← hgo]; rcases k01 with rfl | rfl <;> decide) (e := 32)
@@ -505,7 +512,7 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
-    (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) fun g3 ss3 hg3 _ => ?_
+    (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) hpure fun g3 ss3 hg3 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
   refine mstore_then (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
     hM₃s (t := off.toNat + 84) (by rw [← hgo]; rcases k01 with rfl | rfl <;> decide) (e := 32)
@@ -539,7 +546,8 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
 
 It leaves at byte 297, with the records of the first `c` requests in memory. -/
 private theorem deq_loop {read : U256 → U256} {tail : U256} {c : Nat} {Q : Evm fork Nat → Prop}
-    (hfork : .shapella ≤ fork) (hc : c ≤ 2) (n : Nat) :
+    (hfork : .shapella ≤ fork) (hpure : message.txEnv.pure = false) (hc : c ≤ 2)
+    (n : Nat) :
     ∀ {S : TransactionState} {ss : Substate} {M : ByteArray} {g k : Nat}, k + n = c →
     storageOf S message.currentTarget = read → Holds M 0 (taken record read k) →
     M.size = 128 * k → deqGas n ≤ g →
@@ -566,7 +574,8 @@ private theorem deq_loop {read : U256 → U256} {tail : U256} {c : Nat} {Q : Evm
   | succ n ih =>
     intro S ss M g k hk hread hM hMs hg next
     simp only [deqGas] at hg next
-    refine deq_body hfork (by omega) hc hread hM hMs (by omega) fun M₁ S₁ g₁ ss₁ hM₁ hM₁s hw₁ hg₁ =>
+    refine deq_body hfork hpure (by omega) hc hread hM hMs (by omega)
+      fun M₁ S₁ g₁ ss₁ hM₁ hM₁s hw₁ hg₁ =>
       ih (by omega) (funext hw₁.1) hM₁ hM₁s (by omega) fun M' S' g' ss' hM' hM's hw' hg' =>
         next M' S' g' ss' hM' hM's (WritesStorage.trans hw₁ hw')
           (Nat.le_trans hg₁ (by rw [← Nat.add_assoc]; exact Nat.add_le_add_right hg' _))
@@ -581,6 +590,8 @@ It returns their records, and holds the storage after the requests are taken. -/
 private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U256 → U256}
     (hfork : .shapella ≤ fork)
     (hstatic : message.isStatic = false)
+    -- A pure frame halts on SLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     (hr : storageOf S message.currentTarget = r) (hb : Bounded r)
     (hg : 140000 * storageGasScale fork ≤ g) :
@@ -591,11 +602,12 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
   have hscale := one_le_storageGasScale fork
   have hc2 : numDequeued 2 r ≤ 2 := Nat.min_le_right _ _
   have hdg := deqGas_le hc2
-  refine deq_loop hfork hc2 (numDequeued 2 r) (by omega) hr (holds_empty (Nat.le_refl _)) rfl
+  refine deq_loop hfork hpure hc2 (numDequeued 2 r) (by omega) hr (holds_empty (Nat.le_refl _)) rfl
     (by omega) fun M' S' g' ss' hM' hM's hw' hg' => ?_
   have hacc' : (S'.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw'.2.2.1]; exact hacc
-  refine Spec.consequence (dequeueTailCode_CODE.spec_head hfork hstatic hacc' (funext hw'.1) hb
+  refine Spec.consequence (dequeueTailCode_CODE.spec_head hfork hstatic hpure hacc'
+    (funext hw'.1) hb
     (by decide) (by rw [hM's]; omega)
     (by omega)) (fun _ h => h) fun evm ⟨h1, h2, h3⟩ => ⟨h1, ?_, WritesStorage.trans hw' h3⟩
   rw [h2]
@@ -608,6 +620,8 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
 It holds from Shapella, on a frame that may change the state. -/
 theorem spec_dequeue (hfork : .shapella ≤ fork)
     (hcaller : message.caller = SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The counters of the storage meet the bounds under which the code computes as the EIP.
@@ -631,7 +645,8 @@ theorem spec_dequeue (hfork : .shapella ≤ fork)
           (storageOf state message.currentTarget))
         state evm.state := by
   exact CONSOLIDATION_REQUEST.spec_dequeue (rest := 140000) feePathCode_CODE dequeueStartCode_CODE
-    (fun _ _ _ _ hacc' hr hb hg => deq_rest hfork hstatic hacc' hr hb hg) hfork hcaller hacc
+    (fun _ _ _ _ hacc' hr hb hg => deq_rest hfork hstatic hpure hacc' hr hb hg) hfork hcaller
+    hpure hacc
     hbounded (Nat.le_trans (Nat.mul_le_mul_right _ (by decide)) hgas)
 
 /-- The consolidation request address is not a precompile. -/
@@ -641,8 +656,8 @@ theorem addedAt_CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS :
 
 /-- From Shapella, the code takes the requests with 200,000 gas, scaled from Glamsterdam. -/
 theorem dequeues (hfork : .shapella ≤ fork) : CONSOLIDATION_REQUEST.Dequeues fork 200000 :=
-  fun _ _ _ _ hcaller hstatic hacc hread hgas =>
-    spec_dequeue hfork hcaller hstatic hacc hread hgas
+  fun _ _ _ _ hcaller hstatic hpure hacc hread hgas =>
+    spec_dequeue hfork hcaller hstatic hpure hacc hread hgas
 
 /-- From Pectra, the system call of a block to the contract takes its requests.
 

@@ -291,8 +291,12 @@ theorem createKindWith (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam) 
     createStep_child hfork hglam hst hstatic hinit hbal hnonce hdepth haddr hdeploy hgas
   refine ⟨hrun', caller, msg, resumeCreate fork caller 0 address, ?_, ?_⟩
   · rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
-      (by simp only [hc, hpc, hbyte]; exact decoded) hnone hrun]
-    exact hstep
+      (by simp only [hc, hpc, hbyte]; exact decoded) hnone hrun ?_]
+    · exact hstep
+    -- Before Glamsterdam, no frame is pure.
+    · intro h
+      simp only [TransactionEnvironment.pure, Bool.and_eq_true, decide_eq_true_eq] at h
+      exact absurd (Nat.lt_of_le_of_lt h.1 hglam) (by decide : ¬Fork.hegota < .glamsterdam)
   · intro child hchild hcallee
     have hlen : caller.stack.val.length < STACK_LIMIT := by
       have := evm.stack.property

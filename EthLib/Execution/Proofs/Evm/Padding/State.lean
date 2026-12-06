@@ -83,7 +83,7 @@ theorem frameStep_swapsCode {op : Op}
   · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
       intro evm code jumps _ _ <;>
       simp only [approveStep, txparamStep, framedataloadStep, frameCopy, frameparamStep,
-        sigparamStep, txtraceStep, eventdatacopyStep, assertView] <;>
+        hasclaimStep, txtraceStep, eventdatacopyStep, assertView] <;>
       swap_code
   · cases hstep
 

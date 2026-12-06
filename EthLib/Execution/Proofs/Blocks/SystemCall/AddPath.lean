@@ -215,6 +215,8 @@ It spends at most 72,200 gas, five times that from Glamsterdam. -/
 theorem head_then (hc : AddPathCode code n size) {S : TransactionState} {ss : Substate}
     {g : Nat} {Q : Evm fork Nat → Prop}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
+    -- A pure frame halts on SLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     (hgas : 100000 * storageGasScale fork ≤ g)
     (next : ∀ S' g' ss', WritesStorage message.currentTarget
@@ -230,7 +232,7 @@ theorem head_then (hc : AddPathCode code n size) {S : TransactionState} {ss : Su
   have hl : ∀ i, i < 203 → i < code.size := fun i h => by have := hc.size_le; omega
   head_step
   refine sload_then (Nat.le_trans (by decide) hfork) (by head_code) (by head_code) (by omega)
-    fun g0 ss0 hg0 hl0 => ?_
+    hpure fun g0 ss0 hg0 hl0 => ?_
   head_step
   head_step
   head_step
@@ -239,7 +241,7 @@ theorem head_then (hc : AddPathCode code n size) {S : TransactionState} {ss : Su
   have hw1 := WritesStorage.trans (WritesStorage.recordStorageRead _ _ _ _) hw1
   head_step
   refine sload_then (Nat.le_trans (by decide) hfork) (by head_code) (by head_code) (by omega)
-    fun g2 ss2 hg2 hl2 => ?_
+    hpure fun g2 ss2 hg2 hl2 => ?_
   have h3 : storageOf S1 message.currentTarget 3#256 = storageOf S message.currentTarget 3#256 := by
     rw [hw1.1]
     simp only [setSlot]
@@ -409,6 +411,8 @@ The tail grows by one, and the request is added. -/
 theorem last_then (hc : AddPathCode code n size) {S S' : TransactionState} {ss ss' : Substate}
     {g g' : Nat} (hfork : .shapella ≤ fork)
     (hstatic : message.isStatic = false) (hsize : message.data.size = size)
+    -- A pure frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
     (hw' : WritesStorage message.currentTarget
       (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
@@ -544,6 +548,8 @@ theorem last_then (hc : AddPathCode code n size) {S S' : TransactionState} {ss s
 theorem words_then (hc : AddPathCode code n size) {S : TransactionState} {ss : Substate}
     {g : Nat} (hfork : .shapella ≤ fork)
     (hstatic : message.isStatic = false) (hsize : message.data.size = size)
+    -- A pure frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g) (k : Nat) :
     ∀ j, j + k + 1 = n → 1 ≤ j → ∀ S' g' ss', WritesStorage message.currentTarget
       (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
@@ -562,7 +568,7 @@ theorem words_then (hc : AddPathCode code n size) {S : TransactionState} {ss : S
     intro j hj _ S' g' ss' hw hacc hg hlogs
     have hn : j + 1 = n := hj
     subst hn
-    have h := hc.last_then (returnData := returnData) hfork hstatic hsize hgas hw hacc
+    have h := hc.last_then (returnData := returnData) hfork hstatic hsize hpure hgas hw hacc
       (by rw [Nat.add_sub_cancel]; exact hg) hlogs
     rwa [show j + 1 - 2 = j - 1 by omega] at h
   | succ k ih =>
@@ -577,6 +583,8 @@ theorem words_then (hc : AddPathCode code n size) {S : TransactionState} {ss : S
 It stores the words of the request at the tail of the queue, and logs the caller and the input. -/
 theorem spec_add (hc : AddPathCode code n size) {S : TransactionState} {ss : Substate} {g : Nat}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
+    -- The frame is not pure: a proof frame halts on SLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     (hsize : message.data.size = size)
     -- The frame has 25,000 gas for each of the `n + 3` writes of the storage.
@@ -597,9 +605,9 @@ theorem spec_add (hc : AddPathCode code n size) {S : TransactionState} {ss : Sub
     refine Nat.le_trans ?_ hgas
     rw [Nat.mul_comm 25000, Nat.mul_assoc, Nat.mul_comm 100000]
     exact Nat.mul_le_mul_left _ (by omega)
-  refine hc.head_then hfork hstatic hacc hhead fun S' g' ss' hw hacc' hg hlogs => ?_
+  refine hc.head_then hfork hstatic hpure hacc hhead fun S' g' ss' hw hacc' hg hlogs => ?_
   have h := hc.words_then (returnData := returnData) (S := S) (ss := ss) hfork hstatic
-    hsize hgas (n - 2) 1 (by omega) (Nat.le_refl 1)
+    hsize hpure hgas (n - 2) 1 (by omega) (Nat.le_refl 1)
   simp only [Nat.reduceAdd, Nat.reduceSub, Nat.reduceMul] at h
   exact h S' g' ss' hw hacc' (by rw [Nat.mul_comm]; exact hg) hlogs
 

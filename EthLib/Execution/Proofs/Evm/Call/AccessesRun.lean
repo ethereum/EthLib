@@ -49,9 +49,11 @@ theorem RunBurns.accessesLe {start : BurnStart fork Meter} {ended : Evm fork Met
     exact ((accessesLe_step step).2 _ _ resumed
       ((BurnStart.accessesLe_child _ _).trans ihRun)).trans ihTail
   | failedResume => exact .refl _
-  | bodyFrame _ _ ih => exact ih
+  | bodyFrame _ _ _ ih => exact ih
   | skipPrecompile => exact .refl _
-  | precompile _ _ h => exact (staticStep_runPrecompile h).accesses
+  | verifierSkip => exact .refl _
+  | verifierHalt => exact .refl _
+  | precompile _ _ _ h => exact (staticStep_runPrecompile h).accesses
   | call entered _ _ ih =>
     exact ((accessesLe_entered entered).trans ih).trans (accessesLe_rollbackOnError _ _)
   | createRollback _ _ deposit _ _ ih =>

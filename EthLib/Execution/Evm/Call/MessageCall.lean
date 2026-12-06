@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Evm.Interpreter
 public import EthLib.Execution.Evm.Machine.JumpDest
 public import EthLib.Execution.Evm.Precompiles.Table
+public import EthLib.Execution.Evm.ProtocolVerifiers
 public import EthLib.Execution.Evm.TransferLog
 
 /-!
@@ -478,6 +479,17 @@ def processMessageWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M]
             message.currentTarget message.value message.isCallCode }
       else substate
     let evm : Evm fork Meter := startFrame message state substate meter
+    -- EIP-8141, from Hegotá: a message to a protocol verifier halts in the verifier.
+    --
+    -- With precompiles disabled, as for a delegate, it runs nothing.
+    match message.codeAddress.filter (isProtocolVerifier fork) with
+    | some address =>
+      if message.disablePrecompiles then pure ⟨{ evm with running := false }, held⟩
+      else
+        pure ⟨exceptionalHalt evm (.protocolVerifierCall address), by
+          simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
+          exact Nat.zero_le _⟩
+    | none =>
     -- A code address that is a precompile runs that precompile.
     --
     -- The transaction can map the code address to another precompile, as in a simulation.

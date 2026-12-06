@@ -240,6 +240,9 @@ theorem callStep_follows {kind : CallKind} {evm : Evm fork Meter}
     rwa [hacc] at this
   rw [hacc] at h
   dsimp only at h
+  split at h
+  · obtain ⟨_, h0, -⟩ := Base.bind_ok_iff.mp h
+    cases h0
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   have pre := (m1.trans m2).trans (recordAccountRead_moves e2 call.address)
   rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩

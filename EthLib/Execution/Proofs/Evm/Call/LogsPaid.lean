@@ -142,6 +142,9 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
   have l2 := logs_accessAddress e1 call.address
   have g2 := (accessAddress_pays e1 call.address).gasHeld
   rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
@@ -290,6 +293,8 @@ private theorem keeps_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     split at h
     · cases h
     · split at h
+      · cases h
+      split at h
       · rename_i hrun
         obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
         -- A LOG step adds a log and charges at least four times its weight.
@@ -416,14 +421,16 @@ theorem processMessage_logsWeight_induction [LawfulGasMeter Meter] (n : Nat) :
             messageAllowance message) :=
   processMessage_frame_byKind (F := fun a b => logsPotential b ≤ logsPotential a)
     (Mcall := MessagePaid) (Mcreate := MessagePaid)
-    (fun runs _ h => rel_runFrame (R := LogsRel) (C := ChildPaid) (Inv := fun _ => True)
+    (fun runs _ _ h => rel_runFrame (R := LogsRel) (C := ChildPaid) (Inv := fun _ => True)
       (fun _ => Nat.le_refl _) (fun hab hbc => Nat.le_trans hbc hab) (fun _ _ => trivial)
       (fun evm _ _ => logsRel_exceptionalHalt rfl _) (fun _ running h => keeps_step running h)
       (fun caller message lt ended _ hran => childPaid_of_childRel (by
         rw [← childRelByKind_self]
         exact runs caller message lt ended hran)) trivial h)
+    (fun _ _ _ _ => Nat.le_refl _)
+    (fun _ _ _ h => logsPotential_runPrecompile h)
     (fun _ _ _ => Nat.le_refl _)
-    (fun _ _ h => logsPotential_runPrecompile h)
+    (fun evm _ _ => logsRel_exceptionalHalt rfl _)
     (fun {message state _ _ _ meter ended} entered frame => by
       have r := logsPotential_rollbackOnError state ended
       have e := logsWeight_entered entered

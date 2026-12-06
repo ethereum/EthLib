@@ -35,6 +35,8 @@ theorem costs_add {system revert n m : Nat}
     -- The loop of the code fixes the fee at an excess of 0 to 1 wei.
     (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The account of the contract exists, and the input has the size of a request.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     (hsize : message.data.size = c.inputSize)
@@ -56,11 +58,11 @@ theorem costs_add {system revert n m : Nat}
   have hspec := c.spec_pay (m := m) (returnData := returnData) (P := fun evm =>
       Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
         (requestLog message.caller message.data) state substate evm ∧
-      gas ≤ evm.gas + (2266 + 87 * m + K)) hfee hmin hfork hcaller hsize hfits (by omega)
+      gas ≤ evm.gas + (2266 + 87 * m + K)) hfee hmin hfork hcaller hsize hpure hfits (by omega)
     fun _ g ss (hg : gas - (2266 + 87 * m) ≤ g) hlogs => by
       refine Spec.consequence (hadd.spec_add
         (S := state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) hfork
-        hstatic hacc hsize (by rw [hK]; omega)) (fun _ h => h) ?_
+        hstatic hpure hacc hsize (by rw [hK]; omega)) (fun _ h => h) ?_
       rintro evm ⟨⟨herr, hout, hw, hlog⟩, hg'⟩
       refine ⟨⟨herr, hout, hw, by rw [hlog, hlogs]⟩, ?_⟩
       rw [hK] at hg'

@@ -411,7 +411,13 @@ theorem frameStep_covers {op : Op}
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h2, -⟩ := Base.bind_ok_iff.mp h
       exact pops_covers (gas_popWord h1) h2
-    case framedataload | frameparam | sigparam | txtrace =>
+    case hasclaim =>
+      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, h4, -⟩ := Base.bind_ok_iff.mp h
+      exact pops_covers (((gas_popWord h3).trans (gas_popWord h2)).trans (gas_popWord h1)) h4
+    case framedataload | frameparam | txtrace =>
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h3, -⟩ := Base.bind_ok_iff.mp h
@@ -537,6 +543,8 @@ theorem callStep_covers {kind : CallKind} {evm : Evm fork StateGasMeter}
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   split at h
   · cases h
   rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩

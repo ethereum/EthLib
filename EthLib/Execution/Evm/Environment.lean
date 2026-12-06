@@ -45,6 +45,23 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address BlobSchedule Bytes32 Fork Hash32 Since U256)
 
+/-- The checks of the protocol verifiers that the specification takes from outside.
+
+leanSPHINCS is leanVM's scheme, which the specification cannot import.
+
+The proofs tie a check to leanVM's verification.
+
+The bindings run the default checks, which reject every leanSPHINCS proof. -/
+structure ProofVerifiers where
+  /-- Whether a leanSPHINCS signature of a message verifies under a public key.
+
+  The key and the message are 32 bytes each, and the signature 7740 bytes. -/
+  leanSphincs : Base.Bytes32 → Base.Bytes32 → ByteArray → Bool
+
+/-- The checks that reject every proof, for a chain whose bindings supply none. -/
+def ProofVerifiers.rejectAll : ProofVerifiers where
+  leanSphincs _ _ _ := false
+
 /-- The block that runs the code, at fork `fork`. -/
 structure BlockEnvironment (fork : Fork) where
   /-- The identifier of the chain, a 64-bit number. -/
@@ -87,6 +104,8 @@ structure BlockEnvironment (fork : Fork) where
 
   At any other block there are none. -/
   zeroNonceAccounts : List Address := []
+  /-- The checks of the protocol verifiers that proof frames run, from Hegotá. -/
+  verifiers : ProofVerifiers := .rejectAll
 
 /-- The base fee per blob gas of the block, from Dencun.
 
@@ -117,5 +136,11 @@ structure TransactionEnvironment (fork : Fork) where
   precompiles : Address → Option Address := some
   /-- The frame that runs, for a frame transaction of EIP-8141, or none for any other. -/
   frame : Option FrameView := none
+
+/-- Whether the code runs in the pure context of a proof frame, at every call depth.
+
+Proof frames exist from Hegotá. -/
+def TransactionEnvironment.pure {fork : Fork} (txEnv : TransactionEnvironment fork) : Bool :=
+  fork ≥ .hegota && txEnv.frame.any fun view => view.frame?.any (·.mode = .proof)
 
 end EthLib.Execution.Evm

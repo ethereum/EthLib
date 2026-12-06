@@ -225,6 +225,8 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
     · cases h
     · rename_i op hop
       split at h
+      · cases h
+      split at h
       · cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm <;>
           simp [hr, Functor.map, Except.map] at h
       · split at h

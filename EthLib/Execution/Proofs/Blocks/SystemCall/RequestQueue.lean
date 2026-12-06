@@ -521,13 +521,15 @@ It pushes the word of the slot, records the read, and pays at most 2,100 gas. -/
 theorem sload_then (hfork : .berlin ≤ fork) {pc : Nat} {key : U256} {rest : List U256}
     {gas : Nat} {S : State.TransactionState} {Q : Evm fork Nat → Prop}
     (hlt : pc < code.size) (hbyte : code[pc] = 0x54) (hgas : 2100 ≤ gas)
+    -- A pure frame halts on SLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     (next : ∀ g ss, gas ≤ g + 2100 → ss.logs = substate.logs →
       Spec fork (At code message (pc + 1) (storageOf S message.currentTarget key :: rest) memory g
         (S.recordStorageRead message.currentTarget (U256.toBeBytes key)) ss returnData) Q) :
     Spec fork (At code message pc (key :: rest) memory gas S substate returnData) Q := by
   have hp := sloadPrice_le (decide (U256.toBeBytes key ∉
     substate.accessedStorageKeys.getD message.currentTarget ∅))
-  exact Triple.seq (sload hfork hlt hbyte rfl (Nat.le_trans hp hgas))
+  exact Triple.seq (sload hfork hlt hbyte rfl (Nat.le_trans hp hgas) hpure)
     (next _ _ (by omega) rfl)
 
 /-- MSTORE of a word at the offset `t`, where memory of `s` bytes grows by `e` for 3 gas.
@@ -808,6 +810,11 @@ theorem requestContract? : c.entry.requestContract? = some (c.type, c.entry.addr
 theorem addedAt : Precompiles.addedAt c.entry.address.toU256.toNat = none :=
   SystemContract.addedAt_of_mem_SYSTEM_CONTRACTS c.mem
 
+/-- The address of the contract is not a protocol verifier. -/
+theorem notVerifier {fork : EthLib.Base.Fork} :
+    EthLib.Execution.Evm.isProtocolVerifier fork c.entry.address = false :=
+  SystemContract.isProtocolVerifier_of_mem_SYSTEM_CONTRACTS c.mem
+
 /-- The fee to add a request with the storage `read`, or none while the inhibitor holds. -/
 def fee (read : U256 → U256) : Option Nat :=
   getFee c.minFee c.feeFraction (read 0)
@@ -829,6 +836,8 @@ def Dequeues (fork : Fork) (budget : Nat) : Prop :=
   ∀ (message : Message fork) (state : TransactionState) (substate : Substate) (gas : Nat),
     -- The frame comes from the system address, and may change the state.
     message.caller = SYSTEM_ADDRESS → message.isStatic = false →
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    message.txEnv.pure = false →
     -- The account of the contract exists, and its counters meet the bounds of the queue.
     (state.getAccountOptional message.currentTarget).isSome = true →
     Bounded (storageOf state message.currentTarget) →
@@ -869,10 +878,10 @@ theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
         (afterDequeue c.maxPerBlock c.targetPerBlock (storageOf (.ofBlock block) c.entry.address))
         (.ofBlock block) out.state :=
   SystemContract.systemCall_of_writesStorage (P := Bounded) _ _ hfork (fun _ => c.supported)
-    hcode c.size_ne_zero c.addedAt c.delegatedAddress_eq_none hbounded
-    fun message state substate hcaller htarget hstatic _ _ hgas hacc hread => by
+    hcode c.size_ne_zero c.addedAt c.notVerifier c.delegatedAddress_eq_none hbounded
+    fun message state substate hcaller htarget hstatic _ _ hpure hgas hacc hread => by
       rw [← htarget]
-      exact hdeq message state substate _ hcaller hstatic (htarget ▸ hacc) (htarget ▸ hread)
+      exact hdeq message state substate _ hcaller hstatic hpure (htarget ▸ hacc) (htarget ▸ hread)
         (hgas ▸ hbudget)
 
 end RequestContract

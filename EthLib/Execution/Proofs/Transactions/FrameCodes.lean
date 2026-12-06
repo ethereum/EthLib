@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Transactions.Codes
 public import EthLib.Execution.Proofs.Transactions.FrameInclusion
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 
 /-!
 # Proofs: a frame transaction keeps the code of each account available
@@ -50,6 +51,9 @@ theorem frameSteps_codes (parent : BlockState) {blockEnv : BlockEnvironment fork
   read _ valid := ⟨valid.1.recordAccountRead _, valid.2⟩
   clearTransient valid := ⟨.of_same (fun _ => rfl) (fun _ => rfl) rfl valid.1, valid.2⟩
   withReads valid _ := ⟨.of_same (fun _ => rfl) (fun _ => rfl) rfl valid.1, valid.2⟩
+  claim valid h :=
+    have hc := proveClaim_sameWrites h
+    FrameCodes.of_sameWrites hc.1 hc.2.1 valid
   approve _ valid h := by
     -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
     have keeps : KeepsCodes _ _ := rel_of_approved (P := KeepsCodes)
@@ -113,7 +117,8 @@ theorem processFrameTransaction_ne_missingCode {blockEnv : BlockEnvironment fork
     FrameCodes.of_sameWrites hw hp ⟨allCodes_ofBlock available, rfl⟩
   rcases (frameSteps_codes block).processFrameTransaction_error h vin with
     hf | ⟨s, address, amount, e', -, he, hee⟩
-  · rcases hf with hf | ⟨index, frame, run, s, vs, -, ⟨read, hprep, -⟩ | ⟨first, hprep, hrun⟩⟩
+  · rcases hf with hf | ⟨index, frame, run, s, vs, -, ⟨read, hprep, -⟩ | ⟨first, hprep, hrun⟩⟩ |
+      ⟨index, frame, run, vs, claimed⟩
     -- An approval aborts only for a missing nonce manager.
     · cases hf.1
     -- The first frame looks up only codes that the state holds.
@@ -122,6 +127,13 @@ theorem processFrameTransaction_ne_missingCode {blockEnv : BlockEnvironment fork
         (fun hab hbc => ⟨fun v => hbc.1 (hab.1 v), hbc.2.trans hab.2⟩)
         (fun _ _ => ⟨fun v => v.recordAccountRead _, rfl⟩) hprep
       exact processMessage_ne_missingCode (keeps.1 vs.1).1 codeHash hrun
+    -- The claim reads the code of an account, or calls its verifier, on a state with every code.
+    · have vread := vs.1.recordAccountRead (env.tx.resolveTarget frame)
+      rcases proveClaim_error claimed with ⟨se, hse, he⟩ | ⟨_, _, _, _, -, -, -, hrun⟩
+      · obtain ⟨code, hcode⟩ := vread.1 (env.tx.resolveTarget frame)
+        rw [hcode] at hse
+        cases hse
+      · exact processMessage_ne_missingCode vread.1 codeHash hrun
   -- A credit fails only for an overflow of the balance.
   · cases hee
     refine modifyState_ne_missingCode (fun account c hc => ?_) codeHash he

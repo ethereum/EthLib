@@ -190,9 +190,10 @@ theorem prepareFirstFrame_of_applyAuthorizations {target : Address} {c : ByteArr
         (GasMeter.commit done.meter)) := by
   have hcode' : (done.state.recordAccountRead target).getCode
       ((done.state.recordAccountRead target).getAccount target).codeHash = .ok c := hcode
-  have hnone : (if fork ≥ .pectra then delegatedAddress c else none) = none := by
+  have hnone : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress c
+      else none) = none := by
     split
-    · exact hdelegate ‹_›
+    · exact hdelegate (‹_ ∧ _›).1
     · rfl
   simp only [prepareFirstFrame, htarget, hdone, hvalue, bind, Except.bind, pure, Except.pure,
     Except.mapError, ne_eq, not_true_eq_false, false_and, and_false, ↓reduceIte, hcode', hnone]

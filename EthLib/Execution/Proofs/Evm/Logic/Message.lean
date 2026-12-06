@@ -186,14 +186,18 @@ theorem endsBy_iff {runChild : MessageRunner fork Meter bound} {evm : Evm fork M
 
 The frame runs, and its byte at the program counter decodes to `op`.
 
+A pure frame admits `op`.
+
 Then it holds exactly when one step under the runner reaches a frame that `Q` holds of.
 
 That step continues, halts exceptionally, or sends a message that the runner ends. -/
 theorem wp_iff {runChild : MessageRunner fork Meter bound} {evm : Evm fork Meter}
     {Q : Evm fork Meter → Prop} {op : Op} (running : evm.running = true)
-    (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op) :
+    (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : evm.message.txEnv.pure = true → op.pureAdmitted = true) :
     wp fork runChild op Q evm ↔ ∃ after, StepBy fork bound runChild evm after ∧ Q after :=
-  (wp_iff_endsBy hlt hop).trans (endsBy_iff running)
+  (wp_iff_endsBy hlt hop admitted).trans (endsBy_iff running)
 
 /-- The weakest precondition of the step of a running frame, at every fork.
 

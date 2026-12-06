@@ -44,12 +44,14 @@ theorem step (rules : MeterRules Q) {C : Evm fork Meter → Message fork → Evm
     split at h
     · cases h
     · split at h
-      · rename_i hrun
-        obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact rules.instruction_keeps hrun hr
+      · cases h
       · split at h
-        · exact rules.messageInstruction_keeps ‹_› h
-        · cases h
+        · rename_i hrun
+          obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
+          exact rules.instruction_keeps hrun hr
+        · split at h
+          · exact rules.messageInstruction_keeps ‹_› h
+          · cases h
   · obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
     cases hr
     exact rules.refl _

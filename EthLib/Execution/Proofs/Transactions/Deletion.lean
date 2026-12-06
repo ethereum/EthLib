@@ -475,10 +475,17 @@ theorem runTransaction_removes_marked {Meter : Type} [GasMeter Meter] [LawfulGas
   cases h
   obtain ⟨ended, hended, err, toDelete⟩ := processMessageCall_of_error_eq_none hfirst houtput ok
   intro address mem
+  -- Before Glamsterdam, no address is a protocol verifier.
+  have hnot : ∀ a, isProtocolVerifier fork a = false := fun a => by
+    simp only [isProtocolVerifier, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+    exact .inl (Nat.not_le_of_lt (Nat.lt_of_lt_of_le hfork
+      (by decide : Fork.glamsterdam.ctorIdx ≤ Fork.hegota.ctorIdx)))
+  have plain : first.message.codeAddress.filter (isProtocolVerifier fork) = none := by
+    cases first.message.codeAddress <;> simp [Option.filter, hnot]
   refine accountExists_deleteAccounts hfork (mapError_ok_iff.mp hdeleted) ?_
   rw [toDelete]
   -- A frame that no revert undoes passes its marks to the frame that ends the message.
-  exact toDeleteLe_of_codeStarts hended starts visits err address mem
+  exact toDeleteLe_of_codeStarts hended plain starts visits err address mem
 
 /-- Before Cancun, an account whose SELFDESTRUCT no revert undoes is absent after the transaction.
 

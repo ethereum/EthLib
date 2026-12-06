@@ -83,12 +83,14 @@ theorem memoryAligned_step {evm : Evm fork Meter} {result : StepResult fork Mete
     split at h
     · cases h
     · split at h
-      · rename_i hrun
-        obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact size_instruction_mod hrun hmod hr
+      · cases h
       · split at h
-        · exact memoryAligned_messageInstruction ‹_› hmod h
-        · cases h
+        · rename_i hrun
+          obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
+          exact size_instruction_mod hrun hmod hr
+        · split at h
+          · exact memoryAligned_messageInstruction ‹_› hmod h
+          · cases h
   · obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
     cases hr
     exact hmod
@@ -133,22 +135,29 @@ theorem size_processMessage_mod [LawfulGasMeter Meter] {message : Message fork}
     all_goals
       obtain ⟨_, -, hlast⟩ := Base.bind_ok_iff.mp hlast
       split at hlast
+      -- A protocol verifier stops or halts the frame, which starts with empty memory.
       · split at hlast
         · cases hlast
           rfl
+        · cases hlast
+          rfl
+      · split at hlast
         · split at hlast
           · cases hlast
-            rename_i hp
-            rw [memory_runPrecompile hp]
             rfl
+          · split at hlast
+            · cases hlast
+              rename_i hp
+              rw [memory_runPrecompile hp]
+              rfl
+            · cases hlast
+              rfl
+            · cases hlast
+        · split at hlast
           · cases hlast
-            rfl
           · cases hlast
-      · split at hlast
-        · cases hlast
-        · cases hlast
-          rename_i hrun
-          exact size_runFrame_step_mod rfl hrun
+            rename_i hrun
+            exact size_runFrame_step_mod rfl hrun
   unfold rollbackOnError
   split
   · exact hmod

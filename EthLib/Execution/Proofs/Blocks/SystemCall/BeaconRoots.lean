@@ -148,6 +148,8 @@ It holds from Shapella, the fork that adds PUSH0. -/
 theorem spec_set (hfork : .shapella ≤ fork)
     -- The frame may change the state.
     (hcaller : message.caller = SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The conservative one-counter budget is 50,000 gas before Glamsterdam and 250,000 from it.
@@ -223,7 +225,7 @@ private theorem get_revertG {pc : Nat} {stack : List U256} (hfork : .shapella �
 
 /-- From byte 60, the code reads the slot 8191 above `idx` and returns its word. -/
 private theorem get_returnG {idx : U256} (hfork : .shapella ≤ fork)
-    (hgas : 2200 ≤ gas) :
+    (hgas : 2200 ≤ gas) (hpure : message.txEnv.pure = false) :
     SpecG fork (At CODE message 60 [idx] .empty gas state substate returnData)
       (Answer state (some (state.getStorage message.currentTarget
         (U256.toBeBytes (add 8191#256 idx))))) := by
@@ -231,7 +233,7 @@ private theorem get_returnG {idx : U256} (hfork : .shapella ≤ fork)
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
   refine SpecG.seq (sloadG (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER])
-    (by evm_code [CODE, CODE_NUMBER]) rfl (Nat.le_trans (sloadPrice_le _) (by omega))) ?_
+    (by evm_code [CODE, CODE_NUMBER]) rfl (Nat.le_trans (sloadPrice_le _) (by omega)) hpure) ?_
   refine SpecG.consequence (returnWordG hfork (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER])
@@ -243,7 +245,7 @@ private theorem get_returnG {idx : U256} (hfork : .shapella ≤ fork)
 
 It reverts otherwise. -/
 private theorem get_compareG {v t idx : U256} (hfork : .shapella ≤ fork)
-    (hgas : 2300 ≤ gas) :
+    (hgas : 2300 ≤ gas) (hpure : message.txEnv.pure = false) :
     SpecG fork (At CODE message 53 [v, t, idx] .empty gas state substate returnData)
       (Answer state (if v = t then some (state.getStorage message.currentTarget
         (U256.toBeBytes (add 8191#256 idx))) else none)) := by
@@ -253,7 +255,7 @@ private theorem get_compareG {v t idx : U256} (hfork : .shapella ≤ fork)
   · have hc : equal v t ≠ 0 := by simp [equal, h]
     evm_stepG [CODE, CODE_NUMBER]
     simp only [h, ite_true]
-    exact get_returnG hfork (by omega)
+    exact get_returnG hfork (by omega) hpure
   · have hc : equal v t = 0 := by simp [equal, h]
     evm_stepG [CODE, CODE_NUMBER]
     simp only [h, ite_false]
@@ -264,7 +266,8 @@ private theorem get_compareG {v t idx : U256} (hfork : .shapella ≤ fork)
 It then compares the word in the slot of `t` with `t`, and returns the root of `t` when equal.
 
 It reverts otherwise. -/
-private theorem get_lookupG (hfork : .shapella ≤ fork) (hgas : 5000 ≤ gas) :
+private theorem get_lookupG (hfork : .shapella ≤ fork) (hgas : 5000 ≤ gas)
+    (hpure : message.txEnv.pure = false) :
     SpecG fork (At CODE message 36 [] .empty gas state substate returnData)
       (Answer state (if inputWord message.data = 0 then none
         else if storageOf state message.currentTarget (timestampSlot (inputWord message.data)) =
@@ -299,9 +302,9 @@ private theorem get_lookupG (hfork : .shapella ≤ fork) (hgas : 5000 ≤ gas) :
       (rest := [loadWord message.data 0 32, mod (loadWord message.data 0 32) 8191#256])
       (Nat.le_trans (by decide) hfork)
       (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER]) rfl
-      (Nat.le_trans (sloadPrice_le _) (by omega))) ?_
+      (Nat.le_trans (sloadPrice_le _) (by omega)) hpure) ?_
     refine SpecG.consequence (get_compareG hfork (Nat.le_trans (by omega)
-      (Nat.sub_le_sub_left (sloadPrice_le _) _))) (fun _ h => h) ?_
+      (Nat.sub_le_sub_left (sloadPrice_le _) _)) hpure) (fun _ h => h) ?_
     intro evm hans
     have hans := hans.of_readsAs ((TransactionState.ReadsAs.refl _).recordStorageRead _ _)
     rw [mod_eq_timestampSlot, add_timestampSlot] at hans
@@ -327,7 +330,9 @@ theorem specG_get (hfork : .shapella ≤ fork)
     -- The input has fewer than `2^256` bytes.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size < 2 ^ 256)
     -- The frame has at least 5,100 gas.
-    (hgas : 5100 ≤ gas) :
+    (hgas : 5100 ≤ gas)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
       -- The frame returns the root that the storage holds for the input, or reverts with no output.
       --
@@ -352,7 +357,7 @@ theorem specG_get (hfork : .shapella ≤ fork)
   · have hs : equal (BitVec.ofNat 256 message.data.size) 32#256 ≠ 0 := by simp [equal, h]
     evm_stepG [CODE, CODE_NUMBER]
     simp only [h, ite_true]
-    exact get_lookupG hfork (by omega)
+    exact get_lookupG hfork (by omega) hpure
   · have hs : equal (BitVec.ofNat 256 message.data.size) 32#256 = 0 := by
       rw [equal, ite_eq_right_iff]
       intro e
@@ -373,13 +378,15 @@ theorem spec_get (hfork : .shapella ≤ fork)
     -- It assumes fewer than 2^256 bytes of input, which the size word of the EVM can hold.
     --
     -- The frame has at least 5,100 gas.
-    (hsize : message.data.size < 2 ^ 256) (hgas : 5100 ≤ gas) :
+    (hsize : message.data.size < 2 ^ 256) (hgas : 5100 ≤ gas)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- The frame returns the root that the storage holds for the input, or reverts with no output.
       --
       -- Its state reads as the state it starts from.
       (Answer state (getRoot (storageOf state message.currentTarget) message.data)) :=
-  (specG_get hfork hcaller hsize hgas).toSpec
+  (specG_get hfork hcaller hsize hgas hpure).toSpec
 
 /-! ## The system call -/
 
@@ -388,6 +395,12 @@ theorem addedAt_BEACON_ROOTS_ADDRESS :
     Precompiles.addedAt BEACON_ROOTS_ADDRESS.toU256.toNat = none := by
   rw [BEACON_ROOTS_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked]
   rfl
+
+/-- The beacon roots address is not a protocol verifier. -/
+theorem isProtocolVerifier_BEACON_ROOTS_ADDRESS :
+    isProtocolVerifier fork BEACON_ROOTS_ADDRESS = false :=
+  isProtocolVerifier_of_mem_SYSTEM_CONTRACTS (contract := BEACON_ROOTS_CONTRACT)
+    (by simp [SYSTEM_CONTRACTS])
 
 /-- The code is not a delegation indicator: it has 97 bytes, not 23. -/
 theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
@@ -414,11 +427,12 @@ theorem systemCall_set {env : BlockEnvironment fork} {block : State.BlockState} 
   systemCall_of_writesStorage (P := fun _ => True) (fun _ => .empty) _
     (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_CODE) hcode
     (by simp [CODE, NatCode.size_ofNat])
-    addedAt_BEACON_ROOTS_ADDRESS delegatedAddress_CODE trivial
-    fun message _ _ hcaller htarget hstatic henv hdata hgas hacc _ => by
+    addedAt_BEACON_ROOTS_ADDRESS isProtocolVerifier_BEACON_ROOTS_ADDRESS delegatedAddress_CODE
+    trivial
+    fun message _ _ hcaller htarget hstatic henv hdata hpure hgas hacc _ => by
       subst henv hdata
       rw [← htarget]
-      exact spec_set (Nat.le_trans (by decide) hfork) hcaller hstatic (htarget ▸ hacc)
+      exact spec_set (Nat.le_trans (by decide) hfork) hcaller hstatic hpure (htarget ▸ hacc)
         (by rw [hgas]; have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega)
 
 /-- With no beacon roots code, the beacon roots call records its address and changes no block state.
@@ -443,7 +457,8 @@ theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body : BodyStat
       else pure mid) := by
   simp only [startSystemCalls_unfold, bumpBody_of_isEmpty hbump, BEACON_ROOTS_CONTRACT,
     HISTORY_STORAGE_CONTRACT, hfork, ↓reduceDIte,
-    systemCall_of_empty (Nat.le_trans (by decide) hfork) hcode addedAt_BEACON_ROOTS_ADDRESS,
+    systemCall_of_empty (Nat.le_trans (by decide) hfork) hcode addedAt_BEACON_ROOTS_ADDRESS
+      isProtocolVerifier_BEACON_ROOTS_ADDRESS,
     bind, Except.bind, BodyState.join_recordAccountRead, Except.mapError, pure, Except.pure]
   rfl
 

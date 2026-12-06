@@ -260,7 +260,16 @@ theorem At.stuck {byte : UInt8} {op : Op} {run : Evm fork Nat → Except EvmErro
   have hp : low.pc = pc := hpc
   subst hc hp
   have hdec : Op.ofByte fork low.code[low.pc] = some op := by rw [hbyte]; exact decoded
-  rw [step_of_instruction hlt hdec hrun]
+  -- A pure context halts on an opcode that it does not admit, which fails too.
+  by_cases impure : low.message.txEnv.pure = true ∧ op.pureAdmitted = false
+  · refine .inl ⟨.impureInstruction low.code[low.pc], ?_⟩
+    simp only [step, stepWith, hlt, ↓reduceDIte, hdec, impure.1, impure.2, Bool.not_false,
+      Bool.and_self, ite_true]
+    rfl
+  rw [step_of_instruction hlt hdec hrun fun hpure => by
+    cases hadm : op.pureAdmitted
+    · exact absurd ⟨hpure, hadm⟩ impure
+    · rfl]
   rcases fails low hm hst hs (by rw [← hg]; exact Nat.le_add_right _ _) with
     ⟨e, he⟩ | ⟨b, hb, hbr, hbe⟩
   · exact .inl ⟨e, by rw [he]; rfl⟩

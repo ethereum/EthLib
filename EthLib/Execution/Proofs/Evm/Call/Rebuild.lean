@@ -1527,6 +1527,9 @@ private theorem rebuildStep_callStep {block : BlockState} {kind : CallKind} {evm
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
   have s3 := (c1.trans (rebuildStep_accessAddress (block := block) e1 call.address)).trans
     (rebuildStep_recordAccountRead _ call.address)
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
@@ -1640,6 +1643,8 @@ private theorem rebuildStep_step {block : BlockState} {evm : Evm fork Meter}
     split at h
     · cases h
     · split at h
+      · cases h
+      split at h
       · rename_i run hop
         cases hr : run evm with
         | error => simp [hr, Functor.map, Except.map] at h
@@ -1680,6 +1685,8 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
     split at h
     · cases h
     · rename_i op hop
+      split at h
+      · cases h
       split at h
       · cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm <;>
           simp [hr, Functor.map, Except.map] at h

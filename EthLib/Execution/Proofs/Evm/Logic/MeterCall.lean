@@ -743,6 +743,11 @@ private theorem callStep_kept (kind : CallKind) {low : Evm fork Nat}
   · simp only [static, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
     exact StepKept.error
   simp only [static, ↓reduceIte]
+  -- A pure frame halts on a call to an address that is no allowed precompile, on both sides.
+  by_cases impure : l.message.txEnv.pure = true ∧ (!pureCallee fork call.address) = true
+  · simp only [impure, and_self, ↓reduceIte]
+    exact StepKept.error
+  simp only [impure, ↓reduceIte]
   have t : Tracks low high.gas l (withStateGas l meter) :=
     ⟨⟨meter, below, rfl⟩, keeps, hc, hf, hp, he⟩
   obtain ⟨cold, ta⟩ := t.accessAddress call.address

@@ -29,6 +29,12 @@ A number among them crosses as an `int`, and an argument that Lean cannot read f
 A rejection comes back as the code and the message of its error.
 
 The message of an error names the rule that failed, so a test can match it.
+
+A proof frame runs with the default checks of the protocol verifiers.
+
+They reject every leanSPHINCS proof for this reason:
+
+leanVM's verification would link its proof libraries into the extension.
 -/
 
 public section
@@ -87,7 +93,7 @@ def intrinsicGasExport (fork bytes : ByteArray) : Result UInt64 := do
   -- The intrinsic gas holds up to Hegotá.
   let (fork, tx) ← decodeAt .hegota fork bytes
   match tx with
-  -- EIP-8141: a frame transaction prices its frames, its signature entries and its nonce fields.
+  -- EIP-8141: a frame transaction prices its frames and its nonce fields.
   | .frame tx =>
     let gas ← toResult none ((frameIntrinsicGas fork tx).mapError TransactionError.encoding)
     gasToUInt64 gas.execution

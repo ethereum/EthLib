@@ -157,6 +157,8 @@ theorem callStepWithCharges_ok {kind : CallKind} {evm : Evm fork Meter}
   dsimp only at h
   split at h
   · cases h
+  split at h
+  · cases h
   obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨error, halted⟩
   · obtain ⟨callee, accessed, cold, delegation, delegateAccess, h⟩ := bindDelegation_ok h
@@ -228,7 +230,8 @@ private theorem callStepWithCharges_fst (kind : CallKind) (evm : Evm fork Meter)
   apply bind_congr
   rintro ⟨call, frame⟩
   dsimp only
-  simp only [apply_ite]
+  split
+  · rfl
   split
   · rfl
   rw [map_bind]
@@ -336,6 +339,8 @@ theorem stepWithCharges_result (fork : Fork) (evm : Evm fork Meter) :
     split
     · rfl
     · rename_i op _
+      split
+      · rfl
       split
       · rfl
       · unfold stepWithCharges.message messageInstruction

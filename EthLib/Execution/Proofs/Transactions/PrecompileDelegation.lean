@@ -32,6 +32,8 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {c
 theorem processMessageCall_of_delegatedPrecompile {target delegate precompile : Address}
     {code : ByteArray} {output : CallOutput} (hfork : .pectra ≤ fork)
     (htarget : message.target = some target)
+    -- The recipient is no protocol verifier, whose code no delegation redirects.
+    (plain : isProtocolVerifier fork target = false)
     (hfirst : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first)
     -- The recipient holds code that delegates to `delegate` when its frame starts.
@@ -51,11 +53,11 @@ theorem processMessageCall_of_delegatedPrecompile {target delegate precompile : 
   · simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
       State.TransactionState.getCode_recordAccountRead] at hcode hcode0
     obtain rfl : code0 = code := Except.ok.inj (hcode0.symm.trans hcode)
-    simp [hpectra, hdel] at hnone
+    simp [hpectra, hdel, plain] at hnone
   · simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
       State.TransactionState.getCode_recordAccountRead] at hcode hcode0
     obtain rfl : code0 = code := Except.ok.inj (hcode0.symm.trans hcode)
-    obtain rfl : delegate' = delegate := by simpa [hpectra, hdel] using hsome.symm
+    obtain rfl : delegate' = delegate := by simpa [hpectra, hdel, plain] using hsome.symm
     rw [processMessageCall_unfold, hfirst] at h
     simp only [htarget] at h
     obtain ⟨⟨evm, within⟩, hrun, h⟩ := bind_ok_iff.mp h

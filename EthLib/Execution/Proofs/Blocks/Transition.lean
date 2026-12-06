@@ -18,6 +18,8 @@ A block that passes the transition commits to the state after it.
 The proofs follow such a block through each step of the transition.
 
 They also state when the recent blocks give hashes, and which hashes they give.
+
+The theorems cover the default protocol verifiers, which reject every leanSPHINCS proof.
 -/
 
 @[expose] public section

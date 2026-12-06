@@ -114,7 +114,9 @@ theorem runPrecompile_eq_error {address : Nat} {evm : Evm fork Meter} {e : EvmEr
 
 /-- A message with no observer unfolds to its run in the monad of errors.
 
-It moves the value, then runs a precompile or the frame of its code, and rolls back on failure. -/
+It moves the value, then halts in a protocol verifier or runs a precompile or the frame of its code.
+
+It rolls back on failure. -/
 theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Message fork)
     (state : TransactionState) (substate : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ message.gas) :
@@ -146,6 +148,14 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
                 message.caller message.currentTarget message.value message.isCallCode }
           else substate
         let evm : Evm fork Meter := startFrame message state substate meter
+        match message.codeAddress.filter (isProtocolVerifier fork) with
+        | some address =>
+          if message.disablePrecompiles then pure ⟨{ evm with running := false }, held⟩
+          else
+            pure ⟨exceptionalHalt evm (.protocolVerifierCall address), by
+              simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
+              exact Nat.zero_le _⟩
+        | none =>
         match precompileAddress fork message with
         | some address =>
           if message.disablePrecompiles then
@@ -187,7 +197,8 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
   dsimp only
   cases Except.mapError EvmError.state (TransactionState.moveEther fork
       (startState fork message state) message.caller message.currentTarget message.value) <;>
-    congr 1 <;> cases precompileAddress fork message <;> first | rfl | exact key _ _ _
+    congr 1 <;> cases Option.filter (isProtocolVerifier fork) message.codeAddress <;>
+    first | rfl | (cases precompileAddress fork message <;> first | rfl | exact key _ _ _)
 
 /-- A creation with no observer unfolds to its run in the monad of errors.
 
@@ -527,8 +538,12 @@ theorem processMessage_of_disablePrecompiles [LawfulGasMeter Meter] {message : M
   split at hdo <;> (dsimp only at hdo; split at hdo)
   all_goals
     obtain ⟨state1, -, hdo⟩ := Base.bind_ok_iff.mp hdo
-    simp only [hpre] at hdo
-    cases hdo
-    simp [rollbackOnError, startFrame]
+    -- A message to a protocol verifier with precompiles off also stops at once.
+    split at hdo
+    · cases hdo
+      simp [rollbackOnError, startFrame]
+    · simp only [hpre] at hdo
+      cases hdo
+      simp [rollbackOnError, startFrame]
 
 end EthLib.Execution.Evm

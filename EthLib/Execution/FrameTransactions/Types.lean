@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Address
+public import EthLib.Base.ByteOrder
 public import EthLib.Base.Bytes
 public import EthLib.Base.Hash32
 public import EthLib.Base.U256
@@ -9,9 +10,11 @@ public import EthLib.Cryptography.Kzg.Types
 /-!
 # `FrameTransactions.Types`
 
-The frame transaction of type `0x06`, its frames, its signature entries and its constants.
+The frame transaction of type `0x06`, its frames and its constants.
 
 [EIP-8141][eip-8141] defines it, with the nonce fields of [EIP-8250][eip-8250].
+
+Leading `PROOF` frames carry its signatures and proofs, each one a claim that a verifier checks.
 
 [EIP-7906][eip-7906] adds the `ASSERT` mode.
 
@@ -19,9 +22,9 @@ The constants include the recent root contract of EIP-8272, which a frame of the
 
 The EVM and the transaction rules both read these types, so they sit below both.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#frame-transaction
-[eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#transaction-payload
-[eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#the-assert-frame-mode
+[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#frame-transaction
+[eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
+[eip-7906]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7906.md#the-assert-frame-mode
 -/
 
 @[expose] public section
@@ -69,7 +72,19 @@ Its code is an ordinary contract, which the protocol does not install.
 def RECENT_ROOT_ADDRESS : Address :=
   toAddressMasked (BitVec.ofNat 256 0x8272D9679689Ea2f307140CdF9002D27dC00Ffff)
 
-/-! ## Modes, flags and schemes -/
+/-- The secp256k1 protocol verifier of EIP-8141: `SECP256K1_VERIFIER`, a provisional address. -/
+def SECP256K1_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a1)
+
+/-- The P-256 protocol verifier of EIP-8141: `P256_VERIFIER`, a provisional address. -/
+def P256_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a2)
+
+/-- The leanSPHINCS protocol verifier of EIP-8141: `LEANSPHINCS_VERIFIER`, a provisional address. -/
+def LEANSPHINCS_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a3)
+
+/-- The bytes of the claim that leads the data of a proof frame: the key, then the message. -/
+def PROOF_CLAIM_LENGTH : Nat := 64
+
+/-! ## Modes and flags -/
 
 /-- The mode of a frame, which sets how it runs.
 
@@ -83,6 +98,8 @@ inductive FrameMode where
   | verify
   /-- Run as the sender, once the sender has approved execution. -/
   | sender
+  /-- Prove a claim with the verifier at the target, in the leading frames. -/
+  | proof
   /-- Check the outcome of the transaction, read-only, in the trailing frames of EIP-7906. -/
   | assert
   deriving DecidableEq, Repr
@@ -95,22 +112,31 @@ def code : FrameMode → Nat
   | .default => 0
   | .verify => 1
   | .sender => 2
-  -- EIP-7906: `ASSERT` is 3.
-  | .assert => 3
+  -- EIP-8141, Mode: `PROOF` is 3.
+  | .proof => 3
+  -- EIP-7906: `ASSERT` is 4.
+  | .assert => 4
 
 /-- The mode of a number, or none: no other number is a valid mode. -/
 def ofCode? : Nat → Option FrameMode
   | 0 => some .default
   | 1 => some .verify
   | 2 => some .sender
-  | 3 => some .assert
+  | 3 => some .proof
+  | 4 => some .assert
   | _ => none
 
 end FrameMode
 
-/-- The flags of a frame: its approval scope in bits 0 and 1, and the atomic batch in bit 2.
+/-- The flags of a frame:
 
-Bits 3 and above are reserved, so a frame that sets one does not decode. -/
+- its approval scope in bits 0 and 1;
+- the atomic batch in bit 2;
+- the committed proof in bit 3.
+
+Bits 4 and above are reserved, so a frame that sets one does not decode.
+
+Which of the four bits a frame may set depends on its mode, which the static rules check. -/
 structure FrameFlags where
   /-- Bit 0: the frame may approve payment. -/
   approvePayment : Bool
@@ -118,22 +144,25 @@ structure FrameFlags where
   approveExecution : Bool
   /-- Bit 2: the frame is in an atomic batch with the next frame. -/
   atomicBatch : Bool
+  /-- Bit 3: the signature hash commits to the digest of the proof of the frame. -/
+  proofCommit : Bool
   deriving DecidableEq, Repr
 
 namespace FrameFlags
 
 /-- No flag set. -/
-def none : FrameFlags := ⟨false, false, false⟩
+def none : FrameFlags := ⟨false, false, false, false⟩
 
-/-- The flags as a number below 8. -/
+/-- The flags as a number below 16. -/
 def toNat (f : FrameFlags) : Nat :=
   -- EIP-8141, Flags: bit positions count from 0 at the least significant bit.
-  f.approvePayment.toNat + 2 * f.approveExecution.toNat + 4 * f.atomicBatch.toNat
+  f.approvePayment.toNat + 2 * f.approveExecution.toNat + 4 * f.atomicBatch.toNat +
+    8 * f.proofCommit.toNat
 
-/-- The flags of a number, or none when a reserved bit, 3 or above, is set. -/
+/-- The flags of a number, or none when a reserved bit, 4 or above, is set. -/
 def ofNat? (n : Nat) : Option FrameFlags :=
-  -- EIP-8141, Flags: bits 3 and above are reserved, so the flags are below 8.
-  if n < 8 then some ⟨n.testBit 0, n.testBit 1, n.testBit 2⟩ else Option.none
+  -- EIP-8141, Flags: bits 4 and above are reserved, so the flags are below 16.
+  if n < 16 then some ⟨n.testBit 0, n.testBit 1, n.testBit 2, n.testBit 3⟩ else Option.none
 
 /-- Whether the frame carries an approval scope: bit 0 or bit 1. -/
 def hasApprovalScope (f : FrameFlags) : Bool :=
@@ -141,34 +170,6 @@ def hasApprovalScope (f : FrameFlags) : Bool :=
   f.approvePayment || f.approveExecution
 
 end FrameFlags
-
-/-- The scheme of a signature entry, which sets how its bytes are read. -/
-inductive SignatureScheme where
-  /-- Bytes that the protocol does not check, which EVM code may read. -/
-  | arbitrary
-  /-- An ECDSA signature over secp256k1, `v ‖ r ‖ s`. -/
-  | secp256k1
-  /-- An ECDSA signature over P-256, `r ‖ s ‖ qx ‖ qy`. -/
-  | p256
-  deriving DecidableEq, Repr
-
-namespace SignatureScheme
-
-/-- The number of a scheme in the transaction. -/
-def code : SignatureScheme → Nat
-  -- EIP-8141, Transaction Signatures: 0, 1 and 2, with 3 to 255 reserved.
-  | .arbitrary => 0
-  | .secp256k1 => 1
-  | .p256 => 2
-
-/-- The scheme of a number, or none for a reserved number. -/
-def ofCode? : Nat → Option SignatureScheme
-  | 0 => some .arbitrary
-  | 1 => some .secp256k1
-  | 2 => some .p256
-  | _ => none
-
-end SignatureScheme
 
 /-! ## The transaction -/
 
@@ -198,18 +199,6 @@ structure Frame where
   data : ByteArray
   deriving DecidableEq
 
-/-- A signature entry, which the protocol checks before any frame runs. -/
-structure FrameSignature where
-  /-- How the signature bytes are read. -/
-  scheme : SignatureScheme
-  /-- The signer address, 20 bytes, or empty for the sender; any length decodes. -/
-  signer : ByteArray
-  /-- An explicit 32-byte digest, or none for the canonical signature hash. -/
-  message : Option Bytes32
-  /-- The signature bytes. -/
-  signature : ByteArray
-  deriving DecidableEq
-
 /-- The fees of a frame transaction.
 
 Both decode at any size, and the static rules bound them below `2^256`. -/
@@ -232,8 +221,6 @@ structure FrameTransaction where
   sender : Address
   /-- The frames, in the order in which they run. -/
   frames : List Frame
-  /-- The signature entries. -/
-  signatures : List FrameSignature
   /-- The fees. -/
   fees : TransactionFees
   /-- The versioned hash of each blob. -/
@@ -244,5 +231,21 @@ structure FrameTransaction where
 def FrameTransaction.resolveTarget (tx : FrameTransaction) (frame : Frame) : Address :=
   -- EIP-8141, Behavior: the target, or the sender when the frame has none.
   frame.target.getD tx.sender
+
+/-- The big-endian word of the 32 bytes of `bytes` from `offset`, zero past its end. -/
+def claimWord (bytes : ByteArray) (offset : Nat) : U256 :=
+  BitVec.ofNat 256 (ByteOrder.ofBE (bytes.extract offset (offset + 32)).data.toList)
+
+/-- The claim and the proof of a proof frame: the key, the message and the proof.
+
+A zero message stands for the signature hash `sigHash` of the transaction.
+
+The static rules give every proof frame data of at least 64 bytes. -/
+def Frame.resolveClaim (frame : Frame) (sigHash : U256) : U256 × U256 × ByteArray :=
+  -- EIP-8141, Proof Frames: `data = key ‖ msg ‖ proof`, `key` and `msg` 32 bytes each.
+  let msg := claimWord frame.data 32
+  -- A zero `msg` stands for the canonical signature hash.
+  (claimWord frame.data 0, if msg = 0 then sigHash else msg,
+    frame.data.extract PROOF_CLAIM_LENGTH frame.data.size)
 
 end EthLib.Execution.FrameTransactions

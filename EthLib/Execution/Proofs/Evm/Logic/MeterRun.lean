@@ -103,6 +103,8 @@ theorem callStep_child_lt {kind : CallKind} {evm caller : Evm fork Meter} {messa
     rwa [hacc] at this
   rw [hacc] at h
   dsimp only at h
+  split at h
+  · cases h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨e, he⟩
   · obtain ⟨⟨callee, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -142,7 +144,7 @@ theorem MeterReady.resumes {low caller : Evm fork Nat} {message : Message fork}
       resume child ≠ .error .revert := by
   obtain ⟨kind, steps, -⟩ := ready.child running sent
   have called : callStep kind low = .ok (.child caller message resume) := by
-    rw [← steps low rfl rfl]
+    rw [← steps low rfl rfl rfl]
     exact sent
   obtain ⟨_, _, _, -, -, -, resumes⟩ := (callStep_bridge kind (evm := low)
     (meter := StateGasMeter.start low.gas 0) (Nat.le_refl _)).1 _ called
@@ -270,12 +272,12 @@ theorem JointReady.sends {low caller : Evm fork Nat} {high : Evm fork StateGasMe
   obtain ⟨kind, steps, -⟩ := lowReady.child running sent
   obtain ⟨meter, same⟩ := covers.asksMore.eq
   have called : callStep kind low = .ok (.child caller message resume) := by
-    rw [← steps low rfl rfl]
+    rw [← steps low rfl rfl rfl]
     exact sent
   obtain ⟨caller', message', resume', highOk, follows, covering, resumes⟩ :=
     (callStep_asks kind covers.asksMore).1 _ called
   refine ⟨caller', message', resume', ?_, ?_, follows, covering, resumes⟩
-  · rw [steps high (by rw [same]; rfl) (by rw [same]; rfl)]
+  · rw [steps high (by rw [same]; rfl) (by rw [same]; rfl) (by rw [same]; rfl)]
     exact highOk
   · rw [same]
     exact running
@@ -333,7 +335,7 @@ theorem jointEvent_before {p q : Evm fork Nat × Evm fork StateGasMeter}
       cases sent
       obtain ⟨kind, steps, -⟩ := pReady.1.1.child pRuns sp
       have called : callStep kind low = .ok (.child caller message resume) := by
-        rw [← steps low rfl rfl]
+        rw [← steps low rfl rfl rfl]
         exact sp
       obtain ⟨-, _, _, _, rfl⟩ := callStep_child_lt called
       have resumedGas := (resumeCall_gasHeld resumed).1
@@ -341,7 +343,7 @@ theorem jointEvent_before {p q : Evm fork Nat × Evm fork StateGasMeter}
       have along := jointReaches_gasHeld_low rest
       obtain ⟨kind₂, steps₂, -⟩ := qReady.1.1.child qRuns sq
       have called₂ : callStep kind₂ q.1 = .ok (.child caller message resume₂) := by
-        rw [← steps₂ q.1 rfl rfl]
+        rw [← steps₂ q.1 rfl rfl rfl]
         exact sq
       have lt := (callStep_child_lt called₂).1
       simp only at along

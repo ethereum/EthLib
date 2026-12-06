@@ -871,7 +871,7 @@ theorem framedataloadStep_pays {evm after : Evm fork Meter}
     (pushWord_pays h4)).mono (m := OPCODE_FRAMEDATALOAD) (by omega)).congr rfl rfl
 
 /-- A copy of the bytes of a frame transaction to memory pays at least its base price. -/
-theorem frameCopy_pays {base : Nat} {source : FrameTxEnv → U256 → Option ByteArray}
+theorem frameCopy_pays {base : Nat} {source : FrameView → U256 → Option ByteArray}
     {evm after : Evm fork Meter} (h : frameCopy base source evm = .ok after) :
     Pays base evm after := by
   obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -899,18 +899,19 @@ theorem frameparamStep_pays {evm after : Evm fork Meter} (h : frameparamStep evm
   exact (((((popWord_pays h1).trans (popWord_pays h2)).trans (chargeGas_pays h3)).trans
     (pushWord_pays h4)).mono (m := OPCODE_FRAMEPARAM) (by omega)).congr rfl rfl
 
-/-- SIGPARAM pays its price. -/
-theorem sigparamStep_pays {evm after : Evm fork Meter} (h : sigparamStep evm = .ok after) :
-    Pays OPCODE_SIGPARAM evm after := by
+/-- HASCLAIM pays its price. -/
+theorem hasclaimStep_pays {evm after : Evm fork Meter} (h : hasclaimStep evm = .ok after) :
+    Pays OPCODE_HASCLAIM evm after := by
   obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  exact (((((popWord_pays h1).trans (popWord_pays h2)).trans (chargeGas_pays h3)).trans
-    (pushWord_pays h4)).mono (m := OPCODE_SIGPARAM) (by omega)).congr rfl rfl
+  exact ((((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
+    (chargeGas_pays h4)).trans (pushWord_pays h5)).mono (m := OPCODE_HASCLAIM) (by omega)).congr
+    rfl rfl
 
 /-- TXTRACE pays its price. -/
 theorem txtraceStep_pays {evm after : Evm fork Meter} (h : txtraceStep evm = .ok after) :
@@ -985,7 +986,7 @@ theorem frameStep_measure_lt {op : Op}
     case txparam => exact ((txparamStep_pays h).mono).measure_lt running
     case framedataload => exact ((framedataloadStep_pays h).mono).measure_lt running
     case frameparam => exact ((frameparamStep_pays h).mono).measure_lt running
-    case sigparam => exact ((sigparamStep_pays h).mono).measure_lt running
+    case hasclaim => exact ((hasclaimStep_pays h).mono).measure_lt running
     case txtrace => exact ((txtraceStep_pays h).mono).measure_lt running
     case eventdatacopy => exact ((eventdatacopyStep_pays h).mono).measure_lt running
     all_goals exact ((frameCopy_pays h).mono).measure_lt running

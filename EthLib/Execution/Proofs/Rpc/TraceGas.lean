@@ -45,6 +45,8 @@ private theorem step_child {evm caller : Evm fork Meter} {message : Message fork
     · cases h
     · rename_i op hop
       split at h
+      · cases h
+      split at h
       · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
       · split at h
         · rename_i run hrun
@@ -427,6 +429,18 @@ private theorem process_after (n : Nat) :
       first | simp only [ite_eq_left ht] at h | simp only [ite_eq_right ht] at h
       obtain ⟨⟨_, mid⟩, h1, hj⟩ := Base.stateT_bind_eq_ok h
       first | obtain rfl := liftExcept_ok h1 | obtain rfl := pure_ok h1
+      cases hv : message.codeAddress.filter (isProtocolVerifier fork) with
+      | some address =>
+        simp only [hv] at hj
+        by_cases hd : message.disablePrecompiles = true
+        · simp only [hd, ite_true] at hj
+          obtain rfl := pure_ok hj
+          exact fresh.after _
+        · simp only [hd] at hj
+          obtain rfl := pure_ok hj
+          exact fresh.after _
+      | none =>
+      simp only [hv] at hj
       cases hp : precompileAddress fork message with
       | some address =>
         simp only [hp] at hj

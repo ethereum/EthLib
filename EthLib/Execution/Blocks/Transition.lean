@@ -120,10 +120,14 @@ def zeroNonceAccountsAt (config : ChainConfig) (fork : Fork) (parentFork : Optio
 
 `parentFork` is the fork of its parent, or none for a block with no parent.
 
-A simulation can set the base fee per blob gas. -/
+A simulation can set the base fee per blob gas.
+
+`verifiers` are the checks of the protocol verifiers that the caller supplies.
+
+By default they reject every leanSPHINCS proof. -/
 def blockEnvironment {fork : Fork} (config : ChainConfig) (hashes : List Hash32)
-    (header : Header fork) (parentFork : Option Fork) (blobGasPrice : Option Nat := none) :
-    BlockEnvironment fork where
+    (header : Header fork) (parentFork : Option Fork) (blobGasPrice : Option Nat := none)
+    (verifiers : ProofVerifiers := .rejectAll) : BlockEnvironment fork where
   chainId := config.chainId
   coinbase := header.coinbase
   number := header.number
@@ -141,6 +145,7 @@ def blockEnvironment {fork : Fork} (config : ChainConfig) (hashes : List Hash32)
     Fees.BlobBaseFee.chainBlobSchedule config fork header.number header.timestamp.toNat
   blobGasPrice
   zeroNonceAccounts := zeroNonceAccountsAt config fork parentFork
+  verifiers
 
 /-! ## The body -/
 
@@ -615,11 +620,15 @@ def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf Evm
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (chain : BlockChain)
     (block : Block fork Transaction) (overrides : BodyOverrides := {})
     (blobGasPrice : Option Nat := none)
-    (stateRootOf : BlockState → N Hash32 := wholeStateRoot) : N (BodyResult fork) := do
+    (stateRootOf : BlockState → N Hash32 := wholeStateRoot)
+    (verifiers : ProofVerifiers := .rejectAll) : N (BodyResult fork) := do
   -- The body runs in the environment of its header and of the recent hashes of the chain.
   let hashes ← liftExcept (recentHashes chain.recent)
   -- A simulation sets its base fee per blob gas here.
+  --
+  -- The caller supplies the checks of the protocol verifiers.
   let env := blockEnvironment chain.config hashes block.header chain.parentFork blobGasPrice
+    verifiers
   -- A simulation runs the body with its overrides.
   let output ← applyBodyWith obs chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ overrides
   -- By default the state root commits to the whole state after the block.
@@ -639,7 +648,11 @@ The body reads none of the header fields that it gives: the roots, the gas count
 
 Nor does it read the requests hash and the block access list hash.
 
-So a builder can run it before it fills those fields. -/
+So a builder can run it before it fills those fields.
+
+The protocol verifiers are the default ones, which reject every leanSPHINCS proof.
+
+So a frame transaction that proves a leanSPHINCS claim is invalid here. -/
 def runBody (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
     (overrides : BodyOverrides := {}) (blobGasPrice : Option Nat := none) :
     Except BlockError (BodyResult fork) :=
@@ -671,11 +684,14 @@ With `checkSeal` off, the proof of work is left out, as for chains that run with
 
 The header must match the state root that `stateRootOf` gives, by default that of the whole state.
 
-A caller that gives another function must show that it gives the root of the whole state. -/
+A caller that gives another function must show that it gives the root of the whole state.
+
+The caller supplies the checks of the protocol verifiers, which by default reject leanSPHINCS. -/
 def stateTransitionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (chain : BlockChain)
     (block : Block fork Transaction) (checkSeal : Bool := true)
-    (stateRootOf : BlockState → N Hash32 := wholeStateRoot) : N (BodyResult fork) := do
+    (stateRootOf : BlockState → N Hash32 := wholeStateRoot)
+    (verifiers : ProofVerifiers := .rejectAll) : N (BodyResult fork) := do
   -- The fork of the block is the one that the chain activates at it.
   let active := chain.config.activeFork block.header.number block.header.timestamp.toNat
   unless active = some fork do throw (.wrongFork active fork)
@@ -686,7 +702,7 @@ def stateTransitionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExce
   -- Then its body runs on the state after the parent, and gives the roots.
   --
   -- The state root comes from the given function, by default from the whole state.
-  let result ← runBodyWith obs chain block (stateRootOf := stateRootOf)
+  let result ← runBodyWith obs chain block (stateRootOf := stateRootOf) (verifiers := verifiers)
   -- Last, the block must agree with what the body gave.
   --
   -- The checks of the header against the output, in order.
@@ -699,7 +715,11 @@ It is the run with no observer, in the monad of errors.
 
 The fork of the block must be the active fork of the chain at its number and its time.
 
-With `checkSeal` off, the proof of work is left out, as for chains that run without one. -/
+With `checkSeal` off, the proof of work is left out, as for chains that run without one.
+
+The protocol verifiers are the default ones, which reject every leanSPHINCS proof.
+
+So a frame transaction that proves a leanSPHINCS claim is invalid here. -/
 def stateTransition (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
     (checkSeal : Bool := true) : Except BlockError State :=
   -- The changes of the block apply to the state of the chain.

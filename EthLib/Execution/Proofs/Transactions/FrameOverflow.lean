@@ -66,6 +66,11 @@ theorem frameSteps_supplyAtMost (parent : BlockState) (bound : Nat) :
   read _ valid := valid
   clearTransient valid := valid
   withReads valid _ := valid
+  claim valid h := by
+    -- A claim only reads.
+    obtain ⟨hw, hp, -⟩ := proveClaim_sameWrites h
+    rw [SupplyAtMost, TransactionState.supply_eq_of_getAccountOptional (hw.getAccountOptional hp)]
+    exact ⟨valid.1, hp.trans valid.2⟩
   approve _ valid h := ⟨Nat.le_trans (attemptApproval_supply_le h) valid.1,
     (rel_of_approved (P := fun a b => b.parent = a.parent) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
@@ -101,12 +106,22 @@ theorem processFrameTransaction_ne_balanceOverflow (hfork : .glamsterdam ≤ for
   rcases bind_eq_error h with h | ⟨run, hrun, h⟩
   -- A frame aborts only in a call that starts with room.
   · rcases steps.runFrames_error _ _ _ _ h (FrameSteps.loopHas_start ⟨Nat.le_refl _, rfl⟩) with
-      ⟨he, -⟩ | ⟨index, frame, loop, s, vs, -, ⟨read, prepared, -⟩ | ⟨first, prepared, ran⟩⟩
+      ⟨he, -⟩ | ⟨index, frame, loop, s, vs, -, ⟨read, prepared, -⟩ | ⟨first, prepared, ran⟩⟩ |
+      ⟨index, frame, loop, vs, hclaim⟩
     · cases he
     · exact prepareFirstFrame_ne_state (fun _ h => by cases h) read prepared
     · have hrel := framePrepare_rel (R := fun a b => b.supply = a.supply)
         (fun _ => rfl) (fun hab hbc => hbc.trans hab) (fun _ _ => rfl) prepared
       exact processMessage_ne_balanceOverflow (room.mono (hrel ▸ vs.1)) address ran
+    -- A claim aborts only for a missing code, or in a call that starts with room.
+    · rcases proveClaim_error hclaim with ⟨se, hse, he⟩ | ⟨_, _, _, _, -, -, -, ran⟩
+      · cases he
+        cases TransactionState.error_getCode hse
+      · have hs : (loop.state.recordAccountRead (env.tx.resolveTarget frame)).supply ≤
+            state.supply := by
+          rw [TransactionState.supply_recordAccountRead]
+          exact vs.1
+        exact processMessage_ne_balanceOverflow (room.mono hs) address ran
   -- After the frames, the supply plus the escrow is the supply before the transaction.
   have vrun := runFrames_escrow hfork _ _ _ run hrun
     (loopEscrow_start (cost := env.maxCost))

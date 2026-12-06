@@ -171,6 +171,9 @@ private theorem shortCaller_callStep {kind : CallKind} {evm : Evm fork Meter}
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
   let e2 := (accessAddress e1 call.address).2
   have s2 : e2.stack = e1.stack := stack_accessAddress e1 call.address
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
@@ -285,6 +288,8 @@ private theorem shortCaller_step {evm : Evm fork Meter} {result : StepResult for
     split at h
     · cases h
     · split at h
+      · cases h
+      split at h
       · cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm with
         | error => simp [hr, Functor.map, Except.map] at h
         | ok after =>
@@ -853,6 +858,14 @@ private def runBody [LawfulGasMeter Meter] (fork : Base.Fork) (message : Message
     (state : TransactionState) :
     Except EvmError { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } :=
   let evm : Evm fork Meter := startFrame message state (enterSubstate fork message substate) meter
+  match message.codeAddress.filter (isProtocolVerifier fork) with
+  | some address =>
+    if message.disablePrecompiles then pure ⟨{ evm with running := false }, held⟩
+    else
+      pure ⟨exceptionalHalt evm (.protocolVerifierCall address), by
+        simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
+        exact Nat.zero_le _⟩
+  | none =>
   match precompileAddress fork message with
   | some address =>
     if message.disablePrecompiles then
@@ -948,6 +961,12 @@ private theorem readsLe_runBody [LawfulGasMeter Meter] {message : Message fork}
     state.ReadsLe ended.val.state := by
   unfold runBody at h
   dsimp only at h
+  split at h
+  · split at h
+    · cases h
+      exact .refl _
+    · cases h
+      exact .refl _
   split at h
   · split at h
     · cases h
@@ -1142,6 +1161,16 @@ private theorem runBody_agrees [LawfulGasMeter Meter] {block : BlockState}
       FrameAgrees account slot code ended.val ended'.val := by
   unfold runBody at h ⊢
   dsimp only at h ⊢
+  split at h
+  · rename_i address hv
+    split at h
+    · cases h
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]
+      exact ⟨_, rfl, rfl, hagree⟩
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false ‹_›)]
+      cases h
+      exact ⟨_, rfl, rfl, hagree⟩
+  rename_i hv
   split at h
   · rename_i address _
     split at h

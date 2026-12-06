@@ -82,9 +82,11 @@ private theorem callStep_swapsCode (kind : CallKind) :
   intro evm code jumps _ _
   simp only [callStep_eq, popCallOperands_withCode, bind_map_left, map_bind]
   refine bind_congr fun p => ?_
-  simp only [accessAddress_withCode, recordAccountRead_withCode]
   split
   · rfl
+  split
+  · rfl
+  simp only [accessAddress_withCode, recordAccountRead_withCode]
   · simp only [checkGas, accessDelegation_withCode, payCall_withCode, map_bind, bind_map_left]
     refine bind_congr fun _ => ?_
     refine keepReads_map ?_ fun _ => rfl

@@ -123,8 +123,7 @@ def opMnemonic (fork : Fork) : Op → String
   | .framedataload => "FRAMEDATALOAD"
   | .framedatacopy => "FRAMEDATACOPY"
   | .frameparam => "FRAMEPARAM"
-  | .sigparam => "SIGPARAM"
-  | .sigdatacopy => "SIGDATACOPY"
+  | .hasclaim => "HASCLAIM"
   | .txtrace => "TXTRACE"
   | .eventdatacopy => "EVENTDATACOPY"
 

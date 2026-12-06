@@ -13,6 +13,7 @@ public import EthLib.Execution.Evm.Delegation
 public import EthLib.Execution.Evm.Log
 public import EthLib.Execution.Evm.FrameApproval
 public import EthLib.Execution.Evm.FrameContext
+public import EthLib.Execution.Evm.ProtocolVerifiers
 public import EthLib.Execution.Evm.TransferLog
 public import EthLib.Execution.Evm.Op
 public import EthLib.Execution.Evm.Machine.Stack

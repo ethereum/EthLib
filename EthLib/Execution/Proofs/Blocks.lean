@@ -73,4 +73,6 @@ public import EthLib.Execution.Proofs.Blocks.WithdrawalFollow
 Machine-checked properties of headers, withdrawals, blocks, receipts and the logs Bloom filter.
 
 Also the bounds of the difficulty before Paris, and how each fork delays its bomb.
+
+The theorems cover the default protocol verifiers, which reject every leanSPHINCS proof.
 -/

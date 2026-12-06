@@ -232,6 +232,17 @@ macro_rules
       BitVec.reduceToNat, Nat.reduceAdd, Nat.reduceSub, Nat.sub_sub, List.set_cons_zero,
       List.set_cons_succ, At.pc_add_add]) <;> (try evm_words)))
 
+/-- Proves that an opcode may run in the frame of the goal.
+
+It may run when the pure context of a proof frame admits it, or when the frame is not pure. -/
+syntax "evm_pure" : tactic
+
+macro_rules
+  | `(tactic| evm_pure) => `(tactic| first
+      | exact fun _ => rfl
+      | exact fun h => nomatch h.symm.trans (by assumption : _ = false)
+      | assumption)
+
 /-- Runs the opcode at the program counter of the first frame of the goal, by its rule.
 
 The goal is a triple from a frame of a code at a known program counter.
@@ -260,11 +271,12 @@ macro_rules
          case gas => evm_gas
          case room => evm_room)
       -- Each opcode of two operands that the fork runs on the stack alone.
-      | (refine' Triple.seq (binary ?lt ?op ?dec ?run ?gas) ?next
+      | (refine' Triple.seq (binary ?lt ?op ?dec ?run ?admitted ?gas) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => exact instruction_of_stackOnlyStep rfl
+         case admitted => evm_pure
          case gas => evm_gas)
       -- DUP1 to DUP16.
       | (refine' Triple.seq (dup_of_decode ?lt ?op ?dec ?x ?gas ?room) ?next
@@ -287,18 +299,20 @@ macro_rules
          case op => evm_code [$ls,*]
          case gas => evm_gas)
       -- Each opcode of one operand that the fork runs on the stack alone.
-      | (refine' Triple.seq (unary ?lt ?op ?dec ?run ?gas) ?next
+      | (refine' Triple.seq (unary ?lt ?op ?dec ?run ?admitted ?gas) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => exact instruction_of_stackOnlyStep rfl
+         case admitted => evm_pure
          case gas => evm_gas)
       -- Each opcode of three operands that the fork runs on the stack alone.
-      | (refine' Triple.seq (ternary ?lt ?op ?dec ?run ?gas) ?next
+      | (refine' Triple.seq (ternary ?lt ?op ?dec ?run ?admitted ?gas) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => exact instruction_of_stackOnlyStep rfl
+         case admitted => evm_pure
          case gas => evm_gas)
       -- JUMPDEST, CALLDATALOAD and JUMP.
       | (refine' Triple.seq (jumpdest ?lt ?op ?gas) ?next
@@ -331,20 +345,23 @@ macro_rules
          case gas => evm_gas
          case zero => first | evm_decide | with_reducible assumption)
       -- Each opcode that pushes a word fixed by the frame, such as CALLVALUE.
-      | (refine' Triple.seq (push_of_readFrame ?lt ?op ?dec ?run ?word ?gas ?room) ?next
+      | (refine' Triple.seq (push_of_readFrame ?lt ?op ?dec ?run ?admitted ?word ?gas ?room) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => rfl
+         case admitted => evm_pure
          case word => intro _ hc hm hp hmem; (try simp only [hc, hm, hp, hmem]); rfl
          case gas => evm_gas
          case room => evm_room)
       -- Each opcode that pushes an environment number, such as NUMBER.
-      | (refine' Triple.seq (push_of_readNumber ?lt ?op ?dec ?run ?word ?fit ?gas ?room) ?next
+      | (refine' Triple.seq
+          (push_of_readNumber ?lt ?op ?dec ?run ?admitted ?word ?fit ?gas ?room) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => rfl
+         case admitted => evm_pure
          case word => intro _ hc hm hp hmem; (try simp only [hc, hm, hp, hmem]); rfl
          -- A hypothesis or linear arithmetic must show that the number is below `2^256`.
          case fit => first | with_reducible assumption | evm_omega
@@ -357,12 +374,13 @@ macro_rules
          case gas => evm_gas
          case room => evm_room)
       -- CHAINID.
-      | (refine' Triple.seq (chainid_rule ?fork ?lt ?op ?gas ?room) ?next
+      | (refine' Triple.seq (chainid_rule ?fork ?lt ?op ?gas ?room ?pure) ?next
          case fork => evm_fork
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case gas => evm_gas
-         case room => evm_room)
+         case room => evm_room
+         case pure => evm_pure)
       -- The tactic fails on any other opcode.
       --
       -- It also fails on a step whose gas, fork or room on the stack it cannot prove.
@@ -397,11 +415,12 @@ macro_rules
          case op => evm_code [$ls,*]
          case gas => evm_gas
          case room => evm_room)
-      | (refine' Triple.seq (binaryG ?lt ?op ?dec ?run ?gas) ?next
+      | (refine' Triple.seq (binaryG ?lt ?op ?dec ?run ?admitted ?gas) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => exact instruction_of_stackOnlyStep rfl
+         case admitted => evm_pure
          case gas => evm_gas)
       | (refine' Triple.seq (dup_of_decodeG ?lt ?op ?dec ?x ?gas ?room) ?next
          case lt => evm_code [$ls,*]
@@ -420,17 +439,19 @@ macro_rules
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case gas => evm_gas)
-      | (refine' Triple.seq (unaryG ?lt ?op ?dec ?run ?gas) ?next
+      | (refine' Triple.seq (unaryG ?lt ?op ?dec ?run ?admitted ?gas) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => exact instruction_of_stackOnlyStep rfl
+         case admitted => evm_pure
          case gas => evm_gas)
-      | (refine' Triple.seq (ternaryG ?lt ?op ?dec ?run ?gas) ?next
+      | (refine' Triple.seq (ternaryG ?lt ?op ?dec ?run ?admitted ?gas) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => exact instruction_of_stackOnlyStep rfl
+         case admitted => evm_pure
          case gas => evm_gas)
       | (refine' Triple.seq (jumpdestG ?lt ?op ?gas) ?next
          case lt => evm_code [$ls,*]
@@ -456,29 +477,33 @@ macro_rules
          case op => evm_code [$ls,*]
          case gas => evm_gas
          case zero => first | evm_decide | with_reducible assumption)
-      | (refine' Triple.seq (push_of_readFrameG ?lt ?op ?dec ?run ?word ?gas ?room) ?next
+      | (refine' Triple.seq (push_of_readFrameG ?lt ?op ?dec ?run ?admitted ?word ?gas ?room) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => rfl
+         case admitted => evm_pure
          case word => intro _ hc hm hp hmem; (try simp only [hc, hm, hp, hmem]); rfl
          case gas => evm_gas
          case room => evm_room)
-      | (refine' Triple.seq (push_of_readNumberG ?lt ?op ?dec ?run ?word ?fit ?gas ?room) ?next
+      | (refine' Triple.seq
+          (push_of_readNumberG ?lt ?op ?dec ?run ?admitted ?word ?fit ?gas ?room) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case run => rfl
+         case admitted => evm_pure
          case word => intro _ hc hm hp hmem; (try simp only [hc, hm, hp, hmem]); rfl
          case fit => first | with_reducible assumption | evm_omega
          case gas => evm_gas
          case room => evm_room)
-      | (refine' Triple.seq (chainid_ruleG ?fork ?lt ?op ?gas ?room) ?next
+      | (refine' Triple.seq (chainid_ruleG ?fork ?lt ?op ?gas ?room ?pure) ?next
          case fork => evm_fork
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case gas => evm_gas
-         case room => evm_room)
+         case room => evm_room
+         case pure => evm_pure)
       | fail "no rule of a step applies to the opcode at the program counter") <;> evm_tidy))
 
 /-- Closes a specification at STOP, or at a program counter at or past the end of the code.

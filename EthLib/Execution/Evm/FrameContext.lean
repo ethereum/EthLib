@@ -10,14 +10,14 @@ public import EthLib.Execution.FrameTransactions.Types
 
 The state of a frame transaction that every call depth sees, and what its introspection reads.
 
-[EIP-8141][eip-8141] defines `TXPARAM`, `FRAMEPARAM` and `SIGPARAM`.
+[EIP-8141][eip-8141] defines `TXPARAM`, `FRAMEPARAM` and `HASCLAIM`.
 
-[EIP-8250][eip-8250] adds four `TXPARAM` indices, `0x0D` to `0x10`.
+[EIP-8250][eip-8250] adds four `TXPARAM` indices, `0x0C` to `0x0F`.
 
 Each read gives none where the instruction halts exceptionally.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#txparam-instruction-0xb0
-[eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#transaction-introspection
+[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#txparam-instruction-0xb0
+[eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-introspection
 -/
 
 @[expose] public section
@@ -68,8 +68,6 @@ structure FrameTxEnv where
   tx : FrameTransaction
   /-- The canonical signature hash. -/
   signatureHash : Hash32
-  /-- The signer of each entry, or none for an arbitrary entry. -/
-  resolvedSigners : List (Option Address)
   /-- The account nonce of the sender before any frame runs, which no later change updates. -/
   legacyNonce : Nat
   /-- The intrinsic gas plus every frame gas limit, the anchor of settlement. -/
@@ -151,15 +149,14 @@ def txParam (view : FrameView) (pool : Nat) (param : U256) : Option U256 :=
   | 0x08 => some (U256.fromBeBytes env.signatureHash)
   | 0x09 => some (BitVec.ofNat 256 tx.frames.length)
   | 0x0A => some (BitVec.ofNat 256 view.index)
-  | 0x0B => some (BitVec.ofNat 256 tx.signatures.length)
   -- The state gas left in the pool of the frame.
-  | 0x0C => some (BitVec.ofNat 256 pool)
+  | 0x0B => some (BitVec.ofNat 256 pool)
   -- EIP-8250: the account nonce of the sender before any frame ran.
-  | 0x0D => some (BitVec.ofNat 256 env.legacyNonce)
-  | 0x0E => some (BitVec.ofNat 256 tx.nonceKeys.length)
-  | 0x0F => some (U256.fromBeBytes (nonceKeysHash tx.nonceKeys))
+  | 0x0C => some (BitVec.ofNat 256 env.legacyNonce)
+  | 0x0D => some (BitVec.ofNat 256 tx.nonceKeys.length)
+  | 0x0E => some (U256.fromBeBytes (nonceKeysHash tx.nonceKeys))
   -- The first key, or 0 for no keys.
-  | 0x10 => match tx.nonceKeys with
+  | 0x0F => match tx.nonceKeys with
     | key :: _ => some key
     | [] => some 0
   | _ => none
@@ -194,34 +191,26 @@ def frameParam (view : FrameView) (st : FrameTxState) (index param : U256) :
     BitVec.ofNat 256 (r.gasUsed.state - st.refunds.getD index.toNat 0)
   | _ => none
 
-/-- The value of `SIGPARAM` for a parameter of the entry at `index`.
+/-- Whether a proof frame of the transaction proves the claim of `key` on `msg` by `verifier`.
 
-It is none for an index out of bounds or an undefined parameter.
+The three are whole words, so a verifier with any of its upper 12 bytes set matches no claim. -/
+def hasClaim (env : FrameTxEnv) (verifier key msg : U256) : Bool :=
+  -- EIP-8141, `HASCLAIM`: the resolved target, left-padded, and the resolved claim of the frame.
+  env.tx.frames.any fun frame =>
+    frame.mode = .proof && (env.tx.resolveTarget frame).toU256 = verifier &&
+      let (k, m, _) := frame.resolveClaim (U256.fromBeBytes env.signatureHash)
+      k = key && m = msg
 
-It is none too for the signer of an arbitrary entry, or the length of a checked one. -/
-def sigParam (env : FrameTxEnv) (index param : U256) : Option U256 := do
-  let s ← env.tx.signatures[index.toNat]?
-  -- EIP-8141, `SIGPARAM`.
-  match param.toNat with
-  -- The protocol gives no signer to an arbitrary entry.
-  | 0x00 => return (← (← env.resolvedSigners[index.toNat]?)).toU256
-  | 0x01 => some (BitVec.ofNat 256 s.scheme.code)
-  -- An entry over the canonical hash reads as 0, which no explicit digest can be.
-  | 0x02 => some (match s.message with | none => 0 | some m => U256.fromBeBytes m)
-  -- The length of the bytes of an arbitrary entry only.
-  | 0x03 => if s.scheme = .arbitrary then some (BitVec.ofNat 256 s.signature.size) else none
-  | _ => none
+/-- The data of the frame at `index`, for `FRAMEDATALOAD` and `FRAMEDATACOPY`.
 
-/-- The data of the frame at `index`, or none out of bounds. -/
-def frameData (env : FrameTxEnv) (index : U256) : Option ByteArray :=
-  (env.tx.frames[index.toNat]?).map (·.data)
-
-/-- The bytes of the arbitrary entry at `index`, for `SIGDATACOPY`.
-
-It is none out of bounds or for a protocol-checked entry, whose bytes the EVM never reads. -/
-def signatureData (env : FrameTxEnv) (index : U256) : Option ByteArray := do
-  let s ← env.tx.signatures[index.toNat]?
-  if s.scheme = .arbitrary then some s.signature else none
+It is none out of bounds, for a proof frame, and in a proof frame: no frame reads a proof. -/
+def frameData (view : FrameView) (index : U256) : Option ByteArray := do
+  -- EIP-8141, Frame introspection: the data source of both instructions.
+  let current ← view.frame?
+  if current.mode = .proof then none
+  let frame ← view.env.tx.frames[index.toNat]?
+  if frame.mode = .proof then none
+  return frame.data
 
 end FrameTxEnv
 

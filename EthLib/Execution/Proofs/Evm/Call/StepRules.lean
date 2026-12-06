@@ -453,6 +453,9 @@ theorem callStep (rules : FrameStepRules fork R)
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
   have s3 := (c1.trans (staticStep_accessAddress e1 call.address)).trans
     (staticStep_recordAccountRead _ call.address)
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
@@ -588,6 +591,8 @@ theorem step_of_approveSince (rules : FrameStepRules fork R)
     split at h
     · cases h
     · rename_i op decoded
+      split at h
+      · cases h
       split at h
       · rename_i run hop
         cases hr : run evm with
@@ -916,8 +921,13 @@ theorem accessDelegation_code {evm after : Evm fork Meter} {address : Address} {
   dsimp only at h
   split at h
   · rename_i delegate hdelegate
-    rw [hnone] at hdelegate
-    cases hdelegate
+    by_cases hv : fork ≥ .pectra ∧ (!isProtocolVerifier fork address) = true
+    · simp only [hv] at hdelegate
+      simp only [hv.1, ↓reduceIte] at hnone
+      rw [hnone] at hdelegate
+      cases hdelegate
+    · simp only [hv, ↓reduceIte] at hdelegate
+      cases hdelegate
   · cases h
     rfl
 
@@ -1058,6 +1068,9 @@ private theorem sends_callStep {kind : CallKind} {evm : Evm fork Meter}
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
   have s3 := (c1.trans (staticStep_accessAddress e1 call.address)).trans
     (staticStep_recordAccountRead _ call.address)
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
@@ -1178,6 +1191,8 @@ private theorem sends_step {evm : Evm fork Meter} {result : StepResult fork Mete
     split at h
     · cases h
     · split at h
+      · cases h
+      split at h
       · cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm with
         | error => simp [hr, Functor.map, Except.map] at h
         | ok after =>
@@ -1214,6 +1229,8 @@ theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Message for
     split at h
     · cases h
     · split at h
+      · cases h
+      split at h
       · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
       · split at h
         · rename_i hrun
@@ -1291,6 +1308,8 @@ theorem callStep_target_ne {kind : CallKind} {evm caller : Evm fork Meter}
   rw [Evm.callStep_eq] at h
   obtain ⟨⟨call, e1⟩, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h; cases h
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h; cases h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h

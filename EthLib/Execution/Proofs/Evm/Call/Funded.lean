@@ -59,6 +59,8 @@ private theorem funded_callStep {kind : CallKind} {evm caller : Evm fork Meter}
   dsimp only at h
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h; cases h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h; cases h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨_, hc⟩
   · obtain ⟨⟨callee, e4⟩, -, h⟩ := Base.bind_ok_iff.mp h
@@ -144,6 +146,8 @@ theorem step_eq_child_funded {evm caller : Evm fork Meter} {message : Message fo
     split at h
     · cases h
     · split at h
+      · cases h
+      split at h
       · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h
         cases hc
       · split at h

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.StorageInvariant
 
 /-!
@@ -202,6 +203,12 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     split
     · exact g1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl
     · exact g1
+  -- A proof frame only reads.
+  split at h
+  · obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
+    cases h
+    obtain ⟨hw, hp, -⟩ := proveClaim_sameWrites hc
+    exact good.of_sameWrites hw hp
   split at h
   · cases h
     exact good
@@ -312,6 +319,11 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
         rw [← hrun0] at ap
         exact ap
       · exact v1.1
+    -- A proof frame that fails makes the transaction invalid.
+    by_cases hcf : frame.mode = FrameMode.proof ∧ outcome.receipt.status = FrameStatus.failure
+    · have h := ((unfolded rest).trans (ite_eq_left hcf)).symm.trans h0
+      cases h
+    replace unfolded := fun more => (unfolded more).trans (ite_eq_right hcf)
     -- A `VERIFY` frame that fails makes the transaction invalid.
     by_cases hver : frame.mode = FrameMode.verify ∧ outcome.receipt.status = FrameStatus.failure
     · have h := ((unfolded rest).trans (ite_eq_left hver)).symm.trans h0

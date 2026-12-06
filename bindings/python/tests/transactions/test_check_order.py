@@ -69,12 +69,11 @@ def test_block_gas_before_chain() -> None:
 
 
 # A frame transaction of EIP-8141 on chain 1.
-# It is the decreasing_keys transaction test of EIP-8250 in tests-bogota-devnet@v2.0.0.
+# It is the decreasing_keys transaction test of EIP-8250 in tests-bogota-devnet@v2.0.0,
+# with its signature list removed, as EIP-8141 removes it from the payload at bogota-devnet-3.
 FRAME_TX = bytes.fromhex(
-    "06f89401c202018094f6c3a9edc1afa0ad5b720e4d42e1437c43d3b3ffcfce010380c8830186a083061a808080"
-    "f85cf85a0194f6c3a9edc1afa0ad5b720e4d42e1437c43d3b3ff80b84101cbe1210e087fb931010526e1574db3"
-    "f39468af1b65fef377cc87ff9e29716d6879e3e1f5f4df4a0beead623edd09c5416f7abce64b4f95921c11f710"
-    "800a7dccca880de0b6b3a764000080c0"
+    "06f601c202018094f6c3a9edc1afa0ad5b720e4d42e1437c43d3b3ffcfce010380c8830186a083061a808080"
+    "ca880de0b6b3a764000080c0"
 )
 
 

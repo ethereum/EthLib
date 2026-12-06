@@ -96,7 +96,7 @@ theorem jump_invalid {destination : U256} {rest : List U256} (hlt : pc < code.si
   have decoded : Op.ofByte fork evm.code[evm.pc] = some .jump := by
     rw [hbyte]
     exact ofByte_of_decode rfl (Fork.frontier_le _)
-  rw [step_of_instruction hlt decoded instruction_jump,
+  rw [step_of_instruction hlt decoded instruction_jump (fun _ => rfl),
     (jumpStep_eq_error_iff hst (charge_nat (by rw [hg]; exact hgas))).mpr
       (by rw [hj]; exact invalid)]
   rfl
@@ -113,7 +113,7 @@ theorem jumpi_invalid {destination condition : U256} {rest : List U256} (hlt : p
   have decoded : Op.ofByte fork evm.code[evm.pc] = some .jumpi := by
     rw [hbyte]
     exact ofByte_of_decode rfl (Fork.frontier_le _)
-  rw [step_of_instruction hlt decoded instruction_jumpi,
+  rw [step_of_instruction hlt decoded instruction_jumpi (fun _ => rfl),
     (jumpiStep_eq_error_iff hst nonzero (charge_nat (by rw [hg]; exact hgas))).mpr
       (by rw [hj]; exact invalid)]
   rfl

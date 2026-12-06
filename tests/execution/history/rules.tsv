@@ -195,6 +195,7 @@ Execution.Evm.GasCosts.OPCODE_GAS	-	2
 Execution.Evm.GasCosts.OPCODE_GASLIMIT	-	2
 Execution.Evm.GasCosts.OPCODE_GASPRICE	-	2
 Execution.Evm.GasCosts.OPCODE_GT	-	3
+Execution.Evm.GasCosts.OPCODE_HASCLAIM	-	3
 Execution.Evm.GasCosts.OPCODE_ISZERO	-	3
 Execution.Evm.GasCosts.OPCODE_JUMP	-	8
 Execution.Evm.GasCosts.OPCODE_JUMPDEST	-	1
@@ -231,9 +232,7 @@ Execution.Evm.GasCosts.OPCODE_SELFBALANCE	-	5
 Execution.Evm.GasCosts.OPCODE_SGT	-	3
 Execution.Evm.GasCosts.OPCODE_SHL	-	3
 Execution.Evm.GasCosts.OPCODE_SHR	-	3
-Execution.Evm.GasCosts.OPCODE_SIGDATACOPY_BASE	-	3
 Execution.Evm.GasCosts.OPCODE_SIGNEXTEND	-	5
-Execution.Evm.GasCosts.OPCODE_SIGPARAM	-	2
 Execution.Evm.GasCosts.OPCODE_SLOTNUM	-	2
 Execution.Evm.GasCosts.OPCODE_SLT	-	3
 Execution.Evm.GasCosts.OPCODE_SMOD	-	5
@@ -264,7 +263,10 @@ Execution.Evm.GasCosts.TX_VALUE_COST	-	6000
 Execution.Evm.GasCosts.VERY_LOW	-	3
 Execution.Evm.GasCosts.WARM_ACCESS	-	100
 Execution.Evm.GasCosts.ZERO	-	0
+Execution.Evm.LEANSPHINCS_SIGNATURE_LENGTH	-	7740
+Execution.Evm.LEANSPHINCS_VERIFIER_GAS	-	13200
 Execution.Evm.MAX_NONCE	-	18446744073709551615
+Execution.Evm.P256_VERIFIER_GAS	-	6900
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	frontier	500
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	homestead	500
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	daoFork	500
@@ -369,6 +371,7 @@ Execution.Evm.Precompiles.Ripemd160.OUTPUT_BYTES	-	32
 Execution.Evm.Precompiles.Sha256.GAS_BASE	-	60
 Execution.Evm.Precompiles.Sha256.GAS_PER_WORD	-	12
 Execution.Evm.Precompiles.Sha256.OUTPUT_BYTES	-	32
+Execution.Evm.SECP256K1_VERIFIER_GAS	-	3000
 Execution.Evm.STACK_DEPTH_LIMIT	-	1024
 Execution.Evm.STACK_LIMIT	-	1024
 Execution.Evm.WORD_BYTES	-	32
@@ -1702,6 +1705,7 @@ Execution.FrameTransactions.EXPIRY_DATA_LENGTH	-	8
 Execution.FrameTransactions.MAX_FRAMES	-	64
 Execution.FrameTransactions.MAX_NONCE_KEYS	-	16
 Execution.FrameTransactions.MAX_NONCE_SEQ	-	18446744073709551615
+Execution.FrameTransactions.PROOF_CLAIM_LENGTH	-	64
 Execution.History.E2HS_BLOCKS	-	8192
 Execution.History.MAX_ERA1_BLOCKS	-	8192
 Execution.History.MAX_HEADER_LENGTH	-	2048

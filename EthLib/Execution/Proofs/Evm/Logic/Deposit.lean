@@ -109,6 +109,8 @@ The frame that ends the init code is rolled back on a failure, then deposits its
 theorem processCreateMessage_eq_ok {message : Message fork} {state : TransactionState}
     {substate : Substate} {ended : { evm : Evm fork Nat // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0))
+    -- From Hegotá, the code address is no protocol verifier, which runs no code, by EIP-8141.
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
     (noPrecompile : precompileAddress fork message = none)
     (h : processCreateMessage fork message state substate = .ok ended) :
     ∃ prepared stopped, prepareCreation fork state message.currentTarget = .ok prepared ∧
@@ -133,10 +135,10 @@ theorem processCreateMessage_eq_ok {message : Message fork} {state : Transaction
       (startFrame message (startState fork message prepared) substate
         (GasMeter.start message.gas message.reservoir)) (Nat.le_refl _) with
   | error e =>
-    rw [processMessage_map_val noValue noPrecompile hr] at hmap
+    rw [processMessage_map_val noValue plain noPrecompile hr] at hmap
     cases hmap
   | ok stopped =>
-    rw [processMessage_map_val noValue noPrecompile hr] at hmap
+    rw [processMessage_map_val noValue plain noPrecompile hr] at hmap
     have he : rollbackOnError prepared stopped = ev.val := Except.ok.inj hmap
     exact ⟨prepared, stopped, hprep, hr, by rw [he]; exact hdep⟩
 
@@ -148,6 +150,8 @@ def CreatesAs (code : ByteArray) (G : Message fork → TransactionState → Subs
   message.code = code → message.target = none →
     ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) →
     precompileAddress fork message = none →
+    -- From Hegotá, the code address is no protocol verifier, which runs no code, by EIP-8141.
+    message.codeAddress.filter (isProtocolVerifier fork) = none →
     -- `G` holds of the message, of the state that the creation prepares, and of the substate.
     ∀ prepared, prepareCreation fork caller.state message.currentTarget = .ok prepared →
       G message prepared caller.substate.child →
@@ -170,11 +174,12 @@ theorem meets_of_spec_create {code : ByteArray}
         (Q message state substate))
     (bound : Nat) :
     Meets (CreatesAs code G Q) (processRunner fork bound) := by
-  refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile prepared hprep hg => ?_,
+  refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile plain prepared hprep
+      hg => ?_,
     (meets_process fork bound).aborts⟩
   simp only [processRunner, htarget] at ran
   obtain ⟨prepared', stopped, hprep', hrun, hdep⟩ :=
-    processCreateMessage_eq_ok noValue noPrecompile ran
+    processCreateMessage_eq_ok noValue plain noPrecompile ran
   rw [hprep] at hprep'
   cases hprep'
   rcases (SpecUnder.of_spec (callee := fun _ _ _ => True)

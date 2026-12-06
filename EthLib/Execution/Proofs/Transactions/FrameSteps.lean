@@ -16,6 +16,8 @@ Its frames then change the state by a few kinds of step.
 
 It records reads and empties the transient storage.
 
+It proves the claim of a proof frame, which only records reads.
+
 It approves, runs the call of a frame, and rolls back to an earlier state.
 
 A property that each of these steps keeps holds at the end of the frames.
@@ -26,7 +28,7 @@ Each abort of the frames comes from one of these steps, on a state with the prop
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -128,11 +130,11 @@ theorem defaultVerifyCode_approved {state state' : TransactionState} {view : Fra
   dsimp only at h
   split at h
   · cases h
-  · split at h
-    · split at h
-      · exact ⟨_, h⟩
-      · cases h
-    · cases h
+  split at h
+  · cases h
+  split at h
+  · exact ⟨_, h⟩
+  · cases h
 
 /-- The first state of the call of a frame, when the call of the frame at `index` starts. -/
 abbrev framePrepare (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
@@ -172,6 +174,28 @@ theorem framePrepare_rel {R : TransactionState → TransactionState → Prop}
   · exact trans base (read _ _)
   · exact trans (trans base (read _ _)) (read _ _)
 
+/-- The claim of a proof frame only adds reads to the loop state. -/
+theorem proveClaim_readsMore {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
+    {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
+    {run : FrameRun} {holds : Bool} {state : TransactionState}
+    (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (holds, state)) :
+    run.state.ReadsMore state := by
+  unfold proveClaim at h
+  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h
+  obtain ⟨key, msg, proof⟩ := claim
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  repeat' split at h
+  -- Each branch keeps the state, records the read of the verifier, or copies the reads of its run.
+  all_goals try first
+    | cases h; done
+    | cases h; exact .refl _
+    | cases h; exact .recordAccountRead _ _
+  rename_i hrun
+  cases h
+  have hr := readsLe_processMessage hrun
+  exact (TransactionState.ReadsMore.recordAccountRead _ _).trans
+    ⟨rfl, hr.accountReads, hr.storageReads⟩
+
 /-- A property `P` of the state that each step of the frame transaction with `env` keeps. -/
 structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (P : TransactionState → Prop) :
@@ -187,6 +211,11 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
     {e : EvmError}, P state →
     framePrepare fork blockEnv env gasPrice precompiles index frame run state = .error (e, read) →
     P (state.withReadsOf read)
+  /-- The claim of a proof frame keeps it. -/
+  claim : ∀ {index : Nat} {frame : Frame} {run : FrameRun} {holds : Bool}
+    {state : TransactionState}, P run.state →
+    proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (holds, state) →
+    P state
   /-- An approval of the transaction keeps it. -/
   approve : ∀ {state state' : TransactionState} {view : FrameView} {pool pool' : Nat}
     {st st' : FrameTxState} {scope : Nat}, view.env = env → P state →
@@ -214,6 +243,7 @@ theorem always : FrameSteps fork blockEnv env gasPrice precompiles fun _ => True
   read _ _ := trivial
   clearTransient _ := trivial
   withReads _ _ := trivial
+  claim _ _ := trivial
   approve _ _ _ := trivial
   call _ _ _ := trivial
   restore _ _ _ := trivial
@@ -239,6 +269,11 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
     split
     · exact steps.read _ v1
     · exact v1
+  -- A proof frame keeps only the state of its claim.
+  split at h
+  · obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact steps.claim valid hc
   split at h
   · cases h
     exact valid
@@ -277,6 +312,7 @@ theorem readsLe (base : TransactionState) :
   withReads valid hprep := valid.trans (by
     have hr := readsLe_prepareFirstFrame_error hprep
     exact ⟨hr.accountReads, hr.storageReads⟩)
+  claim valid h := valid.trans (proveClaim_readsMore h).readsLe
   approve _ valid h := valid.trans (rel_of_approved TransactionState.ReadsLe.refl
     (fun hab hbc => hab.trans hbc) (fun h => readsLe_modifyState h)
     (fun h => readsLe_modifyState h) (fun h => readsLe_setStorage h) h)
@@ -293,18 +329,20 @@ theorem executeFrame_readsLe {index : Nat} {frame : Frame} {run : FrameRun}
       .ok outcome) : run.state.ReadsLe outcome.run.state :=
   (readsLe run.state).executeFrame h (TransactionState.ReadsLe.refl _)
 
-/-- The aborts of a frame: a missing nonce manager, or an abort of the call of the frame.
+/-- The aborts of a frame: a missing nonce manager, an abort of its call or of its claim.
 
 The nonce manager is missing for keyed nonces, on a state with the property.
 
-The call starts from a state with the property, where its caller holds the value of the frame. -/
+The call starts from a state with the property, where its caller holds the value of the frame.
+
+The claim of a proof frame starts from a loop state with the property. -/
 def FrameAborts (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (P : TransactionState → Prop)
     (e : EvmError) : Prop :=
   -- An approval aborts only for keyed nonces, when the nonce manager has no account.
   (e = .state (.noAccount NONCE_MANAGER) ∧ env.tx.nonceKeys ≠ [] ∧
     ∃ state, P state ∧ state.getAccountOptional NONCE_MANAGER = none) ∨
-    ∃ index frame run state, P state ∧
+    (∃ index frame run state, P state ∧
       -- A frame that sends value calls only once its caller can pay it.
       (frame.value ≠ 0 →
         frame.value.toNat ≤ (state.getAccount (frameOrigin env frame)).balance.toNat) ∧
@@ -315,7 +353,10 @@ def FrameAborts (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxE
         ∃ first, framePrepare fork blockEnv env gasPrice precompiles index frame run state =
           .ok first ∧
           processMessage fork first.message first.state first.substate first.meter first.held =
-            .error e)
+            .error e)) ∨
+    -- Or the claim of a proof frame aborts, from a loop state with the property.
+    ∃ index frame run, P run.state ∧
+      proveClaim fork blockEnv env gasPrice precompiles index frame run = .error e
 
 /-- The default code of a `VERIFY` frame aborts only by an aborted approval. -/
 theorem defaultVerifyCode_aborted {state : TransactionState} {view : FrameView}
@@ -326,11 +367,11 @@ theorem defaultVerifyCode_aborted {state : TransactionState} {view : FrameView}
   dsimp only at h
   split at h
   · cases h
-  · split at h
-    · split at h
-      · exact attemptApproval_aborted h
-      · cases h
-    · cases h
+  split at h
+  · cases h
+  split at h
+  · exact attemptApproval_aborted h
+  · cases h
 
 /-- The default code of a `VERIFY` frame aborts only for keyed nonces with no nonce manager. -/
 theorem defaultVerifyCode_aborted_absent {state : TransactionState} {view : FrameView}
@@ -341,13 +382,13 @@ theorem defaultVerifyCode_aborted_absent {state : TransactionState} {view : Fram
   dsimp only at h
   split at h
   · cases h
-  · split at h
-    · split at h
-      · exact attemptApproval_aborted_absent h
-      · cases h
-    · cases h
+  split at h
+  · cases h
+  split at h
+  · exact attemptApproval_aborted_absent h
+  · cases h
 
-/-- An abort of one frame is an abort of an approval or of its call. -/
+/-- An abort of one frame is an abort of an approval, of its call or of its claim. -/
 theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precompiles P)
     {index : Nat} {frame : Frame} {run : FrameRun} {e : EvmError}
     (h : Transactions.executeFrame fork blockEnv env gasPrice precompiles index frame run =
@@ -365,6 +406,11 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
     split
     · exact steps.read _ v1
     · exact v1
+  -- The claim of a proof frame aborts from the loop state.
+  split at h
+  · rcases bind_eq_error h with hc | ⟨_, -, h⟩
+    · exact .inr (.inr ⟨_, _, _, valid, hc⟩)
+    · cases h
   split at h
   · cases h
   split at h
@@ -388,11 +434,11 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
   · rename_i read hprep
     split at h
     · cases h
-      exact .inr ⟨_, _, _, _, v2, pays, .inl ⟨read, hprep, by assumption⟩⟩
+      exact .inr (.inl ⟨_, _, _, _, v2, pays, .inl ⟨read, hprep, by assumption⟩⟩)
     · cases h
   · rename_i first hprep
     rcases bind_eq_error h with h | ⟨_, -, h⟩
-    · exact .inr ⟨_, _, _, _, v2, pays, .inr ⟨first, hprep, h⟩⟩
+    · exact .inr (.inl ⟨_, _, _, _, v2, pays, .inr ⟨first, hprep, h⟩⟩)
     · split at h <;> cases h
 
 /-! ## The loop -/
@@ -518,7 +564,10 @@ theorem runFrames (steps : FrameSteps fork blockEnv env gasPrice precompiles P) 
     have gout : loop.run.state.ReadsLe outcome.run.state :=
       have g := executeFrame_readsLe (mapError_ok_iff.mp hout)
       ⟨fun a ha => g.accountReads a ha, fun a k hk => g.storageReads a k hk⟩
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 at h
+    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    split at h
+    · cases h
+    change (if _ then _ else _) = _ at h
     split at h
     · cases h
     change (if _ then _ else _) = _ at h
@@ -560,7 +609,10 @@ theorem runFrames_error (steps : FrameSteps fork blockEnv env gasPrice precompil
     have gout : loop.run.state.ReadsLe outcome.run.state :=
       have g := executeFrame_readsLe (mapError_ok_iff.mp hout)
       ⟨fun a ha => g.accountReads a ha, fun a k hk => g.storageReads a k hk⟩
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 at h
+    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    split at h
+    · cases h
+    change (if _ then _ else _) = _ at h
     split at h
     · cases h
     change (if _ then _ else _) = _ at h

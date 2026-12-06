@@ -46,6 +46,8 @@ theorem step_followsTables {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
   rw [dite_eq_left_of_eq_true (eq_true hlt)] at h
   simp only [hop] at h
   split at h
+  · cases h
+  split at h
   · -- An instruction that gives the next frame.
     rename_i run hrun
     obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
@@ -74,17 +76,23 @@ theorem step_eq_error_of_stackWords_eq_none {evm : Evm fork Meter} {op : Op}
       simp only [instruction, stackOnlyStep, show Fork.glamsterdam ≤ fork from since, ↓reduceIte]
       rfl
     obtain ⟨e, he, h⟩ := dupnStep_eq_error hwords
-    exact ⟨e, he, by simp only [hi, h]; rfl⟩
+    exact ⟨e, he, by
+      simp only [hi, h, Op.pureAdmitted, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+        ↓reduceIte]; rfl⟩
   · have hi : instruction (Meter := Meter) fork .swapn = some swapnStep := by
       simp only [instruction, stackOnlyStep, show Fork.glamsterdam ≤ fork from since, ↓reduceIte]
       rfl
     obtain ⟨e, he, h⟩ := swapnStep_eq_error hwords
-    exact ⟨e, he, by simp only [hi, h]; rfl⟩
+    exact ⟨e, he, by
+      simp only [hi, h, Op.pureAdmitted, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+        ↓reduceIte]; rfl⟩
   · have hi : instruction (Meter := Meter) fork .exchange = some exchangeStep := by
       simp only [instruction, stackOnlyStep, show Fork.glamsterdam ≤ fork from since, ↓reduceIte]
       rfl
     obtain ⟨e, he, h⟩ := exchangeStep_eq_error hwords
-    exact ⟨e, he, by simp only [hi, h]; rfl⟩
+    exact ⟨e, he, by
+      simp only [hi, h, Op.pureAdmitted, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+        ↓reduceIte]; rfl⟩
 
 /-- Each error of the step of a frame follows the tables of its opcode, at every fork.
 
@@ -97,6 +105,11 @@ theorem step_failsByTables {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
   dsimp (config := { zeta := false }) only [id] at h
   rw [dite_eq_left_of_eq_true (eq_true hlt)] at h
   simp only [hop] at h
+  split at h
+  · -- A pure context bans the opcode, and the error neither aborts nor comes from the stack.
+    have he := Except.error.inj h
+    subst he
+    exact ⟨nofun, nofun, fun _ => rfl⟩
   split at h
   · -- An instruction that gives the next frame.
     rename_i run hrun
@@ -221,6 +234,8 @@ theorem step_halts_of_gasLeft_lt {evm : Evm fork StateGasMeter} {op : Op}
     dsimp (config := { zeta := false }) only [id] at h
     rw [dite_eq_left_of_eq_true (eq_true hlt)] at h
     simp only [hop] at h
+    split at h
+    · cases h
     split at h
     · -- An instruction that gives the next frame charges its price first, or halts.
       rename_i run hrun

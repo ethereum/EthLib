@@ -67,7 +67,7 @@ private theorem prepareFirstFrame_nonce_code {chainId : Nat} {message : Message 
     · exact hcode
     · -- Before Pectra, no code names a delegate.
       have hnot : ¬fork ≥ .pectra := Nat.not_le.mpr hp
-      simp only [hnot, ↓reduceIte, reduceCtorEq] at hdel
+      simp [hnot] at hdel
 
 /-- The message of a transaction keeps or raises a nonce above 0, and never marks its account.
 

@@ -655,7 +655,9 @@ theorem goodAt_depositCode (hyp : CodeHyp code) {message : Message fork}
       exact hgood
     · have selected : precompileAddress fork message = none := by
         simp [precompileAddress, hcode]
-      have hout := apart evm (run.reaches_of_call selected herr)
+      have plain : message.codeAddress.filter (isProtocolVerifier fork) = none := by
+        simp [hcode]
+      have hout := apart evm (run.reaches_of_call selected plain herr)
       rw [hmessage] at hs
       exact hgood.of_keepsAt (keepsAt_setCode hyp hs (Ne.symm hne) hout)
   · have hs : after.state = evm.state.restoreTxState state := by
@@ -701,11 +703,15 @@ theorem goodAt_processMessage_induction (hyp : CodeHyp code)
       (he ▸ good : GoodAt address code Inv _).of_keepsAt (keepsAt_staticStep h)⟩
   refine processMessage_frame_byKind (F := F) (Mcall := CallGood address code Inv)
     (Mcreate := CreateGood address code Inv)
-    (fun {bound runChild evm after within} runs hpre h => ?_)
+    (fun {bound runChild evm after within} runs hpre hplain h => ?_)
+    (fun evm selected plain skipped => kept (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
+      ⟨_, .skipPrecompile evm _ selected plain skipped⟩)
+    (fun selected plain enabled h => kept (staticStep_runPrecompile h)
+      ⟨_, .precompile selected plain enabled h⟩)
     (fun evm selected skipped => kept (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
-      ⟨_, .skipPrecompile evm _ selected skipped⟩)
-    (fun selected enabled h => kept (staticStep_runPrecompile h)
-      ⟨_, .precompile selected enabled h⟩)
+      ⟨_, .verifierSkip evm selected skipped⟩)
+    (fun evm selected enabled => kept (staticStep_exceptionalHalt evm _)
+      ⟨_, .verifierHalt evm selected enabled⟩)
     (fun {message state entry substate entrySubstate meter ended} hentry hrun => ?_)
     (fun {message state prepared substate meter evm after} hp hm hd => ?_) n
   · -- Each message keeps the block, has a certificate, and keeps the invariant when it may.
@@ -719,7 +725,7 @@ theorem goodAt_processMessage_induction (hyp : CodeHyp code)
     obtain ⟨log, run⟩ := runBurns_runFrame
       (fun caller message lt ended hran =>
         runBurns_of_childGood (runs caller message lt ended hran)) h
-    refine ⟨message_runFrame h, parent_runFrame parents h, ⟨log, .bodyFrame hpre run⟩,
+    refine ⟨message_runFrame h, parent_runFrame parents h, ⟨log, .bodyFrame hpre hplain run⟩,
       fun message entry substate meter he hs apart good hruns herr => ?_⟩
     have apart' := apart hpre
     subst he

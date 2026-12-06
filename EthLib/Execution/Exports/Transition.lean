@@ -14,6 +14,10 @@ The chain crosses the boundary as three inputs.
 - Its configuration is the typed value of its JSON, in the form of the chain configuration exports.
 - Its state takes the form of the state root export.
 - Its recent blocks, oldest first, are a list, each the fork name, the RLP header and RLP ommers.
+
+The checks of the protocol verifiers are the default ones, which reject every leanSPHINCS proof.
+
+leanVM's verification would link its proof libraries into the extension, so it waits.
 -/
 
 public section

@@ -28,6 +28,13 @@ variable {fork : Fork} {message : Message fork} {gas : Nat} {state : Transaction
   {substate : Substate} {returnData : ByteArray} {bound : Nat}
   {runChild : MessageRunner fork Nat bound} {evm stopped : Evm fork Nat}
 
+/-- Before Glamsterdam, no frame runs in the pure context of a proof frame. -/
+private theorem pure_of_lt_glamsterdam (hglam : fork < .glamsterdam) :
+    message.txEnv.pure = false := by
+  simp only [TransactionEnvironment.pure, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+  exact .inl fun h => absurd (Nat.lt_of_lt_of_le hglam (Nat.le_trans (by decide) h))
+    (Nat.lt_irrefl _)
+
 /-! ## The beacon roots contract -/
 
 /-- A call from another address, with any gas, that ends with no error gets its root.
@@ -35,7 +42,7 @@ variable {fork : Fork} {message : Message fork} {gas : Nat} {state : Transaction
 It holds from Shapella up to BPO5.
 
 Up to BPO5 a frame counts its gas as one number, as the steps of the proof do. -/
-theorem BeaconRoots.get_of_runFrame (hfork : .shapella ≤ fork) (_hglam : fork < .glamsterdam)
+theorem BeaconRoots.get_of_runFrame (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
     -- The input has fewer than `2^256` bytes.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size < 2 ^ 256)
     (start : At BeaconRoots.CODE message 0 [] .empty gas state substate returnData evm)
@@ -48,8 +55,8 @@ theorem BeaconRoots.get_of_runFrame (hfork : .shapella ≤ fork) (_hglam : fork 
     Answer state (BeaconRoots.getRoot (storageOf state message.currentTarget) message.data)
       stopped :=
   -- The theorem with fixed gas asks for 5,100 gas, which covers every path of EIP-4788.
-  SpecG.low (specG_get (gas := gas + 5100) hfork hcaller hsize (Nat.le_add_left _ _))
-    (start.addGas 5100) within hrun hok
+  SpecG.low (specG_get (gas := gas + 5100) hfork hcaller hsize (Nat.le_add_left _ _)
+    (pure_of_lt_glamsterdam hglam)) (start.addGas 5100) within hrun hok
 
 /-! ## The history storage contract -/
 
@@ -58,7 +65,7 @@ theorem BeaconRoots.get_of_runFrame (hfork : .shapella ≤ fork) (_hglam : fork 
 It holds from Shapella up to BPO5.
 
 Up to BPO5 a frame counts its gas as one number, as the steps of the proof do. -/
-theorem HistoryStorage.get_of_runFrame (hfork : .shapella ≤ fork) (_hglam : fork < .glamsterdam)
+theorem HistoryStorage.get_of_runFrame (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The block number is at least 1 and less than `2^256`.
     (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
@@ -75,6 +82,6 @@ theorem HistoryStorage.get_of_runFrame (hfork : .shapella ≤ fork) (_hglam : fo
       (storageOf state message.currentTarget) message.data) stopped :=
   -- The theorem with fixed gas asks for 5,000 gas, which covers every path of EIP-2935.
   SpecG.low (specG_get (gas := gas + 5000) hfork hcaller hnumber hbound hsize
-    (Nat.le_add_left _ _)) (start.addGas 5000) within hrun hok
+    (Nat.le_add_left _ _) (pure_of_lt_glamsterdam hglam)) (start.addGas 5000) within hrun hok
 
 end EthLib.Execution.Blocks

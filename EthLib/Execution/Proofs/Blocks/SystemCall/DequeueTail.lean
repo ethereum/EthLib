@@ -178,6 +178,8 @@ The previous excess plus the count is below `2^256`. -/
 theorem spec_count {S : TransactionState} {ss : Substate} {M : ByteArray} {g p : Nat}
     {x : U256} (hfork : .shapella ≤ fork)
     (hstatic : message.isStatic = false)
+    -- A pure frame halts on SLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     (hp : p + (storageOf S message.currentTarget 1#256).toNat < 2 ^ 256)
     (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
@@ -200,6 +202,7 @@ theorem spec_count {S : TransactionState} {ss : Substate} {M : ByteArray} {g p :
   tail_step
   tail_step
   refine sload_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) (by omega)
+    hpure
     fun g₁ ss₁ hg₁ _ => ?_
   have hacc₁ : ((S.recordStorageRead message.currentTarget (U256.toBeBytes 1#256)
       ).getAccountOptional message.currentTarget).isSome = true := hacc
@@ -263,6 +266,8 @@ It then returns the records, `size` bytes for each request taken. -/
 theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
     {x : U256} (hfork : .shapella ≤ fork)
     (hstatic : message.isStatic = false)
+    -- A pure frame halts on SLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     (hb : previousExcess (storageOf S message.currentTarget 0) +
       (storageOf S message.currentTarget 1#256).toNat < 2 ^ 256)
@@ -278,6 +283,7 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
   tail_step
   tail_step
   refine sload_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) (by omega)
+    hpure
     fun g₁ ss₁ hg₁ _ => ?_
   have hacc₁ : ((S.recordStorageRead message.currentTarget (U256.toBeBytes 0)).getAccountOptional
       message.currentTarget).isSome = true := hacc
@@ -311,7 +317,7 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
       unfold previousExcess
       rw [ite_eq_left hinh]
     rw [hp] at hb
-    refine Spec.consequence (hc.spec_count (p := 0) hfork hstatic hacc₁ hb hM (by omega))
+    refine Spec.consequence (hc.spec_count (p := 0) hfork hstatic hpure hacc₁ hb hM (by omega))
       (fun _ h => h) fun evm h => post evm ?_
     unfold newExcess
     rw [hp]
@@ -337,7 +343,7 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
     rw [hp] at hb
     refine Spec.reshape (s' := [BitVec.ofNat 256 (storageOf S message.currentTarget 0).toNat, x])
       (by simp) rfl rfl ?_
-    refine Spec.consequence (hc.spec_count hfork hstatic hacc₁ hb hM (by omega))
+    refine Spec.consequence (hc.spec_count hfork hstatic hpure hacc₁ hb hM (by omega))
       (fun _ h => h) fun evm h => post evm ?_
     unfold newExcess
     rw [hp]
@@ -349,6 +355,8 @@ It returns the records of the requests it took, which memory holds. -/
 theorem spec_head {S : TransactionState} {ss : Substate} {M : ByteArray} {g max : Nat}
     {r : U256 → U256} (hfork : .shapella ≤ fork)
     (hstatic : message.isStatic = false)
+    -- A pure frame halts on SLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     (hr : storageOf S message.currentTarget = r) (hb : Bounded r)
     -- The records of the most requests that a block takes fit in a word.
@@ -423,7 +431,7 @@ theorem spec_head {S : TransactionState} {ss : Substate} {M : ByteArray} {g max 
     have eF : storageOf S₂ message.currentTarget = setSlot (setSlot r 2 0) 3 0 := by
       rw [funext hw₂.1, funext hw₁.1, hr]
       rfl
-    refine Spec.consequence (hc.spec_excess hfork hstatic hacc₂
+    refine Spec.consequence (hc.spec_excess hfork hstatic hpure hacc₂
       (hr0 _ (by rw [eF]; simp [setSlot]) (by rw [eF]; simp [setSlot])) hM (by omega))
       (fun _ h => h) fun evm h => ?_
     obtain ⟨h1, h2, h3⟩ := h
@@ -448,7 +456,7 @@ theorem spec_head {S : TransactionState} {ss : Substate} {M : ByteArray} {g max 
         setSlot r 2 (BitVec.ofNat 256 ((r 2).toNat + c)) := by
       rw [funext hw₁.1, hr]
       rfl
-    refine Spec.consequence (hc.spec_excess hfork hstatic hacc₁
+    refine Spec.consequence (hc.spec_excess hfork hstatic hpure hacc₁
       (hr0 _ (by rw [eF]; simp [setSlot]) (by rw [eF]; simp [setSlot])) hM (by omega))
       (fun _ h => h) fun evm h => ?_
     obtain ⟨h1, h2, h3⟩ := h

@@ -111,6 +111,8 @@ It holds from Shapella, over the steps that are monotone in gas.
 The block number may be 0, but it must fit a word, or NUMBER fails. -/
 theorem specG_set (hfork : .shapella ≤ fork)
     (hcaller : message.caller = SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     (hbound : message.blockEnv.number < 2 ^ 256)
@@ -172,6 +174,8 @@ theorem specG_set (hfork : .shapella ≤ fork)
 It holds from Shapella, the fork that adds PUSH0, on a frame that may change the state. -/
 theorem spec_set (hfork : .shapella ≤ fork)
     (hcaller : message.caller = SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The block number is at least 1 and less than `2^256`, as the code computes on words.
@@ -188,7 +192,7 @@ theorem spec_set (hfork : .shapella ≤ fork)
       WritesStorage message.currentTarget
         (setHash message.blockEnv.number message.data (storageOf state message.currentTarget))
         state evm.state := by
-  refine Spec.consequence (specG_set hfork hcaller hstatic hacc hbound hgas).toSpec
+  refine Spec.consequence (specG_set hfork hcaller hstatic hpure hacc hbound hgas).toSpec
     (fun _ h => h) ?_
   rintro evm ⟨herr, hout, hw⟩
   -- In those bounds, the slot of the code is the slot of the parent number.
@@ -224,7 +228,8 @@ theorem get_revertG {stack : List U256} (hfork : .shapella ≤ fork)
     (by simp only [STACK_LIMIT]; omega) (by omega)
 
 /-- From byte 54, the code reads the slot of the number `n` and returns its word. -/
-private theorem get_loadG {n : U256} (hfork : .shapella ≤ fork) (hgas : 2300 ≤ gas) :
+private theorem get_loadG {n : U256} (hfork : .shapella ≤ fork) (hgas : 2300 ≤ gas)
+    (hpure : message.txEnv.pure = false) :
     SpecG fork (At CODE message 54 [n] .empty gas state substate returnData)
       (Answer state (some (storageOf state message.currentTarget (slot n.toNat)))) := by
   evm_stepG [CODE, CODE_NUMBER]
@@ -233,7 +238,7 @@ private theorem get_loadG {n : U256} (hfork : .shapella ≤ fork) (hgas : 2300 �
   rw [mod_eq_slot]
   refine SpecG.seq (sloadG (code := CODE) (pc := 59) (gas := gas - 11) (key := slot n.toNat)
     (rest := []) (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER])
-    (by evm_code [CODE, CODE_NUMBER]) rfl (Nat.le_trans (sloadPrice_le _) (by omega))) ?_
+    (by evm_code [CODE, CODE_NUMBER]) rfl (Nat.le_trans (sloadPrice_le _) (by omega)) hpure) ?_
   refine SpecG.consequence (returnWordG hfork (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER])
@@ -264,7 +269,9 @@ theorem specG_get (hfork : .shapella ≤ fork)
     -- The input has fewer than `2^256` bytes.
     --
     -- The frame has at least 5,000 gas.
-    (hsize : message.data.size < 2 ^ 256) (hgas : 5000 ≤ gas) :
+    (hsize : message.data.size < 2 ^ 256) (hgas : 5000 ≤ gas)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
       -- The frame returns the hash that the storage holds for the input, or reverts with no output.
       --
@@ -324,8 +331,7 @@ theorem specG_get (hfork : .shapella ≤ fork)
           omega
         evm_stepG [CODE, CODE_NUMBER]
         simp only [hle, ite_true]
-        refine get_loadG hfork ?_
-        omega
+        exact get_loadG hfork (by omega) hpure
       · have hc2 : greaterThan (sub (BitVec.ofNat 256 message.blockEnv.number)
             (loadWord message.data 0 32)) 8191#256 ≠ 0 := by
           rw [greaterThan, hdiff]
@@ -363,7 +369,9 @@ The block number may be 0, but it must fit a word, or NUMBER fails.
 Its state reads as the state it starts from. -/
 theorem specG_reads (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hbound : message.blockEnv.number < 2 ^ 256)
-    (hgas : 5000 ≤ gas) :
+    (hgas : 5000 ≤ gas)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
       fun evm => TransactionState.ReadsAs evm.state state := by
   have hc : equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
@@ -374,7 +382,7 @@ theorem specG_reads (hfork : .shapella ≤ fork)
   have load : ∀ {n : U256} {g : Nat}, 2300 ≤ g →
       SpecG fork (At CODE message 54 [n] .empty g state substate returnData)
         fun evm => TransactionState.ReadsAs evm.state state := fun hg =>
-    SpecG.consequence (get_loadG hfork hg) (fun _ h => h) fun _ h => h.1
+    SpecG.consequence (get_loadG hfork hg hpure) (fun _ h => h) fun _ h => h.1
   have revert : ∀ {stack : List U256} {g : Nat}, stack.length ≤ 4 → 10 ≤ g →
       SpecG fork (At CODE message 66 stack .empty g state substate returnData)
         fun evm => TransactionState.ReadsAs evm.state state := fun hl hg =>
@@ -431,14 +439,16 @@ theorem spec_get (hfork : .shapella ≤ fork)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
     --
     -- The frame has at least 5,000 gas.
-    (hsize : message.data.size < 2 ^ 256) (hgas : 5000 ≤ gas) :
+    (hsize : message.data.size < 2 ^ 256) (hgas : 5000 ≤ gas)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- The frame returns the hash that the storage holds for the input, or reverts with no output.
       --
       -- Its state reads as the state it starts from.
       (Answer state (getHash message.blockEnv.number (storageOf state message.currentTarget)
         message.data)) :=
-  (specG_get hfork hcaller hnumber hbound hsize hgas).toSpec
+  (specG_get hfork hcaller hnumber hbound hsize hgas hpure).toSpec
 
 /-! ## The system call -/
 
@@ -447,6 +457,12 @@ theorem addedAt_HISTORY_STORAGE_ADDRESS :
     Precompiles.addedAt HISTORY_STORAGE_ADDRESS.toU256.toNat = none := by
   rw [HISTORY_STORAGE_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked]
   rfl
+
+/-- The history storage address is not a protocol verifier. -/
+theorem isProtocolVerifier_HISTORY_STORAGE_ADDRESS :
+    isProtocolVerifier fork HISTORY_STORAGE_ADDRESS = false :=
+  isProtocolVerifier_of_mem_SYSTEM_CONTRACTS (contract := HISTORY_STORAGE_CONTRACT)
+    (by simp [SYSTEM_CONTRACTS])
 
 /-- The code is not a delegation indicator: it has 83 bytes, not 23. -/
 theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
@@ -475,11 +491,12 @@ theorem systemCall_set {env : BlockEnvironment fork} {block : State.BlockState} 
   systemCall_of_writesStorage (P := fun _ => True) (fun _ => .empty) _
     (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_CODE) hcode
     (by simp [CODE, NatCode.size_ofNat])
-    addedAt_HISTORY_STORAGE_ADDRESS delegatedAddress_CODE trivial
-    fun message _ _ hcaller htarget hstatic henv hdata hgas hacc _ => by
+    addedAt_HISTORY_STORAGE_ADDRESS isProtocolVerifier_HISTORY_STORAGE_ADDRESS
+    delegatedAddress_CODE trivial
+    fun message _ _ hcaller htarget hstatic henv hdata hpure hgas hacc _ => by
       subst henv hdata
       rw [← htarget]
-      exact spec_set (Nat.le_trans (by decide) hfork) hcaller hstatic (htarget ▸ hacc)
+      exact spec_set (Nat.le_trans (by decide) hfork) hcaller hstatic hpure (htarget ▸ hacc)
         hnumber hbound (by
           rw [hgas]
           have := storageGasScale_le fork
@@ -509,7 +526,8 @@ theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body mid : Body
   simp only [startSystemCalls_unfold, bumpBody_of_isEmpty hbump, BEACON_ROOTS_CONTRACT,
     HISTORY_STORAGE_CONTRACT, hdencun, ↓reduceDIte, hbeacon, bind, Except.bind, hjoin,
     Except.mapError, hfork, ↓reduceIte,
-    systemCall_of_empty (Nat.le_trans (by decide) hfork) hcode addedAt_HISTORY_STORAGE_ADDRESS,
+    systemCall_of_empty (Nat.le_trans (by decide) hfork) hcode addedAt_HISTORY_STORAGE_ADDRESS
+      isProtocolVerifier_HISTORY_STORAGE_ADDRESS,
     BodyState.join_recordAccountRead]
 
 end EthLib.Execution.Blocks.HistoryStorage

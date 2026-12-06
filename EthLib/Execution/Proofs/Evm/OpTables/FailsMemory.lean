@@ -292,9 +292,9 @@ theorem txparamStep_fails {evm : Evm fork Meter} {e : EvmError}
 /-- Each read of two words fails by its tables. -/
 theorem twoWordRead_fails {evm : Evm fork Meter} {e : EvmError}
     (h : framedataloadStep evm = .error e ∨ frameparamStep evm = .error e ∨
-      sigparamStep evm = .error e ∨ txtraceStep evm = .error e) :
+      txtraceStep evm = .error e) :
     FailsByTables 2 1 evm e := by
-  rcases h with h | h | h | h <;>
+  rcases h with h | h | h <;>
   · rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
     · exact .pop (.refl _) h
     rcases Base.bind_eq_error h with h | ⟨⟨_, e2⟩, h2, h⟩
@@ -314,8 +314,30 @@ theorem twoWordRead_fails {evm : Evm fork Meter} {e : EvmError}
     · exact .push (((popWord_moves h1).trans (popWord_moves h2)).trans (chargeGas_moves h3)) h
     · cases h
 
+/-- HASCLAIM fails by its tables. -/
+theorem hasclaimStep_fails {evm : Evm fork Meter} {e : EvmError}
+    (h : hasclaimStep evm = .error e) : FailsByTables 3 1 evm e := by
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+  · exact .pop (.refl _) h
+  have m1 := popWord_moves h1
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e2⟩, h2, h⟩
+  · exact .pop m1 h
+  have m2 := m1.trans (popWord_moves h2)
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e3⟩, h3, h⟩
+  · exact .pop m2 h
+  have m3 := m2.trans (popWord_moves h3)
+  rcases Base.bind_eq_error h with h | ⟨e4, h4, h⟩
+  · rw [chargeGas_eq_error h]
+    exact .outOfGas
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · rw [available_error h]
+    exact .unavailable
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · exact .push (m3.trans (chargeGas_moves h4)) h
+  · cases h
+
 /-- A copy of four words fails by its tables. -/
-theorem fourWordCopy_fails {base : Nat} {source : FrameTxEnv → U256 → Option ByteArray}
+theorem fourWordCopy_fails {base : Nat} {source : FrameView → U256 → Option ByteArray}
     {evm : Evm fork Meter} {e : EvmError}
     (h : frameCopy base source evm = .error e ∨ eventdatacopyStep evm = .error e) :
     FailsByTables 4 0 evm e := by
@@ -398,8 +420,8 @@ theorem frameStep_fails {op : Op} {f : Evm fork Meter → Except EvmError (Evm f
     case txparam => exact txparamStep_fails h
     case framedataload => exact twoWordRead_fails (.inl h)
     case frameparam => exact twoWordRead_fails (.inr (.inl h))
-    case sigparam => exact twoWordRead_fails (.inr (.inr (.inl h)))
-    case txtrace => exact twoWordRead_fails (.inr (.inr (.inr h)))
+    case hasclaim => exact hasclaimStep_fails h
+    case txtrace => exact twoWordRead_fails (.inr (.inr h))
     case eventdatacopy => exact fourWordCopy_fails (base := 0) (source := fun _ _ => none) (.inr h)
     all_goals exact fourWordCopy_fails (.inl h)
   · cases hf

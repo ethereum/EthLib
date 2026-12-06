@@ -442,6 +442,10 @@ theorem pays_callStep {kind : CallKind} {evm : Evm fork FrameGasMeter}
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
+  -- A pure context fails a call to an impure callee.
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
   have pa := gasSpent_accessAddress e1 call.address
   rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
   rw [hacc] at pa
@@ -633,12 +637,14 @@ theorem pays_step {evm : Evm fork FrameGasMeter} {result : StepResult fork Frame
     split at h
     · cases h
     · split at h
-      · rename_i hrun
-        obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact stateRel_instruction he noncesPaid hrun hr
+      · cases h
       · split at h
-        · exact pays_messageInstruction he noncesPaid ‹_› h
-        · cases h
+        · rename_i hrun
+          obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
+          exact stateRel_instruction he noncesPaid hrun hr
+        · split at h
+          · exact pays_messageInstruction he noncesPaid ‹_› h
+          · cases h
   · obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
     cases hr
     exact stateRel_of_gasSpent (gasSpent_refl _) he

@@ -532,7 +532,7 @@ private theorem cls_frameStep [LawfulGasMeter Meter] {op : Op}
   · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
     case approve => exact cls_approveStep evm
     all_goals
-      simp only [txparamStep, framedataloadStep, frameCopy, frameparamStep, sigparamStep,
+      simp only [txparamStep, framedataloadStep, frameCopy, frameparamStep, hasclaimStep,
         txtraceStep, eventdatacopyStep]
       cls
   · cases hstep
@@ -618,10 +618,12 @@ private theorem cls_step [LawfulGasMeter Meter] (evm : Evm fork Meter) :
     split
     · exact Cls.throw nofun
     · split
-      · exact Cls.map _ (cls_instruction (by assumption) evm)
+      · exact Cls.throw nofun
       · split
-        · exact cls_messageInstruction (by assumption) evm
-        · exact Cls.throw nofun
+        · exact Cls.map _ (cls_instruction (by assumption) evm)
+        · split
+          · exact cls_messageInstruction (by assumption) evm
+          · exact Cls.throw nofun
   · exact Cls.map _ (Cls.ok _)
 
 /-- A step fails with an error of the state only in four ways.

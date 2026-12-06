@@ -305,15 +305,15 @@ theorem stepRules_payerKept :
 theorem RunBurns.message_eq {start : BurnStart fork Meter} {ended : Evm fork Meter}
     {log : BurnLog} (h : RunBurns fork Meter start ended log) : ended.message = start.message := by
   induction h with
-  | stopped | skipPrecompile => rfl
-  | halt | failedResume => exact (staticStep_exceptionalHalt _ _).message
+  | stopped | skipPrecompile | verifierSkip => rfl
+  | halt | failedResume | verifierHalt => exact (staticStep_exceptionalHalt _ _).message
   | next _ hstep _ ih => exact ih.trans (StepRules.step_keepsMessageCode hstep).1
   | child _ hstep _ resumed _ _ ihTail =>
     -- The caller of the message has the message of the frame that sends it.
     exact ihTail.trans ((sameContext_of_step_eq_child hstep resumed).message.trans
       ((message_incorporateChild _ _).trans (StepRules.step_keepsMessageCode hstep).1.1))
-  | bodyFrame _ _ ih => exact ih
-  | precompile _ _ hrun => exact (staticStep_runPrecompile hrun).message
+  | bodyFrame _ _ _ ih => exact ih
+  | precompile _ _ _ hrun => exact (staticStep_runPrecompile hrun).message
   | call _ _ _ ih => exact (message_rollbackOnError _ _).trans ih
   | createRollback _ _ deposit _ _ ih | createKeep _ _ deposit _ ih =>
     exact (message_depositCode deposit).trans ih
@@ -335,9 +335,9 @@ theorem RunBurns.payer_isSome {start : BurnStart fork Meter} {ended : Evm fork M
   have ofStatic : ∀ {a b : Evm fork Meter}, StaticStep a b →
       a.substate.frame.payer.isSome → b.substate.frame.payer.isSome := fun h hp => h.payer ▸ hp
   induction h with
-  | stopped | skipPrecompile => exact payer
-  | halt | failedResume => exact ofStatic (staticStep_exceptionalHalt _ _) payer
-  | precompile _ _ hrun => exact ofStatic (staticStep_runPrecompile hrun) payer
+  | stopped | skipPrecompile | verifierSkip => exact payer
+  | halt | failedResume | verifierHalt => exact ofStatic (staticStep_exceptionalHalt _ _) payer
+  | precompile _ _ _ hrun => exact ofStatic (staticStep_runPrecompile hrun) payer
   | next _ hstep _ ih =>
     exact ih (stepRules_payerKept.step_of_approve (fun _ ha => approve ha) hstep payer)
   | child _ hstep run resumed _ ihRun ihTail =>
@@ -350,7 +350,7 @@ theorem RunBurns.payer_isSome {start : BurnStart fork Meter} {ended : Evm fork M
     split
     · exact hchild
     · exact kc
-  | bodyFrame _ _ ih => exact ih payer
+  | bodyFrame _ _ _ ih => exact ih payer
   | @call _ _ _ _ entrySubstate _ _ _ entered _ _ ih =>
     have := ih (by
       show entrySubstate.frame.payer.isSome = true
@@ -415,9 +415,9 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
       fun hne => (approveStep_eq_ok ha).2.1 ▸ hne,
       fun _ hx => by rw [(approveStep_writes ha).1]; exact hx⟩
   induction h with
-  | stopped | skipPrecompile => exact ⟨.refl _ _, id⟩
-  | halt | failedResume => exact ofStatic (staticStep_exceptionalHalt _ _)
-  | precompile _ _ hrun => exact ofStatic (staticStep_runPrecompile hrun)
+  | stopped | skipPrecompile | verifierSkip => exact ⟨.refl _ _, id⟩
+  | halt | failedResume | verifierHalt => exact ofStatic (staticStep_exceptionalHalt _ _)
+  | precompile _ _ _ hrun => exact ofStatic (staticStep_runPrecompile hrun)
   | next running hstep _ ih =>
     have hne := away _ (.here _)
     have k := T.step_of_approve (approve keys) hstep
@@ -467,7 +467,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     rw [same.state, state_incorporateChild, same.substate] at htail
     exact ⟨(kc.1.2 hne).trans (hrun.1.trans htail.1), fun hx =>
       htail.2 (unmarked_incorporateChild (kc.2.2 hne hx) (hrun.2 (kc.2.2 hne hx)))⟩
-  | bodyFrame selected _ ih => exact ih (fun r hr => away r (.body selected hr)) trivial keys
+  | bodyFrame selected _ _ ih => exact ih (fun r hr => away r (.body selected hr)) trivial keys
   | @call message state entry substate entrySubstate meter ended log entered _ parent ih =>
     have hrun := ih (fun r hr => away r (.call entered hr)) trivial (keys.imp_right fun p => by
       show entrySubstate.frame.payer.isSome = true

@@ -260,11 +260,13 @@ theorem processMessage_messageStatePaid_induction (n : Nat) :
         MessageStatePaid allowance message state substate meter ended.val) :=
   processMessage_frame_byKind
     (F := fun a b => StateInv allowance a → StateRel allowance a b)
-    (fun runs _ h hinv => stateRel_runFrame (fun c m l e hr => by
+    (fun runs _ _ h hinv => stateRel_runFrame (fun c m l e hr => by
         rw [← childRelByKind_self]
         exact runs c m l e hr) hinv h)
+    (fun evm _ _ _ _ => stateRel_of_gasSpent_stop (gasSpent_refl evm) rfl)
+    (fun _ _ _ h _ => stateRel_runPrecompile h)
     (fun evm _ _ _ => stateRel_of_gasSpent_stop (gasSpent_refl evm) rfl)
-    (fun _ _ h _ => stateRel_runPrecompile h)
+    (fun _ _ _ _ => stateRel_exceptionalHalt (gasSpent_refl _) _)
     (fun entered frame => messagePaid_call entered frame)
     (fun _ paid h => messagePaid_create paid h)
     n

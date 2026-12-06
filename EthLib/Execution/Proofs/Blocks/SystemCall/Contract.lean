@@ -226,6 +226,7 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
     {Q : TransactionState → TransactionState → ByteArray → Prop}
     (hparis : .paris ≤ fork) (hcode : codeAt block target = .ok code)
     (hpre : Precompiles.addedAt target.toU256.toNat = none)
+    (hverifier : isProtocolVerifier fork target = false)
     (hdelegate : delegatedAddress code = none)
     (hrun : ∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas),
@@ -233,6 +234,8 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
       message.caller = SYSTEM_ADDRESS → message.currentTarget = target →
       -- It may change the state, and it carries the block and the data.
       message.isStatic = false → message.blockEnv = env → message.data = data →
+      -- It is no proof frame, so it runs outside the pure context.
+      message.txEnv.pure = false →
       -- It runs the code of the contract.
       --
       -- It starts from the state of the block, with the read of the contract recorded.
@@ -262,10 +265,15 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
       Precompiles.isPrecompile, hpre]
   obtain ⟨stopped, ran, herr, hq⟩ := hrun first.message first.state first.substate first.meter
     first.held (by subst hF; rfl) (by subst hF; rfl) (by subst hF; rfl) (by subst hF; rfl)
-    (by subst hF; rfl) (by subst hF; rfl) (by subst hF; rfl) (by subst hF; rfl)
     (by subst hF; rfl)
+    (by
+      subst hF
+      simp [Transactions.FirstFrame.ofMeter, systemMessage, TransactionEnvironment.pure])
+    (by subst hF; rfl) (by subst hF; rfl) (by subst hF; rfl) (by subst hF; rfl)
   have hp := processMessage_map_val (result := .ok stopped)
-    (by subst hF; simp [Transactions.FirstFrame.ofMeter, systemMessage]) hpre'
+    (by subst hF; simp [Transactions.FirstFrame.ofMeter, systemMessage]) (by
+      subst hF
+      simp [Transactions.FirstFrame.ofMeter, systemMessage, hverifier]) hpre'
     (by rw [hstart]; exact ran)
   have noRollback : rollbackOnError first.state stopped = stopped := by
     simp [rollbackOnError, herr]
@@ -297,6 +305,8 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
     (hcode : codeAt block target = .ok code) (hsize : code.size ≠ 0)
     -- The address is not a precompile, and the code is not a delegation indicator.
     (hpre : Precompiles.addedAt target.toU256.toNat = none)
+    -- From Hegotá, the address is not a protocol verifier, whose message runs no code.
+    (hverifier : isProtocolVerifier fork target = false)
     (hdelegate : delegatedAddress code = none)
     -- The code must stop with no error, from every frame that a system call starts.
     (hspec : ∀ (message : Message fork) (state : TransactionState) (substate : Substate),
@@ -304,6 +314,8 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
       message.caller = SYSTEM_ADDRESS → message.currentTarget = target →
       -- It may change the state.
       message.isStatic = false → message.blockEnv = env → message.data = data →
+      -- It is no proof frame, so it runs outside the pure context.
+      message.txEnv.pure = false →
       -- It has the gas of a system call, and the account of the contract exists.
       message.gas = SYSTEM_TRANSACTION_GAS → (state.getAccountOptional target).isSome = true →
       -- It starts from the state of the block, with the read of the contract recorded.
@@ -324,23 +336,23 @@ theorem systemCall_of_spec {env : BlockEnvironment fork} {block : State.BlockSta
   by_cases hglam : fork < .glamsterdam
   · rw [systemCall_of_lt_glamsterdam hglam,
       ← systemSubstate_of_lt_glamsterdam (env := env) (target := target) hglam]
-    refine processSystemMessage_of_run Nat hparis hcode hpre hdelegate
-      fun message state substate meter held hcaller htarget hstatic henv hdata hcodeM hstate
-        hmeter hheld => ?_
+    refine processSystemMessage_of_run Nat hparis hcode hpre hverifier hdelegate
+      fun message state substate meter held hcaller htarget hstatic henv hdata hpure hcodeM
+        hstate hmeter hheld => ?_
     change message.gas = meter at hheld
     subst hheld
     have hgas : message.gas = SYSTEM_TRANSACTION_GAS := hmeter
-    exact (hspec message state substate hcaller htarget hstatic henv hdata hgas
+    exact (hspec message state substate hcaller htarget hstatic henv hdata hpure hgas
       (hacc state hstate) hstate).runFrame (at_startFrame hcodeM state substate) held
   · rw [systemCall_of_glamsterdam (Nat.le_of_not_gt hglam)]
-    refine processSystemMessage_of_run StateGasMeter hparis hcode hpre hdelegate
-      fun message state substate meter held hcaller htarget hstatic henv hdata hcodeM hstate
-        hmeter hheld => ?_
+    refine processSystemMessage_of_run StateGasMeter hparis hcode hpre hverifier hdelegate
+      fun message state substate meter held hcaller htarget hstatic henv hdata hpure hcodeM
+        hstate hmeter hheld => ?_
     subst hmeter
     have hgas : message.gas = SYSTEM_TRANSACTION_GAS := hheld
     let low : Evm fork Nat := startFrame message state substate message.gas
     obtain ⟨stopped, reached, halted, herr, hq⟩ := hspec message state substate hcaller
-      htarget hstatic henv hdata hgas (hacc state hstate) hstate low
+      htarget hstatic henv hdata hpure hgas (hacc state hstate) hstate low
       (at_startFrame hcodeM _ _)
     have hbound : low.pc ∈ opcodePositions low.code :=
       mem_opcodePositions_iff.mpr (.here (by change 0 < message.code.size; rw [hcodeM]; omega))
@@ -366,6 +378,8 @@ theorem systemCall_of_writesStorage {env : BlockEnvironment fork} {block : State
     -- The code is not a delegation indicator.
     (hcode : codeAt block target = .ok code) (hsize : code.size ≠ 0)
     (hpre : Precompiles.addedAt target.toU256.toNat = none)
+    -- From Hegotá, the address is not a protocol verifier, whose message runs no code.
+    (hverifier : isProtocolVerifier fork target = false)
     (hdelegate : delegatedAddress code = none)
     -- The storage of the contract in the block meets `P`.
     (hread : P (storageOf (.ofBlock block) target))
@@ -373,6 +387,7 @@ theorem systemCall_of_writesStorage {env : BlockEnvironment fork} {block : State
     (hspec : ∀ (message : Message fork) (state : TransactionState) (substate : Substate),
       message.caller = SYSTEM_ADDRESS → message.currentTarget = target →
       message.isStatic = false → message.blockEnv = env → message.data = data →
+      message.txEnv.pure = false →
       message.gas = SYSTEM_TRANSACTION_GAS → (state.getAccountOptional target).isSome = true →
       P (storageOf state target) →
       -- Such a frame counts its gas with one counter, at every fork.
@@ -389,9 +404,9 @@ theorem systemCall_of_writesStorage {env : BlockEnvironment fork} {block : State
         out.state :=
   systemCall_of_spec (Q := fun S post out => out = output (storageOf S target) ∧
       WritesStorage target (store (storageOf S target)) S post)
-    hparis supported hcode hsize hpre hdelegate
-    fun message state substate hcaller htarget hstatic henv hdata hgas hacc hstate =>
-      hspec message state substate hcaller htarget hstatic henv hdata hgas hacc
+    hparis supported hcode hsize hpre hverifier hdelegate
+    fun message state substate hcaller htarget hstatic henv hdata hpure hgas hacc hstate =>
+      hspec message state substate hcaller htarget hstatic henv hdata hpure hgas hacc
         (by subst hstate; exact hread)
 
 /-! ## The system contracts of a fork -/
@@ -417,6 +432,20 @@ theorem addedAt_of_mem_SYSTEM_CONTRACTS {contract : SystemContract}
       CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS, BUILDER_DEPOSIT_CONTRACT_ADDRESS,
       BUILDER_EXIT_CONTRACT_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked] <;> rfl
 
+/-- No system contract sits at the address of a protocol verifier. -/
+theorem isProtocolVerifier_of_mem_SYSTEM_CONTRACTS {contract : SystemContract}
+    (h : contract ∈ SYSTEM_CONTRACTS) : isProtocolVerifier fork contract.address = false := by
+  simp only [SYSTEM_CONTRACTS, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [isProtocolVerifier, protocolVerifierAddresses, BEACON_ROOTS_CONTRACT,
+      HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT, CONSOLIDATION_REQUEST_CONTRACT,
+      BUILDER_DEPOSIT_CONTRACT, BUILDER_EXIT_CONTRACT, BEACON_ROOTS_ADDRESS,
+      HISTORY_STORAGE_ADDRESS, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS,
+      CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS, BUILDER_DEPOSIT_CONTRACT_ADDRESS,
+      BUILDER_EXIT_CONTRACT_ADDRESS, FrameTransactions.SECP256K1_VERIFIER,
+      FrameTransactions.P256_VERIFIER, FrameTransactions.LEANSPHINCS_VERIFIER] <;>
+    intro _ <;> refine ⟨?_, ?_, ?_⟩ <;> decide
+
 /-- A system call to a system contract of the fork runs the code at its address to its end.
 
 The call meets `Q` when every frame that a system call starts on that code meets `Q`. -/
@@ -435,7 +464,7 @@ theorem systemCall_of_mem_systemContracts {env : BlockEnvironment fork}
     (hspec : ∀ (message : Message fork) (state : TransactionState) (substate : Substate),
       message.caller = SYSTEM_ADDRESS → message.currentTarget = contract.address →
       message.isStatic = false → message.blockEnv = env → message.data = data →
-      message.gas = SYSTEM_TRANSACTION_GAS →
+      message.txEnv.pure = false → message.gas = SYSTEM_TRANSACTION_GAS →
       (state.getAccountOptional contract.address).isSome = true →
       state = (TransactionState.ofBlock block).recordAccountRead contract.address →
       Spec fork (At code message 0 [] .empty message.gas state substate .empty)
@@ -445,21 +474,23 @@ theorem systemCall_of_mem_systemContracts {env : BlockEnvironment fork}
       Q ((TransactionState.ofBlock block).recordAccountRead contract.address) out.state
         out.output :=
   systemCall_of_spec (paris_le_of_mem_systemContracts hmem) supported hcode hsize
-    (addedAt_of_mem_SYSTEM_CONTRACTS (List.mem_filter.mp hmem).1) hdelegate hspec
+    (addedAt_of_mem_SYSTEM_CONTRACTS (List.mem_filter.mp hmem).1)
+    (isProtocolVerifier_of_mem_SYSTEM_CONTRACTS (List.mem_filter.mp hmem).1) hdelegate hspec
 
 /-! ## A system call to no code -/
 
 private theorem processSystemMessage_empty (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
     {env : BlockEnvironment fork} {block : State.BlockState} {target : Address}
     {data : ByteArray} (hfork : .paris ≤ fork) (hcode : codeAt block target = .ok .empty)
-    (hpre : Precompiles.addedAt target.toU256.toNat = none) :
+    (hpre : Precompiles.addedAt target.toU256.toNat = none)
+    (hverifier : isProtocolVerifier fork target = false) :
     (processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env target data)
       (.ofBlock block) (systemSubstate env target)).map (fun out =>
         SystemCallOutput.mk out.state out.output out.error) =
       .ok ⟨(TransactionState.ofBlock block).recordAccountRead target, .empty, none⟩ := by
   obtain ⟨⟨_, _, _⟩, h, rfl, rfl, rfl⟩ := processSystemMessage_of_run Meter
-    (Q := fun start post out => post = start ∧ out = .empty) hfork hcode hpre
-    delegatedAddress_empty fun _ _ _ _ _ _ _ _ _ _ hcodeM _ _ _ =>
+    (Q := fun start post out => post = start ∧ out = .empty) hfork hcode hpre hverifier
+    delegatedAddress_empty fun _ _ _ _ _ _ _ _ _ _ _ hcodeM _ _ _ =>
       ⟨_, runFrame_startFrame_of_code_empty hcodeM, rfl, rfl, rfl⟩
   exact h
 
@@ -471,14 +502,16 @@ The code lookup must succeed: unavailable code is not empty code. -/
 theorem systemCall_of_empty {env : BlockEnvironment fork} {block : State.BlockState}
     {target : Address} {data : ByteArray} (hfork : .paris ≤ fork)
     (hcode : codeAt block target = .ok .empty)
-    (hpre : Precompiles.addedAt target.toU256.toNat = none) :
+    (hpre : Precompiles.addedAt target.toU256.toNat = none)
+    -- From Hegotá, the address is not a protocol verifier, whose message runs no code.
+    (hverifier : isProtocolVerifier fork target = false) :
     systemCall env block target data =
       .ok ⟨(TransactionState.ofBlock block).recordAccountRead target, .empty, none⟩ := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [systemCall_of_glamsterdam hglam]
-    exact processSystemMessage_empty StateGasMeter hfork hcode hpre
+    exact processSystemMessage_empty StateGasMeter hfork hcode hpre hverifier
   · rw [systemCall_of_lt_glamsterdam (Nat.lt_of_not_le hglam),
       ← systemSubstate_of_lt_glamsterdam (env := env) (target := target) (Nat.lt_of_not_le hglam)]
-    exact processSystemMessage_empty Nat hfork hcode hpre
+    exact processSystemMessage_empty Nat hfork hcode hpre hverifier
 
 end EthLib.Execution.Blocks.SystemContract

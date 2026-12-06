@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCode
 
@@ -58,6 +59,9 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (parent : B
     ⟨(keepsNonceOrCode_of_getAccountOptional fun _ => rfl).2 address valid.1, valid.2⟩
   withReads valid _ :=
     ⟨(keepsNonceOrCode_of_getAccountOptional fun _ => rfl).2 address valid.1, valid.2⟩
+  claim valid h :=
+    have hc := proveClaim_sameWrites h
+    ⟨(hc.1.keepsNonceOrCode hc.2.1).2 address valid.1, hc.2.1.trans valid.2⟩
   approve _ valid h := by
     -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
     have keeps : KeepsAt address _ _ := rel_of_approved (P := KeepsAt address)
@@ -133,6 +137,7 @@ theorem processFrameTransaction_ne_noAccount (hfork : .spuriousDragon ≤ fork)
       read := fun a v => v.imp_right (base.read a)
       clearTransient := fun v => v.imp_right base.clearTransient
       withReads := fun v hr => v.imp_right (base.withReads · hr)
+      claim := fun v hc => v.imp_right (base.claim · hc)
       approve := fun he v ha => v.imp_right (base.approve he · ha)
       call := fun v hprep hrun => v.imp_right (base.call · hprep hrun)
       restore := fun vrun vpoint hle => vrun.elim .inl fun vr =>
@@ -142,7 +147,7 @@ theorem processFrameTransaction_ne_noAccount (hfork : .spuriousDragon ≤ fork)
   rcases steps.processFrameTransaction_error h vin with
     aborts | ⟨_, _, _, _, -, credited, he⟩
   · rcases aborts with ⟨-, keys, s, vs, absent⟩ | ⟨index, frame, run, s, vs, -,
-      ⟨read, prepared, -⟩ | ⟨first, prepared, ran⟩⟩
+      ⟨read, prepared, -⟩ | ⟨first, prepared, ran⟩⟩ | ⟨index, frame, run, vs, claimed⟩
     -- An approval aborts only for keyed nonces with no account at the nonce manager.
     · have hnc := (vs.resolve_left keys).1
       unfold HasNonceOrCode TransactionState.getAccount at hnc
@@ -162,6 +167,22 @@ theorem processFrameTransaction_ne_noAccount (hfork : .spuriousDragon ≤ fork)
         · exact .inl (Nat.pos_iff_ne_zero.mp hn)
         · exact .inr hc
       exact processMessage_ne_noAccount approve (hosts_prepareFirstFrame rfl prepared) address ran
+    -- The claim reads code, or calls its verifier at an account with code, in the frame.
+    · rcases proveClaim_error claimed with ⟨se, hse, he⟩ |
+        ⟨message, substate, meter, held, hframe, -, hcode, ran⟩
+      · cases he
+        exact getCode_ne_noAccount _ _ _ hse
+      · have approve : ApproveHosted fork message.txEnv
+            (run.state.recordAccountRead (env.tx.resolveTarget frame)) := by
+          intro view hview
+          rw [hframe] at hview
+          cases hview
+          refine vs.imp id fun v => settled_of_getAccount ?_
+          rcases (keepsAt_read NONCE_MANAGER _ _).1 v.1 with hn | hc
+          · exact .inl (Nat.pos_iff_ne_zero.mp hn)
+          · exact .inr hc
+        exact processMessage_ne_noAccount approve (fun _ => settled_of_getAccount (.inr hcode))
+          address ran
   -- A credit fails only for an overflow of the balance.
   · cases he
     cases TransactionState.error_createEther credited

@@ -99,7 +99,7 @@ theorem branchTableG {n m : Fin 33} (hn : n.val ≠ 0) (hm : m.val ≠ 0) {x : U
       (state := state) (substate := substate) (returnData := returnData)
       (pc := pc + 1 + (1 + n)) (x := key) (y := x)
       (rest := x :: rest) (gas := gas - 3 - 3) l2 b2
-      (ofByte_of_decode (op := .eq) rfl (Fork.frontier_le _)) instruction_eq
+      (ofByte_of_decode (op := .eq) rfl (Fork.frontier_le _)) instruction_eq (fun _ => rfl)
       (by simp only [OPCODE_EQ, VERY_LOW]; omega)
     have h4 := pushG (fork := fork) (code := code) (message := message) (memory := memory)
       (state := state) (substate := substate) (returnData := returnData)

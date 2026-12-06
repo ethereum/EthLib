@@ -494,7 +494,7 @@ private theorem noMiss_frameStep [LawfulGasMeter Meter] {op : Op}
     case txparam => simp only [txparamStep]; no_miss
     case framedataload => simp only [framedataloadStep]; no_miss
     case frameparam => simp only [frameparamStep]; no_miss
-    case sigparam => simp only [sigparamStep]; no_miss
+    case hasclaim => simp only [hasclaimStep]; no_miss
     case txtrace => simp only [txtraceStep]; no_miss
     case eventdatacopy => simp only [eventdatacopyStep]; no_miss
     all_goals simp only [frameCopy]; no_miss
@@ -539,6 +539,8 @@ private theorem noMiss_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : 
   refine ErrorsMeet.bind (by simp only [popCallOperands, popCallValue]; no_miss)
     fun ⟨call, e1⟩ h1 => ?_
   dsimp only
+  split
+  · exact ErrorsMeet.bind (ErrorsMeet.throw nofun) fun _ h => by cases h
   split
   · exact ErrorsMeet.bind (ErrorsMeet.throw nofun) fun _ h => by cases h
   refine ErrorsMeet.bind (noMiss_checkGas _ _) fun _ _ => ?_
@@ -588,6 +590,8 @@ theorem step_ne_missingCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
     split
     · nofun
     · split
+      · nofun
+      split
       · exact NoMiss.ne (ErrorsMeet.map _ (noMiss_instruction (by assumption) available)) codeHash
       · split
         · exact (noMiss_messageInstruction (by assumption) available).ne codeHash

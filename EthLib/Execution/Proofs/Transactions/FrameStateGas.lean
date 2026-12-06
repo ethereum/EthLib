@@ -109,7 +109,7 @@ theorem processFrameTransaction_stateGas_le_ratio {blockEnv : BlockEnvironment f
   have hsum := processFrameTransaction_stateGas_le_sum hframe h
   rw [sum_frameStateBound] at hsum
   -- The static rules hold the frames to 64 and their execution gas limits to the cap.
-  obtain ⟨-, hLen, -, -, -, -, -, -, -, -, hCap, -⟩ :=
+  obtain ⟨-, hLen, -, -, -, -, -, -, -, hCap, -, -⟩ :=
     validateFrameTransaction_ok (validateFrameTransaction_of_check hCheck)
   unfold executionLimits at hCap
   have hExec : frameStateRatio * (env.tx.frames.map fun f => f.limits.execution.toNat).sum ≤
@@ -153,17 +153,10 @@ theorem defaultVerifyCode_pool_ge {state state' : TransactionState} {view : Fram
     (hKeys : view.env.tx.nonceKeys.length ≤ MAX_NONCE_KEYS)
     (h : defaultVerifyCode fork state view pool st frame = .approved state' pool' st') :
     pool ≤ pool' + frameApprovalAllowance := by
-  unfold defaultVerifyCode at h
-  dsimp only at h
-  split at h
-  · cases h
-  split at h
-  · split at h
-    · have := attemptApproval_pool_ge h
-      have := nonceStateGas_le (state := state) hKeys
-      omega
-    · cases h
-  · cases h
+  obtain ⟨scope, h⟩ := defaultVerifyCode_approved h
+  have := attemptApproval_pool_ge h
+  have := nonceStateGas_le (state := state) hKeys
+  omega
 
 /-- The first frame of a frame keeps the state gas of the frame as its baseline.
 
@@ -239,6 +232,11 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
     rw [frameStateBound, hbudget]
     exact Nat.le_refl _
   unfold frameStateAllowance at hBound
+  -- A proof frame records no state gas.
+  split at h
+  · obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact Nat.zero_le _
   split at h
   · cases h
     exact Nat.zero_le _

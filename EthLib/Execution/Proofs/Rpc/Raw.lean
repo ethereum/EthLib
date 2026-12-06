@@ -44,17 +44,30 @@ theorem ofBlock_eq_ok {α : Type} {v : ChainView} {p : BlockParam}
   rcases v.resolve p with e | _ | r <;> simp [bind, Except.bind, throw, throwThe,
     MonadExceptOf.throw]
 
-/-- The bytes of a transaction hash to the hash that names it in the request. -/
+/-- The bytes of a transaction of a type other than 6 hash to the hash that names it.
+
+A frame transaction, of type 6, hashes its signature hash and its proofs instead. -/
 theorem keccak256_rawTransaction {v : ChainView} {hash : Hash32} {raw : ByteArray}
-    (h : v.rawTransaction hash = .ok raw) : keccak256 raw = hash := by
+    (h : v.rawTransaction hash = .ok raw)
+    (hFrame : raw.data[0]? ≠ some FrameTransactions.FRAME_TX_TYPE) : keccak256 raw = hash := by
   unfold rawTransaction at h
   rcases hf : v.findTransaction hash with _ | ⟨r, tx, index⟩
   · simp [hf] at h
   · simp only [hf] at h
     obtain ⟨-, -, hhash⟩ := findTransaction_some hf
     have he := mapError_ok_iff.mp h
-    simp only [transactionHash, he, bind, Except.bind, pure, Except.pure] at hhash
-    exact Except.ok.inj hhash
+    cases tx with
+    | frame f =>
+      -- The bytes of a frame transaction start with its type.
+      simp only [encodeTransaction, map_ok_iff] at he
+      obtain ⟨payload, -, rfl⟩ := he
+      refine absurd ?_ hFrame
+      simp only [typedBytes, ByteArray.data_append]
+      rw [Array.getElem?_append_left (by simp)]
+      rfl
+    | _ =>
+      simp only [transactionHash, he] at hhash
+      exact Except.ok.inj hhash
 
 /-- The header object of a block reports the hash that the node keeps for it. -/
 theorem getObjVal_hash_headerObject (r : BlockRecord) :

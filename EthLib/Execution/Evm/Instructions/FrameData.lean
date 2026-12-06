@@ -53,8 +53,10 @@ def framedataloadStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) 
   let (index, evm) ← popWord evm
   let evm ← chargeGas evm OPCODE_FRAMEDATALOAD
   -- EIP-8141, `FRAMEDATALOAD`: an exceptional halt for a frame index out of bounds.
+  --
+  -- It halts too in a proof frame, and for the index of one.
   let view ← available evm.message.txEnv.frame
-  let data ← available (view.env.frameData index)
+  let data ← available (FrameTxEnv.frameData view index)
   -- The read of CALLDATALOAD, from the data of the frame.
   let evm ← pushWord evm (loadWord data offset.toNat 32)
   return advance evm
@@ -62,7 +64,7 @@ def framedataloadStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) 
 /-- A copy to memory of the bytes that `source` gives for an index, from an offset.
 
 The bytes read as zeros past their end, as for CALLDATACOPY. -/
-def frameCopy (base : Nat) (source : FrameTxEnv → U256 → Option ByteArray)
+def frameCopy (base : Nat) (source : FrameView → U256 → Option ByteArray)
     (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let (start, evm) ← popWord evm
   let (offset, evm) ← popWord evm
@@ -73,7 +75,7 @@ def frameCopy (base : Nat) (source : FrameTxEnv → U256 → Option ByteArray)
   let evm ← chargeGasAndMemory evm cost [(start, size)]
   -- An exceptional halt when the transaction lacks the bytes, once the price is paid.
   let view ← available evm.message.txEnv.frame
-  let data ← available (source view.env index)
+  let data ← available (source view index)
   let value := bufferBytes data offset.toNat size.toNat
   return advance { evm with memory := memoryWrite evm.memory start.toNat value }
 
@@ -88,15 +90,15 @@ def frameparamStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := 
   let evm ← pushWord evm value
   return advance evm
 
-/-- SIGPARAM: push a value of a signature entry, chosen by its index and a key. -/
-def sigparamStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
-  let (index, evm) ← popWord evm
-  let (param, evm) ← popWord evm
-  let evm ← chargeGas evm OPCODE_SIGPARAM
-  -- EIP-8141, `SIGPARAM`.
+/-- HASCLAIM: push 1 if a proof frame proves the claim of a key on a message by a verifier. -/
+def hasclaimStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
+  let (verifier, evm) ← popWord evm
+  let (key, evm) ← popWord evm
+  let (msg, evm) ← popWord evm
+  let evm ← chargeGas evm OPCODE_HASCLAIM
+  -- EIP-8141, `HASCLAIM`: an exceptional halt outside a frame transaction.
   let view ← available evm.message.txEnv.frame
-  let value ← available (view.env.sigParam index param)
-  let evm ← pushWord evm value
+  let evm ← pushWord evm (if view.env.hasClaim verifier key msg then 1 else 0)
   return advance evm
 
 /-- The frame that runs, when it is an assertion frame, or the halt of an instruction elsewhere. -/
@@ -188,8 +190,7 @@ def frameStep (fork : Fork) (op : Op) :
     | .framedataload => some framedataloadStep
     | .framedatacopy => some (frameCopy OPCODE_FRAMEDATACOPY_BASE FrameTxEnv.frameData)
     | .frameparam => some frameparamStep
-    | .sigparam => some sigparamStep
-    | .sigdatacopy => some (frameCopy OPCODE_SIGDATACOPY_BASE FrameTxEnv.signatureData)
+    | .hasclaim => some hasclaimStep
     | .txtrace => some txtraceStep
     | .eventdatacopy => some eventdatacopyStep
     | _ => none

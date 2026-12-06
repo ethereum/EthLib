@@ -241,23 +241,41 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
     {Mcall Mcreate : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
     -- The fact must hold of each run of a frame whose message selects no precompile.
     --
+    -- That message calls no protocol verifier.
+    --
     -- That run may use a runner that ends each call by `Mcall` and each creation by `Mcreate`.
     (frame : ∀ {bound : Nat} {runChild : MessageRunner fork Meter bound}
       {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound},
       RunnerEnsures (ChildRelByKind Mcall Mcreate) runChild →
       precompileAddress fork evm.message = none →
+      evm.message.codeAddress.filter (isProtocolVerifier fork) = none →
       runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after →
       F evm after)
     -- It must hold of each precompile skipped, whose frame just stops.
+    --
+    -- A message to a protocol verifier runs no precompile.
     (skip : ∀ {address : Nat} (evm : Evm fork Meter),
       precompileAddress fork evm.message = some address →
+      evm.message.codeAddress.filter (isProtocolVerifier fork) = none →
       (evm.message.disablePrecompiles = true ∨ runPrecompile fork address evm = .ok none) →
       F evm { evm with running := false })
     -- It must hold of each precompile that runs.
     (precompile : ∀ {address : Nat} {evm after : Evm fork Meter},
       precompileAddress fork evm.message = some address →
+      evm.message.codeAddress.filter (isProtocolVerifier fork) = none →
       evm.message.disablePrecompiles = false → runPrecompile fork address evm = .ok (some after) →
       F evm after)
+    -- It must hold of each message to a protocol verifier, from Hegotá, by EIP-8141.
+    --
+    -- Its frame just stops when the message disables precompiles.
+    (verifierSkip : ∀ {address : Base.Address} (evm : Evm fork Meter),
+      evm.message.codeAddress.filter (isProtocolVerifier fork) = some address →
+      evm.message.disablePrecompiles = true → F evm { evm with running := false })
+    -- Otherwise its frame halts in the verifier.
+    (verifierHalt : ∀ {address : Base.Address} (evm : Evm fork Meter),
+      evm.message.codeAddress.filter (isProtocolVerifier fork) = some address →
+      evm.message.disablePrecompiles = false →
+      F evm (exceptionalHalt evm (.protocolVerifierCall address)))
     -- A call must satisfy `Mcall` after its rollback, when the fact relates its start to its end.
     (call : ∀ {message : Message fork} {state entry : TransactionState}
       {substate entrySubstate : Substate} {meter : Meter} {ended : Evm fork Meter},
@@ -297,6 +315,29 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
       split at hdo
       all_goals obtain ⟨state1, hm, hdo⟩ := Base.bind_ok_iff.mp hdo
       all_goals
+        rcases hv : message.codeAddress.filter (isProtocolVerifier fork) with _ | vaddr
+        rotate_left
+        · simp only [hv] at hdo
+          split at hdo
+          · cases hdo
+            exact call (by first
+                | exact Or.inr ⟨‹message.shouldTransferValue = true ∧ message.value ≠ 0›,
+                    Base.mapError_ok_iff.mp hm,
+                    by first | rfl | (split <;> first | rfl | contradiction)⟩
+                | (cases hm
+                   exact Or.inl ⟨‹_›, rfl,
+                     by first | rfl | (split <;> first | rfl | contradiction)⟩))
+              (verifierSkip _ hv ‹_›)
+          · cases hdo
+            exact call (by first
+                | exact Or.inr ⟨‹message.shouldTransferValue = true ∧ message.value ≠ 0›,
+                    Base.mapError_ok_iff.mp hm,
+                    by first | rfl | (split <;> first | rfl | contradiction)⟩
+                | (cases hm
+                   exact Or.inl ⟨‹_›, rfl,
+                     by first | rfl | (split <;> first | rfl | contradiction)⟩))
+              (verifierHalt _ hv (Bool.eq_false_iff.mpr ‹_›))
+        simp only [hv] at hdo
         rcases hpa : precompileAddress fork message with _ | addr
         · simp only [hpa] at hdo
           split at hdo
@@ -310,7 +351,7 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
                 | (cases hm
                    exact Or.inl ⟨‹_›, rfl,
                      by first | rfl | (split <;> first | rfl | contradiction)⟩))
-              (frame ?_ hpa hrun)
+              (frame ?_ hpa hv hrun)
             rintro caller' message' lt ⟨c, used⟩ hrun'
             dsimp only at hrun'
             unfold ChildRelByKind
@@ -333,7 +374,7 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
                 | (cases hm
                    exact Or.inl ⟨‹_›, rfl,
                      by first | rfl | (split <;> first | rfl | contradiction)⟩))
-              (skip _ hpa (.inl ‹_›))
+              (skip _ hpa hv (.inl ‹_›))
           · split at hdo
             · rename_i after hrp
               cases hdo
@@ -344,7 +385,7 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
                 | (cases hm
                    exact Or.inl ⟨‹_›, rfl,
                      by first | rfl | (split <;> first | rfl | contradiction)⟩))
-                (precompile hpa (Bool.eq_false_iff.mpr ‹_›) hrp)
+                (precompile hpa hv (Bool.eq_false_iff.mpr ‹_›) hrp)
             · rename_i hnone
               cases hdo
               exact call (by first
@@ -354,7 +395,7 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
                 | (cases hm
                    exact Or.inl ⟨‹_›, rfl,
                      by first | rfl | (split <;> first | rfl | contradiction)⟩))
-                (skip _ hpa (.inr (by split at hnone <;> first | exact hnone | contradiction)))
+                (skip _ hpa hv (.inr (by split at hnone <;> first | exact hnone | contradiction)))
             · cases hdo
     refine ⟨callCase, ?_⟩
     intro message state substate meter held hn ended h
@@ -416,10 +457,11 @@ theorem processMessage_rel_byKind [LawfulGasMeter Meter]
         Mcreate message state substate meter ended.val) :=
   -- The proof is by strong induction on the gas of the message, for calls and creations together.
   processMessage_frame_byKind (F := fun a b => Inv a → R a b)
-    (fun runs _ h hinv =>
+    (fun runs _ _ h hinv =>
       rel_runFrame refl trans keeps halt (fun hinv _ h => steps hinv h)
         (fun caller message lt ended _ hran => runs caller message lt ended hran) hinv h)
-    (fun evm _ _ hinv => stop evm hinv) (fun _ _ h hinv => precompile h hinv) call create n
+    (fun evm _ _ _ hinv => stop evm hinv) (fun _ _ _ h hinv => precompile h hinv)
+    (fun evm _ _ hinv => stop evm hinv) (fun evm _ _ hinv => halt evm _ hinv) call create n
 
 /-- A relation of messages, as a relation of a caller and a child, is the same for both kinds. -/
 theorem childRelByKind_self

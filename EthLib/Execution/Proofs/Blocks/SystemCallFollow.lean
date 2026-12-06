@@ -200,8 +200,11 @@ theorem exists_rebuildReady_systemCall {fork : Fork} (hfork : .paris ≤ fork)
     ⟨fun _ address _ _ hhash _ => absurd (hempty address) hhash, fun _ address _ => by
       rw [hempty address, getCode_empty_hash]
       exact ⟨_, rfl, isValidDelegation_empty⟩⟩
+  have hverifier : isProtocolVerifier fork BEACON_ROOTS_ADDRESS = false :=
+    SystemContract.isProtocolVerifier_of_mem_SYSTEM_CONTRACTS (contract := BEACON_ROOTS_CONTRACT)
+      (by simp [SYSTEM_CONTRACTS])
   have hcall := SystemContract.systemCall_of_empty (env := env) (block := block)
-    (target := BEACON_ROOTS_ADDRESS) (data := data) hfork hcode hpre
+    (target := BEACON_ROOTS_ADDRESS) (data := data) hfork hcode hpre hverifier
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
   have ready : RebuildReady fork ⟨∅, ∅, ∅⟩ block := RebuildReady.start hcodes hdeleg
   have valid := systemCall_rebuildState hsd hcodes hdeleg hcall

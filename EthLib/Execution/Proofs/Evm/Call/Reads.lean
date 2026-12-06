@@ -34,7 +34,7 @@ With no delegate, it keeps the transaction state. -/
 theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} {known : Nat}
     {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     after.state =
-      match (generalizing := false) (if fork ≥ .pectra then
+      match (generalizing := false) (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then
         (accountCode evm address).toOption.bind delegatedAddress else none) with
       -- Only the delegate is recorded, once its gas check passes.
       | some delegate => evm.state.recordAccountRead delegate
@@ -43,7 +43,8 @@ theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} 
   obtain ⟨code, hcode, h⟩ := Base.bind_ok_iff.mp h
   simp only [hcode, Except.toOption, Option.bind_some]
   dsimp only at h
-  cases hd : (if fork ≥ .pectra then delegatedAddress code else none) with
+  cases hd : (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then
+      delegatedAddress code else none) with
   | none =>
     simp only [hd] at h ⊢
     cases h
@@ -64,7 +65,7 @@ Every other failure aborts the whole execution. -/
 theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known : Nat}
     {e : EvmError} (h : accessDelegation evm address known = .error e) (keep : e.aborts = false) :
     fork ≥ .glamsterdam ∧ e = .outOfGas ∧
-      ∃ delegate, (if fork ≥ .pectra then
+      ∃ delegate, (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then
         (accountCode evm address).toOption.bind delegatedAddress else none) = some delegate ∧
         GasMeter.gasLeft (accessAddress evm delegate).2.gas <
           known + accountAccessCost fork (accessAddress evm delegate).1 := by
@@ -74,7 +75,8 @@ theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known 
     cases keep
   simp only [hcode, Except.toOption, Option.bind_some]
   dsimp only at h
-  cases hd : (if fork ≥ .pectra then delegatedAddress code else none) with
+  cases hd : (if fork ≥ .pectra ∧ !isProtocolVerifier fork address then
+      delegatedAddress code else none) with
   | none =>
     simp only [hd] at h
     cases h
@@ -168,7 +170,7 @@ Call preparation only adds account reads. -/
 theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : CallOperands}
     {result : StepResult fork Meter} (pop : popCallOperands kind evm = .ok (call, popped))
     (h : callStep kind evm = .ok result) :
-    let resolved := if fork ≥ .pectra then
+    let resolved := if fork ≥ .pectra ∧ !isProtocolVerifier fork call.address then
       (accountCode evm call.address).toOption.bind delegatedAddress else none
     -- A call records its target, once its gas check passes, before resolving a delegation.
     let target := evm.state.recordAccountRead call.address
@@ -208,6 +210,10 @@ theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : C
       State.TransactionState.getCode_recordAccountRead, accessedState]
   rw [callStep_eq] at h
   simp only [pop, bind, Except.bind] at h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw] at h
+    cases h
+  -- A pure context fails a call to an impure callee.
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw] at h
     cases h

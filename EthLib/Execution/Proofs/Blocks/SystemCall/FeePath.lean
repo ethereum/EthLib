@@ -128,6 +128,8 @@ theorem jumpi_revert {pc : Nat} {condition : U256} {rest : List U256} (hfork : .
 /-- A call from another address reaches byte 113 with the fee, or reverts under the inhibitor. -/
 theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits 1 fraction (storageOf state message.currentTarget 0).toNat m)
@@ -170,7 +172,7 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
     (rest := [BitVec.ofNat 256 fraction]) (Nat.le_trans (by decide) hfork)
     (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER])
     (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]) rfl
-    (Nat.le_trans (sloadPrice_le _) (by omega))) ?_
+    (Nat.le_trans (sloadPrice_le _) (by omega)) hpure) ?_
   have hle := sloadPrice_le (decide (U256.toBeBytes 0 ∉
     substate.accessedStorageKeys.getD message.currentTarget ∅))
   generalize (if decide (U256.toBeBytes 0 ∉
@@ -222,6 +224,8 @@ theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction reve
     -- The loop of the code fixes the fee at an excess of 0 to 1 wei.
     (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size ≠ c.inputSize)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
     (hbound : message.data.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
@@ -246,7 +250,7 @@ theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction reve
       Nat.mod_eq_of_lt (by omega : c.inputSize < 2 ^ 256)] at this
     omega
   rw [hmin] at hfits
-  refine hc.spec_fee hfork hcaller hfits (by omega) (fun hinh evm h => ?_)
+  refine hc.spec_fee hfork hcaller hpure hfits (by omega) (fun hinh evm h => ?_)
     (fun hinh g ss hg _ => ?_)
   · simp only [getFeeResult, fee, getFee, hinh, ite_true, Option.map_none, ite_self]
     exact h
@@ -309,6 +313,8 @@ theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
     -- The loop of the code fixes the fee at an excess of 0 to 1 wei.
     (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size = c.inputSize)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits c.minFee c.feeFraction (storageOf state message.currentTarget 0).toNat m)
@@ -330,7 +336,7 @@ theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
     rw [hsize]
     simp [equal]
   rw [hmin] at hfits
-  refine hc.spec_fee hfork hcaller hfits (by omega) (fun hinh evm h => ?_)
+  refine hc.spec_fee hfork hcaller hpure hfits (by omega) (fun hinh evm h => ?_)
     (fun hinh g ss hg hlogs => ?_)
   · simp only [pays, fee, getFee, hinh, ite_true]
     exact h

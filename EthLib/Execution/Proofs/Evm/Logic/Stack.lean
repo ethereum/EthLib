@@ -59,11 +59,14 @@ It holds over the steps from frames that are monotone in gas and never abort wit
 theorem ternaryGA {byte : UInt8} {op : Op} {cost : Nat} {f : U256 → U256 → U256 → U256}
     {x y z : U256} {rest : List U256} (hlt : pc < code.size) (hbyte : code[pc] = byte)
     (decoded : Op.ofByte fork byte = some op)
-    (hrun : instruction (Meter := Nat) fork op = some (ternaryOp cost f)) (hgas : cost ≤ gas) :
+    (hrun : instruction (Meter := Nat) fork op = some (ternaryOp cost f))
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true) (hgas : cost ≤ gas) :
     HoareGA fork (At code message pc (x :: y :: z :: rest) memory gas state substate returnData)
       (At code message (pc + 1) (f x y z :: rest) memory (gas - cost) state substate
         returnData) := by
-  apply At.ruleGA hlt hbyte decoded hrun (runMono_ternaryOp cost f) (noAbort_ternaryOp cost f)
+  apply At.ruleGA hlt hbyte decoded hrun admitted (runMono_ternaryOp cost f)
+    (noAbort_ternaryOp cost f)
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [ternaryOp_cons hst, charge_nat (by rw [hg]; exact hgas)]
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], rfl, hmem, by simp [hg], hrun, herr, hout, hs, hss,
@@ -75,21 +78,25 @@ It holds over the steps from frames that are monotone in gas. -/
 theorem ternaryG {byte : UInt8} {op : Op} {cost : Nat} {f : U256 → U256 → U256 → U256}
     {x y z : U256} {rest : List U256} (hlt : pc < code.size) (hbyte : code[pc] = byte)
     (decoded : Op.ofByte fork byte = some op)
-    (hrun : instruction (Meter := Nat) fork op = some (ternaryOp cost f)) (hgas : cost ≤ gas) :
+    (hrun : instruction (Meter := Nat) fork op = some (ternaryOp cost f))
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true) (hgas : cost ≤ gas) :
     HoareG fork (At code message pc (x :: y :: z :: rest) memory gas state substate returnData)
       (At code message (pc + 1) (f x y z :: rest) memory (gas - cost) state substate
         returnData) :=
-  (ternaryGA hlt hbyte decoded hrun hgas).toG
+  (ternaryGA hlt hbyte decoded hrun admitted hgas).toG
 
 /-- A three-operand instruction of the stack, on `x`, `y`, `z`, puts `f x y z` in their place. -/
 theorem ternary {byte : UInt8} {op : Op} {cost : Nat} {f : U256 → U256 → U256 → U256}
     {x y z : U256} {rest : List U256} (hlt : pc < code.size) (hbyte : code[pc] = byte)
     (decoded : Op.ofByte fork byte = some op)
-    (hrun : instruction (Meter := Nat) fork op = some (ternaryOp cost f)) (hgas : cost ≤ gas) :
+    (hrun : instruction (Meter := Nat) fork op = some (ternaryOp cost f))
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true) (hgas : cost ≤ gas) :
     Hoare fork (At code message pc (x :: y :: z :: rest) memory gas state substate returnData)
       (At code message (pc + 1) (f x y z :: rest) memory (gas - cost) state substate
         returnData) :=
-  (ternaryG hlt hbyte decoded hrun hgas).toHoare
+  (ternaryG hlt hbyte decoded hrun admitted hgas).toHoare
 
 /-- POP drops the top word, for 2 gas.
 
@@ -99,7 +106,7 @@ theorem popGA {x : U256} {rest : List U256} (hlt : pc < code.size) (hbyte : code
     HoareGA fork (At code message pc (x :: rest) memory gas state substate returnData)
       (At code message (pc + 1) rest memory (gas - 2) state substate returnData) := by
   apply At.ruleGA hlt hbyte (ofByte_of_decode (op := .pop) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) runMono_pop noAbort_pop
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) runMono_pop noAbort_pop
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [popStep_cons hst, charge_nat (by rw [hg]; exact hgas)]
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], rfl, hmem, by simp [hg, OPCODE_POP, BASE], hrun,
@@ -134,7 +141,7 @@ theorem push0GA (hfork : .shapella ≤ fork) (hlt : pc < code.size) (hbyte : cod
     HoareGA fork (At code message pc stack memory gas state substate returnData)
       (At code message (pc + 1) (0 :: stack) memory (gas - 2) state substate returnData) := by
   apply At.ruleGA hlt hbyte (ofByte_of_decode (op := .push 0) rfl (by simpa [Op.since] using hfork))
-    (instruction_push 0) (runMono_pushN 0) (noAbort_pushN 0)
+    (instruction_push 0) (fun _ => rfl) (runMono_pushN 0) (noAbort_pushN 0)
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [pushN_of_length_lt (by rw [hst]; exact hstack)]
   simp only [Fin.val_zero, ↓reduceIte, OPCODE_PUSH0, BASE]
@@ -176,7 +183,7 @@ theorem swap_of_decodeGA {byte : UInt8} {n : Fin 16} {top x : U256} {rest : List
       (At code message (pc + 1) (x :: rest.set n.val top) memory (gas - 3) state substate
         returnData) := by
   apply At.ruleGA hlt hbyte (ofByte_of_decode decoded (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) (runMono_swapN n) (noAbort_swapN n)
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) (runMono_swapN n) (noAbort_swapN n)
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [swapN_of_getElem? hst hx, charge_nat (by rw [hg]; exact hgas)]
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], rfl, hmem,
@@ -249,7 +256,7 @@ theorem expGA {base exponent : U256} {rest : List U256} (hlt : pc < code.size)
         (gas - (OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE *
           exponentBytes exponent)) state substate returnData) := by
   apply At.ruleGA hlt hbyte (ofByte_of_decode (op := .exp) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) runMono_exp noAbort_exp
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) runMono_exp noAbort_exp
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [expStep_of_cons hst, charge_nat (by rw [hg]; exact hgas)]
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], rfl, hmem, by simp [hg], hrun, herr, hout, hs, hss,
@@ -300,7 +307,7 @@ theorem add_ruleG
       (At code message (pc + 1) (add x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .add) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- ADD replaces `x` and `y` with the sum of `x` and `y` modulo `2^256`.
 
@@ -323,7 +330,7 @@ theorem mul_ruleG
       (At code message (pc + 1) (mul x y :: rest) memory (gas - 5) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .mul) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- MUL replaces `x` and `y` with the product of `x` and `y` modulo `2^256`.
 
@@ -346,7 +353,7 @@ theorem sub_ruleG
       (At code message (pc + 1) (sub x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .sub) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- SUB replaces `x` and `y` with `x` minus `y` modulo `2^256`.
 
@@ -369,7 +376,7 @@ theorem div_ruleG
       (At code message (pc + 1) (div x y :: rest) memory (gas - 5) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .div) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- DIV replaces `x` and `y` with the quotient of `x` by `y`, or 0 when `y` is 0.
 
@@ -392,7 +399,7 @@ theorem sdiv_ruleG
       (At code message (pc + 1) (sdiv x y :: rest) memory (gas - 5) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .sdiv) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- SDIV replaces `x` and `y` with the signed quotient of `x` by `y`, or 0 when `y` is 0.
 
@@ -415,7 +422,7 @@ theorem mod_ruleG
       (At code message (pc + 1) (mod x y :: rest) memory (gas - 5) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .mod) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- MOD replaces `x` and `y` with the remainder of `x` by `y`, or 0 when `y` is 0.
 
@@ -438,7 +445,7 @@ theorem smod_ruleG
       (At code message (pc + 1) (smod x y :: rest) memory (gas - 5) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .smod) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- SMOD replaces `x` and `y` with the signed remainder of `x` by `y`, or 0 when `y` is 0.
 
@@ -461,7 +468,7 @@ theorem addmod_ruleG
       (At code message (pc + 1) (addmod x y z :: rest) memory (gas - 8) state
         substate returnData) :=
   ternaryG hlt hbyte (ofByte_of_decode (op := .addmod) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- ADDMOD replaces `x`, `y` and `z` with the sum of `x` and `y` modulo `z`, or 0 when `z` is 0.
 
@@ -484,7 +491,7 @@ theorem mulmod_ruleG
       (At code message (pc + 1) (mulmod x y z :: rest) memory (gas - 8) state
         substate returnData) :=
   ternaryG hlt hbyte (ofByte_of_decode (op := .mulmod) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- MULMOD replaces `x`, `y` and `z` with the product of `x` and `y` modulo `z`, or 0 when `z` is 0.
 
@@ -509,7 +516,7 @@ theorem signextend_ruleG
       (At code message (pc + 1) (signextend x y :: rest) memory (gas - 5) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .signextend) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- SIGNEXTEND replaces `x` and `y` with `y` sign-extended from its byte `x`.
 
@@ -534,7 +541,7 @@ theorem lt_ruleG
       (At code message (pc + 1) (lessThan x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .lt) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- LT replaces `x` and `y` with 1 when `x < y` as unsigned words, and 0 otherwise.
 
@@ -557,7 +564,7 @@ theorem gt_ruleG
       (At code message (pc + 1) (greaterThan x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .gt) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- GT replaces `x` and `y` with 1 when `x > y` as unsigned words, and 0 otherwise.
 
@@ -580,7 +587,7 @@ theorem slt_ruleG
       (At code message (pc + 1) (signedLessThan x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .slt) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- SLT replaces `x` and `y` with 1 when `x < y` as signed words, and 0 otherwise.
 
@@ -603,7 +610,7 @@ theorem sgt_ruleG
       (At code message (pc + 1) (signedGreaterThan x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .sgt) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- SGT replaces `x` and `y` with 1 when `x > y` as signed words, and 0 otherwise.
 
@@ -626,7 +633,7 @@ theorem eq_ruleG
       (At code message (pc + 1) (equal x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .eq) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- EQ replaces `x` and `y` with 1 when `x = y`, and 0 otherwise.
 
@@ -649,7 +656,7 @@ theorem iszero_ruleG
       (At code message (pc + 1) (isZero x :: rest) memory (gas - 3) state
         substate returnData) :=
   unaryG hlt hbyte (ofByte_of_decode (op := .iszero) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- ISZERO replaces `x` with 1 when `x` is 0, and 0 otherwise.
 
@@ -672,7 +679,7 @@ theorem and_ruleG
       (At code message (pc + 1) (bitwiseAnd x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .and) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- AND replaces `x` and `y` with the bitwise and of `x` and `y`.
 
@@ -695,7 +702,7 @@ theorem or_ruleG
       (At code message (pc + 1) (bitwiseOr x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .or) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- OR replaces `x` and `y` with the bitwise or of `x` and `y`.
 
@@ -718,7 +725,7 @@ theorem xor_ruleG
       (At code message (pc + 1) (bitwiseXor x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .xor) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- XOR replaces `x` and `y` with the bitwise exclusive or of `x` and `y`.
 
@@ -741,7 +748,7 @@ theorem not_ruleG
       (At code message (pc + 1) (bitwiseNot x :: rest) memory (gas - 3) state
         substate returnData) :=
   unaryG hlt hbyte (ofByte_of_decode (op := .not) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- NOT replaces `x` with the bitwise complement of `x`.
 
@@ -766,7 +773,7 @@ theorem byte_ruleG
       (At code message (pc + 1) (getByte x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .byte) rfl (Fork.frontier_le _))
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- BYTE replaces `x` and `y` with byte `x` of `y`, counting from the most significant byte.
 
@@ -792,7 +799,7 @@ theorem shl_ruleG
       (At code message (pc + 1) (bitwiseShl x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .shl) rfl hfork)
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- From Constantinople, SHL replaces `x` and `y` with `y` shifted left by `x` bits.
 
@@ -817,7 +824,7 @@ theorem shr_ruleG
       (At code message (pc + 1) (bitwiseShr x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .shr) rfl hfork)
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- From Constantinople, SHR replaces `x` and `y` with `y` shifted right by `x` bits.
 
@@ -842,7 +849,7 @@ theorem sar_ruleG
       (At code message (pc + 1) (bitwiseSar x y :: rest) memory (gas - 3) state
         substate returnData) :=
   binaryG hlt hbyte (ofByte_of_decode (op := .sar) rfl hfork)
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- From Constantinople, SAR replaces `x` and `y` with the signed right shift of `y` by `x` bits.
 
@@ -867,7 +874,7 @@ theorem clz_ruleG
       (At code message (pc + 1) (countLeadingZeros x :: rest) memory (gas - 5) state
         substate returnData) :=
   unaryG hlt hbyte (ofByte_of_decode (op := .clz) rfl hfork)
-    (instruction_of_stackOnlyStep rfl) hgas
+    (instruction_of_stackOnlyStep rfl) (fun _ => rfl) hgas
 
 /-- From Fusaka, CLZ replaces `x` with the number of leading zero bits of `x`.
 

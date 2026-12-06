@@ -489,6 +489,9 @@ theorem callStep_keeps (rules : MeterRules Q)
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
   let e2 := (accessAddress e1 call.address).2
   have ha := rules.accessAddress_keeps e1 call.address
   have s3 : Q evm.gas (recordAccountRead e2 call.address).gas :=

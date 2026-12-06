@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.NoncesFit
 
 /-!
@@ -55,6 +56,8 @@ theorem frameSteps_noncesFit (parent : BlockState) {blockEnv : BlockEnvironment 
     ⟨NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) valid.1, valid.2⟩
   withReads valid _ :=
     ⟨NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) valid.1, valid.2⟩
+  claim valid h :=
+    FrameNoncesFit.of_sameWrites (proveClaim_sameWrites h).1 (proveClaim_sameWrites h).2.1 valid
   approve _ valid h := by
     -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
     have hp : _ = _ := rel_of_approved (P := fun a b : TransactionState => b.parent = a.parent)

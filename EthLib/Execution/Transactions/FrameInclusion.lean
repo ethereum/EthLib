@@ -87,7 +87,6 @@ def checkFrameInclusion {fork : Fork} (chainId : UInt64) (env : BlockEnvironment
 def FrameIncluded.env {fork : Fork} (included : FrameIncluded fork) (tx : FrameTransaction) :
     Evm.FrameTxEnv :=
   { tx, signatureHash := included.validation.signatureHash
-    resolvedSigners := included.validation.resolvedSigners
     legacyNonce := included.legacyNonce
     standardGasLimit := included.validation.standardGasLimit
     maxCost := included.fees.maxCost }

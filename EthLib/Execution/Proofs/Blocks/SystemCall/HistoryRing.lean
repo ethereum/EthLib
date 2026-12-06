@@ -69,6 +69,30 @@ theorem goodAt_of_writesStorage {S tx : TransactionState} {number : Nat} {word :
   rw [this]
   exact hring slot hslot
 
+/-- In a pure frame, an opcode that the pure context does not admit is stuck.
+
+It halts with an error at every fork and with any gas. -/
+private theorem impure_stuck {code : ByteArray} {pc : Nat} {byte : UInt8} {op : Op}
+    {message : Message fork} {stack : List U256} {memory : ByteArray} {gas : Nat}
+    {state : TransactionState} {substate : Substate} {returnData : ByteArray}
+    (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
+    (hpure : message.txEnv.pure = true) (hadmitted : op.pureAdmitted = false) :
+    HoareG fork (At code message pc stack memory gas state substate returnData) Stuck := by
+  refine Triple.of_imp fun evm hat => ⟨hat.2.2.2.2.2.2.2.1, ?_⟩
+  obtain ⟨hcode, -, hm, hpc, -⟩ := hat
+  rintro k low rfl
+  have hc : low.code = code := hcode
+  have hp : low.pc = pc := hpc
+  have hpl : low.message.txEnv.pure = true := by
+    rw [show low.message = message from hm]
+    exact hpure
+  subst hc hp
+  have hdec : Op.ofByte fork low.code[low.pc] = some op := by rw [hbyte]; exact decoded
+  refine .inl ⟨.impureInstruction low.code[low.pc], ?_⟩
+  simp only [step, stepWith, hlt, ↓reduceDIte, hdec, hpl, hadmitted, Bool.not_false,
+    Bool.and_self, ite_true]
+  rfl
+
 /-- The frame of a call that runs the code, from the system address or not, at any gas. -/
 private theorem hoare_frame (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork)
     {message : Message fork}
@@ -88,11 +112,18 @@ private theorem hoare_frame (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork)
       have := good.1.1
       simp [TransactionState.getAccount, h, State.EMPTY_ACCOUNT] at this
       exact absurd this.symm hyp.hash_ne
+  -- A pure frame halts at the first opcode, CALLER.
+  cases hpure : message.txEnv.pure
+  case true =>
+    exact Triple.consequence (impure_stuck (by evm_code [CODE, CODE_NUMBER])
+      (by evm_code [CODE, CODE_NUMBER]) (ofByte_of_decode (op := .caller) rfl (Fork.frontier_le _))
+      hpure rfl) (fun _ h => h) fun _ h => .inr h
   by_cases hbound : message.blockEnv.number < 2 ^ 256
   · by_cases hcaller : message.caller = SYSTEM_ADDRESS
     · cases hstatic : message.isStatic
       · -- A call from the system address writes the slot of the parent number.
-        refine Triple.consequence (specG_set hfork hcaller hstatic hacc hbound hg) (fun _ h => h)
+        refine Triple.consequence (specG_set hfork hcaller hstatic hpure hacc hbound hg)
+          (fun _ h => h)
           fun _ h => .inl ⟨h.1, goodAt_of_writesStorage good (hat ▸ h.2.2.2)⟩
       · -- A static call from the system address is stuck at SSTORE.
         have hc : equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
@@ -115,7 +146,7 @@ private theorem hoare_frame (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork)
         exact Triple.consequence (sstore_stuck (by evm_code [CODE, CODE_NUMBER])
           (by evm_code [CODE, CODE_NUMBER]) (.inl hstatic)) (fun _ h => h) fun _ h => .inr h
     · -- Any other call only reads.
-      exact Triple.consequence (specG_reads hfork hcaller hbound (by omega)) (fun _ h => h)
+      exact Triple.consequence (specG_reads hfork hcaller hbound (by omega) hpure) (fun _ h => h)
         fun _ h => .inl ⟨h.1, goodAt_of_readsAs good h.2⟩
   · -- A block number that does not fit a word makes NUMBER fail.
     have hbig : 2 ^ 256 ≤ message.blockEnv.number := Nat.le_of_not_lt hbound

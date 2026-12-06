@@ -132,10 +132,8 @@ inductive Op where
   | framedatacopy
   /-- FRAMEPARAM, which pushes a value of a frame, by EIP-8141. -/
   | frameparam
-  /-- SIGPARAM, which pushes a value of a signature entry, by EIP-8141. -/
-  | sigparam
-  /-- SIGDATACOPY, which copies the bytes of an arbitrary signature to memory, by EIP-8141. -/
-  | sigdatacopy
+  /-- HASCLAIM, which tests whether a proof frame proves a claim, by EIP-8141. -/
+  | hasclaim
   /-- TXTRACE, which pushes a value of the net change of the transaction, by EIP-7906. -/
   | txtrace
   /-- EVENTDATACOPY, which copies the data of an event of the transaction to memory, by EIP-7906. -/
@@ -247,8 +245,7 @@ def toByte : Op → UInt8
   | .framedataload => 0xb1
   | .framedatacopy => 0xb2
   | .frameparam => 0xb3
-  | .sigparam => 0xb4
-  | .sigdatacopy => 0xb5
+  | .hasclaim => 0xb4
   -- EIP-7906 gives the bytes of TXTRACE and EVENTDATACOPY.
   | .txtrace => 0xb6
   | .eventdatacopy => 0xb7
@@ -278,8 +275,8 @@ def since : Op → Fork
   -- EIP-7843 adds SLOTNUM, and EIP-8024 DUPN, SWAPN and EXCHANGE, at Glamsterdam.
   | .slotnum | .dupn | .swapn | .exchange => .glamsterdam
   -- EIP-8141 adds APPROVE and the introspection of frame transactions at Hegotá.
-  | .approve | .txparam | .framedataload | .framedatacopy | .frameparam | .sigparam
-  | .sigdatacopy => .hegota
+  | .approve | .txparam | .framedataload | .framedatacopy | .frameparam
+  | .hasclaim => .hegota
   -- EIP-7906 adds TXTRACE and EVENTDATACOPY at Hegotá.
   | .txtrace | .eventdatacopy => .hegota
   -- EIP-8298 adds SETCODEFROM at Hegotá.
@@ -390,8 +387,7 @@ def decode (byte : UInt8) : Option Op :=
     | 0xb1 => some .framedataload
     | 0xb2 => some .framedatacopy
     | 0xb3 => some .frameparam
-    | 0xb4 => some .sigparam
-    | 0xb5 => some .sigdatacopy
+    | 0xb4 => some .hasclaim
     -- EIP-7906.
     | 0xb6 => some .txtrace
     | 0xb7 => some .eventdatacopy
@@ -406,6 +402,35 @@ def ofByte (fork : Fork) (byte : UInt8) : Option Op :=
   --
   -- No fork up to Hegotá removes an opcode or gives a byte to another opcode.
   (decode byte).filter fun op => op.since ≤ fork
+
+/-- Whether a verifier in the pure context of a proof frame may run the opcode.
+
+The rest read the call, other accounts, the chain, the block or the transaction, or call code.
+
+[EIP-8141][eip-8141] lists them, and bans every opcode that a later EIP adds unless it says so.
+
+The writes are admitted: they halt anyway, as in any static call.
+
+STATICCALL is admitted, and its step checks that it calls an allowed precompile.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8141.md#pure-context
+-/
+def pureAdmitted : Op → Bool
+  -- Arithmetic, comparisons, bits and hashing: `0x00` to `0x0b`, `0x10` to `0x1e`, `0x20`.
+  | .stop | .add | .mul | .sub | .div | .sdiv | .mod | .smod | .addmod | .mulmod | .exp
+  | .signextend | .lt | .gt | .slt | .sgt | .eq | .iszero | .and | .or | .xor | .not | .byte
+  | .shl | .shr | .sar | .clz | .keccak256 => true
+  -- The input, which CALLVALUE gives as zero, the own code and the returned data.
+  | .callvalue | .calldataload | .calldatasize | .calldatacopy | .codesize | .codecopy
+  | .returndatasize | .returndatacopy => true
+  -- The stack, memory and control flow.
+  | .pop | .mload | .mstore | .mstore8 | .jump | .jumpi | .pc | .msize | .gas | .jumpdest
+  | .mcopy | .push _ | .dup _ | .swap _ | .dupn | .swapn | .exchange | .«return» | .revert => true
+  -- A call to a precompile.
+  | .staticcall => true
+  -- The writes, which halt in a static call.
+  | .sstore | .tstore | .log _ | .create | .create2 | .selfdestruct => true
+  | _ => false
 
 end Op
 

@@ -76,7 +76,7 @@ theorem mstore8 {start value : U256} {rest : List U256} (hlt : pc < code.size)
           start.toNat ⟨#[UInt8.ofNat value.toNat]⟩)
         (gas - (3 + (extendMemory memory.size [(start, 1)]).cost)) state substate returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .mstore8) rfl (Fork.frontier_le _))
-    instruction_mstore8
+    instruction_mstore8 (fun _ => rfl)
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   subst hmem hg
   have hcost : OPCODE_MSTORE8_BASE = 3 := rfl
@@ -107,6 +107,7 @@ theorem mcopy (hfork : .dencun ≤ fork) {destination source length : U256} {res
           (extendMemory memory.size [(source, length), (destination, length)]).cost))
         state substate returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .mcopy) rfl hfork) instruction_mcopy
+    (fun _ => rfl)
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   subst hmem hg
   have hcost : OPCODE_MCOPY_BASE = 3 := rfl
@@ -123,6 +124,8 @@ theorem copyWith {byte : UInt8} {op : Op} {base : Nat} {data : Evm fork Nat → 
     {buffer : ByteArray} {start offset size : U256} {rest : List U256}
     (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
     (hrun : instruction fork op = some fun evm => copyToMemory base (data evm) evm)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true)
     (hdata : ∀ evm, evm.code = code → evm.message = message → data evm = buffer)
     (hgas : base + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost ≤
       gas) :
@@ -133,7 +136,7 @@ theorem copyWith {byte : UInt8} {op : Op} {base : Nat} {data : Evm fork Nat → 
           start.toNat ⟨(bufferRead buffer offset.toNat size.toNat).toArray⟩)
         (gas - (base + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost))
         state substate returnData) := by
-  apply At.rule hlt hbyte decoded hrun
+  apply At.rule hlt hbyte decoded hrun admitted
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun', herr, hout, hs, hss, hrd⟩
   have hword : OPCODE_COPY_PER_WORD = 3 := rfl
   rw [copyToMemory_cons hst, hdata evm hcode hm]
@@ -157,7 +160,7 @@ theorem calldatacopy {start offset size : U256} {rest : List U256} (hlt : pc < c
         state substate returnData) :=
   copyWith (base := OPCODE_CALLDATACOPY_BASE) hlt hbyte
     (ofByte_of_decode (op := .calldatacopy) rfl (Fork.frontier_le _)) instruction_calldatacopy
-    (fun _ _ hm => by rw [hm]) hgas
+    (fun _ => rfl) (fun _ _ hm => by rw [hm]) hgas
 
 /-- CODECOPY copies a range of the code to memory, with zeros past its end.
 
@@ -175,7 +178,7 @@ theorem codecopy {start offset size : U256} {rest : List U256} (hlt : pc < code.
         state substate returnData) :=
   copyWith (base := OPCODE_CODECOPY_BASE) hlt hbyte
     (ofByte_of_decode (op := .codecopy) rfl (Fork.frontier_le _)) instruction_codecopy
-    (fun _ hc _ => hc) hgas
+    (fun _ => rfl) (fun _ hc _ => hc) hgas
 
 /-- From Byzantium, RETURNDATACOPY copies a range of the return data to memory, by EIP-211.
 
@@ -204,7 +207,8 @@ theorem returndatacopy (hfork : .byzantium ≤ fork) {start offset size : U256}
   dsimp only at ok
   rw [hcost, hword, hmem, hg, charge_nat hgas] at ok
   exact ⟨_, Step.of_code hrun hcode hpc hlt hbyte
-      (ofByte_of_decode (op := .returndatacopy) rfl hfork) instruction_returndatacopy ok,
+      (ofByte_of_decode (op := .returndatacopy) rfl hfork) instruction_returndatacopy
+      (fun _ => rfl) ok,
     ⟨hcode, hj, hm, by simp [hpc], rfl, rfl, rfl, hrun, herr, hout, hs, hss, rfl⟩⟩
 
 /-- From Berlin, EXTCODECOPY copies a range of the code of an account.
@@ -225,7 +229,9 @@ theorem extcodecopy_of_berlin_le (hfork : .berlin ≤ fork)
     --
     -- It also pays 3 gas a word and the growth of memory.
     (hgas : externalBaseCost fork cold + 3 * wordCount size.toNat +
-      (extendMemory memory.size [(start, size)]).cost ≤ gas) :
+      (extendMemory memory.size [(start, size)]).cost ≤ gas)
+    -- A pure frame halts on EXTCODECOPY, by EIP-8141.
+    (hpure : message.txEnv.pure = false) :
     Hoare fork
       (At code message pc (word :: start :: offset :: size :: rest) memory gas state substate
         returnData)
@@ -242,7 +248,7 @@ theorem extcodecopy_of_berlin_le (hfork : .berlin ≤ fork)
           accessedAddresses :=
             substate.accessedAddresses.insert (Base.toAddressMasked word) } returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .extcodecopy) rfl (Fork.frontier_le _))
-    instruction_extcodecopy
+    instruction_extcodecopy (by simp [hpure])
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   have found : accountCode evm (Base.toAddressMasked word) = .ok c := by
     simp [accountCode, hs, hcode, Except.mapError]
@@ -283,6 +289,11 @@ theorem extcodecopy (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
           accessedAddresses :=
             substate.accessedAddresses.insert (Base.toAddressMasked word) } returnData) := by
   rw [← externalBaseCost_of_berlin hfork hglam cold] at hgas ⊢
-  exact extcodecopy_of_berlin_le hfork hlt hbyte hcode hcold hgas
+  -- Before Hegotá, no frame is pure.
+  have early : fork < .hegota := Nat.lt_of_lt_of_le hglam (by decide)
+  have hpure : message.txEnv.pure = false := by
+    simp only [TransactionEnvironment.pure, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+    exact .inl (Nat.not_le_of_lt early)
+  exact extcodecopy_of_berlin_le hfork hlt hbyte hcode hcold hgas hpure
 
 end EthLib.Execution.Evm.Logic

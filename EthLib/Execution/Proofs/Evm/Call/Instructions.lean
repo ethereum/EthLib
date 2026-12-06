@@ -420,10 +420,16 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
         -- Second, from Glamsterdam, the call is CALL with value in a static frame.
         ((fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 ∧
             e = .writeInStaticContext) ∨
-          -- Third, from Glamsterdam, the frame holds less gas than the price the call knows.
+          -- Third, a pure context calls an address that is not a pure precompile, by EIP-8141.
+          (¬(fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0) ∧
+            evm.message.txEnv.pure = true ∧ pureCallee fork call.address = false ∧
+            e = .impureInstruction 0xfa) ∨
+          -- Fourth, from Glamsterdam, the frame holds less gas than the price the call knows.
           --
           -- The call knows that price before it reads.
-          (¬(kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0) ∧ fork ≥ .glamsterdam ∧
+          (¬(kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0) ∧
+            ¬(evm.message.txEnv.pure = true ∧ pureCallee fork call.address = false) ∧
+            fork ≥ .glamsterdam ∧
             GasMeter.gasLeft evm.gas <
               -- The price is the access to the address.
               callBaseCost fork (accessAddress evm call.address).1 +
@@ -470,10 +476,25 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
       · intro h
         cases h
         exact .inl ⟨hs.1, hs.2.1, hs.2.2.1, hs.2.2.2, rfl⟩
-      · rintro (⟨-, -, -, -, rfl⟩ | ⟨hn, -⟩)
+      · rintro (⟨-, -, -, -, rfl⟩ | ⟨hn, -⟩ | ⟨hn, -⟩)
         · rfl
+        · exact absurd hs hn
         · exact absurd hs.2 hn
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hs)]
+      by_cases hpu : evm.message.txEnv.pure = true ∧ pureCallee fork call.address = false
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true (by simpa using hpu))]
+        rw [show (throw (.impureInstruction 0xfa) : Except EvmError Unit) =
+          .error (.impureInstruction 0xfa) from rfl]
+        dsimp only
+        constructor
+        · intro h
+          cases h
+          exact .inr (.inl ⟨hs, hpu.1, hpu.2, rfl⟩)
+        · rintro (⟨h1, h2, h3, h4, -⟩ | ⟨-, -, -, rfl⟩ | ⟨-, hn, -⟩)
+          · exact absurd ⟨h1, h2, h3, h4⟩ hs
+          · rfl
+          · exact absurd hpu hn
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (by simpa using hpu))]
       by_cases hg : fork ≥ .glamsterdam ∧ GasMeter.gasLeft evm.gas <
           callBaseCost fork (accessAddress evm call.address).1 + callValueCost fork call.value +
             (extendMemory evm.memory.size
@@ -484,9 +505,10 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
         constructor
         · intro h
           cases h
-          exact .inr ⟨fun h => hs ⟨hg.1, h⟩, hg.1, hg.2, rfl⟩
-        · rintro (h | ⟨-, -, -, rfl⟩)
+          exact .inr (.inr ⟨fun h => hs ⟨hg.1, h⟩, hpu, hg.1, hg.2, rfl⟩)
+        · rintro (h | ⟨-, h1, h2, -⟩ | ⟨-, -, -, -, rfl⟩)
           · exact absurd ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩ hs
+          · exact absurd ⟨h1, h2⟩ hpu
           · rfl
       · rw [checkGas, gas, ite_eq_right_of_eq_false _ _ (eq_false hg),
           show (pure () : Except EvmError Unit) = .ok () from rfl]
@@ -495,8 +517,9 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
         constructor
         · rintro ⟨-, h⟩
           cases h
-        · rintro (h | ⟨-, h1, h2, -⟩)
+        · rintro (h | ⟨-, h1, h2, -⟩ | ⟨-, -, h1, h2, -⟩)
           · exact absurd ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩ hs
+          · exact absurd ⟨h1, h2⟩ hpu
           · exact absurd ⟨h1, h2⟩ hg
 
 /-- A static CALL with value runs no message, at every fork.
@@ -513,6 +536,8 @@ theorem callStep_of_static_value {evm after : Evm fork Meter} {call : CallOperan
   cases h1
   have m1 : after.message = evm.message := by rw [popCallOperands_eq_ok hp]
   dsimp only at h
+  split at h
+  · cases h
   split at h
   · cases h
   have m2 := (accessAddress_message after call.address).trans m1
@@ -736,6 +761,8 @@ theorem memoryAligned_callStep {kind : CallKind} {evm : Evm fork Meter}
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have m1 : e1.memory = evm.memory := by rw [popCallOperands_eq_ok h1]
   dsimp only at h
+  split at h
+  · cases h
   split at h
   · cases h
   let e2 := (accessAddress e1 call.address).2
