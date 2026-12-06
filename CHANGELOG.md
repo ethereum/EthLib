@@ -2069,7 +2069,7 @@ Not yet released.
 
 - In Lean, the storage invariant of a contract (`Blocks/StorageInvariant.lean`) now covers the frame transactions of EIP-8141.
   `goodAt_applyBody`, `goodAt_stateTransition` and `BlockChain.Reaches.goodAt` no longer ask for blocks with no frame transaction.
-  From Hegotá they take `FramesKeepCode` with `FrameGasMeter`, the gas meter of frames, and `NonceSafe` when a block holds a frame transaction with nonce keys.
+  From Hegotá they take `FramesKeepCode` with `FrameGasMeter`, the gas meter of frames, when a block holds a frame transaction, and `NonceSafe` when it holds one with nonce keys.
   `BodyApart` reads the transactions of the body through `applyBodyTransaction`, and gains a clause for frame transactions (`FrameTransactionApart`); before Hegotá that clause says nothing.
   The new module `Transactions/FrameStorageInvariant.lean` proves `executeFrame_goodAt`, `runFrames_goodAt` and `processFrameTransaction_goodAt`.
   `Evm.ApproveSafe` asks `NonceSafe` only in a frame transaction with nonce keys, and `ApproveSafe.of_none` gives it for a message in no frame transaction.

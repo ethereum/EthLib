@@ -60,9 +60,11 @@ theorem checkFrameInclusion_sameWrites {chainId : UInt64} {env : BlockEnvironmen
 
 /-! ## The frames that the loop runs -/
 
-/-- The frame loop, from `loop` at `index`, runs `frame` at `pos` from the loop state `run`.
+/-- The frame loop, from `loop` at `index`, reaches `frame` at `pos` with the loop state `run`.
 
-The run is the loop state with no transient storage, as the frame receives it. -/
+The run is the loop state with no transient storage, as the frame would receive it.
+
+A frame that the loop reaches may still not run: it may be skipped, or need an approval. -/
 inductive FramesVisit (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) :
     List Frame → Nat → FrameLoop → Nat → Frame → FrameRun → Prop where
@@ -81,6 +83,8 @@ inductive FramesVisit (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fr
 
 variable (code) in
 /-- No frame of the call of a frame outputs a code that collides with `code`.
+
+It reads the call as the frame would send it, even when the frame stops before.
 
 The call starts from the loop state `run` with the reads of the frame.
 
@@ -102,7 +106,7 @@ def FrameCallApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPri
 variable (code) in
 /-- No frame of a frame transaction outputs a code that collides with `code`.
 
-It reads the call of each frame that the loop runs, from the state where the frames start. -/
+It reads the call of each frame that the loop reaches, from the state where the frames start. -/
 def FrameTransactionApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)
     (precompiles : Address → Option Address) (state : TransactionState) : Prop :=
   ∀ index frame run, FramesVisit fork blockEnv env gasPrice precompiles env.tx.frames 0
@@ -140,7 +144,7 @@ theorem FrameGood.of_sameWrites {parent : BlockState} {state state' : Transactio
 
 Each call that runs `code` at `address` must keep them, with the gas meter of frames.
 
-In a frame transaction, `Inv` must survive the writes of keyed-nonce slots by APPROVE.
+In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots.
 
 No frame of its run may output a code that collides with `code`. -/
 theorem FrameGood.call (hyp : CodeHyp code)
@@ -266,7 +270,7 @@ Each call that runs `code` at `address` must keep them, with the gas meter of fr
 
 With nonce keys, `Inv` must survive the writes of keyed-nonce slots.
 
-No frame of the call of a frame that the loop runs may output a code that collides with `code`. -/
+No frame of the call of a frame that the loop reaches may output a code that collides. -/
 theorem runFrames_goodAt (hyp : CodeHyp code)
     (frames : FramesKeepCode address code fork FrameGasMeter Inv)
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}

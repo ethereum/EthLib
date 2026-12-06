@@ -278,7 +278,7 @@ The message must output or set no code that collides with `code`.
 
 The transaction must not have created the account yet, and then it does not create it.
 
-In a frame transaction, `Inv` must survive the writes of keyed-nonce slots by APPROVE. -/
+In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
 theorem goodAt_processMessageCall (hyp : CodeHyp code)
     (frames : FramesKeepCode address code fork Meter Inv) {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}

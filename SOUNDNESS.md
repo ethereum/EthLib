@@ -2465,6 +2465,8 @@ A code that a run stores is the output of a frame of a creation, or the delegati
 `NoCollision` says that no frame that the run reaches outputs a code other than that code with its hash (`Collides`).
 `CallApart`, `TransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` add that no authorization sets such a code, for a transaction, a system call, a block and a block on a chain.
 For a block that passes its transition, each of these hypotheses names the runs that it performs, from the states where it performs them, and the authorizations that its transactions list.
+For a frame transaction of EIP-8141, `FrameCallApart` and `FrameTransactionApart` read the call of each frame that the frame loop reaches, as the frame would send it, from the loop state where it is reached; `BodyApart` holds them for each frame transaction of the body.
+A frame that the loop reaches may still not run, so these two name a few calls more than the run performs, each from a state that the run reaches.
 So it fails only if a frame of one of those runs outputs, or an authorization sets, a code other than that code with its hash: an explicit collision.
 When the code is fixed before the chain, as the code of EIP-2935 is, falsifying the hypothesis means finding a second preimage of its hash.
 No theorem bounds the probability of that; the theorems turn each failure into an explicit pair.

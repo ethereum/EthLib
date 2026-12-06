@@ -531,7 +531,7 @@ Its runner must keep them over each message that it runs.
 
 No frame that the run reaches may output a code that collides with `code`.
 
-In a frame transaction, `Inv` must survive the writes of keyed-nonce slots by APPROVE. -/
+In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
 theorem goodAt_runFrame (hyp : CodeHyp code) {bound : Nat}
     {runChild : MessageRunner fork Meter bound}
     (runs : RunnerEnsures (ChildRelByKind (CallGood address code Inv)
@@ -673,7 +673,7 @@ Each frame that runs `code` at `address` must keep them.
 
 No frame of the run may output a code that collides with `code`.
 
-In a frame transaction, `Inv` must survive the writes of keyed-nonce slots by APPROVE. -/
+In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
 theorem goodAt_processMessage_induction (hyp : CodeHyp code)
     (frames : FramesKeepCode address code fork Meter Inv) (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
@@ -761,7 +761,7 @@ The call must start where the account holds `code`, and run it if it goes there.
 
 No frame of its run may output a code that collides with `code`.
 
-In a frame transaction, `Inv` must survive the writes of keyed-nonce slots by APPROVE. -/
+In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
 theorem goodAt_processMessage (hyp : CodeHyp code)
     (frames : FramesKeepCode address code fork Meter Inv) {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
@@ -782,7 +782,7 @@ It must run the code of no account, and no frame of its run may output a code th
 
 It holds at every fork, whether or not the frame of the creation halts with an error.
 
-In a frame transaction, `Inv` must survive the writes of keyed-nonce slots by APPROVE. -/
+In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
 theorem goodAt_processCreateMessage (hyp : CodeHyp code)
     (frames : FramesKeepCode address code fork Meter Inv) {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}

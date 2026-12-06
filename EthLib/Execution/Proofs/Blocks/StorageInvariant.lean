@@ -212,12 +212,14 @@ section Block
 variable (hyp : CodeHyp code) (hfork : .dencun ≤ fork)
   (frames : fork < .glamsterdam → FramesKeepCode address code fork Nat Inv)
   (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
-  (framesFrame : .hegota ≤ fork → FramesKeepCode address code fork FrameGasMeter Inv)
-include hyp hfork frames framesState framesFrame
+include hyp hfork frames framesState
 
 /-- From Cancun, the body of a block keeps the invariant and the account at `address`.
 
 Each call that runs `code` at `address` must keep them, with the gas meter of the fork.
+
+From Hegotá, the calls of the frames of a frame transaction must keep them with the gas meter of
+frames.
 
 No system call and no transaction of the body may output or set a code that collides with `code`.
 
@@ -226,6 +228,10 @@ From Hegotá, a frame transaction with nonce keys writes slots of the nonce mana
 So at the nonce manager, `Inv` must survive those writes. -/
 theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    -- From Hegotá, each call of a frame of EIP-8141 that runs `code` at `address` keeps the
+    -- invariant, with the gas meter of frames, when the block holds a frame transaction.
+    (framesFrame : .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions) →
+      FramesKeepCode address code fork FrameGasMeter Inv)
     (nonceSafe : .hegota ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceSafe address Inv)
@@ -285,16 +291,17 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     · -- A frame transaction runs from the state that its checks read.
       obtain ⟨included, out, hi, ho, hJoin, -⟩ := applyFrameTransaction_eq_ok hstep
       obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hi
+      have hmem : Transaction.frame frame ∈ block.transactions := by
+        obtain ⟨pre, post, hsplit, -⟩ := visits
+        refine List.fst_mem_of_mem_zipIdx (k := 0) (x := (Transaction.frame frame, index)) ?_
+        rw [hsplit]
+        exact List.mem_append_right _ List.mem_cons_self
       -- With nonce keys, the invariant survives their writes.
       have safe : (included.env frame).tx.nonceKeys = [] ∨ NonceSafe address Inv := by
         by_cases hk : frame.nonceKeys = []
         · exact .inl hk
-        · obtain ⟨pre, post, hsplit, -⟩ := visits
-          refine .inr (nonceSafe hf ⟨frame,
-            List.fst_mem_of_mem_zipIdx (k := 0) (x := (Transaction.frame frame, index)) ?_, hk⟩)
-          rw [hsplit]
-          exact List.mem_append_right _ List.mem_cons_self
-      exact goodAt_join (processFrameTransaction_goodAt hyp (framesFrame hf) safe
+        · exact .inr (nonceSafe hf ⟨frame, hmem, hk⟩)
+      exact goodAt_join (processFrameTransaction_goodAt hyp (framesFrame hf ⟨frame, hmem⟩) safe
         (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
         (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) ho) hJoin
   -- The withdrawals.
@@ -324,10 +331,17 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
 
 Each call that runs `code` at `address` must keep them, with the gas meter of the fork.
 
+From Hegotá, the calls of the frames of a frame transaction must keep them with the gas meter of
+frames.
+
 No system call and no transaction of the block may output or set a code that collides.
 
 From Hegotá, at the nonce manager, `Inv` must survive the writes of keyed nonces. -/
 theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transaction}
+    -- From Hegotá, each call of a frame of EIP-8141 that runs `code` at `address` keeps the
+    -- invariant, with the gas meter of frames, when the block holds a frame transaction.
+    (framesFrame : .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions) →
+      FramesKeepCode address code fork FrameGasMeter Inv)
     (nonceSafe : .hegota ≤ fork →
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceSafe address Inv)
@@ -375,8 +389,10 @@ theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
       FramesKeepCode address code fork Nat Inv)
     (framesState : ∀ chain fork block, allowed chain fork block → .glamsterdam ≤ fork →
       FramesKeepCode address code fork StateGasMeter Inv)
-    -- From Hegotá, so does each call of a frame of EIP-8141, with the gas meter of frames.
+    -- From Hegotá, so does each call of a frame of EIP-8141, with the gas meter of frames, when
+    -- the block holds a frame transaction.
     (framesFrame : ∀ chain fork block, allowed chain fork block → .hegota ≤ fork →
+      (∃ frame, .frame frame ∈ block.transactions) →
       FramesKeepCode address code fork FrameGasMeter Inv)
     -- No system call and no transaction of the block stores a code that collides with `code`.
     (apart : ∀ chain fork block, allowed chain fork block → BlockApart code chain block)
