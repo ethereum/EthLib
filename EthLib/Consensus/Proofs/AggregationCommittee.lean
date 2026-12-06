@@ -12,7 +12,7 @@ An aggregation committee draws only members of its beacon committee, and none of
 
 It has `AGGREGATORS_PER_COMMITTEE` members, or every member of a smaller beacon committee.
 
-A first member at the cap of the draw is the first aggregator.
+A first member of the beacon committee at the cap of the draw is first in a computed committee.
 
 The window of aggregation committees: what initializing, reading and moving it computes.
 -/
@@ -197,7 +197,7 @@ private theorem balanceWeightedSearch_one_of_accepts {indices : Array ValidatorI
   rw [ite_eq_left (by decide), balanceWeightedSearch]
   simp
 
-/-- A search of one member that succeeds made draw 0 without an error. -/
+/-- A search for one member that succeeds made draw 0 without an error. -/
 private theorem drawAccepts_ok_of_balanceWeightedSearch_one {indices : Array ValidatorIndex}
     {balances : Array Gwei} {seed : Bytes32} {out : Vector ValidatorIndex 1}
     (searched : balanceWeightedSearch preset fork indices balances id seed 1 #[] (Nat.zero_le _) 0
@@ -211,10 +211,10 @@ private theorem drawAccepts_ok_of_balanceWeightedSearch_one {indices : Array Val
   · cases searched
   · exact ⟨_, by assumption⟩
 
-/-- A draw that accepts or rejects a balance at the cap of the draw shows that its products fit.
+/-- A draw of a balance at the cap that succeeds shows that the products of the draw fit.
 
 Its second product is the balance times `2^16 - 1`, or `2^8 - 1` before Electra. -/
-private theorem drawFits_of_drawAccepts {random : Bytes32} {i : Nat} {e : Gwei} {accepted : Bool}
+theorem drawFits_of_drawAccepts {random : Bytes32} {i : Nat} {e : Gwei} {accepted : Bool}
     (atCap : e.toNat = drawCap preset fork)
     (draw : drawAccepts preset fork random i e = .ok accepted) : DrawFits preset fork := by
   unfold DrawFits
@@ -291,7 +291,7 @@ private theorem drawAggregators_first_at_cap {state : BeaconState preset fork} {
   rfl
 
 /-- The aggregators drawn before stay first, in their order. -/
-private theorem drawAggregators_prefix {state : BeaconState preset fork} {seed : Bytes32} :
+theorem prefix_of_drawAggregators {state : BeaconState preset fork} {seed : Bytes32} :
     ∀ {remaining : Nat} {drawn candidates result : Array ValidatorIndex},
       drawAggregators state seed remaining drawn candidates = .ok result →
       drawn.toList <+: result.toList
@@ -307,17 +307,9 @@ private theorem drawAggregators_prefix {state : BeaconState preset fork} {seed :
     split at computed
     · cases computed
     exact (List.prefix_append _ _).trans (by
-      simpa using drawAggregators_prefix computed)
+      simpa using prefix_of_drawAggregators computed)
 
-/-- A beacon committee whose first member is at the cap of the draw has it as first aggregator.
-
-The cap is `MAX_EFFECTIVE_BALANCE_ELECTRA` from Electra, not the cap of each withdrawal credential.
-
-The first draw accepts that member for every seed.
-
-It covers only a committee that the computation returns, as asked in [#5566][issue].
-
-[issue]: https://github.com/ethereum/EthLib/issues/5566 -/
+/-- A beacon committee whose first member is at the cap of the draw has it as first aggregator. -/
 theorem computeAggregationCommitteeOf_first_at_cap {state : BeaconState preset fork}
     {seed : Bytes32} {committee : Array ValidatorIndex} {aggregators : AggregationCommittee}
     (nonempty : 0 < committee.size)
@@ -329,7 +321,7 @@ theorem computeAggregationCommitteeOf_first_at_cap {state : BeaconState preset f
   obtain ⟨result, drew, rfl⟩ := computed
   have four : AGGREGATORS_PER_COMMITTEE.toNat = 3 + 1 := by decide
   rw [four] at drew
-  -- The first draw succeeded, so it read every candidate within the 64-bit count.
+  -- The first draw succeeded, so the committee has fewer than `2^64` members, each a validator.
   have first := drew
   rw [drawAggregators, ite_eq_right (by omega)] at first
   simp only [bind, Except.bind] at first
@@ -361,7 +353,7 @@ theorem computeAggregationCommitteeOf_first_at_cap {state : BeaconState preset f
   have firstBalance := getD_zero_of_mapM_effectiveBalance nonempty mapped found
   have fits := drawFits_of_drawAccepts (by rw [firstBalance, cap]) draw
   rw [drawAggregators_first_at_cap nonempty small fits known ⟨validator, found, cap⟩] at drew
-  obtain ⟨rest, split⟩ := drawAggregators_prefix drew
+  obtain ⟨rest, split⟩ := prefix_of_drawAggregators drew
   simp [← Array.getElem?_toList, ← split]
 
 /-! ## The aggregation committees of a slot -/
