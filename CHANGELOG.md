@@ -2179,6 +2179,12 @@ Not yet released.
   `prepareFirstFrame_refundCounter_nonneg` and `runStack_refundCounter_nonneg` drop `plain`: on a rebuildable block state, `RebuildState.senderClearsReady` gives the condition.
   `processMessageCall_refundCounter_nonneg` and its form with wipes keep `plain`, since `processMessageCall` runs the message of a regular transaction.
 
+- In Lean, a run that reaches no frame at an address keeps or wipes its storage in a frame transaction too (`Evm/Call/StorageAway.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
+  `RunBurns.keptOrWipedEmpty`, `keptOrWipedEmpty_processMessage_of_away`, `keptOrWipedEmpty_processCreateMessage_of_away` and `Transactions.keptOrWipedEmpty_processMessageCall_of_away` take `keys : KeyedNoncesElsewhere address message.txEnv` in place of `plain : message.txEnv.frame = none`.
+  The new `KeyedNoncesElsewhere` says that a frame transaction with nonce keys does not have `address` as its nonce manager: an approval with payment writes the slots of the nonce manager by EIP-8250, though no frame runs there.
+  The payer of an approval is the frame that runs, which is not at `address`, and the nonce of the sender only grows.
+  `KeyedNoncesElsewhere.of_none plain` gives the old hypothesis; the new `keptOrWipedEmpty_consumeNonceSet`, `keptOrWipedEmpty_attemptApproval` and `keptOrWipedEmpty_approveStep` carry the approval.
+
 - In Lean, the accountable-safety theorems of fork choice no longer take that the fork of the store is before PQ (`ForkChoice/CheckpointAncestry.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
   `Store.ForwardReachableWith.pubkeysDistinct_of_blockState` and `Store.ForwardReachableWith.countedRun_enoughStake` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` in place of `beforePq : fork < .pq`.
   `Store.Reachable.finalized_ancestor_or_accountable`, `Store.Reachable.finalized_prefix_or_accountable`, `Store.Reachable.justified_eq_or_accountable`, `Execution.finalized_read_or_accountable`, `Execution.finalized_prefix_or_accountable`, `Execution.justified_eq_or_accountable` and `Execution.held_finalized_read_or_accountable` drop `beforePq` and take no `keys`: like direct accountable safety, they add the alternative `LegacyKeyCollision pre.legacyKeys` as their last disjunct.

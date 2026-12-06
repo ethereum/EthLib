@@ -493,9 +493,9 @@ An account empty at the end was empty at the start.
 
 The message marks the account for deletion only if it was marked at the start.
 
-APPROVE writes the slots of the nonce manager in a frame transaction, by EIP-8250.
+In a frame transaction with nonce keys, `address` must not be the nonce manager.
 
-So those are left out. -/
+There an approval with payment writes its slots by EIP-8250, though no frame runs there. -/
 theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput}
@@ -504,7 +504,8 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
     (away : CallAway (Meter := Meter) address chainId message state substate auths paid)
     (funded : SenderHasNonce address message state)
     (creates : message.target = none → message.codeAddress = none)
-    (codeless : CodelessAtZero address state auths) (plain : message.txEnv.frame = none) :
+    (codeless : CodelessAtZero address state auths)
+    (keys : KeyedNoncesElsewhere address message.txEnv) :
     KeptOrWipedEmpty address state output.state ∧
       (address ∉ substate.accountsToDelete → address ∉ output.accountsToDelete) := by
   rw [processMessageCall_unfold] at h
@@ -516,9 +517,9 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
       exact ⟨.of_eq rfl fun _ => rfl, fun _ => by simp [CallOutput.ofHalt]⟩
   · rename_i first hfirst
     -- The first frame keeps the transaction of the message.
-    have hplain : first.message.txEnv.frame = none := by
+    have hkeys : KeyedNoncesElsewhere address first.message.txEnv := by
       rw [txEnv_prepareFirstFrame hfirst]
-      exact plain
+      exact keys
     obtain ⟨hstart, hsame⟩ := keptOrWipedEmpty_prepareFirstFrame hfirst codeless
     obtain ⟨hcaller, hvalue, hmoves, hcreate⟩ := transfer_prepareFirstFrame hfirst
     -- The first frame moves the value from the sender, which keeps its nonce.
@@ -545,7 +546,7 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
       cases h
       have hcode : first.message.codeAddress = none := (hcreate hnone).trans (creates hnone)
       obtain ⟨k, u⟩ :=
-        keptOrWipedEmpty_processCreateMessage_of_away hrun hfar hfunded hcode hplain
+        keptOrWipedEmpty_processCreateMessage_of_away hrun hfar hfunded hcode hkeys
       rw [state_ofFrame]
       exact ⟨hstart.trans k, fun hu hx =>
         u (hunmarked hu) (accountsToDelete_ofFrame_subset _ _ _ _ hx)⟩
@@ -553,7 +554,7 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
       rw [hsome] at hfar
       obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      obtain ⟨k, u⟩ := keptOrWipedEmpty_processMessage_of_away hrun hfar hfunded hplain
+      obtain ⟨k, u⟩ := keptOrWipedEmpty_processMessage_of_away hrun hfar hfunded hkeys
       rw [state_ofFrame]
       exact ⟨hstart.trans k, fun hu hx =>
         u (hunmarked hu) (accountsToDelete_ofFrame_subset _ _ _ _ hx)⟩
@@ -609,7 +610,7 @@ theorem keptOrWipedEmpty_runTransaction_of_away {env : BlockEnvironment fork}
     exact codeless auth ha hr hz
   obtain ⟨km, unmarked⟩ := keptOrWipedEmpty_processMessageCall_of_away houtput far hfunded
     (fun hn => codeAddress_transactionMessage (message := message) hmessage hn) hcodeless
-    (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage])
+    (.of_none (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage]))
   -- The transaction starts with no account to delete.
   have hmarks := unmarked (by simp [startSubstate, Substate.empty])
   exact kb.trans (km.trans ((keptOrWipedEmpty_settleGas hsettle).trans
