@@ -14,6 +14,12 @@ A counter of leaves is one way: each draw takes the leaf of the counter, and mov
 
 Between draws the signer may move the counter on, as when it restores a later record, never back.
 
+A signer that releases only leaves its persisted counter covers never repeats one across crashes.
+
+There its persisted counter never moves back, as a restored old backup would, and steps are atomic.
+
+Two instances of one key that draw from one counter repeat a leaf.
+
 [EIP-8530][eip-8530] states the risk of a leaf used twice.
 
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#leaf-reuse
@@ -161,7 +167,179 @@ theorem signs_ne {counter last : XMSSLeafCounter} {leaves : List UInt64}
   exact ⟨_, _, rootLeaf, rootOther, history.getElem_ne (by omega) (by omega) apart, atLeaf,
     atOther⟩
 
+/-- Two histories of one key share no leaf if the second starts where the first ends, or later.
+
+A restart, a migration or a key import that resumes from such a counter is a second history. -/
+theorem nodup_append_of_le {counter middle start last : XMSSLeafCounter}
+    {first second : List UInt64} (history : XmssLeafHistory counter first middle)
+    (more : XmssLeafHistory start second last)
+    (above : middle.nextLeafIndex ≤ start.nextLeafIndex) : (first ++ second).Nodup :=
+  -- The second history is a move of the counter on, then draws, so the two make one history.
+  (history.append (.skip above more)).nodup
+
 end XmssLeafHistory
+
+/-! ## A signer that persists its counter -/
+
+/-- A signer of one leanXMSS key: a persisted counter, and a counter in memory while it runs. -/
+structure XmssSigner where
+  /-- The persisted counter, which survives a crash and moves with the key. -/
+  record : XMSSLeafCounter
+  /-- The counter in memory while the signer runs, lost on a crash. -/
+  memory : Option XMSSLeafCounter
+
+/-- A leaf lies below the persisted counter, and below the counter in memory if there is one. -/
+def XmssSigner.Below (signer : XmssSigner) (leaf : UInt64) : Prop :=
+  leaf < signer.record.nextLeafIndex ∧ ∀ counter ∈ signer.memory, leaf < counter.nextLeafIndex
+
+/-- One step of a signer, with the leaves whose signatures it releases. -/
+inductive XmssSignerStep : XmssSigner → List UInt64 → XmssSigner → Prop where
+  /-- The signer persists a counter at the same leaf or a later one. -/
+  | persist {signer : XmssSigner} {record : XMSSLeafCounter}
+      (forward : signer.record.nextLeafIndex ≤ record.nextLeafIndex) :
+      XmssSignerStep signer [] { signer with record }
+  /-- The running signer draws a leaf below its persisted counter, and releases its signature. -/
+  | sign {signer : XmssSigner} {counter next : XMSSLeafCounter} {leaf : UInt64}
+      (running : signer.memory = some counter)
+      (drawn : getNextXmssLeafIndex counter = .ok (leaf, next))
+      (covered : leaf < signer.record.nextLeafIndex) :
+      XmssSignerStep signer [leaf] { signer with memory := some next }
+  /-- The signer crashes, and loses its counter in memory. -/
+  | crash (signer : XmssSigner) : XmssSignerStep signer [] { signer with memory := none }
+  /-- The signer restarts from its persisted counter, at any time. -/
+  | restart (signer : XmssSigner) :
+      XmssSignerStep signer [] { signer with memory := some signer.record }
+
+/-- The steps of a signer, from a first state to a last one, with the leaves released in order. -/
+inductive XmssSignerRun : XmssSigner → List UInt64 → XmssSigner → Prop where
+  /-- No step: the signer stays where it is. -/
+  | done (signer : XmssSigner) : XmssSignerRun signer [] signer
+  /-- One step, then the steps from the state that it leaves. -/
+  | step {first middle last : XmssSigner} {released more : List UInt64}
+      (step : XmssSignerStep first released middle) (rest : XmssSignerRun middle more last) :
+      XmssSignerRun first (released ++ more) last
+
+namespace XmssSignerStep
+
+/-- The running signer can sign whenever its persisted counter is ahead of the one in memory. -/
+theorem sign_of_lt {signer : XmssSigner} {counter : XMSSLeafCounter}
+    (running : signer.memory = some counter)
+    (ahead : counter.nextLeafIndex < signer.record.nextLeafIndex) :
+    XmssSignerStep signer [counter.nextLeafIndex]
+      { signer with memory := some { nextLeafIndex := counter.nextLeafIndex + 1 } } := by
+  -- The persisted counter is a 64-bit leaf, so the counter in memory has room for one more.
+  have room : counter.nextLeafIndex.toNat + 1 < 2 ^ 64 := by
+    have := UInt64.lt_iff_toNat_lt.mp ahead
+    have := signer.record.nextLeafIndex.toNat_lt
+    omega
+  exact .sign running (getNextXmssLeafIndex_ok_of_lt room) ahead
+
+/-- A step keeps every used leaf below the signer, and releases only leaves not used before. -/
+theorem nodup_append {signer next : XmssSigner} {released used : List UInt64}
+    (step : XmssSignerStep signer released next) (nodup : used.Nodup)
+    (below : ∀ leaf ∈ used, signer.Below leaf) :
+    (used ++ released).Nodup ∧ ∀ leaf ∈ used ++ released, next.Below leaf := by
+  cases step with
+  | persist forward =>
+    refine ⟨by simpa using nodup, fun leaf member => ?_⟩
+    obtain ⟨low, inMemory⟩ := below leaf (by simpa using member)
+    exact ⟨UInt64.lt_of_lt_of_le low forward, inMemory⟩
+  | @sign counter next leaf running drawn covered =>
+    obtain ⟨-, rfl, moved⟩ := getNextXmssLeafIndex_ok_iff.mp drawn
+    -- Every used leaf is below the counter in memory, which is the leaf drawn.
+    have lt : ∀ used' ∈ used, used' < counter.nextLeafIndex := fun used' member =>
+      (below used' member).2 counter running
+    refine ⟨List.nodup_append.mpr ⟨nodup, List.nodup_singleton _, ?_⟩, fun leaf' member => ?_⟩
+    · intro a member b same
+      rw [List.mem_singleton] at same
+      subst same
+      exact UInt64.ne_of_lt (lt a member)
+    · -- The counter moves one past the leaf drawn, and the record already covers it.
+      refine ⟨?_, fun counter' inMemory => ?_⟩
+      · rcases List.mem_append.mp member with member | member
+        · exact (below leaf' member).1
+        · rw [List.mem_singleton] at member
+          subst member
+          exact covered
+      · simp only [Option.mem_def, Option.some.injEq] at inMemory
+        subst inMemory
+        rw [UInt64.lt_iff_toNat_lt, moved]
+        rcases List.mem_append.mp member with member | member
+        · have := UInt64.lt_iff_toNat_lt.mp (lt leaf' member)
+          omega
+        · rw [List.mem_singleton] at member
+          subst member
+          omega
+  | crash =>
+    refine ⟨by simpa using nodup, fun leaf member => ?_⟩
+    exact ⟨(below leaf (by simpa using member)).1, by simp⟩
+  | restart =>
+    refine ⟨by simpa using nodup, fun leaf member => ?_⟩
+    -- A restarted signer counts from the persisted counter, which is above every used leaf.
+    have low := (below leaf (by simpa using member)).1
+    exact ⟨low, fun counter inMemory => by
+      simp only [Option.mem_def, Option.some.injEq] at inMemory
+      exact inMemory ▸ low⟩
+
+/-- A step that releases one leaf releases the leaf of its counter in memory. -/
+theorem eq_of_memory {signer next : XmssSigner} {counter : XMSSLeafCounter} {leaf : UInt64}
+    (start : signer.memory = some counter) (step : XmssSignerStep signer [leaf] next) :
+    leaf = counter.nextLeafIndex := by
+  -- Only a draw releases a leaf, and a draw gives the leaf of its counter.
+  cases step with
+  | sign running drawn _ =>
+    rw [start, Option.some.injEq] at running
+    subst running
+    exact (getNextXmssLeafIndex_ok_iff.mp drawn).2.1
+
+/-- Two signers that draw first from one counter in memory sign at one leaf.
+
+Two instances restarted from one record draw from one counter.
+
+So do two signing requests that read one counter before either moves it. -/
+theorem eq_of_shared_counter {first second firstNext secondNext : XmssSigner}
+    {counter : XMSSLeafCounter} {leaf other : UInt64}
+    (firstStart : first.memory = some counter) (secondStart : second.memory = some counter)
+    (firstSigns : XmssSignerStep first [leaf] firstNext)
+    (secondSigns : XmssSignerStep second [other] secondNext) : leaf = other :=
+  (eq_of_memory firstStart firstSigns).trans (eq_of_memory secondStart secondSigns).symm
+
+/-- Two instances of one key that draw first from one counter repeat a leaf, whatever comes next.
+
+So instances of one key need a lock, or disjoint ranges of leaves. -/
+theorem not_nodup_of_shared_start {first second firstNext secondNext : XmssSigner}
+    {counter : XMSSLeafCounter} {leaf other : UInt64} {more rest : List UInt64}
+    (firstStart : first.memory = some counter) (secondStart : second.memory = some counter)
+    (firstSigns : XmssSignerStep first [leaf] firstNext)
+    (secondSigns : XmssSignerStep second [other] secondNext) :
+    ¬((leaf :: more) ++ (other :: rest)).Nodup := fun nodup =>
+  List.nodup_append.mp nodup |>.2.2 leaf (by simp) other (by simp)
+    (eq_of_shared_counter firstStart secondStart firstSigns secondSigns)
+
+end XmssSignerStep
+
+namespace XmssSignerRun
+
+/-- A run releases no leaf twice, nor any leaf used before that lies below the signer.
+
+A key imported with a record above every leaf it used is such a signer. -/
+theorem nodup_append {signer last : XmssSigner} {released used : List UInt64}
+    (run : XmssSignerRun signer released last) (nodup : used.Nodup)
+    (below : ∀ leaf ∈ used, signer.Below leaf) :
+    (used ++ released).Nodup ∧ ∀ leaf ∈ used ++ released, last.Below leaf := by
+  induction run generalizing used with
+  | done => exact ⟨by simpa using nodup, by simpa using below⟩
+  | step step _ ih =>
+    obtain ⟨nodup, below⟩ := step.nodup_append nodup below
+    rw [← List.append_assoc]
+    exact ih nodup below
+
+/-- Across any steps of sign, crash, restart and persist, a signer releases no leaf twice. -/
+theorem nodup {signer last : XmssSigner} {released : List UInt64}
+    (run : XmssSignerRun signer released last) : released.Nodup := by
+  simpa using (run.nodup_append List.nodup_nil (by simp)).1
+
+end XmssSignerRun
 
 /-! ## The duties sign at the leaves given -/
 
