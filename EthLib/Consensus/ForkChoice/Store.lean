@@ -237,6 +237,10 @@ inductive ForkChoiceError where
   | invalidPayloadAttestation (validatorIndex : ValidatorIndex) (slot : Slot)
   /-- The discount of the block with the root exceeds the committee weight since its parent. -/
   | supportDiscountAboveMaximum (root : Root)
+  /-- From PQ, a block and the target of one of its attestations differ in shuffling.
+
+  The error gives the dependent root of the block, then that of the target. -/
+  | shufflingMismatch (blockDependentRoot targetDependentRoot : Root)
   deriving Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -290,6 +294,7 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .ptcVoteNotCurrent .. => 41
   | .invalidPayloadAttestation .. => 42
   | .supportDiscountAboveMaximum _ => 53
+  | .shufflingMismatch .. => 54
 
 /-- A root or a hash in hex, for the message of an error. -/
 def ForkChoiceError.hex {n : Nat} (bytes : Vector UInt8 n) : String :=
@@ -368,6 +373,9 @@ instance : ToString ForkChoiceError where
       s!"the payload committee vote of validator {index} at slot {slot} has an invalid signature"
     | .supportDiscountAboveMaximum root =>
       s!"the support discount of the block {hex root} exceeds the committee weight since its parent"
+    | .shufflingMismatch blockDependentRoot targetDependentRoot =>
+      s!"the block has the shuffling dependent root {hex blockDependentRoot}, " ++
+        s!"its attestation's target {hex targetDependentRoot}"
 
 variable (preset : Preset) (fork : Fork)
 

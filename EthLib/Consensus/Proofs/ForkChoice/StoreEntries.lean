@@ -165,8 +165,8 @@ private theorem storeTargetCheckpointState_keeps {checks : SignatureChecks} {tar
     exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem onAttestation_keeps {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool} {after : Store preset fork}
-    (attested : a.onAttestation config checks attestation isFromBlock = .ok after) :
+    {attestation : Attestation preset fork} {source : AttestationSource fork} {after : Store preset fork}
+    (attested : a.onAttestation config checks attestation source = .ok after) :
     Fixes a after := by
   obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   exact (storeTargetCheckpointState_keeps storing).trans (Fixes.of_fields (by rfl) (by rfl)
@@ -513,8 +513,8 @@ theorem onBlock_payloads {checks : SignatureChecks} {sources : BlockSources pres
 
 /-- An attestation keeps the verified payloads. -/
 theorem onAttestation_payloads {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {isFromBlock : Bool} {after : Store preset fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after)
+    {source : AttestationSource fork} {after : Store preset fork}
+    (attested : store.onAttestation config checks attestation source = .ok after)
     (gloas : .glamsterdam ≤ fork) : after.payloads gloas = store.payloads gloas :=
   (onAttestation_keeps attested).2.2 gloas
 
@@ -590,8 +590,8 @@ theorem onTick_blockTimeliness {timeMs : UInt64} {after : Store preset fork}
 
 /-- An attestation keeps the timeliness of every block. -/
 theorem onAttestation_blockTimeliness {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool} {after : Store preset fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    {attestation : Attestation preset fork} {source : AttestationSource fork} {after : Store preset fork}
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     after.blockTimeliness = store.blockTimeliness :=
   (onAttestation_keeps attested).2.1
 

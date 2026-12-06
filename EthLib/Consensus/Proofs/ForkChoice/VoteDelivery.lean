@@ -435,9 +435,9 @@ theorem Execution.exists_voteAt_of_duty_interval {Δ : ℕ} {first time : ℕ}
 
 The store that holds the target state is the one that the reads of the attestation name. -/
 theorem Store.onAttestation_eq_of_reads {store after : Store preset fork}
-    {attestation : Attestation preset fork} {isFromBlock : Bool}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
     {indexed : IndexedAttestation preset fork}
-    (accepted : store.onAttestation config checks attestation isFromBlock = .ok after)
+    (accepted : store.onAttestation config checks attestation source = .ok after)
     (reads : ReadsAttestation config checks store attestation indexed) :
     ∃ withTarget, store.storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget ∧
@@ -466,7 +466,7 @@ theorem UpToDate.recorded {time : ℕ} {view : Set (Message preset fork)}
     {store after : Store preset fork}
     (upToDate : UpToDate config checks sources time view store)
     {attestation : Attestation preset fork} (seen : .attestation attestation ∈ view)
-    (accepted : store.onAttestation config checks attestation false = .ok after)
+    (accepted : store.onAttestation config checks attestation .wire = .ok after)
     {indexed : IndexedAttestation preset fork}
     (reads : ReadsAttestation config checks store attestation indexed) {v : ValidatorIndex}
     (voter : v ∈ indexed.attestingIndices.data.toList) (counted : v ∉ store.equivocatingIndices) :
@@ -494,7 +494,7 @@ theorem VoteAt.recorded {Δ : ℕ} (sync : e.Synchronous Δ) {v u : ValidatorInd
       ((e.world k).state u))
     {after : Store preset fork}
     -- Synchrony alone does not establish handler success, so acceptance is a hypothesis.
-    (accepted : ((e.world k).state u).onAttestation config checks attestation false = .ok after)
+    (accepted : ((e.world k).state u).onAttestation config checks attestation .wire = .ok after)
     (reads : ReadsAttestation config checks ((e.world k).state u) attestation indexed)
     (counted : v ∉ ((e.world k).state u).equivocatingIndices) :
     ∃ m, ((e.world k).state u).latestMessages[v]? = some m ∧
@@ -515,7 +515,7 @@ theorem VoteAt.recorded_of_le {Δ : ℕ} (sync : e.Synchronous Δ) {v u : Valida
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
     {after : Store preset fork}
-    (accepted : ((e.world k).state u).onAttestation config checks attestation false = .ok after)
+    (accepted : ((e.world k).state u).onAttestation config checks attestation .wire = .ok after)
     (reads : ReadsAttestation config checks ((e.world k).state u) attestation indexed)
     (counted : v ∉ ((e.world k).state u).equivocatingIndices) {later : ℕ} (le : k ≤ later) :
     ∃ m, ((e.world later).state u).latestMessages[v]? = some m ∧
@@ -636,7 +636,7 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
     {targetBlock : BeaconBlock preset fork}
     (known : ((e.world k).state w).blocks[attestation.data.target.root]? = some targetBlock)
     (valid : ((e.world k).state w).validateOnAttestation config attestation false = .ok ()) :
-    ((∃ after, ((e.world k).state w).onAttestation config checks attestation false = .ok after) ∧
+    ((∃ after, ((e.world k).state w).onAttestation config checks attestation .wire = .ok after) ∧
       ReadsAttestation config checks ((e.world k).state w) attestation indexed) ∨
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, EthLib.Consensus.Store.findBlockCollision ((e.world n).state u)
@@ -674,11 +674,13 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
   by_cases before : fork < .pq
   · -- Before PQ the indexed form passes the signature check.
     obtain ⟨indexedOk, valid'⟩ := indexedOk before
-    simp [EthLib.Consensus.Store.onAttestation, before, valid, stored, read, committees,
+    simp [EthLib.Consensus.Store.onAttestation, EthLib.Consensus.Store.validateBlockShuffling,
+      EthLib.Consensus.AttestationSource.isFromBlock, before, valid, stored, read, committees,
       indexedOk, valid', bind, Except.bind, Except.mapError, pure, Except.pure]
   · -- From PQ the handler records the attesters, of which there is one at least.
     obtain ⟨attestersOk, nonempty, -⟩ := signed (Nat.le_of_not_lt before)
-    simp [EthLib.Consensus.Store.onAttestation, before, valid, stored, read, committees,
+    simp [EthLib.Consensus.Store.onAttestation, EthLib.Consensus.Store.validateBlockShuffling,
+      EthLib.Consensus.AttestationSource.isFromBlock, before, valid, stored, read, committees,
       attestersOk, nonempty, bind, Except.bind, Except.mapError, pure, Except.pure]
 
 /-- At every fork, a held duty vote is accepted at a receiver whose slot is in its recency window.
@@ -719,7 +721,7 @@ theorem VoteAt.accepted_at_slot_of_payloadVote {anchor : Store preset fork}
       ((e.world arrival).state w).validatePayloadVote gloas attestation voted = .ok ())
     (checkpoint : ((e.world arrival).state w).getCheckpointBlock attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root) :
-    ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation false =
+    ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation .wire =
         .ok after) ∧
       ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
     HonestCollision (e := e) last := by
@@ -765,7 +767,7 @@ theorem VoteAt.accepted_at_next_slot_of_payloadVote {anchor : Store preset fork}
       ((e.world arrival).state w).validatePayloadVote gloas attestation voted = .ok ())
     (checkpoint : ((e.world arrival).state w).getCheckpointBlock attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root) :
-    ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation false =
+    ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation .wire =
         .ok after) ∧
       ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
     HonestCollision (e := e) last := by
@@ -868,7 +870,7 @@ theorem VoteAt.accepted_at_next_slot (preGloas : fork < .glamsterdam) {anchor : 
     (notFuture : voted.slot ≤ slot)
     (checkpoint : ((e.world arrival).state w).getCheckpointBlock attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root) :
-    ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation false =
+    ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation .wire =
         .ok after) ∧
       ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
@@ -921,7 +923,7 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
   have nBound : (e.world n).time ≤ last := by have := vote.atTime; omega
   -- From Gloas the payload check of the vote passes, as the receiver is a fixed point.
   have accepted : ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation
-        false = .ok after) ∧
+        .wire = .ok after) ∧
       ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
       HonestCollision (e := e) last := by
     by_cases gloas : .glamsterdam ≤ fork

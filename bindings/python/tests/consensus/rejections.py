@@ -241,6 +241,7 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     # The source never fails there: it returns 0 when the discount reaches its bound.
     # That bound is in phase0/fast-confirmation.md line 599.
     53: ("supportDiscountAboveMaximum", None),
+    54: ("shufflingMismatch", AssertionError),
 }
 
 # The table of each error type whose constructors a message names.

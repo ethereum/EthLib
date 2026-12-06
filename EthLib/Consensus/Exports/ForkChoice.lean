@@ -118,7 +118,7 @@ def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks 
     return (·, none) <$> store.onBlock config checks sources signed
   | .attestation data => do
     let attestation ← decodeInput (Attestation preset fork) data
-    return (·, none) <$> store.onAttestation config checks attestation false
+    return (·, none) <$> store.onAttestation config checks attestation .wire
   | .attesterSlashing data => do
     let slashing ← decodeInput (AttesterSlashing preset fork) data
     return (·, none) <$> store.onAttesterSlashing config checks slashing
@@ -245,8 +245,11 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
     if let (.block input, .ok (admitted, read)) := (step, outcome) then
       let signed ← decodeInput (SignedBeaconBlock preset fork) input.block
       let mut next := admitted
+      -- From PQ an attestation of the block runs with the root of the block.
+      let blockRoot ← toResult none
+        ((SszType.hashTreeRoot signed.message).mapError ForkChoiceError.ssz)
       for attestation in signed.message.body.attestations.data do
-        match next.onAttestation config checks attestation true with
+        match next.onAttestation config checks attestation (.block fun _ => blockRoot) with
         | .ok voted =>
           next := voted
           carried := carried.push (.ok none)

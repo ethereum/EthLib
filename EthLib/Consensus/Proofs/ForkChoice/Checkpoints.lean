@@ -214,8 +214,8 @@ theorem onTick_ordered {timeMs : UInt64} (ordered : store.EpochsOrdered)
 
 /-- An attestation keeps the checkpoints. -/
 theorem onAttestation_ordered {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {isFromBlock : Bool} (ordered : store.EpochsOrdered)
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    {source : AttestationSource fork} (ordered : store.EpochsOrdered)
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     after.EpochsOrdered := by
   exact ordered.of_checkpoints (onAttestation_frame attested).2.2.2.1
 
@@ -477,9 +477,9 @@ private theorem computeCheckpointState_invariant {checks : SignatureChecks} {tar
 
 /-- An attestation keeps the state of each checkpoint within the invariant. -/
 private theorem onAttestation_checkpointStatesHold {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
     (holds : store.StatesHold) (kept : store.CheckpointStatesHold)
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     after.CheckpointStatesHold := by
   obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   have storedHolds : stored.CheckpointStatesHold := by
@@ -1381,9 +1381,9 @@ private theorem Store.CheckpointStatesFromBlocks.onBlock {allowed : SignatureChe
 Its target state is computed from the state of the block of the target. -/
 private theorem Store.CheckpointStatesFromBlocks.onAttestation
     {allowed : SignatureChecks → Prop} {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool} {prior after : Store preset fork}
+    {attestation : Attestation preset fork} {source : AttestationSource fork} {prior after : Store preset fork}
     (ok : allowed checks) (ih : prior.CheckpointStatesFromBlocks config allowed)
-    (attested : prior.onAttestation config checks attestation isFromBlock = .ok after) :
+    (attested : prior.onAttestation config checks attestation source = .ok after) :
     after.CheckpointStatesFromBlocks config allowed := by
   obtain ⟨-, -, states, -⟩ := Store.onAttestation_frame attested
   obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := Store.onAttestation_steps attested

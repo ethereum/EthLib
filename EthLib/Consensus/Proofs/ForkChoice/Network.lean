@@ -71,7 +71,7 @@ inductive Handles (config : Config) (checks : SignatureChecks) (sources : BlockS
       SszType.hashTreeRoot signed.message = .ok blockRoot → store.blocks.contains blockRoot →
       attestation ∈ signed.message.body.attestations.data →
       -- A rejected carried operation leaves the block and earlier updates in the store.
-      store.onAttestation config checks attestation true = .ok after →
+      store.onAttestation config checks attestation (.block fun _ => blockRoot) = .ok after →
       Handles config checks sources time view store after
   /-- The store after a slashing carried by a block of the view that the store holds. -/
   | blockAttesterSlashing {after : Store preset fork}
@@ -85,7 +85,7 @@ inductive Handles (config : Config) (checks : SignatureChecks) (sources : BlockS
   /-- The store after an attestation of the view. -/
   | attestation {after : Store preset fork} {attestation : Attestation preset fork} :
     .attestation attestation ∈ view →
-      store.onAttestation config checks attestation false = .ok after →
+      store.onAttestation config checks attestation .wire = .ok after →
       Handles config checks sources time view store after
   /-- The store after an attester slashing of the view. -/
   | attesterSlashing {after : Store preset fork} {slashing : AttesterSlashing preset fork} :

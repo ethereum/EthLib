@@ -185,9 +185,9 @@ theorem storeTargetCheckpointState_kept {checks : SignatureChecks} {target : Che
 
 Before PQ these include the successful check of the indexed signature. -/
 theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
     {validator : ValidatorIndex} {latest : LatestMessage fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after)
+    (attested : store.onAttestation config checks attestation source = .ok after)
     (found : after.latestMessages[validator]? = some latest) :
     store.latestMessages[validator]? = some latest ∨
       (latest = LatestMessage.ofAttestation attestation ∧
@@ -229,9 +229,9 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
 
 The vote of the attestation then has the facts behind it, in the store after it. -/
 theorem onAttestation_latestMessages_cases {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
     {validator : ValidatorIndex} {latest : LatestMessage fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after)
+    (attested : store.onAttestation config checks attestation source = .ok after)
     (found : after.latestMessages[validator]? = some latest) :
     store.latestMessages[validator]? = some latest ∨
       (latest = LatestMessage.ofAttestation attestation ∧
@@ -242,9 +242,9 @@ theorem onAttestation_latestMessages_cases {checks : SignatureChecks}
 
 /-- An attestation keeps the state of each checkpoint of the store. -/
 theorem onAttestation_checkpointStates_of_found {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool} {checkpoint : Checkpoint}
+    {attestation : Attestation preset fork} {source : AttestationSource fork} {checkpoint : Checkpoint}
     {state : BeaconState preset fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after)
+    (attested : store.onAttestation config checks attestation source = .ok after)
     (found : store.checkpointStates[checkpoint]? = some state) :
     after.checkpointStates[checkpoint]? = some state := by
   obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested

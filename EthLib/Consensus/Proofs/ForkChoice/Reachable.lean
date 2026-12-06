@@ -206,9 +206,9 @@ inductive Reachable (config : Config) (anchorState : BeaconState preset fork)
       Reachable config anchorState anchorBlock after
   /-- The store after an attestation, from the wire or from a block. -/
   | attestation {store after : Store preset fork} {checks : SignatureChecks}
-      {attestation : Attestation preset fork} {isFromBlock : Bool} :
+      {attestation : Attestation preset fork} {source : AttestationSource fork} :
     Reachable config anchorState anchorBlock store →
-      store.onAttestation config checks attestation isFromBlock = .ok after →
+      store.onAttestation config checks attestation source = .ok after →
       Reachable config anchorState anchorBlock after
   /-- The store after an attester slashing. -/
   | attesterSlashing {store after : Store preset fork} {checks : SignatureChecks}

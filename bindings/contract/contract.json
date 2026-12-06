@@ -4110,7 +4110,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the header endpoint for a signed block, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThe last argument is the SSZ bytes of the signed block."},
@@ -4165,7 +4166,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the headers endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the SSZ bytes of the signed headers that the node holds, the slot and the parent root."},
@@ -4250,7 +4252,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the envelope endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the root of the block and the SSZ bytes of the signed envelope."},
@@ -4305,7 +4308,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The SSZ body of the envelope answer, as `bytes`.\n\nThe arguments are those of the JSON answer."},
@@ -4382,7 +4386,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the bootstrap endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come replacements of values of the configuration of the bootstrap, and the root of the block.\n\nThe fork choice keeps the named configuration, as a fork choice case does."},
@@ -4437,7 +4442,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The SSZ body of the bootstrap answer, as `bytes`.\n\nThe arguments are those of the JSON answer."},
@@ -4596,7 +4602,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the attestation data endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the slot and the committee index."},
@@ -4652,7 +4659,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the slot, and whether the payload and its blob data were seen."},
@@ -4707,7 +4715,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the fork choice endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None."},
@@ -4762,7 +4771,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the heads endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None."},
@@ -4817,7 +4827,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the syncing endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the syncing flag and the offline flag.\n\nLast come replacements of the configuration, or None."},
@@ -4872,7 +4883,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The events of the fork choice between two stores of a case.\n\nThe first arguments build the store as a fork choice case does.\n\nNext comes the number of first steps that the earlier store takes.\n\nThen come the genesis root, and the roots of the blocks whose payload is not yet verified.\n\nLast come replacements of the configuration, or None."},
@@ -4928,7 +4940,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The event of the last run of the fast confirmation rule in a case that passed.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come replacements of the configuration, or None.\n\nThe slot of the clock is that of the store at the run.\n\nA case with no run that passed gives code 0."},
@@ -5322,7 +5335,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The answer to each query, against the store after the steps of a fork choice case.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and the queries."},
@@ -5917,7 +5931,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Gloas: whether a builder serves a request for a bid.\n\nThe arguments start with a fork choice case, whose steps build the builder's store.\n\nThen come the state, the preferences that the builder knows, and the slot of the request.\n\nThen come the parent hash, the parent root and the key of the request.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code."},
@@ -5973,7 +5988,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.\n\nThe arguments start with a fork choice case, whose steps build the proposer's store.\n\nThen come replacements of the configuration of the preset, the state and the requested parent hash.\n\nThen come the preferences that the proposer knows, and the gas limit and requests of the parent.\n\nThe signed bid comes last.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code."},
@@ -9469,7 +9485,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: whether a block carries a payload other than the empty one.\n\nFrom Gloas: whether the bid of the block names a nonzero block hash."},
@@ -9525,7 +9542,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: whether a block may be imported optimistically, given the known blocks.\n\nThe clock is at a slot, and the user sets the number of slots to wait."},
@@ -9581,7 +9599,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: the latest node at or above a node that is verified or of genesis.\n\nThe arguments are the names of the preset and the fork, the blocks and the optimistic roots.\n\nThen come the root of a block and the code of the status of its payload in the node.\n\nIt returns the root of the answer and the code of its status."},
@@ -9637,7 +9656,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: the optimistic roots after the payload of a block is found valid, as a list.\n\nThe arguments are the names of the preset and the fork, the blocks and the optimistic roots.\n\nThen comes the root of a block."},
@@ -9693,7 +9713,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: the optimistic roots after a block is found the first invalid one, as a list.\n\nThe arguments are the names of the preset and the fork, the blocks and the optimistic roots.\n\nThen comes the root of the first invalid block."},
@@ -9749,7 +9770,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: whether a node is optimistic, after a run of fork choice steps.\n\nThe first seven arguments are those of the fork choice run.\n\nThen come the optimistic roots, the root of the head of the node and the code of its status."},
@@ -10383,7 +10405,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The handler outcomes of each step of a fork choice case, from an anchor state and block.\n\nEach input gives a nonempty list of outcomes.\n\nAn admitted block gives its admission, then its attestations and slashings.\n\nA rejected block gives only its error.\n\nA rejected handler changes nothing itself, and later handlers still run.\n\nAn invalid verdict still applies its removal, even when the step is rejected.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration."},
@@ -10439,7 +10462,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "Validate the messages of a topic in turn, against the store of an anchor and later blocks.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, the topic and the messages.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEvery topic is specified here up to Heze."},
@@ -10494,7 +10518,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "Answer the requests to pool and publish endpoints in turn.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, and the requests.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEach answer gives its status code, the position and the message of each item that failed.\n\nIt also gives the events of the request, each as the name of its topic and its JSON data."},
@@ -10550,7 +10575,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The event that an object gives if gossip accepts it, by the name of its gossip topic.\n\nIt runs no gossip validation.\n\nThe arguments are the names of the preset and the fork, the topic and the SSZ bytes of the object.\n\nThe event is its topic and its JSON data, or none for a topic without an event."},
@@ -17797,7 +17823,8 @@
       {"constructor": "notInPtc", "code": 40},
       {"constructor": "ptcVoteNotCurrent", "code": 41},
       {"constructor": "invalidPayloadAttestation", "code": 42},
-      {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: the 32 bytes of the finalized block hash of a store.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration."},

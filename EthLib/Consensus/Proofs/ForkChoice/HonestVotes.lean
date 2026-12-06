@@ -79,12 +79,12 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
       (fun slotOk => ⟨_, slotOk ▸ (Store.onAttesterSlashing_sameClock handled).getCurrentSlot,
         UInt64.le_refl _⟩)
   have attestationStep : ∀ {store after : Store preset fork} {view}
-      {a : Attestation preset fork} {fromBlock : Bool},
+      {a : Attestation preset fork} {source : AttestationSource fork},
       Store.Reachable config anchorState anchorBlock store → Origin view store →
       (∃ m ∈ view, attestationStatements (config := config) (checks := checks)
         anchorState anchorBlock a ⊆ statements config checks anchorState anchorBlock m) →
-      store.onAttestation config checks a fromBlock = .ok after → Origin view after := by
-    intro store after view a fromBlock reachable old ⟨m, seen, carried⟩ handled v message found
+      store.onAttestation config checks a source = .ok after → Origin view after := by
+    intro store after view a source reachable old ⟨m, seen, carried⟩ handled v message found
     have keepOld {message} (previous : store.latestMessages[v]? = some message) :
         ∃ b, ∃ m ∈ view, message = LatestMessage.ofAttestation b ∧
           (v, b.data) ∈ statements config checks anchorState anchorBlock m ∧

@@ -260,6 +260,20 @@ def lookaheadState (config : Config) (checks : SignatureChecks) (state : BeaconS
   if state.slot < start then (processSlots config checks state start).mapError .transition
   else pure state
 
+/-- Where an attestation reaches the fork choice from: the wire or a block.
+
+From PQ a block also gives its root. -/
+inductive AttestationSource (fork : Fork) where
+  /-- From the wire. -/
+  | wire
+  /-- From a block, with the root of that block from PQ. -/
+  | block (root : Since .pq fork Root)
+
+/-- Whether an attestation comes from a block. -/
+def AttestationSource.isFromBlock : AttestationSource fork → Bool
+  | .wire => false
+  | .block _ => true
+
 namespace Store
 
 variable (config : Config) (store : Store preset fork)
@@ -378,6 +392,35 @@ def validatePayloadVote (gloas : .glamsterdam ≤ fork) (attestation : Attestati
     throw (.payloadNotVerified attestation.data.beaconBlockRoot)
   else pure ()
 
+/-- The root that fixes the proposer shuffling of an epoch, in the chain of a block. -/
+def getShufflingDependentRoot (root : Root) (epoch : Epoch) : Except ForkChoiceError Root := do
+  -- The root of the ancestor of the block at the dependent slot of the epoch.
+  let slot ← (computeShufflingDependentSlot preset epoch).mapError .arith
+  return (← store.getAncestor ⟨root, .pending⟩ slot).root
+
+/-- From PQ, check that a block and the target of one of its attestations share a shuffling.
+
+The shuffling is that of the target epoch.
+
+The proof of the block covers the signers of the committees of the block.
+
+The fork choice credits the vote to the committees of the target.
+
+Before PQ, or from the wire, the check passes. -/
+def validateBlockShuffling (attestation : Attestation preset fork)
+    (source : AttestationSource fork) : Except ForkChoiceError Unit :=
+  match source with
+  | .wire => pure ()
+  | .block root =>
+    if pq : .pq ≤ fork then do
+      -- The block and the target have one dependent root for the shuffling of the target epoch.
+      let target := attestation.data.target
+      let blockDependentRoot ← store.getShufflingDependentRoot (root pq) target.epoch
+      let targetDependentRoot ← store.getShufflingDependentRoot target.root target.epoch
+      if blockDependentRoot ≠ targetDependentRoot then
+        throw (.shufflingMismatch blockDependentRoot targetDependentRoot)
+    else pure ()
+
 /-- Check that an attestation can count in the fork choice now.
 
 An attestation from a block skips the check of its epoch against the clock. -/
@@ -450,6 +493,8 @@ The attestation must be valid in the state of its target, with its signature bef
 
 From PQ it carries no signature, and only needs one attester.
 
+From PQ one from a block must also share the shuffling of its target with that block.
+
 Its committees must be those of its slot, with one bit for each member, as blocks require.
 
 From Electra each of them must also have an attester.
@@ -458,9 +503,11 @@ They are read in the state of its target, whose committees also give its signers
 
 Otherwise an index past the count of committees of its slot could name one of a later slot. -/
 def onAttestation (checks : SignatureChecks) (attestation : Attestation preset fork)
-    (isFromBlock : Bool) : Except ForkChoiceError (Store preset fork) := do
+    (source : AttestationSource fork) : Except ForkChoiceError (Store preset fork) := do
   -- The attestation can count now.
-  store.validateOnAttestation config attestation isFromBlock
+  store.validateOnAttestation config attestation source.isFromBlock
+  -- From PQ, one from a block uses the shuffling of its target.
+  store.validateBlockShuffling attestation source
   -- The state of its target checkpoint, stored once.
   let store ← store.storeTargetCheckpointState config checks attestation.data.target
   let targetState ← store.checkpointState attestation.data.target
@@ -631,12 +678,6 @@ def recordBlockTimeliness (root : Root) : Except ForkChoiceError (Store preset f
     let ptcTimeliness := (store.ptcTimeliness gloas).insert root (decide isPtcTimely)
     return { store with ptcTimeliness := fun _ => ptcTimeliness }
   else return store
-
-/-- The root that fixes the proposer shuffling of an epoch, in the chain of a block. -/
-def getShufflingDependentRoot (root : Root) (epoch : Epoch) : Except ForkChoiceError Root := do
-  -- The root of the ancestor of the block at the dependent slot of the epoch.
-  let slot ← (computeShufflingDependentSlot preset epoch).mapError .arith
-  return (← store.getAncestor ⟨root, .pending⟩ slot).root
 
 /-- From Gloas: whether a block may be the last block at or before a slot, on some branch.
 

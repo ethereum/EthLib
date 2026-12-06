@@ -552,9 +552,9 @@ variable {after : Store preset fork}
 
 /-- An attestation keeps the store tracked. -/
 private theorem Tracked.onAttestation {config : Config} {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool}
+    {attestation : Attestation preset fork} {source : AttestationSource fork}
     (tracked : store.Tracked config anchorState anchorBlock)
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     after.Tracked config anchorState anchorBlock := by
   obtain ⟨-, -, states, ⟨justified, finalized, unrealizedJustified, unrealizedFinalized⟩,
     justifications⟩ := onAttestation_frame attested

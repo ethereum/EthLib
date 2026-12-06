@@ -161,8 +161,8 @@ theorem onBlock_equivocatingIndices {signed : SignedBeaconBlock preset fork}
 
 /-- An attestation keeps the equivocators. -/
 theorem onAttestation_equivocatingIndices {attestation : Attestation preset fork}
-    {isFromBlock : Bool}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    {source : AttestationSource fork}
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     after.equivocatingIndices = store.equivocatingIndices := by
   obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   have first := storeTargetCheckpointState_equivocatingIndices storing

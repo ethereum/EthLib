@@ -540,10 +540,10 @@ It has one attester at least.
 
 Before PQ its indexed form, which lists the attesters, passes the signature check. -/
 theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {isFromBlock : Bool} {after : Store preset fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    {source : AttestationSource fork} {after : Store preset fork}
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     ∃ stored targetState attesters,
-      store.validateOnAttestation config attestation isFromBlock = .ok () ∧
+      store.validateOnAttestation config attestation source.isFromBlock = .ok () ∧
       store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
       stored.checkpointState attestation.data.target = .ok targetState ∧
       checkAttestationCommittees config targetState attestation = .ok () ∧
@@ -556,9 +556,10 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
       after = stored.updateLatestMessages attesters attestation := by
   unfold onAttestation at attested
   simp only [bind_ok_iff] at attested
-  obtain ⟨passed, validated, stored, storing, targetState, found, _, mapped, attested⟩ :=
-    attested
+  obtain ⟨passed, validated, shuffled, -, stored, storing, targetState, found, _, mapped,
+    attested⟩ := attested
   cases passed
+  cases shuffled
   have committees : checkAttestationCommittees config targetState attestation = .ok () := by
     cases g : checkAttestationCommittees config targetState attestation <;>
       simp_all [Except.mapError]
@@ -591,12 +592,34 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
       exact ⟨stored, targetState, attesters, validated, storing, found, committees,
         mapError_ok_iff.mp attestersOk, nonempty, fun pq => absurd pq before, attested.symm⟩
 
+/-- From PQ an attestation from a block that the store takes has the shuffling of its target.
+
+The block and the target have one dependent root for the shuffling of the target epoch. -/
+theorem onAttestation_blockShuffling {checks : SignatureChecks}
+    {attestation : Attestation preset fork} {root : Since .pq fork Root}
+    {after : Store preset fork} (pq : .pq ≤ fork)
+    (attested : store.onAttestation config checks attestation (.block root) = .ok after) :
+    ∃ dependentRoot,
+      store.getShufflingDependentRoot (root pq) attestation.data.target.epoch = .ok dependentRoot ∧
+      store.getShufflingDependentRoot attestation.data.target.root attestation.data.target.epoch =
+        .ok dependentRoot := by
+  unfold onAttestation at attested
+  simp only [bind_ok_iff] at attested
+  obtain ⟨-, -, passed, shuffled, -⟩ := attested
+  cases passed
+  simp only [validateBlockShuffling, pq, ↓reduceDIte, bind_ok_iff] at shuffled
+  obtain ⟨blockDependent, blockOk, targetDependent, targetOk, same⟩ := shuffled
+  split at same
+  · simp [throw, throwThe, MonadExceptOf.throw] at same
+  · rename_i equal
+    exact ⟨blockDependent, blockOk, by rw [targetOk, Decidable.of_not_not equal]⟩
+
 /-- An attestation keeps the checkpoints, the blocks and their states.
 
 It keeps the unrealized justifications too. -/
 theorem onAttestation_frame {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {isFromBlock : Bool} {after : Store preset fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    {source : AttestationSource fork} {after : Store preset fork}
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates ∧
       SameCheckpoints store after ∧
@@ -623,8 +646,8 @@ theorem onAttesterSlashing_frame {checks : SignatureChecks}
 
 /-- An attestation keeps the clock. -/
 theorem onAttestation_sameClock {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {isFromBlock : Bool} {after : Store preset fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    {source : AttestationSource fork} {after : Store preset fork}
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     SameClock store after := by
   obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   exact (storeTargetCheckpointState_frame storing).2.2.2.1
@@ -1753,8 +1776,8 @@ theorem validateOnAttestation_targetEpoch {attestation : Attestation preset fork
 
 They are read in the state of its target, which the store then keeps. -/
 theorem onAttestation_committees {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool} {after : Store preset fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    {attestation : Attestation preset fork} {source : AttestationSource fork} {after : Store preset fork}
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     ∃ targetState, after.checkpointStates[attestation.data.target]? = some targetState ∧
       checkAttestationCommittees config targetState attestation = .ok () := by
   obtain ⟨stored, targetState, -, -, -, found, committees, -, -, -, rfl⟩ :=
@@ -1770,9 +1793,9 @@ Its rank is the target epoch before Gloas, and the slot of the attestation from 
 
 The voters are those of its indexed form with any proof. -/
 theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {isFromBlock : Bool} {after : Store preset fork}
+    {source : AttestationSource fork} {after : Store preset fork}
     (proof : Since .pq fork (AttestationProof preset))
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    (attested : store.onAttestation config checks attestation source = .ok after) :
     ∃ targetState indexed, after.checkpointStates[attestation.data.target]? = some targetState ∧
       getIndexedAttestation config targetState attestation proof = .ok indexed ∧
       ∀ i ∈ indexed.attestingIndices.data.toList, i ∉ after.equivocatingIndices →

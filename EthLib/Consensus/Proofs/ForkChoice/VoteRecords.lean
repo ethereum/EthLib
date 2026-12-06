@@ -30,9 +30,9 @@ variable {config : Config} {store after : Store preset fork}
 
 /-- An attestation keeps each latest vote, or replaces it with a vote of a later rank. -/
 theorem onAttestation_latestMessages_rank {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {isFromBlock : Bool} {j : ValidatorIndex}
+    {attestation : Attestation preset fork} {source : AttestationSource fork} {j : ValidatorIndex}
     {old : LatestMessage fork}
-    (attested : store.onAttestation config checks attestation isFromBlock = .ok after)
+    (attested : store.onAttestation config checks attestation source = .ok after)
     (found : store.latestMessages[j]? = some old) :
     ∃ m, after.latestMessages[j]? = some m ∧ old.rank ≤ m.rank := by
   obtain ⟨stored, -, attesters, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested

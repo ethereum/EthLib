@@ -42,7 +42,7 @@ private theorem UpToDate.checkpointState_of_accepted {time : ℕ}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     (upToDate : UpToDate config checks sources time view store)
     (seen : .attestation attestation ∈ view)
-    (accepted : store.onAttestation config checks attestation false = .ok after)
+    (accepted : store.onAttestation config checks attestation .wire = .ok after)
     (reads : ReadsAttestation config checks store attestation indexed) :
     ∃ state, store.checkpointState attestation.data.target = .ok state := by
   have fixed : after = store := upToDate.2 after (.attestation seen accepted)

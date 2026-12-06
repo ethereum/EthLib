@@ -45,9 +45,9 @@ inductive ForwardReachable (config : Config) (anchorState : BeaconState preset f
       ForwardReachable config anchorState anchorBlock after
   /-- The store after an attestation, from the wire or from a block. -/
   | attestation {store after : Store preset fork} {checks : SignatureChecks}
-      {attestation : Attestation preset fork} {isFromBlock : Bool} :
+      {attestation : Attestation preset fork} {source : AttestationSource fork} :
     ForwardReachable config anchorState anchorBlock store →
-      store.onAttestation config checks attestation isFromBlock = .ok after →
+      store.onAttestation config checks attestation source = .ok after →
       ForwardReachable config anchorState anchorBlock after
   /-- The store after an attester slashing. -/
   | attesterSlashing {store after : Store preset fork} {checks : SignatureChecks}
@@ -97,9 +97,9 @@ inductive ForwardReachableWith (config : Config) (checks : SignatureChecks)
       ForwardReachableWith config checks anchorState anchorBlock after
   /-- The store after an attestation, from the wire or from a block. -/
   | attestation {store after : Store preset fork} {attestation : Attestation preset fork}
-      {isFromBlock : Bool} :
+      {source : AttestationSource fork} :
     ForwardReachableWith config checks anchorState anchorBlock store →
-      store.onAttestation config checks attestation isFromBlock = .ok after →
+      store.onAttestation config checks attestation source = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
   /-- The store after an attester slashing. -/
   | attesterSlashing {store after : Store preset fork} {slashing : AttesterSlashing preset fork} :
