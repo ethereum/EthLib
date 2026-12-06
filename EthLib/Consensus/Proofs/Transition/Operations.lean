@@ -1754,13 +1754,8 @@ theorem processDepositRequest_ok {electra : .pectra ≤ fork} {request : Deposit
   split at computed
   · rename_i rejected
     cases computed
-    -- Before PQ every deposit meets no record, so only PQ rejects one.
-    have pq : .pq ≤ fork := by
-      refine Classical.byContradiction fun notPq => ?_
-      rw [usePreregistration_of_lt_pq (Nat.lt_of_not_le notPq)] at rejected
-      cases rejected
-    exact ⟨.inr ⟨pq, rfl⟩, rfl, rfl, start, state.validatorPreregistrations,
-      state.pendingDeposits, rfl⟩
+    exact ⟨.inr ⟨pq_le_of_usePreregistration_eq_none rejected, rfl⟩, rfl, rfl, start,
+      state.validatorPreregistrations, state.pendingDeposits, rfl⟩
   · rename_i used
     obtain ⟨records, rfl⟩ := usePreregistration_eq used
     simp only [liftAccessor_ok, addPendingDeposit, bind_ok_iff, pure, Except.pure,
