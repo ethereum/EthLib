@@ -189,7 +189,7 @@ The build therefore does not claim the platform independence that CompPoly's lib
 CI builds `EthLib` and `Exports` once in the `spec-exports` job and uploads their artifacts.
 The six Python `suites` jobs and `parity-sample` download those artifacts and set `ETHLIB_SKIP_LAKE=1`.
 `setup.py` then compiles the C wrappers in parallel without running Lake again.
-In parallel, six `proofs` shards build their proof targets.
+In parallel, the `proofs` shards that `scripts/proof_shards.py` defines build their proof targets.
 Each proof module has one owning shard, which uploads its build files to the `build` job.
 A module that several shards import is built in each of them, but only its owner uploads it.
 The `build` job merges those shards, finishes `EthLib.Engine.Proofs` and the umbrella modules, and saves `ethlib-build-v3` on `master`.
