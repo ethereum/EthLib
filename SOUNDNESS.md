@@ -6152,7 +6152,7 @@ The shuffle of an epoch more than the least seed lookahead after the current epo
 Before Electra each such set holds at most about one slot's share of the active validators at 32 ETH each; from Electra, compounding validators of up to 2048 ETH can make that share of the stake much larger.
 `stateDrift_le_drift` (`Consensus/Proofs/DirectSafety/Apriori.lean`) is the drift bound of one branch that it uses.
 
-`processAttestation_exists_ok` (`Consensus/Proofs/Transition/AttestationAccepted.lean`) is the step of plausible liveness that makes a vote count, from Altair until Gloas.
+`processAttestation_exists_ok` (`Consensus/Proofs/Transition/AttestationAccepted.lean`) is the step of plausible liveness that makes a vote count, from Altair; from Gloas it also needs room in the builder payments and the payload vote rules.
 An attestation whose target is the epoch of its slot, and the current or previous epoch, is accepted under these conditions.
 It comes within its inclusion window, and its bits fit its committees.
 Its source is the justified checkpoint of its target epoch, and its indexed form passes the signature check.
@@ -6168,11 +6168,11 @@ From Electra the aggregate names its one committee in its committee bits.
 The aggregate assumes that the votes of the honest members reach the aggregator in time.
 `honestAttestation_exists_ok` shows that it is built when the committee has an honest member and fits the bits of an attestation.
 It also assumes that the signatures of the honest members on the data do not aggregate to the point at infinity, where the aggregator broadcasts nothing.
-With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair until Gloas.
+With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair.
 Each honest member of the committee then holds the timely target flag, under the same condition on the target root.
 If the secret keys summed to zero, the aggregate key would be the point at infinity, which key validation rejects.
 
-`processAttestation_honestSlotAggregate` (`Consensus/Proofs/HonestSlotAggregate.lean`) covers a whole slot with one attestation, from Electra until Gloas.
+`processAttestation_honestSlotAggregate` (`Consensus/Proofs/HonestSlotAggregate.lean`) covers a whole slot with one attestation, from Electra.
 From Electra a block holds at most 8 attestations on mainnet, so it carries one attestation over several committees, as EIP-7549 allows.
 The honest aggregate of a slot joins the honest attestation of each committee of the slot that has an honest member, as an honest proposer joins network aggregates.
 `honestSlotAggregate_exists_ok` shows that it is built when the committees of the slot have values and one of them has an honest member.
@@ -6194,7 +6194,7 @@ Before Deneb, each attestation of the list must be at most one epoch older than 
 The steps of a block before its attestations, and the capacity of a block, are not covered here.
 Satisfiability on a run from genesis is left to the assembled theorem.
 No theorem yet shows that the stake of those members reaches two thirds at the end of the epoch.
-`foldlM_processAttestation_honestSlotAggregate` runs a list of honest aggregates of slots in the same way, from Electra until Gloas.
+`foldlM_processAttestation_honestSlotAggregate` runs a list of honest aggregates of slots in the same way, from Electra.
 It shares the proof of the list form, so the bookkeeping of the budget and of the flags is written once.
 Each aggregate asks the hypotheses of `processAttestation_honestSlotAggregate` for its slot, and the budget leaves room for one reward for each aggregate.
 Each honest member of each committee of each slot of the list then holds the timely target flag.
@@ -6215,7 +6215,7 @@ From Altair, that is everything the attestations read; before Altair they also r
 It has the same registry, checkpoints, block roots, flags, and committees of the previous and current epoch.
 Every budget of the state before the block bounds it too.
 
-`processBlock_honestBlock` (`Consensus/Proofs/HonestBlock.lean`) runs a whole honest block from Altair until Gloas, with honest attestations built on the state at its slot.
+`processBlock_honestBlock` (`Consensus/Proofs/HonestBlock.lean`) runs a whole honest block from Altair, Gloas and Heze included, with honest attestations built on the state at its slot.
 Those attestations are the same on the state before the operations.
 So the attestation steps accept them, under the hypotheses of `foldlM_processAttestation_honestAttestation` above.
 The honest block carries the deposits that are due, each with a Merkle proof to the deposit root of the state at its index.
@@ -6230,7 +6230,7 @@ The sync committee must not be empty, and one increment must be at most the larg
 Each honest member of each committee then holds the timely target flag after the block, when the state holds the target root for the first slot of the target epoch.
 `applySignedBlock_of_processBlock` completes such a block with the root of the state after it and the proposer's signature, so it passes the block step of a run, which checks both.
 That needs the encoding of a beacon state to be lawful, so that the state has a root.
-`processBlock_honestBlock_honestSlotAggregate` runs the same block from Electra until Gloas, when it carries honest aggregates of slots instead.
+`processBlock_honestBlock_honestSlotAggregate` runs the same block from Electra, when it carries honest aggregates of slots instead.
 The attestation steps then accept them under the hypotheses of `foldlM_processAttestation_honestSlotAggregate` above, instead of those of the list of single attestations, and no room for deposit amounts is needed.
 An aggregate built on the state at the slot is also the one built on the state before the operations.
 It reads only the committees, their count and the attester domain, which the steps before the operations keep.
@@ -6244,20 +6244,24 @@ A step is honest when it is a slot, or a block of an honest proposer that carrie
 An honest vote heads the latest block at its slot or before, targets the current epoch with the root of the latest block at its first slot or before, has the current justified checkpoint as source, and comes from a committee of its slot (`HonestVote`).
 That is a restriction of the model: a real proposer may also carry other valid votes, such as those of the previous epoch.
 The head and the target are read on the chain that carries the vote, so the model assumes that honest attesters see that chain, with no reorganization within the epoch.
-From Gloas the index of the data also says whether the payload is present, so an honest vote is defined only before Gloas, and a block at Gloas or later is never an honest step here.
+From Electra the index of the data is zero.
+From Gloas the index is the payload vote of the slot, a parameter of the honest run, the same for all honest votes of that slot.
+That is a restriction of the model: the honest attesters of a slot are assumed to agree on whether the payload of their head block is present.
+The conditions of each proposal, not the honest vote, ask that this vote is below 2, and 0 for a vote on the block of its own slot.
+The theorems hold for every such choice, so they cover the vote of an honest attester: 1 when it sees the payload of its head block, else 0.
 Each block must give the timely target flag to the honest members of the slots of the epoch shortly before it, within a gap.
 Every slot of the epoch but the last must have a slot of a proposal after it in the epoch within that gap.
 With two slots or more in an epoch, the last slot of each tested epoch must then have an honest proposer, since the margin of the stake covers the attesters of one slot only.
 Then at the last slot every honest member of every other slot holds the flag, and the latest block header is at that slot or before.
 The run keeps the current justified checkpoint and the bits of justification.
 The slot steps and the blocks are hypotheses that quantify over every honest run from the first state of the epoch that applies blocks only at the slots of the proposals.
-They ask that each slot step succeeds, and that an honest block passes at each slot of a proposal: its payload, its deposits and its attestations must fit and pass.
+They ask that each slot step succeeds, and that an honest block passes at each slot of a proposal: before Gloas its payload, and its deposits and its attestations must fit and pass.
 The ring of RANDAO mixes must span more than the seed lookahead plus two epochs, so that the committees of the epoch stay fixed.
 `exists_slotsContinuation` walks empty slots to the first slot of the next epoch, when the latest block header is at the slot of the state or before.
 The epoch continuation asks the slot of its first state to be after its latest block header, so it cannot start at the genesis state itself; its first state is one that a slot step reaches, with the upgrades due already applied.
 `plausible_liveness_beacon` assembles the continuation, below.
 
-`exists_honestBlock_gathersVotes` (`Consensus/Proofs/LivenessBlock.lean`) reduces that block condition to conditions on each state of a proposal, from Altair until Gloas.
+`exists_honestBlock_gathersVotes` (`Consensus/Proofs/LivenessBlock.lean`) reduces that block condition to conditions on each state of a proposal, from Altair.
 At a slot of a proposal with an honest proposer, the block carries the honest votes of the slots of the epoch before it, within the gap.
 Before Electra it carries one attestation for each committee of those slots with an honest member; from Electra one aggregate for each such slot.
 Each vote heads the latest block at its slot or before, targets the root of the latest block at the first slot of the epoch or before, and has the current justified checkpoint as source.
@@ -6274,6 +6278,13 @@ The ring of mixes must span more than the seed lookahead plus two epochs, and th
 An epoch must have two slots at least, and the buffer of roots must reach the previous epoch.
 The balance increment must be nonzero and at most the largest effective balance, the increment times the base reward factor must fit in 64 bits, and the sync committee must not be empty.
 The least inclusion delay must be at most one slot, and the largest number of committees per slot must be positive.
+From Gloas it also needs the conditions of the honest block of Gloas.
+- The buffer of roots must hold two epochs, as the honest block of Gloas asks.
+- Each pending payment of the builders plus the budget must fit in 64 bits, since the votes add their stake to it.
+- The payload vote of each slot of the gap must be below 2, and 0 when the vote is on the block of its own slot, read on the state of the proposal.
+- The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
+Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.
+The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
 Then the block, signed by the proposer, passes the block step of a run with the signature and state-root checks, it is an honest step, and it gives the flag to every honest member of those slots.
 `honestSlotAggregate_signers` (`HonestSlotAggregate.lean`) states that each signer of the honest aggregate of a slot is an honest member of a committee of that slot.
 
@@ -6289,6 +6300,7 @@ It needs the ring of RANDAO mixes to span more than the seed lookahead plus two 
 These are the facts that `not_slashableIn_union_of_fresh` and the stake margin of `quorum_without_slot_of_stakeMargin` need along the continuation.
 
 `plausible_liveness_beacon` (`Consensus/Proofs/PlausibleLiveness.lean`) is Theorem 2 of Casper FFG on the beacon chain, from Altair to Fulu.
+It stops before Gloas because its stake margin rests on the a priori drift of the stake, which is proved only before Gloas; the honest block of the gathering theorem holds from Altair, Gloas and Heze included.
 A run from a genesis state built from deposits reaches a state `x` of epoch `e`, past the first epoch, from Altair.
 Then a run from `x`, whose steps are honest, finalizes epoch `e + 1`, so above the current justified epoch of `x`.
 Its votes are votes of honest validators, and no honest validator is slashable among the old votes and the new ones.
