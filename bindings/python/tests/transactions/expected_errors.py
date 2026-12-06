@@ -34,6 +34,7 @@ FORKS = [
     "bpo4",
     "bpo5",
     "glamsterdam",
+    "hegota",
 ]
 
 # The fields of the payload of each type, by the names that the exceptions use.

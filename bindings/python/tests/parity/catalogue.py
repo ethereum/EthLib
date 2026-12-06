@@ -12,9 +12,11 @@ from json_values import as_list, as_object, as_str, load
 
 EXECUTION = "execution-specs/tests@v21.0.3/fixtures"
 # The devnet pre-releases of execution-spec-tests, by the suite name of their report.
+HEZE_DEVNET = "tests-heze-devnet"
+BOGOTA_DEVNET = "tests-bogota-devnet"
 DEVNETS = {
-    "tests-heze-devnet": "execution-specs/tests-heze-devnet@v3.0.0/fixtures",
-    "tests-bogota-devnet": "execution-specs/tests-bogota-devnet@v2.0.0/fixtures",
+    HEZE_DEVNET: "execution-specs/tests-heze-devnet@v3.0.0/fixtures",
+    BOGOTA_DEVNET: "execution-specs/tests-bogota-devnet@v2.0.0/fixtures",
 }
 CONSENSUS = {
     "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
@@ -136,8 +138,9 @@ EXECUTION_FORKS = (
     "AmsterdamBPODecrease",
 )
 
-# The networks of the devnets from Bogota on, whose rules EthLib does not hold yet.
-# Each devnet gives Bogota its own EIPs, so no case of these networks runs.
+# The networks of the devnets from Bogota on, the execution side of Hegotá.
+# Each devnet gives Bogota its own EIPs, so only the cases of the Bogota devnet run.
+# Its Engine API formats stay planned.
 BOGOTA_NETWORKS = (
     "AmsterdamToBogotaAtTime15k",
     "Bogota",

@@ -1,11 +1,11 @@
-"""The place of each fixture format of execution-spec-tests, without the archives."""
+"""The place of each fixture format of execution-spec-tests, and the chains of its networks."""
 
 import pytest
 
 from ethlib import JsonValue
 
 from . import runners
-from .catalogue import EXCLUDED_FORMATS, in_scope
+from .catalogue import BOGOTA_DEVNET, EXCLUDED_FORMATS, HEZE_DEVNET, Case, in_scope
 from .harness import unplaced_formats
 from .runners import FORMAT_RUNNERS
 
@@ -43,3 +43,82 @@ def test_a_format_left_out_gives_no_cases(name: str):
 def test_a_format_that_runs_or_is_new_gives_cases(name: str):
     # A format that is new upstream becomes cases, so the check of the groups sees it.
     assert in_scope(name)
+
+
+_ENGINE_PLAN = "the Engine API of Hegotá, which names no version of engine_newPayload yet"
+_HEZE_PLAN = "the Bogota of the Heze devnet: EIP-7805 (G89) and EIP-8198 (G94)"
+
+
+@pytest.mark.parametrize(
+    ("suite", "group", "run", "planned"),
+    [
+        *(
+            pytest.param(BOGOTA_DEVNET, name, FORMAT_RUNNERS[name], None, id=f"bogota-{name}")
+            for name in ("state_test", "transaction_test", "blockchain_test")
+        ),
+        *(
+            pytest.param(BOGOTA_DEVNET, name, None, _ENGINE_PLAN, id=f"bogota-{name}")
+            for name in (
+                "blockchain_test_engine",
+                "blockchain_test_engine_x",
+                "blockchain_test_engine_reorg",
+            )
+        ),
+        pytest.param(HEZE_DEVNET, "state_test", None, _HEZE_PLAN, id="heze-state_test"),
+        pytest.param(HEZE_DEVNET, "blockchain_test", None, _HEZE_PLAN, id="heze-blockchain_test"),
+    ],
+)
+def test_bogota_networks_run_only_on_the_bogota_devnet(
+    suite: str, group: str, run: object, planned: str | None
+):
+    case = Case(suite, "", "Bogota", group, "id", "fixtures/x.json")
+    assert (runners.runner(case), runners.plan(case)) == (run, planned)
+
+
+def test_bogota_of_a_suite_without_a_plan_fails():
+    # A new suite with Bogota networks needs a plan of its own, not the plan of another devnet.
+    with pytest.raises(KeyError, match=r"\A'execution-spec-tests'\Z"):
+        runners.plan(Case("execution-spec-tests", "", "Bogota", "state_test", "id", "x.json"))
+
+
+def _schedule(target: int) -> dict[str, JsonValue]:
+    return {"target": hex(target), "max": hex(2 * target), "baseFeeUpdateFraction": "0x10"}
+
+
+def test_a_bogota_blob_scenario_keeps_the_forks_of_bogota():
+    fixture: dict[str, JsonValue] = {
+        "network": "BogotaToBPOIncreaseAtTime15k",
+        "config": {
+            "chainid": "0x01",
+            "blobSchedule": {"Bogota": _schedule(1), "BogotaBPOIncrease": _schedule(2)},
+        },
+    }
+    config, activations = runners.chain_of(fixture)
+    assert activations[-2:] == [("glamsterdam", "time", 0), ("hegota", "time", 0)]
+    assert config["blobSchedules"] == [
+        ["time", 0, 1, 2, 16],
+        ["time", 15_000, 2, 4, 16],
+    ]
+
+
+def test_the_transition_to_bogota_activates_hegota_at_its_time():
+    fixture: dict[str, JsonValue] = {
+        "network": "AmsterdamToBogotaAtTime15k",
+        "config": {"chainid": "0x01", "blobSchedule": {"Bogota": _schedule(3)}},
+    }
+    config, activations = runners.chain_of(fixture)
+    assert activations[-2:] == [("glamsterdam", "time", 0), ("hegota", "time", 15_000)]
+    assert config["blobSchedules"] == [["time", 15_000, 3, 6, 16]]
+
+
+@pytest.mark.parametrize(
+    ("network", "fork"),
+    [
+        ("Bogota", "hegota"),
+        ("BogotaBPODecrease", "hegota"),
+        ("AmsterdamBPOIncrease", "glamsterdam"),
+        ("AmsterdamToBogotaAtTime15k", None),
+    ],
+)
+def test_static_fork_of_a_network(network: str, fork: str | None):
+    assert runners.static_fork(network) == fork
