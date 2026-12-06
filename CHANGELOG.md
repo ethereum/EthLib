@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the condition that keyed nonces find the nonce manager settled can be taken on the start state of a message (`Transactions/NoAccount.lean`, [#5612](https://github.com/ethereum/EthLib/issues/5612)).
+  `settledLe_prepareFirstFrame` shows that the first frame keeps every settled account, and `processMessageCall_ne_noAccount_of_hosted` takes `hosted : ApproveHosted fork message.txEnv state`.
+
 - In Lean, SSTORE has a rule in any transaction with and without the gas monotonicity, and in the form that finds the new state (`Evm/Logic/Rules.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
   `sstoreG_frame`, `sstore_frame` and `sstore_of_account_frame` join `sstoreStep_eq_frame` and `sstore_of_accountG_frame`: they drop the hypothesis that the fork is before Glamsterdam or the transaction is no frame transaction, and leave open the record of the frame transaction in the substate, but for its payer and the approval of the sender, which they keep.
   The forms without the suffix keep that hypothesis: from Glamsterdam, a slot charge of state gas in a frame transaction records the frame of the slot, by EIP-8141, so their exact substate fails there.
@@ -2216,10 +2219,10 @@ Not yet released.
   The payer of an approval is the account of the frame that runs, which is not `address`, and the nonce of the sender only grows.
   `KeyedNoncesElsewhere.of_none plain` gives the old hypothesis; the new `keptOrWipedEmpty_consumeNonceSet`, `keptOrWipedEmpty_attemptApproval` and `keptOrWipedEmpty_approveStep` carry the approval.
 
-- In Lean, a run that starts with a payer may reach the nonce manager in a frame transaction with nonce keys (`Evm/Call/StorageAway.lean`, `Transactions/StorageAt.lean`, [#5612](https://github.com/ethereum/EthLib/issues/5612)).
-  `RunBurns.keptOrWipedEmpty`, `keptOrWipedEmpty_processMessage_of_away`, `keptOrWipedEmpty_processCreateMessage_of_away` and `Transactions.keptOrWipedEmpty_processMessageCall_of_away` take `keys : KeyedNoncesElsewhere address txEnv ∨ substate.frame.payer.isSome` in place of `KeyedNoncesElsewhere address txEnv`.
+- In Lean, a run that starts with a payer keeps or wipes the storage of an account it does not reach, even when that account is the nonce manager of a frame transaction with nonce keys (`Evm/Call/StorageAway.lean`, `Transactions/StorageAt.lean`, [#5612](https://github.com/ethereum/EthLib/issues/5612)).
+  `RunBurns.keptOrWipedEmpty`, `keptOrWipedEmpty_processMessage_of_away`, `keptOrWipedEmpty_processCreateMessage_of_away` and `Transactions.keptOrWipedEmpty_processMessageCall_of_away` take `keys : KeyedNoncesElsewhere address txEnv ∨ substate.frame.payer.isSome` in place of `KeyedNoncesElsewhere address txEnv`, with the transaction and the substate of the start.
   An approval writes the state only with payment, and it needs that no payer is set, so a run that starts with a payer writes no nonce slot.
-  The new `keptOrWipedEmpty_approveStep_of_payer`, `stepRules_payerKept` and `RunBurns.payer_isSome` keep the payer through a run, with `approveStep_of_keeps` and `approveStep_of_payer` (`Evm/Instructions/FrameData.lean`) and `frame_prepareFirstFrame` (`Transactions/Deletion.lean`).
+  The new `keptOrWipedEmpty_approveStep_of_payer`, `stepRules_payerKept`, `BurnStart.frame_child` and `RunBurns.payer_isSome` keep the payer through a run, with `approveStep_of_keeps` and `approveStep_of_payer` (`Evm/Instructions/FrameData.lean`) and `frame_prepareFirstFrame` (`Transactions/Deletion.lean`).
 
 - In Lean, the accountable-safety theorems of fork choice no longer take that the fork of the store is before PQ (`ForkChoice/CheckpointAncestry.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
   `Store.ForwardReachableWith.pubkeysDistinct_of_blockState` and `Store.ForwardReachableWith.countedRun_enoughStake` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` in place of `beforePq : fork < .pq`.

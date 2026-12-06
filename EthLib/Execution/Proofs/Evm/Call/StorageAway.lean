@@ -56,7 +56,9 @@ def RunsAway (address : Address) (start : BurnStart fork Meter) : Prop :=
 
 An approval with payment writes them at the nonce manager, by EIP-8250.
 
-A transaction approves payment once, so a run that starts with a payer writes none of them. -/
+A transaction approves payment once, so a run that starts with a payer writes none of them.
+
+The theorems that take this condition also accept such a run. -/
 def KeyedNoncesElsewhere (address : Address) (txEnv : TransactionEnvironment fork) : Prop :=
   ∀ view, txEnv.frame = some view →
     view.env.tx.nonceKeys = [] ∨ address ≠ FrameTransactions.NONCE_MANAGER
@@ -275,9 +277,9 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
     rw [state_incorporateChild]
     exact h.2 hne⟩
 
-/-- Each step of a frame keeps the payer of the approval context, once it is set.
+/-- Each step of a frame other than APPROVE keeps the payer of the approval context, once set.
 
-APPROVE only sets it, and a caller takes in the context of a child that succeeds. -/
+A caller takes in the context of a child that succeeds. -/
 theorem stepRules_payerKept :
     StepRules fork (fun a b : Evm fork Meter =>
       a.substate.frame.payer.isSome → b.substate.frame.payer.isSome) where
