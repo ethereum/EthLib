@@ -2031,6 +2031,7 @@ These rules hold beyond one deposit, at each fork where they apply.
 A call or a creation writes only code that meets the code-size cap of its fork and, from London, the `0xEF` rule (`keepsCodeRules_processMessage`, `Proofs/Evm/Call/CodeRules.lean`).
 A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator of EIP-7702 (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
+That covers the frame transactions of EIP-8141, whose frames write code only through their calls.
 From Hegotá, SETCODEFROM of EIP-8298 adds one case: the account takes the code hash of an account from before the block.
 That hash is not the hash of the empty code, and the code under it does not start with `0xEF`, which is what SETCODEFROM checks of its source.
 The origin of each code hash records the fork and the source (`HashFrom`), and each adopted hash carries what SETCODEFROM checked (`AdoptedFrom`, `Proofs/Evm/Call/CodeOrigin.lean`).
@@ -2827,8 +2828,9 @@ Both assume that the state holds the code of every account.
 `foldlM_applyAuthorization_isOk` proves that the authorizations succeed, and from Glamsterdam take at most 227790 execution gas times their number.
 From Glamsterdam, it assumes that the meter holds that much gas for every authorization.
 From Glamsterdam, it also assumes that the state holds the code of every account before the transaction.
-`stateTransition_hasCodes` (`Execution/Proofs/Blocks/Codes.lean`) proves that a block that passes its transition from a state that holds its codes leaves a state that holds its codes.
 From Glamsterdam, it also assumes that every charge within the gas left succeeds and takes at most its amount.
+`stateTransition_hasCodes` (`Execution/Proofs/Blocks/Codes.lean`) proves that a block that passes its transition from a state that holds its codes leaves a state that holds its codes.
+That covers the frame transactions of EIP-8141 (`Execution/Proofs/Transactions/FrameCodes.lean`).
 
 `chargesWithin_nat` proves this last condition for the meter up to BPO5.
 `chargesWithin_stateGasMeter` proves it for the meter of EIP-8037.

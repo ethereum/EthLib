@@ -1325,7 +1325,6 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
   · rcases hE with ⟨s, hs, rfl⟩ | ⟨c, rfl⟩
     · exact .inr ⟨i, s, hs, he⟩
     · exact absurd he
-        (stateTransition_ne_invalidTransaction_missingCode _ _ (.inl hHegota) _ available
-          i c)
+        (stateTransition_ne_invalidTransaction_missingCode _ _ _ available i c)
 
 end EthLib.Execution.Rpc

@@ -103,8 +103,10 @@ theorem applyBody_ne_insufficientBalance (config : ChainConfig) (env : BlockEnvi
     (start : BlockState) (address : Address) :
     applyBody config env block start ≠ .error (.aborted (.state (.insufficientBalance address))) ∧
       applyBody config env block start ≠ .error (.state (.insufficientBalance address)) :=
-  ⟨fun h => (leaves config env block).errorsMeet_applyBody regular trivial _ h ⟨address, .inl rfl⟩,
-    fun h => (leaves config env block).errorsMeet_applyBody regular trivial _ h ⟨address, .inr rfl⟩⟩
+  ⟨fun h => (leaves config env block).errorsMeet_applyBody (.of_regular regular) trivial _ h
+    ⟨address, .inl rfl⟩,
+    fun h => (leaves config env block).errorsMeet_applyBody (.of_regular regular) trivial _ h
+      ⟨address, .inr rfl⟩⟩
 
 /-- The transition of a block never fails with the state error for a short balance, on any state.
 
@@ -119,7 +121,7 @@ theorem stateTransition_ne_insufficientBalance (chain : BlockChain) (block : Blo
       stateTransition chain block checkSeal ≠ .error (.state (.insufficientBalance address)) := by
   have fails : ErrorsMeet (¬Short ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
-      fun _ => (leaves _ _ _).errorsMeet_applyBody regular trivial
+      fun _ => (leaves _ _ _).errorsMeet_applyBody (.of_regular regular) trivial
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 
 end EthLib.Execution.Blocks

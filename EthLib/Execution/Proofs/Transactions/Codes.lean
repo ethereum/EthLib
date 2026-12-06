@@ -26,11 +26,11 @@ open EthLib.Execution.Evm
 open EthLib.Execution.State (Account BlockState StateError TransactionState)
 
 /-- Whether the state holds the code of every account, now and before the transaction. -/
-private def AllCodes (state : TransactionState) : Prop :=
+def AllCodes (state : TransactionState) : Prop :=
   HasCodes state ∧ HasPreCodes state
 
 /-- A change that keeps the accounts, the codes and the block keeps every code. -/
-private theorem AllCodes.of_same {state state' : TransactionState}
+theorem AllCodes.of_same {state state' : TransactionState}
     (code : ∀ hash, state'.getCode hash = state.getCode hash)
     (account : ∀ address, state'.getAccount address = state.getAccount address)
     (parent : state'.parent = state.parent) (available : AllCodes state) : AllCodes state' :=
@@ -38,7 +38,7 @@ private theorem AllCodes.of_same {state state' : TransactionState}
     hasPreCodes_of_getCode code parent available.2⟩
 
 /-- A record of a read keeps every code. -/
-private theorem AllCodes.recordAccountRead {state : TransactionState} (address : Address)
+theorem AllCodes.recordAccountRead {state : TransactionState} (address : Address)
     (available : AllCodes state) : AllCodes (state.recordAccountRead address) :=
   .of_same (state := state) (fun _ => rfl) (fun _ => rfl) rfl available
 
@@ -58,7 +58,7 @@ private theorem AllCodes.destroyAccount {state : TransactionState} (address : Ad
   ⟨hasCodes_destroyAccount address available.1, hasPreCodes_destroyAccount address available.2⟩
 
 /-- A transaction starts with every code before it, when its block holds every code. -/
-private theorem allCodes_ofBlock {block : BlockState}
+theorem allCodes_ofBlock {block : BlockState}
     (available : HasCodes (TransactionState.ofBlock block)) :
     AllCodes (TransactionState.ofBlock block) := by
   refine ⟨available, fun address => ?_⟩
@@ -267,7 +267,7 @@ private theorem allCodes_runTransaction [LawfulGasMeter Meter] {env : BlockEnvir
 /-! ## No missing code -/
 
 /-- The result is not a failure for a missing code, whatever state comes with the error. -/
-private def NoMissRead {α : Type} (r : Except (EvmError × TransactionState) α) : Prop :=
+def NoMissRead {α : Type} (r : Except (EvmError × TransactionState) α) : Prop :=
   ∀ c read, r ≠ .error (.state (.missingCode c), read)
 
 /-- The charge of an authorization on a state that holds every code has no missing code. -/
@@ -353,7 +353,7 @@ private theorem noMissRead_foldlM_applyAuthorization [LawfulGasMeter Meter] {cha
         read h
 
 /-- The first frame of a message on a state that holds every code has no missing code. -/
-private theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : Nat}
+theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} (available : AllCodes state) :
     NoMissRead (prepareFirstFrame (Meter := Meter) chainId message state substate auths paid) := by

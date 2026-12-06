@@ -2083,6 +2083,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the code theorems of a block now cover the frame transactions of EIP-8141.
+  `applyBody_hasCodes`, `applyBody_ne_missingCode`, `stateTransition_hasCodes`, `stateTransition_ne_missingCode`, `stateTransition_ne_invalidTransaction_missingCode` and `stateTransition_codeRules` no longer ask for blocks with no frame transaction.
+  `BodyLeaves.errorsMeet_applyBody` takes the new `FrameLeaves` in place of that condition; `FrameLeaves.of_regular` gives it before Hegotá or for a block with no frame transaction.
+  The new module `Transactions/FrameSteps.lean` proves, once, that a property of the state that each step of a frame transaction keeps holds at its end (`FrameSteps`), and where each abort of a frame transaction comes from (`FrameSteps.processFrameTransaction_error`).
+  `processFrameTransaction_rebuildState` now follows from it; `executeFrame_rebuildState`, `runFrames_rebuildState`, `FrameLoopRebuild` and `rebuildState_rollback` are gone.
+  `FrameSteps` comes with `LoopHas`, `FrameAborts`, `framePrepare`, `framePrepare_rel` and `checkFrameInclusion_readsMore`; `frameSteps_rebuildState` is its instance for the rebuild property.
+  `sameWrites_recordNonceReads`, `sameWrites_checkNonceSet` and `defaultVerifyCode_approved` move from `Transactions/FrameRebuild.lean`, and `checkFrameInclusion_sameWrites` from `Transactions/FrameStorageInvariant.lean`, to `Transactions/FrameSteps.lean`.
+  The new module `Transactions/FrameCodes.lean` proves `processFrameTransaction_codes`, `processFrameTransaction_ne_missingCode` and `checkFrameInclusion_ne_missingCode`, through `FrameCodes` and `frameSteps_codes`.
+  `AllCodes`, `AllCodes.of_same`, `AllCodes.recordAccountRead`, `NoMissRead`, `allCodes_ofBlock` and `noMissRead_prepareFirstFrame` are now public, and so are `KeepsCodeOrigin.setAccountBalance`, `KeepsCodeOrigin.setStorage` and `KeepsCodeOrigin.restoreTxState`.
+  `Base.foldlM_error_of_step_of_mem` is new.
+
 - In Lean, the storage invariant of a contract (`Blocks/StorageInvariant.lean`) now covers the frame transactions of EIP-8141.
   `goodAt_applyBody`, `goodAt_stateTransition` and `BlockChain.Reaches.goodAt` no longer ask for blocks with no frame transaction.
   From Hegotá they take `FramesKeepCode` with `FrameGasMeter`, the gas meter of frames, when a block holds a frame transaction, and `NonceSafe` when it holds one with nonce keys.

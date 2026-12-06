@@ -238,10 +238,10 @@ theorem applyBody_ne_balanceOverflow (config : ChainConfig) (env : BlockEnvironm
     (address : Address) :
     applyBody config env block start ≠ .error (.aborted (.state (.balanceOverflow address))) ∧
       applyBody config env block start ≠ .error (.state (.balanceOverflow address)) :=
-  ⟨fun h => (leaves config env block start room).errorsMeet_applyBody regular (Nat.le_refl _) _ h
-    ⟨address, .inl rfl⟩,
-    fun h => (leaves config env block start room).errorsMeet_applyBody regular (Nat.le_refl _) _ h
-      ⟨address, .inr rfl⟩⟩
+  ⟨fun h => (leaves config env block start room).errorsMeet_applyBody (.of_regular regular)
+    (Nat.le_refl _) _ h ⟨address, .inl rfl⟩,
+    fun h => (leaves config env block start room).errorsMeet_applyBody (.of_regular regular)
+      (Nat.le_refl _) _ h ⟨address, .inr rfl⟩⟩
 
 /-- The transition of a block never fails with the state error for a balance that would overflow.
 
@@ -269,7 +269,7 @@ theorem stateTransition_ne_balanceOverflow (chain : BlockChain) (block : Block f
     rwa [TransactionState.supply_ofPreState]
   have fails : ErrorsMeet (¬Overflows ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
-      fun _ => (leaves _ _ _ _ start).errorsMeet_applyBody regular (Nat.le_refl _)
+      fun _ => (leaves _ _ _ _ start).errorsMeet_applyBody (.of_regular regular) (Nat.le_refl _)
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 
 end EthLib.Execution.Blocks

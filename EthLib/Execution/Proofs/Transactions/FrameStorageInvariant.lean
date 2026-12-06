@@ -41,24 +41,7 @@ theorem _root_.EthLib.Execution.Evm.KeepsAt.of_sameWrites {tx tx' : TransactionS
     (h : SameWrites tx' tx) (hp : tx'.parent = tx.parent) : KeepsAt address code tx tx' :=
   .of_eq (h.getAccount hp address) (h.getCode hp) (funext (h.getStorage hp address))
 
-/-- The checks of a frame transaction only read, so they keep the writes and the block. -/
-theorem checkFrameInclusion_sameWrites {chainId : UInt64} {env : BlockEnvironment fork}
-    {used : BlockGas} {state : TransactionState} {tx : FrameTransaction}
-    {included : FrameIncluded fork}
-    (h : checkFrameInclusion chainId env used state tx = .ok included) :
-    SameWrites included.state state ∧ included.state.parent = state.parent := by
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨checked, hcheck, h⟩ := bind_ok_iff.mp h
-    cases h
-    obtain ⟨hw, hp, -⟩ := sameWrites_checkNonceSet (mapError_ok_iff.mp hcheck)
-    exact ⟨hw.trans (SameWrites.recordAccountRead _ _), hp⟩
-  · cases h
-
-/-! ## The frames that the loop runs -/
+/-! ## The frames that the loop reaches -/
 
 /-- The frame loop, from `loop` at `index`, reaches `frame` at `pos` with the loop state `run`.
 
@@ -68,7 +51,7 @@ A frame that the loop reaches may still not run: it may be skipped, or need an a
 inductive FramesVisit (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) :
     List Frame → Nat → FrameLoop → Nat → Frame → FrameRun → Prop where
-  /-- The first frame runs from the loop state. -/
+  /-- The loop reaches the first frame with the loop state, without transient storage. -/
   | here {frame : Frame} {rest : List Frame} {index : Nat} {loop : FrameLoop} :
     FramesVisit fork blockEnv env gasPrice precompiles (frame :: rest) index loop index frame
       { loop.run with state := { loop.run.state with transientStorage := ∅ } }

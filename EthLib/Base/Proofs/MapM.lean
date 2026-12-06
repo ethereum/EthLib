@@ -549,6 +549,23 @@ theorem foldlM_error_of_step {g : β → α → Except ε β} (I : β → Prop) 
     · exact step b x e hb h
     · exact foldlM_error_of_step I Q keep step (keep b x b' hb hb') h
 
+/-- A fold whose steps on its own items fail only with errors of a property fails only with them.
+
+The steps need only do so from an accumulator that holds an invariant. -/
+theorem foldlM_error_of_step_of_mem {g : β → α → Except ε β} (I : β → Prop) (Q : ε → Prop) :
+    ∀ {xs : List α}, (∀ b x b', x ∈ xs → I b → g b x = .ok b' → I b') →
+      (∀ b x e, x ∈ xs → I b → g b x = .error e → Q e) →
+      ∀ {b : β} {e : ε}, I b → xs.foldlM g b = .error e → Q e
+  | [], _, _, _, _, _, h => by cases h
+  | x :: _, keep, step, b, e, hb, h => by
+    rw [List.foldlM_cons] at h
+    rcases bind_eq_error h with h | ⟨b', hb', h⟩
+    · exact step b x e List.mem_cons_self hb h
+    · exact foldlM_error_of_step_of_mem I Q
+        (fun b y b' mem => keep b y b' (List.mem_cons_of_mem x mem))
+        (fun b y e mem => step b y e (List.mem_cons_of_mem x mem))
+        (keep b x b' List.mem_cons_self hb hb') h
+
 /-- A fold whose steps never fail with a given error never fails with it. -/
 theorem foldlM_ne_error_of_step {g : β → α → Except ε β} {e : ε}
     (step : ∀ b x, g b x ≠ .error e) (xs : List α) (b : β) : xs.foldlM g b ≠ .error e := fun h =>

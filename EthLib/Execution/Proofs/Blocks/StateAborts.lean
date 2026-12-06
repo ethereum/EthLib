@@ -159,7 +159,7 @@ theorem applyBody_aborted {config : ChainConfig} {env : BlockEnvironment fork}
     (hfit : start.NoncesFit) (hwords : env.WordsFit)
     (h : applyBody config env block start = .error (.aborted e)) :
     ∃ error, e = .state error :=
-  (leaves config env block hwords).errorsMeet_applyBody regular hfit _ h e rfl
+  (leaves config env block hwords).errorsMeet_applyBody (.of_regular regular) hfit _ h e rfl
 
 /-- The transition of a block aborts only with an error of the state.
 
@@ -179,7 +179,7 @@ theorem stateTransition_aborted {chain : BlockChain} {block : Block fork Transac
     ∃ error, e = .state error := by
   have meets : ErrorsMeet StateAbort (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha _ x hx => absurd hx (ha x))
-      fun hashes => (leaves _ _ _ (hwords hashes)).errorsMeet_applyBody regular
+      fun hashes => (leaves _ _ _ (hwords hashes)).errorsMeet_applyBody (.of_regular regular)
         ((State.BlockState.noncesFit_ofState_iff _).mpr hfit)
   exact meets _ h e rfl
 

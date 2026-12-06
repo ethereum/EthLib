@@ -279,7 +279,7 @@ theorem KeepsCodeOrigin.moveEther {tx tx' : TransactionState}
     (KeepsCodeOrigin.modifyState_of_keeps (fun _ _ hf => codeHash_credit hf) h2)
 
 /-- A write of a balance keeps the origin of the code hashes. -/
-private theorem KeepsCodeOrigin.setAccountBalance {tx tx' : TransactionState}
+theorem KeepsCodeOrigin.setAccountBalance {tx tx' : TransactionState}
     {address : Address} {amount : U256}
     (h : tx.setAccountBalance fork address amount = .ok tx') : KeepsCodeOrigin fork tx tx' :=
   .modifyState_of_keeps (fun _ _ hf => by cases hf; rfl) h
@@ -306,7 +306,7 @@ private theorem KeepsCodeOrigin.selfdestructTransfer {tx tx' : TransactionState}
       (KeepsCodeOrigin.setAccountBalance h)
 
 /-- A write of storage keeps the origin of the code hashes. -/
-private theorem KeepsCodeOrigin.setStorage {tx tx' : TransactionState} {address : Address}
+theorem KeepsCodeOrigin.setStorage {tx tx' : TransactionState} {address : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
     KeepsCodeOrigin fork tx tx' := by
   have hsame : ∀ x, (tx'.getAccount x).codeHash = (tx.getAccount x).codeHash := fun x => by
@@ -360,7 +360,7 @@ theorem KeepsCodeOrigin.adoptCode {tx tx' : TransactionState} {address source : 
       .of_same fun _ => rfl⟩
 
 /-- A rollback to a snapshot on the same block keeps the snapshot's origin of the code hashes. -/
-private theorem KeepsCodeOrigin.restoreTxState {tx snapshot : TransactionState}
+theorem KeepsCodeOrigin.restoreTxState {tx snapshot : TransactionState}
     (hr : snapshot.ReadsLe tx) (hp : tx.parent = snapshot.parent) :
     KeepsCodeOrigin fork snapshot (tx.restoreTxState snapshot) := by
   -- The written codes never shrink, since a rollback restores those of its snapshot.

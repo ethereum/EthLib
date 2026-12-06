@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.CodeRules
+public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Transactions.Noninterference
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
@@ -496,17 +497,69 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
   exact Carried.join (body := before.body.beginIndex (index + 1)) carried
     (keeps_processTransaction (Transactions.checkInclusion_fork_le hincluded) hout) hjoin
 
+/-- A change that adds reads and keeps the block, the written codes and the written accounts keeps
+the origin and the rules. -/
+private theorem keeps_of_reads {tx tx' : TransactionState} (hr : tx.ReadsLe tx')
+    (hp : tx'.parent = tx.parent) (hw : tx'.codeWrites = tx.codeWrites)
+    (ha : tx'.accountWrites = tx.accountWrites) : Keeps fork tx tx' := by
+  have hacc : ∀ x, tx'.getAccount x = tx.getAccount x := fun x => by
+    simp only [TransactionState.getAccount, TransactionState.getAccountOptional, ha, hp]
+  refine ⟨⟨hr, hp, fun _ h => hw ▸ h, fun x => .inr (.inr (.inl (by rw [hacc]))),
+    .of_same fun x => by rw [hacc]⟩, .of_codeWrites hw⟩
+
+/-- Each step of a frame transaction keeps the origin of the code hashes of its block and the rules
+of its codes. -/
+private theorem frameSteps_keeps (block : BlockState) {blockEnv : BlockEnvironment fork}
+    {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
+    Transactions.FrameSteps fork blockEnv env gasPrice precompiles
+      (Keeps fork (TransactionState.ofBlock block)) where
+  read _ valid := valid.trans
+    ⟨.of_readsMore (TransactionState.ReadsMore.recordAccountRead _ _), .of_codeWrites rfl⟩
+  clearTransient valid := valid.trans (keeps_of_reads ⟨fun _ h => h, fun _ _ h => h⟩ rfl rfl rfl)
+  withReads valid hprep := valid.trans (keeps_of_reads (by
+    have hr := Transactions.readsLe_prepareFirstFrame_error hprep
+    exact ⟨hr.accountReads, hr.storageReads⟩) rfl rfl rfl)
+  approve _ valid h := valid.trans (rel_of_approved (P := Keeps fork) Keeps.refl Keeps.trans
+    (fun h => ⟨.incrementNonce h, .of_codeWrites (codeWrites_modifyState h)⟩)
+    (fun h => ⟨.setAccountBalance h, .of_codeWrites (codeWrites_modifyState h)⟩)
+    (fun h => ⟨.setStorage h, .of_codeWrites (codeWrites_setStorage h)⟩) h)
+  call valid hprep hrun := by
+    -- The first frame only records reads.
+    have kfirst : Keeps fork _ _ := Transactions.framePrepare_rel (R := Keeps fork) Keeps.refl
+      Keeps.trans (fun _ _ =>
+        ⟨.of_readsMore (TransactionState.ReadsMore.recordAccountRead _ _), .of_codeWrites rfl⟩)
+      hprep
+    exact (valid.trans kfirst).trans ⟨keepsCodeOrigin_processMessage hrun,
+      (keepsCodeRules_processMessage hrun).mono fun _ => .inl⟩
+  restore vrun vpoint hr := vpoint.trans
+    ⟨.restoreTxState hr (vrun.1.parent.trans vpoint.1.parent.symm), .of_codeWrites rfl⟩
+  credit valid h := valid.trans (keeps_createEther h)
+
+/-- A frame transaction that enters the body carries the codes. -/
+private theorem Carried.applyFrameTransaction {pre : State} {env : BlockEnvironment fork}
+    {index : Nat} {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
+    (carried : Carried pre fork before.block)
+    (h : Blocks.applyFrameTransaction (N := Except BlockError) env index before tx = .ok after) :
+    Carried pre fork after.block := by
+  obtain ⟨included, out, hcheck, hout, hjoin, -⟩ := applyFrameTransaction_eq_ok h
+  -- The checks only add reads.
+  have hrm := Transactions.checkFrameInclusion_readsMore hcheck
+  have kin : Keeps fork (TransactionState.ofBlock before.block) included.state :=
+    ⟨.of_readsMore hrm, .of_codeWrites (by rw [hrm.rest]; rfl)⟩
+  exact Carried.join (body := before.body.beginIndex (index + 1)) carried
+    ((frameSteps_keeps before.block).processFrameTransaction hout kin) hjoin
+
 /-- The transactions of a block carry the codes. -/
 private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
-    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
     (carried : Carried pre fork body.block)
     (h : applyTransactions env body transactions = .ok output) :
     Carried pre fork output.block :=
-  (applyTransactions_steps_regular regular
-    (fun a b : BodyOutput fork => Carried pre fork a.block → Carried pre fork b.block)
-    (fun _ => id) (fun hab hbc fit => hbc (hab fit))
-    (fun h fit => fit.applyTransaction h) h).1 carried
+  applyTransactions_invariant (fun b : BodyOutput fork => Carried pre fork b.block)
+    (fun _ fit h => by
+      rcases applyBodyTransaction_cases h with ⟨-, h⟩ | ⟨_, rfl, -, h⟩
+      · exact fit.applyTransaction h
+      · exact fit.applyFrameTransaction h) carried h
 
 /-- The requests of a block carry the codes. -/
 private theorem Carried.blockRequests {pre : State} {depositContract : Address}
@@ -543,14 +596,13 @@ Its other steps change balances, nonces and accounts, and write no code. -/
 private theorem Carried.applyBody {pre : State} {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {output : BlockOutput fork}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (carried : Carried pre fork start)
     (h : applyBody config env block start = .ok output) : Carried pre fork output.block := by
   obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
     -⟩ := applyBody_eq_ok h
   have afterTxs : Carried pre fork txs.block :=
     ((carried.daoTransfer hdao).startSystemCalls (body0 := .init _) hsys).applyTransactions
-      regular htxs
+      htxs
   have afterWithdrawn : Carried pre fork withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨_, htx, hj⟩ := hWithdrawn hShapella
@@ -571,12 +623,9 @@ From Hegotá, SETCODEFROM may give an account the code hash of an account before
 
 That hash is not that of the empty code, and its code does not start with 0xef, by EIP-8298.
 
-An account changes its code when it is new, or when its code hash differs from the one before.
-
-From Hegotá, the block must hold no frame transaction. -/
+An account changes its code when it is new, or when its code hash differs from the one before. -/
 theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post) {address : Address} {account : Account}
     (hpost : post.getAccountOptional address = some account)
@@ -588,7 +637,7 @@ theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
         ∃ source before, chain.state.getAccountOptional source = some before ∧
           before.codeHash = account.codeHash := by
   obtain ⟨-, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
-  have carried := (carried_start chain.state).applyBody regular hbody
+  have carried := (carried_start chain.state).applyBody hbody
   rw [State.BlockState.getAccountOptional_applyChanges] at hpost
   rw [State.BlockState.getCode_applyChanges] at hcode
   have hacc : (TransactionState.ofBlock output.block).getAccount address = account := by

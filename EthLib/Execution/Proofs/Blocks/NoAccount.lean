@@ -88,8 +88,10 @@ theorem applyBody_ne_noAccount (config : ChainConfig) (env : BlockEnvironment fo
     (start : BlockState) (address : Address) :
     applyBody config env block start ≠ .error (.aborted (.state (.noAccount address))) ∧
       applyBody config env block start ≠ .error (.state (.noAccount address)) :=
-  ⟨fun h => (leaves config env block).errorsMeet_applyBody regular trivial _ h ⟨address, .inl rfl⟩,
-    fun h => (leaves config env block).errorsMeet_applyBody regular trivial _ h ⟨address, .inr rfl⟩⟩
+  ⟨fun h => (leaves config env block).errorsMeet_applyBody (.of_regular regular) trivial _ h
+    ⟨address, .inl rfl⟩,
+    fun h => (leaves config env block).errorsMeet_applyBody (.of_regular regular) trivial _ h
+      ⟨address, .inr rfl⟩⟩
 
 /-- The transition of a block never fails with the state error for an absent account, on any state.
 
@@ -103,7 +105,7 @@ theorem stateTransition_ne_noAccount (chain : BlockChain) (block : Block fork Tr
       stateTransition chain block checkSeal ≠ .error (.state (.noAccount address)) := by
   have fails : ErrorsMeet (¬Absent ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
-      fun _ => (leaves _ _ _).errorsMeet_applyBody regular trivial
+      fun _ => (leaves _ _ _).errorsMeet_applyBody (.of_regular regular) trivial
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 
 end EthLib.Execution.Blocks

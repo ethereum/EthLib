@@ -65,7 +65,7 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
       exact stateTransition_ne_noAccount chain block regular checkSeal a |>.imp (· ∘ (· ▸ h))
         (· ∘ (· ▸ h))
     | missingCode c =>
-      exact stateTransition_ne_missingCode chain block regular checkSeal available c |>.imp
+      exact stateTransition_ne_missingCode chain block checkSeal available c |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | insufficientBalance a =>
       exact stateTransition_ne_insufficientBalance chain block regular checkSeal a |>.imp
@@ -82,7 +82,7 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
   · subst he
     exact stateTransition_systemCallFailed regular h
   · subst he
-    exact stateTransition_ne_invalidTransaction_missingCode chain block regular checkSeal
+    exact stateTransition_ne_invalidTransaction_missingCode chain block checkSeal
       available index codeHash h
 
 end EthLib.Execution.Blocks
