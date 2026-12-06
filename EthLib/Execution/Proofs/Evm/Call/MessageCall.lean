@@ -27,6 +27,91 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
+open GasCosts in
+/-- The check of the code of the account that signed fails only when the state lacks that code. -/
+theorem checkSignerCode_eq_error {signer : Address} {evm : Evm fork Meter} {e : EvmError}
+    (h : checkSignerCode signer evm = .error e) : ∃ error,
+      evm.state.getCode (evm.state.getAccount signer).codeHash = .error error ∧
+        e = .state error := by
+  unfold checkSignerCode at h
+  dsimp only at h
+  split at h
+  · cases h
+  · rename_i paid hpaid
+    -- The access and the charge keep the state.
+    have hstate : paid.state = evm.state := by
+      unfold chargeGas at hpaid
+      revert hpaid
+      cases GasMeter.charge (accessAddress evm signer).2.gas
+          (externalBaseCost fork (accessAddress evm signer).1) with
+      | error _ => intro h; cases h
+      | ok _ =>
+        intro h
+        cases h
+        unfold accessAddress
+        split <;> rfl
+    have hcode : (recordAccountRead paid signer).state.getCode
+        ((recordAccountRead paid signer).state.getAccount signer).codeHash =
+        evm.state.getCode (evm.state.getAccount signer).codeHash := by
+      rw [← hstate]
+      rfl
+    revert h
+    unfold accountCode
+    rw [hcode]
+    cases evm.state.getCode (evm.state.getAccount signer).codeHash with
+    | error se =>
+      intro h
+      cases h
+      exact ⟨se, rfl, rfl⟩
+    | ok code =>
+      simp only [Except.mapError, bind, Except.bind]
+      split <;> intro h <;> cases h
+
+/-- A precompile fails only when the state lacks the code of an account. -/
+theorem runPrecompile_eq_error_code {address : Nat} {evm : Evm fork Meter} {e : EvmError}
+    (h : runPrecompile fork address evm = .error e) : ∃ signer error,
+      evm.state.getCode (evm.state.getAccount signer).codeHash = .error error ∧
+        e = .state error := by
+  unfold runPrecompile at h
+  split at h
+  · cases h
+  · cases h
+  · split at h
+    · cases h
+    · split at h
+      · split at h
+        · rename_i signer _
+          simp only [Functor.map, Except.map] at h
+          split at h
+          · rename_i e' hk
+            cases h
+            obtain ⟨error, hse, rfl⟩ := checkSignerCode_eq_error hk
+            exact ⟨signer, error, hse, rfl⟩
+          · cases h
+        · cases h
+      · cases h
+
+/-- A precompile fails only with an error that aborts the whole execution. -/
+theorem runPrecompile_eq_error {address : Nat} {evm : Evm fork Meter} {e : EvmError}
+    (h : runPrecompile fork address evm = .error e) : e.aborts = true := by
+  unfold runPrecompile at h
+  split at h
+  · cases h
+  · cases h
+  · split at h
+    · cases h
+    · split at h
+      · split at h
+        · simp only [Functor.map, Except.map] at h
+          split at h
+          · rename_i e' hk
+            cases h
+            obtain ⟨error, -, rfl⟩ := checkSignerCode_eq_error hk
+            rfl
+          · cases h
+        · cases h
+      · cases h
+
 /-- A message with no observer unfolds to its run in the monad of errors.
 
 It moves the value, then runs a precompile or the frame of its code, and rolls back on failure. -/

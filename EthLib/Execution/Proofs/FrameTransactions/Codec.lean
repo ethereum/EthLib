@@ -21,6 +21,55 @@ namespace EthLib.Execution.FrameTransactions
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
+namespace FrameMode
+
+/-- A mode reads back from its number. -/
+theorem ofCode?_code (m : FrameMode) : ofCode? m.code = some m := by
+  cases m <;> rfl
+
+/-- The number of a mode read from a number is that number. -/
+theorem code_of_ofCode? {n : Nat} {m : FrameMode} (h : ofCode? n = some m) : m.code = n := by
+  unfold ofCode? at h
+  split at h <;> first | (cases h; rfl) | cases h
+
+end FrameMode
+
+namespace FrameFlags
+
+/-- The flags are a number below 8. -/
+theorem toNat_lt (f : FrameFlags) : f.toNat < 8 := by
+  rcases f with ⟨_ | _, _ | _, _ | _⟩ <;> decide
+
+/-- The flags read back from their number. -/
+theorem ofNat?_toNat (f : FrameFlags) : ofNat? f.toNat = some f := by
+  rcases f with ⟨_ | _, _ | _, _ | _⟩ <;> decide
+
+/-- The number of flags read from a number is that number. -/
+theorem toNat_of_ofNat? {n : Nat} {f : FrameFlags} (h : ofNat? n = some f) : f.toNat = n := by
+  unfold ofNat? at h
+  split at h
+  · cases h
+    rename_i hn
+    match n, hn with
+    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => decide
+  · cases h
+
+end FrameFlags
+
+namespace SignatureScheme
+
+/-- A scheme reads back from its number. -/
+theorem ofCode?_code (s : SignatureScheme) : ofCode? s.code = some s := by
+  cases s <;> rfl
+
+/-- The number of a scheme read from a number is that number. -/
+theorem code_of_ofCode? {n : Nat} {s : SignatureScheme} (h : ofCode? n = some s) :
+    s.code = n := by
+  unfold ofCode? at h
+  split at h <;> first | (cases h; rfl) | cases h
+
+end SignatureScheme
+
 instance : LawfulCodec GasLimits where
   ofItem_toItem _ := Item.fields_bind_eq_ok.mpr
     ⟨_, rfl, rfl, by simp [Item.field_toItem, bind, Except.bind, pure, Except.pure]⟩

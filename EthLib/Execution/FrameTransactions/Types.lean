@@ -106,13 +106,6 @@ def ofCode? : Nat → Option FrameMode
   | 3 => some .assert
   | _ => none
 
-theorem ofCode?_code (m : FrameMode) : ofCode? m.code = some m := by
-  cases m <;> rfl
-
-theorem code_of_ofCode? {n : Nat} {m : FrameMode} (h : ofCode? n = some m) : m.code = n := by
-  unfold ofCode? at h
-  split at h <;> first | (cases h; rfl) | cases h
-
 end FrameMode
 
 /-- The flags of a frame: its approval scope in bits 0 and 1, and the atomic batch in bit 2.
@@ -147,21 +140,6 @@ def hasApprovalScope (f : FrameFlags) : Bool :=
   -- EIP-8141, Scope Operand: bit 0 approves payment and bit 1 approves execution.
   f.approvePayment || f.approveExecution
 
-theorem toNat_lt (f : FrameFlags) : f.toNat < 8 := by
-  rcases f with ⟨_ | _, _ | _, _ | _⟩ <;> decide
-
-theorem ofNat?_toNat (f : FrameFlags) : ofNat? f.toNat = some f := by
-  rcases f with ⟨_ | _, _ | _, _ | _⟩ <;> decide
-
-theorem toNat_of_ofNat? {n : Nat} {f : FrameFlags} (h : ofNat? n = some f) : f.toNat = n := by
-  unfold ofNat? at h
-  split at h
-  · cases h
-    rename_i hn
-    match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => decide
-  · cases h
-
 end FrameFlags
 
 /-- The scheme of a signature entry, which sets how its bytes are read. -/
@@ -189,14 +167,6 @@ def ofCode? : Nat → Option SignatureScheme
   | 1 => some .secp256k1
   | 2 => some .p256
   | _ => none
-
-theorem ofCode?_code (s : SignatureScheme) : ofCode? s.code = some s := by
-  cases s <;> rfl
-
-theorem code_of_ofCode? {n : Nat} {s : SignatureScheme} (h : ofCode? n = some s) :
-    s.code = n := by
-  unfold ofCode? at h
-  split at h <;> first | (cases h; rfl) | cases h
 
 end SignatureScheme
 
