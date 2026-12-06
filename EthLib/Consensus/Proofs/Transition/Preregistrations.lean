@@ -87,4 +87,12 @@ theorem usePreregistration_of_lt_pq (early : fork < .pq) (request : DepositReque
   have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt early
   simp only [usePreregistration, notPq, ↓reduceDIte]
 
+/-- Only from PQ can a preregistration reject a deposit request. -/
+theorem pq_le_of_usePreregistration_eq_none {request : DepositRequest}
+    (rejected : usePreregistration state request = none) : .pq ≤ fork := by
+  apply Nat.le_of_not_lt
+  intro early
+  rw [usePreregistration_of_lt_pq early] at rejected
+  cases rejected
+
 end EthLib.Consensus
