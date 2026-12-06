@@ -2451,6 +2451,25 @@ Not yet released.
   2 of them read the weighing of the payment as the last step, 2 state a frame that keeps that index, and 1 builds a run.
   No existing statement changes.
 
+- In Lean, `ApplyBodyRun` (`Execution/Proofs/Blocks/Transition.lean`) names the values of a successful block body ([#5794](https://github.com/ethereum/EthLib/issues/5794)).
+  It holds the block state after the DAO transfer, `transferred`, the body after the system calls at the start, `started`, and the output of the transactions, `txs`.
+  It then holds the body after the withdrawals, `withdrawn`, the body after the requests, `requested`, with the requests, `requests`, the block state after the rewards, `rewarded`, and the hash of the block access list, `accessListHash`.
+  Each comes with the fact of the step that gives it, such as `transferredOk` and `txsOk`.
+  Before Shapella, `withdrawnBefore` states that the body after the withdrawals is the body after the transactions, at the next position.
+  The run takes the overrides of a simulation, which the transactions and the check of the block access list read.
+  `ApplyBodyRun.result` is the output of the transactions, with the body after the requests, the block state after the rewards, the requests and the hash.
+  `applyBody_steps` gives a run, and `applyBody_eq_result` takes a given run and states that the body succeeds and returns `run.result`.
+  14 proofs outside `Execution/Proofs/Blocks/Transition.lean` took `applyBody_eq_ok` apart by position, at 14 call sites in 13 files.
+  They now cite `applyBody_steps`, and read the run by name.
+  `applyBody_eq_ok` and `applyBody_toBodyOutput`, which unfolded the body, and `applyBody_receipts` and `applyBody_accessListHash` are now proved from the run.
+  In an experiment on commit `bda72f9fe`, a fork adds a Hegotá check of the output of the transactions, as its own function.
+  The run gains the fact of the check.
+  The check then breaks 1 proof outside `Execution/Proofs/Blocks/Transition.lean`, against 14 before.
+  That proof, `errorsMeet_applyBody` in `Execution/Proofs/Blocks/Failures.lean`, states which errors the body can give, so it unfolds the body.
+  A Hegotá step after the requests, as its own function that writes the block state, breaks 11 proofs outside `Execution/Proofs/Blocks/Transition.lean`, against 15 before.
+  10 of them start the rewards from the body after the requests, or take its builder as the builder of the output, and the new step sits between the two.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean and Python, the custody requirement of a node skips a validator index outside the registry, as consensus-specs#5918 asks, in place of failing (part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).

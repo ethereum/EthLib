@@ -471,19 +471,19 @@ private theorem Carried.applyBody {pre : State} {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {output : BlockOutput fork} (carried : Carried pre fork start)
     (h : applyBody config env block start = .ok output) : Carried pre fork output.block := by
-  obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
-    -⟩ := applyBody_eq_ok h
-  have afterTxs : Carried pre fork txs.block :=
-    ((carried.daoTransfer hdao).startSystemCalls (body := .init _) hsys).applyTransactions htxs
-  have afterWithdrawn : Carried pre fork withdrawn.block := by
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  have afterTxs : Carried pre fork run.txs.block :=
+    ((carried.daoTransfer run.transferredOk).startSystemCalls (body := .init _)
+      run.startedOk).applyTransactions run.txsOk
+  have afterWithdrawn : Carried pre fork run.withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨_, htx, hj⟩ := hWithdrawn hShapella
-      exact Carried.join (body := txs.body.beginIndex _) afterTxs
+    · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
+      exact Carried.join (body := run.txs.body.beginIndex _) afterTxs
         (keeps_foldlM_createEther htx) hj
-    · rw [hStays hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact afterTxs
-  exact (afterWithdrawn.blockRequests (result := (requested, _)) hreq).onBlock
-    (fun _ hp => keeps_payRewards hp) hrew
+  exact (afterWithdrawn.blockRequests (result := (run.requested, _)) run.requestedOk).onBlock
+    (fun _ hp => keeps_payRewards hp) run.rewardedOk
 
 /-! ## The block -/
 

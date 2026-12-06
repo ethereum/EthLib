@@ -213,27 +213,27 @@ theorem applyBody_covers {config : ChainConfig} {env : BlockEnvironment fork}
         ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
         checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
         output.body.builder.Covers out.state) := by
-  obtain ⟨state, body, txOutput, withdrawn, requested, hState, hBody, hTx, hW, hNotW, hRequests,
-    -, hBuilder, -⟩ := applyBody_eq_ok h
-  obtain ⟨hReqExt, hReqCovers⟩ := blockRequests_covers hRequests
-  rw [← hBuilder] at hReqExt hReqCovers
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  -- The requests extend the builder after the withdrawals to the builder of the output.
+  obtain ⟨hReqExt, hReqCovers⟩ := blockRequests_covers run.requestedOk
   -- The withdrawals extend the builder after the transactions, and their state is covered.
-  have hWExt : txOutput.body.builder.Extends withdrawn.builder := by
+  have hWExt : run.txs.body.builder.Extends run.withdrawn.builder := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨tx, -, hJoin⟩ := hW hShapella
+    · obtain ⟨tx, -, hJoin⟩ := run.withdrawnOk hShapella
       exact (BodyState.join_covers hJoin).1
-    · rw [hNotW hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact Extends.refl _
   have hTxExt := hWExt.trans hReqExt
-  obtain ⟨hStartExt, hStart⟩ := startSystemCalls_covers hBody
-  have hBodyExt := (applyTransactions_covers hTx).1.trans hTxExt
-  refine ⟨state, body, txOutput, withdrawn, hState, hBody, hStartExt.trans hBodyExt,
-    fun hDencun => ?_, hTx, hTxExt, fun hS => ?_, hNotW, hReqCovers⟩
+  obtain ⟨hStartExt, hStart⟩ := startSystemCalls_covers run.startedOk
+  have hBodyExt := (applyTransactions_covers run.txsOk).1.trans hTxExt
+  refine ⟨run.transferred, run.started, run.txs, run.withdrawn, run.transferredOk, run.startedOk,
+    hStartExt.trans hBodyExt, fun hDencun => ?_, run.txsOk, hTxExt, fun hS => ?_,
+    run.withdrawnBefore, hReqCovers⟩
   · obtain ⟨out, mid, hOut, hMid, hCovers, hSecond⟩ := hStart hDencun
     refine ⟨out, mid, hOut, hMid, hCovers.mono hBodyExt, fun hPectra => ?_⟩
     obtain ⟨out', hOut', hCovers'⟩ := hSecond hPectra
     exact ⟨out', hOut', hCovers'.mono hBodyExt⟩
-  · obtain ⟨tx, hTxState, hJoin⟩ := hW hS
+  · obtain ⟨tx, hTxState, hJoin⟩ := run.withdrawnOk hS
     exact ⟨tx, hTxState, hJoin, (BodyState.join_covers hJoin).2.mono hReqExt⟩
 
 /-- The builder at the end of a body covers the run of each of its transactions.
