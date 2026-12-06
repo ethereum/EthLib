@@ -2,6 +2,7 @@
 
 import struct
 from collections.abc import Callable
+from functools import cache
 from itertools import accumulate
 from typing import NamedTuple
 
@@ -9,10 +10,12 @@ import pytest
 
 from ethlib import consensus
 from ethlib.networking import snappy
-from raising import raises
+from raising import raises, raises_shape
 
 from .ssz_bytes import container, uint
 from .test_fork import FILES
+from .test_honest_validator import gloas_state
+from .test_parameters import PRESETS
 
 PRESET = "minimal"
 FAR_FUTURE_EPOCH = 2**64 - 1
@@ -20,10 +23,7 @@ UINT64_MAX = 2**64 - 1
 
 # The values of the minimal preset and configuration that the tests read.
 SLOTS_PER_EPOCH = 8
-SLOTS_PER_HISTORICAL_ROOT = 64
-EPOCHS_PER_HISTORICAL_VECTOR = 64
 EPOCHS_PER_SLASHINGS_VECTOR = 64
-MIN_SEED_LOOKAHEAD = 1
 MAX_SEED_LOOKAHEAD = 4
 MIN_VALIDATOR_WITHDRAWABILITY_DELAY = 256
 UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY = 2**14
@@ -33,56 +33,79 @@ MIN_SLASHING_PENALTY_QUOTIENT_ELECTRA = 4096
 # The Gloas state after the upgrade case of Gloas: the pinned vectors have no Heze or PQ state.
 GLOAS_STATE = FILES / "minimal/gloas/fork/fork/pyspec_tests/fork_base_state/post.ssz_snappy"
 
-# The sizes of the fields of a PQ state in the minimal preset, up to the proposer lookahead.
-#
-# A variable field has the size None.
-#
-# PQ keeps no Eth1 data, which Heze dropped, and no sync committee.
-PQ_FIELDS = [
-    ("genesis_time", 8),
-    ("genesis_validators_root", 32),
-    ("slot", 8),
-    ("fork", 16),
-    ("latest_block_header", 112),
-    ("block_roots", SLOTS_PER_HISTORICAL_ROOT * 32),
-    ("state_roots", SLOTS_PER_HISTORICAL_ROOT * 32),
-    ("historical_roots", None),
-    ("validators", None),
-    ("balances", None),
-    ("randao_mixes", EPOCHS_PER_HISTORICAL_VECTOR * 32),
-    ("slashings", EPOCHS_PER_SLASHINGS_VECTOR * 8),
-    ("previous_epoch_participation", None),
-    ("current_epoch_participation", None),
-    ("justification_bits", 1),
-    ("previous_justified_checkpoint", 40),
-    ("current_justified_checkpoint", 40),
-    ("finalized_checkpoint", 40),
-    ("inactivity_scores", None),
-    ("latest_block_hash", 32),
-    ("next_withdrawal_index", 8),
-    ("next_withdrawal_validator_index", 8),
-    ("historical_summaries", None),
-    ("deposit_balance_to_consume", 8),
-    ("exit_balance_to_consume", 8),
-    ("earliest_exit_epoch", 8),
-    ("consolidation_balance_to_consume", 8),
-    ("earliest_consolidation_epoch", 8),
-    ("pending_deposits", None),
-    ("pending_partial_withdrawals", None),
-    ("pending_consolidations", None),
-    ("proposer_lookahead", (MIN_SEED_LOOKAHEAD + 1) * SLOTS_PER_EPOCH * 8),
-]
 
-# The position of each field in the fixed part of the state, where a variable field is an offset.
-#
-# The running sums have one more entry, the end of the last field, which no name takes.
-POSITIONS = dict(
-    zip(
-        (name for name, _ in PQ_FIELDS),
-        accumulate((4 if size is None else size for _, size in PQ_FIELDS), initial=0),
-        strict=False,
+def pq_fields(preset: str) -> list[tuple[str, int | None]]:
+    """The sizes of the fields of a PQ state in a preset, up to the window of payload committees.
+
+    A variable field has the size None.
+
+    PQ keeps no Eth1 data, which Heze dropped, and no sync committee.
+    """
+    values = consensus.preset(preset)
+    roots, epoch = values["SLOTS_PER_HISTORICAL_ROOT"], values["SLOTS_PER_EPOCH"]
+    lookahead = values["MIN_SEED_LOOKAHEAD"]
+    return [
+        ("genesis_time", 8),
+        ("genesis_validators_root", 32),
+        ("slot", 8),
+        ("fork", 16),
+        ("latest_block_header", 112),
+        ("block_roots", roots * 32),
+        ("state_roots", roots * 32),
+        ("historical_roots", None),
+        ("validators", None),
+        ("balances", None),
+        ("randao_mixes", values["EPOCHS_PER_HISTORICAL_VECTOR"] * 32),
+        ("slashings", values["EPOCHS_PER_SLASHINGS_VECTOR"] * 8),
+        ("previous_epoch_participation", None),
+        ("current_epoch_participation", None),
+        ("justification_bits", 1),
+        ("previous_justified_checkpoint", 40),
+        ("current_justified_checkpoint", 40),
+        ("finalized_checkpoint", 40),
+        ("inactivity_scores", None),
+        ("latest_block_hash", 32),
+        ("next_withdrawal_index", 8),
+        ("next_withdrawal_validator_index", 8),
+        ("historical_summaries", None),
+        ("deposit_balance_to_consume", 8),
+        ("exit_balance_to_consume", 8),
+        ("earliest_exit_epoch", 8),
+        ("consolidation_balance_to_consume", 8),
+        ("earliest_consolidation_epoch", 8),
+        ("pending_deposits", None),
+        ("pending_partial_withdrawals", None),
+        ("pending_consolidations", None),
+        ("proposer_lookahead", (lookahead + 1) * epoch * 8),
+        ("builders", None),
+        ("next_withdrawal_builder_index", 8),
+        ("execution_payload_availability", roots // 8),
+        # A payment holds a weight, a withdrawal of 36 bytes and a proposer index.
+        ("builder_pending_payments", 2 * epoch * 52),
+        ("builder_pending_withdrawals", None),
+        ("latest_execution_payload_bid", None),
+        ("payload_expected_withdrawals", None),
+        ("ptc_window", (lookahead + 2) * epoch * values["PTC_SIZE_PQ"] * 8),
+    ]
+
+
+def positions(fields: list[tuple[str, int | None]]) -> dict[str, int]:
+    """The position of each field in the fixed part of a state, where a variable field is an offset.
+
+    The fields after the last one do not move these positions, so the list may stop at any field.
+    """
+    # The running sums have one more entry, the end of the last field, which no name takes.
+    return dict(
+        zip(
+            (name for name, _ in fields),
+            accumulate((4 if size is None else size for _, size in fields), initial=0),
+            strict=False,
+        )
     )
-)
+
+
+POSITIONS = positions(pq_fields(PRESET))
+
 
 # A validator at PQ:
 # - the leanXMSS key, the VRF root and the withdrawal credentials, 32 bytes each;
@@ -400,4 +423,99 @@ def test_block_exports_read_a_pq_block(heze_state: bytes, pq_state: bytes, expor
     message = "input rejected: EthLib.Serialization.Ssz.Err.scopeTooSmall 1560 0"
     with raises(consensus.TransitionError, message) as error:
         BLOCK_CALLS[export](heze_state, pq_state)
+    assert error.value.code == 0
+
+
+def tag(row: int, seat: int) -> int:
+    """The validator index at a seat of a row of the tagged window.
+
+    Every seat holds its own index, so the rows differ from each other.
+
+    So do the seats that the cut keeps and the seats that it drops.
+    """
+    return 2**16 * row + seat
+
+
+def window_rows(preset: str) -> int:
+    """The rows of the window: the committees of the previous, current and lookahead epochs."""
+    values = consensus.preset(preset)
+    return (values["MIN_SEED_LOOKAHEAD"] + 2) * values["SLOTS_PER_EPOCH"]
+
+
+def heze_window_start(preset: str) -> int:
+    """Where the window starts in a Heze state.
+
+    Before it, a Heze state holds the fields of a PQ state and the two sync committees.
+    """
+    committee = consensus.preset(preset)["SYNC_COMMITTEE_SIZE"] * 48 + 48
+    return positions(pq_fields(preset))["ptc_window"] + 2 * committee
+
+
+def tagged_window(preset: str, members: int) -> bytes:
+    """The SSZ bytes of the tagged window, each row cut to its first members."""
+    return b"".join(
+        struct.pack("<Q", tag(row, seat))
+        for row in range(window_rows(preset))
+        for seat in range(members)
+    )
+
+
+@cache
+def tagged_heze_state(preset: str) -> bytes:
+    """A Heze state with the tagged window.
+
+    The minimal state comes from the pinned Gloas state.
+
+    The mainnet one comes from the Altair state of the guide tests, upgraded fork by fork.
+    """
+    if preset == "minimal":
+        gloas = snappy.decompress(GLOAS_STATE.read_bytes())
+    else:
+        gloas = gloas_state(64, 0)
+    heze = consensus.upgrade_state(preset, "hegota", gloas)
+    document = consensus.api_json(preset, "hegota", "BeaconState", heze)
+    members = consensus.preset(preset)["PTC_SIZE"]
+    document["ptc_window"] = [
+        [str(tag(row, seat)) for seat in range(members)] for row in range(window_rows(preset))
+    ]
+    state = consensus.api_ssz(preset, "hegota", "BeaconState", document)
+    # The window sits where the layout puts it, so the bytes cut below are those of a row.
+    start = heze_window_start(preset)
+    window = tagged_window(preset, members)
+    assert state[start : start + len(window)] == window
+    return state
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_upgrade_to_pq_keeps_the_first_ptc_members(preset: str) -> None:
+    members = consensus.preset(preset)["PTC_SIZE_PQ"]
+    post = consensus.upgrade_state(preset, "pq", tagged_heze_state(preset))
+    start = positions(pq_fields(preset))["ptc_window"]
+    rows = [
+        list(struct.unpack_from(f"<{members}Q", post, start + 8 * members * row))
+        for row in range(window_rows(preset))
+    ]
+    # Each committee keeps its own first PTC_SIZE_PQ members, in order.
+    assert rows == [
+        [tag(row, seat) for seat in range(members)] for row in range(window_rows(preset))
+    ]
+    # The whole window of Heze is nowhere in the state.
+    assert tagged_window(preset, consensus.preset(preset)["PTC_SIZE"]) not in post
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_short_ptc_row_is_rejected_at_decode(preset: str) -> None:
+    # This checks the SSZ codec, not the cut.
+    #
+    # A committee of the Heze window has PTC_SIZE members, a fixed width.
+    #
+    # Row 5 cut to PTC_SIZE_PQ - 1 members leaves the state too short to decode as Heze.
+    values = consensus.preset(preset)
+    good = tagged_heze_state(preset)
+    row = heze_window_start(preset) + 5 * 8 * values["PTC_SIZE"]
+    short = good[: row + 8 * (values["PTC_SIZE_PQ"] - 1)] + good[row + 8 * values["PTC_SIZE"] :]
+    consensus.upgrade_state(preset, "pq", good)
+    message = "input rejected: EthLib.Serialization.Ssz.Err.offsetUnordered {n} {n}"
+    with raises_shape(consensus.TransitionError, message) as error:
+        consensus.upgrade_state(preset, "pq", short)
     assert error.value.code == 0
