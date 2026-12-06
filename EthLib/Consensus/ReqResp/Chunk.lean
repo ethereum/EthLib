@@ -10,6 +10,8 @@ One response chunk of a request and response protocol, decoded at the bounds of 
 From Altair, some protocols put a fork digest in the context bytes of a successful chunk.
 
 The digest names the fork of the payload, and so its type.
+
+A protocol that a fork removes has no type at that fork, so a digest from then on names none.
 -/
 
 @[expose] public section
@@ -51,6 +53,12 @@ def ReqRespProtocol.firstChunkFork : ReqRespProtocol → Fork
   | .blobSidecarsByRange | .blobSidecarsByRoot => .dencun
   | .dataColumnSidecarsByRange | .dataColumnSidecarsByRoot => .fusaka
   | .executionPayloadEnvelopesByRange | .executionPayloadEnvelopesByRoot => .glamsterdam
+
+/-- Whether a successful chunk of a protocol may carry the digest of a fork.
+
+The fork is at or after the first one of the protocol, and before the fork that removes it. -/
+def ReqRespProtocol.typedAt (protocol : ReqRespProtocol) (chunkFork : Fork) : Bool :=
+  decide (protocol.firstChunkFork ≤ chunkFork) && protocol.removedAt?.all (decide <| chunkFork < ·)
 
 /-- Why a response chunk does not decode. -/
 inductive ResponseChunkError where
@@ -97,7 +105,9 @@ def decodeChunkAtFork (preset : Preset) (config : Config) (genesisValidatorsRoot
   unless (protocolIds fork).contains id do throw (.bounds (.notAtFork id.toString fork))
   let chunkFork ← responseChunkFork config genesisValidatorsRoot fork id bs
   -- A digest of a fork before the first one of the protocol names no type.
-  unless id.protocol.firstChunkFork ≤ chunkFork do
+  --
+  -- Nor does a digest of the fork that removes the protocol, or of a later fork.
+  unless id.protocol.typedAt chunkFork do
     throw (.bounds (.notAtFork id.toString chunkFork))
   -- Each version that a fork defines has a response type, so this case does not occur.
   let some (low, high) := responseBounds preset config chunkFork id

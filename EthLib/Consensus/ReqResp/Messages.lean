@@ -12,7 +12,7 @@ public import EthLib.Serialization.Ssz.Typed.Since
 /-!
 # `Consensus.ReqResp.Messages`
 
-The messages of the request and response protocols of the consensus layer, up to Heze.
+The messages of the request and response protocols of the consensus layer, up to PQ.
 
 Each protocol has an ID, the string `/eth2/beacon_chain/req/N/V/ssz_snappy`.
 
@@ -33,6 +33,12 @@ Fulu also adds blocks by head, a second version of status and a third of metadat
 Fulu deprecates the blob protocols at an epoch after its start, so they stay in its list.
 
 Gloas adds the protocols of execution payload envelopes, by range and by root.
+
+[EIP-8530][eip-8530] removes the sync committees, so PQ drops the four light client protocols.
+
+PQ also adds a fourth version of metadata, without the sync committee subnets.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features
 -/
 
 @[expose] public section
@@ -55,13 +61,13 @@ inductive ReqRespProtocol where
   | ping
   /-- The metadata of a node. -/
   | metadata
-  /-- From Altair: the bootstrap of a light client at a block root. -/
+  /-- From Altair to Heze: the bootstrap of a light client at a block root. -/
   | lightClientBootstrap
-  /-- From Altair: the light client updates of a range of sync committee periods. -/
+  /-- From Altair to Heze: the light client updates of a range of sync committee periods. -/
   | lightClientUpdatesByRange
-  /-- From Altair: the latest light client finality update. -/
+  /-- From Altair to Heze: the latest light client finality update. -/
   | lightClientFinalityUpdate
-  /-- From Altair: the latest light client optimistic update. -/
+  /-- From Altair to Heze: the latest light client optimistic update. -/
   | lightClientOptimisticUpdate
   /-- From Deneb: blob sidecars in a range of slots. -/
   | blobSidecarsByRange
@@ -119,15 +125,30 @@ structure ProtocolId where
 def ProtocolId.toString (id : ProtocolId) : String :=
   "/eth2/beacon_chain/req/" ++ id.protocol.name ++ "/" ++ Nat.repr id.version ++ "/ssz_snappy"
 
-/-- The versions of a protocol that a fork defines, oldest first; none before its fork. -/
+/-- The fork that removes a protocol, if one does. -/
+def ReqRespProtocol.removedAt? : ReqRespProtocol → Option Fork
+  -- PQ removes the sync committees, and with them the light client protocols.
+  | .lightClientBootstrap | .lightClientUpdatesByRange | .lightClientFinalityUpdate
+  | .lightClientOptimisticUpdate => some .pq
+  -- No fork removes the other protocols.
+  | _ => none
+
+/-- The versions of a protocol that a fork defines, oldest first.
+
+There are none before the fork that adds the protocol, nor from the fork that removes it. -/
 def ReqRespProtocol.versions (fork : Fork) : ReqRespProtocol → List Nat
   | .status => if .fusaka ≤ fork then [1, 2] else [1]
   | .goodbye | .ping => [1]
   | .beaconBlocksByRange | .beaconBlocksByRoot => if .altair ≤ fork then [1, 2] else [1]
+  -- PQ adds version 4.
+  --
+  -- The earlier versions stay, as at Fulu, since no fork withdraws a version of the protocol.
   | .metadata =>
-    if .fusaka ≤ fork then [1, 2, 3] else if .altair ≤ fork then [1, 2] else [1]
+    if .pq ≤ fork then [1, 2, 3, 4]
+    else if .fusaka ≤ fork then [1, 2, 3] else if .altair ≤ fork then [1, 2] else [1]
+  -- The light client protocols exist from Altair until PQ.
   | .lightClientBootstrap | .lightClientUpdatesByRange | .lightClientFinalityUpdate
-  | .lightClientOptimisticUpdate => if .altair ≤ fork then [1] else []
+  | .lightClientOptimisticUpdate => if .altair ≤ fork ∧ fork < .pq then [1] else []
   | .blobSidecarsByRange | .blobSidecarsByRoot => if .dencun ≤ fork then [1] else []
   | .dataColumnSidecarsByRange | .dataColumnSidecarsByRoot | .beaconBlocksByHead =>
     if .fusaka ≤ fork then [1] else []
@@ -189,30 +210,31 @@ def statusFork : Nat → Option Fork
   | 2 => some .fusaka
   | _ => none
 
-/-- The metadata of a node; Altair and Fulu each add a field. -/
+/-- The metadata of a node; Altair and Fulu each add a field, and PQ removes one. -/
 structure MetaData (config : Config) (fork : Fork) where
   /-- The sequence number, which grows with each change of the metadata. -/
   seqNumber : UInt64
   /-- The attestation subnets that the node subscribes to. -/
   attnets : Attnets config.ATTESTATION_SUBNET_COUNT
-  /-- From Altair: the sync committee subnets that the node subscribes to. -/
-  syncnets : Since .altair fork Syncnets
+  /-- From Altair to Heze: the sync committee subnets that the node subscribes to. -/
+  syncnets : During .altair .pq fork Syncnets
   /-- From Fulu: the number of custody groups of the node. -/
   custodyGroupCount : Since .fusaka fork UInt64
 
 instance {config : Config} {fork : Fork} : SszType (MetaData config fork) :=
   .container
-    (["seq_number", "attnets"] ++ sinceNames .altair fork ["syncnets"] ++
+    (["seq_number", "attnets"] ++ duringNames .altair .pq fork ["syncnets"] ++
       sinceNames .fusaka fork ["custody_group_count"])
     (fun m => (m.seqNumber, m.attnets, m.syncnets, m.custodyGroupCount))
     (fun (s, a, y, c) => ⟨s, a, y, c⟩)
 
 /-- The fork whose metadata a version of the metadata protocol carries. -/
 def metadataFork : Nat → Option Fork
-  -- Version 1 carries the metadata of Phase 0, 2 that of Altair, and 3 that of Fulu.
+  -- Version 1 carries the metadata of Phase 0, 2 that of Altair, 3 that of Fulu, and 4 that of PQ.
   | 1 => some .phase0
   | 2 => some .altair
   | 3 => some .fusaka
+  | 4 => some .pq
   | _ => none
 
 /-- The reason in a goodbye message. -/

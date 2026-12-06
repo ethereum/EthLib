@@ -85,7 +85,9 @@ def writesFuluEntries (config : Config) (epoch : Epoch) : Bool :=
 
 The node gives its attestation subnets, its sync committee subnets and its custody group count.
 
-The subnets are written even when no bit is set, which the sources allow. -/
+The subnets are written even when no bit is set, which the sources allow.
+
+From PQ the node writes no sync committee subnets, so it ignores the ones it gives. -/
 def consensusPairs {count : UInt64} (config : Config) (genesisValidatorsRoot : Root)
     (epoch : Epoch) (attnets : Attnets count) (syncnets : Syncnets) (cgc : UInt64) :
     Except Err (List (ByteArray × Serialization.Rlp.Item)) := do
@@ -104,12 +106,14 @@ def consensusPairs {count : UInt64} (config : Config) (genesisValidatorsRoot : R
   --
   -- The order is `attnets`, `cgc`, `eth2`, `nfd`, `syncnets`.
   --
-  -- `cgc` and `nfd` come only when the node writes the Fulu entries, and `syncnets` from Altair.
+  -- `cgc` and `nfd` come only when the node writes the Fulu entries.
+  --
+  -- `syncnets` comes from Altair until PQ, which removes the sync committees.
   return [(key .attnets, .bytes attnets)] ++
     (if fulu then [(key .cgc, Serialization.Rlp.Codec.toItem cgc)] else []) ++
     [(key .eth2, .bytes eth2)] ++
     (if fulu then [(key .nfd, .bytes ⟨nfd⟩)] else []) ++
-    (if .altair ≤ fork then [(key .syncnets, .bytes syncnets)] else [])
+    (if .altair ≤ fork ∧ fork < .pq then [(key .syncnets, .bytes syncnets)] else [])
 
 /-- Whether a node may disconnect from a peer for their fork entries, at an epoch.
 

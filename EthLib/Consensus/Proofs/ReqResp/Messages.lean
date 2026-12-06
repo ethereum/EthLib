@@ -81,19 +81,20 @@ theorem parse?_toString (protocol : ReqRespProtocol) {version : Nat} (positive :
 /-- Every protocol ID of a fork parses back to itself. -/
 theorem parse?_protocolIds {fork : Fork} {id : ProtocolId} (mem : id ∈ protocolIds fork) :
     ProtocolId.parse? id.toString = some id := by
-  have bounds : 0 < id.version ∧ id.version ≤ 3 := by
+  have bounds : 0 < id.version ∧ id.version ≤ 4 := by
     unfold protocolIds at mem
     simp only [List.mem_flatMap, List.mem_map] at mem
     obtain ⟨protocol, _, version, member, rfl⟩ := mem
-    show 0 < version ∧ version ≤ 3
+    show 0 < version ∧ version ≤ 4
     cases protocol <;> simp only [ReqRespProtocol.versions] at member <;>
       repeat' (split at member)
     all_goals simp at member
     all_goals omega
   exact parse?_toString id.protocol bounds.1 (by omega)
 
-/-- A protocol ID of a fork is a protocol ID of every later fork. -/
+/-- A protocol ID of a fork is a protocol ID of every later fork before its protocol's removal. -/
 theorem mem_protocolIds_of_le {fork later : Fork} (le : fork ≤ later) {id : ProtocolId}
+    (kept : ∀ last ∈ id.protocol.removedAt?, later < last)
     (mem : id ∈ protocolIds fork) : id ∈ protocolIds later := by
   unfold protocolIds at mem ⊢
   simp only [List.mem_flatMap, List.mem_map] at mem ⊢
@@ -101,10 +102,28 @@ theorem mem_protocolIds_of_le {fork later : Fork} (le : fork ≤ later) {id : Pr
   refine ⟨protocol, all, version, ?_, rfl⟩
   have up : ∀ {first : Fork}, first ≤ fork → first ≤ later := fun h => Nat.le_trans h le
   -- A version is listed under the forks from some fork on, which then holds later too.
-  cases protocol <;> simp only [ReqRespProtocol.versions] at member ⊢ <;>
+  --
+  -- A removed protocol is listed until its removal, which comes after the later fork.
+  cases protocol <;>
+    simp only [ReqRespProtocol.removedAt?, Option.mem_def, Option.some.injEq,
+      forall_eq', reduceCtorEq, false_imp_iff, implies_true] at kept <;>
+    simp only [ReqRespProtocol.versions] at member ⊢ <;>
     (repeat' split at member) <;> (repeat' split)
   all_goals simp_all
   all_goals omega
+
+/-- No fork from the removal of a protocol has an ID of it. -/
+theorem not_mem_protocolIds_of_removed {fork last : Fork} {id : ProtocolId}
+    (removed : id.protocol.removedAt? = some last) (after : last ≤ fork) :
+    id ∉ protocolIds fork := by
+  unfold protocolIds
+  simp only [List.mem_flatMap, List.mem_map, not_exists, not_and]
+  rintro protocol - version member rfl
+  -- Only the light client protocols are removed, at PQ, and they list no version from then on.
+  cases protocol <;> simp only [ReqRespProtocol.removedAt?, reduceCtorEq,
+    Option.some.injEq] at removed <;> subst removed <;>
+    simp only [ReqRespProtocol.versions, List.mem_ite_nil_right, List.mem_singleton] at member <;>
+    exact Nat.not_lt.mpr after member.1.2
 
 /-- Two protocol IDs of a fork with one string are one ID. -/
 theorem toString_injective {fork : Fork} {a b : ProtocolId} (left : a ∈ protocolIds fork)
@@ -115,7 +134,7 @@ theorem toString_injective {fork : Fork} {a b : ProtocolId} (left : a ∈ protoc
 
 /-- The metadata of a version is that of the first fork from Phase 0 whose metadata protocol has it.
 
-So version 1 carries the metadata of Phase 0, version 2 that of Altair, and version 3 that of Fulu.
+So version 1 carries the metadata of Phase 0, 2 that of Altair, 3 that of Fulu, and 4 that of PQ.
 -/
 theorem metadataFork_eq_some_iff {version : Nat} {fork : Fork} :
     metadataFork version = some fork ↔
@@ -125,7 +144,7 @@ theorem metadataFork_eq_some_iff {version : Nat} {fork : Fork} :
   constructor
   · intro named
     match version, named with
-    | 1, named | 2, named | 3, named =>
+    | 1, named | 2, named | 3, named | 4, named =>
       simp only [metadataFork, Option.some.injEq] at named
       subst named
       refine ⟨by decide, by decide, fun other => ?_⟩
@@ -134,14 +153,14 @@ theorem metadataFork_eq_some_iff {version : Nat} {fork : Fork} :
     have phase0 := first .phase0 (by decide)
     have altair := first .altair (by decide)
     have fulu := first .fusaka (by decide)
-    have listed : version = 1 ∨ version = 2 ∨ version = 3 := by
+    have pq := first .pq (by decide)
+    have listed : version = 1 ∨ version = 2 ∨ version = 3 ∨ version = 4 := by
       simp only [ReqRespProtocol.versions] at member
-      split at member
-      · simp at member
-        omega
-      · split at member <;> simp at member <;> omega
-    rcases listed with rfl | rfl | rfl <;> cases fork <;>
-      revert started member phase0 altair fulu <;> decide
+      repeat' split at member
+      all_goals simp at member
+      all_goals omega
+    rcases listed with rfl | rfl | rfl | rfl <;> cases fork <;>
+      revert started member phase0 altair fulu pq <;> decide
 
 /-- A goodbye code is recovered from the reason it names. -/
 theorem GoodbyeReason.toCode_ofCode (code : UInt64) :
@@ -168,11 +187,11 @@ instance {fork : Fork} : LawfulSszType (Status fork) :=
 
 /-- The field names of the metadata are distinct at every fork. -/
 theorem MetaData.names_nodup (fork : Fork) :
-    (["seq_number", "attnets"] ++ sinceNames .altair fork ["syncnets"] ++
+    (["seq_number", "attnets"] ++ duringNames .altair .pq fork ["syncnets"] ++
       sinceNames .fusaka fork ["custody_group_count"]).Nodup := by
   have all : (["seq_number", "attnets", "syncnets", "custody_group_count"] :
       List String).Nodup := by decide
-  exact all.sublist (((List.Sublist.refl _).append (sinceNames_sublist _)).append
+  exact all.sublist (((List.Sublist.refl _).append (duringNames_sublist _)).append
     (sinceNames_sublist _))
 
 instance : NeZero Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT := ⟨by decide⟩
@@ -182,8 +201,9 @@ instance {config : Config} {fork : Fork} [NeZero config.ATTESTATION_SUBNET_COUNT
     LawfulSszType (MetaData config fork) :=
   .container
     ⟨by
-      by_cases altair : Fork.altair ≤ fork <;> by_cases fulu : Fork.fusaka ≤ fork <;>
-        simp [sinceNames, SszFields.descs, altair, fulu],
+      by_cases altair : Fork.altair ≤ fork <;> by_cases pq : fork < Fork.pq <;>
+        by_cases fulu : Fork.fusaka ≤ fork <;>
+        simp [sinceNames, duringNames, SszFields.descs, altair, pq, fulu],
      by simp,
      MetaData.names_nodup fork⟩
     (fun _ => rfl) (fun _ => rfl)

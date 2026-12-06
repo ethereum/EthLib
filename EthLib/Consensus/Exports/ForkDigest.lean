@@ -144,7 +144,7 @@ The arguments are the configuration, the root, the epoch, the private key and th
 
 Then come the attestation and sync committee subnets, as SSZ bytes, and the custody group count.
 
-The record holds `eth2`, `attnets`, `syncnets` from Altair, and `cgc` and `nfd` once Fulu is set.
+The record holds `eth2`, `attnets`, `syncnets` from Altair until PQ, and `cgc` and `nfd` from Fulu.
 
 The configuration of the name holds, with the replacements that a `dict` gives. -/
 @[export eth_consensus_enr_record]

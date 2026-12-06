@@ -13,15 +13,19 @@ The entries that a consensus-layer node adds to its node record.
 
 - `eth2`: the SSZ bytes of the fork digest now, and the version and epoch of the next fork.
 - `attnets`: one bit for each attestation subnet that the node subscribes to.
-- `syncnets`: one bit for each sync committee subnet, from Altair on.
+- `syncnets`: one bit for each sync committee subnet, from Altair until PQ.
 - `cgc`: the number of custody groups of the node, from Fulu on.
 - `nfd`: the fork digest of the next fork, from Fulu on.
 
 A node reads only the entries of its fork, and it ignores the others.
 
+[EIP-8530][eip-8530] removes the sync committees, so a node of PQ or later neither writes nor reads
+`syncnets`.
+
 [EIP-7892][eip-7892] adds the next fork digest, in its section ENR.
 
 [eip-7892]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7892.md#enr
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features
 -/
 
 @[expose] public section
@@ -96,11 +100,22 @@ def since : ConsensusKey → Fork
   -- The fork of the consensus layer is Fulu, which the timeline names Fusaka.
   | .cgc | .nfd => .fusaka
 
+/-- The fork that removes the entry, if one does. -/
+def removedAt? : ConsensusKey → Option Fork
+  -- PQ removes the sync committees, and with them their bitfield.
+  | .syncnets => some .pq
+  -- No fork removes the other entries.
+  | .eth2 | .attnets | .cgc | .nfd => none
+
+/-- Whether the entry exists at a fork: from its first fork, and before the fork that removes it. -/
+def existsAt (key : ConsensusKey) (fork : Fork) : Bool :=
+  decide (key.since ≤ fork) && key.removedAt?.all (decide <| fork < ·)
+
 end ConsensusKey
 
 /-- The consensus entries that exist at a fork. -/
 def keysAt (fork : Fork) : List ConsensusKey :=
-  [.eth2, .attnets, .syncnets, .cgc, .nfd].filter (·.since ≤ fork)
+  [.eth2, .attnets, .syncnets, .cgc, .nfd].filter (·.existsAt fork)
 
 /-- Why a consensus entry of a record was refused. -/
 inductive EntryError where
@@ -166,7 +181,7 @@ structure ConsensusEntries (count : UInt64) where
   eth2 : EnrForkId
   /-- The attestation subnets, which a node may leave out when it subscribes to none. -/
   attnets : Option (Attnets count)
-  /-- The sync committee subnets, read from Altair on. -/
+  /-- The sync committee subnets, read from Altair until PQ. -/
   syncnets : Option Syncnets
   /-- The custody group count, read and required from Fulu on. -/
   cgc : Option UInt64
@@ -178,9 +193,13 @@ structure ConsensusEntries (count : UInt64) where
 def readAt {α : Type} (fork : Fork) (key : ConsensusKey) (read : Except EntryError (Option α)) :
     Except EntryError (Option α) :=
   -- A node of an earlier fork does not know the key, so it ignores the entry.
-  if key.since ≤ fork then read else return none
+  --
+  -- A node from the fork that removes the key ignores it too.
+  if key.existsAt fork then read else return none
 
-/-- The value of a key that the fork requires, and nothing for a key that does not exist yet. -/
+/-- The value of a key that the fork requires, and nothing for a key that does not exist yet.
+
+The caller passes a key that no fork removes. -/
 def readRequiredAt {α : Type} (fork : Fork) (key : ConsensusKey)
     (read : Except EntryError (Option α)) : Except EntryError (Option α) :=
   if key.since ≤ fork then do
@@ -200,7 +219,7 @@ def readEntries (count : UInt64) (fork : Fork) (r : Enr) :
   --
   -- A node subscribed to a subnet carries it, a rule for the writer that a reader cannot check.
   let attnets ← readSsz (Attnets count) r .attnets
-  -- From Altair, `syncnets`: a bitvector of 4 bits, one per sync committee subnet.
+  -- From Altair until PQ, `syncnets`: a bitvector of 4 bits, one per sync committee subnet.
   --
   -- The source states no rule that a record carries it, so EthLib reads it as optional.
   let syncnets ← readAt fork .syncnets (readSsz Syncnets r .syncnets)

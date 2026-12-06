@@ -2118,6 +2118,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, PQ stops serving the four light client protocols and drops the sync committee subnets from the metadata and the node record, since EIP-8530 removes the sync committees and the light client protocol built on them.
+  `ReqRespProtocol.removedAt?` names the fork that removes a protocol, and `ReqRespProtocol.versions` lists the light client protocols from Altair until PQ; `mem_protocolIds_of_le` takes the hypothesis that the later fork keeps the protocol, and `not_mem_protocolIds_of_removed` shows that no fork from the removal has an ID of it.
+  PQ adds version 4 of the metadata protocol (`metadataFork 4 = some .pq`), and the `syncnets` field of `MetaData` becomes `During .altair .pq`.
+  A response chunk whose digest names PQ or a later fork fails for a light client protocol: `ReqRespProtocol.typedAt` replaces the first-fork check in `decodeChunkAtFork`, `decodeChunkAtFork_eq_ok` and `decodeChunkAtFork_response`.
+  `ConsensusKey.removedAt?` names the fork that removes a node record entry, and `ConsensusKey.existsAt` tells whether an entry exists at a fork.
+  `keysAt` lists `syncnets` from Altair until PQ, `readAt` reads it and `consensusPairs` writes it in the same range, and `readEntries_consensusPairs` states it.
+  `keysAt_mono` takes the hypothesis that the later fork keeps the key, and `readAt_absent`, `readAt_removed`, `readEntries_syncnets_of_pq` and `lookup_syncnets_of_consensusPairs` are new.
+  From PQ, the gossip size limits of aggregates, attester slashings and bids are their PQ preset values (`sizeLimit_beaconAggregateAndProof_of_pq`, `sizeLimit_attesterSlashing_of_pq`, `sizeLimit_executionPayloadBid_of_pq`).
+
 - In Lean, the PQ execution requests carry the validator and builder preregistrations of EIP-8205 and the voluntary exits, with request types `0x07`, `0x08` and `0x09`.
   `ExecutionRequests` has three new fields (`validatorPreregistrations`, `builderPreregistrations`, `voluntaryExits`), ten active SSZ fields from PQ, and the parser of the honest proposer and the gossip limits read them.
   The parent payload checks their counts, runs the preregistrations before the deposits (as consensus-specs#5942 proposes), and the voluntary exits last (`processVoluntaryExitRequest`); the new module `Transition/Preregistrations.lean` holds the preregistration rules, `usePreregistration` and `processPreregistrationExpiry`.

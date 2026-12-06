@@ -153,6 +153,8 @@ def checkBlockBodyLimits (_gloas : .glamsterdam ≤ fork) (body : BeaconBlockBod
     else rejectUnless ((body.deposits (Nat.lt_of_not_le heze)).data.size == 0)
       "block must not contain deposits").andThen fun _ =>
   -- REJECT unless it holds at most `MAX_VOLUNTARY_EXITS` voluntary exits.
+  --
+  -- From PQ the block holds none, so the check passes.
   (rejectUnless (body.exits.size ≤ preset.MAX_VOLUNTARY_EXITS.toNat)
     "too many voluntary exits").andThen fun _ =>
   -- REJECT unless it holds at most `MAX_BLS_TO_EXECUTION_CHANGES` changes of credentials.

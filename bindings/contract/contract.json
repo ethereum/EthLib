@@ -11396,7 +11396,7 @@
       {"constructor": "notUtf8", "code": 76}]}],
    "error_class": "SszError",
    "docstring":
-   "A signed \"v4\" record of a consensus node at an epoch, with its consensus entries.\n\nThe arguments are the configuration, the root, the epoch, the private key and the sequence number.\n\nThen come the attestation and sync committee subnets, as SSZ bytes, and the custody group count.\n\nThe record holds `eth2`, `attnets`, `syncnets` from Altair, and `cgc` and `nfd` once Fulu is set.\n\nThe configuration of the name holds, with the replacements that a `dict` gives."},
+   "A signed \"v4\" record of a consensus node at an epoch, with its consensus entries.\n\nThe arguments are the configuration, the root, the epoch, the private key and the sequence number.\n\nThen come the attestation and sync committee subnets, as SSZ bytes, and the custody group count.\n\nThe record holds `eth2`, `attnets`, `syncnets` from Altair until PQ, and `cgc` and `nfd` from Fulu.\n\nThe configuration of the name holds, with the replacements that a `dict` gives."},
   {"summary":
    "The epochs at which the fork digest can change, in increasing order and without repeats.",
    "signature": "(name: str, config: dict[str, Any] | None) -> list[int]",

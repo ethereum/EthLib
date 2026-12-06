@@ -34,7 +34,7 @@ theorem responseDesc_isSome (mem : id ∈ protocolIds fork) (chunkFork : Fork) :
   all_goals
     simp only [ReqRespProtocol.versions] at hv
     split_ifs at hv <;> simp only [List.mem_cons, List.mem_nil_iff, or_false] at hv <;>
-      rcases hv with rfl | rfl | rfl <;> rfl
+      rcases hv with rfl | rfl | rfl | rfl <;> rfl
 
 /-- A decoded chunk is one that the chunk decoder accepts at the bounds of the fork it returns.
 
@@ -44,7 +44,7 @@ theorem decodeChunkAtFork_eq_ok {bs : ByteArray} {chunkFork' : Fork} {chunk : Re
       .ok (chunkFork', chunk)) :
     id ∈ protocolIds fork ∧
       responseChunkFork config genesisValidatorsRoot fork id bs = .ok chunkFork' ∧
-      id.protocol.firstChunkFork ≤ chunkFork' ∧
+      id.protocol.typedAt chunkFork' ∧
       ∃ low high, responseBounds preset config chunkFork' id = some (low, high) ∧
         decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes low high bs = .ok chunk := by
   unfold decodeChunkAtFork at h
@@ -54,9 +54,8 @@ theorem decodeChunkAtFork_eq_ok {bs : ByteArray} {chunkFork' : Fork} {chunk : Re
     | error e => simp [hf] at h
     | ok found =>
       simp only [hf] at h
-      -- The digest names a fork at or after the first one of the protocol.
-      by_cases first : id.protocol.firstChunkFork ≤ found
-      swap
+      -- The digest names a fork at or after the first one of the protocol, before its removal.
+      cases first : id.protocol.typedAt found
       · simp [first, throw, throwThe, MonadExceptOf.throw] at h
       simp only [first, ↓reduceIte] at h
       cases hb : responseBounds preset config found id with
@@ -190,7 +189,7 @@ theorem decodeChunkAtFork_fork_of_digest {bs : ByteArray} {found : Fork} {chunk 
 
 The digests identify the forks, and the value fits the network's cap and the protocol's limit.
 
-The fork of the epoch is at or after the first fork of the protocol.
+The fork of the epoch is at or after the first fork of the protocol, and before its removal.
 
 The epoch is not the far future one, which no slot has. -/
 theorem decodeChunkAtFork_response {α : Type} [SszType α] [LawfulSszType α] {a : α}
@@ -199,7 +198,7 @@ theorem decodeChunkAtFork_response {α : Type} [SszType α] [LawfulSszType α] {
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
     (mem : id ∈ protocolIds fork) (sends : id.sendsDigest = true)
-    (first : id.protocol.firstChunkFork ≤ config.forkAtEpoch epoch)
+    (first : id.protocol.typedAt (config.forkAtEpoch epoch))
     (scheduled : epoch ≠ FAR_FUTURE_EPOCH)
     (h : responseDesc preset config (config.forkAtEpoch epoch) id = some (SszType.desc α))
     (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)

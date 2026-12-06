@@ -34,6 +34,8 @@ The limits are preset values, but that of a data column sidecar follows from the
 
 Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
 
+From PQ, aggregates, attester slashings and bids take new limits, sized for leanXMSS signatures.
+
 The bound is the largest size of the type, or the size limit of the topic if that is lower.
 -/
 
@@ -74,17 +76,22 @@ def topicDesc (preset : Preset) (config : Config) (fork : Fork) (topic : GossipT
 
 Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
 
+From PQ, the limits of aggregates, attester slashings and bids are their PQ values.
+
 The limit of a data column sidecar follows from the largest blob limit of the configuration. -/
 def GossipTopic.sizeLimit (preset : Preset) (config : Config) (fork : Fork) :
     GossipTopic → Option UInt64
   | .beaconAggregateAndProof =>
-    if .glamsterdam ≤ fork then some preset.MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE else none
+    if .pq ≤ fork then some preset.MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ
+    else if .glamsterdam ≤ fork then some preset.MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE else none
   | .attesterSlashing =>
-    if .glamsterdam ≤ fork then some preset.MAX_ATTESTER_SLASHING_SIZE else none
+    if .pq ≤ fork then some preset.MAX_ATTESTER_SLASHING_SIZE_PQ
+    else if .glamsterdam ≤ fork then some preset.MAX_ATTESTER_SLASHING_SIZE else none
   | .dataColumnSidecar _ =>
     if .glamsterdam ≤ fork then some (computeMaxDataColumnSidecarSize preset config) else none
   | .executionPayloadBid =>
-    if .glamsterdam ≤ fork then some preset.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE else none
+    if .pq ≤ fork then some preset.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_PQ
+    else if .glamsterdam ≤ fork then some preset.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE else none
   | _ => none
 
 /-- The bound on the payload length of a topic at a fork, if the fork lists the topic.

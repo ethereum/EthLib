@@ -32,19 +32,34 @@ theorem serialize_size {e : EnrForkId} {data : ByteArray} (h : SszType.serialize
     data.size = 16 :=
   SszType.serialize_size (by decide) h
 
-/-- A key that exists at a fork exists at every later fork. -/
-theorem keysAt_mono {f g : Fork} {k : ConsensusKey} (hfg : f ≤ g) (hk : k ∈ keysAt f) :
-    k ∈ keysAt g := by
-  simp only [keysAt, List.mem_filter, decide_eq_true_eq] at hk ⊢
-  exact ⟨hk.1, Nat.le_trans hk.2 hfg⟩
+/-- A key that exists at a fork exists at every later fork before its removal. -/
+theorem keysAt_mono {f g : Fork} {k : ConsensusKey} (hfg : f ≤ g)
+    (kept : ∀ last ∈ k.removedAt?, g < last) (hk : k ∈ keysAt f) : k ∈ keysAt g := by
+  simp only [keysAt, ConsensusKey.existsAt, List.mem_filter, Bool.and_eq_true,
+    decide_eq_true_eq, Option.all_eq_true] at hk ⊢
+  exact ⟨hk.1, Nat.le_trans hk.2.1 hfg, kept⟩
+
+/-- A key that does not exist at the fork reads as absent. -/
+theorem readAt_absent {α : Type} {fork : Fork} {key : ConsensusKey}
+    {read : Except EntryError (Option α)} {v : Option α} (h : readAt fork key read = .ok v)
+    (absent : key.existsAt fork = false) : v = none := by
+  simp only [readAt, absent, Bool.false_eq_true, ite_false, pure, Except.pure,
+    Except.ok.injEq] at h
+  exact h.symm
 
 /-- A key that the fork does not know reads as absent. -/
 theorem readAt_before {α : Type} {fork : Fork} {key : ConsensusKey}
     {read : Except EntryError (Option α)} {v : Option α} (h : readAt fork key read = .ok v)
-    (hf : fork < key.since) : v = none := by
-  have : ¬ key.since ≤ fork := Nat.not_le.mpr hf
-  simp only [readAt, this, ite_false, pure, Except.pure, Except.ok.injEq] at h
-  exact h.symm
+    (hf : fork < key.since) : v = none :=
+  have early : ¬ key.since ≤ fork := Nat.not_le.mpr hf
+  readAt_absent h (by simp [ConsensusKey.existsAt, early])
+
+/-- A key that the fork removes reads as absent, at that fork and after it. -/
+theorem readAt_removed {α : Type} {fork last : Fork} {key : ConsensusKey}
+    {read : Except EntryError (Option α)} {v : Option α} (h : readAt fork key read = .ok v)
+    (removed : key.removedAt? = some last) (hf : last ≤ fork) : v = none :=
+  have late : ¬ fork < last := Nat.not_lt.mpr hf
+  readAt_absent h (by simp [ConsensusKey.existsAt, removed, late])
 
 /-- A key that the fork requires reads as present. -/
 theorem readRequiredAt_isSome {α : Type} {fork : Fork} {key : ConsensusKey}
@@ -102,6 +117,12 @@ theorem readEntries_syncnets {count : UInt64} {fork : Fork} {r : Enr}
     {e : ConsensusEntries count}
     (h : readEntries count fork r = .ok e) (hf : fork < .altair) : e.syncnets = none :=
   readAt_before (readEntries_ok h).1 hf
+
+/-- From PQ, a node reads no sync committee subnets. -/
+theorem readEntries_syncnets_of_pq {count : UInt64} {fork : Fork} {r : Enr}
+    {e : ConsensusEntries count}
+    (h : readEntries count fork r = .ok e) (hf : .pq ≤ fork) : e.syncnets = none :=
+  readAt_removed (readEntries_ok h).1 rfl hf
 
 /-- From Fulu on, a record that a node accepts has a custody group count and a next fork digest.
 
