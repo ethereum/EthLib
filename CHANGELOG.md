@@ -9,10 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `upgradeToPq_validators` gives the validator at each old index after a successful PQ upgrade.
-  The last registration for that index whose key does not match a legacy key supplies the keys.
-  Without such a registration, the validator takes its legacy keys and exits by the current epoch of the pre-state.
-  If that validator is unslashed, the current epoch plus the withdrawability delay fits in 64 bits.
+- In Lean, `validatorPqData_getElem?` (`Consensus/Proofs/Transition/UpgradePq/Validators.lean`) gives the PQ data that each validator index takes at the upgrade to PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  It is the data of the last registration for that index whose key is not the legacy key of a validator of the Heze state.
+  With `upgradeToPq_validator`, it gives each validator after a successful upgrade from the registrations alone.
 
 - `Transactions/FrameFees.lean` adds `frameDisbursement_burned_le`, which shows that the escrow of a frame transaction covers its burn once its gas used is at most its maximum gas, and `frameDisbursement_sum_of_burned_le`, which splits such an escrow into the burn, the tip and the refund.
 
