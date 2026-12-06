@@ -200,6 +200,10 @@ The job summary reports the wall time and the CPU work of each build and test st
 The exports are measured before the bindings are installed, to keep their timing separate from the uv package build.
 The `ethlib-build-timing` artifact holds the logs, the timing records, the module tables and the report of the `build` job.
 The `ethlib-suites-timing` artifact holds the logs and the report of the `suites` job.
+The `ethlib-spec-timing` artifact holds the logs and the timing records of the `spec-exports` job.
+Each proof shard uploads `ethlib-shard-timing-<shard>`, with its build log, its timing record and its report.
+The report gives the number of modules that the shard rebuilt, and the 20 slowest.
+The log lists them all, so the work of every shard can be measured.
 
 Per-module comparisons use the last samples stored with the restored build.
 They compare the same rebuilt modules, and keep the precision Lake reports.
