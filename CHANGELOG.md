@@ -2060,6 +2060,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `processMessageCall_stateGasUsed_nonneg` holds for the message of a frame transaction of EIP-8141 too: it takes `Evm.SenderStorageReady` of the message and its state instead of asking that the message be in no frame transaction.
+  `Evm.senderStorageReady_of_plain` gives that condition for any other message.
+
 - In Lean, the proofs on frame transactions of EIP-8141 say "no nonce keys" one way, `nonceKeys = []`: `Evm.SenderStorageReady` and `Evm.attemptApproval_approved` read it so instead of `nonceKeys.isEmpty = true`.
   `nonceManager_of_regular` asks only that no frame transaction of the block have nonce keys, instead of no frame transaction at all.
 

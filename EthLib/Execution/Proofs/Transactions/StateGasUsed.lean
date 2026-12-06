@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Call.SlotSurplusRun
 public import EthLib.Execution.Proofs.Transactions.StateGas
+public import EthLib.Execution.Proofs.Transactions.StorageAt
 
 /-!
 # Proofs: the gas left of a transaction from Glamsterdam is at most its gas limit
@@ -167,6 +168,94 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
       · obtain rfl : target = t := Option.some.inj ht
         exact hheld hsz
 
+/-- An authorization that sets the code of its authority keeps each nonce or code.
+
+The authority ends with a positive nonce, whatever code it held. -/
+private theorem hasNonceOrCode_delegate {state state' : TransactionState} {authority : Address}
+    {auth : Authorization} {refund : Nat}
+    (h : delegate fork state authority auth = .ok (state', refund)) (other : Address)
+    (hnc : HasNonceOrCode state other) : HasNonceOrCode state' other := by
+  obtain ⟨coded, hcode, h⟩ := bind_ok_iff.mp h
+  obtain ⟨bumped, hnonce, h⟩ := bind_ok_iff.mp h
+  cases h
+  by_cases hne : other = authority
+  · subst hne
+    obtain ⟨hself, -⟩ := TransactionState.getAccount_incrementNonce hnonce
+    left
+    rw [hself]
+    exact Nat.succ_le_of_lt (Nat.succ_pos _)
+  · obtain ⟨-, hother⟩ := TransactionState.getAccount_setCode hcode
+    exact (keepsNonceOrCode_incrementNonce hnonce).2 other
+      ((HasNonceOrCode.congr (by unfold TransactionState.getAccount; rw [hother other hne])).mpr
+        hnc)
+
+/-- One authorization keeps each nonce or code. -/
+private theorem hasNonceOrCode_applyAuthorization {Meter : Type} [GasMeter Meter] {chainId : Nat}
+    {done done' : Delegations Meter} {auth : Authorization}
+    (h : applyAuthorization fork chainId done auth = .ok done') (other : Address)
+    (hnc : HasNonceOrCode done.state other) : HasNonceOrCode done'.state other := by
+  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
+    ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
+  · exact hnc
+  · exact ((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 other hnc
+  · obtain ⟨hstate, -, -⟩ := state_payAuthorization hpay
+    rw [hstate] at hdelegate
+    exact hasNonceOrCode_delegate hdelegate other
+      (((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 other hnc)
+
+/-- A list of authorizations keeps each nonce or code. -/
+private theorem hasNonceOrCode_foldlM_applyAuthorization {Meter : Type} [GasMeter Meter]
+    {chainId : Nat} :
+    ∀ {auths : List Authorization} {start done : Delegations Meter},
+      auths.foldlM (applyAuthorization fork chainId) start = .ok done →
+      ∀ other, HasNonceOrCode start.state other → HasNonceOrCode done.state other :=
+  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter =>
+      ∀ other, HasNonceOrCode a.state other → HasNonceOrCode b.state other)
+    (fun _ _ h => h) (fun one two other h => two other (one other h))
+    (fun _ _ _ h other hnc => hasNonceOrCode_applyAuthorization h other hnc)
+
+/-- The first frame of a message keeps each nonce or code. -/
+private theorem hasNonceOrCode_prepareFirstFrame {Meter : Type} [GasMeter Meter]
+    {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) (other : Address) (hnc : HasNonceOrCode state other) :
+    HasNonceOrCode first.state other := by
+  cases htgt : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    exact ((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 other hnc
+  | some target =>
+    obtain ⟨done, hdone, s1, _, code, hs1, -, hread, hframe⟩ :=
+      prepareFirstFrame_call_eq_ok htgt h
+    have hdone' := hasNonceOrCode_foldlM_applyAuthorization
+      (start := ⟨state, _, 0, _, paid, ∅⟩) hdone other hnc
+    have h1 : HasNonceOrCode s1 other := by
+      rw [hs1]
+      split
+      · exact ((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 other hdone'
+      · exact hdone'
+    have h2 : HasNonceOrCode (s1.recordAccountRead target) other :=
+      ((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 other h1
+    rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, -, -, -, rfl⟩
+    · exact h2
+    · exact (((SameWrites.recordAccountRead (s1.recordAccountRead target) delegate)
+        |>.keepsNonceOrCode rfl).2 other h2 :)
+
+/-- The first frame of a message keeps the condition on the sender of a frame transaction."""
+
+It writes no word of storage, and it keeps each nonce or code. -/
+private theorem senderStorageReady_prepareFirstFrame {Meter : Type} [GasMeter Meter]
+    {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (ready : SenderStorageReady message.txEnv state)
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    SenderStorageReady first.message.txEnv first.state := by
+  rw [txEnv_prepareFirstFrame h]
+  exact ready.of_kept (hasNonceOrCode_prepareFirstFrame h) fun _ _ =>
+    .inr (keptOrWiped_prepareFirstFrame h)
+
 /-! ## The net state gas of the message -/
 
 /-- From Glamsterdam, the message of a transaction uses a net state gas of at least zero.
@@ -175,15 +264,15 @@ The state it starts from must have no fresh slot, as a transaction with no stora
 
 A call must run at its recipient, as the message of a transaction does.
 
-APPROVE draws state gas from the pool of a frame in a frame transaction, by EIP-8141.
+In a frame transaction of EIP-8141 with no nonce keys, APPROVE may raise the nonce of the sender.
 
-So those are left out. -/
+So that sender must have a nonce or code, or no storage. -/
 theorem processMessageCall_stateGasUsed_nonneg
     (hfork : .glamsterdam ≤ fork) {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput} (hfresh : state.freshSlots = ∅)
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
-    (plain : message.txEnv.frame = none)
+    (ready : SenderStorageReady message.txEnv state)
     (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
       .ok output) :
     0 ≤ output.stateGasUsed := by
@@ -212,10 +301,8 @@ theorem processMessageCall_stateGasUsed_nonneg
   --
   -- The state of the first frame counts no slot.
   obtain ⟨hslots, hcur, hcreate, hcall⟩ := prepareFirstFrame_slots hfirst
-  -- The first frame keeps the transaction of the message.
-  have hplain : first.message.txEnv.frame = none := by
-    rw [txEnv_prepareFirstFrame hfirst]
-    exact plain
+  -- The first frame keeps the condition on the sender.
+  have hready := senderStorageReady_prepareFirstFrame ready hfirst
   have hzero : (nonceOrCodeFreshSlots first.state).card = 0 := by
     rw [hfresh, Finset.subset_empty] at hslots
     simp [nonceOrCodeFreshSlots, nonceOrCodeSlots, hslots]
@@ -242,13 +329,12 @@ theorem processMessageCall_stateGasUsed_nonneg
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
     exact finish _ _ _ (processCreateMessage_messagePays hfork (hcur ▸ hcreate htgt)
-      (senderStorageReady_of_plain hplain _) hrun)
+      hready hrun)
   · -- A call runs the code of its recipient, the address it runs at.
     rename_i target htgt
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    refine finish _ _ _ (processMessage_messagePays hfork (fun hsz => ?_)
-      (senderStorageReady_of_plain hplain _) hrun)
+    refine finish _ _ _ (processMessage_messagePays hfork (fun hsz => ?_) hready hrun)
     rw [hcur, ← recipient target htgt]
     exact hcall target htgt hsz
 
@@ -305,7 +391,8 @@ theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment for
     rw [ht] at hTarget
     exact Except.ok.inj hTarget
   have hnonneg := processMessageCall_stateGasUsed_nonneg hGlam hfresh hrecipient
-    (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hMessage])
+    (senderStorageReady_of_plain
+      (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hMessage]) _)
     hOutput
   -- The run leaves at most what it is given, the gas limit less the intrinsic gas.
   have hsum := allocateGas_add fork tx included.intrinsicGas

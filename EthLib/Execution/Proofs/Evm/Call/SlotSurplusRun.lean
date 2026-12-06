@@ -69,7 +69,7 @@ private theorem meterRules_kept : MeterRules MeterKept where
 /-! ## The sender of a frame transaction -/
 
 /-- The transaction is no frame transaction, or a frame transaction with no nonce keys. -/
-private def Keyless (txEnv : TransactionEnvironment fork) : Prop :=
+def Keyless (txEnv : TransactionEnvironment fork) : Prop :=
   ∀ view, txEnv.frame = some view → view.env.tx.nonceKeys = []
 
 /-- A transaction that is no frame transaction meets the condition on the sender. -/
@@ -80,7 +80,7 @@ theorem senderStorageReady_of_plain {txEnv : TransactionEnvironment fork}
 /-- A change that keeps each nonce or code keeps the condition on the sender.
 
 With no nonce keys, it must keep or wipe the storage of each account it leaves with neither. -/
-private theorem SenderStorageReady.of_kept {txEnv : TransactionEnvironment fork}
+theorem SenderStorageReady.of_kept {txEnv : TransactionEnvironment fork}
     {tx tx' : TransactionState}
     (h : SenderStorageReady txEnv tx)
     (hk : ∀ address, HasNonceOrCode tx address → HasNonceOrCode tx' address)
