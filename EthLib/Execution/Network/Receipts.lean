@@ -54,6 +54,8 @@ From Hegotá, the receipt of a frame transaction mirrors its consensus form inst
 
 It is `[tx-type, cumulative-gas, payer, frame-receipts]`, as [EIP-8141][eip-8141] says.
 
+EIP-8141 names no protocol version, so EthLib reads that form at every version from eth/69.
+
 [eip-7642]: https://eips.ethereum.org/EIPS/eip-7642#receipts-message-changes
 [eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#networking
 -/
@@ -116,7 +118,7 @@ def toConsensus : WireReceipt fork → UInt8 × Receipt fork
 
 From Hegotá, a receipt of one call with the type of a frame transaction has no wire form.
 
-So has a frame receipt with any other type. -/
+Nor has a frame receipt with any other type. -/
 def ofConsensus : UInt8 × Receipt fork → Option (WireReceipt fork)
   | (t, .regular outcome gas _ logs) =>
     if h : Fork.hegota ≤ fork ∧ t = FrameTransactions.FRAME_TX_TYPE then none

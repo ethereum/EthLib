@@ -2060,6 +2060,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Python, `transactions.check` and `transactions.intrinsic_gas` take a frame transaction of EIP-8141 from Hegotá: the check passes the chain and the static rules, and returns the sender that the transaction names with its intrinsic gas.
+  `transactions.run` runs a frame transaction as a block runs it, and `Run` gains the field `receipt`, the typed encoding of the receipt.
+  `Run.succeeded` is `None` for a frame transaction, whose frames each have a status.
+- In Lean, the rollback of an atomic batch and of the body after a failed `ASSERT` frame keeps the reads and the created accounts of the frames that unroll (`FrameRun.rollback`), so the block access list holds their accesses.
+- In Lean, `RlpError` gains `scalarOutOfRange value bound`, with code 16, and a frame status of 3 or more fails with it in place of `scalarTooLarge`.
+- In Lean, `WireReceipt` is an inductive with a case for one call and a case for a frame receipt, which from Hegotá crosses eth/69 in the form of EIP-8141.
+  `toConsensus_ofConsensus` states that, from Hegotá, a receipt comes back through eth/69 only when it is a frame receipt exactly when its type is 6.
+- In Python, the blob fee exports take the fork `hegota`.
+
 - In Lean, from PQ a pending deposit names a leanXMSS key and carries no signature, as EIP-8530 specifies.
   - From PQ the 48-byte key field of a validator holds the request form of its leanXMSS key, 16 zero bytes then the key (`requestPubkey`, `Consensus/DepositPubkey.lean`).
     The layout of PQ reads that field back from the leanXMSS key, and `Validator.KeysAt` asks for it from PQ, in place of a zero key.
