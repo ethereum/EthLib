@@ -2159,6 +2159,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `RunBounded.of_upgradeNext` and `RunBounded.of_processUpgrades` hold across the upgrade to PQ, and drop their arguments `early` and `within`.
+  The upgrade to PQ sets the exit epoch of a validator without a PQ registration to the fork epoch at the latest, which the exit ceiling covers by the condition on the current epoch that the upgrade to Electra already needs.
+
 - In Lean, the lemmas that a run never raises an exit epoch hold at every fork, through `Run.exitStep`.
   `inactive_from_exit`, `inactive_of_exited`, `Stop.selected_prefix_exit_gt` and `prefix_exit_gt_of_endpoint` take `caps : CapOrder preset` in place of their argument `within`, and `retained_local_replay` takes it in place of `early`.
 
