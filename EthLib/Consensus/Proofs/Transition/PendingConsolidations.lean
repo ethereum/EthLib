@@ -418,7 +418,7 @@ The property must cross such a carry.
 
 The upgrade to PQ carries the queue and the size of the registry, but not the exit epochs.
 
-The property must cross that carry, and it may read the upgrade itself.
+The property must cross that carry, and its proof may use that the upgrade to PQ succeeded.
 -/
 private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f → Prop)
     (vacuous : ∀ {f : Fork} (s : BeaconState preset f), f < .pectra → P s)
@@ -2136,7 +2136,7 @@ end PendingConsolidationInvariant
 
 Each has an assigned exit and can withdraw no earlier than that exit plus the minimum delay.
 
-From PQ, it assumes that the unregistered withdrawal delay is at least the minimum delay. -/
+It assumes a positive minimum withdrawal delay, and from PQ an unregistered delay at least that. -/
 theorem Run.pendingConsolidation_invariant {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
