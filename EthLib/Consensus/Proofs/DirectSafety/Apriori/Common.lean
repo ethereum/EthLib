@@ -172,7 +172,7 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
     simpa only [getCurrentEpoch_toNat] using later
   obtain ⟨pre, post, _⟩ := tail.contains_split (.slot call.advanced)
     (call_after_reference shared tail parameters cutoff starts call lower)
-  have within : call.before.fork < .pq ∨ .pq ≤ x.fork :=
+  have within : PqUncrossed x.fork call.before.fork :=
     .inl (Nat.lt_of_le_of_lt (Nat.le_trans (Step.slot call.advanced).chainStep.fork_le
       (fork_le_of_chainSteps post.chainSteps)) early)
   obtain ⟨_, _, _, _, validators, _⟩ := call.toEpochCall.selected_prefix

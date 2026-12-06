@@ -3133,7 +3133,7 @@ private theorem step_arith_slash (b' b cap K band pass X sl Q Bq φt φt1 pen EB
 The run must not cross into PQ, whose upgrade exits each unregistered validator at the fork epoch.
 -/
 theorem Run.start_state {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (within : PqUncrossed x.fork y.fork)
     (window : preset.SeedLookaheadAtLeastThree) (i : ℕ)
     -- The key is not active by the epoch after the start of the run.
     (pending : ∀ v, x.state.validators.data[i]? = some v →
@@ -3162,7 +3162,7 @@ theorem Run.start_state {x y : ForkedBeaconState preset} (tail : Run config chec
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨UInt64.le_refl _, UInt64.lt_iff_toNat_lt.mpr highY⟩
   have kept (h : ForkedBeaconState preset) (run : Run config checks h y)
-      (hWithin : y.fork < .pq ∨ .pq ≤ h.fork)
+      (hWithin : PqUncrossed h.fork y.fork)
       (le : vy.activationEpoch.toNat ≤ (getCurrentEpoch h.state).toNat +
         preset.MAX_SEED_LOOKAHEAD.toNat) :
       isActiveAt h.state vy.activationEpoch i = true := by

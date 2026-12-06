@@ -80,7 +80,7 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_of_assigned
     (after : y.state.validators.data[i]? = some current)
     (unset : old.exitEpoch = FAR_FUTURE_EPOCH)
     (assigned : current.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     ∃ charge ∈ tail.departureCharges,
       charge.index = i ∧ charge.epoch = current.exitEpoch.toNat := by
   induction tail generalizing current with
@@ -112,7 +112,7 @@ The run must not cross into PQ, whose upgrade lowers the exit epochs of unregist
 theorem _root_.EthLib.Consensus.Run.departure_charge_exit
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (charge : DepartureCharge) (member : charge ∈ tail.departureCharges)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     ∃ v, y.state.validators.data[charge.index]? = some v ∧
       v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ v.exitEpoch.toNat = charge.epoch := by
   induction tail with
@@ -147,7 +147,7 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_ne_of_assigned
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
     (charge : DepartureCharge) (member : charge ∈ tail.departureCharges)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     charge.index ≠ i := by
   induction tail with
   | nil => simp [Run.departureCharges] at member
@@ -184,7 +184,7 @@ private theorem _root_.EthLib.Consensus.Run.departure_origin
     (i : Nat) (inside : i < x.state.validators.data.size)
     (v : Validator) (found : y.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     (∃ old, x.state.validators.data[i]? = some old ∧ old.exitEpoch = v.exitEpoch) ∨
       ∃ charge ∈ tail.departureCharges, charge.index = i ∧ charge.epoch = v.exitEpoch.toNat := by
   induction tail generalizing v with
@@ -223,7 +223,7 @@ theorem _root_.EthLib.Consensus.Run.departure_baseline
     (i : Nat) (inside : i < x.state.validators.data.size) (v : Validator)
     (found : y.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     match tail.departureCharges.find? (fun c => c.index == i) with
     | some charge => charge.index = i ∧ charge.epoch = v.exitEpoch.toNat
     | none => ∃ old, x.state.validators.data[i]? = some old ∧ old.exitEpoch = v.exitEpoch := by

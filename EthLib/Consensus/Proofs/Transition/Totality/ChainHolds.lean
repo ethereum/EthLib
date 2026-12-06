@@ -717,7 +717,7 @@ private theorem processUpgrades_sharedPotential_le {forked after : ForkedBeaconS
     {budget : Nat} (caps : CapOrder preset) (shaped : Shaped forked.state)
     (budgeted : balanceSum forked.state + pendingDepositSum forked.state ≤ budget)
     (computed : processUpgrades config checks forked = .ok after) (epoch : Nat)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork after.fork) :
     sharedPotential after.state epoch + (if after.fork < .pectra then budget else 0) ≤
       sharedPotential forked.state epoch + (if forked.fork < .pectra then budget else 0) := by
   refine (processUpgrades_induction_within
@@ -930,7 +930,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
 /-- The upgrades due at a slot keep activity up to the fixed epoch of the state before them. -/
 private theorem processUpgrades_activeKept {forked after : ForkedBeaconState preset}
     (computed : processUpgrades config checks forked = .ok after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork after.fork) :
     ActiveKept (activityFixedEpoch forked.state) forked.state after.state :=
   (processUpgrades_induction_within
     (property := fun upgraded =>

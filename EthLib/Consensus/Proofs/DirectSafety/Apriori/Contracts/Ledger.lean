@@ -767,7 +767,7 @@ theorem stopped_charges_le_run {x y : ForkedBeaconState preset}
   exact bound.trans_eq sums
 private theorem Stop.charge_endpoint {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {i : Nat} (stop : Stop tail i)
-    {c : DepartureCharge} (selected : stop.charge = some c) (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    {c : DepartureCharge} (selected : stop.charge = some c) (within : PqUncrossed x.fork y.fork) :
     ∃ w, y.state.validators.data[i]? = some w ∧ w.exitEpoch.toNat = c.epoch := by
   have actual := stop.selected
   rw [selected] at actual
@@ -781,7 +781,7 @@ private theorem Stop.charge_endpoint {x y : ForkedBeaconState preset}
 The run must not cross into PQ, whose upgrade lowers the exits of unregistered keys. -/
 theorem Stop.charge_cutoff {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {i : Nat} (stop : Stop tail i)
-    {c : DepartureCharge} (selected : stop.charge = some c) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    {c : DepartureCharge} (selected : stop.charge = some c) (within : PqUncrossed x.fork y.fork)
     (cutoff : Nat)
     (endpoint : ∃ w, y.state.validators.data[i]? = some w ∧ w.exitEpoch.toNat ≤ cutoff) :
     c.epoch ≤ cutoff := by
@@ -794,7 +794,7 @@ theorem Stop.charge_cutoff {x y : ForkedBeaconState preset}
 
 The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
 theorem initial_active_exit_cutoff {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (tail : Run config checks x y) (within : PqUncrossed x.fork y.fork)
     {i : Nat} {v w : Validator}
     (initial : x.state.validators.data[i]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
@@ -818,7 +818,7 @@ by the final epoch.
 The run must not cross into PQ, whose upgrade lowers the exits of unregistered keys. -/
 theorem Stop.inactive_charge_cutoff {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {i : Nat} (stop : Stop tail i)
-    {c : DepartureCharge} (selected : stop.charge = some c) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    {c : DepartureCharge} (selected : stop.charge = some c) (within : PqUncrossed x.fork y.fork)
     (initial : ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true)
     (inactive : (y.state.validators.data[i]?).any
@@ -899,7 +899,7 @@ The run must not cross into PQ, whose upgrade assigns exits to unregistered keys
 -/
 theorem Stop.charge_of_new_exit {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {i : Nat} (stop : Stop tail i)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (within : PqUncrossed x.fork y.fork)
     {v w : Validator} (initial : x.state.validators.data[i]? = some v)
     (final : y.state.validators.data[i]? = some w)
     (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH) :

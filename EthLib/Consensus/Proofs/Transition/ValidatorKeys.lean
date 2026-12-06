@@ -131,7 +131,7 @@ theorem keys_advanceSlot {state after : BeaconState preset fork}
 The step must not cross into PQ, whose upgrade rewrites the key field of each validator. -/
 private theorem keys_chainStep {forked after : ForkedBeaconState preset}
     (step : ChainStep config checks forked after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork after.fork) :
     validatorKeys forked.state <+: validatorKeys after.state ∧
       (PubkeysDistinct forked.state → PubkeysDistinct after.state) := by
   -- The prefix and the distinct keys hold at every fork before PQ.
@@ -180,7 +180,7 @@ So a chain from a later state keeps its keys distinct when they are distinct in 
 The run must not cross into PQ: it ends before PQ or starts at PQ. -/
 theorem validatorKeys_prefix_and_distinct_of_chainSteps {first last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
-    (within : last.fork < .pq ∨ .pq ≤ first.fork) :
+    (within : PqUncrossed first.fork last.fork) :
     validatorKeys first.state <+: validatorKeys last.state ∧
       (PubkeysDistinct first.state → PubkeysDistinct last.state) := by
   induction steps with

@@ -537,7 +537,7 @@ theorem Run.fork_eq_of_same_epoch {x y : ForkedBeaconState preset}
 /-- A run inside one epoch stays at its fork, so it does not cross into PQ. -/
 theorem Run.within_of_same_epoch {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (same : getCurrentEpoch y.state = getCurrentEpoch x.state) :
-    y.fork < .pq ∨ .pq ≤ x.fork := by
+    PqUncrossed x.fork y.fork := by
   rw [tail.fork_eq_of_same_epoch same]
   exact Nat.lt_or_ge _ _
 

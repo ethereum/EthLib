@@ -435,7 +435,7 @@ private theorem capAt_le_of_exit {x z : ForkedBeaconState preset} (r : Run confi
     (caps : CapOrder preset) (electraX : .pectra ≤ x.fork) (electraZ : .pectra ≤ z.fork)
     (i : ℕ) {w : Validator}
     (found : x.state.validators.data[i]? = some w) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (within : z.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork z.fork) :
     PinTerms.capAt z i ≤ PinTerms.capAt x i := by
   obtain ⟨wz, foundZ, kept⟩ := r.compounding_of_exit_assigned caps within
     i w found assigned
@@ -953,7 +953,7 @@ private theorem riseScan_append_of_none (v high : ℕ) {x m y : ForkedBeaconStat
 private theorem no_prefix_charge_of_unset {x m y : ForkedBeaconState preset}
     (pre : Run config checks x m) (post : Run config checks m y) (i : ℕ)
     (unset : ∀ w, y.state.validators.data[i]? = some w → w.exitEpoch = FAR_FUTURE_EPOCH)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     ∀ c ∈ pre.departureCharges, c.index ≠ i := by
   intro c member index
   obtain ⟨w, found, assigned, -⟩ := (pre.append post).departure_charge_exit c
@@ -1041,8 +1041,8 @@ private theorem split_epoch_start_data (h : Setting config checks g split fin pu
 
 /-- A run inside a run that does not cross into PQ does not cross into PQ either. -/
 private theorem inner_within {x s t y : ForkedBeaconState preset} (r1 : Run config checks x s)
-    (r2 : Run config checks t y) (within : y.fork < .pq ∨ .pq ≤ x.fork) :
-    t.fork < .pq ∨ .pq ≤ s.fork :=
+    (r2 : Run config checks t y) (within : PqUncrossed x.fork y.fork) :
+    PqUncrossed s.fork t.fork :=
   within.imp (fun e => Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) e)
     (fun l => Nat.le_trans l (fork_le_of_chainSteps r1.chainSteps))
 
@@ -1060,7 +1060,7 @@ private theorem charge_site_start {x y p q cp cq : ForkedBeaconState preset}
     (cpost : Run config checks cq y) (csite : (cfront.snoc cstep).append cpost = tail) {i : ℕ}
     (charges : step.departureCharges.any (·.index == i) = true)
     (cCharges : cstep.departureCharges.any (·.index == i) = true)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) : p = cp := by
+    (within : PqUncrossed x.fork y.fork) : p = cp := by
   obtain ⟨-, w, -, foundQ, unset, assigned⟩ := Internal.charge_exits step charges
   obtain ⟨-, cw, -, foundCq, cUnset, cAssigned⟩ := Internal.charge_exits cstep cCharges
   rcases Run.prefix_total (cfront.snoc cstep) cpost (front.snoc step) post csite site with

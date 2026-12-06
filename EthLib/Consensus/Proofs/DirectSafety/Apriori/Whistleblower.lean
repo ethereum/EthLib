@@ -544,7 +544,7 @@ The step must not cross into PQ, whose upgrade lowers the exit epochs of unregis
 -/
 private theorem pooled_of_step {u v : ForkedBeaconState preset}
     (step : Step config checks u v) (caps : CapOrder preset)
-    (within : v.fork < .pq ∨ .pq ≤ u.fork)
+    (within : PqUncrossed u.fork v.fork)
     (holds : Invariant u.state) (i : Nat) (w : Validator)
     (found : u.state.validators.data[i]? = some w) (unslashed : w.slashed = false)
     (later : pooled v i = true ∨ (v.state.validators.data[i]?.map (·.slashed)).getD false = true) :

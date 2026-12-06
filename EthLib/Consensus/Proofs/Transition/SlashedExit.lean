@@ -193,7 +193,7 @@ The run must not cross into PQ, whose upgrade lowers the exit epochs of unregist
 -/
 theorem Run.newly_slashed_initial_exited_unwithdrawable {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
-    (caps : CapOrder preset) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (caps : CapOrder preset) (within : PqUncrossed x.fork y.fork)
     (i : Nat) (v w : Validator)
     (before : x.state.validators.data[i]? = some v)
     (after : y.state.validators.data[i]? = some w)
@@ -214,7 +214,7 @@ The run must not cross into PQ, whose upgrade lowers the exit epochs of unregist
 -/
 theorem Run.newly_slashed_withdrawableEpoch {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
-    (caps : CapOrder preset) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (caps : CapOrder preset) (within : PqUncrossed x.fork y.fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (i : Nat) (v w : Validator)
     (before : x.state.validators.data[i]? = some v)
@@ -272,7 +272,7 @@ theorem Run.slashed_withdrawableEpoch_mono_epoch
     {x outer : ForkedBeaconState preset} {s t : BeaconState preset outer.fork}
     {stages : List EpochStage}
     (run : Run config checks x outer)
-    (caps : CapOrder preset) (within : outer.fork < .pq ∨ .pq ≤ x.fork)
+    (caps : CapOrder preset) (within : PqUncrossed x.fork outer.fork)
     (cached : processSlot outer.state = .ok s)
     (trace : EpochTrace (EpochStage.action config checks) stages s t)
     (i : Nat) (v w : Validator)
@@ -299,7 +299,7 @@ The run must not cross into PQ, whose upgrade lowers the exit epochs of unregist
 -/
 theorem Run.slashed_withdrawable_eq {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
-    (caps : CapOrder preset) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (caps : CapOrder preset) (within : PqUncrossed x.fork y.fork)
     (i : Nat) (v w : Validator)
     (before : x.state.validators.data[i]? = some v)
     (after : y.state.validators.data[i]? = some w)

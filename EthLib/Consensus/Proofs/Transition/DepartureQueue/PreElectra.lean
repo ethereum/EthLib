@@ -54,7 +54,7 @@ private theorem departureCharges_step_indices {x y : ForkedBeaconState preset}
 The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
 -/
 theorem departureCharges_run_indices {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (tail : Run config checks x y) (within : PqUncrossed x.fork y.fork) :
     (tail.departureCharges.map (·.index)).Nodup := by
   induction tail with
   | nil => simp [Run.departureCharges]
@@ -696,7 +696,7 @@ The run must not cross into PQ, whose upgrade lowers the exit epochs of unregist
 -/
 private theorem charge_count_le_cohort {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (epoch : Nat) (finite : epoch ≠ FAR_FUTURE_EPOCH.toNat)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     tail.departureCharges.countP (fun charge => charge.epoch == epoch) +
       x.state.validators.data.toList.countP (fun v => v.exitEpoch.toNat == epoch) ≤
       y.state.validators.data.toList.countP (fun v => v.exitEpoch.toNat == epoch) := by
@@ -805,7 +805,7 @@ private theorem charges_le_window_of_cohorts {x y : ForkedBeaconState preset}
       (fun epoch => x.state.validators.data.toList.countP (·.exitEpoch == epoch)) cap y.state)
     (bounds : ∀ charge ∈ tail.departureCharges,
       start ≤ charge.epoch ∧ charge.amount ≤ maxAmount)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high).map (·.amount)).sum ≤
       (high + 1 - start) * (cap * maxAmount) := by
   have counts (epoch : Nat) :

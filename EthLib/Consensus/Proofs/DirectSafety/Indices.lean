@@ -143,7 +143,7 @@ theorem index_eq_of_keyAt {post : Fork} {fork : Fork} {s : BeaconState preset fo
 
 The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem validatorKeys_prefix_of_contains {g a u v : ForkedBeaconState preset}
-    (run : Run config checks g a) (within : a.fork < .pq ∨ .pq ≤ g.fork)
+    (run : Run config checks g a) (within : PqUncrossed g.fork a.fork)
     {step : Step config checks u v} (member : run.Contains step) :
     validatorKeys u.state <+: validatorKeys a.state := by
   obtain ⟨pre, post, -⟩ := run.contains_split step member
@@ -156,7 +156,7 @@ theorem validatorKeys_prefix_of_contains {g a u v : ForkedBeaconState preset}
 
 The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem validatorKeys_prefix_of_contains_start {x a u v : ForkedBeaconState preset}
-    (run : Run config checks x a) (within : a.fork < .pq ∨ .pq ≤ x.fork)
+    (run : Run config checks x a) (within : PqUncrossed x.fork a.fork)
     {step : Step config checks u v} (member : run.Contains step) :
     validatorKeys x.state <+: validatorKeys u.state := by
   obtain ⟨pre, post, -⟩ := run.contains_split step member
@@ -197,7 +197,7 @@ The keys at the end of the run extend those of `x` and are distinct.
 
 The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem votes_of_accepted_keyAt {g x a : ForkedBeaconState preset} (run : Run config checks g a)
-    (within : a.fork < .pq ∨ .pq ≤ g.fork)
+    (within : PqUncrossed g.fork a.fork)
     (kept : validatorKeys x.state <+: validatorKeys a.state) (unique : PubkeysDistinct a.state)
     {i : ValidatorIndex} (inside : i.toNat < x.state.validators.data.size)
     {data : AttestationData} (accepted : run.Accepted (keyAt x.state i.toNat) data) :
@@ -218,7 +218,7 @@ theorem votes_of_accepted_keyAt {g x a : ForkedBeaconState preset} (run : Run co
 
 The tail must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem slashingEvidence_keyAt_of_at {x a : ForkedBeaconState preset}
-    (tail : Run config checks x a) (within : a.fork < .pq ∨ .pq ≤ x.fork) {i : ValidatorIndex}
+    (tail : Run config checks x a) (within : PqUncrossed x.fork a.fork) {i : ValidatorIndex}
     (inside : i.toNat < x.state.validators.data.size) (evidence : tail.SlashingEvidenceAt i) :
     tail.SlashingEvidence (keyAt x.state i.toNat) := by
   obtain ⟨u, v, step, member, evidence⟩ := evidence
@@ -242,7 +242,7 @@ The keys at the end of the tail are distinct.
 
 The tail must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem slashingEvidenceAt_of_keyAt {x a : ForkedBeaconState preset}
-    (tail : Run config checks x a) (within : a.fork < .pq ∨ .pq ≤ x.fork)
+    (tail : Run config checks x a) (within : PqUncrossed x.fork a.fork)
     (unique : PubkeysDistinct a.state) {i : ValidatorIndex}
     (inside : i.toNat < x.state.validators.data.size)
     (evidence : tail.SlashingEvidence (keyAt x.state i.toNat)) : tail.SlashingEvidenceAt i := by

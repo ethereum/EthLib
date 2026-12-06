@@ -288,7 +288,7 @@ private theorem active_of_unexited {config : Config} {checks : SignatureChecks}
     (activation : validator.activationEpoch ≤ getCurrentEpoch x.state)
     (far : validator.exitEpoch = FAR_FUTURE_EPOCH)
     (belowFar : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     ∃ record, y.state.validators.data[i]? = some record ∧
       isActiveValidator record (getCurrentEpoch x.state) = true := by
   have active : isActiveValidator validator (getCurrentEpoch x.state) = true := by

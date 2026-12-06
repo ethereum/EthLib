@@ -1,9 +1,9 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 public import EthLib.Consensus.Proofs.Transition.Totality.Potential
 public import EthLib.Consensus.Proofs.Transition.Totality.Shape
 import EthLib.Consensus.Proofs.Containers.State
-import EthLib.Consensus.Proofs.Transition.ForkBoundary
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
 /-!
@@ -501,7 +501,7 @@ The upgrades must not cross into PQ, whose upgrade moves the withdrawable epochs
 theorem processUpgrades_supplyPotential_le {forked after : ForkedBeaconState preset}
     (caps : CapOrder preset) (shaped : Shaped forked.state)
     (computed : processUpgrades config checks forked = .ok after) (epoch : Nat)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork after.fork) :
     supplyPotential after.state epoch ≤ supplyPotential forked.state epoch +
       if forked.fork < .pectra then slashedExcess forked.state else 0 := by
   -- Before Electra the bound also counts the balances that the upgrade to Electra would queue.

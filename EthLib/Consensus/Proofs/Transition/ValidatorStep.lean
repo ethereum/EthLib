@@ -4724,7 +4724,7 @@ private theorem preKeyCharge_upgrade {s : ForkedBeaconState preset}
 
 private theorem CapStep.upgrades {s t : ForkedBeaconState preset}
     (caps : CapOrder preset)
-    (ok : processUpgrades config checks s = .ok t) (within : t.fork < .pq ∨ .pq ≤ s.fork) :
+    (ok : processUpgrades config checks s = .ok t) (within : PqUncrossed s.fork t.fork) :
     CapStepR config s.state t.state ∧
       (t.fork < .glamsterdam → ∀ c, PartialsAt c s.state → PartialsAt c t.state) ∧
       (t.fork < .glamsterdam →
@@ -4781,7 +4781,7 @@ private theorem CapStep.step {s t : ForkedBeaconState preset}
 /-- Each step of a run is a cap step, at every fork. -/
 private theorem CapStepR.run_all {s t : ForkedBeaconState preset}
     (run : Run config checks s t)
-    (caps : CapOrder preset) (within : t.fork < .pq ∨ .pq ≤ s.fork) :
+    (caps : CapOrder preset) (within : PqUncrossed s.fork t.fork) :
     CapStepR config s.state t.state := by
   induction run with
   | nil => exact CapStepR.refl _
@@ -5564,7 +5564,7 @@ Proved only before Gloas: an unassigned validator keeps its eligible balance.
 That needs a run from genesis, aligned caps and a finite epoch. -/
 theorem CapStep.run {s t : ForkedBeaconState preset}
     (run : Run config checks s t)
-    (caps : CapOrder preset) (within : t.fork < .pq ∨ .pq ≤ s.fork) :
+    (caps : CapOrder preset) (within : PqUncrossed s.fork t.fork) :
     CapStep config s.state t.state ∧
       (t.fork < .glamsterdam → AssignedPartials s.state → AssignedPartials t.state) ∧
       (Invariant s.state → Invariant t.state) ∧
@@ -5597,7 +5597,7 @@ theorem CapStep.advanceSlot {f : Fork} {s t : BeaconState preset f}
 
 They must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
 theorem CapStep.processUpgrades {s t : ForkedBeaconState preset} (caps : CapOrder preset)
-    (ok : processUpgrades config checks s = .ok t) (within : t.fork < .pq ∨ .pq ≤ s.fork) :
+    (ok : processUpgrades config checks s = .ok t) (within : PqUncrossed s.fork t.fork) :
     CapStep config s.state t.state :=
   (CapStep.upgrades caps ok within).1.toCapStep
 

@@ -1804,7 +1804,7 @@ private theorem step {x y : ForkedBeaconState preset}
     (holds : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state ∧
       PendingApart x.state)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     PendingConsolidationsOrdered config (getCurrentEpoch y.state).toNat y.state ∧
       PendingApart y.state := by
   cases step with
@@ -1851,7 +1851,7 @@ They must not cross into PQ, whose upgrade lowers the exit epochs of unregistere
 theorem processUpgrades {forked upgraded : ForkedBeaconState preset}
     (holds : PendingConsolidationsSound config forked.state)
     (ok : processUpgrades config checks forked = .ok upgraded)
-    (within : upgraded.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork upgraded.fork) :
     PendingConsolidationsSound config upgraded.state := by
   have rest := processUpgrades_induction_within
     (property := fun post =>

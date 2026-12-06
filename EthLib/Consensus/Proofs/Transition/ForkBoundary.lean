@@ -306,16 +306,43 @@ theorem processUpgrades_induction {property : ForkedBeaconState preset → Prop}
     (computed : processUpgrades config checks forked = .ok after) : property after :=
   processUpgrades_induction_due (fun _ => step) holds computed
 
-/-- Two forks in order split a span that does not cross into PQ into two such spans.
+/-- A span from fork `first` to fork `last` does not cross into PQ.
 
-A span from one fork to a later one does not cross into PQ when it ends before PQ or starts at PQ.
--/
-theorem within_pq_split {first middle last : Fork} (one : first ≤ middle) (two : middle ≤ last)
-    (within : last < .pq ∨ .pq ≤ first) :
-    (middle < .pq ∨ .pq ≤ first) ∧ (last < .pq ∨ .pq ≤ middle) := by
+It ends before PQ, or it starts at PQ.
+
+For forks in order, both ends are then on the same side of PQ. -/
+abbrev PqUncrossed (first last : Fork) : Prop := last < .pq ∨ .pq ≤ first
+
+/-- A span that ends before PQ does not cross into PQ. -/
+theorem PqUncrossed.of_lt_pq {first last : Fork} (early : last < .pq) : PqUncrossed first last :=
+  .inl early
+
+/-- A span that starts at PQ does not cross into PQ. -/
+theorem PqUncrossed.of_pq_le {first last : Fork} (late : .pq ≤ first) : PqUncrossed first last :=
+  .inr late
+
+/-- A span inside one fork does not cross into PQ. -/
+theorem PqUncrossed.refl (fork : Fork) : PqUncrossed fork fork :=
+  Nat.lt_or_ge _ _
+
+/-- The end of a span that does not cross into PQ does not cross into PQ. -/
+theorem PqUncrossed.suffix {first middle last : Fork} (within : PqUncrossed first last)
+    (one : first ≤ middle) : PqUncrossed middle last := by
   rcases within with early | late
-  · exact ⟨.inl (Nat.lt_of_le_of_lt two early), .inl early⟩
-  · exact ⟨.inr late, .inr (Nat.le_trans late one)⟩
+  · exact .inl early
+  · exact .inr (Nat.le_trans late one)
+
+/-- The start of a span that does not cross into PQ does not cross into PQ. -/
+theorem PqUncrossed.prefix {first middle last : Fork} (within : PqUncrossed first last)
+    (two : middle ≤ last) : PqUncrossed first middle := by
+  rcases within with early | late
+  · exact .inl (Nat.lt_of_le_of_lt two early)
+  · exact .inr late
+
+/-- Two forks in order split a span that does not cross into PQ into two such spans. -/
+theorem within_pq_split {first middle last : Fork} (one : first ≤ middle) (two : middle ≤ last)
+    (within : PqUncrossed first last) : PqUncrossed first middle ∧ PqUncrossed middle last :=
+  ⟨within.prefix two, within.suffix one⟩
 
 /-- A property that each upgrade to a fork before PQ keeps holds after the upgrades of a slot.
 
@@ -327,7 +354,7 @@ theorem processUpgrades_induction_within {property : ForkedBeaconState preset �
         property post.val)
     {forked after : ForkedBeaconState preset} (holds : property forked)
     (computed : processUpgrades config checks forked = .ok after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) : property after := by
+    (within : PqUncrossed forked.fork after.fork) : property after := by
   -- Each upgrade starts before PQ, so none runs from a state at PQ.
   obtain ⟨-, carried⟩ := processUpgrades_induction
     (property := fun upgraded => forked.fork ≤ upgraded.fork ∧

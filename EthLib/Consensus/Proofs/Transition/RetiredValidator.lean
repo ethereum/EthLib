@@ -24,7 +24,7 @@ The run must not cross into PQ, whose upgrade lowers the exit epochs of unregist
 -/
 theorem Run.retired_validator {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
-    (caps : CapOrder preset) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (caps : CapOrder preset) (within : PqUncrossed x.fork y.fork)
     (i : Nat) (v w : Validator) (before : x.state.validators.data[i]? = some v)
     (after : y.state.validators.data[i]? = some w) (exited : v.exitEpoch ≤ getCurrentEpoch x.state)
     (clean : v.slashed = false) (withdrawn : v.withdrawableEpoch ≤ getCurrentEpoch x.state) :

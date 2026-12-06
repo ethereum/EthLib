@@ -1219,7 +1219,7 @@ theorem netScan_append (v high : ℕ) {x m y : ForkedBeaconState preset}
 
 /-- A key keeps its public key at its position along a run. -/
 private theorem key_persists {x y : ForkedBeaconState preset} (run : Run config checks x y)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (within : PqUncrossed x.fork y.fork)
     {i : ℕ} {w : Validator} (found : x.state.validators.data[i]? = some w) :
     ∃ w', y.state.validators.data[i]? = some w' ∧ w'.pubkey = w.pubkey :=
   validators_getElem?_of_validatorKeys_prefix

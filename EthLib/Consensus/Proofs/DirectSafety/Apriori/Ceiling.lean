@@ -1047,7 +1047,7 @@ theorem consolidationChurn_mono {low high : Nat} (le : low ≤ high) :
 
 The epoch prefix starts after slot processing, which keeps the validator registry. -/
 private theorem newly_slashed_epoch_prefix {x m : ForkedBeaconState preset}
-    (pre : Run config checks x m) (caps : CapOrder preset) (within : m.fork < .pq ∨ .pq ≤ x.fork)
+    (pre : Run config checks x m) (caps : CapOrder preset) (within : PqUncrossed x.fork m.fork)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {s t : BeaconState preset m.fork}
     (same : s.validators = m.state.validators)
@@ -1135,7 +1135,7 @@ private theorem epoch_delayed_slashing_nondebit {x m n : ForkedBeaconState prese
     ∀ event ∈ recorded, event.source = .slashings →
       actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat ∧
         event.after.state.validators.data = event.before.state.validators.data := by
-  have within : m.fork < .pq ∨ .pq ≤ x.fork :=
+  have within : PqUncrossed x.fork m.fork :=
     .inl (Nat.lt_trans (Nat.lt_of_le_of_lt step.chainStep.fork_le early) (by decide))
   have same : cached.validators = m.state.validators := by
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk

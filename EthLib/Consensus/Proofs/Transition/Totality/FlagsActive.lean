@@ -716,7 +716,7 @@ The upgrades must not cross into PQ, whose upgrade exits each unregistered valid
 theorem FlagsActive.of_processUpgrades {forked after : ForkedBeaconState preset}
     (holds : FlagsActive forked.state) (wellFormed : PendingWellFormed forked.state)
     (computed : processUpgrades config checks forked = .ok after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) : FlagsActive after.state :=
+    (within : PqUncrossed forked.fork after.fork) : FlagsActive after.state :=
   (processUpgrades_induction_within
     (property := fun forked => FlagsActive forked.state ∧ PendingWellFormed forked.state)
     (fun held stepOk early => ⟨held.1.of_upgradeNext held.2 stepOk early,
@@ -730,7 +730,7 @@ The pending attestations of the state before must be well formed.
 The step must not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem ChainStep.flagsActive {forked after : ForkedBeaconState preset}
     (step : ChainStep config checks forked after) (holds : FlagsActive forked.state)
-    (wellFormed : PendingWellFormed forked.state) (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (wellFormed : PendingWellFormed forked.state) (within : PqUncrossed forked.fork after.fork) :
     FlagsActive after.state := by
   cases step with
   | slot computed =>
@@ -768,7 +768,7 @@ theorem flagsActive_of_chainSteps (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_
     {first last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
     (holds : FlagsActive first.state) (wellFormed : PendingWellFormed first.state)
-    (within : last.fork < .pq ∨ .pq ≤ first.fork) :
+    (within : PqUncrossed first.fork last.fork) :
     FlagsActive last.state := by
   induction steps with
   | refl => exact holds

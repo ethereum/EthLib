@@ -26,7 +26,7 @@ The run must not cross into PQ, whose upgrade lowers the exit epochs of unregist
 -/
 theorem Run.compounding_of_exit_assigned {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
-    (caps : CapOrder preset) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (caps : CapOrder preset) (within : PqUncrossed x.fork y.fork)
     (i : Nat) (v : Validator)
     (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :

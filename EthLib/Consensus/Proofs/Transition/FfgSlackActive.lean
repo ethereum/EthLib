@@ -109,7 +109,7 @@ theorem SlackStepHypotheses.of_activeSetAt
     (step : ChainStep config checks forked after)
     (rest : Relation.ReflTransGen (ChainStep config checks) after last)
     (bounds : SlackStepBounds block forked after)
-    (within : last.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork last.fork) :
     SlackStepHypotheses config checks (fun c => activeSetAt last.state c.epoch)
       (fun c => activeSetAt last.state (c.epoch + 1))
       (justifyingBalances config checks block first last) (runVotes config checks first last)
@@ -168,7 +168,7 @@ Each step on any run from the first state to the last one must meet the bounds o
 
 The run must not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem SlackStepHypotheses.of_activeSetAt_of_chainSteps {first last : ForkedBeaconState preset}
-    (within : last.fork < .pq ∨ .pq ≤ first.fork)
+    (within : PqUncrossed first.fork last.fork)
     (meets : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) first forked →
       ChainStep config checks forked after →

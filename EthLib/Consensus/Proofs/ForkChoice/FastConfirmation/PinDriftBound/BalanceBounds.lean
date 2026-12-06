@@ -2007,7 +2007,7 @@ The run keeps an assigned exit epoch.
 
 The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
 theorem inactive_from_exit {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) {i : ℕ} {v : Validator}
+    (within : PqUncrossed x.fork y.fork) {i : ℕ} {v : Validator}
     (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) {e : Epoch} (reached : v.exitEpoch ≤ e) :
     isActiveAt y.state e i = false := by
@@ -2147,7 +2147,7 @@ The steps from the key's departure charge on count, and the key is in the regist
 So the bound is needed for a step only when the key is in the registry at its start. -/
 private theorem riseScan_snd_le (v high R : ℕ) {x : ForkedBeaconState preset}
     {y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (within : PqUncrossed x.fork y.fork)
     (bound : ∀ {m n : ForkedBeaconState preset} (step : Step config checks m n),
       tail.Contains step → v < m.state.validators.data.size →
         Internal.epochRewards v step ≤
@@ -2258,7 +2258,7 @@ The transition can assign an exit only after activation has been assigned.
 
 The run must not cross into PQ, whose upgrade assigns exits to keys that may lack an activation. -/
 theorem charge_activated {x y : ForkedBeaconState preset} (electra : .pectra ≤ x.fork)
-    (tail : Run config checks x y) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (tail : Run config checks x y) (within : PqUncrossed x.fork y.fork)
     (charge : DepartureCharge)
     (site : ∃ a b, ∃ pre : Run config checks x a, ∃ step : Step config checks a b,
       ∃ post : Run config checks b y, (pre.snoc step).append post = tail ∧

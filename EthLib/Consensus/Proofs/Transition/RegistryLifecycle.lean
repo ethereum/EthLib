@@ -1131,7 +1131,7 @@ theorem registryLifecycle_upgradeNext {pre : ForkedBeaconState preset}
 /-- Every step of a chain keeps the lifecycle of the validators, when it does not cross into PQ.
 -/
 theorem RegistryLifecycle.chainStep {first last : ForkedBeaconState preset}
-    (step : ChainStep config checks first last) (within : last.fork < .pq ∨ .pq ≤ first.fork) :
+    (step : ChainStep config checks first last) (within : PqUncrossed first.fork last.fork) :
     RegistryLifecycle first.state last.state := by
   cases step with
   | slot ok =>
@@ -1148,7 +1148,7 @@ theorem RegistryLifecycle.chainStep {first last : ForkedBeaconState preset}
 
 The run must not cross into PQ: it ends before PQ or starts at PQ. -/
 theorem Run.registryLifecycle {first last : ForkedBeaconState preset}
-    (run : Run config checks first last) (within : last.fork < .pq ∨ .pq ≤ first.fork) :
+    (run : Run config checks first last) (within : PqUncrossed first.fork last.fork) :
     RegistryLifecycle first.state last.state := by
   -- Each chain step preserves assigned epochs.
   --

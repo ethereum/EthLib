@@ -443,7 +443,7 @@ private theorem ForkedBuilderDebtCovered.upgradeNext {pre : ForkedBeaconState pr
 theorem ForkedBuilderDebtCovered.processUpgrades {forked after : ForkedBeaconState preset}
     (holds : ForkedBuilderDebtCovered forked)
     (computed : Consensus.processUpgrades config checks forked = .ok after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork after.fork) :
     ForkedBuilderDebtCovered after :=
   processUpgrades_induction_within (fun held stepOk early => held.upgradeNext stepOk early) holds
     computed within
@@ -455,7 +455,7 @@ theorem ForkedBuilderDebtCovered.advanceSlotAcross
     (positive : preset.PaymentQuorumPositive) {forked after : ForkedBeaconState preset}
     (holds : ForkedBuilderDebtCovered forked)
     (computed : Consensus.advanceSlotAcross config checks forked = .ok after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork after.fork) :
     ForkedBuilderDebtCovered after := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
   exact ForkedBuilderDebtCovered.processUpgrades (forked := ⟨forked.fork, advanced⟩)
@@ -468,7 +468,7 @@ theorem ForkedBuilderDebtCovered.advanceSlotsAcross
     (positive : preset.PaymentQuorumPositive) :
     ∀ {count : Nat} {forked after : ForkedBeaconState preset}, ForkedBuilderDebtCovered forked →
       Consensus.advanceSlotsAcross config checks count forked = .ok after →
-      (after.fork < .pq ∨ .pq ≤ forked.fork) → ForkedBuilderDebtCovered after
+      (PqUncrossed forked.fork after.fork) → ForkedBuilderDebtCovered after
   | 0, _, _, holds, computed, _ => by
     simp only [Consensus.advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
     exact computed ▸ holds
@@ -492,7 +492,7 @@ theorem ForkedBuilderDebtCovered.processSlotsAcross (positive : preset.PaymentQu
     {forked after : ForkedBeaconState preset} {slot : Slot}
     (holds : ForkedBuilderDebtCovered forked)
     (computed : Consensus.processSlotsAcross config checks forked slot = .ok after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork after.fork) :
     ForkedBuilderDebtCovered after := by
   simp only [Consensus.processSlotsAcross, bind_ok_iff, ensure_ok_iff] at computed
   obtain ⟨_, _, computed⟩ := computed
@@ -512,7 +512,7 @@ theorem ForkedBuilderDebtCovered.stateTransitionAcross (positive : preset.Paymen
     {engine : ExecutionEngine preset fork} {forked : ForkedBeaconState preset}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     {after : BeaconState preset fork} (holds : ForkedBuilderDebtCovered forked)
-    (within : fork < .pq ∨ .pq ≤ forked.fork)
+    (within : PqUncrossed forked.fork fork)
     (validatorsFit : .glamsterdam ≤ fork → after.validators.data.size ≤ 2 ^ 40)
     (buildersFit : ∀ gloas : .glamsterdam ≤ fork, (after.builders gloas).data.size ≤ 2 ^ 40)
     (computed :

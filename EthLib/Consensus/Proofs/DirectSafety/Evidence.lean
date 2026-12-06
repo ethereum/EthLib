@@ -268,7 +268,7 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
 
 private theorem advanceSlotAcross {pre post : ForkedBeaconState preset}
     (ok : Consensus.advanceSlotAcross config checks pre = .ok post)
-    (within : post.fork < .pq ∨ .pq ≤ pre.fork) :
+    (within : PqUncrossed pre.fork post.fork) :
     SlashedKept pre.state post.state := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
   have rest := processUpgrades_induction_within (forked := ⟨pre.fork, advanced⟩)
@@ -380,7 +380,7 @@ The run can start at any state, but must not cross into PQ, whose upgrade rewrit
 theorem _root_.EthLib.Consensus.Run.slashed_evidence {x a : ForkedBeaconState preset}
     (run : Run config checks x a)
     (v : Validator) (member : v ∈ a.state.validators.data.toList) (slashed : v.slashed = true)
-    (within : a.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork a.fork) :
     SlashedAt x.state v.pubkey ∨ run.SlashingEvidence v.pubkey := by
   have backed : SlashedBacked (fun k => SlashedAt x.state k ∨ run.SlashingEvidence k)
       a.state := by

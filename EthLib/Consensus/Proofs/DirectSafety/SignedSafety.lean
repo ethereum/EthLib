@@ -392,7 +392,7 @@ private theorem signedConflict_of_accountable_of_distinct {g x a b : ForkedBeaco
             x.state.validators.data[c.slashing.signedHeader1.message.proposerIndex.toNat]? =
               some v := by
           -- The tail ends before PQ, or starts at PQ since the upgrade lies in the shared prefix.
-          have within : z.fork < .pq ∨ .pq ≤ x.fork :=
+          have within : PqUncrossed x.fork z.fork :=
             (Classical.em (z.fork < .pq)).imp id fun late => upgradedZ (Nat.le_of_not_lt late)
           rw [c.proposerIndex_eq distinctX within found keyEq]
           exact found

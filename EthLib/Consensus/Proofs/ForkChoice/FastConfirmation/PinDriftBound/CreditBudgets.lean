@@ -2679,7 +2679,7 @@ private theorem withdrawable_of_clean_run (caps : CapOrder preset)
     {c : BeaconState preset fork} (inside : i < c.validators.data.size)
     (clean : ∀ u, c.validators.data[i]? = some u → u.slashed = false)
     {a : ForkedBeaconState preset} (run : Run config checks ⟨fork, c⟩ a)
-    (within : a.fork < .pq ∨ .pq ≤ fork) (u : Validator)
+    (within : PqUncrossed fork a.fork) (u : Validator)
     (foundU : a.state.validators.data[i]? = some u) (flag : u.slashed = true) :
     (getCurrentEpoch c).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
       u.withdrawableEpoch.toNat := by
@@ -3451,7 +3451,7 @@ The run keeps an assigned exit epoch, and the epoch of its end is not before tha
 The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
 theorem inactive_of_exited (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) {i : ℕ} {v : Validator}
+    (within : PqUncrossed x.fork y.fork) {i : ℕ} {v : Validator}
     (found : x.state.validators.data[i]? = some v)
     (exited : v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat) :
     isActiveAt y.state (getCurrentEpoch y.state) i = false := by

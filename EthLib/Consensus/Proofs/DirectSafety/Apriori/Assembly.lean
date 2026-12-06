@@ -571,7 +571,7 @@ Their effective balances at `x` are part of the scheduled departures `Sch`.
 
 The tail must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem ScheduledAllocation.ofReads {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (within : y.fork < .pq ∨ .pq ≤ x.fork) (high : Nat) :
+    (tail : Run config checks x y) (within : PqUncrossed x.fork y.fork) (high : Nat) :
     Nonempty (ScheduledAllocation x y high) := by
   have kept := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps within).1
   let scheduled := (Finset.range x.state.validators.data.size).filter fun i =>

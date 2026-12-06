@@ -1864,7 +1864,7 @@ private theorem intervalLoss_sites_upgradeNext {s : ForkedBeaconState preset}
   simp [getCurrentEpoch, frame.slot]
 
 private theorem intervalLoss_sites_upgrades {s t : ForkedBeaconState preset}
-    (ok : processUpgrades config checks s = .ok t) (within : t.fork < .pq ∨ .pq ≤ s.fork) :
+    (ok : processUpgrades config checks s = .ok t) (within : PqUncrossed s.fork t.fork) :
     ∃ events, upgradeBalanceReplay (config := config) (checks := checks) s = .ok events ∧
       intervalLoss_SiteStep s t ∧ (∀ e ∈ events, intervalLoss_SiteStep s e.before ∧
         intervalLoss_SiteStep e.before e.after ∧ intervalLoss_SiteStep e.after t ∧
@@ -3773,7 +3773,7 @@ private theorem intervalGain_carry_cases {x y : ForkedBeaconState preset}
     (inactive : isActiveValidator v (getCurrentEpoch x.state) = false)
     (recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
       isActiveValidator w (getPreviousEpoch y.state) = true)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     isActiveValidator v (getPreviousEpoch x.state) = true ∨
       getCurrentEpoch x.state < v.activationEpoch := by
   have epochs : (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
@@ -4686,7 +4686,7 @@ private theorem intervalGain_joining_split {x y : ForkedBeaconState preset}
       (recentKeys y.state \ recentKeys x.state) ≤ newBound)
     (oldKeys : Models.stake (effectiveWeight y.state)
       ((recentKeys y.state ∩ recentKeys x.state) \ activeKeys x.state) ≤ carryBound)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     Models.stake (effectiveWeight y.state) (recentKeys y.state \ activeKeys x.state) ≤
       newBound + carryBound := by
   -- A key recent now and active at the reference was unslashed there, so recent there too.
@@ -4725,7 +4725,7 @@ A recent key is unslashed now, so by forward persistence it was unslashed at the
 
 The run must not cross into PQ, whose upgrade rewrites every key and moves exits. -/
 private theorem intervalGain_reference_partition {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (tail : Run config checks x y) (within : PqUncrossed x.fork y.fork) :
     referenceGain x y ≤ gaining x y +
       Models.stake (effectiveWeight y.state) (recentKeys y.state \ activeKeys x.state) := by
   classical

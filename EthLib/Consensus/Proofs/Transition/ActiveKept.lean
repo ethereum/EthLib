@@ -1299,7 +1299,7 @@ It keeps activity when it does not cross into PQ. -/
 private theorem chainStep_kept {forked after : ForkedBeaconState preset}
     (step : ChainStep config checks forked after) :
     forked.state.validators.data.size ≤ after.state.validators.data.size ∧
-      (after.fork < .pq ∨ .pq ≤ forked.fork →
+      (PqUncrossed forked.fork after.fork →
         ActiveKept (activityFixedEpoch forked.state) forked.state after.state) ∧
       getCurrentEpoch forked.state ≤ getCurrentEpoch after.state := by
   cases step with
@@ -1350,7 +1350,7 @@ It keeps activity when it does not cross into PQ. -/
 private theorem chainSteps_kept {first last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) first last) :
     first.state.validators.data.size ≤ last.state.validators.data.size ∧
-      (last.fork < .pq ∨ .pq ≤ first.fork →
+      (PqUncrossed first.fork last.fork →
         ActiveKept (activityFixedEpoch first.state) first.state last.state) := by
   induction steps using Relation.ReflTransGen.head_induction_on with
   | refl => exact ⟨Nat.le_refl _, fun _ => ActiveKept.refl _ _⟩
@@ -1370,7 +1370,7 @@ private theorem chainSteps_kept {first last : ForkedBeaconState preset}
 The step must not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem ChainStep.activeKept {forked after : ForkedBeaconState preset}
     (step : ChainStep config checks forked after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork after.fork) :
     ActiveKept (activityFixedEpoch forked.state) forked.state after.state :=
   (chainStep_kept step).2.1 within
 
@@ -1381,7 +1381,7 @@ That is the current epoch of its start plus `MAX_SEED_LOOKAHEAD`.
 The run must not cross into PQ: it ends before PQ or starts at PQ. -/
 theorem activeKept_of_chainSteps {first last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
-    (within : last.fork < .pq ∨ .pq ≤ first.fork) :
+    (within : PqUncrossed first.fork last.fork) :
     ActiveKept (activityFixedEpoch first.state) first.state last.state :=
   (chainSteps_kept steps).2 within
 
@@ -1471,7 +1471,7 @@ theorem upgradeNext_validators_of_electra {pre : ForkedBeaconState preset}
 The step must not cross into PQ, whose upgrade exits each unregistered validator. -/
 theorem ChainStep.exit_assigned_activated {forked after : ForkedBeaconState preset}
     (electra : .pectra ≤ forked.fork) (step : ChainStep config checks forked after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork)
+    (within : PqUncrossed forked.fork after.fork)
     {i : Nat} {v w : Validator} (before : forked.state.validators.data[i]? = some v)
     (later : after.state.validators.data[i]? = some w) (unset : v.exitEpoch = FAR_FUTURE_EPOCH)
     (set : w.exitEpoch ≠ FAR_FUTURE_EPOCH) :

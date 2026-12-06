@@ -651,7 +651,7 @@ theorem RunBounded.of_processUpgrades {start : RunStart} {budget elapsed : Nat}
     (first : (getCurrentEpoch forked.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
       start.ceilingAt preset budget elapsed)
     (computed : processUpgrades config checks forked = .ok after)
-    (within : after.fork < .pq ∨ .pq ≤ forked.fork) :
+    (within : PqUncrossed forked.fork after.fork) :
     RunBounded config start budget elapsed after.state := by
   -- Each upgrade keeps the slot and lowers the effective balances, so the conditions carry.
   refine (processUpgrades_induction_within

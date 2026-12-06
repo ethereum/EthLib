@@ -46,7 +46,7 @@ theorem previous_only_iff_exit {fork : Fork} (state : BeaconState preset fork) (
 The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem slashedAt_forward {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) {key : Cryptography.Bls.BLSPubkey}
-    (slashed : SlashedAt x.state key) (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (slashed : SlashedAt x.state key) (within : PqUncrossed x.fork y.fork) :
     SlashedAt y.state key := by
   obtain ⟨v, member, keyEq, flag⟩ := slashed
   obtain ⟨i, found⟩ := Array.getElem?_of_mem (by simpa using member)

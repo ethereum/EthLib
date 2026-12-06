@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `PqUncrossed first last` (`Consensus/Proofs/Transition/ForkBoundary.lean`) names a span of forks that does not cross into PQ: it ends before PQ, or it starts at PQ.
+  `PqUncrossed.of_lt_pq`, `PqUncrossed.of_pq_le` and `PqUncrossed.refl` give it, `PqUncrossed.suffix` and `PqUncrossed.prefix` keep it on the end and the start of a span, and `Run.pqUncrossed_suffix` and `Run.pqUncrossed_prefix` do so for runs.
+  The hypotheses `last.fork < .pq ∨ .pq ≤ first.fork` of the run lemmas now read `PqUncrossed first.fork last.fork`, which is the same proposition, so callers are unchanged.
+
 - In Lean, `upgradeToPq_builders` (`Consensus/Proofs/Transition/UpgradePq/Builders.lean`) states the builder registry after a successful upgrade to PQ, by the key migration rule of EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   The registry keeps its length, and each builder keeps its position, version, execution address, balance and deposit epoch.
   A registration is eligible unless its data is the legacy key of a builder of the state.

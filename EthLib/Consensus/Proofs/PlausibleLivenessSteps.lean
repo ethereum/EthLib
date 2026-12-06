@@ -185,7 +185,7 @@ The run must not cross into PQ, whose upgrade exits each unregistered validator 
 -/
 theorem active_of_run {x w : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) (run : Run config checks x w)
-    (within : w.fork < .pq ∨ .pq ≤ x.fork)
+    (within : PqUncrossed x.fork w.fork)
     (high : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2)
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →

@@ -180,7 +180,7 @@ private theorem LookaheadActive.upgradeNext {pre : ForkedBeaconState preset}
 private theorem LookaheadActive.chainStep
     (covers : preset.MIN_SEED_LOOKAHEAD.toNat + 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     {x y : ForkedBeaconState preset} (step : ChainStep config checks x y)
-    (h : LookaheadActive x.state) (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (h : LookaheadActive x.state) (within : PqUncrossed x.fork y.fork) :
     LookaheadActive y.state := by
   cases step with
   | slot ok =>

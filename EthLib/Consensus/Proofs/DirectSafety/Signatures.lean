@@ -438,7 +438,7 @@ The registry keeps its keys and their distinctness, so the proposer index is tha
 The tail must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 theorem HeaderCheck.proposerIndex_eq {x a : ForkedBeaconState preset}
     {tail : Run config checks x a} {key : BLSPubkey} (c : HeaderCheck tail key)
-    (distinctX : PubkeysDistinct x.state) (within : a.fork < .pq ∨ .pq ≤ x.fork) {i : Nat}
+    (distinctX : PubkeysDistinct x.state) (within : PqUncrossed x.fork a.fork) {i : Nat}
     {v : Validator} (found : x.state.validators.data[i]? = some v) (keyEq : v.pubkey = key) :
     c.slashing.signedHeader1.message.proposerIndex.toNat = i := by
   obtain ⟨pre, -, -⟩ := tail.contains_split _ c.member

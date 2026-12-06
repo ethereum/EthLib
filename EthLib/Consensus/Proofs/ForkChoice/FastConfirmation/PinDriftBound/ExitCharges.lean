@@ -3037,7 +3037,7 @@ A key that has not exited has a withdrawable epoch at or after its exit, which i
 The step must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
 theorem newly_slashed_unwithdrawable {g m n : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (caps : CapOrder preset) (toM : Run config checks g m)
-    (step : Step config checks m n) (within : n.fork < .pq ∨ .pq ≤ m.fork)
+    (step : Step config checks m n) (within : PqUncrossed m.fork n.fork)
     {i : ℕ} {old new : Validator}
     (foundOld : m.state.validators.data[i]? = some old)
     (foundNew : n.state.validators.data[i]? = some new)
@@ -3213,7 +3213,7 @@ theorem step_charges_of_exits {m n : ForkedBeaconState preset}
     (step : Step config checks m n) {i : ℕ} {u w : Validator}
     (foundM : m.state.validators.data[i]? = some u)
     (foundN : n.state.validators.data[i]? = some w) (unset : u.exitEpoch = FAR_FUTURE_EPOCH)
-    (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH) (within : n.fork < .pq ∨ .pq ≤ m.fork) :
+    (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH) (within : PqUncrossed m.fork n.fork) :
     step.departureCharges.any (·.index == i) = true := by
   obtain ⟨d, dMember, dIndex, -⟩ :=
     (Run.nil.snoc step).departure_charge_of_assigned i u w foundM foundN unset assigned within
@@ -3226,7 +3226,7 @@ The run must not cross into PQ, whose upgrade lowers the exit epochs of unregist
 -/
 theorem charge_unique {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     {c d : DepartureCharge} (hc : c ∈ tail.departureCharges) (hd : d ∈ tail.departureCharges)
-    (same : c.index = d.index) (within : y.fork < .pq ∨ .pq ≤ x.fork) : c = d :=
+    (same : c.index = d.index) (within : PqUncrossed x.fork y.fork) : c = d :=
   List.inj_on_of_nodup_map (DirectSafety.departureCharges_run_indices tail within) hc hd same
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
@@ -3434,7 +3434,7 @@ The stop is the state before the step that assigns the exit, and the charge read
 The run must not cross into PQ, whose upgrade assigns exits to unregistered keys without a charge.
 -/
 theorem stop_of_charge {x s y : ForkedBeaconState preset} (fromX : Run config checks x s)
-    (tail : Run config checks s y) (within : y.fork < .pq ∨ .pq ≤ x.fork)
+    (tail : Run config checks s y) (within : PqUncrossed x.fork y.fork)
     {c0 : DepartureCharge} (member : c0 ∈ tail.departureCharges)
     {i : ℕ} (index : c0.index = i) :
     ∃ stop : Stop (fromX.append tail) i, stop.charge = some c0 := by

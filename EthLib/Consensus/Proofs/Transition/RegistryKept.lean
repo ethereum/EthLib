@@ -219,7 +219,7 @@ private theorem kept_upgradeNext {pre : ForkedBeaconState preset}
 
 /-- A slot of a run keeps the registry, when it does not cross into PQ. -/
 private theorem kept_slot {u w : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks u = .ok w) (within : w.fork < .pq ∨ .pq ≤ u.fork) :
+    (ok : advanceSlotAcross config checks u = .ok w) (within : PqUncrossed u.fork w.fork) :
     RegistryKept u.state w.state := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, afterEq⟩ := advanceSlot_ok slotOk
@@ -266,7 +266,7 @@ The run must not cross into PQ, whose upgrade lowers the exit epochs of unregist
 -/
 theorem Run.registryKept {x y : ForkedBeaconState preset}
     (holds : Invariant x.state) (tail : Run config checks x y)
-    (within : y.fork < .pq ∨ .pq ≤ x.fork) :
+    (within : PqUncrossed x.fork y.fork) :
     RegistryKept x.state y.state := by
   induction tail with
   | nil => exact RegistryKept.of_data rfl

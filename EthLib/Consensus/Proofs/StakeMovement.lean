@@ -47,7 +47,7 @@ noncomputable def stakeMargin (config : Config) (x : ForkedBeaconState preset) (
 
 /-- Along a run, a registry position keeps its key. -/
 private theorem pubkey_eq_of_run {x w : ForkedBeaconState preset}
-    (tail : Run config checks x w) (within : w.fork < .pq ∨ .pq ≤ x.fork) {i : Nat}
+    (tail : Run config checks x w) (within : PqUncrossed x.fork w.fork) {i : Nat}
     {vx vw : Validator}
     (fx : x.state.validators.data[i]? = some vx) (fw : w.state.validators.data[i]? = some vw) :
     vx.pubkey = vw.pubkey := by
