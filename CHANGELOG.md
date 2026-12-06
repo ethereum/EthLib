@@ -2060,6 +2060,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the proofs on frame transactions of EIP-8141 say "no nonce keys" one way, `nonceKeys = []`: `Evm.SenderStorageReady` and `Evm.attemptApproval_approved` read it so instead of `nonceKeys.isEmpty = true`.
+  `nonceManager_of_regular` asks only that no frame transaction of the block have nonce keys, instead of no frame transaction at all.
+
 - In Lean, the bridge from one counter of gas to the state gas meter of EIP-8037 accepts TXPARAM of EIP-8141 right after a PUSH of its parameter, for every parameter but `0x0C`.
   Parameter `0x0C` pushes the state gas pool, which is zero under one counter and the reservoir under the state gas meter, so a later JUMPI can branch apart.
   `Evm.Logic.SupportedCode` checks that TXPARAM follows only such a PUSH (`Evm.Logic.FixesParam`) and that the code does not start with it.

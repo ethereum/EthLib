@@ -70,7 +70,7 @@ private theorem meterRules_kept : MeterRules MeterKept where
 
 /-- The transaction is no frame transaction, or a frame transaction with no nonce keys. -/
 private def Keyless (txEnv : TransactionEnvironment fork) : Prop :=
-  ∀ view, txEnv.frame = some view → view.env.tx.nonceKeys.isEmpty = true
+  ∀ view, txEnv.frame = some view → view.env.tx.nonceKeys = []
 
 /-- A transaction that is no frame transaction meets the condition on the sender. -/
 theorem senderStorageReady_of_plain {txEnv : TransactionEnvironment fork}
@@ -190,7 +190,7 @@ private theorem senderStep_approveStep {evm after : Evm fork StateGasMeter}
   · rw [hs]
     exact .refl _ _
   unfold FrameTransactions.consumeNonceSet at hc
-  simp only [hkl view hv, ↓reduceIte] at hc
+  simp only [hkl view hv] at hc
   exact (keptOrWiped_incrementNonce hc).trans (keptOrWiped_setAccountBalance hb)
 
 /-- APPROVE keeps each nonce or code, the block, the message, the code and the created accounts. -/

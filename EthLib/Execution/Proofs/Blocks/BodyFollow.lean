@@ -92,16 +92,18 @@ theorem IndicatorsApartIn.meet_nonceManager {fork : Fork} {chain : BlockChain}
       rw [hxs]
       exact List.mem_append_right _ List.mem_cons_self), hkeys⟩⟩
 
-/-- Before Hegotá, or with no frame transaction, the nonce manager needs nothing. -/
+/-- Before Hegotá, or with no frame transaction that has nonce keys, the nonce manager needs
+nothing. -/
 theorem nonceManager_of_regular {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false) :
+    (regular : fork < .hegota ∨
+      ∀ frame, .frame frame ∈ block.transactions → frame.nonceKeys = []) :
     .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩ := by
-  rintro hf ⟨frame, hmem, -⟩
+  rintro hf ⟨frame, hmem, hkeys⟩
   rcases regular with hlt | hall
   · exact absurd hf (Nat.not_le_of_lt hlt)
-  · cases hall _ hmem
+  · exact absurd (hall frame hmem) hkeys
 
 /-- On a state where no account with nonce 0 and no code holds storage, every wipe is allowed. -/
 theorem _root_.EthLib.Execution.State.Rebuildable.wipeAllowed {pre : State}
@@ -317,7 +319,8 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed {fork : Fork} {chain : Bloc
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
   stateTransition_rebuild_nonce hFork regular
     (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _)
-    (apart.meet_nonceManager (nonceManager_of_regular regular))
+    (apart.meet_nonceManager (nonceManager_of_regular
+      (regular.imp_right fun hall frame hmem => by cases hall _ hmem)))
     (RebuildReady.start hcode hdelegations) hlength hwipes hfit h
 
 /-- From Glamsterdam, the list that the header commits to gives each nonce after the block.

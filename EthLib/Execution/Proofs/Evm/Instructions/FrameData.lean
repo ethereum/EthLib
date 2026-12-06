@@ -253,7 +253,7 @@ theorem attemptApproval_approved {state state' : TransactionState} {view : Frame
       FrameTransactions.consumeNonceSet fork state view.env.tx = .ok mid ∧
         mid.setAccountBalance fork target value = .ok state' ∧
         value.toNat ≤ (state.getAccount target).balance.toNat ∧
-        (view.env.tx.nonceKeys.isEmpty = true →
+        (view.env.tx.nonceKeys = [] →
           (state.getAccount view.env.tx.sender).nonce < FrameTransactions.MAX_NONCE_SEQ) := by
   unfold attemptApproval at h
   simp only [Id.run] at h

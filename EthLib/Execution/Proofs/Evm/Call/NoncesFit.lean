@@ -325,7 +325,7 @@ theorem noncesFit_approveStep {evm after : Evm fork Meter} (h : approveStep evm 
   unfold FrameTransactions.consumeNonceSet at hc
   split at hc
   · refine noncesFit_incrementNonce hfit ?_ hc
-    have := hseq ‹_›
+    have := hseq (List.isEmpty_iff.mp ‹_›)
     unfold MAX_NONCE
     unfold FrameTransactions.MAX_NONCE_SEQ at this
     omega

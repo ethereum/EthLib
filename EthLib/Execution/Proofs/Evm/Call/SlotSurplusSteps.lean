@@ -264,7 +264,7 @@ def SenderStorageReady (txEnv : TransactionEnvironment fork) (state : State.Tran
   -- A creation at the address of the sender that reverts leaves the address created.
   --
   -- Its words before the transaction then read as 0, while its storage comes back.
-  ∀ view, txEnv.frame = some view → view.env.tx.nonceKeys.isEmpty = true →
+  ∀ view, txEnv.frame = some view → view.env.tx.nonceKeys = [] →
     HasNonceOrCode state view.env.tx.sender ∨ ∀ key, state.getStorage view.env.tx.sender key = 0
 
 /-- An approval keeps the state and the pool, or pays its nonce state gas from the pool.
@@ -386,7 +386,7 @@ private theorem nonceOrCodeFreshSlots_incrementNonce_of_ready {tx tx' : State.Tr
 With no nonce keys, the sender must have a nonce or code, or no storage. -/
 private theorem card_approved_le {state state' : State.TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
-    (hready : view.env.tx.nonceKeys.isEmpty = true →
+    (hready : view.env.tx.nonceKeys = [] →
       HasNonceOrCode state view.env.tx.sender ∨ ∀ key, state.getStorage view.env.tx.sender key = 0)
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     pool' ≤ pool ∧ STORAGE_SET_STATE_GAS * (((nonceOrCodeFreshSlots state').card : Int) -
@@ -402,7 +402,7 @@ private theorem card_approved_le {state state' : State.TransactionState} {view :
   split at hc
   · -- With no keys, the rise of the nonce keeps the count.
     rename_i hk
-    rw [nonceOrCodeFreshSlots_incrementNonce_of_ready (hready hk) hc]
+    rw [nonceOrCodeFreshSlots_incrementNonce_of_ready (hready (List.isEmpty_iff.mp hk)) hc]
     simp
   · -- With keys, each key used for the first time adds at most one slot, and pays for it.
     rename_i hk
