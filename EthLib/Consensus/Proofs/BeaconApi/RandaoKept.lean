@@ -51,20 +51,20 @@ private theorem advanceSlot_read (computed : advanceSlot config checks state = .
     readCircular after.randaoMixes.elements epoch =
       readCircular state.randaoMixes.elements epoch := by
   have kept := mixesKeptBut_advanceSlot computed
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have cachedMixes : cached.randaoMixes = state.randaoMixes := by rw [cachedEq]
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have cachedMixes : run.cached.randaoMixes = state.randaoMixes := by rw [cachedEq]
+  obtain ⟨boundary, -⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   · -- At the end of an epoch, the slot writes the entry of the next epoch, after the given one.
-    have epochs := nextSlot_epoch_of_boundary sum boundary
-    have reachedNext : (getCurrentEpoch { epoched with slot := next }).toNat =
+    have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
+    have reachedNext : (getCurrentEpoch run.result).toNat =
         (getCurrentEpoch state).toNat + 1 := by
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
       exact epochs
     exact read_of_mixesKeptBut kept (by omega) near
   · -- Within an epoch, the slot writes no mix.
-    show readCircular epoched.randaoMixes.elements epoch = _
-    rw [cachedMixes]
+    show readCircular run.epoched.randaoMixes.elements epoch = _
+    rw [same, cachedMixes]
 
 /-- A run of slots keeps the mix of each epoch up to the current one, still held at its end. -/
 private theorem advanceSlots_read :

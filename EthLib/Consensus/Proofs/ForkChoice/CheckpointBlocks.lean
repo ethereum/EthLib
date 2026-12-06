@@ -1034,20 +1034,21 @@ private theorem finalized_advance_bound {state after : BeaconState preset fork} 
     (advanced : advanceSlot config checks state = .ok after) :
     after.finalizedCheckpoint.epoch.toNat ≤ base ∨
       after.finalizedCheckpoint.epoch.toNat + 2 ≤ (getCurrentEpoch after).toNat := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advanced
-  have frame := frame_processSlot cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps advanced
+  have frame := frame_processSlot run.cachedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
   · -- Crossing the boundary adds the second epoch of age to the pull-up bound.
     obtain ⟨justified, pulled, rest⟩ := processEpoch_frame epochedOk
-    have cachedBound : cached.finalizedCheckpoint.epoch.toNat ≤ base ∨
-        cached.finalizedCheckpoint.epoch.toNat + 2 ≤ (getCurrentEpoch cached).toNat := by
+    have cachedBound : run.cached.finalizedCheckpoint.epoch.toNat ≤ base ∨
+        run.cached.finalizedCheckpoint.epoch.toNat + 2 ≤ (getCurrentEpoch run.cached).toNat := by
       simpa only [frame.finalized, getCurrentEpoch, frame.slot] using bound
     have bound' := finalized_pull_bound cachedBound pulled
-    have step := nextSlot_epoch_of_boundary sum boundary
+    have step := nextSlot_epoch_of_boundary run.next_toNat boundary
     rw [rest.toFrame.finalized]
     simp only [getCurrentEpoch_toNat, frame.slot] at bound' ⊢
     omega
-  · have step := nextSlot_epoch_of_inside sum inside
+  · rw [AdvanceSlotRun.result, same]
+    have step := nextSlot_epoch_of_inside run.next_toNat inside
     simp only [getCurrentEpoch_toNat] at bound ⊢
     rw [frame.finalized, step]
     exact bound

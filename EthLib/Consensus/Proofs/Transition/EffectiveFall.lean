@@ -367,37 +367,37 @@ private theorem crossing_fall {z z' : ForkedBeaconState preset}
         fallGap preset.EFFECTIVE_BALANCE_INCREMENT.toNat preset.downwardBand
           old.effectiveBalance.toNat (actualBalanceAt ⟨z.fork, rewarded⟩ i) := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  obtain ⟨nextSlot, cached, epoched, sum, cachedOk, epochedOk, advancedEq⟩ :=
-    advanceSlot_ok advancedOk
-  have slotAfter : z'.state.slot = nextSlot := by
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advancedOk
+  have slotAfter : z'.state.slot = run.next := by
     rw [processUpgrades_slot upgraded, advancedEq]
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases epochedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases run.epochedOk
   swap
-  · have same := nextSlot_epoch_of_inside sum inside
+  · have same := nextSlot_epoch_of_inside run.next_toNat inside
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotAfter] at next
     omega
   -- The slot runs the epoch transition from the cached state, which keeps the registry.
-  have cachedSame : cached.validators = z.state.validators ∧
-      cached.balances = z.state.balances ∧ cached.slot = z.state.slot ∧
-      cached.pendingConsolidations = z.state.pendingConsolidations := by
+  have cachedSame : run.cached.validators = z.state.validators ∧
+      run.cached.balances = z.state.balances ∧ run.cached.slot = z.state.slot ∧
+      run.cached.pendingConsolidations = z.state.pendingConsolidations := by
     rw [cachedEq]; exact ⟨rfl, rfl, rfl, rfl⟩
-  have cachedHolds : PendingConsolidationInvariant config cached := by
-    subst cachedEq; exact holds
-  have cachedMatch : BalancesMatch cached := by
-    subst cachedEq; exact matched
-  have cachedFound : cached.validators.data[i]? = some old := by
+  have cachedHolds : PendingConsolidationInvariant config run.cached := by
+    rw [cachedEq]; exact holds
+  have cachedMatch : BalancesMatch run.cached := by
+    rw [cachedEq]; exact matched
+  have cachedFound : run.cached.validators.data[i]? = some old := by
     rw [cachedSame.1]; exact found
-  have cachedActive : isActiveAt cached (getCurrentEpoch cached) i = true := by
-    subst cachedEq; exact active
-  have cachedWithin : cached.RegistryWithinLimit := by
+  have cachedActive : isActiveAt run.cached (getCurrentEpoch run.cached) i = true := by
+    rw [cachedEq]; exact active
+  have cachedWithin : run.cached.RegistryWithinLimit := by
     unfold BeaconState.RegistryWithinLimit at within ⊢
     rw [cachedSame.1]
     exact within
   obtain ⟨justified, scored, rewarded, justifiedOk, scoredOk, rewardedOk, fall⟩ :=
     epoch_fall cachedWithin bands epochedOk cachedHolds cachedMatch delay cachedFound
       cachedActive unslashed capped
-  refine ⟨cached, justified, scored, rewarded, cachedOk, justifiedOk, scoredOk, rewardedOk, ?_⟩
+  refine ⟨run.cached, justified, scored, rewarded, run.cachedOk, justifiedOk, scoredOk,
+    rewardedOk, ?_⟩
   -- The upgrades keep the effective balance of a validator that was activated.
   obtain ⟨a, aRead, life⟩ := (registryLifecycle_advanceSlot advancedOk).validators i old found
   have activated : old.activationEpoch ≠ FAR_FUTURE_EPOCH := by
@@ -1230,11 +1230,12 @@ private theorem partialsSame_processEpoch (altair : .altair ≤ fork)
 private theorem partialsSame_advanceSlot (altair : .altair ≤ fork)
     (computed : advanceSlot config checks state = .ok after) : PartialsSame state after := by
   intro electra
-  obtain ⟨next, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-  · exact partialsSame_processEpoch altair epochedOk electra
-  · rfl
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  · rw [cachedEq] at epochedOk
+    exact partialsSame_processEpoch altair epochedOk electra
+  · rw [AdvanceSlotRun.result, same, cachedEq]
 
 /-- From Altair, advancing to a later slot keeps the queue of pending partial withdrawals. -/
 theorem processSlots_pendingPartialWithdrawals (altair : .altair ≤ fork) {slot : Slot}

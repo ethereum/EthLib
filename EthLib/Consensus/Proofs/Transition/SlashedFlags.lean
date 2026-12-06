@@ -115,14 +115,15 @@ private theorem slashFlags_processEpoch {config : Config} {checks : SignatureChe
 theorem slashedFlagAt_advanceSlot {config : Config} {checks : SignatureChecks}
     {s t : BeaconState preset fork} (ok : advanceSlot config checks s = .ok t) :
     ∀ i, (slashedFlagAt t i).getD false = (slashedFlagAt s i).getD false := by
-  obtain ⟨next, cached, epoched, _, cachedOk, epochOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have first := slashFlags_of_validators (state := s) (after := cached) (by rw [cachedEq])
-  have middle : ∀ i, (slashedFlagAt epoched i).getD false =
-      (slashedFlagAt cached i).getD false := by
-    obtain ⟨_, epochOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have first := slashFlags_of_validators (state := s) (after := run.cached) (by rw [cachedEq])
+  have middle : ∀ i, (slashedFlagAt run.epoched i).getD false =
+      (slashedFlagAt run.cached i).getD false := by
+    obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact slashFlags_processEpoch epochOk
-    · exact fun _ => rfl
+    · rw [same]
+      exact fun _ => rfl
   exact fun i => (middle i).trans (first i)
 
 variable {config : Config} {checks : SignatureChecks}

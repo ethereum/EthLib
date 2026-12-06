@@ -130,6 +130,53 @@ theorem processSlot_participation (computed : processSlot state = .ok after) :
   obtain ⟨_, rfl⟩ := processSlot_ok computed
   exact ⟨rfl, rfl⟩
 
+/-- The values of one slot step, each with the step that gives it.
+
+At the last slot of an epoch the epoch step runs the epoch transition.
+
+At any other slot it keeps the state. -/
+structure AdvanceSlotRun (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) where
+  /-- The next slot. -/
+  next : Slot
+  /-- The addition of 1 to the slot of the state before the step succeeds, with no overflow. -/
+  nextOk : addChecked state.slot 1 = .ok next
+  /-- The state with the roots of the slot cached. -/
+  cached : BeaconState preset fork
+  /-- The caching of the slot succeeds from the state before the slot. -/
+  cachedOk : processSlot state = .ok cached
+  /-- The state after the epoch step. -/
+  epoched : BeaconState preset fork
+  /-- The epoch step at the next slot succeeds from the state with the slot cached. -/
+  epochedOk : epochIfLast config checks next cached = .ok epoched
+
+/-- The state after one slot: the state after the epoch step, at the next slot. -/
+abbrev AdvanceSlotRun.result (run : AdvanceSlotRun config checks state) :
+    BeaconState preset fork :=
+  { run.epoched with slot := run.next }
+
+/-- The next slot of a slot step is the slot of the state plus one. -/
+theorem AdvanceSlotRun.next_toNat (run : AdvanceSlotRun config checks state) :
+    run.next.toNat = state.slot.toNat + 1 := by
+  have sum := (addChecked_ok_iff.mp run.nextOk).2
+  simpa only [UInt64.toNat_one] using sum
+
+/-- A successful slot step gives a run whose result is the state it returns.
+
+The step reads the next slot, caches the slot, then runs the epoch step. -/
+theorem advanceSlot_steps (computed : advanceSlot config checks state = .ok after) :
+    ∃ run : AdvanceSlotRun config checks state, after = run.result := by
+  simp only [advanceSlot, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff, pure,
+    Except.pure, Except.ok.injEq] at computed
+  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochedOk, rfl⟩ := computed
+  exact ⟨⟨next, nextOk, cached, cachedOk, epoched, epochedOk⟩, rfl⟩
+
+/-- Given a run, one slot step succeeds and returns its result. -/
+theorem advanceSlot_eq_result (run : AdvanceSlotRun config checks state) :
+    advanceSlot config checks state = .ok run.result := by
+  simp only [advanceSlot, liftAccessor, liftArith, Except.mapError, run.nextOk, run.cachedOk,
+    run.epochedOk, bind, Except.bind, pure, Except.pure]
+
 /-- One slot step caches the roots of the slot, then runs the epoch step if that slot ends an epoch.
 
 It then moves the slot on by one. -/
@@ -137,11 +184,8 @@ theorem advanceSlot_ok (computed : advanceSlot config checks state = .ok after) 
     ∃ next cached epoched, next.toNat = state.slot.toNat + 1 ∧ processSlot state = .ok cached ∧
       epochIfLast config checks next cached = .ok epoched ∧
       after = { epoched with slot := next } := by
-  simp only [advanceSlot, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-    addChecked_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨next, ⟨_, sum⟩, cached, cachedOk, epoched, epochedOk, rfl⟩ := computed
-  simp only [UInt64.toNat_one] at sum
-  exact ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  exact ⟨run.next, run.cached, run.epoched, run.next_toNat, run.cachedOk, run.epochedOk, rfl⟩
 
 /-- The epoch step of a slot runs the epoch transition when the next slot starts an epoch.
 
@@ -168,8 +212,8 @@ theorem epochIfLast_of_inside {next : Slot} (inside : next % preset.SLOTS_PER_EP
 /-- One slot step moves the slot on by exactly one. -/
 theorem advanceSlot_slot (computed : advanceSlot config checks state = .ok after) :
     after.slot.toNat = state.slot.toNat + 1 := by
-  obtain ⟨_, _, _, sum, -, -, rfl⟩ := advanceSlot_ok computed
-  exact sum
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  exact run.next_toNat
 
 /-- Some count of slot steps moves the slot on by exactly that count. -/
 theorem advanceSlots_slot :

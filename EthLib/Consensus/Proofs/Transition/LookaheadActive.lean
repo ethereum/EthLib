@@ -95,9 +95,11 @@ private theorem LookaheadActive.advanceSlot
     (covers : preset.MIN_SEED_LOOKAHEAD.toNat + 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     {state after : BeaconState preset fork} (h : LookaheadActive state)
     (ok : Consensus.advanceSlot config checks state = .ok after) : LookaheadActive after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  obtain ⟨end_, epochedOk⟩ | ⟨inner, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [cachedEq] at epochedOk
+  obtain ⟨end_, epochedOk⟩ | ⟨inner, same⟩ := epochIfLast_cases epochedOk
   · intro fulu k inside e he
     obtain ⟨m, looked, mSlot, mLook, draw, validators, lookEq, -⟩ :=
       processEpoch_lookahead_cut fulu epochedOk
@@ -108,15 +110,15 @@ private theorem LookaheadActive.advanceSlot
     have positive : 0 < preset.SLOTS_PER_EPOCH.toNat :=
       Nat.pos_of_ne_zero fun zero => by simp [zero] at inside
     have epochNext :
-        (getCurrentEpoch ({ epoched with slot := next } : BeaconState preset fork)).toNat =
+        (getCurrentEpoch run.result).toNat =
         (getCurrentEpoch state).toNat + 1 := by
       simp only [getCurrentEpoch_toNat]
-      exact nextSlot_epoch_of_boundary sum end_
+      exact nextSlot_epoch_of_boundary run.next_toNat end_
     have kept : ActiveKept (activityFixedEpoch state) state
-        ({ epoched with slot := next } : BeaconState preset fork) :=
+        run.result :=
       (ActiveKept.of_validators rfl _).trans
         ((activeKept_processEpoch epochedOk).trans (ActiveKept.of_validators rfl _))
-    rw [show ({ epoched with slot := next } : BeaconState preset fork).proposerLookahead fulu =
+    rw [show run.result.proposerLookahead fulu =
       looked.proposerLookahead fulu from congrFun lookEq fulu, spec k inside]
     split
     · rename_i shifted
@@ -136,12 +138,13 @@ private theorem LookaheadActive.advanceSlot
         rw [he, epochNext, top, aheadEq, curM]
         omega)
       rw [isActiveAt_eq_true_iff,
-        show ({ epoched with slot := next } : BeaconState preset fork).validators.data =
+        show run.result.validators.data =
           m.validators.data from validators]
       exact getBeaconProposerIndices_active drawn _ (by simp)
-  · refine h.keep covers (UInt64.toNat_inj.mp ?_) rfl (ActiveKept.of_validators rfl _)
+  · rw [AdvanceSlotRun.result, same]
+    refine h.keep covers (UInt64.toNat_inj.mp ?_) rfl (ActiveKept.of_validators rfl _)
     simp only [getCurrentEpoch_toNat]
-    exact nextSlot_epoch_of_inside sum inner
+    exact nextSlot_epoch_of_inside run.next_toNat inner
 
 /-- The upgrades keep the invariant, and Fulu starts it.
 

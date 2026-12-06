@@ -741,15 +741,17 @@ private theorem slot_indexedTrace {fork : Fork} {s t : BeaconState preset fork}
       DepartureCoverage s t calls ∧ (∀ called ∈ calls,
         called.call.rate.toNat ≤ exitCap) ∧
       PartialsAppended electra s t calls := by
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨_, _, cached, cache, advanced, advance, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have advance := run.epochedOk
+  rw [cachedEq] at advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
   · obtain ⟨calls, firsts, trace, covered, rates, appended⟩ :=
       epoch_indexedTrace electra early exitCap
         (ExitRateBelow.of_validators early (by rfl) (by rfl) below) advance
     exact ⟨calls, firsts, trace, covered, rates, appended⟩
-  · exact ⟨[], by simp [DepartureCallsFrom], .nil _ _, .of_data rfl, by simp, .of_kept rfl⟩
+  · rw [AdvanceSlotRun.result, same]
+    exact ⟨[], by simp [DepartureCallsFrom], .nil _ _, .of_data rfl, by simp, .of_kept rfl⟩
 
 /-- Record the input of a request that appended a pending consolidation. -/
 private def consolidationRequestSites {fork : Fork} (electra : .pectra ≤ fork)

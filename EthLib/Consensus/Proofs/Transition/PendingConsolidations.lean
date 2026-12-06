@@ -1698,21 +1698,22 @@ private theorem advance
     (ok : advanceSlot config checks state = .ok after) :
     PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after ∧
       PendingApart after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have first : PendingConsolidationsOrdered config (getCurrentEpoch cached).toNat cached ∧
-      PendingApart cached := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have first : PendingConsolidationsOrdered config (getCurrentEpoch run.cached).toNat run.cached ∧
+      PendingApart run.cached := by
     rw [cachedEq]; exact holds
-  have cachedEpoch : getCurrentEpoch cached = getCurrentEpoch state := by rw [cachedEq]; rfl
-  have bounded := next.toNat_lt
+  have cachedEpoch : getCurrentEpoch run.cached = getCurrentEpoch state := by rw [cachedEq]; rfl
+  have bounded := run.next.toNat_lt
+  have sum := run.next_toNat
   have slotEpoch := getCurrentEpoch_toNat state
-  have nextEpoch := getCurrentEpoch_toNat { epoched with slot := next }
+  have nextEpoch := getCurrentEpoch_toNat run.result
   simp only at nextEpoch
   have below := Nat.div_le_self state.slot.toNat preset.SLOTS_PER_EPOCH.toNat
-  have second : ∃ bound, PendingConsolidationsOrdered config bound epoched ∧
-      epoched.slot = state.slot ∧
-      (getCurrentEpoch { epoched with slot := next }).toNat ≤ bound ∧ PendingApart epoched := by
-    obtain ⟨last, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  have second : ∃ bound, PendingConsolidationsOrdered config bound run.epoched ∧
+      run.epoched.slot = state.slot ∧
+      (getCurrentEpoch run.result).toNat ≤ bound ∧ PendingApart run.epoched := by
+    obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
     · refine ⟨_, (epoch first epochedOk).1, ?_, ?_, (epoch first epochedOk).2⟩
       · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
         rw [frame.slot, processJustificationAndFinalization_slot justifiedOk, cachedEq]
@@ -1720,11 +1721,12 @@ private theorem advance
           slotEpoch]
         simp only [UInt64.toNat_one]
         omega
-    · refine ⟨_, first.1, by rw [cachedEq], ?_, first.2⟩
+    · rw [same]
+      refine ⟨_, first.1, by rw [cachedEq], ?_, first.2⟩
       rw [nextEpoch, nextSlot_epoch_of_inside sum inside, cachedEpoch, slotEpoch]
       exact Nat.le_refl _
   obtain ⟨bound, held, slot, le, apart⟩ := second
-  refine ⟨(held.kept (t := { epoched with slot := next }) rfl (.of_data rfl)
+  refine ⟨(held.kept (t := run.result) rfl (.of_data rfl)
     (WithdrawalKept.of_data rfl) ?_).mono le, apart.kept rfl (.of_data rfl)⟩
   apply UInt64.le_iff_toNat_le.mpr
   rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]

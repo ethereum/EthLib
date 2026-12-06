@@ -1654,16 +1654,11 @@ theorem advanceSlot_decrease_last
       addChecked s.slot 1 = .ok next ∧ next % preset.SLOTS_PER_EPOCH = 0 ∧
       processSlot s = .ok cached ∧ processEpoch config checks cached = .ok epoched ∧
       t = { epoched with slot := next } := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochOk, rfl⟩ := advanceSlot_ok ok
-  have checked : addChecked s.slot 1 = .ok next :=
-    addChecked_ok_iff.mpr ⟨by
-      change s.slot.toNat + 1 < 2 ^ 64
-      have small := next.toNat_lt
-      omega, sum⟩
-  obtain ⟨last, epochOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochOk
-  · exact ⟨next, cached, epoched, checked, last, cachedOk, epochOk, rfl⟩
-  · obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    simp only [effectiveAt, Nat.lt_irrefl] at decreases
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  · exact ⟨run.next, run.cached, run.epoched, run.nextOk, last, run.cachedOk, epochOk, rfl⟩
+  · obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    simp only [effectiveAt, AdvanceSlotRun.result, same, cachedEq, Nat.lt_irrefl] at decreases
 theorem slot_epoch_events_eq
     {m y : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks m = .ok y)

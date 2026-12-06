@@ -569,33 +569,35 @@ private theorem activationCohortBound_processEpoch (early : fork < .pectra)
 private theorem activationCohortBound_advanceSlot (early : fork < .pectra)
     (ok : advanceSlot config checks state = .ok after)
     (bounded : ActivationCohortBound config state) : ActivationCohortBound config after := by
-  obtain ⟨next, cached, epoched, nextOk, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  have cachedData : cached.validators.data = state.validators.data := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    rfl
-  have cachedSlot : cached.slot = state.slot := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    rfl
-  have atCached : ActivationCohortBound config cached := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  rw [AdvanceSlotRun.result]
+  have cachedData : run.cached.validators.data = state.validators.data := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    rw [cachedEq]
+  have cachedSlot : run.cached.slot = state.slot := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    rw [cachedEq]
+  have atCached : ActivationCohortBound config run.cached := by
     constructor
     · simpa only [validatorCohort, cachedData] using bounded.count
     · simpa only [scheduledActivationEpoch, getCurrentEpoch, cachedData, cachedSlot]
         using bounded.scheduled
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
   · have result := activationCohortBound_processEpoch early epochedOk atCached
     constructor
     · exact result.1
     · intro v member finite
       have h := result.2 v member finite
-      have epochs := nextSlot_epoch_of_boundary nextOk boundary
+      have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
       simp only [scheduledActivationEpoch, getCurrentEpoch, computeEpochAtSlot,
         UInt64.toNat_div, cachedSlot] at h ⊢
       omega
-  · constructor
+  · rw [same]
+    constructor
     · exact atCached.count
     · intro v member finite
       have h := atCached.scheduled v member finite
-      have epochs := nextSlot_epoch_of_inside nextOk inside
+      have epochs := nextSlot_epoch_of_inside run.next_toNat inside
       simp only [scheduledActivationEpoch, getCurrentEpoch, computeEpochAtSlot,
         UInt64.toNat_div, cachedSlot] at h ⊢
       omega
@@ -823,10 +825,11 @@ private theorem assigned_advanceSlot (early : fork < .pectra)
     after.validators.data = state.validators.data ∨
       ((getCurrentEpoch state).toNat < (getCurrentEpoch after).toNat ∧
         assignedCount after ≤ assignedCount state + cap) := by
-  obtain ⟨next, cached, epoched, nextOk, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   · right
+    rw [cachedEq] at epochedOk
     obtain ⟨before, registered, head, registeredOk, tail, beforeSlot, -, -, beforeValidators⟩ :=
       cohorts_epoch early epochedOk
     have registry := assigned_processRegistryUpdates early registeredOk cap
@@ -837,14 +840,14 @@ private theorem assigned_advanceSlot (early : fork < .pectra)
           rw [beforeSlot, beforeValidators]
         rw [same] at limitOk
         exact churn limit limitOk
-    have epochs := nextSlot_epoch_of_boundary nextOk boundary
+    have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     refine ⟨?_, ?_⟩
     · simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div]
       omega
     · rw [← tail.assigned] at registry
       exact registry.trans (Nat.le_of_eq (congrArg (· + cap) head.assigned))
   · left
-    rfl
+    rw [AdvanceSlotRun.result, same, cachedEq]
 
 /-- Validators assigned an activation epoch at `s`, without those already exited at `x`. -/
 private def windowCount (x : ForkedBeaconState preset) {f : Fork} (s : BeaconState preset f) :

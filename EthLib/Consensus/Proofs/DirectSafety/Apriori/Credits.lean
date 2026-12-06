@@ -588,25 +588,21 @@ private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
       ∀ previous current base, flagPotential previous current base m =
         flagPotential previous current base l := by
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
-  have advanceCopy := advanceOk
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, advancedEq⟩ := advanceCopy
-  have sum := (Uint64.addChecked_ok_iff.mp
-    (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
-  simp only [UInt64.toNat_one] at sum
-  have lSlot : l.state.slot = next := by rw [processUpgrades_slot upgrades, ← advancedEq]
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
+  have sum := run.next_toNat
+  have lSlot : l.state.slot = run.next := by rw [processUpgrades_slot upgrades, advancedEq]
   -- The slot stays inside the epoch, so it runs no epoch transition and no upgrade.
-  have notLast : ¬ next % preset.SLOTS_PER_EPOCH = 0 := by
+  have notLast : ¬ run.next % preset.SLOTS_PER_EPOCH = 0 := by
     intro last
     have epochs := nextSlot_epoch_of_boundary sum last
     have equal := congrArg UInt64.toNat same
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, lSlot] at equal
     omega
-  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochOk
-  subst epochOk
+  have epochedEq := run.epochedOk
+  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedEq
   have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
     apply upgradeDue_of_not_first
-    rw [← advancedEq]
+    rw [advancedEq]
     exact notLast
   have kept := (Except.ok.inj ((processUpgrades_of_not_due due).symm.trans upgrades)).symm
   have none : added = [] := by
@@ -614,16 +610,21 @@ private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
         ⟨m.fork, advanced⟩ = .ok [] := by
       unfold upgradeBalanceReplay
       simp [due, pure, Except.pure]
-    simp only [Step.balanceEvents, cachedOk, nextOk, notLast, ↓reduceIte, advanceOk,
+    -- The slot replay reads the next slot with its errors lifted.
+    have nextOk : liftAccessor (liftArith (Uint64.addChecked m.state.slot 1)) =
+        (Except.ok run.next : Except TransitionError Slot) := by
+      rw [run.nextOk]
+      rfl
+    simp only [Step.balanceEvents, run.cachedOk, nextOk, notLast, ↓reduceIte, advanceOk,
       crossings, bind, Except.bind, pure, Except.pure, List.append_nil,
       Except.ok.injEq] at addedOk
     exact addedOk.symm
   subst kept
   obtain ⟨root, _, header⟩ := advanceSlot_latestBlockHeader advanceOk
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  refine ⟨none, by rw [← advancedEq]; exact sum, by rw [header]; split <;> rfl, ?_⟩
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  refine ⟨none, by rw [advancedEq]; exact sum, by rw [header]; split <;> rfl, ?_⟩
   intro previous current base
-  rw [← advancedEq]
+  rw [advancedEq, AdvanceSlotRun.result, ← epochedEq, cachedEq]
   rfl
 
 /-- A successfully replayed step within one epoch records no penalty or inactivity event. -/

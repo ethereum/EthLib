@@ -218,15 +218,17 @@ theorem processEpoch_registryLoad_le (computed : processEpoch config checks stat
 The slot stays in its fork: the upgrades come after it. -/
 theorem advanceSlot_registryLoad_le (computed : advanceSlot config checks state = .ok after) :
     registryLoad after ≤ registryLoad state := by
-  obtain ⟨next, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   -- No step of a slot other than the pending deposits adds a validator or a pending deposit.
-  have slotKept : LoadKept epoched { epoched with slot := next } := ⟨rfl, rfl⟩
+  have slotKept : LoadKept run.epoched run.result := ⟨rfl, rfl⟩
   rw [LoadKept.registryLoad_eq slotKept]
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-  · refine Nat.le_trans (processEpoch_registryLoad_le epochedOk) (Nat.le_of_eq ?_)
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  · rw [cachedEq] at epochedOk
+    refine Nat.le_trans (processEpoch_registryLoad_le epochedOk) (Nat.le_of_eq ?_)
     exact LoadKept.registryLoad_eq ⟨rfl, rfl⟩
-  · exact Nat.le_of_eq (LoadKept.registryLoad_eq ⟨rfl, rfl⟩)
+  · rw [same, cachedEq]
+    exact Nat.le_of_eq (LoadKept.registryLoad_eq ⟨rfl, rfl⟩)
 
 /-- A run of slots never raises the validators plus the pending deposits, at every fork. -/
 theorem advanceSlots_registryLoad_le {count : Nat}

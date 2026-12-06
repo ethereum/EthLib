@@ -501,14 +501,16 @@ private theorem Kept.processEpoch {state after : BeaconState preset fork}
 private theorem Kept.advanceSlot {state after : BeaconState preset fork}
     (computed : Consensus.advanceSlot config checks state = .ok after) :
     Kept config checks inputs state after := by
-  obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have first : Kept config checks inputs state cached := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have first : Kept config checks inputs state run.cached := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    rw [cachedEq]
     exact .of_validators
-  have second : Kept config checks inputs cached epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  have second : Kept config checks inputs run.cached run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact .processEpoch epochedOk
-    · exact .refl _
+    · rw [same]
+      exact .refl _
   exact first.trans (second.trans .of_validators)
 
 /-! ## Upgrades -/

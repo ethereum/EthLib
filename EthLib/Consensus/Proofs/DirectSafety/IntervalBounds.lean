@@ -2256,31 +2256,35 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := intervalLoss_sites_upgrades upgrades
     have sources := intervalLoss_upgrade_sources crossingOk
-    have advanceCopy := advanceOk
-    simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-    obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, afterEq⟩ := advanceCopy
-    obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := epochIfLast_cases epochOk
+    obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
+    -- The slot replay reads the next slot with its errors lifted.
+    have nextOk : liftAccessor (liftArith (Uint64.addChecked x.state.slot 1)) =
+        (Except.ok run.next : Except TransitionError Slot) := by
+      rw [run.nextOk]
+      rfl
+    obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, recorded, recordOk, _⟩ :=
-        epochBalanceReplay_result cached epoched before epochOk
+        epochBalanceReplay_result run.cached run.epoched before epochOk
       have eventEq := Except.ok.inj (replayed.symm.trans
-        (Step.balanceEvents_epoch_slot ok cachedOk nextOk boundary recordOk advanceOk crossingOk))
+        (Step.balanceEvents_epoch_slot ok run.cachedOk nextOk boundary recordOk advanceOk
+          crossingOk))
       rw [eventEq] at member
       rcases List.mem_append.mp member with member | member
       · have sites := intervalLoss_sites_epoch recordOk
         have epochEq := (sites.1.2.1 e member).1.epoch
-        have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp
-          (liftAccessor_ok.mp nextOk))).2
+        have sum := run.next_toNat
         have epochs := nextSlot_epoch_of_boundary sum boundary
-        have cachedSlot := (frame_processSlot cachedOk).slot
+        have cachedSlot := (frame_processSlot run.cachedOk).slot
         apply Or.inr
         rw [← epochEq, getCurrentEpoch_toNat, cachedSlot,
-          getCurrentEpoch_toNat, processUpgrades_slot upgrades, ← afterEq]
+          getCurrentEpoch_toNat, processUpgrades_slot upgrades, afterEq,
+          AdvanceSlotRun.result]
         dsimp only
         omega
       · have := sources e member
         simp_all
     · have eventEq : events = crossings := by
-        simpa [Step.balanceEvents, cachedOk, nextOk, boundary, advanceOk, crossingOk,
+        simpa [Step.balanceEvents, run.cachedOk, nextOk, boundary, advanceOk, crossingOk,
           pure, Except.pure, bind, Except.bind] using replayed.symm
       have := sources e (eventEq ▸ member)
       simp_all

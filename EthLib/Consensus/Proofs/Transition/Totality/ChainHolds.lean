@@ -801,15 +801,19 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
   -- The slot keeps activity up to the current epoch, so who left the active set stays.
   have kept := activeKept_advanceSlot computed
   have fixedLe := UInt64.le_iff_toNat_le.mp (getCurrentEpoch_le_activityFixedEpoch state)
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have cachedHolds := holds.of_processSlot cachedOk
-  have cachedBounded := bounded.of_processSlot cachedOk
-  have cachedEpoch : (getCurrentEpoch cached).toNat = (getCurrentEpoch state).toNat := by
-    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, processSlot_slot cachedOk]
-  have nextEpoch : (getCurrentEpoch { epoched with slot := next }).toNat =
-      next.toNat / preset.SLOTS_PER_EPOCH.toNat := getCurrentEpoch_toNat _
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, kept⟩ := epochIfLast_cases epochedOk
-  · have crossed := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨slotRun, advancedEq⟩ := advanceSlot_steps computed
+  have sum := slotRun.next_toNat
+  have cachedHolds := holds.of_processSlot slotRun.cachedOk
+  have cachedBounded := bounded.of_processSlot slotRun.cachedOk
+  have cachedEpoch : (getCurrentEpoch slotRun.cached).toNat = (getCurrentEpoch state).toNat := by
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, processSlot_slot slotRun.cachedOk]
+  have nextEpoch : (getCurrentEpoch advanced).toNat =
+      slotRun.next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+    rw [advancedEq]
+    exact getCurrentEpoch_toNat _
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, unchanged⟩ := epochIfLast_cases slotRun.epochedOk
+  · subst advancedEq
+    have crossed := nextSlot_epoch_of_boundary sum boundary
     have nextIs : (state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat =
         (getCurrentEpoch state).toNat + 1 := by
       rw [← sum, crossed, stateEpoch]
@@ -821,46 +825,48 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
     have epochBounded := RunBounded.of_processEpoch_of_run run cachedBounded
       cachedHolds.invariant cachedHolds.shaped cachedHolds.resolved (by omega)
       (by rw [cachedEpoch]; exact run.first_le_ceilingAt fits holds.started)
-      (signers boundaryNat cached cachedOk) epochedOk
-    have elapsed : (getCurrentEpoch { epoched with slot := next }).toNat - startEpoch =
+      (signers boundaryNat slotRun.cached slotRun.cachedOk) epochedOk
+    have elapsed : (getCurrentEpoch slotRun.result).toNat - startEpoch =
         (getCurrentEpoch state).toNat - startEpoch + 1 := by
       omega
-    have advancedIs : (getCurrentEpoch { epoched with slot := next }).toNat =
+    have advancedIs : (getCurrentEpoch slotRun.result).toNat =
         (getCurrentEpoch state).toNat + 1 := by
       omega
     -- The epoch raises the supply and the potential by at most the issuance.
     have effectiveLe := cachedBounded.effective_le run (by omega)
-    have budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum cached) ≤
+    have budgeted :
+        max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum slotRun.cached) ≤
         budget := max_le ((le_max_left _ _).trans run.effectiveStart) effectiveLe
     have tripled := run.tripled
     have within := (RunBounded.size_le cachedBounded).trans run.load.1
     have supplied := processEpoch_supply_le_of_signers within (increment_pos run.positive)
       run.fit.perIncrement (by omega) budgeted cachedHolds.shaped.participationMatches
-      cachedHolds.resolved (signers boundaryNat cached cachedOk) epochedOk
+      cachedHolds.resolved (signers boundaryNat slotRun.cached slotRun.cachedOk) epochedOk
     have potential := processEpoch_supplyPotential_le within (increment_pos run.positive)
       run.fit.perIncrement (by omega) budgeted cachedHolds.invariant.balancesMatch
       cachedHolds.queued.invariant cachedHolds.shaped.participationMatches
-      cachedHolds.resolved (signers boundaryNat cached cachedOk) epochedOk
+      cachedHolds.resolved (signers boundaryNat slotRun.cached slotRun.cachedOk) epochedOk
     have slashedLe := processEpoch_slashedBalanceSum_le epochedOk
     rw [supplyPotential_eq_shared, supplyPotential_eq_shared, cachedEpoch] at potential
     -- Before the epoch, the capped weight is at most the rewards of one epoch.
     obtain ⟨whistled, raised, charge⟩ := cachedHolds.charged
     have capped := Nat.min_le_right
-      (flagRewardWeight preset (blockPerIncrement preset cached) cached)
+      (flagRewardWeight preset (blockPerIncrement preset slotRun.cached) slotRun.cached)
       (448 * (step.rewards +
-        preset.departureReward * departingAt cached (getCurrentEpoch cached).toNat))
+        preset.departureReward * departingAt slotRun.cached (getCurrentEpoch slotRun.cached).toNat))
     -- The validators that leave at the epoch it ends join those that left before.
-    have cachedKept : ActiveKept (activityFixedEpoch state) state cached := by
-      obtain ⟨writes, rfl⟩ := processSlot_ok cachedOk
+    have cachedKept : ActiveKept (activityFixedEpoch state) state slotRun.cached := by
+      obtain ⟨writes, cachedEq⟩ := processSlot_ok slotRun.cachedOk
+      rw [cachedEq]
       exact ActiveKept.of_validators rfl _
     have departingCached := departingAt_of_activeKept cachedKept (epoch :=
       (getCurrentEpoch state).toNat) fixedLe
     have departedCached := departedSince_of_activeKept cachedKept cachedEpoch fixedLe startEpoch
     have departedNext := departedSince_of_next kept advancedIs fixedLe startedState
     have shares : preset.departureReward *
-        departedSince { epoched with slot := next } startEpoch =
-        preset.departureReward * departedSince cached startEpoch + preset.departureReward *
-          departingAt cached (getCurrentEpoch cached).toNat := by
+        departedSince slotRun.result startEpoch =
+        preset.departureReward * departedSince slotRun.cached startEpoch + preset.departureReward *
+          departingAt slotRun.cached (getCurrentEpoch slotRun.cached).toNat := by
       rw [departedNext, Nat.mul_add, cachedEpoch, departingCached, departedCached]
     have supplyBefore := charge.supply
     have potentialBefore := charge.potential
@@ -873,24 +879,30 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
     have rewardsAfter := Nat.add_one_mul ((getCurrentEpoch state).toNat - startEpoch) step.rewards
     have issuanceAfter := Nat.add_one_mul ((getCurrentEpoch state).toNat - startEpoch)
       (preset.epochIssuanceBeforeAltair budget)
-    have fresh : FreshCharge start step budget startEpoch blocks { epoched with slot := next }
+    have fresh : FreshCharge start step budget startEpoch blocks slotRun.result
         whistled raised := by
       refine ⟨charge.quotient, ?_, ?_, ?_⟩
       · exact slashedLe.trans slashedBefore
-      · show balanceSum epoched + pendingDepositSum epoched ≤ _
+      · show balanceSum slotRun.epoched + pendingDepositSum slotRun.epoched ≤ _
         rw [elapsed]
         omega
-      · show sharedPotential epoched _ + raised + _ ≤ _
+      · show sharedPotential slotRun.epoched _ + raised + _ ≤ _
         rw [elapsed, advancedIs]
         omega
     refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_,
       ⟨whistled, raised, fresh.charge⟩, exiting, queued, flagged⟩,
       fun _ => ⟨whistled, raised, fresh⟩⟩
     rw [elapsed]
-    exact (epochBounded.withSlot next).afterChain_mono (Nat.le_succ _)
-  · subst epoched
+    exact (epochBounded.withSlot slotRun.next).afterChain_mono (Nat.le_succ _)
+  · -- Without the epoch step, the state after the slot is the cached state at the next slot.
+    obtain ⟨writes, cachedEq⟩ := processSlot_ok slotRun.cachedOk
+    have resultEq : advanced = { writes.apply state with slot := slotRun.next } := by
+      rw [advancedEq, AdvanceSlotRun.result, unchanged, cachedEq]
+    subst resultEq
+    rw [cachedEq] at cachedBounded
     have same := nextSlot_epoch_of_inside sum inside
-    have elapsed : (getCurrentEpoch { cached with slot := next }).toNat - startEpoch =
+    have elapsed :
+        (getCurrentEpoch { writes.apply state with slot := slotRun.next }).toNat - startEpoch =
         (getCurrentEpoch state).toNat - startEpoch := by
       omega
     have insideNat : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0 := by
@@ -903,10 +915,9 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       ⟨whistled, raised, ?_⟩, exiting, queued, flagged⟩,
       fun zero => absurd (by rw [← sum]; exact zero) insideNat⟩
     · rw [elapsed]
-      exact cachedBounded.withSlot next
+      exact cachedBounded.withSlot slotRun.next
     · -- A slot inside an epoch keeps the supply, the potential and the weight of the flags.
-      obtain ⟨writes, rfl⟩ := processSlot_ok cachedOk
-      have epochEq : (getCurrentEpoch { writes.apply state with slot := next }).toNat =
+      have epochEq : (getCurrentEpoch { writes.apply state with slot := slotRun.next }).toNat =
           (getCurrentEpoch state).toNat := by
         rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
         exact same

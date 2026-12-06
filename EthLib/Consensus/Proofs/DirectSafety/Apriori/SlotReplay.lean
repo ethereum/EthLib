@@ -350,17 +350,13 @@ private theorem reservedReplay_slot_inside {x u v : ForkedBeaconState preset} {h
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   have frame := reservedFrame_advanceSlot_inside (config := config) (checks := checks)
     (rounding := rounding) advanceOk nonlast reserve assignment erasure
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, advancedEq⟩ :=
-    advanceSlot_ok advanceOk
-  change next.toNat = s.slot.toNat + 1 at sum
-  have checked : addChecked s.slot 1 = .ok next :=
-    addChecked_ok_iff.mpr ⟨by
-      change s.slot.toNat + 1 < 2 ^ 64
-      have small := next.toNat_lt
-      omega, sum⟩
-  have notLast := nonlast next checked
-  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedOk
-  subst epoched
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
+  have sum : run.next.toNat = s.slot.toNat + 1 := run.next_toNat
+  have notLast := nonlast run.next run.nextOk
+  -- Inside an epoch the epoch step keeps the cached state.
+  have epochedEq := run.epochedOk
+  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedEq
+  rw [AdvanceSlotRun.result, ← epochedEq] at advancedEq
   -- No upgrade is due off the first slot of an epoch.
   have notDue : upgradeDue config (⟨fork, advanced⟩ : ForkedBeaconState preset) = false := by
     simp [upgradeDue, advancedEq, notLast]
@@ -374,15 +370,16 @@ private theorem reservedReplay_slot_inside {x u v : ForkedBeaconState preset} {h
     rw [upgradeBalanceReplay.eq_def]
     simp only [notDue, Bool.false_eq_true, ↓reduceIte, pure, Except.pure]
   have nextOk : liftAccessor (liftArith (Uint64.addChecked s.slot 1)) =
-      (Except.ok next : Except TransitionError Slot) := by
-    rw [checked]; rfl
-  simp only [Step.balanceEvents, cachedOk, nextOk, notLast, ↓reduceIte, advanceOk, noCrossing,
+      (Except.ok run.next : Except TransitionError Slot) := by
+    rw [run.nextOk]; rfl
+  simp only [Step.balanceEvents, run.cachedOk, nextOk, notLast, ↓reduceIte, advanceOk, noCrossing,
     bind, Except.bind, pure, Except.pure, List.append_nil, Except.ok.injEq] at replayed
   have sameEpoch : getCurrentEpoch advanced = getCurrentEpoch s := by
     apply UInt64.toNat_inj.mp
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advancedEq]
     exact nextSlot_epoch_of_inside sum notLast
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  rw [cachedEq] at advancedEq
   subst advancedEq
   refine ⟨replayed.symm, .nil frame, retired.lifecycle (.of_data rfl), ?_,
     futureCover_records (u := s) rfl (UInt64.le_of_eq sameEpoch.symm) future, ?_⟩
@@ -687,27 +684,24 @@ private theorem reservedReplay_slotStep :
     rw [epochEq, balanceEq]
     exact .nil _ _
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
-  obtain ⟨nextSlot, cached, epoched, sum, cachedOk, epochedOk, advancedEq⟩ :=
-    advanceSlot_ok advanceOk
-  change nextSlot.toNat = s.slot.toNat + 1 at sum
-  have checked : addChecked s.slot 1 = .ok nextSlot := by
-    have small := nextSlot.toNat_lt
-    refine addChecked_ok_iff.mpr ⟨?_, ?_⟩ <;> simp only [UInt64.toNat_one] <;> omega
-  obtain ⟨last, epochedOk⟩ | ⟨last, _⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
+  have sum : run.next.toNat = s.slot.toNat + 1 := run.next_toNat
+  have checked : addChecked s.slot 1 = .ok run.next := run.nextOk
+  obtain ⟨last, epochedOk⟩ | ⟨last, _⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨middle, headTrace, _⟩ := processEpoch_suffix_framePath epochedOk
-    have middleOk : epochBeforePayments config checks cached = .ok middle :=
-      (epochBeforePayments_eq_run config checks cached).trans
+    have middleOk : epochBeforePayments config checks run.cached = .ok middle :=
+      (epochBeforePayments_eq_run config checks run.cached).trans
         (EpochTrace.run_ok_iff.mpr headTrace)
     obtain ⟨recorded, recordOk⟩ := epochBalanceReplay_before middleOk
     obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
     have nextOk : liftAccessor (liftArith (Uint64.addChecked s.slot 1)) =
-        (Except.ok nextSlot : Except TransitionError Slot) := by
+        (Except.ok run.next : Except TransitionError Slot) := by
       rw [checked]; rfl
     have eventsEq := Except.ok.inj (replayed.symm.trans
-      (Step.balanceEvents_epoch_slot ok cachedOk nextOk last recordOk advanceOk crossingOk))
+      (Step.balanceEvents_epoch_slot ok run.cachedOk nextOk last recordOk advanceOk crossingOk))
     subst advancedEq
     obtain rfl := upgradeBalanceReplay_electra_nil (config := config) (checks := checks)
-      (u := ⟨fork, { epoched with slot := nextSlot }⟩) electra crossingOk
+      (u := ⟨fork, run.result⟩) electra crossingOk
     rw [List.append_nil] at eventsEq
     subst eventsEq
     obtain ⟨queue', payments, allocations, owned', epochReplay, epochFrame, _,
@@ -715,7 +709,7 @@ private theorem reservedReplay_slotStep :
       freshDelay, paying, lastBound⟩ :=
       reservedReplay_slot_last (eventPosition := eventPosition)
         (paymentPosition := paymentPosition) (callPosition := callPosition) shared pre genesis
-        caps twoSlots delayTwo electra startEarly endEpoch cachedOk epochedOk sum last middleOk
+        caps twoSlots delayTwo electra startEarly endEpoch run.cachedOk epochedOk sum last middleOk
         recordOk reserve assignment erasure prior retired cover future fresh provenance
         initialZero
     obtain ⟨_, _, upgraded, upgradeReplay, _, upgradeRetired, upgradeCover, upgradeFuture⟩ :=
@@ -739,18 +733,20 @@ private theorem reservedReplay_slotStep :
       · exact Nat.le_trans (paymentEpochs pair member) (UInt64.le_iff_toNat_le.mp later)
       · -- The upgrades keep the registry and only lower the originals.
         have upgradesData := processUpgrades_validators_of_electra (config := config)
-          (checks := checks) (s := ⟨fork, { epoched with slot := nextSlot }⟩) (t := v) electra
+          (checks := checks) (s := ⟨fork, run.result⟩) (t := v) electra
           early upgrades
-        have sameV : effectiveAt v i = effectiveAt ⟨fork, { epoched with slot := nextSlot }⟩ i := by
+        have sameV : effectiveAt v i = effectiveAt ⟨fork, run.result⟩ i := by
           simp only [effectiveAt, upgradesData]
         have lowered := upgradeOwned.2.2.2.2.2.2 i
         have bound := lastBound increment down before i
+        -- The bound names the state after the slot by its fields, which are those of the result.
+        rw [← AdvanceSlotRun.result] at bound
         -- A drop at the epoch is a drop between the first two states of the step's path.
         have path : (Step.slot ok).balancePath =
-            [⟨fork, s⟩, ⟨fork, { epoched with slot := nextSlot }⟩, v] := by
+            [⟨fork, s⟩, ⟨fork, run.result⟩, v] := by
           simp [Step.balancePath, advanceOk, Except.toOption]
         rw [sameV]
-        by_cases d : down i ∨ effectiveAt ⟨fork, { epoched with slot := nextSlot }⟩ i <
+        by_cases d : down i ∨ effectiveAt ⟨fork, run.result⟩ i <
             effectiveAt ⟨fork, s⟩ i
         · have drop : down i ∨ StepDrop (Step.slot ok) i := by
             rcases d with d | d

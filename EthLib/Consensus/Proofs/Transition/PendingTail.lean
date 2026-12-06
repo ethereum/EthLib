@@ -654,9 +654,9 @@ private theorem advanceSlot_transport {config : Config} {checks : SignatureCheck
       after = { epoched with slot := next } →
       (processEpoch config checks cached = .ok epoched ∨ epoched = cached) → P after) :
     P after := by
-  obtain ⟨next, cached, epoched, _, cacheOk, epochOk, result⟩ := advanceSlot_ok run
-  apply finish next cached epoched cacheOk result
-  exact (epochIfLast_cases epochOk).imp And.right And.right
+  obtain ⟨slotRun, result⟩ := advanceSlot_steps run
+  apply finish slotRun.next slotRun.cached slotRun.epoched slotRun.cachedOk result
+  exact (epochIfLast_cases slotRun.epochedOk).imp And.right And.right
 
 /-- The actual cache, optional epoch and slot increment preserve the pending suffix. -/
 private theorem pendingTail_advanceSlot {config : Config} {checks : SignatureChecks}

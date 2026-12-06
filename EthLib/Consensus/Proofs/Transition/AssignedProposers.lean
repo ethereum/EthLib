@@ -112,14 +112,16 @@ private theorem assignedProposers_processEpoch {fork : Fork} {s t : BeaconState 
 private theorem assignedProposers_advanceSlot {fork : Fork} {s t : BeaconState preset fork}
     (held : AssignedProposers s) (ok : advanceSlot config checks s = .ok t) :
     AssignedProposers t := by
-  obtain ⟨next, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  have cachedHeld : AssignedProposers cached := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  have cachedHeld : AssignedProposers run.cached := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    rw [cachedEq]
     exact held.transfer (.of_data rfl) (fun late => ⟨late, rfl⟩)
-  have epochedHeld : AssignedProposers epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  have epochedHeld : AssignedProposers run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact assignedProposers_processEpoch cachedHeld epochedOk
-    · exact cachedHeld
+    · rw [same]
+      exact cachedHeld
   exact epochedHeld.transfer (.of_data rfl) (fun late => ⟨late, rfl⟩)
 
 private theorem assignedProposers_upgradeNext {pre : ForkedBeaconState preset}

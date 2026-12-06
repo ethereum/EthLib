@@ -139,26 +139,25 @@ theorem advanceSlot_pending {fork : Fork} {state after : BeaconState preset fork
     ((getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat + 1 ∧
       after.previousEpochAttestations before = state.currentEpochAttestations before ∧
       (after.currentEpochAttestations before).data = #[]) := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have stateEpoch := getCurrentEpoch_toNat state
-  have afterEpoch := getCurrentEpoch_toNat { epoched with slot := next }
+  have afterEpoch := getCurrentEpoch_toNat run.result
   dsimp only at afterEpoch
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, kept⟩ := epochIfLast_cases epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, kept⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨rotated, emptied⟩ := processEpoch_pendingRotation before epochedOk
     refine Or.inr ⟨?_, ?_, emptied⟩
     · rw [afterEpoch, stateEpoch]
-      exact nextSlot_epoch_of_boundary sum boundary
-    · show epoched.previousEpochAttestations before = _
+      exact nextSlot_epoch_of_boundary run.next_toNat boundary
+    · show run.epoched.previousEpochAttestations before = _
       rw [rotated, cachedEq]
-  · subst epoched
-    refine Or.inl ⟨?_, ?_, ?_⟩
+  · refine Or.inl ⟨?_, ?_, ?_⟩
     · rw [afterEpoch, stateEpoch]
-      exact nextSlot_epoch_of_inside sum inside
-    · show cached.previousEpochAttestations before = _
-      rw [cachedEq]
-    · show cached.currentEpochAttestations before = _
-      rw [cachedEq]
+      exact nextSlot_epoch_of_inside run.next_toNat inside
+    · show run.epoched.previousEpochAttestations before = _
+      rw [kept, cachedEq]
+    · show run.epoched.currentEpochAttestations before = _
+      rw [kept, cachedEq]
 
 /-- Before Altair, a run of slots acts on the two lists of pending attestations by its epoch gap.
 

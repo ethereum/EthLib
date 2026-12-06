@@ -199,17 +199,20 @@ theorem advanceSlot_exists_ok {config : Config} {checks : SignatureChecks}
   have sum : (state.slot + 1).toNat = state.slot.toNat + 1 := by
     have := (addChecked_ok_iff.mp next).2
     simpa using this
-  simp only [advanceSlot, liftAccessor, liftArith, next, cachedOk, Except.mapError, bind,
-    Except.bind]
   by_cases boundary : (state.slot + 1) % preset.SLOTS_PER_EPOCH = 0
   · have boundaryNat : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat boundary
       rwa [UInt64.toNat_mod, sum] at this
+    -- At the last slot of an epoch, the epoch step is the epoch transition.
     obtain ⟨epoched, epochedOk⟩ := epoch boundaryNat cached cachedOk
-    rw [epochIfLast_of_boundary boundary, epochedOk]
-    exact ⟨_, rfl⟩
-  · rw [epochIfLast_of_inside boundary]
-    exact ⟨_, rfl⟩
+    have epochOk : epochIfLast config checks (state.slot + 1) cached = .ok epoched := by
+      rw [epochIfLast_of_boundary boundary, epochedOk]
+    exact ⟨_, advanceSlot_eq_result
+      { next := state.slot + 1, nextOk := next, cached, cachedOk, epoched, epochedOk := epochOk }⟩
+  · -- At any other slot, the epoch step keeps the cached state.
+    exact ⟨_, advanceSlot_eq_result
+      { next := state.slot + 1, nextOk := next, cached, cachedOk, epoched := cached,
+        epochedOk := epochIfLast_of_inside boundary }⟩
 
 /-- A run of slots within one fork succeeds when each state it reaches allows one more slot.
 

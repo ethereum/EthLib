@@ -197,23 +197,24 @@ private theorem advanceSlots_last_justification {base : BeaconState preset fork}
     swap
     · exact .inr changed
     have finalSlot := advanceSlots_slot count rest
-    obtain ⟨slot, cached, epoched, slotNat, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok step
-    have cachedKeeps := (frame_processSlot cachedOk).currentJustified
-    by_cases same : epoched.currentJustifiedCheckpoint = start.currentJustifiedCheckpoint
+    obtain ⟨run, rfl⟩ := advanceSlot_steps step
+    have cachedKeeps := (frame_processSlot run.cachedOk).currentJustified
+    by_cases same : run.epoched.currentJustifiedCheckpoint = start.currentJustifiedCheckpoint
     · exact .inl (kept.trans same)
     right
-    obtain ⟨last, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+    obtain ⟨last, epochedOk⟩ | ⟨_, unchanged⟩ := epochIfLast_cases run.epochedOk
     · -- The epoch step is justification, then steps that keep the checkpoint.
       obtain ⟨pulled, pulledOk, frame⟩ := processEpoch_frame epochedOk
       have lastNat := congrArg UInt64.toNat last
-      rw [UInt64.toNat_mod, slotNat] at lastNat
-      refine ⟨start, cached, pulled, done, before, UInt64.lt_iff_toNat_lt.mpr ?_, lastNat,
-        cachedOk, pulledOk, (kept.trans frame.currentJustified).symm, ?_⟩
+      rw [UInt64.toNat_mod, run.next_toNat] at lastNat
+      refine ⟨start, run.cached, pulled, done, before, UInt64.lt_iff_toNat_lt.mpr ?_, lastNat,
+        run.cachedOk, pulledOk, (kept.trans frame.currentJustified).symm, ?_⟩
       · rw [finalSlot]
-        exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (by simp only [slotNat]; omega)
+        exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (by simp only [run.next_toNat]; omega)
       · rw [kept, cachedKeeps]
         exact Ne.symm same
     · -- Without the epoch step, the cached slot keeps the checkpoint.
+      rw [unchanged] at same
       exact absurd cachedKeeps same
 
 /-- A held state's current justified checkpoint after the anchor's epoch was set by one step.

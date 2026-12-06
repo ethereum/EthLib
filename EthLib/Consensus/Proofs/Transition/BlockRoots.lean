@@ -49,9 +49,9 @@ theorem advanceSlot_cachedRoots
       after.latestBlockHash = cached.latestBlockHash ∧
       after.latestExecutionPayloadBid = cached.latestExecutionPayloadBid ∧
       after.slot.toNat = state.slot.toNat + 1 := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  refine ⟨cached, cachedOk, ?_⟩
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  refine ⟨run.cached, run.cachedOk, ?_⟩
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   -- The epoch transition changes neither the buffer of block roots nor the latest block header.
   --
   -- From Gloas it also keeps the latest block hash and the latest bid.
@@ -60,8 +60,9 @@ theorem advanceSlot_cachedRoots
       processJustificationAndFinalization_keeps justifiedOk
     exact ⟨frame.genesisTime.trans genesis, frame.blockRoots.trans roots,
       frame.latestBlockHeader.trans header, frame.latestBlockHash.trans hash,
-      frame.latestExecutionPayloadBid.trans bid, sum⟩
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, sum⟩
+      frame.latestExecutionPayloadBid.trans bid, run.next_toNat⟩
+  · rw [AdvanceSlotRun.result, same]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, run.next_toNat⟩
 
 /-- A slot below another, by less than the length of the buffer of roots, has another position. -/
 private theorem slot_mod_ne {low high : Slot} (lt : low.toNat < high.toNat)

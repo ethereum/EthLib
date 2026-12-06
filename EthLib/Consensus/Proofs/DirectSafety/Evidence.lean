@@ -243,13 +243,14 @@ private theorem processEpoch (ok : Consensus.processEpoch config checks state = 
 
 private theorem advanceSlot (ok : Consensus.advanceSlot config checks state = .ok after) :
     SlashedKept state after := by
-  obtain ⟨next, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have first : SlashedKept state cached := of_validators (by rw [cachedEq])
-  have second : SlashedKept cached epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have first : SlashedKept state run.cached := of_validators (by rw [cachedEq])
+  have second : SlashedKept run.cached run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact processEpoch epochedOk
-    · exact refl _
+    · rw [same]
+      exact refl _
   exact (first.trans second).trans of_validators
 
 private theorem upgradeNext {pre : ForkedBeaconState preset}

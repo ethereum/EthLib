@@ -99,16 +99,16 @@ theorem mixesKeptBut_processEpoch (computed : processEpoch config checks state =
 /-- One slot writes at most the RANDAO mix of the epoch that it reaches, at every fork. -/
 theorem mixesKeptBut_advanceSlot (computed : advanceSlot config checks state = .ok after) :
     MixesKeptBut (getCurrentEpoch after) state after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   -- The slot step writes neither the mixes nor the slot.
-  have cachedMixes : cached.randaoMixes = state.randaoMixes := by rw [cachedEq]
-  have cachedSlot : cached.slot = state.slot := by rw [cachedEq]
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-  · have epochs := nextSlot_epoch_of_boundary sum boundary
+  have cachedMixes : run.cached.randaoMixes = state.randaoMixes := by rw [cachedEq]
+  have cachedSlot : run.cached.slot = state.slot := by rw [cachedEq]
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     have mixes := mixesKeptBut_processEpoch epochedOk
     -- At the end of an epoch, the epoch that the slot reaches is the next one.
-    have written : getCurrentEpoch { epoched with slot := next } = getCurrentEpoch cached + 1 := by
+    have written : getCurrentEpoch run.result = getCurrentEpoch run.cached + 1 := by
       apply eq_add_one_of_toNat
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, cachedSlot]
       exact epochs
@@ -116,8 +116,8 @@ theorem mixesKeptBut_advanceSlot (computed : advanceSlot config checks state = .
     intro other apart
     exact (mixes other apart).trans (by rw [cachedMixes])
   · intro other _
-    show readCircular epoched.randaoMixes.elements other = _
-    rw [cachedMixes]
+    show readCircular run.epoched.randaoMixes.elements other = _
+    rw [same, cachedMixes]
 
 /-! ## The steps of a block -/
 

@@ -109,18 +109,20 @@ theorem ProposerLookaheadShifted.trans {first second third : ForkedBeaconState p
 private theorem proposerLookaheadShifted_advanceSlot
     (computed : advanceSlot config checks state = .ok after) :
     ProposerLookaheadShifted ⟨fork, state⟩ ⟨fork, after⟩ := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  have startAfter : currentEpochStart { epoched with slot := next } =
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [cachedEq] at epochedOk
+  have startAfter : currentEpochStart run.result =
       (state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat := by
-    rw [currentEpochStart, getCurrentEpoch_toNat, sum]
+    rw [currentEpochStart, getCurrentEpoch_toNat, run.next_toNat]
   unfold ProposerLookaheadShifted
   dsimp only
   rw [startAfter, currentEpochStart, getCurrentEpoch_toNat]
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases epochedOk
   · have mod : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat boundary
-      simpa [UInt64.toNat_mod, sum] using this
+      simpa [UInt64.toNat_mod, run.next_toNat] using this
     -- The slot ends the epoch, so the next epoch starts one epoch later.
     rw [Nat.succ_div_of_mod_eq_zero mod, Nat.add_mul, Nat.one_mul]
     refine ⟨by omega, fun fulu _ slot low high => ?_⟩
@@ -132,10 +134,10 @@ private theorem proposerLookaheadShifted_advanceSlot
         preset.SLOTS_PER_EPOCH.toNat) + preset.SLOTS_PER_EPOCH.toNat by omega]
     exact moved
   · have mod : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0 := fun zero =>
-      inside (UInt64.toNat_inj.mp (by simpa [UInt64.toNat_mod, sum] using zero))
+      inside (UInt64.toNat_inj.mp (by simpa [UInt64.toNat_mod, run.next_toNat] using zero))
     -- Inside the epoch, the epoch and the lookahead stay.
     rw [Nat.succ_div_of_mod_ne_zero mod]
-    exact ⟨Nat.le_refl _, fun _ _ _ _ _ => rfl⟩
+    exact ⟨Nat.le_refl _, fun _ _ _ _ _ => by simp only [same]⟩
 
 /-- Any count of slots keeps the proposer of each slot that both lookaheads cover. -/
 theorem proposerLookaheadShifted_advanceSlots :

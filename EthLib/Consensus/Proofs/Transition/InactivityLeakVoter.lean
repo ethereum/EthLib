@@ -579,15 +579,17 @@ theorem voterEpoch_advanceSlot (altair : .altair ≤ fork)
       after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
       now.pubkey = validator.pubkey ∧
       now.withdrawalCredentials = validator.withdrawalCredentials := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have same : next = state.slot + 1 := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have same : run.next = state.slot + 1 := by
     apply UInt64.toNat_inj.mp
-    have bound := next.toNat_lt_size
+    have bound := run.next.toNat_lt_size
+    have sum := run.next_toNat
     rw [sum, UInt64.toNat_add, UInt64.toNat_one]
     simp only [UInt64.size] at bound
     omega
-  rw [same, epochIfLast_of_boundary ends] at epochedOk
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [same, epochIfLast_of_boundary ends, cachedEq] at epochedOk
   exact voterEpoch_processEpoch altair epochedOk within leak stalled found unslashed voted unsourced
 
 end EthLib.Consensus

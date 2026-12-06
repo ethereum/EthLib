@@ -276,26 +276,28 @@ private theorem Tracked.of_advanceSlot {fork : Fork} {state advanced : BeaconSta
   rw [advanceSlot_slot computed] at epochNext
   obtain ⟨altair, before, -, keys, found, atCap, later, held, scored⟩ := holds
   dsimp only at altair before keys found atCap later held scored
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, advancedEq⟩ := advanceSlot_ok computed
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  have validators : advanced.validators = epoched.validators := by rw [advancedEq]
-  have balances : advanced.balances = epoched.balances := by rw [advancedEq]
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [cachedEq] at epochedOk
+  have validators : advanced.validators = run.epoched.validators := by rw [advancedEq]
+  have balances : advanced.balances = run.epoched.balances := by rw [advancedEq]
   have scores : ∀ altair, (advanced.inactivityScores altair).data =
-      (epoched.inactivityScores altair).data := by
+      (run.epoched.inactivityScores altair).data := by
     subst advancedEq
     exact fun _ => rfl
-  obtain ⟨last, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases epochedOk
   · -- The slot ends its epoch, so the epoch transition runs and the epoch moves on by one.
     have lastNat : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat last
-      simpa [UInt64.toNat_mod, sum] using this
+      simpa [UInt64.toNat_mod, run.next_toNat] using this
     obtain ⟨succ, bounded⟩ := crossing within lastNat
     obtain ⟨left, leftHeld, leftBound⟩ := held
     have fundedStep := funded_next (preset := preset) (config := config)
       (total := limit / preset.SLOTS_PER_EPOCH.toNat - origin) (by omega) funded leftBound
     obtain ⟨found', after, afterHeld, drop⟩ := processEpoch_atCap altair before
       aligned ejection quotients epochedOk found atCap leftHeld scored fundedStep
-    have keysEpoched : KeysValid epoched :=
+    have keysEpoched : KeysValid run.epoched :=
       KeysValid.of_keys (processEpoch_validatorKeys before epochedOk) keys
     have moved : (getCurrentEpoch advanced).toNat - origin =
         (getCurrentEpoch state).toNat - origin + 1 := by
@@ -317,8 +319,9 @@ private theorem Tracked.of_advanceSlot {fork : Fork} {state advanced : BeaconSta
       rw [scores altair] at member
       exact bound score member
   · -- The slot stays inside its epoch, so the state keeps its epoch.
-    have kept := nextSlot_epoch_of_inside sum inside
-    rw [sum] at kept
+    rw [same] at validators balances scores
+    have kept := nextSlot_epoch_of_inside run.next_toNat inside
+    rw [run.next_toNat] at kept
     have same : getCurrentEpoch advanced = getCurrentEpoch state :=
       UInt64.toNat_inj.mp (epochNext.trans (kept.trans epochNow.symm))
     refine ⟨altair, before, quiet, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only <;> try rw [same]

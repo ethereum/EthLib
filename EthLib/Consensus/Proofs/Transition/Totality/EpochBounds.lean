@@ -452,15 +452,15 @@ theorem advanceSlot_validators_size_le {fork : Base.Fork} {s t : BeaconState pre
     t.validators.data.size ≤ s.validators.data.size +
         ((getCurrentEpoch t).toNat - (getCurrentEpoch s).toNat) *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
-  obtain ⟨next, cached, epoched, nextOk, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, cacheEq⟩ := processSlot_ok cachedOk
-  have cacheSize : cached.validators.data.size = s.validators.data.size := by rw [cacheEq]
-  have cacheSlot := processSlot_slot cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cacheEq⟩ := processSlot_ok run.cachedOk
+  have cacheSize : run.cached.validators.data.size = s.validators.data.size := by rw [cacheEq]
+  have cacheSlot := processSlot_slot run.cachedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   · -- Charge the pending-deposit cap only when this slot crosses an epoch boundary.
-    have epochs := nextSlot_epoch_of_boundary nextOk boundary
+    have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     have growth := processEpoch_validators_size_le epochedOk
-    have diff : (getCurrentEpoch { epoched with slot := next }).toNat -
+    have diff : (getCurrentEpoch run.result).toNat -
         (getCurrentEpoch s).toNat = 1 := by
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
       dsimp only
@@ -468,7 +468,8 @@ theorem advanceSlot_validators_size_le {fork : Base.Fork} {s t : BeaconState pre
     rw [diff, one_mul]
     dsimp only
     omega
-  · dsimp only
+  · rw [AdvanceSlotRun.result, same]
+    dsimp only
     omega
 
 /-- Slots add at most one epoch of pending deposits to the registry for each epoch they cross. -/
