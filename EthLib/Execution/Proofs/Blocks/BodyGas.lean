@@ -18,6 +18,8 @@ A block that passes its transition records its gas in 64 bits.
 
 Before Fusaka the proof assumes a bound on the gas limit of the parent, and from Fusaka none.
 
+From Hegotá, a block with a frame transaction needs a gas limit below `2^63`.
+
 [EIP-4844][e4844] asks for the bound on the blob gas.
 
 [EIP-8037][e8037] counts the execution gas and the state gas apart.
@@ -413,19 +415,18 @@ theorem stateTransition_gas_lt_of_gasLimit {chain : BlockChain} {block : Block f
 
 It holds for a parent of any gas limit.
 
-From Hegotá, a block with a frame transaction needs a gas limit below `2^63`.
-
-The proof for the other blocks bounds each gas limit of a transaction by `2^32 - 1`.
-
-A frame transaction has no gas limit of its own, and EIP-8141 exempts its state gas limits from
-that cap.
-
-So its gas used has no bound from the cap, and only the gas limit of the block bounds it.
-
-This is not a counterexample: no theorem bounds the state gas that a frame uses by its execution
-gas. -/
+From Hegotá, a block with a frame transaction needs a gas limit below `2^63`. -/
 theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (hFork : .fusaka ≤ fork)
+    -- The other blocks bound each gas limit of a transaction by `2^32 - 1`.
+    --
+    -- A frame transaction has no gas limit of its own, and that cap does not apply to it.
+    --
+    -- EIP-8141 holds only its execution gas to the cap of `2^24` of EIP-7825.
+    --
+    -- No counterexample is known.
+    --
+    -- The proof lacks a bound on the state gas that a frame uses in terms of its execution gas.
     (framed : .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions) →
       block.header.gasLimit < 2 ^ 63)
     (h : stateTransition chain block checkSeal = .ok post) :
