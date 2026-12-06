@@ -57,9 +57,9 @@ fi
 # The counts at each fork, and the rule and the theorem whose fork hypothesis is unread.
 coverage >"$WORK/report"
 for line in \
-  "proof-coverage: 5 rules, 5 property theorems" \
+  "proof-coverage: 6 rules, 5 property theorems" \
   "phase0: 2 rules, 2 touched, 0 characterized" \
-  "altair: 2 rules, 2 touched, 1 characterized" \
+  "altair: 3 rules, 2 touched, 1 characterized" \
   "fusaka: 3 rules, 2 touched, 0 characterized" \
   "glamsterdam: 4 rules, 3 touched, 0 characterized" \
   "unread fork hypotheses, at no fork: ProofCoverageTest.odd" \
