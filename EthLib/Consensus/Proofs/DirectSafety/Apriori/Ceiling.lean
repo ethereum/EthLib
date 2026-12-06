@@ -355,11 +355,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp boundary
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
   have sum := run.next_toNat
-  -- The slot replay reads the next slot with its errors lifted.
-  have nextOk : liftAccessor (liftArith (Uint64.addChecked s.state.slot 1)) =
-      (Except.ok run.next : Except TransitionError Slot) := by
-    rw [run.nextOk]
-    rfl
+  have nextOk := run.liftedNextOk
   have epochOk := run.epochedOk
   have wSlot : w.state.slot = run.next := by rw [processUpgrades_slot upgrades, advancedEq]
   have last : run.next % preset.SLOTS_PER_EPOCH = 0 := by

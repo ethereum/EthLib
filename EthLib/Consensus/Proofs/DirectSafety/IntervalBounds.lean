@@ -2257,11 +2257,7 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
     obtain ⟨crossings, crossingOk, _⟩ := intervalLoss_sites_upgrades upgrades
     have sources := intervalLoss_upgrade_sources crossingOk
     obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
-    -- The slot replay reads the next slot with its errors lifted.
-    have nextOk : liftAccessor (liftArith (Uint64.addChecked x.state.slot 1)) =
-        (Except.ok run.next : Except TransitionError Slot) := by
-      rw [run.nextOk]
-      rfl
+    have nextOk := run.liftedNextOk
     obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, recorded, recordOk, _⟩ :=
         epochBalanceReplay_result run.cached run.epoched before epochOk

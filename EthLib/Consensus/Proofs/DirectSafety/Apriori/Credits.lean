@@ -610,11 +610,7 @@ private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
         ⟨m.fork, advanced⟩ = .ok [] := by
       unfold upgradeBalanceReplay
       simp [due, pure, Except.pure]
-    -- The slot replay reads the next slot with its errors lifted.
-    have nextOk : liftAccessor (liftArith (Uint64.addChecked m.state.slot 1)) =
-        (Except.ok run.next : Except TransitionError Slot) := by
-      rw [run.nextOk]
-      rfl
+    have nextOk := run.liftedNextOk
     simp only [Step.balanceEvents, run.cachedOk, nextOk, notLast, ↓reduceIte, advanceOk,
       crossings, bind, Except.bind, pure, Except.pure, List.append_nil,
       Except.ok.injEq] at addedOk

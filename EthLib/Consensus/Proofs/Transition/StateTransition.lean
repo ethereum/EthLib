@@ -161,6 +161,13 @@ theorem AdvanceSlotRun.next_toNat (run : AdvanceSlotRun config checks state) :
   have sum := (addChecked_ok_iff.mp run.nextOk).2
   simpa only [UInt64.toNat_one] using sum
 
+/-- The addition of 1 to the slot, with its errors lifted to those of the transition, gives the
+next slot. -/
+theorem AdvanceSlotRun.liftedNextOk (run : AdvanceSlotRun config checks state) :
+    liftAccessor (liftArith (addChecked state.slot 1)) = .ok run.next := by
+  rw [run.nextOk]
+  rfl
+
 /-- A successful slot step gives a run whose result is the state it returns.
 
 The step reads the next slot, caches the slot, then runs the epoch step. -/

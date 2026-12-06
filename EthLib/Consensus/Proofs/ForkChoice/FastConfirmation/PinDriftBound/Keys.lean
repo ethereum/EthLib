@@ -2278,11 +2278,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
   obtain ⟨run, afterEq⟩ := advanceSlot_steps slotOk
-  -- The slot replay reads the next slot with its errors lifted.
-  have nextOk : liftAccessor (liftArith (Uint64.addChecked m.state.slot 1)) =
-      (Except.ok run.next : Except TransitionError Slot) := by
-    rw [run.nextOk]
-    rfl
+  have nextOk := run.liftedNextOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have shapeCached : Shape (queueX x electra) (getCurrentEpoch x.state) n run.cached := by
     rw [cachedEq]; exact shape

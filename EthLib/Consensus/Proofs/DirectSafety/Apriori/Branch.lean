@@ -448,11 +448,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
     -- Its upgrades record no deposit.
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp across
     obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
-    -- The slot replay reads the next slot with its errors lifted.
-    have nextOk : liftAccessor (liftArith (Uint64.addChecked x.state.slot 1)) =
-        (Except.ok run.next : Except TransitionError Slot) := by
-      rw [run.nextOk]
-      rfl
+    have nextOk := run.liftedNextOk
     obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
     have crossed : ∀ e ∈ crossings, e.source ≠ .deposits := fun e mem deposit =>
       absurd ((upgradeBalanceReplay_crossing crossingOk e mem).symm.trans deposit) (by decide)
@@ -1268,11 +1264,7 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp boundary
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
   have sum := run.next_toNat
-  -- The slot replay reads the next slot with its errors lifted.
-  have nextOk : liftAccessor (liftArith (Uint64.addChecked z.state.slot 1)) =
-      (Except.ok run.next : Except TransitionError Slot) := by
-    rw [run.nextOk]
-    rfl
+  have nextOk := run.liftedNextOk
   have epochOk := run.epochedOk
   have wSlot : w.state.slot = run.next := by rw [processUpgrades_slot upgrades, advancedEq]
   have registry : w.state.validators.data = run.epoched.validators.data := by

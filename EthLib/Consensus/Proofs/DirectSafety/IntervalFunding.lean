@@ -2296,11 +2296,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
   obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
-  -- The slot replay reads the next slot with its errors lifted.
-  have nextOk : liftAccessor (liftArith (Uint64.addChecked x.state.slot 1)) =
-      (Except.ok run.next : Except TransitionError Slot) := by
-    rw [run.nextOk]
-    rfl
+  have nextOk := run.liftedNextOk
   refine ⟨advanced, run.cached, crossings, advanceOk, upgrades, run.cachedOk, crossingOk, ?_⟩
   obtain ⟨last, epochOk⟩ | ⟨last, same⟩ := epochIfLast_cases run.epochedOk
   · -- The epoch is cut at the payments; the stages before them have a replay.
@@ -2411,11 +2407,7 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, crossingBound⟩ := upgradeBalanceReplay_bounded upgrades
     obtain ⟨run, -⟩ := advanceSlot_steps advanceOk
-    -- The slot replay reads the next slot with its errors lifted.
-    have nextOk : liftAccessor (liftArith (Uint64.addChecked x.state.slot 1)) =
-        (Except.ok run.next : Except TransitionError Slot) := by
-      rw [run.nextOk]
-      rfl
+    have nextOk := run.liftedNextOk
     have cachedMatch := (frame_processSlot run.cachedOk).balancesMatch matched
     have cachedIndexable := (frame_processSlot run.cachedOk).registryIndexable indexable
     obtain ⟨last, epochOk⟩ | ⟨last, _⟩ := epochIfLast_cases run.epochedOk
@@ -2493,11 +2485,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
     obtain ⟨run, -⟩ := advanceSlot_steps advanceOk
-    -- The slot replay reads the next slot with its errors lifted.
-    have nextOk : liftAccessor (liftArith (Uint64.addChecked x.state.slot 1)) =
-        (Except.ok run.next : Except TransitionError Slot) := by
-      rw [run.nextOk]
-      rfl
+    have nextOk := run.liftedNextOk
     obtain ⟨last, epochOk⟩ | ⟨last, _⟩ := epochIfLast_cases run.epochedOk
     · -- The stages before the payments run at every fork.
       obtain ⟨middle, paid, head, -, -⟩ := processEpoch_cut .payments epochOk
@@ -4946,11 +4934,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     have carryUpgrade := depositCarry_processUpgrades upgrades early
     have slotUpgrade := processUpgrades_slot upgrades
     obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
-    -- The slot replay reads the next slot with its errors lifted.
-    have nextOk : liftAccessor (liftArith (Uint64.addChecked x.state.slot 1)) =
-        (Except.ok run.next : Except TransitionError Slot) := by
-      rw [run.nextOk]
-      rfl
+    have nextOk := run.liftedNextOk
     obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     have cachedMatch := (frame_processSlot run.cachedOk).balancesMatch matched
     have cachedCarry : run.cached.depositBalanceToConsume = x.state.depositBalanceToConsume :=

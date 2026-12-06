@@ -2118,12 +2118,12 @@ Not yet released.
 - In Lean, `AdvanceSlotRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the values of one slot step, each with the step that gives it ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
   It holds the next slot `next`, the state with the slot cached `cached`, and the state after the epoch step `epoched`.
   Each comes with the fact of the step that gives it, `nextOk`, `cachedOk` and `epochedOk`.
-  At a slot that does not end an epoch, the state after the epoch step is the state with the slot cached.
+  At a slot that does not end an epoch, the epoch step keeps the state with the slot cached.
   `AdvanceSlotRun.result` is the state after the epoch step, at the next slot.
   `AdvanceSlotRun.next_toNat` states that the next slot is the slot of the state plus one.
   `advanceSlot_steps` gives a run, and `advanceSlot_eq_result` takes a given run and states that the slot step succeeds and returns `run.result`.
   75 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `advanceSlot_ok` apart by position, at 75 call sites.
-  25 proofs there unfolded the step and read its body, at 25 call sites.
+  25 more proofs outside it unfolded the step and read its body, at 25 call sites.
   One proof did both, so these are 99 proofs in 70 files.
   They now cite `advanceSlot_steps` or `advanceSlot_eq_result`, at 101 call sites.
   `advanceSlot_ok` and `advanceSlot_slot` are now proved from the run.

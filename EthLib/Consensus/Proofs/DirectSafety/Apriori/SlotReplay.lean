@@ -369,9 +369,7 @@ private theorem reservedReplay_slot_inside {x u v : ForkedBeaconState preset} {h
       (⟨fork, advanced⟩ : ForkedBeaconState preset) = .ok [] := by
     rw [upgradeBalanceReplay.eq_def]
     simp only [notDue, Bool.false_eq_true, ↓reduceIte, pure, Except.pure]
-  have nextOk : liftAccessor (liftArith (Uint64.addChecked s.slot 1)) =
-      (Except.ok run.next : Except TransitionError Slot) := by
-    rw [run.nextOk]; rfl
+  have nextOk := run.liftedNextOk
   simp only [Step.balanceEvents, run.cachedOk, nextOk, notLast, ↓reduceIte, advanceOk, noCrossing,
     bind, Except.bind, pure, Except.pure, List.append_nil, Except.ok.injEq] at replayed
   have sameEpoch : getCurrentEpoch advanced = getCurrentEpoch s := by
@@ -694,9 +692,7 @@ private theorem reservedReplay_slotStep :
         (EpochTrace.run_ok_iff.mpr headTrace)
     obtain ⟨recorded, recordOk⟩ := epochBalanceReplay_before middleOk
     obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
-    have nextOk : liftAccessor (liftArith (Uint64.addChecked s.slot 1)) =
-        (Except.ok run.next : Except TransitionError Slot) := by
-      rw [checked]; rfl
+    have nextOk := run.liftedNextOk
     have eventsEq := Except.ok.inj (replayed.symm.trans
       (Step.balanceEvents_epoch_slot ok run.cachedOk nextOk last recordOk advanceOk crossingOk))
     subst advancedEq

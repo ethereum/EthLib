@@ -227,11 +227,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
   have slotUpgrade := processUpgrades_slot upgrades
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
   have sum := run.next_toNat
-  -- The slot replay reads the next slot with its errors lifted.
-  have nextOk : liftAccessor (liftArith (Uint64.addChecked x.state.slot 1)) =
-      (Except.ok run.next : Except TransitionError Slot) := by
-    rw [run.nextOk]
-    rfl
+  have nextOk := run.liftedNextOk
   have epochOk := run.epochedOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have cachedFund := cachedBound run.cachedOk
