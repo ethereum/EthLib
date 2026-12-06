@@ -1,0 +1,88 @@
+module
+
+public import EthLib.Execution.Proofs.Transactions.FrameSteps
+
+/-!
+# Proofs: a frame transaction lowers no nonce
+
+The checks of a frame transaction only read, and each step of its frames keeps or raises every
+nonce.
+
+An approval raises the nonce of the sender, sets a balance and writes storage of the nonce manager.
+
+A rollback returns to an earlier state, whose nonces are at least those of the start.
+
+Source: [EIP-8141][eip-8141].
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#behavior
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution.Transactions
+
+open EthLib.Base
+open EthLib.Execution.Evm
+open EthLib.Execution.FrameTransactions
+open EthLib.Execution.State
+
+variable {fork : Fork}
+
+/-- Every nonce of `start` is at most that of the state, and the state sits on the same block. -/
+def FrameNonceLe (start state : TransactionState) : Prop :=
+  NonceLe start state ∧ state.parent = start.parent
+
+/-- A change that keeps the accounts and the block keeps the order of nonces. -/
+private theorem FrameNonceLe.of_getAccountOptional {start state state' : TransactionState}
+    (h : ∀ address, state'.getAccountOptional address = state.getAccountOptional address)
+    (hp : state'.parent = state.parent) (valid : FrameNonceLe start state) :
+    FrameNonceLe start state' :=
+  ⟨valid.1.trans (NonceLe.of_getAccountOptional h), hp.trans valid.2⟩
+
+/-- Each step of a frame transaction keeps or raises every nonce of `start`, on the same block. -/
+theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironment fork}
+    {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
+    FrameSteps fork blockEnv env gasPrice precompiles (FrameNonceLe start) where
+  read _ valid := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
+  clearTransient valid := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
+  withReads valid _ := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
+  approve _ valid h := by
+    -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
+    have keeps : FrameNonceLe _ _ := rel_of_approved (P := FrameNonceLe)
+      (fun _ => ⟨NonceLe.refl _, rfl⟩) (fun hab hbc => ⟨hab.1.trans hbc.1, hbc.2.trans hab.2⟩)
+      (fun h => ⟨nonceLe_incrementNonce h, TransactionState.parent_incrementNonce h⟩)
+      (fun h => ⟨nonceLe_setAccountBalance h, TransactionState.parent_setAccountBalance h⟩)
+      (fun h => ⟨nonceLe_setStorage h, TransactionState.parent_setStorage h⟩) h
+    exact ⟨valid.1.trans keeps.1, keeps.2.trans valid.2⟩
+  call valid hprep hrun := by
+    -- The first frame only records reads.
+    have keeps : FrameNonceLe _ _ := framePrepare_rel (R := FrameNonceLe)
+      (fun _ => ⟨NonceLe.refl _, rfl⟩) (fun hab hbc => ⟨hab.1.trans hbc.1, hbc.2.trans hab.2⟩)
+      (fun _ _ => ⟨NonceLe.of_getAccountOptional fun _ => rfl, rfl⟩) hprep
+    exact ⟨(valid.1.trans keeps.1).trans fun address => nonce_le_processMessage hrun address,
+      (parent_processMessage hrun).trans (keeps.2.trans valid.2)⟩
+  restore vrun vpoint _ :=
+    -- The rollback reads every account of the earlier state.
+    ⟨vpoint.1.trans (nonceLe_restoreTxState (vrun.2.trans vpoint.2.symm)),
+      vrun.2⟩
+
+/-- A frame transaction that passes its checks lowers no nonce of the block it runs on. -/
+theorem processFrameTransaction_nonceLe {blockEnv : BlockEnvironment fork}
+    {validation : FrameValidation} {env : FrameTxEnv} {fees : FrameFees}
+    {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
+    {chainId : UInt64} {used : BlockGas} {block : BlockState} {tx : FrameTransaction}
+    {included : FrameIncluded fork} {out : FrameTxOutput}
+    (hcheck : checkFrameInclusion chainId blockEnv used (.ofBlock block) tx = .ok included)
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee
+      included.state precompiles = .ok out) :
+    NonceLe (.ofBlock block) out.state := by
+  obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
+  -- The checks only read.
+  have vin : FrameNonceLe (.ofBlock block) included.state :=
+    ⟨NonceLe.of_getAccountOptional fun address => hw.getAccountOptional hp address, hp⟩
+  -- A credit changes only a balance.
+  exact ((frameSteps_nonceLe _).processFrameTransaction (fun valid h =>
+    ⟨valid.1.trans (nonceLe_createEther h), (TransactionState.parent_createEther h).trans valid.2⟩)
+    h vin).1
+
+end EthLib.Execution.Transactions

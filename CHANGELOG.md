@@ -2181,6 +2181,12 @@ Not yet released.
   They state the coverage of the transaction at each index with the new `RunCovered`: through `checkInclusion` and `processTransaction` before Hegotá or for a transaction other than a frame transaction, and through `checkFrameInclusion` and `processFrameTransaction` for a frame transaction.
   New: `applyFrameTransaction_covers`, `applyBodyTransaction_extends`, `applyBodyTransaction_runCovered` and `RunCovered.mono`.
 
+- In Lean, the nonce theorems of a block, its body and a run of blocks now cover the frame transactions of EIP-8141.
+  `applyTransactions_keepsNonces`, `applyTransactions_nonce_gt`, `applyTransactions_sender_nonceAbove`, `applyTransactions_nonce_lt`, `applyBody_keepsNonces`, `applyBody_nonce_gt`, `applyBody_sender_nonceAbove`, `applyBody_nonce_lt`, `ChainRun.nonce_lt` and `ChainRun.eq_of_nonce_eq` (`Blocks/Replay.lean`) no longer ask for blocks with no frame transaction.
+  A frame transaction lowers no nonce (`Transactions.processFrameTransaction_nonceLe`, new `Transactions/FrameNonceLe.lean`, with `Transactions.FrameNonceLe` and `Transactions.frameSteps_nonceLe`), and a transaction whose signature names a sender is no frame transaction (`recoverSender_not_frame`).
+  New: `applyFrameTransaction_keepsNonces` and `applyBodyTransaction_keepsNonces`.
+  `applyBody_exists_recoverSender` and `ChainRun.eq_of_transactionAt` keep the condition (`RunRegular` for a run): a frame transaction has no signature that names a sender.
+
 - In Lean, `stateTransition_eq_error_invalid` (`Blocks/NeverAborts.lean`) now covers the frame transactions of EIP-8141.
   It no longer asks for a block with no frame transaction; from Hegotá, a block with a frame transaction with nonce keys needs the nonce manager of EIP-8250 in the state before it (`nonceManager`, as for `stateTransition_ne_noAccount`).
 
