@@ -14,7 +14,7 @@ Take an account that holds a given code, and an invariant of its storage.
 
 From Cancun, if each call that runs that code there keeps the invariant, so does every transaction.
 
-From Hegotá no transaction runs, so the theorems say nothing there.
+A frame transaction of EIP-8141 has its own theorem.
 
 No frame and no authorization of the transaction may output or set a code that collides with it.
 -/
@@ -402,7 +402,7 @@ theorem goodAt_runTransaction (hyp : CodeHyp code)
     fun hnone => codeAddress_transactionMessage (message := message) hmessage hnone
   obtain ⟨good2, fresh2⟩ :=
     goodAt_processMessageCall hyp frames
-      (.inl (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage]))
+      (.of_none (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage]))
       recipient creates houtput far good1 fresh
   have good3 : GoodAt address code Inv settled := good2.of_keepsAt (keepsAt_settleGas hyp hsettle)
   -- From Cancun, the deletions change only accounts that the transaction created.

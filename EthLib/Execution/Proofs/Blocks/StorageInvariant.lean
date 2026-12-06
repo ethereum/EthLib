@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.Reaches
 public import EthLib.Execution.Proofs.Blocks.SystemCall
+public import EthLib.Execution.Proofs.Transactions.FrameStorageInvariant
 public import EthLib.Execution.Proofs.Transactions.StorageInvariant
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
@@ -14,9 +15,11 @@ From Cancun, if each call that runs that code there keeps the invariant, every b
 
 So the invariant holds in every state that a chain reaches through such blocks.
 
-From Hegotá no block runs, so the theorems say nothing there.
-
 No system call and no transaction may output or set another code with the hash of the given code.
+
+From Hegotá, a frame transaction with nonce keys writes slots of the nonce manager outside its code.
+
+So at the nonce manager, the invariant must survive those writes.
 -/
 
 @[expose] public section
@@ -135,12 +138,12 @@ theorem goodAt_systemCall (hyp : CodeHyp code)
   · rename_i hglam
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
-    exact (goodAt_processMessageCall hyp (framesState hglam) (.inl rfl) recipient creates hcall
+    exact (goodAt_processMessageCall hyp (framesState hglam) (.of_none rfl) recipient creates hcall
       (apart.2 hglam) good fresh).1
   · rename_i hglam
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
-    exact (goodAt_processMessageCall hyp (frames (Nat.lt_of_not_le hglam)) (.inl rfl) recipient
+    exact (goodAt_processMessageCall hyp (frames (Nat.lt_of_not_le hglam)) (.of_none rfl) recipient
       creates hcall (apart.1 (Nat.lt_of_not_le hglam)) good fresh).1
 
 variable (code) in
@@ -165,13 +168,23 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
       -- Each transaction, from the body before it.
-      (∀ before item, FoldVisits (fun before (tx, index) => applyTransaction env index before tx)
+      (∀ before item,
+        FoldVisits (fun before (tx, index) => applyBodyTransaction env index before tx)
           ⟨body, .zero, 0, [], [], []⟩ block.transactions.zipIdx before item →
         ∀ included out,
           checkInclusion env.chainId env before.gas (.ofBlock before.block) item.1 =
             .ok included →
           processTransaction env before.block included item.1 = .ok out →
           TransactionApart code env before.block included item.1 out) ∧
+      -- From Hegotá, each frame transaction, from the body before it.
+      (∀ before item,
+        FoldVisits (fun before (tx, index) => applyBodyTransaction env index before tx)
+          ⟨body, .zero, 0, [], [], []⟩ block.transactions.zipIdx before item →
+        ∀ frame, item.1 = .frame frame → ∀ included,
+          checkFrameInclusion env.chainId env before.gas (.ofBlock before.block) frame =
+            .ok included →
+          FrameTransactionApart code env (included.env frame) included.fees.gasPrice some
+            included.state) ∧
       -- From Pectra, each call to a request contract, from the body before it.
       ∀ txs withdrawn, applyTransactions env body block.transactions = .ok txs →
         (∀ hShapella : .shapella ≤ fork, ∃ tx,
@@ -199,7 +212,8 @@ section Block
 variable (hyp : CodeHyp code) (hfork : .dencun ≤ fork)
   (frames : fork < .glamsterdam → FramesKeepCode address code fork Nat Inv)
   (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
-include hyp hfork frames framesState
+  (framesFrame : .hegota ≤ fork → FramesKeepCode address code fork FrameGasMeter Inv)
+include hyp hfork frames framesState framesFrame
 
 /-- From Cancun, the body of a block keeps the invariant and the account at `address`.
 
@@ -207,10 +221,14 @@ Each call that runs `code` at `address` must keep them, with the gas meter of th
 
 No system call and no transaction of the body may output or set a code that collides with `code`.
 
-From Hegotá, the block must hold no frame transaction. -/
+From Hegotá, a frame transaction with nonce keys writes slots of the nonce manager outside its code.
+
+So at the nonce manager, `Inv` must survive those writes. -/
 theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    (nonceSafe : .hegota ≤ fork →
+      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
+      NonceSafe address Inv)
     (h : applyBody config env block start = .ok output)
     (apart : BodyApart code config env block start)
     (good : GoodAt address code Inv (.ofBlock start)) :
@@ -225,7 +243,7 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
   obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
     startSystemCalls_eq_ok hBody
   obtain ⟨hBeacon, hHistory, hRest⟩ := apart state hState bumped hBump
-  obtain ⟨hTxApart, hRequestApart⟩ := hRest body hBody
+  obtain ⟨hTxApart, hFrameApart, hRequestApart⟩ := hRest body hBody
   -- The DAO transfer.
   have h₀ : P state := by
     unfold daoTransfer at hState
@@ -256,13 +274,29 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       exact hmid
   -- The transactions.
   have h₂ : P txs.body.block := by
-    have hTxs' := applyTransactions_fold_regular regular hTxs
+    rw [applyTransactions_unfold] at hTxs
     refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.block)
-      (fun before item after visits hb hstep => ?_) h₁ hTxs'
+      (fun before item after visits hb hstep => ?_) h₁ hTxs
     obtain ⟨tx, index⟩ := item
-    obtain ⟨included, out, hInclusion, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hstep
-    exact goodAt_join (goodAt_processTransaction hyp hfork frames framesState hRun
-      (hTxApart before (tx, index) visits included out hInclusion hRun) hb) hJoin
+    rcases applyBodyTransaction_cases hstep with ⟨-, hstep⟩ | ⟨frame, rfl, hf, hstep⟩
+    · obtain ⟨included, out, hInclusion, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hstep
+      exact goodAt_join (goodAt_processTransaction hyp hfork frames framesState hRun
+        (hTxApart before (tx, index) visits included out hInclusion hRun) hb) hJoin
+    · -- A frame transaction runs from the state that its checks read.
+      obtain ⟨included, out, hi, ho, hJoin, -⟩ := applyFrameTransaction_eq_ok hstep
+      obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hi
+      -- With nonce keys, the invariant survives their writes.
+      have safe : (included.env frame).tx.nonceKeys = [] ∨ NonceSafe address Inv := by
+        by_cases hk : frame.nonceKeys = []
+        · exact .inl hk
+        · obtain ⟨pre, post, hsplit, -⟩ := visits
+          refine .inr (nonceSafe hf ⟨frame,
+            List.fst_mem_of_mem_zipIdx (k := 0) (x := (Transaction.frame frame, index)) ?_, hk⟩)
+          rw [hsplit]
+          exact List.mem_append_right _ List.mem_cons_self
+      exact goodAt_join (processFrameTransaction_goodAt hyp (framesFrame hf) safe
+        (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
+        (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) ho) hJoin
   -- The withdrawals.
   have h₃ : P withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
@@ -292,16 +326,19 @@ Each call that runs `code` at `address` must keep them, with the gas meter of th
 
 No system call and no transaction of the block may output or set a code that collides.
 
-From Hegotá, the block must hold no frame transaction. -/
+From Hegotá, at the nonce manager, `Inv` must survive the writes of keyed nonces. -/
 theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transaction}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    (nonceSafe : .hegota ≤ fork →
+      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
+      NonceSafe address Inv)
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post)
     (apart : BlockApart code chain block)
     (good : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) := by
   obtain ⟨-, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ :=
-    goodAt_applyBody hyp hfork frames framesState regular hbody (apart hashes hhashes) good
+    goodAt_applyBody hyp hfork frames framesState framesFrame nonceSafe hbody (apart hashes hhashes)
+      good
   have hacc := State.BlockState.getAccount_applyChanges output.block address
   refine ⟨⟨by rw [hacc]; exact hhash, ?_⟩, ?_⟩
   · have e : (TransactionState.ofBlock ⟨output.block.applyChanges, ∅, ∅, ∅, ∅⟩).getCode
@@ -338,18 +375,23 @@ theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
       FramesKeepCode address code fork Nat Inv)
     (framesState : ∀ chain fork block, allowed chain fork block → .glamsterdam ≤ fork →
       FramesKeepCode address code fork StateGasMeter Inv)
+    -- From Hegotá, so does each call of a frame of EIP-8141, with the gas meter of frames.
+    (framesFrame : ∀ chain fork block, allowed chain fork block → .hegota ≤ fork →
+      FramesKeepCode address code fork FrameGasMeter Inv)
     -- No system call and no transaction of the block stores a code that collides with `code`.
     (apart : ∀ chain fork block, allowed chain fork block → BlockApart code chain block)
-    -- From Hegotá, each block holds no frame transaction.
-    (regular : ∀ chain fork block, allowed chain fork block →
-      fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    -- From Hegotá, a frame transaction with nonce keys writes slots of the nonce manager outside
+    -- its code, by EIP-8250, so there the invariant must survive those writes.
+    (nonceSafe : ∀ chain fork block, allowed chain fork block → .hegota ≤ fork →
+      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
+      NonceSafe address Inv)
     {chain chain' : BlockChain} (reaches : chain.Reaches allowed chain')
     (start : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
   reaches.invariant (P := fun state => GoodAt address code Inv (.ofBlock ⟨state, ∅, ∅, ∅, ∅⟩))
     (fun hallowed transition good => goodAt_stateTransition hyp (hforks _ _ _ hallowed)
-      (frames _ _ _ hallowed) (framesState _ _ _ hallowed) (regular _ _ _ hallowed) transition
-      (apart _ _ _ hallowed) good)
+      (frames _ _ _ hallowed) (framesState _ _ _ hallowed) (framesFrame _ _ _ hallowed)
+      (nonceSafe _ _ _ hallowed) transition (apart _ _ _ hallowed) good)
     start
 
 end EthLib.Execution.Blocks

@@ -141,7 +141,7 @@ theorem executeFrame_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bl
   -- The frame reads its target, then its caller when it sends value.
   have v1 : RebuildState fork block (run.state.recordAccountRead target) :=
     valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
-  generalize (if frame.mode = FrameMode.sender then env.tx.sender else ENTRY_POINT) = origin at h
+  generalize frameOrigin env frame = origin at h
   generalize hs2 : (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h
   have v2 : RebuildState fork block s2 := by

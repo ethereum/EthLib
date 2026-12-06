@@ -2067,6 +2067,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the storage invariant of a contract (`Blocks/StorageInvariant.lean`) now covers the frame transactions of EIP-8141.
+  `goodAt_applyBody`, `goodAt_stateTransition` and `BlockChain.Reaches.goodAt` no longer ask for blocks with no frame transaction.
+  From Hegotá they take `FramesKeepCode` with `FrameGasMeter`, the gas meter of frames, and `NonceSafe` when a block holds a frame transaction with nonce keys.
+  `BodyApart` reads the transactions of the body through `applyBodyTransaction`, and gains a clause for frame transactions (`FrameTransactionApart`); before Hegotá that clause says nothing.
+  The new module `Transactions/FrameStorageInvariant.lean` proves `executeFrame_goodAt`, `runFrames_goodAt` and `processFrameTransaction_goodAt`.
+  `Evm.ApproveSafe` asks `NonceSafe` only in a frame transaction with nonce keys, and `ApproveSafe.of_none` gives it for a message in no frame transaction.
+  `GoodAt.of_attemptApproval` is new.
+  `executeFrame` builds the call of a frame with the new `frameCall`, `frameOrigin` and `frameWarm`, and `processFrameTransaction` starts the loop at `FrameLoop.start`; the behaviour is the same.
+
 - In Lean, the honest PQ duties sign with leanXMSS at the leaves of EIP-8530.
   - `constructSingleAttestation` and `getSignedProposerPreferences` take an `XMSSProver`, the BLS key as `Until .pq fork Signatures.SecretKey` and the leanXMSS key as `Since .pq fork Bytes32`; from PQ they sign with the leanXMSS key in place of failing with `noBlsSignatureFromPq`.
   - `XMSSProver` gains the field `proveAggregates`, which `getAggregateStark` calls.

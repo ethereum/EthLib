@@ -97,6 +97,42 @@ def defaultVerifyCode (fork : Fork) (state : TransactionState) (view : FrameView
       else .refused
     | _, _ => .refused
 
+/-- The caller of a frame, which ORIGIN returns at every depth. -/
+def frameOrigin (env : FrameTxEnv) (frame : Frame) : Address :=
+  if frame.mode = .sender then env.tx.sender else ENTRY_POINT
+
+/-- The addresses warm when a frame starts: the journal, the coinbase and the precompiles. -/
+def frameWarm (fork : Fork) (blockEnv : BlockEnvironment fork) (run : FrameRun) :
+    Std.ExtTreeSet Address :=
+  (run.journal.warmAddresses.insert blockEnv.coinbase).insertMany (precompileAddresses fork)
+
+/-- The call of the frame at `index` that runs code: its message and the substate it starts with.
+
+The loop state `run` gives the receipts so far, the warm accesses and the approval context. -/
+def frameCall (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
+    (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
+    (run : FrameRun) : Message fork × Substate :=
+  let tx := env.tx
+  let target := tx.resolveTarget frame
+  let origin := frameOrigin env frame
+  let warm := frameWarm fork blockEnv run
+  -- The execution gas left after the access to the target.
+  let gas := frame.limits.execution.toNat - accountAccessCost fork (target ∉ warm)
+  let txEnv : TransactionEnvironment fork :=
+    { origin, gasPrice, blobVersionedHashes := fun _ => tx.blobVersionedHashes, precompiles,
+      frame := some ⟨env, index, run.receipts⟩ }
+  let message : Message fork :=
+    { blockEnv, txEnv, caller := origin, target := some target, currentTarget := target, gas,
+      reservoir := frame.limits.state.toNat, value := frame.value, data := frame.data,
+      codeAddress := some target, code := .empty, depth := 0, shouldTransferValue := true,
+      -- `VERIFY` and `ASSERT` frames run as a static call.
+      isStatic := frame.mode = .verify ∨ frame.mode = .assert, disablePrecompiles := false }
+  let substate : Substate :=
+    { Substate.empty with
+      accessedAddresses := warm.insert target, accessedStorageKeys := run.journal.warmKeys,
+      frame := run.st }
+  (message, substate)
+
 /-- Run the frame at `index`, with execution gas `budget` and state gas `stateBudget`. -/
 def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
@@ -105,18 +141,14 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   let target := tx.resolveTarget frame
   let budget := frame.limits.execution.toNat
   let stateBudget := frame.limits.state.toNat
-  -- The caller of the frame, which ORIGIN returns at every depth.
-  let origin := if frame.mode = .sender then tx.sender else ENTRY_POINT
+  let origin := frameOrigin env frame
   let view : FrameView := ⟨env, index, run.receipts⟩
-  -- The frame starts warm with the journal, the coinbase and the precompiles.
-  let warm := (run.journal.warmAddresses.insert blockEnv.coinbase).insertMany
-    (precompileAddresses fork)
+  let warm := frameWarm fork blockEnv run
   -- EIP-8141, Behavior: the access to the resolved target, warm or cold, before anything else.
   let access := accountAccessCost fork (target ∉ warm)
   let failed := fun (execution : Nat) => FrameOutcome.mk (failedReceipt execution) 0 run
   if budget < access then return failed budget
   let warm := warm.insert target
-  let gas := budget - access
   -- The frame reads its target.
   let state := run.state.recordAccountRead target
   let run := { run with state }
@@ -139,20 +171,10 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   if frame.value ≠ 0 ∧ (state.getAccount origin).balance.toNat < frame.value.toNat then
     return ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, run⟩
   -- The message of the frame: a top-level call from the caller to the target.
-  let txEnv : TransactionEnvironment fork :=
-    { origin, gasPrice, blobVersionedHashes := fun _ => tx.blobVersionedHashes, precompiles,
-      frame := some view }
-  let message : Message fork :=
-    { blockEnv, txEnv, caller := origin, target := some target, currentTarget := target, gas,
-      reservoir := stateBudget, value := frame.value, data := frame.data,
-      codeAddress := some target, code := .empty, depth := 0, shouldTransferValue := true,
-      -- `VERIFY` and `ASSERT` frames run as a static call.
-      isStatic := frame.mode = .verify ∨ frame.mode = .assert, disablePrecompiles := false }
-  let substate : Substate :=
-    { Substate.empty with
-      accessedAddresses := warm, accessedStorageKeys := run.journal.warmKeys, frame := run.st }
+  --
   -- The entry charges of the frame: a new account for its value, then the code and its delegate.
-  match prepareFirstFrame (Meter := FrameGasMeter) blockEnv.chainId.toNat message state substate
+  let call := frameCall fork blockEnv env gasPrice precompiles index frame run
+  match prepareFirstFrame (Meter := FrameGasMeter) blockEnv.chainId.toNat call.1 state call.2
       [] ((∅ : Std.ExtTreeSet Address).insert tx.sender) with
   | .error (e, read) =>
     if e.aborts then throw e
@@ -276,6 +298,12 @@ def runFrames (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
 
 /-! ## The transaction -/
 
+/-- The frame loop before the first frame, from `state`: no batch, no skip and no prefix end.
+
+The sender starts warm, and nothing else does. -/
+def FrameLoop.start (tx : FrameTransaction) (state : TransactionState) : FrameLoop :=
+  ⟨⟨state, {}, [], ⟨(∅ : Std.ExtTreeSet Address).insert tx.sender, ∅, 0⟩⟩, none, false, none⟩
+
 /-- How a frame transaction settles its gas once its frames ran. -/
 structure FrameSettlement where
   /-- The gas that the payer pays for: its execution gas, held to the floor, plus its state gas. -/
@@ -321,10 +349,7 @@ def processFrameTransaction (fork : Fork) (blockEnv : BlockEnvironment fork)
     (state : TransactionState) (precompiles : Address → Option Address := some) :
     Except FrameExecError FrameTxOutput := do
   let tx := env.tx
-  -- The sender starts warm, and nothing else does.
-  let journal : FrameJournal := ⟨(∅ : Std.ExtTreeSet Address).insert tx.sender, ∅, 0⟩
-  let run ← runFrames fork blockEnv env fees.gasPrice precompiles tx.frames 0
-    ⟨⟨state, {}, [], journal⟩, none, false, none⟩
+  let run ← runFrames fork blockEnv env fees.gasPrice precompiles tx.frames 0 (.start tx state)
   -- No payer at the end makes the transaction invalid.
   let some payer := run.st.payer | throw (.invalid .noPayer)
   -- The gas of each frame that its receipt does not use counts as unused.
