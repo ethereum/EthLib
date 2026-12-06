@@ -381,16 +381,16 @@ theorem processBlockExecution_of_writes
 
 /-- The states that a block reaches in the steps before its operations, each with its step.
 
-Where the fork of the state does not run a step, its state is the state before it. -/
+Where the fork does not run a step, the state after that step is the state before it. -/
 structure StateBeforeOperationsRun (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) where
   /-- The state after the payload of the parent block. -/
   parented : BeaconState preset fork
-  /-- From Gloas, the parent payload step succeeds from the state. -/
+  /-- From Gloas, the parent payload step succeeds from the state before the block. -/
   parentedOk : ∀ gloas : .glamsterdam ≤ fork,
     processParentExecutionPayload config checks state gloas block.body = .ok parented
-  /-- Before Gloas, no parent payload step runs, so it is the state itself. -/
+  /-- Before Gloas, no parent payload step runs, so it is the state before the block. -/
   parentedBefore : fork < .glamsterdam → parented = state
   /-- The state after the header. -/
   headed : BeaconState preset fork
@@ -414,12 +414,12 @@ structure StateBeforeOperationsRun (config : Config) (checks : SignatureChecks)
   /-- From Heze, no vote step runs, so it is the state after the RANDAO reveal. -/
   votedSkipped : .hegota ≤ fork → voted = revealed
 
-/-- The state at which a block starts its operations: the state after the vote. -/
+/-- The state at which a block starts its operations: the state after the vote, if one runs. -/
 abbrev StateBeforeOperationsRun.result {block : BeaconBlock preset fork}
     (run : StateBeforeOperationsRun config checks engine state block) : BeaconState preset fork :=
   run.voted
 
-/-- The steps of a block before its operations run in order, when they succeed.
+/-- When the steps of a block before its operations succeed, a run of them gives the same state.
 
 The parent payload runs from Gloas, the execution part from Bellatrix, and the vote before Heze.
 -/
