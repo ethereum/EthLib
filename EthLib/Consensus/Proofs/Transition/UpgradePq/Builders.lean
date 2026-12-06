@@ -64,10 +64,12 @@ private theorem computeBuilders_getElem? (pre : BeaconState preset .hegota) :
       let old := (pre.builders (by decide)).data[i]
       (computeBuilders pre).data[i.val]? = some
         (match (getBuilderPqRegistrations pre).findRev? (·.builderPubkey == old.pubkey) with
-        | some r => { old with pubkey := requestPubkey ⟨r.pqData⟩ }
+        | some r => { old with
+            pubkey := requestPubkey ⟨r.pqData⟩, xmssPubkey := ⟨r.pqData⟩ }
         | none => { old with
             pubkey := requestPubkey (computeLegacyXmssPubkey old.pubkey.bytes),
-            withdrawableEpoch := min old.withdrawableEpoch (getCurrentEpoch pre) }) := by
+            withdrawableEpoch := min old.withdrawableEpoch (getCurrentEpoch pre),
+            xmssPubkey := computeLegacyXmssPubkey old.pubkey.bytes }) := by
   refine ⟨by simp [computeBuilders], fun i => ?_⟩
   simp only [computeBuilders, Array.getElem?_map, Array.getElem?_eq_getElem i.isLt,
     Option.map_some, Fin.getElem_fin]
@@ -96,11 +98,12 @@ theorem upgradeToPq_builders {config : Config} {pre : BeaconState preset .hegota
       match selected with
       | some r =>
         (post.builders (by decide)).data[i.val]? = some { old with
-          pubkey := requestPubkey ⟨r.pqData⟩ }
+          pubkey := requestPubkey ⟨r.pqData⟩, xmssPubkey := ⟨r.pqData⟩ }
       | none =>
         (post.builders (by decide)).data[i.val]? = some { old with
           pubkey := requestPubkey (computeLegacyXmssPubkey old.pubkey.bytes),
-          withdrawableEpoch := min old.withdrawableEpoch (getCurrentEpoch pre) } := by
+          withdrawableEpoch := min old.withdrawableEpoch (getCurrentEpoch pre),
+          xmssPubkey := computeLegacyXmssPubkey old.pubkey.bytes } := by
   rw [upgradeToPq_builders_eq upgraded]
   obtain ⟨size, each⟩ := computeBuilders_getElem? pre
   refine ⟨size, fun i => ?_⟩
