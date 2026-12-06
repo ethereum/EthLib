@@ -454,21 +454,11 @@ private theorem BuilderDebtSettled.processBuilderDepositRequest {gloas : .glamst
     {request : BuilderDepositRequest} (holds : BuilderDebtSettled state gloas)
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     BuilderDebtSettled after gloas := by
-  unfold Consensus.processBuilderDepositRequest at computed
-  split at computed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ holds
-  cases used : useBuilderPreregistration state request with
-  | none =>
-    simp only [used] at computed
-    cases computed
-    exact holds
-  | some mid =>
-  simp only [used] at computed
-  obtain ⟨_, same⟩ := useBuilderPreregistration_eq used
-  replace holds := BuilderDebtSettled.of_eq (state := state) (after := mid) (by rw [same])
-    (by rw [same]) (by rw [same]) (by rw [same]) holds
-  clear same used
+  rcases processBuilderDepositRequest_cases computed with rfl | ⟨records, computed⟩
+  · exact holds
+  replace holds := BuilderDebtSettled.of_eq (state := state)
+    (after := { state with builderPreregistrations := records }) rfl rfl rfl rfl holds
+  generalize { state with builderPreregistrations := records } = mid at computed holds
   unfold Consensus.applyBuilderDeposit at computed
   split at computed
   · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
