@@ -1085,12 +1085,13 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset}
           pre.registryLifecycle
           (currentEpoch_le_of_chainSteps pre.chainSteps) finite slashedExit fresh
       have counted' := replay.counters counted
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       refine ⟨before, owned', queue', payments ++ [], allocations ++ [], calls ++ calls', initialB,
         history.append (by simpa only [Nat.zero_add] using replay), reserve', assignment',
         erasure', by simpa only [List.length_append, List.length_nil, Nat.add_zero] using
           counted', retired', cover', future', fresh', ?_, ?_, ?_, fun electraY => ?_, ?_,
         originalDown_block pre (Step.block engine signed due ok) down
-          (effectiveKept_processBlock (applySignedBlock_ok ok).2.1)
+          (effectiveKept_processBlock blockRun.processedOk)
           replay.counters_original.2.2.1⟩
       · intro pair member
         rw [List.append_nil] at member

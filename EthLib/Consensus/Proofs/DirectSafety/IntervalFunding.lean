@@ -991,8 +991,9 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block {fork : Fork}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     blockBalanceReplay (config := config) (checks := checks) early engine s signed.message =
       .ok (t, events) := by
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
   obtain ⟨blockEvents, blockReplay⟩ :=
-    blockBalanceReplay_result _ _ early engine signed.message (applySignedBlock_ok ok).2.1
+    blockBalanceReplay_result _ _ early engine signed.message run.processedOk
   simp only [Step.balanceEvents, early, ↓reduceDIte, blockReplay,
     bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
   subst replayed
@@ -1095,8 +1096,9 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block_gloas {fork : Fork}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     gloasBlockBalanceReplay (config := config) (checks := checks) gloas early engine s
       signed.message = .ok (t, events) := by
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
   obtain ⟨blockEvents, blockReplay⟩ := gloasBlockBalanceReplay_result _ _ gloas early engine
-    signed.message (applySignedBlock_ok ok).2.1
+    signed.message run.processedOk
   have notEarly : ¬ fork < .glamsterdam := Nat.not_lt_of_le gloas
   simp only [Step.balanceEvents, notEarly, gloas, early, and_self, ↓reduceDIte, blockReplay,
     bind, Except.bind, pure, Except.pure, Except.ok.injEq] at replayed
@@ -2391,14 +2393,16 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
   | @block fork _ _ engine signed due ok =>
     replace before : fork < .hegota := before
     by_cases pre : fork < .glamsterdam
-    · obtain ⟨events, replay⟩ :=
-        blockBalanceReplay_result _ _ pre engine signed.message (applySignedBlock_ok ok).2.1
+    · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      obtain ⟨events, replay⟩ :=
+        blockBalanceReplay_result _ _ pre engine signed.message blockRun.processedOk
       refine ⟨events, ?_, blockBalanceReplay_bounded pre engine signed.message matched replay⟩
       simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
         Except.pure]
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas before engine
-        signed.message (applySignedBlock_ok ok).2.1
+        signed.message blockRun.processedOk
       refine ⟨events, ?_,
         gloasBlockBalanceReplay_bounded gloas before engine signed.message matched replay⟩
       simp only [Step.balanceEvents, pre, gloas, before, and_self, ↓reduceDIte, replay, bind,
@@ -2470,14 +2474,16 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
   | @block fork _ _ engine signed due ok =>
     replace before : fork < .hegota := before
     by_cases pre : fork < .glamsterdam
-    · obtain ⟨events, replay⟩ :=
-        blockBalanceReplay_result _ _ pre engine signed.message (applySignedBlock_ok ok).2.1
+    · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      obtain ⟨events, replay⟩ :=
+        blockBalanceReplay_result _ _ pre engine signed.message blockRun.processedOk
       refine ⟨events, ?_⟩
       simp only [Step.balanceEvents, pre, ↓reduceDIte, replay, bind, Except.bind, pure,
         Except.pure]
     · have gloas : .glamsterdam ≤ fork := Nat.le_of_not_lt pre
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       obtain ⟨events, replay⟩ := gloasBlockBalanceReplay_result _ _ gloas before engine
-        signed.message (applySignedBlock_ok ok).2.1
+        signed.message blockRun.processedOk
       refine ⟨events, ?_⟩
       simp only [Step.balanceEvents, pre, gloas, before, and_self, ↓reduceDIte, replay, bind,
         Except.bind, pure, Except.pure]
@@ -2910,8 +2916,9 @@ private theorem step_balanceChain {x y : ForkedBeaconState preset}
   have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
   | block engine signed due ok =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     obtain ⟨recorded, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message
-      (applySignedBlock_ok ok).2.1
+      run.processedOk
     simp only [Step.balanceEvents, before, ↓reduceDIte, replay, bind, Except.bind,
       pure, Except.pure, Except.ok.injEq] at replayed
     subst events
@@ -4917,7 +4924,8 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
   have before : x.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   cases step with
   | block engine signed due ok =>
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     obtain ⟨added, replay⟩ := blockBalanceReplay_result _ _ before engine signed.message processed
     have zero := funding_block_credit before engine signed.message matched replay
     simp only [Step.balanceEvents, before, ↓reduceDIte, replay,

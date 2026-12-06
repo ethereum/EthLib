@@ -89,7 +89,8 @@ private theorem same_epoch_balance_le (i high : ℕ) {c a : ForkedBeaconState pr
     (fun _ => by simp [Internal.netScan_nil, Internal.creditScan_nil]) ?_ ?_ r same endEpoch
   · intro f s t engine signed due ok pre' prior within
     have epoch : (getCurrentEpoch t).toNat = (getCurrentEpoch s).toNat := by
-      simp only [getCurrentEpoch, processBlock_slot (applySignedBlock_ok ok).2.1]
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      simp only [getCurrentEpoch, processBlock_slot run.processedOk]
     have before := prior (by simp only at within ⊢; omega)
     have net := Internal.netScan_snoc i high pre' (Step.block engine signed due ok)
     have credit := Internal.creditScan_snoc (fun _ => false) (fun s => decide (s ≠ .rewards)) i high

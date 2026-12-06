@@ -1297,10 +1297,11 @@ private theorem chainStep_kept {forked after : ForkedBeaconState preset}
       simp only [getCurrentEpoch, slot]
     exact ⟨Nat.le_trans advancedGrows grows,
       advancedActive.trans (active.mono (activityFixedEpoch_mono later)), epoch ▸ later⟩
-  | @block _ blockState blockAfter engine signed validateResult computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+  | @block _ blockState _ engine signed validateResult computed =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := blockRun.processedOk
     have kept := stepKeeps_processBlock blockOk
-    have epoch : getCurrentEpoch blockAfter = getCurrentEpoch blockState := by
+    have epoch : getCurrentEpoch blockRun.result = getCurrentEpoch blockState := by
       simp only [getCurrentEpoch, (frame_processBlock blockOk).slot]
     exact ⟨kept.1, kept.2.2, UInt64.le_of_eq epoch.symm⟩
 
@@ -1431,7 +1432,8 @@ theorem ChainStep.exit_assigned_activated {forked after : ForkedBeaconState pres
         (forked := (⟨_, advanced⟩ : ForkedBeaconState preset)) ⟨electra, rfl⟩ upgraded
       exact ExitsStart.of_data_right (exitsStart_advanceSlot electra advancedOk) same.2
     | block engine signed validateResult computed =>
-      obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+      have blockOk := run.processedOk
       exact (blockKeeps_processBlock blockOk).2 electra
   exact starts i v w before later unset set
 

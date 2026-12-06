@@ -4736,7 +4736,8 @@ private theorem CapStep.step {s t : ForkedBeaconState preset}
     CapStepR config s.state t.state ∧ (∀ c, PartialsAt c s.state → PartialsAt c t.state) := by
   cases step with
   | block engine signed due ok =>
-    have block := CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have block := CapStepR.block caps.compounding blockRun.processedOk
     exact ⟨block.1, block.2.1 early⟩
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -4755,7 +4756,8 @@ private theorem CapStepR.run_all {s t : ForkedBeaconState preset}
     refine ih.trans ?_
     cases step with
     | block engine signed due ok =>
-      exact (CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1).1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      exact (CapStepR.block caps.compounding blockRun.processedOk).1
     | slot ok =>
       obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
       exact (CapStepR.slot slotOk).1.trans (CapStep.upgrades caps upgrades).1
@@ -4820,7 +4822,8 @@ private theorem CapStep.run_of {g s t : ForkedBeaconState preset}
     · intro held
       cases step with
       | block _ _ _ ok =>
-        exact (frame_processBlock (applySignedBlock_ok ok).2.1).invariant
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        exact (frame_processBlock blockRun.processedOk).invariant
           (invariant held)
       | slot ok => exact (advanceSlotAcross_invariant (invariant held) ok).1
     · intro genesis aligned finite
@@ -4835,7 +4838,8 @@ private theorem CapStep.run_of {g s t : ForkedBeaconState preset}
       have assigned := (assigned False initialPartials.at).old
       cases step with
       | block engine signed due ok =>
-        exact (CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1).2.2.1 early
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        exact (CapStepR.block caps.compounding blockRun.processedOk).2.2.1 early
           ((shared.append pre).activationExitOrder genesis) valid.exitsOrdered assigned
           finiteBefore capped
           valid.balancesMatch
@@ -4897,7 +4901,8 @@ private theorem run_scheduled_walk {g x : ForkedBeaconState preset}
       obtain ⟨partials, targets⟩ := genesis_reached_queues True genesis
       cases step with
       | block engine signed due ok =>
-        exact (CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1).2.2.2.2
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        exact (CapStepR.block caps.compounding blockRun.processedOk).2.2.2.2
           before (pre.activationExitOrder genesis) valid.exitsOrdered (assigned True partials)
           capped valid.balancesMatch
           (by obtain ⟨_, _, _, _, initialized⟩ := genesis
@@ -5201,8 +5206,9 @@ private theorem preKeyCharge_step {s t : ForkedBeaconState preset}
               ((getCurrentEpoch t.state).toNat - (getCurrentEpoch s.state).toNat) := by
   cases step with
   | block engine signed due ok =>
-    have bound := blocks engine signed.message _ (applySignedBlock_ok ok).2.1
-    have slot := (frame_processBlock (applySignedBlock_ok ok).2.1).slot
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    have bound := blocks engine signed.message _ run.processedOk
+    have slot := (frame_processBlock run.processedOk).slot
     simpa only [electra, ↓reduceDIte, getCurrentEpoch, slot, Nat.sub_self, Nat.mul_zero,
       Nat.add_zero] using bound
   | slot ok =>

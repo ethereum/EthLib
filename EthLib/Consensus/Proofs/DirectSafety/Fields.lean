@@ -593,7 +593,8 @@ private theorem run_bits {g a : ForkedBeaconState preset} (run : Run config chec
       exact ⟨quorum.extend (Run.nil.snoc step), eq.trans epoch.symm⟩
     cases step with
     | block engine signed due ok =>
-      have frame := frame_processBlock (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have frame := frame_processBlock blockRun.processedOk
       exact old frame.justificationBits (by simp [getCurrentEpoch_toNat, frame.slot])
     | slot ok =>
       obtain ⟨cached, weighed, cachedOk, bits, -, -, -, cases⟩ := slot_step ok
@@ -679,7 +680,8 @@ private theorem run_zero {g a : ForkedBeaconState preset} (run : Run config chec
         target.trans current.symm, date.trans epoch.symm⟩
     cases step with
     | block engine signed due ok =>
-      have frame := frame_processBlock (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have frame := frame_processBlock blockRun.processedOk
       exact old frame.justificationBits frame.previousJustified frame.currentJustified
         (by simp [getCurrentEpoch_toNat, frame.slot])
     | slot ok =>
@@ -743,7 +745,8 @@ theorem justified_fields {g a : ForkedBeaconState preset} (run : Run config chec
         exact .inr ⟨history.extend (Run.nil.snoc step)⟩
     cases step with
     | block engine signed due ok =>
-      have frame := frame_processBlock (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have frame := frame_processBlock blockRun.processedOk
       exact old c (field.elim (fun h => .inl (h.trans frame.previousJustified))
         (fun h => .inr (h.trans frame.currentJustified)))
     | slot ok =>
@@ -829,7 +832,8 @@ theorem finalized_field {g a : ForkedBeaconState preset} (run : Run config check
       · exact .inr ⟨call.extend (Run.nil.snoc step), eq.trans same.symm, same ▸ rule⟩
     cases step with
     | block engine signed due ok =>
-      exact keep (frame_processBlock (applySignedBlock_ok ok).2.1).finalized
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      exact keep (frame_processBlock blockRun.processedOk).finalized
     | slot ok =>
       obtain ⟨cached, weighed, cachedOk, -, -, -, lastEq, cases⟩ := slot_step ok
       have cachedFrame := frame_processSlot cachedOk

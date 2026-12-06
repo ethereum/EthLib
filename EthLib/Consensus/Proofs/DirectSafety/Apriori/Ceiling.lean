@@ -2264,7 +2264,8 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
     have same := Option.some.inj (located.symm.trans final)
     subst z
     refine ⟨last, done, balance', debt, ?_, ?_, by omega, ?_, ?_, marks, ?_⟩
-    · rw [kept, effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i.toNat
+    · obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      rw [kept, effectiveKept_processBlock run.processedOk i.toNat
         (Array.getElem?_eq_some_iff.mp middle).1]
       exact effective
     · rw [kept]; exact capped.trans (UInt64.le_iff_toNat_le.mp mono)

@@ -67,7 +67,8 @@ theorem Step.slashedPersistence {x y : ForkedBeaconState preset}
     (step : Step config checks x y) : SlashedPersistence x.state y.state := by
   cases step with
   | block engine signed due ok =>
-    exact .of_frame (frame_processBlock (applySignedBlock_ok ok).2.1)
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    exact .of_frame (frame_processBlock run.processedOk)
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨run, afterEq⟩ := advanceSlot_steps slotOk

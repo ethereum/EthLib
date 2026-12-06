@@ -203,7 +203,8 @@ private theorem GenesisCheckpointsZero.of_chainStep {forked after : ForkedBeacon
           frame.finalized)
       (forked := ⟨forked.fork, advanced⟩) advancedHolds upgraded
   | block engine signed validateResult computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := blockRun.processedOk
     have frame := frame_processBlock blockOk
     exact holds.of_eq frame.previousJustified frame.currentJustified frame.finalized
 

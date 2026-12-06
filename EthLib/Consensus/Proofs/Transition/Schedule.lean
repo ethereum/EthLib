@@ -166,7 +166,8 @@ theorem Step.onSchedule (ordered : config.ForkEpochsOrdered)
   | slot ok => exact advanceSlotAcross_onSchedule ordered on ok
   | block engine signed _ ok =>
     unfold OnSchedule
-    rw [(frame_processBlock (applySignedBlock_ok ok).2.1).slot]
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    rw [(frame_processBlock blockRun.processedOk).slot]
     exact on
 
 /-- When the forks start in order, a run that starts on the schedule stays on it. -/

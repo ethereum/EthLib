@@ -366,7 +366,8 @@ theorem stateTransitionAcross_invariant {fork : Fork} {engine : ExecutionEngine 
     Invariant after ∧ forked.state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch := by
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
   obtain ⟨advancedHolds, first⟩ := processSlotsAcross_invariant holds slotsOk
-  obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+  have blockOk := run.processedOk
   have frame := frame_processBlock blockOk
   refine ⟨frame.invariant advancedHolds, ?_⟩
   rw [frame.finalized]

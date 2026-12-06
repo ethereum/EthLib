@@ -399,7 +399,8 @@ theorem ChainRoots.of_chainStep
   cases step with
   | slot computed => exact ChainRoots.of_advanceSlotAcross window holds computed recorded
   | block engine signed validateResult applied =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+    have blockOk := blockRun.processedOk
     have frame := frame_processBlock blockOk
     exact holds.congr frame.slot (processBlock_blockRoots blockOk) frame.currentJustified
       frame.previousJustified frame.finalized
@@ -434,7 +435,8 @@ private theorem Step.slot_cases {middle last : ForkedBeaconState preset}
   cases step with
   | slot computed => exact .inl (advanceSlotAcross_cases computed).1
   | block engine signed due applied =>
-    exact .inr (processBlock_slot (applySignedBlock_ok applied).2.1)
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+    exact .inr (processBlock_slot blockRun.processedOk)
 
 /-- Each state of a run is at or below the slot of the last state. -/
 private theorem Run.slot_le_last {first last : ForkedBeaconState preset}
@@ -471,7 +473,8 @@ private theorem Step.read_cases {middle last : ForkedBeaconState preset}
     · exact .inl old
     · exact .inr ⟨same, succ⟩
   | block engine signed due applied =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+    have blockOk := blockRun.processedOk
     rw [getBlockRootAtSlot_congr (processBlock_slot blockOk) (processBlock_blockRoots blockOk)]
       at read
     exact .inl ⟨(getBlockRootAtSlot_read read).1, read⟩
@@ -509,7 +512,8 @@ theorem Run.invariant {first last : ForkedBeaconState preset}
     cases step with
     | slot computed => exact (advanceSlotAcross_invariant ih computed).1
     | block engine signed due applied =>
-      exact (frame_processBlock (applySignedBlock_ok applied).2.1).invariant ih
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+      exact (frame_processBlock blockRun.processedOk).invariant ih
 
 /-- A state reached from genesis has one balance for each validator. -/
 theorem reachable_balancesMatch {g x : ForkedBeaconState preset}

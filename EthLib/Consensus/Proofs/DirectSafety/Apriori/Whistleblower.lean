@@ -789,7 +789,8 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
     (Step.balanceEvents_block early replayed)
   have sites := step.balanceEvents_sites early (run_justified_separated shared genesis).1
     compounding replayed
-  have slot : t.slot = s.slot := (frame_processBlock (applySignedBlock_ok ok).2.1).slot
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+  have slot : run.result.slot = s.slot := (frame_processBlock run.processedOk).slot
   intro e member
   obtain ⟨bounded, forkLe, sources⟩ := limits e member
   refine kept_credits_le_fund e n keep bounded sources ?_ ?_
@@ -803,8 +804,8 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
     have later := passEpoch source
     obtain ⟨-, -, -, -, -, lower, -⟩ := replay_event_provenance shared (Run.nil.snoc step)
       genesis early _ (Nat.le_succ _) events (single_balanceEvents step replayed) e member
-    have same : getCurrentEpoch t = getCurrentEpoch s := by simp [getCurrentEpoch, slot]
-    change (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch t).toNat at later
+    have same : getCurrentEpoch run.result = getCurrentEpoch s := by simp [getCurrentEpoch, slot]
+    change (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch run.result).toNat at later
     change (getCurrentEpoch s).toNat ≤ (getCurrentEpoch e.before.state).toNat at lower
     rw [same] at later
     omega

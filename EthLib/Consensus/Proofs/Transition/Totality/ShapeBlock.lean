@@ -631,7 +631,8 @@ theorem stateTransitionAcross_shaped {fork : Fork} {engine : ExecutionEngine pre
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
   simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, _, advancedOk⟩ := slotsOk
-  exact processBlock_shaped caps.compounding (applySignedBlock_ok applied).2.1
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+  exact processBlock_shaped caps.compounding run.processedOk
     (advanceSlotsAcross_shaped caps advancedOk shaped)
 
 end EthLib.Consensus

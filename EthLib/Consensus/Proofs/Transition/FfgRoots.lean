@@ -398,7 +398,8 @@ theorem RootsAbove.of_chainStep (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     exact (RootsAbove.of_advanceSlot positive window holds links advancedOk).congr slot roots
       previous current
   | block engine signed validateResult applied =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have blockOk := run.processedOk
     have frame := frame_processBlock blockOk
     exact holds.congr frame.slot (processBlock_blockRoots blockOk) frame.previousJustified
       frame.currentJustified

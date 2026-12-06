@@ -132,8 +132,9 @@ private theorem checkpointPath_zero {g a : ForkedBeaconState preset}
     | block engine signed due ok =>
       -- A block comes after the slot of the latest header, so its slot is not zero.
       have positive : 0 < signed.message.slot.toNat := by
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
         have later := UInt64.lt_iff_toNat_lt.mp
-          (processBlock_parentRoot (applySignedBlock_ok ok).2.1).2.1
+          (processBlock_parentRoot blockRun.processedOk).2.1
         omega
       simp only [Step.headers, blockHeader]
       cases root : (Serialization.Ssz.SszType.hashTreeRoot signed.message.body).toOption <;>

@@ -650,7 +650,8 @@ theorem stateTransitionAcross_advanced {fork : Fork} {engine : ExecutionEngine p
       advanced.slot.toNat = signed.message.slot.toNat ∧
       processBlock config checks engine advanced signed.message = .ok after := by
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
-  have blockOk := (applySignedBlock_ok applied).2.1
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+  have blockOk := run.processedOk
   simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨_, later, advancedOk⟩ := slotsOk
   have laterNat := UInt64.lt_iff_toNat_lt.mp later

@@ -671,7 +671,8 @@ private theorem Step.activationCohortBound {s t : ForkedBeaconState preset}
     (bounded : ActivationCohortBound config s.state) : ActivationCohortBound config t.state := by
   cases step with
   | block engine signed due ok =>
-    exact activationCohortBound_processBlock early (applySignedBlock_ok ok).2.1 bounded
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact activationCohortBound_processBlock early blockRun.processedOk bounded
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
     exact activationCohortBound_upgrades upgrades early (activationCohortBound_advanceSlot
@@ -1041,8 +1042,10 @@ private theorem windowCount_step {x u w : ForkedBeaconState preset}
   cases step with
   | block engine signed due ok =>
     left
-    have kept := (cohorts_block uEarly (applySignedBlock_ok ok).2.1).assigned
-    dsimp only at counts countsAfter kept ⊢
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    have kept := (cohorts_block uEarly run.processedOk).assigned
+    -- The result of the run is the state after the block.
+    dsimp only [ApplySignedBlockRun.result] at counts countsAfter kept ⊢
     omega
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok

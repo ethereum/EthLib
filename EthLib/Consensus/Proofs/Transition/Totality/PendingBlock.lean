@@ -385,7 +385,8 @@ theorem stateTransitionAcross_pending {forked : ForkedBeaconState preset}
   obtain ⟨_, _, advancedOk⟩ := slotsOk
   obtain ⟨wellFormed', resolved', voted', early'⟩ : PendingFacts advanced :=
     PendingFacts.of_advanceSlotsAcross apart ⟨wellFormed, resolved, voted, early⟩ advancedOk
-  have blockOk := (applySignedBlock_ok applied).2.1
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+  have blockOk := run.processedOk
   -- Before Altair, the pending attestations stay well formed and resolved.
   refine ⟨wellFormed'.of_processBlock delay blockOk,
     resolved'.of_processBlock apart wellFormed' blockOk, ?_,
@@ -395,6 +396,6 @@ theorem stateTransitionAcross_pending {forked : ForkedBeaconState preset}
   -- Each keeps its source at the checkpoint.
   by_cases before : fork < .altair
   · exact (voted'.of_processBlock before apart blockOk).mono (Set.subset_univ _)
-  · exact PendingVoted.of_altair (Nat.le_of_not_lt before) after
+  · exact PendingVoted.of_altair (Nat.le_of_not_lt before) run.result
 
 end EthLib.Consensus

@@ -390,7 +390,8 @@ theorem _root_.EthLib.Consensus.Run.slashed_evidence {x a : ForkedBeaconState pr
       cases step with
       | slot ok => exact SlashedKept.advanceSlotAcross ok _ inherited
       | block engine signed due ok =>
-        apply block_backed (applySignedBlock_ok ok).2.1 _ inherited
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        apply block_backed blockRun.processedOk _ inherited
         · intro sl member old found
           exact .inr ⟨_, _, .block engine signed due ok, .last pre _,
             Or.inl ⟨sl, member, old, found, rfl⟩⟩
@@ -423,7 +424,8 @@ theorem _root_.EthLib.Consensus.Run.attestationChecks_of_attesterSlashing
       two.indexed.data = slashing.attestation2.data ∧
       isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data =
         true := by
-  obtain ⟨_, processed, _⟩ := applySignedBlock_ok applied
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+  have processed := blockRun.processedOk
   obtain ⟨input, _, _, _, started, proposers, slashings, -⟩ := processBlock_folds processed
   -- The slashing sits at a position of the attester slashings of the block.
   obtain ⟨pre, post, checked, next, split, earlier, processedS⟩ :=
@@ -444,10 +446,10 @@ theorem _root_.EthLib.Consensus.Run.attestationChecks_of_attesterSlashing
   have inSecond := of_decide_eq_true second
   -- Both attestations are checked at the state where the slashing runs.
   obtain ⟨conflict, oneOk, twoOk⟩ := processAttesterSlashing_checks processedS
-  exact ⟨⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩, checked,
+  exact ⟨⟨⟨fork, before, _, engine, signed, due, applied, member, input, started⟩, checked,
       slashing.attestation1, site _ (.inl rfl),
       ⟨i, first, current, foundCurrent, currentKey⟩, oneOk⟩,
-    ⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩, checked,
+    ⟨⟨fork, before, _, engine, signed, due, applied, member, input, started⟩, checked,
       slashing.attestation2, site _ (.inr rfl),
       ⟨i, inSecond, current, foundCurrent, currentKey⟩, twoOk⟩, rfl, rfl, conflict⟩
 
@@ -468,7 +470,8 @@ theorem _root_.EthLib.Consensus.Run.headerCheck_of_proposerSlashing
     (found : before.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some v) :
     ∃ c : HeaderCheck run v.pubkey, c.slashing = slashing ∧ ProposerConflict slashing := by
-  obtain ⟨_, processed, _⟩ := applySignedBlock_ok applied
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+  have processed := blockRun.processedOk
   obtain ⟨input, _, _, _, started, proposers, -⟩ := processBlock_folds processed
   -- The slashing sits at a position of the proposer slashings of the block.
   obtain ⟨pre, post, checked, next, split, earlier, processedP⟩ :=
@@ -486,7 +489,7 @@ theorem _root_.EthLib.Consensus.Run.headerCheck_of_proposerSlashing
     ((getValidator_eq_ok_iff.mp steps.proposerOk).symm.trans foundCurrent)
   have key : steps.proposer.pubkey = v.pubkey := same ▸ currentKey
   rw [key] at oneOk twoOk
-  exact ⟨⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩, pre, post,
+  exact ⟨⟨⟨fork, before, _, engine, signed, due, applied, member, input, started⟩, pre, post,
     slashing, checked, next, split, earlier, processedP, ⟨current, foundCurrent, currentKey⟩,
     oneOk, twoOk⟩, rfl, steps.sameSlot, steps.sameProposer, steps.distinct⟩
 

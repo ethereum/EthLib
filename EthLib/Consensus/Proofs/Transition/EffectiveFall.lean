@@ -1750,7 +1750,8 @@ private theorem run_partialLedger {x y : ForkedBeaconState preset}
     refine ⟨[], 0, fun _ => 0, ?_⟩
     simp [runQueuePaid]
   · intro f s t engine signed due ok pre ih epochT electraT
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     have epochS : getCurrentEpoch s = getCurrentEpoch x.state := by
       rw [← epochT]
       simp only [getCurrentEpoch, processBlock_slot processed]
@@ -2032,7 +2033,8 @@ private theorem run_floor {x y : ForkedBeaconState preset} (tail : Run config ch
   · intro _ _ _
     exact ⟨0, by simp [Run.blockCount], Nat.zero_le _, fun _ => Nat.zero_le _⟩
   · intro f s t engine signed due ok pre ih withinT epochT clearT
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     have epochS : getCurrentEpoch s = getCurrentEpoch x.state := by
       rw [← epochT]
       simp only [getCurrentEpoch, processBlock_slot processed]
@@ -2105,7 +2107,8 @@ private theorem scores_of_same_epoch {x y : ForkedBeaconState preset}
     (fun _ => rfl)
     (fun _ _ _ ok pre ih aw => by
       have grows := Nat.lt_of_lt_of_le inside pre.registryLifecycle.size_le
-      rw [scoreKept_processBlock (applySignedBlock_ok ok).2.1 grows aw]
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      rw [scoreKept_processBlock blockRun.processedOk grows aw]
       exact ih aw)
     (fun _ _ lastEq cachedOk _ ih aw => by
       subst lastEq
@@ -2122,7 +2125,9 @@ private theorem finalized_of_same_epoch {x y : ForkedBeaconState preset}
   Run.induction_of_same_epoch
     (motive := fun w _ => w.state.finalizedCheckpoint = x.state.finalizedCheckpoint)
     rfl
-    (fun _ _ _ ok _ ih => (frame_processBlock (applySignedBlock_ok ok).2.1).finalized.trans ih)
+    (fun _ _ _ ok _ ih => by
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      exact (frame_processBlock run.processedOk).finalized.trans ih)
     (fun _ _ lastEq cachedOk _ ih => by
       subst lastEq
       obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
@@ -2539,7 +2544,8 @@ theorem effectiveFall_le
           (Array.mem_of_getElem? foundS)
       have tEpoch : getCurrentEpoch t = getCurrentEpoch R.state := by
         rw [← sEpochR]
-        simp only [getCurrentEpoch, processBlock_slot (applySignedBlock_ok ok).2.1]
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        simp only [getCurrentEpoch, processBlock_slot blockRun.processedOk]
       -- The validator stays active at the end of the block, so it exits after the epoch.
       have exiting : ∀ w, t.validators.data[v.toNat]? = some w →
           getCurrentEpoch s < w.exitEpoch := by
@@ -2552,8 +2558,9 @@ theorem effectiveFall_le
         simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at isActiveT
         rw [sEpochR]
         exact isActiveT.2
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       have floor := block_floor (fun _ => caps.compounding) withinT invS.balancesMatch
-        invS.exitsOrdered (applySignedBlock_ok ok).2.1 foundS later capS exiting clearAfter
+        invS.exitsOrdered blockRun.processedOk foundS later capS exiting clearAfter
       rw [effS] at floor
       -- From Altair the sync amount is the one read at `P`, and before it there is none.
       split at floor

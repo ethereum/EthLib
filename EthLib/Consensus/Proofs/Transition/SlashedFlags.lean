@@ -160,7 +160,8 @@ theorem Step.slash_same_epoch {m n : ForkedBeaconState preset} (step : Step conf
     rw [clean] at same
     exact absurd (same.symm.trans slashed) Bool.false_ne_true
   | @block f s t engine signed due ok =>
-    obtain ⟨-, processed, -⟩ := applySignedBlock_ok ok
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    have processed := run.processedOk
     have slot := (frame_processBlock processed).slot
     simp only [getCurrentEpoch, slot]
 

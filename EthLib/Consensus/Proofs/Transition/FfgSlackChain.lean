@@ -325,10 +325,11 @@ theorem blockStepVotes_verified
       vote.1 ∈ indexed.attestingIndices.data.toList ∧ indexed.data = vote.2 ∧
       isValidIndexedAttestation config checks checked indexed = .ok true := by
   obtain ⟨engine, signed, validateResult, state, afterEq, applied, voted⟩ := cast
-  obtain ⟨-, processed, -⟩ := applySignedBlock_ok applied
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+  have processed := run.processedOk
   obtain ⟨input, checked, indexed, started, site, signs, dataEq, valid⟩ :=
     blockVotes_verified apart processed voted
-  exact ⟨engine, signed, validateResult, state, input, checked, indexed, afterEq, applied,
+  exact ⟨engine, signed, validateResult, _, input, checked, indexed, afterEq, applied,
     started, site, signs, dataEq, valid⟩
 
 /-- The properties of a state that the steps of a chain keep.
@@ -484,7 +485,8 @@ theorem invariant_justified_of_chainStep {forked after : ForkedBeaconState prese
       (early.of_advanceSlot advancedOk).of_processUpgrades upgraded,
       (separated.of_advanceSlot early holds.settled advancedOk).of_processUpgrades upgraded⟩
   | block engine signed _ applied =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have blockOk := run.processedOk
     have frame := frame_processBlock blockOk
     exact ⟨frame.invariant holds, early.of_frame frame, separated.of_frame frame⟩
 
@@ -528,7 +530,8 @@ theorem SlackChainInvariant.of_chainStep (positive : 0 < preset.SLOTS_PER_EPOCH.
       rw [previousKept, currentKept]
       exact slack
   | @block _ pre _ engine signed validateResult applied =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have blockOk := run.processedOk
     have frame := frame_processBlock blockOk
     have sub : blockVotes pre signed.message ⊆ attested := fun vote member =>
       hypotheses.applied ⟨engine, signed, validateResult, _, rfl, applied, member⟩

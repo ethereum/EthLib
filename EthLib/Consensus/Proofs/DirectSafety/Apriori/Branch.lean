@@ -762,11 +762,12 @@ private theorem ScoresBelowAt.step_all {m l : ForkedBeaconState preset}
   cases step with
   | @block f before after engine signed due ok =>
     -- A block keeps its slot and the scores of the registry before it.
-    have processed := (applySignedBlock_ok ok).2.1
-    have same : getCurrentEpoch after = getCurrentEpoch before := by
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    have processed := run.processedOk
+    have same : getCurrentEpoch run.result = getCurrentEpoch before := by
       simp only [getCurrentEpoch, (frame_processBlock processed).slot]
     show ScoresBelowAt n (fun i => bound i + config.INACTIVITY_SCORE_BIAS.toNat *
-      ((getCurrentEpoch after).toNat - (getCurrentEpoch before).toNat)) ⟨_, after⟩
+      ((getCurrentEpoch run.result).toNat - (getCurrentEpoch before).toNat)) ⟨_, run.result⟩
     simp only [same, Nat.sub_self, Nat.mul_zero, Nat.add_zero]
     intro later i member score found
     rcases (scoresKept_processBlock processed).2 later i score found with old | zero

@@ -1772,7 +1772,9 @@ private theorem step {x y : ForkedBeaconState preset}
     rw [show getCurrentEpoch y.state = getCurrentEpoch advanced from
       congrArg (computeEpochAtSlot preset) (processUpgrades_slot upgrades)]
     exact rest
-  | block engine signed due ok => exact block holds delay (applySignedBlock_ok ok).2.1
+  | block engine signed due ok =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    exact block holds delay run.processedOk
 
 end PendingConsolidationsOrdered
 

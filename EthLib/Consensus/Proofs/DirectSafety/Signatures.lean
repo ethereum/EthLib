@@ -46,7 +46,8 @@ theorem genesisValidatorsRoot_chainStep {x y : ForkedBeaconState preset}
       ?_ upgraded
     exact (advanceSlot_kept advancedOk).2.1
   | block engine signed _ computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := run.processedOk
     exact (frame_processBlock blockOk).genesisValidatorsRoot
 
 /-- Steps of a chain keep the genesis validators root of their first state. -/

@@ -248,8 +248,9 @@ private theorem block_partial_stages {fork : Fork} {s finish : BeaconState prese
       processBlockExecution config checks engine headed signed.message.body
         (Nat.le_trans (by decide) electra) = .ok executed := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
   obtain ⟨_, _, started, _, _, _⟩ :=
-    processBlock_operationsInput (applySignedBlock_ok applied).2.1
+    processBlock_operationsInput blockRun.processedOk
   obtain ⟨run, -⟩ := started.exists_run
   -- Before Gloas no parent payload runs, so the header runs on the state before the block.
   have headedOk := run.headedOk
@@ -885,8 +886,9 @@ private theorem step_exit_rates
       rw [epoch, balance]
       exact .nil _ _
   | block engine signed due ok =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     exact block_exit_rates (callRate := callRate) (consRate := consRate)  electra early
-        (applySignedBlock_ok ok).2.1 ceiling
+        run.processedOk ceiling
 include callRate consRate consMono in
 private theorem run_exit_rates
     (electraX : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
