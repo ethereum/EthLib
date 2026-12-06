@@ -215,7 +215,7 @@ theorem foldlM_addAttesterFlags_target {total : Gwei} {earned : List UInt64}
 
 /-- From Altair, a target flag that an attestation sets comes from a vote that passed the checks.
 
-With the BLS checks, that vote carries a valid aggregate signature.
+Before PQ, with the BLS checks, that vote carries a valid aggregate signature.
 
 Reading that as its signature assumes that no one forges a BLS aggregate.
 
@@ -229,17 +229,21 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
     (flagged : TargetFlagAt (recentParticipation after altair current) position) :
     -- Either it was there before, or the attestation set it.
     TargetFlagAt (recentParticipation state altair current) position ∨
-      -- Then five facts hold.
+      -- Then six facts hold.
       --
-      -- The indexed attestation exists.
-      ∃ indexed, getIndexedAttestation config state attestation = .ok indexed ∧
-        -- Its aggregate signature passes the checks of the step.
+      -- The attesters of the attestation exist.
+      ∃ attesters, getAttestingIndices config state attestation = .ok attesters ∧
+        -- Before PQ its indexed form passes the signature checks of the step.
         --
         -- With the BLS checks, it verifies under keys that include the attester's.
-        isValidIndexedAttestation config checks state indexed = .ok true ∧
-        -- It holds the data of the attestation, and an attester at that position.
-        indexed.data = attestation.data ∧
-        (∃ attester ∈ indexed.attestingIndices.data, attester.toNat = position) ∧
+        --
+        -- That form lists the attesters, and holds the data of the attestation.
+        (∀ before : fork < .pq, ∃ indexed,
+          getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
+          isValidIndexedAttestation config checks state indexed = .ok true ∧
+          indexed.attestingIndices.data.toList = attesters ∧ indexed.data = attestation.data) ∧
+        -- One attester is at that position.
+        (∃ attester ∈ attesters, attester.toNat = position) ∧
         -- The target epoch is the epoch of those flags.
         attestation.data.target.epoch =
           (if current then getCurrentEpoch state else getPreviousEpoch state) ∧
@@ -249,8 +253,8 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
           else state.previousJustifiedCheckpoint) ∧
         -- The target root is the root of the block at the first slot of that epoch.
         getBlockRoot state attestation.data.target.epoch = .ok attestation.data.target.root := by
-  obtain ⟨⟨recent, -⟩, earned, indexed, _, attesters, updated, _, _, raised, earnedOk,
-    indexedOk, validOk, -, attestersOk, fold, -, raisedOk, written⟩ :=
+  obtain ⟨⟨recent, -⟩, earned, _, attesters, updated, _, _, raised, earnedOk,
+    signed, -, attestersOk, fold, -, raisedOk, written⟩ :=
     processAttestationAltair_reads computed
   have kept :
       recentParticipation after altair current = recentParticipation raised altair current := by
@@ -261,14 +265,17 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
   simp only [BeaconState.putBalance, recentParticipation] at kept
   unfold recentParticipation at flagged
   rw [kept] at flagged
-  obtain ⟨indexed', indexedOk', indices, dataEq, -⟩ :=
-    getIndexedAttestation_of_getAttestingIndices attestersOk
-  rw [indexedOk] at indexedOk'
-  cases indexedOk'
-  have members : ∀ attester ∈ attesters, attester ∈ indexed.attestingIndices.data :=
-    fun _ member => by
-      rw [indices]
-      exact List.mem_toArray.mpr member
+  -- Before PQ the indexed form that the step checks lists the attesters, with the data.
+  have checkedForm : ∀ before : fork < .pq, ∃ indexed,
+      getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
+      isValidIndexedAttestation config checks state indexed = .ok true ∧
+      indexed.attestingIndices.data.toList = attesters ∧ indexed.data = attestation.data := by
+    intro before
+    obtain ⟨indexed, indexedOk, valid⟩ := signed before
+    obtain ⟨indexed', made, listed, dataEq, -⟩ :=
+      getIndexedAttestation_of_getAttestingIndices (.absent before) attestersOk
+    obtain rfl := Except.ok.inj (made.symm.trans indexedOk)
+    exact ⟨indexed', made, valid, by rw [listed, List.toList_toArray], dataEq⟩
   obtain ⟨source, -⟩ := getAttestationParticipationFlagIndices_spec earnedOk
   generalize chosen : (attestation.data.target.epoch == getCurrentEpoch state) = same
     at fold flagged
@@ -279,7 +286,7 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
     · exact .inl (by simpa [recentParticipation] using old)
     have root := getAttestationParticipationFlagIndices_targetRoot earnedOk target
     have other : attestation.data.target.epoch ≠ getCurrentEpoch state := ne_of_beq_false chosen
-    refine .inr ⟨indexed, indexedOk, validOk, dataEq, ⟨attester, members _ member, place⟩,
+    refine .inr ⟨attesters, attestersOk, checkedForm, ⟨attester, member, place⟩,
       recent.resolve_right other, ?_, root⟩
     simpa [other] using source
   · exact .inl (by simpa [setEpochParticipation, recentParticipation] using flagged)
@@ -289,7 +296,7 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
     · exact .inl (by simpa [recentParticipation] using old)
     have root := getAttestationParticipationFlagIndices_targetRoot earnedOk target
     have here : attestation.data.target.epoch = getCurrentEpoch state := beq_iff_eq.mp chosen
-    refine .inr ⟨indexed, indexedOk, validOk, dataEq, ⟨attester, members _ member, place⟩,
+    refine .inr ⟨attesters, attestersOk, checkedForm, ⟨attester, member, place⟩,
       here, ?_, root⟩
     simpa [here] using source
 

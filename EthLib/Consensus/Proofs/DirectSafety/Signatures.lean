@@ -90,16 +90,18 @@ theorem CheckSite.fork_lt_pq {g a : ForkedBeaconState preset} {run : Run config 
 
 /-- The aggregate calls of the accepted checks of indexed attestations that blocks of the run made.
 
-Each call holds the keys that the check read, its signing root as bytes, and the signature. -/
+Each call holds the keys that the check read, its signing root as bytes, and the signature.
+
+Each check before PQ gives one call, since only then does an attestation carry a BLS signature. -/
 def aggregateCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
     Set (Array BLSPubkey × ByteArray × BLSSignature) :=
-  {call | ∃ key, ∃ c : AttestationCheck run key, ∃ domain root,
+  {call | ∃ key, ∃ c : AttestationCheck run key, ∃ domain root, ∃ before : c.fork < .pq,
     (c.indexed.attestingIndices.data.toList.toArray.mapM fun index => do
         return (← liftAccessor (getValidator c.checked index)).pubkey) = .ok call.1 ∧
       getDomain config c.checked DOMAIN_BEACON_ATTESTER (some c.indexed.data.target.epoch) =
         .ok domain ∧
       computeSigningRoot c.indexed.data domain = .ok root ∧
-      call.2 = (packBytes root, c.indexed.signature)}
+      call.2 = (packBytes root, c.indexed.signature before)}
 
 /-- The BLS calls of the accepted checks of slashed headers that blocks of the run made.
 
@@ -246,9 +248,12 @@ def SignedConflict (config : Config) (genesisRoot : Root) (reference : ForkedBea
 
 /-- An accepted check of an indexed attestation that names `key` is a signature by `key`.
 
-This needs the assumption on the aggregate calls of the run. -/
+This needs the assumption on the aggregate calls of the run.
+
+This holds before PQ, while attestations carry a BLS signature. -/
 theorem AttestationCheck.signedIn {g a : ForkedBeaconState preset} {run : Run config checks g a}
-    {key : BLSPubkey} (c : AttestationCheck run key) {signed : BLSPubkey → ByteArray → Prop}
+    {key : BLSPubkey} (c : AttestationCheck run key) (before : c.fork < .pq)
+    {signed : BLSPubkey → ByteArray → Prop}
     (sound : checks.AggregateSoundOn (· ∈ aggregateCalls run) signed) :
     -- The data and domain of the check are a signing of the run, and the signed root is its root.
     ∃ domain root, (c.indexed.data, domain) ∈ attestationSignings run ∧
@@ -259,10 +264,10 @@ theorem AttestationCheck.signedIn {g a : ForkedBeaconState preset} {run : Run co
       SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_BEACON_ATTESTER
         (c.before.forkVersions.versionAt c.indexed.data.target.epoch) c.indexed.data root := by
   obtain ⟨pubkeys, domain, root, keysOk, domainOk, rootOk, verified⟩ :=
-    isValidIndexedAttestation_signature c.valid
+    isValidIndexedAttestation_signature before c.valid
   -- The call is one of the aggregate calls of the run.
-  have call : (pubkeys, packBytes root, c.indexed.signature) ∈ aggregateCalls run :=
-    ⟨key, c, domain, root, keysOk, domainOk, rootOk, rfl⟩
+  have call : (pubkeys, packBytes root, c.indexed.signature before) ∈ aggregateCalls run :=
+    ⟨key, c, domain, root, before, keysOk, domainOk, rootOk, rfl⟩
   -- The data and its domain are one of the attestation signings of the run.
   have signing : (c.indexed.data, domain) ∈ attestationSignings run := ⟨key, c, rfl, domainOk⟩
   obtain ⟨i, member, v, found, rfl⟩ := c.signer
@@ -522,8 +527,10 @@ theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
     rcases checked_of_slashingEvidence evidence with ⟨one, two, conflict⟩ | ⟨c, conflict⟩
     · obtain ⟨f₁, read₁⟩ := (one.lift shared).versionAt genesis one.indexed.data.target.epoch
       obtain ⟨f₂, read₂⟩ := (two.lift shared).versionAt genesis two.indexed.data.target.epoch
-      obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ := (one.lift shared).signedIn votes
-      obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ := (two.lift shared).signedIn votes
+      obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ :=
+        (one.lift shared).signedIn ((one.lift shared).toCheckSite.fork_lt_pq genesis) votes
+      obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ :=
+        (two.lift shared).signedIn ((two.lift shared).toCheckSite.fork_lt_pq genesis) votes
       simp only [AttestationCheck.lift, CheckSite.lift] at first second read₁ read₂
       simp only [AttestationCheck.lift, CheckSite.lift] at signing₁ signing₂ rooted₁ rooted₂
       rw [read₁] at first
@@ -574,15 +581,19 @@ theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
           SignedIn config g.state.genesisValidatorsRoot signed key
             DOMAIN_BEACON_ATTESTER (config.forkVersion f) data root := by
       rcases accepted with accepted | accepted
-      · obtain ⟨c, rfl⟩ := Run.attestationCheck_of_accepted lookahead accepted
+      · obtain ⟨c, rfl⟩ := Run.attestationCheck_of_accepted lookahead
+          (by rw [genesis.phase0]; decide) accepted
         obtain ⟨f, read⟩ := c.versionAt genesis c.indexed.data.target.epoch
         obtain ⟨domain, root, signing, rooted, signs⟩ :=
-          c.signedIn fun _ _ _ call => aggregate _ _ _ (.inl call)
+          c.signedIn (c.toCheckSite.fork_lt_pq genesis) fun _ _ _ call =>
+            aggregate _ _ _ (.inl call)
         exact ⟨f, domain, root, .inl signing, rooted, read ▸ signs⟩
-      · obtain ⟨c, rfl⟩ := Run.attestationCheck_of_accepted lookahead accepted
+      · obtain ⟨c, rfl⟩ := Run.attestationCheck_of_accepted lookahead
+          (by rw [genesis.phase0]; decide) accepted
         obtain ⟨f, read⟩ := c.versionAt genesis c.indexed.data.target.epoch
         obtain ⟨domain, root, signing, rooted, signs⟩ :=
-          c.signedIn fun _ _ _ call => aggregate _ _ _ (.inr call)
+          c.signedIn (c.toCheckSite.fork_lt_pq genesis) fun _ _ _ call =>
+            aggregate _ _ _ (.inr call)
         exact ⟨f, domain, root, .inr signing, rooted, read ▸ signs⟩
     obtain ⟨f₁, domain₁, r₁, signing₁, rooted₁, one⟩ := vote first
     obtain ⟨f₂, domain₂, r₂, signing₂, rooted₂, two⟩ := vote second
@@ -799,7 +810,7 @@ theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash
       data.pubkey = key ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨_, c, _, _, keysOk, _, _, _⟩ := hcall
+  obtain ⟨_, c, _, _, _, keysOk, _, _, _⟩ := hcall
   -- The key is read from the registry of the state that the check reads.
   obtain ⟨index, -, read⟩ := Base.array_mapM_ok_mem keysOk key hkey
   simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at read

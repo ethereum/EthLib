@@ -164,15 +164,9 @@ theorem onAttestation_equivocatingIndices {attestation : Attestation preset fork
     {isFromBlock : Bool}
     (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
     after.equivocatingIndices = store.equivocatingIndices := by
-  unfold onAttestation at attested
-  simp only [bind_ok_iff] at attested
-  obtain ⟨_, _, stored, storing, _, _, _, _, _, _, valid, _, attested⟩ := attested
+  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   have first := storeTargetCheckpointState_equivocatingIndices storing
-  split at attested
-  · simp only [pure, Except.pure, Except.ok.injEq] at attested
-    subst attested
-    exact first
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
+  exact first
 
 /-- From Gloas, a vote of the payload committee keeps the equivocators. -/
 theorem onPayloadAttestationMessage_equivocatingIndices {gloas : .glamsterdam ≤ fork}

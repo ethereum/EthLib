@@ -353,7 +353,7 @@ theorem attestation_proposer_bound {fork : Fork} (s t : BeaconState preset fork)
   by_cases altair : .altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
     -- The proposer reward is the last write to the balances; from Gloas a payment follows.
-    obtain ⟨-, earned, _, total, attesters, updated, numerator, _, after, earnedOk, -, -,
+    obtain ⟨-, earned, total, attesters, updated, numerator, _, after, earnedOk, -,
       totalOk, attestersOk, flagsOk, -, raised, written⟩ := processAttestationAltair_reads ok
     have same : t.balances = after.balances := congrArg (·.balances) written
     refine ⟨(numerator /

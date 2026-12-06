@@ -1244,7 +1244,7 @@ private theorem rise_attestation (altair : .altair ≤ fork) {first s t : Beacon
       Rise ((potential altair first perIncrement t -
         potential altair first perIncrement s) / 448) s t := by
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨-, earned, _, read, attesters, updated, numerator, proposer, raised, -, -, -, readOk, -,
+  obtain ⟨-, earned, read, attesters, updated, numerator, proposer, raised, -, -, readOk, -,
     folded, -, raisedOk, written⟩ := processAttestationAltair_reads computed
   have flags := flagSum_foldlM_addAttesterFlags
     (fun _ _ ok => baseAt_of_getBaseReward altair validators (reads _ · readOk) ok) folded
@@ -1843,7 +1843,7 @@ private theorem attestation_slashings {s t : BeaconState preset fork} {parentSlo
     t.slashings = s.slashings := by
   by_cases altair : .altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨-, _, _, _, _, updated, _, _, raised, -, -, -, -, -, -, -, raisedOk, written⟩ :=
+    obtain ⟨-, _, _, _, updated, _, _, raised, -, -, -, -, -, -, raisedOk, written⟩ :=
       processAttestationAltair_reads ok
     -- Weighing a payment from Gloas changes only the pending payments of builders.
     have last : t.slashings = raised.slashings := by

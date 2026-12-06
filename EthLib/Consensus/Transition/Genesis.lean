@@ -70,6 +70,7 @@ def emptyBody (before : fork < .altair) : BeaconBlockBody preset fork where
     (not_since_of_before_altair before (by decide) during.1).elim
   parentExecutionRequests := fun since =>
     (not_since_of_before_altair before (by decide) since).elim
+  proof := fun since => (not_since_of_before_altair before (by decide) since).elim
 
 /-- The empty state before Altair from which genesis starts.
 

@@ -274,6 +274,10 @@ Before `f` no such proof exists, so the field has one value and holds nothing.
 From `f` on, the field holds one value of `α`. -/
 def Since (f fork : Fork) (α : Type) : Type := f ≤ fork → α
 
+/-- The value of a field that a fork adds, at a fork before it, where there is nothing to hold. -/
+def Since.absent {f fork : Fork} {α : Type} (before : fork < f) : Since f fork α :=
+  fun later => absurd later (Nat.not_le.mpr before)
+
 /-- A field from fork `f`, read at another fork that has it exactly when the first does. -/
 def Since.congr {f a b : Fork} {α : Type} (h : f ≤ a ↔ f ≤ b) (x : Since f a α) : Since f b α :=
   fun hb => x (h.mpr hb)

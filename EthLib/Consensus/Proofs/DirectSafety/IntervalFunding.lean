@@ -712,21 +712,10 @@ private theorem attesterLimits_result {fork : Fork} {s t : BeaconState preset fo
     (ok : processAttesterSlashing config checks s sl = .ok t) :
     ∃ limit, slashingLimits (slashingIndices sl) s = .ok limit := by
   obtain ⟨_, first, _⟩ := processAttesterSlashing_checks ok
-  obtain ⟨_, _, _, pubkeys, _⟩ := isValidIndexedAttestation_signature first
   apply slashingLimits_result
   intro i member
   rw [slashingIndices, mem_sortedSet, List.mem_filter, decide_eq_true_iff] at member
-  rw [Array.mapM_eq_mapM_toList] at pubkeys
-  change (do
-    let keys ← sl.attestation1.attestingIndices.data.toList.mapM
-      (fun index => do return (← liftAccessor (getValidator s index)).pubkey)
-    pure keys.toArray) = .ok _ at pubkeys
-  rw [bind_ok_iff] at pubkeys
-  obtain ⟨keys, mapped, _⟩ := pubkeys
-  obtain ⟨key, computed⟩ := mapM_ok_of_mem mapped i (by simpa using member.1)
-  simp only [bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨v, found, _⟩ := computed
-  exact ⟨v, found⟩
+  exact isValidIndexedAttestation_getValidator first i (by simpa using member.1)
 
 private theorem attestationCredit_result {fork : Fork} {s t : BeaconState preset fork}
     {att : Attestation preset fork} {parent : Slot}
@@ -734,7 +723,7 @@ private theorem attestationCredit_result {fork : Fork} {s t : BeaconState preset
     ∃ credit, attestationCredit config s att parent = .ok credit := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at ok
-    obtain ⟨-, earned, _, total, attesters, updated, numerator, _, _, earnedOk, -, -, totalOk,
+    obtain ⟨-, earned, total, attesters, updated, numerator, _, _, earnedOk, -, totalOk,
       attestersOk, resultOk, -⟩ := ok
     simp only [attestationCredit, altair, ↓reduceDIte, bind_ok_iff, liftAccessor_ok]
     exact ⟨_, earned, earnedOk, total, totalOk, attesters, attestersOk,
@@ -1017,8 +1006,10 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
     randaoOk, eth1Ok⟩, operationsOk, _, syncOk⟩ := processBlock_operationsInput ok
   simp only [gloas, bellatrix, early, ↓reduceDIte] at paidOk executionOk eth1Ok
   rw [dite_eq_left altair] at syncOk
-  simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, early, bind_ok_iff,
-    ← Array.foldlM_toList] at operationsOk
+  -- Before PQ the operations check no proof.
+  have notPq : ¬.pq ≤ fork := Nat.not_le.mpr altair.2
+  simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, early, notPq,
+    bind_ok_iff, ← Array.foldlM_toList] at operationsOk
   obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
     attestedSlashesOk, attested, attestedOk, exited, exitedOk, changed, changedOk,
     payloadOk⟩ := operationsOk

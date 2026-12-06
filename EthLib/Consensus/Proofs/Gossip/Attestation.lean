@@ -436,7 +436,8 @@ theorem validateBeaconAttestation_eq
     (committeeOf : getBeaconCommittee config state attestation.data.slot attestation.data.index =
       .ok committee)
     (attesterOf : firstAttester committee attestation.aggregationBits.bits = some attester)
-    (indexedOf : getIndexedAttestation config state attestation = .ok indexed)
+    (indexedOf : getIndexedAttestation config state attestation
+      (.absent (Nat.lt_trans early (by decide))) = .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteAncestryOutcome store attestation.data.beaconBlockRoot
       attestation.data.target = .ok ancestry) :
@@ -484,7 +485,8 @@ theorem validateBeaconAttestation_eq_accept
     (committeeOf : getBeaconCommittee config state attestation.data.slot attestation.data.index =
       .ok committee)
     (attesterOf : firstAttester committee attestation.aggregationBits.bits = some attester)
-    (indexedOf : getIndexedAttestation config state attestation = .ok indexed)
+    (indexedOf : getIndexedAttestation config state attestation
+      (.absent (Nat.lt_trans early (by decide))) = .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteAncestryOutcome store attestation.data.beaconBlockRoot
       attestation.data.target = .ok ancestry) :
@@ -528,7 +530,8 @@ theorem validateBeaconAttestation_ignored
     (committeeOf : getBeaconCommittee config state attestation.data.slot attestation.data.index =
       .ok committee)
     (attesterOf : firstAttester committee attestation.aggregationBits.bits = some attester)
-    (indexedOf : getIndexedAttestation config state attestation = .ok indexed)
+    (indexedOf : getIndexedAttestation config state attestation
+      (.absent (Nat.lt_trans early (by decide))) = .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteAncestryOutcome store attestation.data.beaconBlockRoot
       attestation.data.target = .ok ancestry) :
@@ -569,7 +572,8 @@ theorem validateBeaconAttestation_recordAttestation
     (committeeOf : getBeaconCommittee config state attestation.data.slot attestation.data.index =
       .ok committee)
     (attesterOf : firstAttester committee attestation.aggregationBits.bits = some attester)
-    (indexedOf : getIndexedAttestation config state attestation = .ok indexed)
+    (indexedOf : getIndexedAttestation config state attestation
+      (.absent (Nat.lt_trans early (by decide))) = .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteAncestryOutcome store attestation.data.beaconBlockRoot
       attestation.data.target = .ok ancestry)
@@ -696,7 +700,8 @@ theorem validateAggregateInCommittee_eq_accessors (before : fork < .pq) :
           DOMAIN_AGGREGATE_AND_PROOF data.target.epoch proof aggregator.pubkey
           (signed.signature before)
         (rejectUnless signedByAggregator "invalid aggregator signature").andThenM fun _ => do
-        let indexed ← (getIndexedAttestation config state aggregate).mapError .accessor
+        let indexed ← (getIndexedAttestation config state aggregate (.absent before)).mapError
+          .accessor
         let valid ← (isValidIndexedAttestation config checks state indexed).mapError .transition
         (rejectUnless valid "invalid aggregate signature").andThenM fun _ =>
         voteOutcome store statuses data) := by
@@ -785,7 +790,8 @@ theorem validateAggregateInCommittee_eq
     (signedOf : isValidSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
       (signed.signature before) = .ok byAggregator)
-    (indexedOf : getIndexedAttestation config state signed.message.aggregate = .ok indexed)
+    (indexedOf : getIndexedAttestation config state signed.message.aggregate (.absent before) =
+      .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
     validateAggregateInCommittee config checks seen store statuses signed index currentTimeMs =
@@ -846,7 +852,8 @@ theorem validateAggregateInCommittee_eq_accept
     (signedOf : isValidSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
       (signed.signature before) = .ok byAggregator)
-    (indexedOf : getIndexedAttestation config state signed.message.aggregate = .ok indexed)
+    (indexedOf : getIndexedAttestation config state signed.message.aggregate (.absent before) =
+      .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
     validateAggregateInCommittee config checks seen store statuses signed index currentTimeMs =
@@ -900,7 +907,8 @@ theorem validateAggregateInCommittee_ignored
     (signedOf : isValidSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
       (signed.signature before) = .ok byAggregator)
-    (indexedOf : getIndexedAttestation config state signed.message.aggregate = .ok indexed)
+    (indexedOf : getIndexedAttestation config state signed.message.aggregate (.absent before) =
+      .ok indexed)
     (signature : isValidIndexedAttestation config checks state indexed = .ok valid)
     (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
     (∃ reason, validateAggregateInCommittee config checks seen store statuses signed index

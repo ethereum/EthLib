@@ -168,15 +168,9 @@ private theorem onAttestation_keeps {checks : SignatureChecks}
     {attestation : Attestation preset fork} {isFromBlock : Bool} {after : Store preset fork}
     (attested : a.onAttestation config checks attestation isFromBlock = .ok after) :
     Fixes a after := by
-  unfold onAttestation at attested
-  simp only [bind_ok_iff] at attested
-  obtain ⟨_, _, stored, storing, _, _, _, _, _, _, valid, _, attested⟩ := attested
-  split at attested
-  · simp only [pure, Except.pure, Except.ok.injEq] at attested
-    subst attested
-    exact (storeTargetCheckpointState_keeps storing).trans (Fixes.of_fields (by rfl) (by rfl)
-      (fun _ => by rfl) (fun _ => by rfl) (fun _ => by rfl))
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
+  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  exact (storeTargetCheckpointState_keeps storing).trans (Fixes.of_fields (by rfl) (by rfl)
+    (fun _ => by rfl) (fun _ => by rfl) (fun _ => by rfl))
 
 private theorem onAttesterSlashing_keeps {checks : SignatureChecks}
     {slashing : AttesterSlashing preset fork} {after : Store preset fork}

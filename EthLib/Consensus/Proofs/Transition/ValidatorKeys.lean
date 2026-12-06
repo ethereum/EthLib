@@ -47,10 +47,12 @@ So it is enough that both registries are prefixes of the keys of a common state.
 
 The signers must be in the other registry.
 
-The two states must agree on the fork versions and the genesis validators root. -/
+The two states must agree on the fork versions and the genesis validators root.
+
+This holds before PQ, while attestations carry a BLS signature. -/
 theorem isValidIndexedAttestation_of_keys {post : Fork} {one other : BeaconState preset fork}
     {common : BeaconState preset post}
-    {indexed : IndexedAttestation preset fork}
+    {indexed : IndexedAttestation preset fork} (before : fork < .pq)
     (valid : isValidIndexedAttestation config checks one indexed = .ok true)
     (oneKeys : validatorKeys one <+: validatorKeys common)
     (otherKeys : validatorKeys other <+: validatorKeys common)
@@ -67,7 +69,7 @@ theorem isValidIndexedAttestation_of_keys {post : Fork} {one other : BeaconState
       (Validator.pubkey <$> liftAccessor (getValidator other index)) =
         (Validator.pubkey <$> liftAccessor (getValidator one index)) := by
     intro index member
-    obtain ⟨pubkeys, -, -, pubkeysOk, -⟩ := isValidIndexedAttestation_signature valid
+    obtain ⟨pubkeys, -, -, pubkeysOk, -⟩ := isValidIndexedAttestation_signature before valid
     simp only [bind_pure_comp, Array.mapM_eq_mapM_toList] at pubkeysOk
     obtain ⟨ys, mappedOk⟩ : ∃ ys, indexed.attestingIndices.data.toList.mapM
         (fun index => Validator.pubkey <$> liftAccessor (getValidator one index)) = .ok ys := by
@@ -95,7 +97,7 @@ theorem isValidIndexedAttestation_of_keys {post : Fork} {one other : BeaconState
       getDomain config one DOMAIN_BEACON_ATTESTER (some indexed.data.target.epoch) := by
     simp only [getDomain, Option.getD_some, forkVersions, genesisValidatorsRoot]
   unfold isValidIndexedAttestation at valid ⊢
-  simp only [bind_pure_comp, Array.mapM_eq_mapM_toList] at valid ⊢
+  simp only [before, ↓reduceDIte, bind_pure_comp, Array.mapM_eq_mapM_toList] at valid ⊢
   -- The two reads of the keys agree on every signer, so the two maps agree.
   rw [mapM_congr keys, domain]
   exact valid

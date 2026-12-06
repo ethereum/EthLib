@@ -75,9 +75,10 @@ def getAggregateSignatureOf (args : String × String × List ByteArray) :
     Result (Option ByteArray) := do
   let (name, fork, attestations) := args
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let ⟨before⟩ ← holds (fork < .pq) s!"no aggregate signature at {fork.name}"
   let attestations ← attestations.mapM (decodeInput (Attestation preset fork))
   let signature ←
-    toResult none ((getAggregateSignature attestations).mapError ValidatorDutyError.bls)
+    toResult none ((getAggregateSignature before attestations).mapError ValidatorDutyError.bls)
   return signature.map packBytes
 
 /-- The aggregate of the signatures of attestations, as 96 bytes, or none at infinity.

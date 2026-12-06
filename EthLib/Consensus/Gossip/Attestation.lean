@@ -172,7 +172,7 @@ def isAggregator (committeeSize : Nat) (selectionProof : BLSSignature) : Bool :=
 
 /-- Before Electra: the checks of an attestation on a subnet, at a time in milliseconds. -/
 def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (_early : fork < .pectra) (attestation : Attestation preset fork)
+    (store : Store preset fork) (early : fork < .pectra) (attestation : Attestation preset fork)
     (currentTimeMs subnetId : UInt64) : Except ForkChoiceError ValidationResult :=
   let data := attestation.data
   let bits := attestation.aggregationBits.bits
@@ -213,7 +213,8 @@ def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen
   (ignoreUnless (!seen.attestationValidatorEpochs.contains (data.target.epoch, attester))
     "already seen attestation for this epoch and validator").andThenM fun _ => do
   -- REJECT unless the attestation, in indexed form, is valid: its attester signed its data.
-  let indexed ← (getIndexedAttestation config state attestation).mapError .accessor
+  let indexed ← (getIndexedAttestation config state attestation
+    (.absent (Nat.lt_trans early (by decide)))).mapError .accessor
   let valid ← (isValidIndexedAttestation config checks state indexed).mapError .transition
   (rejectUnless valid "invalid attestation signature").andThenM fun _ =>
   -- The checks of the target and of the finalized checkpoint.
@@ -371,7 +372,7 @@ def aggregateSignaturesOutcome (config : Config) (checks : SignatureChecks)
     -- REJECT unless the aggregate, in indexed form, is valid: its participants signed its data.
     --
     -- The indexed form alone would compute the same participants again.
-    let indexed ← (indexedAttestationOf aggregate participants).mapError .accessor
+    let indexed ← (indexedAttestationOf aggregate participants (.absent before)).mapError .accessor
     let valid ← (isValidIndexedAttestation config checks state indexed).mapError .transition
     (rejectUnless valid "invalid aggregate signature").andThenM next
 

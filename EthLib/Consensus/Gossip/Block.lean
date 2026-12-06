@@ -142,7 +142,9 @@ def checkBlockBodyLimits (_gloas : .glamsterdam ≤ fork) (body : BeaconBlockBod
   (rejectUnless (body.attesterSlashings.data.size ≤ preset.MAX_ATTESTER_SLASHINGS_ELECTRA.toNat)
     "too many attester slashings").andThen fun _ =>
   -- REJECT unless it holds at most `MAX_ATTESTATIONS_ELECTRA` attestations.
-  (rejectUnless (body.attestations.data.size ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat)
+  --
+  -- From PQ the limit is `MAX_ATTESTATIONS_PQ`.
+  (rejectUnless (body.attestations.data.size ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat)
     "too many attestations").andThen fun _ =>
   -- Before Heze, REJECT unless it holds no deposit.
   --

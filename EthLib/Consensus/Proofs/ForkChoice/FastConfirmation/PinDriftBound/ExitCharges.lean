@@ -298,12 +298,15 @@ theorem key_floorR_from (h : Setting config checks g split fin pulled anc counte
   intro m n before step after cut w found
   exact ⟨retained before step after cut w found, guards before step after⟩
 
-/-- From Fusaka on, the parameters are those of Fusaka. -/
-theorem parameters_of_fusaka {fork : Fork} (fusaka : .fusaka ≤ fork) :
+/-- From Fusaka until PQ, the parameters are those of Fusaka.
+
+PQ changes the limit of attestations of a block. -/
+theorem parameters_of_fusaka {fork : Fork} (fusaka : .fusaka ≤ fork) (before : fork < .pq) :
     EthLib.Consensus.parameters preset fork = EthLib.Consensus.parameters preset .fusaka := by
   cases fork <;> first
     | rfl
     | exact absurd fusaka (by decide)
+    | exact absurd before (by decide)
 
 /-- The floor debit of a replay is its penalties plus its sync debits. -/
 theorem floorPenaltyDebit_sum (i : ℕ) (events : List (BalanceEvent preset)) :

@@ -35,18 +35,12 @@ theorem onAttestation_latestMessages_rank {checks : SignatureChecks}
     (attested : store.onAttestation config checks attestation isFromBlock = .ok after)
     (found : store.latestMessages[j]? = some old) :
     ∃ m, after.latestMessages[j]? = some m ∧ old.rank ≤ m.rank := by
-  unfold onAttestation at attested
-  simp only [bind_ok_iff] at attested
-  obtain ⟨_, _, stored, storing, _, _, _, _, indexed, _, _, _, attested⟩ := attested
+  obtain ⟨stored, -, attesters, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   have kept := (storeTargetCheckpointState_kept storing).1
-  split at attested
-  · simp only [pure, Except.pure, Except.ok.injEq] at attested
-    subst attested
-    -- A vote replaces a latest vote only with a later rank.
-    --
-    -- The rank is the target epoch before Gloas, and the slot from Gloas.
-    exact foldl_recordVote_rank indexed.attestingIndices.data.toList (kept ▸ found)
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
+  -- A vote replaces a latest vote only with a later rank.
+  --
+  -- The rank is the target epoch before Gloas, and the slot from Gloas.
+  exact foldl_recordVote_rank attesters (kept ▸ found)
 
 end Store
 

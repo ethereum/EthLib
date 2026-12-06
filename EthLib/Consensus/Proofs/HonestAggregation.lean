@@ -274,38 +274,43 @@ theorem blsAggregateSignatures_eq_error_iff {signatures : Array BLSSignature} {e
   | error other => simp [bind, Except.bind]
   | ok joint => simp [bind, Except.bind, pure, Except.pure]
 
-/-- Keys that signed a message, one for each attestation, give the signatures of those. -/
+/-- Keys that signed a message, one for each attestation, give the signatures of those.
+
+This holds before PQ, while attestations carry a BLS signature. -/
 theorem mapM_sign_eq_of_forall₂ {attestations : List (Attestation preset fork)}
-    {keys : List Signatures.SecretKey} {message : ByteArray}
+    {keys : List Signatures.SecretKey} {message : ByteArray} (before : fork < .pq)
     (signed : List.Forall₂ (fun attestation key =>
-      Signatures.sign key message = .ok attestation.signature) attestations keys) :
+      Signatures.sign key message = .ok (attestation.signature before)) attestations keys) :
     keys.mapM (fun key => Signatures.sign key message) =
-      .ok (attestations.map (·.signature)) :=
+      .ok (attestations.map (·.signature before)) :=
   List.mapM_eq_ok_iff_forall₂.mpr (List.forall₂_map_right_iff.mpr signed.flip)
 
 /-- Honest signatures of attestations on one message aggregate to a signature that verifies.
 
 Each attestation carries the signature of the message by its key, in the order of the keys.
 
-The signatures of the keys must not aggregate to the point at infinity. -/
+The signatures of the keys must not aggregate to the point at infinity.
+
+This holds before PQ, while attestations carry a BLS signature. -/
 theorem fastAggregateVerify_getAggregateSignature
     {attestations : List (Attestation preset fork)} {keys : List Signatures.SecretKey}
-    {message : ByteArray}
+    {message : ByteArray} (before : fork < .pq)
     (signed : List.Forall₂ (fun attestation key =>
-      Signatures.sign key message = .ok attestation.signature) attestations keys)
+      Signatures.sign key message = .ok (attestation.signature before)) attestations keys)
     (nonempty : keys ≠ []) (apart : Signatures.Apart keys message) :
-    ∃ signature, getAggregateSignature attestations = .ok (some signature) ∧
+    ∃ signature, getAggregateSignature before attestations = .ok (some signature) ∧
       Signatures.fastAggregateVerify (keys.map Signatures.skToPk).toArray message
         signature = true := by
   have keysSigned : List.Forall₂ (fun key signature =>
-      Signatures.sign key message = .ok signature) keys (attestations.map (·.signature)) :=
+      Signatures.sign key message = .ok signature) keys
+        (attestations.map (·.signature before)) :=
     List.forall₂_map_right_iff.mpr signed.flip
   -- Keys whose signatures are apart do not sum to zero.
   obtain ⟨signatures, signs, signature, aggregated, verifies⟩ :=
     Signatures.fastAggregateVerify_aggregate keys nonempty
       (Signatures.sum_ne_zero_of_apart nonempty apart) message
   -- Signing is a function, so the signatures of the keys are those of the attestations.
-  rw [mapM_sign_eq_of_forall₂ signed, Except.ok.injEq] at signs
+  rw [mapM_sign_eq_of_forall₂ before signed, Except.ok.injEq] at signs
   subst signs
   refine ⟨signature, ?_, verifies⟩
   rw [getAggregateSignature, blsAggregateSignatures_eq_ok_some_iff]
@@ -378,7 +383,8 @@ theorem constructAttestation_spec {config : Config} {state : BeaconState preset 
         Array.ofFn (fun seat : Fin committee.size =>
           decide (seat.val = committee.idxOf validatorIndex)) ∧
       attestation.data = data ∧
-      getAttestationSignature config state data key = .ok attestation.signature := by
+      getAttestationSignature config state data key =
+        .ok (attestation.signature (Nat.lt_trans before (by decide))) := by
   unfold constructAttestation at built
   obtain ⟨committee, committeeOk, built⟩ := bind_ok_iff.mp built
   rw [mapError_ok_iff] at committeeOk
@@ -484,8 +490,9 @@ theorem constructAggregate_spec {state : BeaconState preset fork} {before : fork
       aggregate.aggregationBits.bits = Array.ofFn (fun seat : Fin committee.size =>
         (attestations.filter (·.data = data)).any (·.aggregationBits.bits.getD seat.val false)) ∧
       aggregate.data = data ∧
-      getAggregateSignature (attestations.filter (·.data = data)) =
-        .ok (some aggregate.signature) := by
+      getAggregateSignature (Nat.lt_trans before (by decide))
+          (attestations.filter (·.data = data)) =
+        .ok (some (aggregate.signature (Nat.lt_trans before (by decide)))) := by
   unfold constructAggregate at built
   split at built
   · simp [throw, throwThe, MonadExceptOf.throw] at built
@@ -568,9 +575,10 @@ theorem exists_constructAggregate_eq_error_iff {state : BeaconState preset fork}
         ∃ committee, getBeaconCommittee config state data.slot data.index = .ok committee ∧
           ((∃ attestation ∈ attestations.filter (·.data = data),
               attestation.aggregationBits.bits.size ≠ committee.size) ∨
-            (∃ error, getAggregateSignature (attestations.filter (·.data = data)) =
-              .error error) ∨
-            getAggregateSignature (attestations.filter (·.data = data)) = .ok none) := by
+            (∃ error, getAggregateSignature (Nat.lt_trans before (by decide))
+              (attestations.filter (·.data = data)) = .error error) ∨
+            getAggregateSignature (Nat.lt_trans before (by decide))
+              (attestations.filter (·.data = data)) = .ok none) := by
   unfold constructAggregate
   generalize attestations.filter (·.data = data) = same
   cases committeeOk : getBeaconCommittee config state data.slot data.index with
@@ -593,7 +601,7 @@ theorem exists_constructAggregate_eq_error_iff {state : BeaconState preset fork}
           fun ⟨attestation, member, other⟩ => by
             simpa [other] using List.find?_eq_none.mp found attestation member
         simp only [sized, false_or]
-        cases getAggregateSignature (first :: rest) with
+        cases getAggregateSignature (Nat.lt_trans before (by decide)) (first :: rest) with
         | error error => simp
         | ok signature =>
           cases signature <;> simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
@@ -700,7 +708,7 @@ theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset 
       ∃ before : fork < .pq, Signatures.aggregate ((singles.filter (fun single =>
           single.data = data ∧ single.committeeIndex = committeeIndex)).map
             (·.signature before)).toArray =
-        .ok aggregate.signature := by
+        .ok (aggregate.signature before) := by
   unfold constructAggregateOfSingleAttestations at built
   split at built
   · rename_i inside
@@ -811,8 +819,9 @@ The fork is PQ or later, where the single attestations carry no BLS signature.
 
 Aggregating the signatures of those single attestations fails, or gives the point at infinity.
 
-When no such single attestation exists, the last fault occurs before PQ: an empty list has no
-aggregate.
+When no such single attestation exists, the last fault occurs before PQ.
+
+An empty list has no aggregate.
 
 The fault of the aggregate reads the BLS signatures, so it comes with a proof that the fork is
 before PQ. -/

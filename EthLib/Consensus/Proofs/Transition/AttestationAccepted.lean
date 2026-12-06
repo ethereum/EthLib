@@ -179,17 +179,9 @@ theorem isValidIndexedAttestation_lt_size {indexed : IndexedAttestation preset f
     ∀ index ∈ indexed.attestingIndices.data.toList,
       index.toNat < state.validators.data.size := by
   intro index member
-  obtain ⟨pubkeys, -, -, keysOk, -⟩ := isValidIndexedAttestation_signature valid
-  rw [Array.mapM_eq_mapM_toList] at keysOk
-  change (do
-    let keys ← indexed.attestingIndices.data.toList.mapM
-      (fun index => do return (← liftAccessor (getValidator state index)).pubkey)
-    pure keys.toArray) = .ok _ at keysOk
-  obtain ⟨keys, mapped, -⟩ := bind_ok_iff.mp keysOk
   -- The key of the index is read, so its validator is found.
-  obtain ⟨key, computed⟩ := mapM_ok_of_mem mapped index member
-  obtain ⟨validator, found, -⟩ := bind_ok_iff.mp computed
-  exact (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp (liftAccessor_ok.mp found))).1
+  obtain ⟨validator, found⟩ := isValidIndexedAttestation_getValidator valid index member
+  exact (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)).1
 
 /-- Distinct indices below a size are at most that many. -/
 theorem length_le_of_toNat_nodup {indices : List ValidatorIndex} {size : Nat}
@@ -283,7 +275,8 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
         state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
     -- The signature check is a hypothesis here: the indexed form passes it.
-    (valid : ∃ indexed, getIndexedAttestation config state attestation = .ok indexed ∧
+    (valid : ∃ indexed, getIndexedAttestation config state attestation
+        (.absent (Nat.lt_trans beforeGloas (by decide))) = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true)
     -- The proposer of the slot is a validator of the registry.
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
@@ -396,8 +389,9 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
   · exact processAttestationAltair_eq_ok_iff.mpr
       ⟨⟨recent, slotEpoch, by
           rw [minAttestationInclusionDelay_of_lt_pq (Nat.lt_trans beforeGloas (by decide))]
-          exact early, deadlineOk, committees⟩, earned, indexed, total, attesters,
-        updated, numerator, proposerIndex, raised, earnedOk, indexedOk, validOk, totalOk,
+          exact early, deadlineOk, committees⟩, earned, total, attesters,
+        updated, numerator, proposerIndex, raised, earnedOk, fun _ => ⟨indexed, indexedOk, validOk⟩,
+        totalOk,
         attestersOk, folded, proposerOk, raisedOk, by rw [dite_eq_right notGloas]⟩
   intro named namedOk matching attester member
   rw [attestersOk, Except.ok.injEq] at namedOk

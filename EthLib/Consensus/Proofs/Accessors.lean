@@ -1928,8 +1928,9 @@ From Gloas the list has no limit.
 
 So the indexed form fails exactly when the signers do, with the same error. -/
 theorem getIndexedAttestation_eq_error_iff {state : BeaconState preset fork}
-    {attestation : Attestation preset fork} {error : AccessorError} :
-    getIndexedAttestation config state attestation = .error error ↔
+    {attestation : Attestation preset fork} {proof : Since .pq fork (AttestationProof preset)}
+    {error : AccessorError} :
+    getIndexedAttestation config state attestation proof = .error error ↔
       getAttestingIndices config state attestation = .error error := by
   simp only [getIndexedAttestation, indexedAttestationOf, bind, Except.bind]
   split
@@ -1945,8 +1946,9 @@ theorem getIndexedAttestation_eq_error_iff {state : BeaconState preset fork}
 
 /-- The signers of an indexed attestation that has a value are the signers of the attestation. -/
 theorem getAttestingIndices_of_getIndexedAttestation {state : BeaconState preset fork}
-    {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
-    (computed : getIndexedAttestation config state attestation = .ok indexed) :
+    {attestation : Attestation preset fork} {proof : Since .pq fork (AttestationProof preset)}
+    {indexed : IndexedAttestation preset fork}
+    (computed : getIndexedAttestation config state attestation proof = .ok indexed) :
     ∃ attesters, getAttestingIndices config state attestation = .ok attesters ∧
       indexed.attestingIndices.data = attesters.toArray := by
   simp only [getIndexedAttestation, indexedAttestationOf, bind, Except.bind] at computed
@@ -1960,8 +1962,9 @@ theorem getAttestingIndices_of_getIndexedAttestation {state : BeaconState preset
 
 /-- The indices of an indexed attestation increase strictly, as its validity check asks. -/
 theorem getIndexedAttestation_sorted {state : BeaconState preset fork}
-    {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
-    (computed : getIndexedAttestation config state attestation = .ok indexed) :
+    {attestation : Attestation preset fork} {proof : Since .pq fork (AttestationProof preset)}
+    {indexed : IndexedAttestation preset fork}
+    (computed : getIndexedAttestation config state attestation proof = .ok indexed) :
     indexed.attestingIndices.data.toList.Pairwise (· < ·) := by
   obtain ⟨attesters, attestersOk, data⟩ := getAttestingIndices_of_getIndexedAttestation computed
   rw [data]
@@ -1969,14 +1972,15 @@ theorem getIndexedAttestation_sorted {state : BeaconState preset fork}
 
 /-- When the signers of an attestation have a value, its indexed form lists them in order. -/
 theorem getIndexedAttestation_of_getAttestingIndices {state : BeaconState preset fork}
-    {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
+    {attestation : Attestation preset fork} (proof : Since .pq fork (AttestationProof preset))
+    {attesters : List ValidatorIndex}
     (computed : getAttestingIndices config state attestation = .ok attesters) :
-    ∃ indexed, getIndexedAttestation config state attestation = .ok indexed ∧
+    ∃ indexed, getIndexedAttestation config state attestation proof = .ok indexed ∧
       indexed.attestingIndices.data = attesters.toArray ∧ indexed.data = attestation.data ∧
-      indexed.signature = attestation.signature := by
+      indexed.signature = attestation.signature ∧ indexed.proof = proof := by
   simp only [getIndexedAttestation, indexedAttestationOf, bind, Except.bind, computed]
   split
-  · exact ⟨_, rfl, rfl, rfl, rfl⟩
+  · exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
   · rename_i over
     exact absurd (fun before => Nat.le_trans (length_getAttestingIndices_le computed)
       (attestation.aggregationBits.bound before)) over

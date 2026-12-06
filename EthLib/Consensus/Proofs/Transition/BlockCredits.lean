@@ -200,8 +200,8 @@ private theorem attestation_credit {attestation : Attestation preset fork}
           recentFlagSum t altair base count := by
   have registry := (processAttestation_registry computed).1
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨⟨recent, slotEpoch, -⟩, earned, _, total, attesters, updated, numerator, proposer,
-    raised, earnedOk, -, -, totalOk, attestersOk, folded, proposerOk, raisedOk, written⟩ :=
+  obtain ⟨⟨recent, slotEpoch, -⟩, earned, total, attesters, updated, numerator, proposer,
+    raised, earnedOk, -, totalOk, attestersOk, folded, proposerOk, raisedOk, written⟩ :=
     processAttestationAltair_reads computed
   -- From Gloas the last write records payment weights, which no balance or flag reads.
   rw [written] at registry ⊢

@@ -275,7 +275,7 @@ private theorem listed_attestation {attestation : Attestation preset fork} {pare
     (listed : Listed s) : Listed t := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨-, _, _, _, _, updated, _, _, _, -, -, -, -, -, folded, -, raisedOk, written⟩ :=
+    obtain ⟨-, _, _, _, updated, _, _, _, -, -, -, -, folded, -, raisedOk, written⟩ :=
       processAttestationAltair_reads ok
     have sized := (foldlM_addAttesterFlags_target folded).1
     obtain ⟨flags, scored, inside⟩ := listed

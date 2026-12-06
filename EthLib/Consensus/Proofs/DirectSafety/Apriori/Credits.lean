@@ -199,8 +199,8 @@ private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset 
       flagPotential previous current base ⟨f, u'⟩ := by
   rw [processAttestation_of_altair altair] at ok
   -- Before Gloas the step ends with the proposer reward.
-  obtain ⟨⟨recent, slotEpoch, -⟩, earned, _, total, attesters, updated, numerator, proposer,
-    earnedOk, -, -, totalOk, attestersOk, flagsOk, -, raised⟩ :=
+  obtain ⟨⟨recent, slotEpoch, -⟩, earned, total, attesters, updated, numerator, proposer,
+    earnedOk, -, totalOk, attestersOk, flagsOk, -, raised⟩ :=
     processAttestationAltair_reads_of_lt_gloas early ok
   -- The credit is the numerator over `448`, rounding down.
   have value : attestationCredit config u att parent = .ok (numerator /

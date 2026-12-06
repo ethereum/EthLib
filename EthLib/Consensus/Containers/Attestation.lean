@@ -48,14 +48,21 @@ def maxAttesters (preset : Preset) (fork : Fork) : Nat :=
     preset.MAX_VALIDATORS_PER_COMMITTEE.toNat * (maxCommitteesPerSlot preset fork).toNat
   else preset.MAX_VALIDATORS_PER_COMMITTEE.toNat
 
-/-- An aggregate vote of validators, with one bit for each validator that signed. -/
+/-- An aggregate vote of validators, with one bit for each validator that signed.
+
+From PQ it carries no signature: a STARK proof elsewhere shows the signatures of its validators.
+
+[EIP-8530][eip-8530] specifies the change.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
+-/
 structure Attestation (preset : Preset) (fork : Fork) where
   /-- One bit for each member of the committees, in committee order, set when it signed. -/
   aggregationBits : ForkBitlist .glamsterdam fork (maxAttesters preset fork)
   /-- What the validators vote for. -/
   data : AttestationData
-  /-- The aggregate signature of the validators whose bit is set. -/
-  signature : BLSSignature
+  /-- Before PQ: the aggregate signature of the validators whose bit is set. -/
+  signature : Until .pq fork BLSSignature
   /-- From Electra: one bit for each committee of the slot, set when it takes part. -/
   committeeBits : Since .pectra fork (Bitvector (maxCommitteesPerSlot preset fork).toNat)
 
@@ -63,36 +70,60 @@ namespace Attestation
 
 /-- The names of the fields of an attestation at a fork, in their order. -/
 def names (fork : Fork) : List String :=
-  ["aggregation_bits", "data", "signature"] ++ sinceNames .pectra fork ["committee_bits"]
+  ["aggregation_bits", "data"] ++ untilNames .pq fork ["signature"] ++
+    sinceNames .pectra fork ["committee_bits"]
 
-/-- From Gloas: the layout of an attestation, its four fields in their order. -/
-def activeFields : List Bool := [true, true, true, true]
+/-- From Gloas: the layout of an attestation, four places in their order.
+
+From PQ the place of the signature stays empty. -/
+def activeFields (fork : Fork) : List Bool :=
+  if .pq ≤ fork then [true, true, false, true] else [true, true, true, true]
 
 instance {preset : Preset} {fork : Fork} : SszType (Attestation preset fork) :=
-  .forkContainer .glamsterdam fork activeFields (names fork)
+  .forkContainer .glamsterdam fork (activeFields fork) (names fork)
     (fun a => (a.aggregationBits, a.data, a.signature, a.committeeBits))
     (fun (aggregationBits, data, signature, committeeBits) =>
       ⟨aggregationBits, data, signature, committeeBits⟩)
 
 end Attestation
 
-/-- An attestation with the indices of the validators that signed, in place of their bits. -/
+/-- An attestation with the indices of the validators that signed, in place of their bits.
+
+Before PQ it carries their aggregate signature.
+
+From PQ it carries a STARK proof of their signatures, as [EIP-8530][eip-8530] specifies.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
+-/
 structure IndexedAttestation (preset : Preset) (fork : Fork) where
   /-- The indices of the validators that signed. -/
   attestingIndices : ForkList .glamsterdam fork ValidatorIndex (maxAttesters preset fork)
   /-- What the validators vote for. -/
   data : AttestationData
-  /-- The aggregate signature of those validators. -/
-  signature : BLSSignature
+  /-- Before PQ: the aggregate signature of those validators. -/
+  signature : Until .pq fork BLSSignature
+  /-- From PQ: the STARK proof of the signatures of those validators. -/
+  proof : Since .pq fork (AttestationProof preset)
 
-/-- From Gloas: the layout of an indexed attestation, its three fields in their order. -/
-def IndexedAttestation.activeFields : List Bool := [true, true, true]
+namespace IndexedAttestation
+
+/-- The names of the fields of an indexed attestation at a fork, in their order. -/
+def names (fork : Fork) : List String :=
+  ["attesting_indices", "data"] ++ untilNames .pq fork ["signature"] ++
+    sinceNames .pq fork ["proof"]
+
+/-- From Gloas: the layout of an indexed attestation.
+
+Before PQ it has three places, and from PQ four, the third of them empty. -/
+def activeFields (fork : Fork) : List Bool :=
+  if .pq ≤ fork then [true, true, false, true] else [true, true, true]
 
 instance {preset : Preset} {fork : Fork} : SszType (IndexedAttestation preset fork) :=
-  .forkContainer .glamsterdam fork IndexedAttestation.activeFields
-    ["attesting_indices", "data", "signature"]
-    (fun a => (a.attestingIndices, a.data, a.signature))
-    (fun (attestingIndices, data, signature) => ⟨attestingIndices, data, signature⟩)
+  .forkContainer .glamsterdam fork (activeFields fork) (names fork)
+    (fun a => (a.attestingIndices, a.data, a.signature, a.proof))
+    (fun (attestingIndices, data, signature, proof) => ⟨attestingIndices, data, signature, proof⟩)
+
+end IndexedAttestation
 
 /-- Evidence that validators signed two attestations that Casper FFG forbids together. -/
 structure AttesterSlashing (preset : Preset) (fork : Fork) where
@@ -165,7 +196,7 @@ def Attestation.upgradeToGloas {preset : Preset} (pre : Attestation preset .fusa
     Attestation preset .glamsterdam where
   aggregationBits := ⟨pre.aggregationBits.bits, fun before => absurd before (by decide)⟩
   data := pre.data
-  signature := pre.signature
+  signature := fun _ => pre.signature (by decide)
   committeeBits := fun _ => pre.committeeBits (by decide)
 
 /-- From Gloas: an indexed attestation of Fulu in its Gloas form, with the same indices. -/
@@ -173,7 +204,8 @@ def IndexedAttestation.upgradeToGloas {preset : Preset} (pre : IndexedAttestatio
     IndexedAttestation preset .glamsterdam where
   attestingIndices := ⟨pre.attestingIndices.data, fun before => absurd before (by decide)⟩
   data := pre.data
-  signature := pre.signature
+  signature := fun _ => pre.signature (by decide)
+  proof := fun later => absurd later (by decide)
 
 /-- From Gloas: an attester slashing of Fulu in its Gloas form. -/
 def AttesterSlashing.upgradeToGloas {preset : Preset} (pre : AttesterSlashing preset .fusaka) :

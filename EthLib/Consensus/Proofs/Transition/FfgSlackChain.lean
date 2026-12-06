@@ -40,7 +40,7 @@ They are those of the attestations of a block whose application takes the first 
 
 The committees are those of the first state.
 
-A block accepts an attestation only when the signature checks accept its aggregate signature. -/
+Before PQ a block accepts an attestation only when the signature checks accept its signature. -/
 def blockStepVotes (config : Config) (checks : SignatureChecks)
     (forked after : ForkedBeaconState preset) : Set (ValidatorIndex × AttestationData) :=
   {vote | ∃ (engine : ExecutionEngine preset forked.fork)
@@ -52,20 +52,22 @@ def blockStepVotes (config : Config) (checks : SignatureChecks)
 
 /-- The state on which an attestation checks its indexed form, and the check.
 
-Before Altair it is the state that the attestation returns, and from Altair its input. -/
+Before Altair it is the state that the attestation returns, and from Altair its input.
+
+This holds before PQ, while attestations carry a BLS signature. -/
 private theorem processAttestation_checked {fork : Fork} {state after : BeaconState preset fork}
-    {parentSlot : Slot} {attestation : Attestation preset fork}
+    {parentSlot : Slot} {attestation : Attestation preset fork} (before : fork < .pq)
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
     ∃ indexed,
-      getIndexedAttestation config (if .altair ≤ fork then state else after) attestation =
-        .ok indexed ∧
+      getIndexedAttestation config (if .altair ≤ fork then state else after) attestation
+        (.absent before) = .ok indexed ∧
       isValidIndexedAttestation config checks (if .altair ≤ fork then state else after)
         indexed = .ok true := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
-    obtain ⟨-, _, indexed, _, _, _, _, _, _, -, indexedOk, validOk, -⟩ := computed
+    obtain ⟨-, _, _, _, _, _, _, _, -, signed, -⟩ := computed
     simp only [altair, ↓reduceIte]
-    exact ⟨indexed, indexedOk, validOk⟩
+    exact signed before
   · obtain ⟨_, _, _, _, _, _, indexed, indexedOk, validOk⟩ :=
       processAttestation_records (Nat.lt_of_not_le altair) computed
     simp only [altair, ↓reduceIte]
@@ -104,8 +106,10 @@ inductive AttestationSite (config : Config) (checks : SignatureChecks) {fork : F
       (earlier : pre.foldlM (processAttestation config checks · parentSlot ·) slashingsDone =
         .ok mid)
       (processed : processAttestation config checks mid parentSlot attestation = .ok next)
-      (indexedOk : getIndexedAttestation config (if .altair ≤ fork then mid else next) attestation =
-        .ok indexed) :
+      -- Before PQ an attestation carries a signature, which the block checks.
+      (before : fork < .pq)
+      (indexedOk : getIndexedAttestation config (if .altair ≤ fork then mid else next) attestation
+        (.absent before) = .ok indexed) :
       AttestationSite config checks input body parentSlot
         (if .altair ≤ fork then mid else next) indexed
 
@@ -187,15 +191,17 @@ private theorem processAttestation_window {fork : Fork}
       (Nat.lt_trans (Nat.lt_of_not_le altair) (by decide))]
     exact ⟨recent, epoch, early⟩
 
-/-- A block checks each of its attestations, and accepts it.
+/-- A block accepts each of its attestations, and before PQ it checks each of them.
 
-The check runs on a state inside the block, after the operations start.
+Its target is the current or the previous epoch of the state before the block.
 
-It checks the indexed form that the state before the block reads, since the attesters agree.
-
-Its target is the current or the previous epoch of that state, and the epoch of its slot.
+That target is also the epoch of its slot.
 
 The attestation was included at least the least inclusion delay after its slot.
+
+Before PQ the check runs on a state inside the block, after the operations start.
+
+It checks the indexed form that the state before the block reads, since the attesters agree.
 
 It holds for any signature checks.
 
@@ -206,21 +212,24 @@ theorem processBlock_attestation_checked
     {block : BeaconBlock preset fork} {attestation : Attestation preset fork}
     (computed : processBlock config checks engine state block = .ok after)
     (included : attestation ∈ block.body.attestations.data) :
-    ∃ (input checked : BeaconState preset fork) (indexed : IndexedAttestation preset fork),
+    ∃ input : BeaconState preset fork,
       OperationsInput config checks engine state block input ∧
-      AttestationSite config checks input block.body state.latestBlockHeader.slot checked
-        indexed ∧
-      -- The check reads the indexed form that the state before the block reads.
-      --
-      -- The two forms agree, since the attesters agree.
-      getIndexedAttestation config state attestation = .ok indexed ∧
-      isValidIndexedAttestation config checks checked indexed = .ok true ∧
       (attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
       -- The attestation was included at least the least inclusion delay after its slot.
       attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
-        state.slot.toNat := by
+        state.slot.toNat ∧
+      -- Before PQ the block checks its indexed form, with the signature, at a site.
+      ∀ before : fork < .pq, ∃ (checked : BeaconState preset fork)
+        (indexed : IndexedAttestation preset fork),
+        AttestationSite config checks input block.body state.latestBlockHeader.slot checked
+          indexed ∧
+        -- The check reads the indexed form that the state before the block reads.
+        --
+        -- The two forms agree, since the attesters agree.
+        getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
+        isValidIndexedAttestation config checks checked indexed = .ok true := by
   obtain ⟨input, proposersDone, slashingsDone, _, started, proposers, slashings, folded, -⟩ :=
     processBlock_folds computed
   -- The attestation sits at a position of the attestations of the block.
@@ -244,28 +253,29 @@ theorem processBlock_attestation_checked
       exact ⟨(processAttestation_registry processedA).1.trans midKept.1,
         (processAttestation_registry processedA).2.trans midKept.2⟩
   -- The attesters at the check are those of the state before the block.
-  obtain ⟨indexed, indexedOk, valid⟩ := processAttestation_checked processedA
   have attesters : getAttestingIndices config (if .altair ≤ fork then mid else next) attestation =
       getAttestingIndices config state attestation :=
     (getAttestingIndices_eq_of_eq (congrArg (·.data) kept.1)
       (congrArg (·.elements) kept.2) attestation).trans same
-  have before : getIndexedAttestation config state attestation = .ok indexed := by
-    rw [← indexedOk]
-    simp only [getIndexedAttestation, attesters]
-  have site : AttestationSite config checks input block.body state.latestBlockHeader.slot
-      (if .altair ≤ fork then mid else next) indexed :=
-    .attestation split proposers slashings earlier processedA indexedOk
-  -- The attestation reads the slot of the state before the block, which the site's frame keeps.
-  have slot : mid.slot = state.slot := by
-    have checkedSlot := site.frame.slot.trans (frame_operationsInput started).slot
-    by_cases altair : Fork.altair ≤ fork
-    · simpa only [altair, ↓reduceIte] using checkedSlot
-    · simp only [altair, ↓reduceIte] at checkedSlot
-      exact (frame_processAttestation processedA).slot.symm.trans checkedSlot
-  refine ⟨input, _, indexed, started, site, before, valid, ?_⟩
+  -- The attestation reads the slot of the state before the block, which the steps before keep.
+  have midFrame : Frame input mid :=
+    (BlockFrame.foldlM (fun _ _ _ ok => frame_processProposerSlashing ok)
+      proposers).toFrame.trans <|
+    (BlockFrame.foldlM (fun _ _ _ ok => frame_processAttesterSlashing ok)
+      slashings).toFrame.trans
+        (Frame.foldlM (fun _ _ _ ok => frame_processAttestation ok) earlier)
+  have slot : mid.slot = state.slot := midFrame.slot.trans (frame_operationsInput started).slot
   have window := processAttestation_window processedA
   simp only [getPreviousEpoch, getCurrentEpoch, slot] at window
-  exact window
+  obtain ⟨recent, epochEq, late⟩ := window
+  refine ⟨input, started, recent, epochEq, late, fun before => ?_⟩
+  obtain ⟨indexed, indexedOk, valid⟩ := processAttestation_checked before processedA
+  have fromState : getIndexedAttestation config state attestation (.absent before) =
+      .ok indexed := by
+    rw [← indexedOk]
+    simp only [getIndexedAttestation, attesters]
+  exact ⟨_, indexed, .attestation split proposers slashings earlier processedA before indexedOk,
+    fromState, valid⟩
 
 /-- A vote of a block that applies is in an indexed attestation that the block checked.
 
@@ -277,11 +287,14 @@ The result also says where in the block the check ran: at an attestation or an a
 
 It holds for any signature checks.
 
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
+
+This holds before PQ, while attestations carry a BLS signature. -/
 theorem blockVotes_verified
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork} {vote : ValidatorIndex × AttestationData}
+    (before : fork < .pq)
     (computed : processBlock config checks engine state block = .ok after)
     (cast : vote ∈ blockVotes config state block) :
     ∃ (input checked : BeaconState preset fork) (indexed : IndexedAttestation preset fork),
@@ -292,11 +305,12 @@ theorem blockVotes_verified
       -- The check ran on a state inside the block, and it accepted.
       isValidIndexedAttestation config checks checked indexed = .ok true := by
   obtain ⟨attestation, included, dataEq, indices, indicesOk, iMem⟩ := cast
-  obtain ⟨input, checked, indexed, started, site, indexedOk, valid, -⟩ :=
+  obtain ⟨input, started, -, -, -, checkedAt⟩ :=
     processBlock_attestation_checked apart computed included
+  obtain ⟨checked, indexed, site, indexedOk, valid⟩ := checkedAt before
   -- The indexed form lists the attesters that the vote used.
   obtain ⟨indexed', indexedOk', listed, indexedData, -⟩ :=
-    getIndexedAttestation_of_getAttestingIndices indicesOk
+    getIndexedAttestation_of_getAttestingIndices (.absent before) indicesOk
   have indexedEq : indexed' = indexed := Except.ok.inj (indexedOk'.symm.trans indexedOk)
   subst indexedEq
   refine ⟨input, checked, indexed', started, site, ?_, ?_, valid⟩
@@ -312,10 +326,13 @@ The voter is among its attesters, and its data is the data of the vote.
 
 It holds for any signature checks.
 
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
+
+This holds before PQ, while attestations carry a BLS signature. -/
 theorem blockStepVotes_verified
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {forked after : ForkedBeaconState preset} {vote : ValidatorIndex × AttestationData}
+    (before : forked.fork < .pq)
     (cast : vote ∈ blockStepVotes config checks forked after) :
     ∃ (engine : ExecutionEngine preset forked.fork)
       (signed : SignedBeaconBlock preset forked.fork) (validateResult : Bool)
@@ -331,7 +348,7 @@ theorem blockStepVotes_verified
   obtain ⟨engine, signed, validateResult, state, afterEq, applied, voted⟩ := cast
   obtain ⟨-, processed, -⟩ := applySignedBlock_ok applied
   obtain ⟨input, checked, indexed, started, site, signs, dataEq, valid⟩ :=
-    blockVotes_verified apart processed voted
+    blockVotes_verified apart before processed voted
   exact ⟨engine, signed, validateResult, state, input, checked, indexed, afterEq, applied,
     started, site, signs, dataEq, valid⟩
 

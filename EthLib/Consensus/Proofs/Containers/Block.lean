@@ -53,14 +53,14 @@ theorem BeaconBlockBody.names_nodup : (BeaconBlockBody.names fork).Nodup := by
       "attester_slashings", "attestations", "deposits", "voluntary_exits", "sync_aggregate",
       "execution_payload", "bls_to_execution_changes", "blob_kzg_commitments",
       "execution_requests", "signed_execution_payload_bid", "payload_attestations",
-      "parent_execution_requests"] : List String).Nodup := by decide
+      "parent_execution_requests", "proof"] : List String).Nodup := by decide
   refine all.sublist ?_
   unfold BeaconBlockBody.names
-  exact ((((((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
+  exact (((((((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
     (List.Sublist.refl _)).append (untilNames_sublist _)).append (List.Sublist.refl _)).append
     (duringNames_sublist _)).append (duringNames_sublist _)).append (duringNames_sublist _)).append
     (duringNames_sublist _)).append (duringNames_sublist _)).append (sinceNames_sublist _)).append
-    (duringNames_sublist _)).append (sinceNames_sublist _)
+    (duringNames_sublist _)).append (sinceNames_sublist _)).append (sinceNames_sublist _)
 
 /-- At Fulu, the fields of a body are those of Electra, in their order. -/
 theorem BeaconBlockBody.names_fusaka :
@@ -87,11 +87,14 @@ theorem BeaconBlockBody.names_hegota :
         "signed_execution_payload_bid", "payload_attestations", "parent_execution_requests"] := by
   decide
 
-/-- At PQ, the sync aggregate, the changes of credentials and the payload votes leave the body. -/
+/-- At PQ, the sync aggregate, the changes of credentials and the payload votes leave the body.
+
+The proof of the signatures of the attestations joins it last. -/
 theorem BeaconBlockBody.names_pq :
     BeaconBlockBody.names .pq =
       ["randao_reveal", "graffiti", "proposer_slashings", "attester_slashings", "attestations",
-        "voluntary_exits", "signed_execution_payload_bid", "parent_execution_requests"] := by
+        "voluntary_exits", "signed_execution_payload_bid", "parent_execution_requests",
+        "proof"] := by
   decide
 
 /-- The place of a named field in the tree of a progressive container, if it has that field.
@@ -122,9 +125,9 @@ theorem BeaconBlockBody.fieldPlace_removed_hegota :
       (BeaconBlockBody.activeFields .hegota)[6]? = some false := by
   decide
 
-/-- Every field of a body at PQ sits at the place it has at Gloas. -/
+/-- Every field of a body at PQ but the proof sits at the place it has at Gloas. -/
 theorem BeaconBlockBody.fieldPlace_pq :
-    ∀ name ∈ BeaconBlockBody.names .pq,
+    ∀ name ∈ BeaconBlockBody.names .pq, name ≠ "proof" →
       fieldPlace (BeaconBlockBody.activeFields .pq) (BeaconBlockBody.names .pq) name =
         fieldPlace (BeaconBlockBody.activeFields .glamsterdam)
           (BeaconBlockBody.names .glamsterdam) name := by
@@ -145,6 +148,14 @@ theorem BeaconBlockBody.fieldPlace_removed_pq :
       (BeaconBlockBody.activeFields .pq)[8]? = some false ∧
       (BeaconBlockBody.activeFields .pq)[9]? = some false ∧
       (BeaconBlockBody.activeFields .pq)[11]? = some false := by
+  decide
+
+/-- At PQ, the proof of the signatures of the attestations sits at place 13, counted from 0.
+
+The Gloas layout has no place 13, so the proof moves no field of Gloas. -/
+theorem BeaconBlockBody.fieldPlace_proof_pq :
+    fieldPlace (BeaconBlockBody.activeFields .pq) (BeaconBlockBody.names .pq) "proof" = some 13 ∧
+      (BeaconBlockBody.activeFields .glamsterdam).length = 13 := by
   decide
 
 /-- Two progressive containers that put a named field at one place address it at one node.

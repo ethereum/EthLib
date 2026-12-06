@@ -211,6 +211,7 @@ theorem BeaconBlockBody.blind_unblind {full : BeaconBlockBody preset fork}
     all_goals first
       | exact absurd h (Nat.not_le_of_lt range.2)
       | exact absurd h.1 (Nat.not_le_of_lt range.2)
+      | exact absurd (Nat.le_trans (by decide) h) (Nat.not_le_of_lt range.2)
 
 /-- From Bellatrix to Fulu, a blinded body fails on its header exactly when the payload's differs.
 -/

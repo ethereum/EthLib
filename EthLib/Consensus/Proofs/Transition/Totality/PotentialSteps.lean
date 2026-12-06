@@ -1172,7 +1172,7 @@ theorem attestation_potential {s t : BeaconState preset fork} {parentSlot : Slot
       supplyPotential t epoch + balanceSum s ≤ supplyPotential s epoch + balanceSum t := by
   by_cases altair : .altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨-, _, _, _, _, updated, _, _, raised, -, -, -, -, -, -, -, raisedOk, written⟩ :=
+    obtain ⟨-, _, _, _, updated, _, _, raised, -, -, -, -, -, -, raisedOk, written⟩ :=
       processAttestationAltair_reads ok
     -- Writing the flags keeps the potential and the balances.
     have flags : (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)

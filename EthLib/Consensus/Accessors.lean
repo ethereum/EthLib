@@ -691,23 +691,32 @@ def getAttestingIndices (config : Config) (state : BeaconState preset fork)
 
 /-- An attestation with the given indices of its signers in place of its bits.
 
+Before PQ it keeps the signature of the attestation.
+
+From PQ it takes the given STARK proof of their signatures, which an attestation does not carry.
+
 The indices keep their given order.
 
 Before Gloas a list of indices past its limit is an error, and from Gloas the list has no limit. -/
-def indexedAttestationOf (attestation : Attestation preset fork) (indices : List ValidatorIndex) :
+def indexedAttestationOf (attestation : Attestation preset fork) (indices : List ValidatorIndex)
+    (proof : Since .pq fork (AttestationProof preset)) :
     Except AccessorError (IndexedAttestation preset fork) := do
-  -- The indices, the data and the signature, with the indices within the limit before Gloas.
+  -- The indices, the data, the signature and the proof.
+  --
+  -- Before Gloas the indices are within the limit.
   if fits : fork < .glamsterdam → indices.length ≤ maxAttesters preset fork then
     return ⟨⟨indices.toArray, fun before => by simpa using fits before⟩, attestation.data,
-      attestation.signature⟩
+      attestation.signature, proof⟩
   else throw (.tooManyAttesters indices.length (maxAttesters preset fork))
 
 /-- An attestation with the sorted indices of its signers in place of its bits.
 
+From PQ it takes the given STARK proof of their signatures.
+
 Before Gloas the list of indices has a limit, and from Gloas it has none. -/
 def getIndexedAttestation (config : Config) (state : BeaconState preset fork)
-    (attestation : Attestation preset fork) :
+    (attestation : Attestation preset fork) (proof : Since .pq fork (AttestationProof preset)) :
     Except AccessorError (IndexedAttestation preset fork) := do
-  indexedAttestationOf attestation (← getAttestingIndices config state attestation)
+  indexedAttestationOf attestation (← getAttestingIndices config state attestation) proof
 
 end EthLib.Consensus

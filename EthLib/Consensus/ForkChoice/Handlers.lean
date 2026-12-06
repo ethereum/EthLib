@@ -446,7 +446,9 @@ def updateLatestMessages (attestingIndices : List ValidatorIndex)
 
 /-- The store after an attestation, from the wire or from a block.
 
-The attestation must be valid in the state of its target, with its signature.
+The attestation must be valid in the state of its target, with its signature before PQ.
+
+From PQ it carries no signature, and only needs one attester.
 
 Its committees must be those of its slot, with one bit for each member, as blocks require.
 
@@ -464,12 +466,24 @@ def onAttestation (checks : SignatureChecks) (attestation : Attestation preset f
   let targetState ← store.checkpointState attestation.data.target
   -- Its committees are those of its slot, one bit for each member, read in that state.
   (checkAttestationCommittees config targetState attestation).mapError .transition
-  -- Its indexed form is valid in that state, with its signature.
-  let indexed ← (getIndexedAttestation config targetState attestation).mapError .accessor
-  unless ← (isValidIndexedAttestation config checks targetState indexed).mapError .transition do
-    throw (.invalidIndexedAttestation attestation.data)
-  -- Its attesters record its vote.
-  return store.updateLatestMessages indexed.attestingIndices.data.toList attestation
+  if before : fork < .pq then
+    -- Before PQ its indexed form is valid in that state, with its signature.
+    let indexed ← (getIndexedAttestation config targetState attestation (.absent before)).mapError
+      .accessor
+    unless ← (isValidIndexedAttestation config checks targetState indexed).mapError .transition do
+      throw (.invalidIndexedAttestation attestation.data)
+    -- Its attesters record its vote.
+    return store.updateLatestMessages indexed.attestingIndices.data.toList attestation
+  else
+    -- From PQ it carries no signature, and it needs one attester at least.
+    --
+    -- Gossip checks the proof of an attestation from the wire.
+    --
+    -- The proof of a block covers the attestations of the block.
+    let attesters ← (getAttestingIndices config targetState attestation).mapError .accessor
+    if attesters = [] then throw (.invalidIndexedAttestation attestation.data)
+    -- Its attesters record its vote.
+    return store.updateLatestMessages attesters attestation
 
 /-- Check an attester slashing: its two votes are slashable together. -/
 def validateOnAttesterSlashing (checks : SignatureChecks)

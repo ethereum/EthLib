@@ -407,7 +407,13 @@ Electra also lowers the most attestations and attester slashings in one block.
 
 An attestation can then cover every committee of a slot, so it grows.
 
-[EIP-7549](https://eips.ethereum.org/EIPS/eip-7549#rationale) gives these limits. -/
+[EIP-7549](https://eips.ethereum.org/EIPS/eip-7549#rationale) gives these limits.
+
+PQ raises the most attestations in one block to `MAX_ATTESTATIONS_PQ`.
+
+A block then carries one proof of all its attestations, as [EIP-8530][eip-8530] describes.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs -/
 def parameters (preset : Preset) (fork : Fork) : Parameters where
   INACTIVITY_PENALTY_QUOTIENT :=
     if fork ≥ .bellatrix then preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX
@@ -429,6 +435,8 @@ def parameters (preset : Preset) (fork : Fork) : Parameters where
     if fork ≥ .pectra then preset.MAX_ATTESTER_SLASHINGS_ELECTRA
     else preset.MAX_ATTESTER_SLASHINGS
   MAX_ATTESTATIONS :=
-    if fork ≥ .pectra then preset.MAX_ATTESTATIONS_ELECTRA else preset.MAX_ATTESTATIONS
+    if fork ≥ .pq then preset.MAX_ATTESTATIONS_PQ
+    else if fork ≥ .pectra then preset.MAX_ATTESTATIONS_ELECTRA
+    else preset.MAX_ATTESTATIONS
 
 end EthLib.Consensus

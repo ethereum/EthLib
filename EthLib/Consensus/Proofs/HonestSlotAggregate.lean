@@ -264,7 +264,7 @@ private theorem map_zip_snd {β : Type} {keys : List CommitteeIndex}
 
 Each aggregate names one committee, and the committees are in order.
 
-The bits are those of the aggregates in turn, and the signature is the aggregate of theirs.
+The bits are those of the aggregates in turn, and before PQ the signature aggregates theirs.
 
 The data is that of one of them, and the committee bits mark their committees. -/
 private theorem computeOnChainAggregate_of_ordered {electra : .pectra ≤ fork}
@@ -276,7 +276,8 @@ private theorem computeOnChainAggregate_of_ordered {electra : .pectra ≤ fork}
     (joined : computeOnChainAggregate electra aggregates = .ok (some attestation)) :
     attestation.aggregationBits.bits =
         (aggregates.map (·.aggregationBits.bits)).foldl (· ++ ·) #[] ∧
-      Signatures.aggregate (aggregates.map (·.signature)).toArray = .ok attestation.signature ∧
+      (∀ before : fork < .pq, Signatures.aggregate (aggregates.map (·.signature before)).toArray =
+        .ok (attestation.signature before)) ∧
       (∃ first ∈ aggregates, attestation.data = first.data) ∧
       attestation.committeeBits electra =
         ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
@@ -286,18 +287,33 @@ private theorem computeOnChainAggregate_of_ordered {electra : .pectra ≤ fork}
   rw [mapM_committeeOfAggregate named, ok_bind,
     List.mergeSort_of_pairwise (pairwise_zip_keys ordered)] at joined
   simp only [List.map_fst_zip lengths.le] at joined
-  rw [map_zip_snd lengths (·.aggregationBits.bits), map_zip_snd lengths (·.signature)] at joined
+  rw [map_zip_snd lengths (·.aggregationBits.bits)] at joined
   split at joined
   · rename_i first headed
+    have chosen := (List.of_mem_zip (List.mem_of_head? headed)).2
     split at joined
-    · obtain ⟨signature, signed, joined⟩ := bind_ok_iff.mp joined
-      cases signature with
-      | none => simp [pure, Except.pure] at joined
-      | some signature =>
-      simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at joined
-      subst joined
-      exact ⟨rfl, (blsAggregateSignatures_eq_ok_some_iff.mp (mapError_ok_iff.mp signed)).1,
-        ⟨first.2, (List.of_mem_zip (List.mem_of_head? headed)).2, rfl⟩, rfl⟩
+    · by_cases before : fork < .pq
+      · -- Before PQ the signature is the aggregate of theirs.
+        simp only [before, ↓reduceDIte] at joined
+        rw [map_zip_snd lengths (·.signature before)] at joined
+        obtain ⟨aggregate, signed, joined⟩ := bind_ok_iff.mp joined
+        simp only [pure, Except.pure, bind, Except.bind] at joined
+        split at joined
+        · rename_i signature mapped
+          simp only [Except.ok.injEq, Option.some.injEq] at joined
+          subst joined
+          cases aggregate with
+          | none => cases mapped
+          | some joint =>
+          obtain rfl := Option.some.inj mapped
+          exact ⟨rfl, fun _ => (blsAggregateSignatures_eq_ok_some_iff.mp
+            (mapError_ok_iff.mp signed)).1, ⟨first.2, chosen, rfl⟩, rfl⟩
+        · cases joined
+      · -- From PQ there is no signature.
+        simp only [before, ↓reduceDIte, pure, Except.pure, bind, Except.bind, Except.ok.injEq,
+          Option.some.injEq] at joined
+        subst joined
+        exact ⟨rfl, fun pq => absurd pq before, ⟨first.2, chosen, rfl⟩, rfl⟩
     · simp [throw, throwThe, MonadExceptOf.throw] at joined
   · simp [throw, throwThe, MonadExceptOf.throw] at joined
 
@@ -307,7 +323,7 @@ There is at least one, and before Gloas their bits together fit those of an atte
 
 Their signatures must aggregate, and not to the point at infinity. -/
 private theorem computeOnChainAggregate_exists_ok {electra : .pectra ≤ fork}
-    {keys : List CommitteeIndex} {aggregates : List (Attestation preset fork)}
+    (bls : fork < .pq) {keys : List CommitteeIndex} {aggregates : List (Attestation preset fork)}
     (named : List.Forall₂ (fun key aggregate =>
       getCommitteeIndices (aggregate.committeeBits electra) = [key]) keys aggregates)
     (ordered : keys.Pairwise (· ≤ ·)) (nonempty : aggregates ≠ [])
@@ -315,12 +331,12 @@ private theorem computeOnChainAggregate_exists_ok {electra : .pectra ≤ fork}
       ((aggregates.map (·.aggregationBits.bits)).foldl (· ++ ·) #[]).size ≤
         maxAttesters preset fork)
     (signed : ∃ signature,
-      Signatures.aggregate (aggregates.map (·.signature)).toArray = .ok signature ∧
+      Signatures.aggregate (aggregates.map (·.signature bls)).toArray = .ok signature ∧
         signature ≠ Signatures.G2_POINT_AT_INFINITY) :
     ∃ attestation, computeOnChainAggregate electra aggregates = .ok (some attestation) := by
   have lengths := named.length_eq
   obtain ⟨signature, signedOk, apart⟩ := signed
-  have signedOk : blsAggregateSignatures (aggregates.map (·.signature)).toArray =
+  have signedOk : blsAggregateSignatures (aggregates.map (·.signature bls)).toArray =
       .ok (some signature) := blsAggregateSignatures_eq_ok_some_iff.mpr ⟨signedOk, apart⟩
   obtain ⟨first, headed⟩ : ∃ first, (keys.zip aggregates).head? = some first := by
     cases keys with
@@ -332,8 +348,8 @@ private theorem computeOnChainAggregate_exists_ok {electra : .pectra ≤ fork}
   unfold computeOnChainAggregate
   rw [mapM_committeeOfAggregate named, ok_bind,
     List.mergeSort_of_pairwise (pairwise_zip_keys ordered)]
-  simp only [List.map_fst_zip lengths.le]
-  rw [map_zip_snd lengths (·.aggregationBits.bits), map_zip_snd lengths (·.signature), headed]
+  simp only [List.map_fst_zip lengths.le, bls, ↓reduceDIte]
+  rw [map_zip_snd lengths (·.aggregationBits.bits), map_zip_snd lengths (·.signature bls), headed]
   dsimp only
   rw [dite_eq_left fits, signedOk]
   exact ⟨_, rfl⟩
@@ -436,7 +452,7 @@ Each names its committee alone and holds the data.
 
 Its bits are one per member of its committee, set when that member is honest.
 
-Its signature aggregates the signatures of the honest signers of its committee. -/
+Before PQ its signature aggregates the signatures of the honest signers of its committee. -/
 private theorem honestAttestations_spec (electra : .pectra ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {data : AttestationData} {domain : Domain} {root : Root}
@@ -456,12 +472,12 @@ private theorem honestAttestations_spec (electra : .pectra ≤ fork)
     (∀ aggregate ∈ aggregates, aggregate.data = data) ∧
     aggregates.map (·.aggregationBits.bits) = selected.map (fun pair =>
       Array.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) ∧
-    List.Forall₂ (fun keys joint => ∃ signatures,
+    ∀ before : fork < .pq, List.Forall₂ (fun keys joint => ∃ signatures,
         List.Forall₂ (fun secret signature =>
           Signatures.sign secret (Base.packBytes root) = .ok signature) keys signatures ∧
         Signatures.aggregate signatures.toArray = .ok joint)
       (selected.map fun pair => (honestSigners honest pair.2).map key)
-      (aggregates.map (·.signature)) := by
+      (aggregates.map (·.signature before)) := by
   -- Each honest attestation is described by its committee, which is the one read at its position.
   have described : List.Forall₂ (fun pair aggregate =>
       getCommitteeIndices (aggregate.committeeBits electra) = [pair.1.toUInt64] ∧
@@ -471,7 +487,8 @@ private theorem honestAttestations_spec (electra : .pectra ≤ fork)
       ∃ signatures, List.Forall₂ (fun secret signature =>
           Signatures.sign secret (Base.packBytes root) = .ok signature)
         ((honestSigners honest pair.2).map key) signatures ∧
-        Signatures.aggregate signatures.toArray = .ok aggregate.signature)
+        ∀ before : fork < .pq,
+          Signatures.aggregate signatures.toArray = .ok (aggregate.signature before))
       selected aggregates := by
     refine ((List.forall₂_and_left _ _).mpr ⟨good, made⟩).imp fun pair aggregate facts => ?_
     obtain ⟨committeeOk, built⟩ := facts
@@ -492,8 +509,11 @@ private theorem honestAttestations_spec (electra : .pectra ≤ fork)
       rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
       exact described.flip.imp fun _ _ facts => facts.2.2.1
     rwa [List.forall₂_eq_eq_eq] at same
-  · rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-    exact described.imp fun _ _ facts => facts.2.2.2
+  · intro before
+    rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+    exact described.imp fun _ _ facts =>
+      let ⟨signatures, signed, aggregated⟩ := facts.2.2.2
+      ⟨signatures, signed, aggregated before⟩
 
 /-- The committees of a slot with an honest member, by index, from the committees of the slot. -/
 private theorem honestCommittees_eq {honest : Finset ValidatorIndex} {slot : Slot}
@@ -687,17 +707,17 @@ theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid prese
     simp only [List.nil_append, List.length_flatMap, Array.toList_ofFn,
       List.length_ofFn]
     simpa [List.map_map, Function.comp_def] using total.trans (fits gloas)
-  obtain ⟨signature, aggregated⟩ := Signatures.aggregate_of_groups_exists_ok joined
+  obtain ⟨signature, aggregated⟩ := Signatures.aggregate_of_groups_exists_ok (joined beforePq)
     (by simpa using someSelected)
   -- The keys of the groups are those of the honest members of the slot.
   have flatKeys : (selected.map fun pair => (honestSigners honest pair.2).map key).flatten =
       (committees.flatMap (honestSigners honest)).map key := by
     rw [← flat]
     simp [List.flatMap, List.map_flatten, List.map_map, Function.comp_def]
-  have apart := Signatures.aggregate_of_groups_ne_infinity joined
+  have apart := Signatures.aggregate_of_groups_ne_infinity (joined beforePq)
     (flatKeys ▸ slotApart domain root domained rooted)
-  obtain ⟨attestation, joinedOk⟩ := computeOnChainAggregate_exists_ok named ordered nonempty
-    bitsFit ⟨signature, aggregated, fun infinity => apart (infinity ▸ aggregated)⟩
+  obtain ⟨attestation, joinedOk⟩ := computeOnChainAggregate_exists_ok beforePq named ordered
+    nonempty bitsFit ⟨signature, aggregated, fun infinity => apart (infinity ▸ aggregated)⟩
   refine ⟨attestation, ?_⟩
   unfold honestSlotAggregate
   rw [covered, mapError_ok_bind, aggregatesOk, mapError_ok_bind, joinedOk]
@@ -717,7 +737,7 @@ Its bits are one per member of the covered committees in turn, set when that mem
 
 Its signers are the honest members of the committees of the slot.
 
-Its signature aggregates, per covered committee, the signatures of its honest members. -/
+Before PQ its signature aggregates, per covered committee, the signatures of its honest members. -/
 theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {data : AttestationData} {committees : List (Array ValidatorIndex)}
@@ -740,7 +760,7 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
         List.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) ∧
       (∃ indices, getAttestingIndices config state attestation = .ok indices ∧
         ∀ index, index ∈ indices ↔ index ∈ committees.flatMap (honestSigners honest)) ∧
-      ∀ domain root,
+      ∀ (before : fork < .pq) domain root,
         getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
         computeSigningRoot data domain = .ok root →
         ∃ joints, List.Forall₂ (fun keys joint => ∃ signatures,
@@ -748,7 +768,7 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
               Signatures.sign secret (Base.packBytes root) = .ok signature) keys signatures ∧
             Signatures.aggregate signatures.toArray = .ok joint)
           (selected.map fun pair => (honestSigners honest pair.2).map key) joints ∧
-          Signatures.aggregate joints.toArray = .ok attestation.signature := by
+          Signatures.aggregate joints.toArray = .ok (attestation.signature before) := by
   -- The committees of the slot with an honest member, each with its position.
   obtain ⟨selected, covered, good, increasing, ordered, flat, -⟩ :=
     selected_exists (honest := honest) committeesOk
@@ -799,7 +819,7 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
     rw [same]
     exact getCommitteeIndices_ofFn_contains increasing inside
   refine ⟨sameData, selected, good, flat, indices, by rw [split, List.nil_append], ?_,
-    fun other otherRoot otherDomained otherRooted => ?_⟩
+    fun before other otherRoot otherDomained otherRooted => ?_⟩
   · -- The signers are the honest members of the committees.
     rcases selected with _ | ⟨pair, rest⟩
     · -- Some aggregate is joined, so some committee is covered.
@@ -821,7 +841,7 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
     subst otherDomained
     rw [rooted, Except.ok.injEq] at otherRooted
     subst otherRooted
-    exact ⟨_, joined, signatureOf⟩
+    exact ⟨_, joined before, signatureOf before⟩
 
 /-- From Electra until Gloas, the honest aggregate of a slot is accepted.
 
@@ -908,14 +928,16 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
   obtain ⟨root, rooted⟩ := computeSigningRoot_total data domain
-  obtain ⟨joints, joined, signatureOf⟩ := signed domain root domained rooted
+  -- Before Gloas, and so before PQ, the aggregate carries a BLS signature.
+  have bls : fork < .pq := Nat.lt_trans beforeGloas (by decide)
+  obtain ⟨joints, joined, signatureOf⟩ := signed bls domain root domained rooted
   have flatKeys : (selected.map fun pair => (honestSigners honest pair.2).map key).flatten =
       (committees.flatMap (honestSigners honest)).map key := by
     rw [← flat, List.map_flatMap, List.flatMap]
   have verifies := Signatures.fastAggregateVerify_aggregate_of_groups joined
     (by rw [flatKeys]; simpa using signersNonempty) (by rwa [flatKeys]) signatureOf
   rw [flatKeys] at verifies
-  have valid := isValidIndexedAttestation_of_fastAggregateVerify computed sameData permuted
+  have valid := isValidIndexedAttestation_of_fastAggregateVerify bls computed sameData permuted
     signersNonempty (fun gloas => absurd gloas notGloas)
     (fun index member => registered index
       (mem_honestSigners.mp (List.mem_flatMap.mp member).choose_spec.2).2)

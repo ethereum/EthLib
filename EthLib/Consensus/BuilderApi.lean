@@ -108,10 +108,13 @@ def BlindedBeaconBlockBody.unblind (body : BlindedBeaconBlockBody preset fork)
         fun during => body.syncAggregate during.1, fun _ => payload,
         fun during => body.blsToExecutionChanges during.1,
         body.blobKzgCommitments, body.executionRequests,
-        -- The three fields from Gloas do not exist, since the range ends at Fulu.
+        -- The three fields from Gloas and the proof from PQ do not exist.
+        --
+        -- The range ends at Fulu.
         fun gloas => absurd gloas (Nat.not_le_of_lt range.2),
         fun gloas => absurd gloas.1 (Nat.not_le_of_lt range.2),
-        fun gloas => absurd gloas (Nat.not_le_of_lt range.2)⟩
+        fun gloas => absurd gloas (Nat.not_le_of_lt range.2),
+        fun pq => absurd (Nat.le_trans (by decide) pq) (Nat.not_le_of_lt range.2)⟩
     else .error (.headerMismatch (body.executionPayloadHeader range).blockHash payload.blockHash)
 
 /-- From Bellatrix to Fulu: the block that a blinded block and a revealed payload give. -/

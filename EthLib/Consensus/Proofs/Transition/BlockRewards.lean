@@ -543,7 +543,7 @@ theorem processAttestationAltair_balance {config : Config} {checks : SignatureCh
               ((WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) * WEIGHT_DENOMINATOR.toNat /
                 PROPOSER_WEIGHT.toNat)
           else 0 := by
-  obtain ⟨-, earned, _, total, attesters, updated, numerator, proposer, raised, earnedOk, -, -,
+  obtain ⟨-, earned, total, attesters, updated, numerator, proposer, raised, earnedOk, -,
     totalOk, attestersOk, folded, proposerOk, raisedOk, written⟩ :=
     processAttestationAltair_reads computed
   obtain ⟨-, shares, named, facts, sum⟩ :=

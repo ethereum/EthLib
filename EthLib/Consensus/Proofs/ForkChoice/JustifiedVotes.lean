@@ -629,10 +629,10 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
   rw [message] at slotsOk' blockOk
   rw [slotsOk, Except.ok.injEq] at slotsOk'
   subst slotsOk'
-  -- The block checked the attestation, in a recent epoch and late enough.
+  -- The block accepted the attestation, in a recent epoch and late enough.
   --
-  -- It checked the signature on its own state.
-  obtain ⟨input, checked, indexed, started, site, indexedOk, valid, recent, epochEq, late⟩ :=
+  -- Before PQ it checked the signature on its own state.
+  obtain ⟨input, started, recent, epochEq, late, checkedAt⟩ :=
     processBlock_attestation_checked apart blockOk included
   have blockSlot : advanced.slot = block.slot := (processSlots_slot slotsOk).2
   -- The target is the store's walk from the root, at the start of the target epoch.
@@ -688,28 +688,58 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
   have attesters := run.getAttestingIndices_eq (config := config) (attestation := attestation)
     (by omega)
     (UInt64.le_iff_toNat_le.mpr (by rw [activityFixedEpoch_toNat]; omega)) (by omega)
-  have boundaryIndexed : getIndexedAttestation config boundary attestation = .ok indexed := by
-    rw [← indexedOk]
-    simp only [getIndexedAttestation, ← attesters]
-  -- The signature checked in the block holds in the target state.
-  --
-  -- The check reads only the signers' keys, the fork versions and the genesis validators root.
-  --
-  -- The run from the target state to the block keeps those.
-  have frame : Frame advanced checked := (frame_operationsInput started).toFrame.trans site.frame
-  obtain ⟨indexed', indexedOk', listed, indexedData, -⟩ :=
-    getIndexedAttestation_of_getAttestingIndices (attesters.symm.trans indicesOk)
-  have same : indexed' = indexed := Except.ok.inj (indexedOk'.symm.trans boundaryIndexed)
-  subst same
-  have boundaryValid : isValidIndexedAttestation config checks boundary indexed' = .ok true :=
-    isValidIndexedAttestation_of_keys valid (List.prefix_refl _)
-      (keys.1.trans frame.pubkeysPrefix) (keys.2.1.symm.trans frame.forkVersions.symm)
-      (keys.2.2.symm.trans frame.genesisValidatorsRoot.symm) (fun index inside => by
-        rw [listed] at inside
-        exact lt_size_of_mem_getActiveValidatorIndices
-          (mem_getActiveValidatorIndices_of_getAttestingIndices (attesters.symm.trans indicesOk)
-            (by simpa using inside)))
-  -- The store reads the attestation in that state, with a valid signature.
+  -- The target state reads an indexed form of the attesters, with the data of the attestation.
+  obtain ⟨indexed', listed, indexedData, signedAt, attestersAt⟩ :
+      ∃ indexed' : IndexedAttestation preset fork,
+        indexed'.attestingIndices.data = indices.toArray ∧ indexed'.data = attestation.data ∧
+        (∀ before : fork < .pq,
+          getIndexedAttestation config boundary attestation (.absent before) = .ok indexed' ∧
+            isValidIndexedAttestation config checks boundary indexed' = .ok true) ∧
+        (.pq ≤ fork →
+          getAttestingIndices config boundary attestation =
+              .ok indexed'.attestingIndices.data.toList ∧
+            indexed'.attestingIndices.data.toList ≠ [] ∧ indexed'.data = attestation.data) := by
+    by_cases bls : fork < .pq
+    · obtain ⟨checked, indexed, site, indexedOk, valid⟩ := checkedAt bls
+      have boundaryIndexed :
+          getIndexedAttestation config boundary attestation (.absent bls) = .ok indexed := by
+        rw [← indexedOk]
+        simp only [getIndexedAttestation, ← attesters]
+      -- The signature checked in the block holds in the target state.
+      --
+      -- The check reads only the signers' keys, the fork versions and the genesis validators root.
+      --
+      -- The run from the target state to the block keeps those.
+      have frame : Frame advanced checked :=
+        (frame_operationsInput started).toFrame.trans site.frame
+      obtain ⟨indexed', indexedOk', listed, indexedData, -⟩ :=
+        getIndexedAttestation_of_getAttestingIndices (.absent bls)
+          (attesters.symm.trans indicesOk)
+      have same : indexed' = indexed := Except.ok.inj (indexedOk'.symm.trans boundaryIndexed)
+      subst same
+      have boundaryValid : isValidIndexedAttestation config checks boundary indexed' = .ok true :=
+        isValidIndexedAttestation_of_keys bls valid (List.prefix_refl _)
+          (keys.1.trans frame.pubkeysPrefix) (keys.2.1.symm.trans frame.forkVersions.symm)
+          (keys.2.2.symm.trans frame.genesisValidatorsRoot.symm) (fun index inside => by
+            rw [listed] at inside
+            exact lt_size_of_mem_getActiveValidatorIndices
+              (mem_getActiveValidatorIndices_of_getAttestingIndices
+                (attesters.symm.trans indicesOk) (by simpa using inside)))
+      exact ⟨indexed', listed, indexedData, fun _ => ⟨boundaryIndexed, boundaryValid⟩,
+        fun later => absurd later (Nat.not_le.mpr bls)⟩
+    · -- From PQ the target state reads the attesters, and the vote names one of them.
+      obtain ⟨indexed', -, listed, indexedData, -⟩ :=
+        getIndexedAttestation_of_getAttestingIndices (fun _ => ⟨#[], Nat.zero_le _⟩)
+          (attesters.symm.trans indicesOk)
+      have attestersEq : indexed'.attestingIndices.data.toList = indices := by
+        rw [listed, List.toList_toArray]
+      refine ⟨indexed', listed, indexedData, fun pq => absurd pq bls,
+        fun _ => ⟨?_, ?_, indexedData⟩⟩
+      · rw [attestersEq]
+        exact attesters.symm.trans indicesOk
+      · rw [attestersEq]
+        exact List.ne_nil_of_mem member
+  -- The store reads the attestation in that state, before PQ with a valid signature.
   have computed : ((e.world k).state w).computeCheckpointState config checks
       attestation.data.target = .ok boundary := by
     unfold Store.computeCheckpointState Store.blockStateAtEpoch
@@ -726,7 +756,7 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
   subst targetOk
   -- So the vote is a statement of the block in the sense of the network model.
   have reads : ReadsAttestation config checks ((e.world k).state w) attestation indexed' :=
-    ⟨withTarget, _, stored, read, boundaryIndexed, boundaryValid⟩
+    ⟨withTarget, _, stored, read, signedAt, attestersAt⟩
   -- The block's message is in the store's view, so it was sent.
   --
   -- The block's message carries the vote, and the block came before the store's slot.

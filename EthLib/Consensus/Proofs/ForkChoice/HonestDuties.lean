@@ -30,14 +30,38 @@ variable {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureCh
 
 The store takes the state of the target, and reads the indices that the bits name there.
 
-The indexed attestation must be valid there, signature included. -/
+Before PQ the indexed attestation must be valid there, signature included.
+
+From PQ it carries the attesters and the data, with one attester at least, and no signature. -/
 def ReadsAttestation (store : Store preset fork) (attestation : Attestation preset fork)
     (indexed : IndexedAttestation preset fork) : Prop :=
   ∃ withTarget targetState,
     store.storeTargetCheckpointState config checks attestation.data.target = .ok withTarget ∧
       withTarget.checkpointState attestation.data.target = .ok targetState ∧
-      getIndexedAttestation config targetState attestation = .ok indexed ∧
-      isValidIndexedAttestation config checks targetState indexed = .ok true
+      (∀ before : fork < .pq,
+        getIndexedAttestation config targetState attestation (.absent before) = .ok indexed ∧
+          isValidIndexedAttestation config checks targetState indexed = .ok true) ∧
+      (.pq ≤ fork →
+        getAttestingIndices config targetState attestation =
+            .ok indexed.attestingIndices.data.toList ∧
+          indexed.attestingIndices.data.toList ≠ [] ∧ indexed.data = attestation.data)
+
+variable {config checks} in
+/-- The indexed form that a store reads holds the data of the attestation. -/
+theorem ReadsAttestation.data_eq {store : Store preset fork}
+    {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
+    (reads : ReadsAttestation config checks store attestation indexed) :
+    indexed.data = attestation.data := by
+  obtain ⟨-, targetState, -, -, signed, later⟩ := reads
+  by_cases before : fork < .pq
+  · obtain ⟨indexedOk, -⟩ := signed before
+    obtain ⟨attesters, attestersOk, -⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
+    obtain ⟨indexed', made, -, dataEq, -⟩ :=
+      getIndexedAttestation_of_getAttestingIndices (.absent before) attestersOk
+    rw [indexedOk, Except.ok.injEq] at made
+    subst made
+    exact dataEq
+  · exact (later (Nat.le_of_not_lt before)).2.2
 
 /-- The statements of an indexed attestation: each of its validators with its data. -/
 def indexedStatements (indexed : IndexedAttestation preset fork) :
@@ -56,7 +80,9 @@ def attestationStatements (attestation : Attestation preset fork) :
   --
   -- Two stores can read different signers only when they hold two states for one checkpoint.
   {x | ∃ store indexed, Store.Reachable config anchorState anchorBlock store ∧
-    -- A store reads those validators in the state of the target, with a valid signature.
+    -- A store reads those validators in the state of the target.
+    --
+    -- Before PQ their signature is valid.
     ReadsAttestation config checks store attestation indexed ∧ x ∈ indexedStatements indexed}
 
 variable (config checks) in
@@ -376,6 +402,7 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
       indexed.attestingIndices.data.toList = [v] := by
   have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
   have notGloas : fork < .glamsterdam := Nat.lt_trans before (by decide)
+  have bls : fork < .pq := Nat.lt_trans before (by decide)
   -- The store holds the state of the target, so it keeps itself.
   have contains : store.checkpointStates.contains attestation.data.target := by
     rw [Std.TreeMap.contains_eq_isSome_getElem?, stored]
@@ -406,10 +433,12 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
     simp only [slotZero, indexZero, committeeOk, attestersOk, bind, Except.bind, pure,
       Except.pure, attestersEq]
   obtain ⟨indexed, indexedOk, indices, -, -⟩ :=
-    getIndexedAttestation_of_getAttestingIndices indicesOk
+    getIndexedAttestation_of_getAttestingIndices (.absent bls) indicesOk
   have single : indexed.attestingIndices.data.toList = [v] := by
     rw [indices]
-  refine ⟨indexed, ⟨store, state, targetOk, stateOk, indexedOk, ?_⟩, single⟩
+  suffices valid : isValidIndexedAttestation config .acceptAll state indexed = .ok true from
+    ⟨indexed, ⟨store, state, targetOk, stateOk, fun _ => ⟨indexedOk, valid⟩,
+      fun later => absurd later (Nat.not_le.mpr bls)⟩, single⟩
   -- The validator sits in a committee, so it is in the registry, and every signature passes.
   obtain ⟨validator, found, -⟩ :=
     (mem_getActiveValidatorIndices (BeaconState.registryWithinLimit_of_lt notGloas state)).mp
@@ -422,9 +451,9 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
   have sortedOne : sortedSet [v] = [v] := by
     simp [sortedSet, keepNew]
   have notGloas' : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt notGloas
-  simp [isValidIndexedAttestation, single, sortedOne, notGloas', getValidator, found, getDomain,
-    domainOk, rootOk, liftAccessor, liftSsz, SignatureChecks.acceptAll, bind, Except.bind, pure,
-    Except.pure, Except.mapError]
+  simp [isValidIndexedAttestation, bls, single, sortedOne, notGloas', getValidator, found,
+    getDomain, domainOk, rootOk, liftAccessor, liftSsz, SignatureChecks.acceptAll, bind,
+    Except.bind, pure, Except.pure, Except.mapError]
 
 /-- The events of a witness: wait for a time, tick, send, then let time go on. -/
 def tickSendEvents {ν μ σ : Type*} (tickTime : ℕ) (v : ν) (ticked : σ) (m : μ) :
@@ -565,7 +594,7 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
     { aggregationBits :=
         ⟨Array.ofFn fun seat : Fin committee.size => decide (seat.val = 0),
           fun _ => by simpa using small⟩
-      data, signature := default
+      data, signature := fun _ => default
       committeeBits := fun electra => absurd electra (Nat.not_le_of_lt before) }
   obtain ⟨indexed, reads, single⟩ : ∃ indexed,
       ReadsAttestation config .acceptAll ticked attestation indexed ∧
@@ -575,16 +604,18 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
   have statementData : ∀ x ∈ statements config .acceptAll anchorState anchorBlock
       (.attestation attestation), x.2 = data := by
     intro x mem
-    obtain ⟨_, read, -, ⟨_, targetState, -, -, readIndexed, -⟩, member⟩ := mem
+    obtain ⟨_, read, -, ⟨_, targetState, -, -, signedRead, -⟩, member⟩ := mem
+    have bls : fork < .pq := Nat.lt_trans before (by decide)
+    obtain ⟨readIndexed, -⟩ := signedRead bls
     rw [member.2]
     -- The read succeeds, so the signers have a value, and the indexed form keeps the data.
     cases computed : getAttestingIndices config targetState attestation with
     | error failure =>
-      rw [← getIndexedAttestation_eq_error_iff, readIndexed] at computed
+      rw [← getIndexedAttestation_eq_error_iff (proof := .absent bls), readIndexed] at computed
       cases computed
     | ok attesters =>
       obtain ⟨indexed', indexedOk, -, sameData, -⟩ :=
-        getIndexedAttestation_of_getAttestingIndices computed
+        getIndexedAttestation_of_getAttestingIndices (.absent bls) computed
       rw [readIndexed, Except.ok.injEq] at indexedOk
       rw [indexedOk, sameData]
   have deadlineOk : IsAttestationDeadline fork config store.genesisTimeMs 0 deadline := by

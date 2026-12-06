@@ -217,15 +217,9 @@ theorem onAttestation_boost {checks : SignatureChecks}
     {isFromBlock : Bool} {after : Store preset fork}
     (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  unfold onAttestation at attested
-  simp only [bind_ok_iff] at attested
-  obtain ⟨_, _, stored, storing, _, _, _, _, _, _, valid, _, attested⟩ := attested
-  have := storeTargetCheckpointState_boost storing
-  split at attested
-  · simp only [pure, Except.pure, Except.ok.injEq] at attested
-    subst attested
-    exact this
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
+  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  have kept := storeTargetCheckpointState_boost storing
+  exact kept
 
 /-- An attester slashing keeps the boost. -/
 theorem onAttesterSlashing_boost {checks : SignatureChecks}

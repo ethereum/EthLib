@@ -96,17 +96,33 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
         (fun slotOk => ⟨_, slotOk ▸ (Store.onAttestation_sameClock handled).getCurrentSlot,
           UInt64.le_refl _⟩)⟩
     rcases Store.onAttestation_latestMessages_read_cases handled found with previous |
-      ⟨same, origin, stored, target, indexed, storing, targetOk, indexedOk, validOk, member⟩
+      ⟨same, origin, stored, target, attesters, storing, targetOk, attestersOk, nonempty, signed,
+        member⟩
     · exact keepOld previous
-    have dataSame : indexed.data = a.data := by
-      obtain ⟨indices, indicesOk, _⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
-      obtain ⟨indexed', made, _, dataSame, _⟩ :=
-        getIndexedAttestation_of_getAttestingIndices indicesOk
-      have same := Except.ok.inj (indexedOk.symm.trans made)
-      exact same ▸ dataSame
+    -- The store reads an indexed form of the attesters, with the data of the attestation.
+    obtain ⟨indexed, reads, listed, dataSame⟩ : ∃ indexed,
+        ReadsAttestation config checks store a indexed ∧
+          indexed.attestingIndices.data = attesters.toArray ∧ indexed.data = a.data := by
+      by_cases before : fork < .pq
+      · -- Before PQ it is the indexed form that the handler checks.
+        obtain ⟨indexed, indexedOk, valid, -⟩ := signed before
+        obtain ⟨indexed', made, listed, dataSame, -⟩ :=
+          getIndexedAttestation_of_getAttestingIndices (.absent before) attestersOk
+        obtain rfl := Except.ok.inj (made.symm.trans indexedOk)
+        exact ⟨indexed', ⟨stored, target, storing, targetOk, fun _ => ⟨made, valid⟩,
+          fun later => absurd later (Nat.not_le.mpr before)⟩, listed, dataSame⟩
+      · -- From PQ it carries the attesters and the data, and an empty proof.
+        obtain ⟨indexed, -, listed, dataSame, -⟩ :=
+          getIndexedAttestation_of_getAttestingIndices
+            (fun _ => ⟨#[], Nat.zero_le _⟩) attestersOk
+        have attestersEq : indexed.attestingIndices.data.toList = attesters := by
+          rw [listed, List.toList_toArray]
+        exact ⟨indexed, ⟨stored, target, storing, targetOk, fun pq => absurd pq before,
+          fun _ => ⟨attestersEq ▸ attestersOk, attestersEq ▸ nonempty, dataSame⟩⟩, listed,
+          dataSame⟩
     refine ⟨a, m, seen, same, carried ?_, origin⟩
-    exact ⟨store, indexed, reachable, ⟨stored, target, storing, targetOk, indexedOk, validOk⟩,
-      by simpa [indexedStatements, dataSame] using member⟩
+    exact ⟨store, indexed, reachable, reads,
+      by simpa [indexedStatements, dataSame, listed] using member⟩
   have invariant : ∀ n, Origin ((e.world n).view u) ((e.world n).state u) := by
     intro n
     induction n with

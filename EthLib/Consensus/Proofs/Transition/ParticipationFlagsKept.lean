@@ -89,7 +89,7 @@ private theorem processAttestationAltair_keepsFlag {attestation : Attestation pr
       kept.val.toUInt64 = true) :
     hasFlag (((recentParticipation after altair current).data[position]?).getD 0)
       kept.val.toUInt64 = true := by
-  obtain ⟨-, _, _, _, _, updated, _, _, raised, -, -, -, -, -, fold, -, raisedOk, written⟩ :=
+  obtain ⟨-, _, _, _, updated, _, _, raised, -, -, -, -, fold, -, raisedOk, written⟩ :=
     processAttestationAltair_reads computed
   have same :
       recentParticipation after altair current = recentParticipation raised altair current := by

@@ -542,7 +542,8 @@ theorem aggregateAttestation_valid_of_lt_electra {config : Config}
     (registered : ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : ((signers.map key).map (·.val)).sum ≠ 0) :
-    ∃ indexed, getIndexedAttestation config state aggregate = .ok indexed ∧
+    ∃ indexed, getIndexedAttestation config state aggregate
+        (.absent (Nat.lt_trans before (by decide))) = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true := by
   exact isValidIndexedAttestation_constructAggregate honest distinct registered sum
     (aggregateAttestation_construct_of_lt_electra before built).2
@@ -570,7 +571,9 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
     (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork) :
-    ∃ indexed, getIndexedAttestation config state aggregate = .ok indexed ∧
+    ∃ indexed, getIndexedAttestation config state aggregate
+        (.absent (lt_pq_of_constructAggregateOfSingleAttestations
+          (aggregateAttestation_construct_of_electra electra built))) = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true := by
   exact isValidIndexedAttestation_constructAggregateOfSingleAttestations electra honest distinct
     registered sum bounded (aggregateAttestation_construct_of_electra electra built)
@@ -820,10 +823,12 @@ theorem aggregateAttestation_internal_iff_faults_of_lt_electra {state : BeaconSt
                 attestation.aggregationBits.bits.size ≠ committee.size) ∨
               -- The signature of such an attestation does not decode.
               (∃ attestation ∈ attestations.filter (·.data = first.data),
-                ∃ error, G2.uncompress attestation.signature = .error error) ∨
+                ∃ error, G2.uncompress (attestation.signature (Nat.lt_trans before (by decide))) =
+                  .error error) ∨
               -- Their signatures aggregate to the point at infinity.
               Signatures.aggregate ((attestations.filter (·.data = first.data)).map
-                (·.signature)).toArray = .ok Signatures.G2_POINT_AT_INFINITY)) := by
+                (·.signature (Nat.lt_trans before (by decide)))).toArray =
+                  .ok Signatures.G2_POINT_AT_INFINITY)) := by
   rw [aggregateAttestation_internal_iff_of_lt_electra before]
   refine exists_congr fun first => and_congr_right fun found => and_congr_right fun _ => ?_
   -- The first match has the requested slot and index.

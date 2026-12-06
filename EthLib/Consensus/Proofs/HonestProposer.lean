@@ -359,9 +359,11 @@ There is an order of the aggregates, each with its first committee, sorted by th
 
 The aggregation bits are those of each aggregate in that order.
 
-The signature is the aggregate of their signatures in that order, and the data is the first one's.
+Before PQ the signature is the aggregate of their signatures in that order.
 
 That signature is not the point at infinity.
+
+The data is that of the first one.
 -/
 theorem computeOnChainAggregate_spec {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
@@ -373,9 +375,10 @@ theorem computeOnChainAggregate_spec {electra : .pectra ≤ fork}
         (getCommitteeIndices (keyed.2.committeeBits electra)).head? = some keyed.1) ∧
       attestation.aggregationBits.bits =
         (ordered.map (·.2.aggregationBits.bits)).foldl (· ++ ·) #[] ∧
-      Signatures.aggregate (ordered.map fun entry => entry.2.signature).toArray =
-        .ok attestation.signature ∧
-      attestation.signature ≠ Signatures.G2_POINT_AT_INFINITY ∧
+      (∀ before : fork < .pq,
+        Signatures.aggregate (ordered.map fun entry => entry.2.signature before).toArray =
+          .ok (attestation.signature before) ∧
+        attestation.signature before ≠ Signatures.G2_POINT_AT_INFINITY) ∧
       ∃ first, ordered.head? = some first ∧ attestation.data = first.2.data := by
   unfold computeOnChainAggregate at joined
   obtain ⟨keyed, keyedOk, joined⟩ := bind_ok_iff.mp joined
@@ -398,16 +401,28 @@ theorem computeOnChainAggregate_spec {electra : .pectra ≤ fork}
     split at joined
     · rename_i first headed
       split at joined
-      · obtain ⟨signature, signed, joined⟩ := bind_ok_iff.mp joined
-        -- At the point at infinity there is no attestation.
-        cases signature with
-        | none => simp [pure, Except.pure] at joined
-        | some signature =>
-        simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at joined
-        subst joined
-        obtain ⟨aggregated, apart⟩ :=
-          blsAggregateSignatures_eq_ok_some_iff.mp (mapError_ok_iff.mp signed)
-        exact ⟨rfl, aggregated, apart, first, headed, rfl⟩
+      · by_cases before : fork < .pq
+        · simp only [before, ↓reduceDIte] at joined
+          obtain ⟨aggregate, signed, joined⟩ := bind_ok_iff.mp joined
+          simp only [pure, Except.pure, bind, Except.bind] at joined
+          split at joined
+          · rename_i signature mapped
+            simp only [Except.ok.injEq, Option.some.injEq] at joined
+            subst joined
+            -- At the point at infinity there is no attestation.
+            cases aggregate with
+            | none => cases mapped
+            | some joint =>
+            obtain rfl := Option.some.inj mapped
+            -- Before PQ the signature is the aggregate of those of the aggregates.
+            exact ⟨rfl, fun _ =>
+              blsAggregateSignatures_eq_ok_some_iff.mp (mapError_ok_iff.mp signed), first, headed,
+              rfl⟩
+          · cases joined
+        · simp only [before, ↓reduceDIte, pure, Except.pure, bind, Except.bind, Except.ok.injEq,
+            Option.some.injEq] at joined
+          subst joined
+          exact ⟨rfl, fun early => absurd early before, first, headed, rfl⟩
       · simp [throw, throwThe, MonadExceptOf.throw] at joined
     · simp [throw, throwThe, MonadExceptOf.throw] at joined
 
@@ -415,15 +430,16 @@ theorem computeOnChainAggregate_spec {electra : .pectra ≤ fork}
 
 There is then an order of the aggregates, sorted by their first committee.
 
-Their signatures in that order aggregate to the point at infinity. -/
+The fork is before PQ, and their signatures in that order aggregate to the point at infinity. -/
 theorem computeOnChainAggregate_eq_ok_none {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)}
     (joined : computeOnChainAggregate electra networkAggregates = .ok none) :
     ∃ ordered : List (CommitteeIndex × Attestation preset fork),
       (ordered.map (·.2)).Perm networkAggregates ∧
       ordered.Pairwise (fun a b => a.1 ≤ b.1) ∧
-      Signatures.aggregate (ordered.map fun entry => entry.2.signature).toArray =
-        .ok Signatures.G2_POINT_AT_INFINITY := by
+      ∃ before : fork < .pq,
+        Signatures.aggregate (ordered.map fun entry => entry.2.signature before).toArray =
+          .ok Signatures.G2_POINT_AT_INFINITY := by
   unfold computeOnChainAggregate at joined
   obtain ⟨keyed, keyedOk, joined⟩ := bind_ok_iff.mp joined
   have seconds : keyed.map (·.2) = networkAggregates := by
@@ -439,10 +455,19 @@ theorem computeOnChainAggregate_eq_ok_none {electra : .pectra ≤ fork}
   · dsimp only at joined
     split at joined
     · split at joined
-      · obtain ⟨signature, signed, joined⟩ := bind_ok_iff.mp joined
-        cases signature with
-        | none => exact blsAggregateSignatures_eq_ok_none_iff.mp (mapError_ok_iff.mp signed)
-        | some signature => simp [pure, Except.pure] at joined
+      -- From PQ there is always an attestation, so the fork is before PQ.
+      · by_cases before : fork < .pq
+        · simp only [before, ↓reduceDIte] at joined
+          obtain ⟨aggregate, signed, joined⟩ := bind_ok_iff.mp joined
+          simp only [pure, Except.pure, bind, Except.bind] at joined
+          split at joined
+          · cases joined
+          · rename_i unmapped
+            cases aggregate with
+            | none =>
+              exact ⟨before, blsAggregateSignatures_eq_ok_none_iff.mp (mapError_ok_iff.mp signed)⟩
+            | some joint => exact (unmapped _ rfl).elim
+        · simp [before, pure, Except.pure, bind, Except.bind] at joined
       · simp [throw, throwThe, MonadExceptOf.throw] at joined
     · simp [throw, throwThe, MonadExceptOf.throw] at joined
 
@@ -463,22 +488,28 @@ theorem committeeBits_computeOnChainAggregate {electra : .pectra ≤ fork}
   dsimp only at joined
   split at joined
   · split at joined
-    · obtain ⟨signature, -, joined⟩ := bind_ok_iff.mp joined
-      cases signature with
-      | none => simp [pure, Except.pure] at joined
-      | some signature =>
-      simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at joined
-      subst joined
-      simp only [Fin.getElem_fin, Vector.getElem_ofFn, List.contains_iff_mem, List.mem_map]
-      constructor
-      · rintro ⟨entry, member, named⟩
-        obtain ⟨aggregate, member', step⟩ := mapM_ok_mem keyedOk entry (perm.mem_iff.mp member)
-        have ⟨first, same⟩ := committeeOfAggregate_eq_ok_iff.mp step
-        exact ⟨aggregate, member', named ▸ first⟩
-      · rintro ⟨aggregate, member, named⟩
-        obtain ⟨entry, member', step⟩ := exists_mem_of_mapM_ok keyedOk member
-        obtain ⟨first, -⟩ := committeeOfAggregate_eq_ok_iff.mp step
-        exact ⟨entry, perm.mem_iff.mpr member', Option.some.inj (first.symm.trans named)⟩
+    · -- Before PQ the signature is an aggregate, and from PQ there is none.
+      by_cases before : fork < .pq
+      on_goal 1 =>
+        simp only [before, ↓reduceDIte] at joined
+        obtain ⟨aggregate, -, joined⟩ := bind_ok_iff.mp joined
+        simp only [pure, Except.pure, bind, Except.bind] at joined
+        split at joined
+        on_goal 2 => cases joined
+      all_goals
+        simp only [before, ↓reduceDIte, pure, Except.pure, bind, Except.bind, Except.ok.injEq,
+          Option.some.injEq] at joined
+        subst joined
+        simp only [Fin.getElem_fin, Vector.getElem_ofFn, List.contains_iff_mem, List.mem_map]
+        constructor
+        · rintro ⟨entry, member, named⟩
+          obtain ⟨aggregate, member', step⟩ := mapM_ok_mem keyedOk entry (perm.mem_iff.mp member)
+          have ⟨first, same⟩ := committeeOfAggregate_eq_ok_iff.mp step
+          exact ⟨aggregate, member', named ▸ first⟩
+        · rintro ⟨aggregate, member, named⟩
+          obtain ⟨entry, member', step⟩ := exists_mem_of_mapM_ok keyedOk member
+          obtain ⟨first, -⟩ := committeeOfAggregate_eq_ok_iff.mp step
+          exact ⟨entry, perm.mem_iff.mpr member', Option.some.inj (first.symm.trans named)⟩
     · simp [throw, throwThe, MonadExceptOf.throw] at joined
   · simp [throw, throwThe, MonadExceptOf.throw] at joined
 

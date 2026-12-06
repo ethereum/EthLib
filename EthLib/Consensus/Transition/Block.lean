@@ -122,7 +122,18 @@ def isSlashableAttestationData (data1 data2 : AttestationData) : Bool :=
 
 /-- Whether an indexed attestation is valid.
 
-An index that names no validator is an error. -/
+Before PQ its signature is the aggregate BLS signature of its validators on its data.
+
+From PQ its STARK proof proves one statement: the leanXMSS keys of its validators, in order.
+
+The message of that statement is the signing root of its data.
+
+[EIP-8530][eip-8530] describes the proofs that replace the signatures.
+
+An index that names no validator is an error.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
+-/
 def isValidIndexedAttestation (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (attestation : IndexedAttestation preset fork) :
     Except TransitionError Bool := do
@@ -137,7 +148,7 @@ def isValidIndexedAttestation (config : Config) (checks : SignatureChecks)
   if indices = [] ∨ indices ≠ sortedSet indices ∨
       (.glamsterdam ≤ fork ∧ maxAttesters preset fork < indices.length) then
     return false
-  else
+  else if before : fork < .pq then
     -- The public keys of the validators at the indices, in order.
     let pubkeys ← indices.toArray.mapM fun index => do
       return (← liftAccessor (getValidator state index)).pubkey
@@ -147,7 +158,18 @@ def isValidIndexedAttestation (config : Config) (checks : SignatureChecks)
     -- The signature is their aggregate signature of the data, which FastAggregateVerify checks.
     let signingRoot ← liftSsz (computeSigningRoot attestation.data domain)
     return checks.fastAggregateVerify pubkeys (packBytes signingRoot)
-      attestation.signature
+      (attestation.signature before)
+  else
+    -- From PQ: the leanXMSS keys of the validators at the indices, in order.
+    let pubkeys ← indices.toArray.mapM fun index => do
+      return (← liftAccessor (getValidator state index)).xmssPubkey
+    -- The domain of attesters at the target epoch of the data.
+    let domain ← liftAccessor
+      (getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch))
+    -- The proof proves the one statement of those keys on the signing root of the data.
+    let signingRoot ← liftSsz (computeSigningRoot attestation.data domain)
+    return checks.xmss.verifyAggregates #[{ pubkeys, message := signingRoot }]
+      ⟨(attestation.proof (Nat.le_of_not_lt before)).data⟩
 
 /-- From PQ: the statements that the signatures of an attestation prove, cut from a given shuffle.
 
@@ -157,7 +179,7 @@ It holds the leanXMSS keys of the attesters of that committee, in committee orde
 
 Its message is the signing root of the data, under the domain of attesters at the target epoch.
 
-A STARK proof states the signatures of these statements, as [EIP-8530][eip-8530] specifies.
+A STARK proof states the signatures of these statements; [EIP-8530][eip-8530] describes the proofs.
 
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
 -/

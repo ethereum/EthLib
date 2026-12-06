@@ -41,11 +41,11 @@ structure VoteOrigin (config : Config) (store : Store preset fork) (validator : 
   /-- The store keeps the state of the target, and the validator attests in it.
 
   In that state the committees of the attestation pass the check of block processing. -/
-  committees : ∃ targetState indexed,
+  committees : ∃ targetState attesters,
     store.checkpointStates[attestation.data.target]? = some targetState ∧
       checkAttestationCommittees config targetState attestation = .ok () ∧
-      getIndexedAttestation config targetState attestation = .ok indexed ∧
-      validator ∈ indexed.attestingIndices.data.toList
+      getAttestingIndices config targetState attestation = .ok attesters ∧
+      validator ∈ attesters
   /-- The slot is before the current slot of the store. -/
   past : ∃ current, store.getCurrentSlot config = .ok current ∧ attestation.data.slot < current
 
@@ -92,9 +92,10 @@ theorem VoteOrigin.exists_mem_committee {validator : ValidatorIndex}
         (computeEpochAtSlot preset attestation.data.slot) ∧
       getBeaconCommittee config targetState attestation.data.slot index = .ok committee ∧
       validator ∈ committee := by
-  obtain ⟨targetState, indexed, state, checked, indexedOk, voter⟩ := origin.committees
-  obtain ⟨index, committee, below, committeeOk, member⟩ :=
-    exists_mem_getBeaconCommittee_of_checkAttestationCommittees checked indexedOk voter
+  obtain ⟨targetState, attesters, state, checked, attestersOk, voter⟩ := origin.committees
+  obtain ⟨index, committee, named, committeeOk, member⟩ :=
+    exists_mem_getBeaconCommittee_of_getAttestingIndices attestersOk voter
+  have below := lt_getCommitteeCountPerSlot_of_checkAttestationCommittees checked named
   rw [origin.targetEpoch] at below
   exact ⟨targetState, index, committee, state, below, committeeOk, member⟩
 
@@ -180,7 +181,9 @@ theorem storeTargetCheckpointState_kept {checks : SignatureChecks} {target : Che
           rfl))) absent
     · exact found
 
-/-- A newly recorded vote has its origin and the same successful indexed signature read. -/
+/-- A newly recorded vote has its origin, and the reads of the handler that recorded it.
+
+Before PQ these include the successful check of the indexed signature. -/
 theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
     {attestation : Attestation preset fork} {isFromBlock : Bool}
     {validator : ValidatorIndex} {latest : LatestMessage fork}
@@ -189,45 +192,38 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
     store.latestMessages[validator]? = some latest ∨
       (latest = LatestMessage.ofAttestation attestation ∧
         after.VoteOrigin config validator attestation ∧
-        ∃ stored targetState indexed,
+        ∃ stored targetState attesters,
           store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
           stored.checkpointState attestation.data.target = .ok targetState ∧
-          getIndexedAttestation config targetState attestation = .ok indexed ∧
-          isValidIndexedAttestation config checks targetState indexed = .ok true ∧
-          validator ∈ indexed.attestingIndices.data.toList) := by
+          getAttestingIndices config targetState attestation = .ok attesters ∧
+          attesters ≠ [] ∧
+          (∀ before : fork < .pq, ∃ indexed,
+            getIndexedAttestation config targetState attestation (.absent before) = .ok indexed ∧
+            isValidIndexedAttestation config checks targetState indexed = .ok true ∧
+            indexed.attestingIndices.data.toList = attesters) ∧
+          validator ∈ attesters) := by
   have frame := onAttestation_frame attested
   have clock := (onAttestation_sameClock attested).getCurrentSlot (config := config)
-  unfold onAttestation at attested
-  simp only [bind_ok_iff] at attested
-  obtain ⟨passed, valid, stored, storing, targetState, stateFound, checked, committeesOk,
-    indexed, indexedOk, isValid, validIndexed, attested⟩ := attested
-  cases passed
-  cases checked
-  split at attested
-  · rename_i validTrue
-    simp only [pure, Except.pure, Except.ok.injEq] at attested
-    subst attested
-    obtain ⟨keptMessages, -⟩ := storeTargetCheckpointState_kept storing
-    rcases foldl_recordVote_cases _ _ found with old | ⟨voter, rfl⟩
-    · exact .inl (keptMessages ▸ old)
-    obtain ⟨voted, epoch, root, past⟩ := validateOnAttestation_ok valid
-    have blocks : ∀ {root : Root} {block : BeaconBlock preset fork},
-        store.blocks[root]? = some block → (stored.updateLatestMessages
-          indexed.attestingIndices.data.toList attestation).blocks[root]? = some block := by
-      intro root block known
-      rw [frame.2.1]
-      exact known
-    refine .inr ⟨rfl, ⟨?_, epoch, getCheckpointBlock_of_blocks blocks root, ?_, ?_⟩,
-      stored, targetState, indexed, storing, stateFound, mapError_ok_iff.mp indexedOk,
-      ?_, voter⟩
-    · obtain ⟨block, known, le⟩ := voted
-      exact ⟨block, blocks known, le⟩
-    · exact ⟨targetState, indexed, checkpointState_ok_iff.mp stateFound,
-        mapError_ok_iff.mp committeesOk, mapError_ok_iff.mp indexedOk, voter⟩
-    · rw [clock]
-      exact past
-    · simpa [validTrue] using mapError_ok_iff.mp validIndexed
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
+  obtain ⟨stored, targetState, attesters, valid, storing, stateFound, committeesOk, attestersOk,
+    nonempty, signed, rfl⟩ := onAttestation_steps attested
+  obtain ⟨keptMessages, -⟩ := storeTargetCheckpointState_kept storing
+  rcases foldl_recordVote_cases _ _ found with old | ⟨voter, rfl⟩
+  · exact .inl (keptMessages ▸ old)
+  obtain ⟨voted, epoch, root, past⟩ := validateOnAttestation_ok valid
+  have blocks : ∀ {root : Root} {block : BeaconBlock preset fork},
+      store.blocks[root]? = some block →
+        (stored.updateLatestMessages attesters attestation).blocks[root]? = some block := by
+    intro root block known
+    rw [frame.2.1]
+    exact known
+  refine .inr ⟨rfl, ⟨?_, epoch, getCheckpointBlock_of_blocks blocks root, ?_, ?_⟩,
+    stored, targetState, attesters, storing, stateFound, attestersOk, nonempty, signed, voter⟩
+  · obtain ⟨block, known, le⟩ := voted
+    exact ⟨block, blocks known, le⟩
+  · exact ⟨targetState, attesters, checkpointState_ok_iff.mp stateFound, committeesOk,
+      attestersOk, voter⟩
+  · rw [clock]
+    exact past
 
 /-- After an attestation, a latest vote is one from before or the vote of the attestation.
 
@@ -251,14 +247,8 @@ theorem onAttestation_checkpointStates_of_found {checks : SignatureChecks}
     (attested : store.onAttestation config checks attestation isFromBlock = .ok after)
     (found : store.checkpointStates[checkpoint]? = some state) :
     after.checkpointStates[checkpoint]? = some state := by
-  unfold onAttestation at attested
-  simp only [bind_ok_iff] at attested
-  obtain ⟨_, _, stored, storing, _, _, _, _, _, _, _, _, attested⟩ := attested
-  split at attested
-  · simp only [pure, Except.pure, Except.ok.injEq] at attested
-    subst attested
-    exact (storeTargetCheckpointState_kept storing).2 found
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
+  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  exact (storeTargetCheckpointState_kept storing).2 found
 
 end Store
 

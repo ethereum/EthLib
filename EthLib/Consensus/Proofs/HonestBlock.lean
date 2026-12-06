@@ -288,7 +288,7 @@ private theorem processAttestation_shape {checks : SignatureChecks} {parentSlot 
       currentEpochParticipation := current } := by
   rw [processAttestation_of_altair altair] at computed
   -- Before Gloas the step ends with the proposer reward.
-  obtain ⟨-, _, _, _, _, _, _, _, -, -, -, -, -, -, -, raisedOk⟩ :=
+  obtain ⟨-, _, _, _, _, _, _, -, -, -, -, -, -, raisedOk⟩ :=
     processAttestationAltair_reads_of_lt_gloas beforeGloas computed
   obtain ⟨inside, -, rfl⟩ := increaseBalance_eq_ok_iff.mp raisedOk
   unfold setEpochParticipation

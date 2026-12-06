@@ -436,7 +436,7 @@ private theorem processAttestation_eq_recordPaymentWeight {gloas : .glamsterdam 
         recordPaymentWeight raised gloas data current before updated attesters = .ok after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
-  obtain ⟨-, _, _, _, _, _, _, _, raised, -, -, -, -, -, -, -, raisedOk, recorded⟩ := computed
+  obtain ⟨-, _, _, _, _, _, _, raised, -, -, -, -, -, -, raisedOk, recorded⟩ := computed
   rw [dite_eq_left gloas] at recorded
   exact ⟨raised, _, _, _, _, _,
     builderFrame_setEpochParticipation.trans (builderFrame_increaseBalance raisedOk), recorded⟩
@@ -454,7 +454,7 @@ theorem BuilderDebtCovered.processAttestation (positive : preset.PaymentQuorumPo
     BuilderDebtCovered after gloas := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
-  obtain ⟨⟨-, slotEpoch, -⟩, _, _, _, _, _, _, _, raised, -, -, -, -, -, -, -, raisedOk,
+  obtain ⟨⟨-, slotEpoch, -⟩, _, _, _, _, _, _, raised, -, -, -, -, -, -, raisedOk,
     recorded⟩ := computed
   rw [dite_eq_left gloas] at recorded
   have frame : BuilderFrame state raised :=

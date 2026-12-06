@@ -281,7 +281,7 @@ def committeeOfAggregate (electra : .pectra ≤ fork) (aggregate : Attestation p
 
 /-- From Electra: one attestation on chain from network aggregates of the same data, or none.
 
-It is none when the aggregate signature is the point at infinity.
+Before PQ it is none when the aggregate signature is the point at infinity.
 
 A proposer does not include an attestation then.
 
@@ -289,7 +289,7 @@ It fails on an aggregate without a committee bit, and on an empty list.
 
 Before Gloas it fails when the aggregation bits exceed the limit of an attestation.
 
-It also fails when a signature does not decode. -/
+Before PQ it also fails when a signature does not decode. -/
 def computeOnChainAggregate (electra : .pectra ≤ fork)
     (networkAggregates : List (Attestation preset fork)) :
     Except ProposerError (Option (Attestation preset fork)) := do
@@ -303,11 +303,17 @@ def computeOnChainAggregate (electra : .pectra ≤ fork)
   let bits := (aggregates.map (·.2.aggregationBits.bits)).foldl (· ++ ·) #[]
   -- Before Gloas they fit in the limit of an attestation.
   if bound : fork < .glamsterdam → bits.size ≤ maxAttesters preset fork then
-    -- The signature is the aggregate of their signatures.
+    -- Before PQ the signature is the aggregate of their signatures.
     --
     -- At the point at infinity there is no attestation.
-    let some signature ← (blsAggregateSignatures
-      (aggregates.map (·.2.signature)).toArray).mapError .bls | return none
+    --
+    -- From PQ an attestation carries no signature, and the proof of the block covers it.
+    let aggregated : Option (Until .pq fork BLSSignature) ← if before : fork < .pq then do
+        let aggregate ← (blsAggregateSignatures
+          (aggregates.map (·.2.signature before)).toArray).mapError .bls
+        pure (aggregate.map fun signature _ => signature)
+      else pure (some fun early => absurd early before)
+    let some signature := aggregated | return none
     -- The committees of the aggregates, in order.
     let committees := aggregates.map (·.1)
     return some {

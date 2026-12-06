@@ -87,6 +87,8 @@ On 2026-11-03 EIP-8015 was a Draft that EIP-8081 only considers for Hegotá.
 
 PQ removes the sync aggregate, the changes of credentials and the payload votes, as [EIP-8530] asks.
 
+It adds one STARK proof of the signatures of all the attestations of the block, which carry none.
+
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844#consensus-layer-validation
 [EIP-7685]: https://eips.ethereum.org/EIPS/eip-7685#consensus-layer
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#modified-containers
@@ -126,6 +128,8 @@ structure BeaconBlockBody (preset : Preset) (fork : Fork) where
   payloadAttestations : During .glamsterdam .pq fork (PayloadAttestations preset)
   /-- From Gloas: the requests of the payload of the parent block. -/
   parentExecutionRequests : Since .glamsterdam fork (ExecutionRequests preset fork)
+  /-- From PQ: the STARK proof of the signatures of the attestations of the block. -/
+  proof : Since .pq fork (AttestationProof preset)
 
 namespace BeaconBlockBody
 
@@ -141,16 +145,18 @@ def names (fork : Fork) : List String :=
   duringNames .pectra .glamsterdam fork ["execution_requests"] ++
   sinceNames .glamsterdam fork ["signed_execution_payload_bid"] ++
   duringNames .glamsterdam .pq fork ["payload_attestations"] ++
-  sinceNames .glamsterdam fork ["parent_execution_requests"]
+  sinceNames .glamsterdam fork ["parent_execution_requests"] ++ sinceNames .pq fork ["proof"]
 
-/-- From Gloas: the layout of a body, thirteen places in their order.
+/-- From Gloas: the layout of a body, thirteen places in their order, and fourteen from PQ.
 
 From Heze the places of the vote on the deposit contract and of the deposits stay empty.
 
-From PQ so do those of the sync aggregate, the changes of credentials and the payload votes. -/
+From PQ so do those of the sync aggregate, the changes of credentials and the payload votes.
+
+The proof of PQ takes place 13. -/
 def activeFields (fork : Fork) : List Bool :=
   if .pq ≤ fork then
-    [true, false, true, true, true, true, false, true, false, false, true, false, true]
+    [true, false, true, true, true, true, false, true, false, false, true, false, true, true]
   else if .hegota ≤ fork then
     [true, false, true, true, true, true, false, true, true, true, true, true, true]
   else List.replicate 13 true
@@ -160,15 +166,15 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconBlockBody preset fork)
     (fun b => (b.randaoReveal, b.eth1Data, b.graffiti, b.proposerSlashings, b.attesterSlashings,
       b.attestations, b.deposits, b.voluntaryExits, b.syncAggregate, b.executionPayload,
       b.blsToExecutionChanges, b.blobKzgCommitments, b.executionRequests,
-      b.signedExecutionPayloadBid, b.payloadAttestations, b.parentExecutionRequests))
+      b.signedExecutionPayloadBid, b.payloadAttestations, b.parentExecutionRequests, b.proof))
     (fun (randaoReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings, attestations,
         deposits, voluntaryExits, syncAggregate, executionPayload, blsToExecutionChanges,
         blobKzgCommitments, executionRequests, signedExecutionPayloadBid, payloadAttestations,
-        parentExecutionRequests) =>
+        parentExecutionRequests, proof) =>
       ⟨randaoReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings, attestations,
         deposits, voluntaryExits, syncAggregate, executionPayload, blsToExecutionChanges,
         blobKzgCommitments, executionRequests, signedExecutionPayloadBid, payloadAttestations,
-        parentExecutionRequests⟩)
+        parentExecutionRequests, proof⟩)
 
 /-- The changes of withdrawal credentials of a body, and none at a fork without them. -/
 def credentialChanges (body : BeaconBlockBody preset fork) : Array SignedBLSToExecutionChange :=

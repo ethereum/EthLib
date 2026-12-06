@@ -117,6 +117,7 @@ private def ctorIdxOfCode : UInt32 → Nat
   | 88 => 81
   | 89 => 82
   | 90 => 83
+  | 91 => 84
   | _ => 0
 
 /-- Two errors with one code come from one constructor. -/
@@ -343,9 +344,12 @@ theorem isValidIndexedAttestation_indices {config : Config} {checks : SignatureC
     obtain ⟨nonempty, sorted, bounded⟩ := accepted
     exact ⟨nonempty, sorted ▸ sortedSet_sorted _, bounded⟩
 
-/-- A valid indexed attestation carries the aggregate signature of its validators on its data. -/
+/-- A valid indexed attestation carries the aggregate signature of its validators on its data.
+
+This holds before PQ, while attestations carry a BLS signature. -/
 theorem isValidIndexedAttestation_signature {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {attestation : IndexedAttestation preset fork}
+    (before : fork < .pq)
     (valid : isValidIndexedAttestation config checks state attestation = .ok true) :
     ∃ pubkeys domain signingRoot,
       attestation.attestingIndices.data.toList.toArray.mapM
@@ -354,7 +358,8 @@ theorem isValidIndexedAttestation_signature {config : Config} {checks : Signatur
       getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch) =
         .ok domain ∧
       computeSigningRoot attestation.data domain = .ok signingRoot ∧
-      checks.fastAggregateVerify pubkeys (packBytes signingRoot) attestation.signature = true := by
+      checks.fastAggregateVerify pubkeys (packBytes signingRoot) (attestation.signature before) =
+        true := by
   simp only [isValidIndexedAttestation] at valid
   split at valid
   · simp [pure, Except.pure] at valid
@@ -362,6 +367,39 @@ theorem isValidIndexedAttestation_signature {config : Config} {checks : Signatur
       Except.ok.injEq] at valid
     obtain ⟨pubkeys, pubkeysOk, domain, domainOk, signingRoot, rootOk, verified⟩ := valid
     exact ⟨pubkeys, domain, signingRoot, pubkeysOk, domainOk, rootOk, verified⟩
+
+/-- A key read for each index succeeds only when each index names a validator. -/
+private theorem getValidator_of_mapM {β : Type} {state : BeaconState preset fork}
+    {indices : List ValidatorIndex} (read : Validator → β) {keys : Array β}
+    (mapped : indices.toArray.mapM
+      (fun index => do return read (← liftAccessor (getValidator state index))) = .ok keys)
+    {index : ValidatorIndex} (member : index ∈ indices) :
+    ∃ validator, getValidator state index = .ok validator := by
+  rw [Array.mapM_eq_mapM_toList] at mapped
+  change (do
+    let keys ← indices.mapM
+      (fun index => do return read (← liftAccessor (getValidator state index)))
+    pure keys.toArray) = .ok _ at mapped
+  obtain ⟨keys, listed, -⟩ := bind_ok_iff.mp mapped
+  obtain ⟨key, computed⟩ := mapM_ok_of_mem listed index member
+  obtain ⟨validator, found, -⟩ := bind_ok_iff.mp computed
+  exact ⟨validator, liftAccessor_ok.mp found⟩
+
+/-- Each index of a valid indexed attestation names a validator, whose key the check reads. -/
+theorem isValidIndexedAttestation_getValidator {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {attestation : IndexedAttestation preset fork}
+    (valid : isValidIndexedAttestation config checks state attestation = .ok true) :
+    ∀ index ∈ attestation.attestingIndices.data.toList,
+      ∃ validator, getValidator state index = .ok validator := by
+  intro index member
+  simp only [isValidIndexedAttestation] at valid
+  split at valid
+  · simp [pure, Except.pure] at valid
+  · split at valid
+    · obtain ⟨keys, keysOk, -⟩ := bind_ok_iff.mp valid
+      exact getValidator_of_mapM Validator.pubkey keysOk member
+    · obtain ⟨keys, keysOk, -⟩ := bind_ok_iff.mp valid
+      exact getValidator_of_mapM Validator.xmssPubkey keysOk member
 
 /-! ## Proposer slashings -/
 

@@ -481,9 +481,7 @@ private theorem onAttestation_checkpointStatesHold {checks : SignatureChecks}
     (holds : store.StatesHold) (kept : store.CheckpointStatesHold)
     (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
     after.CheckpointStatesHold := by
-  unfold onAttestation at attested
-  simp only [bind_ok_iff] at attested
-  obtain ⟨_, _, stored, storing, _, _, _, _, _, _, valid, _, attested⟩ := attested
+  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   have storedHolds : stored.CheckpointStatesHold := by
     unfold storeTargetCheckpointState at storing
     split at storing
@@ -500,12 +498,8 @@ private theorem onAttestation_checkpointStatesHold {checks : SignatureChecks}
       · cases keptFound
         exact computeCheckpointState_invariant holds computed
       · exact kept keptFound
-  split at attested
-  · simp only [pure, Except.pure, Except.ok.injEq] at attested
-    subst attested
-    intro checkpoint state found
-    exact storedHolds found
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
+  intro checkpoint state found
+  exact storedHolds found
 
 /-- Two checkpoints equal in the order of checkpoints are the same checkpoint. -/
 private theorem checkpoint_eq_of_compare_eq {a b : Checkpoint}
@@ -1392,9 +1386,7 @@ private theorem Store.CheckpointStatesFromBlocks.onAttestation
     (attested : prior.onAttestation config checks attestation isFromBlock = .ok after) :
     after.CheckpointStatesFromBlocks config allowed := by
   obtain ⟨-, -, states, -⟩ := Store.onAttestation_frame attested
-  unfold Store.onAttestation at attested
-  simp only [bind_ok_iff] at attested
-  obtain ⟨_, _, stored, storing, _, _, _, _, _, _, _, _, attested⟩ := attested
+  obtain ⟨stored, -, -, -, storing, -, -, -, -, -, rfl⟩ := Store.onAttestation_steps attested
   have storedFrom : stored.CheckpointStatesFromBlocks config allowed := by
     unfold Store.storeTargetCheckpointState at storing
     split at storing
@@ -1413,12 +1405,8 @@ private theorem Store.CheckpointStatesFromBlocks.onAttestation
         obtain rfl := Store.checkpoint_eq_of_compare_eq same
         exact Store.computeCheckpointState_fromBlock ok computed
       · exact ih keptFound
-  split at attested
-  · simp only [pure, Except.pure, Except.ok.injEq] at attested
-    subst attested
-    intro checkpoint state found
-    exact storedFrom found
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
+  intro checkpoint state found
+  exact storedFrom found
 
 /-- Each state that a reachable store keeps for a checkpoint comes from the state of its block.
 

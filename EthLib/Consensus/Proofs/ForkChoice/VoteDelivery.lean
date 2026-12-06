@@ -442,17 +442,22 @@ theorem Store.onAttestation_eq_of_reads {store after : Store preset fork}
     ∃ withTarget, store.storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget ∧
       after = withTarget.updateLatestMessages indexed.attestingIndices.data.toList attestation := by
-  obtain ⟨withTarget, targetState, stored, found, indexedOk, signed⟩ := reads
+  obtain ⟨withTarget, targetState, stored, found, signed, later⟩ := reads
+  obtain ⟨withTarget', targetState', attesters, -, stored', found', -, attestersOk, -, -, rfl⟩ :=
+    Store.onAttestation_steps accepted
+  rw [stored, Except.ok.injEq] at stored'
+  subst stored'
+  rw [found, Except.ok.injEq] at found'
+  subst found'
   refine ⟨withTarget, stored, ?_⟩
-  unfold Store.onAttestation at accepted
-  cases valid : store.validateOnAttestation config attestation isFromBlock with
-  | error err => simp [valid, bind, Except.bind] at accepted
-  | ok value =>
-    cases value
-    simp only [valid, stored, found, indexedOk, signed, bind, Except.bind, Except.mapError,
-      ↓reduceIte] at accepted
-    cases committees : checkAttestationCommittees config targetState attestation <;>
-      simp_all [pure, Except.pure]
+  -- The handler records the attesters, which the indexed form lists.
+  suffices same : attesters = indexed.attestingIndices.data.toList by rw [same]
+  by_cases before : fork < .pq
+  · obtain ⟨indexedOk, -⟩ := signed before
+    obtain ⟨read, readOk, listed⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
+    rw [attestersOk, Except.ok.injEq] at readOk
+    rw [listed, ← readOk, List.toList_toArray]
+  · exact Except.ok.inj (attestersOk.symm.trans (later (Nat.le_of_not_lt before)).1)
 
 /-- An up-to-date store holds a vote for each non-equivocating signer of an accepted attestation.
 
@@ -666,8 +671,15 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
   left
   refine ⟨⟨withTarget.updateLatestMessages indexed.attestingIndices.data.toList attestation, ?_⟩,
     ⟨withTarget, sourceState, stored, read, indexedOk, signed⟩⟩
-  simp [EthLib.Consensus.Store.onAttestation, valid, stored, read, committees, indexedOk, signed,
-    bind, Except.bind, Except.mapError, pure, Except.pure]
+  by_cases before : fork < .pq
+  · -- Before PQ the indexed form passes the signature check.
+    obtain ⟨indexedOk, valid'⟩ := indexedOk before
+    simp [EthLib.Consensus.Store.onAttestation, before, valid, stored, read, committees,
+      indexedOk, valid', bind, Except.bind, Except.mapError, pure, Except.pure]
+  · -- From PQ the handler records the attesters, of which there is one at least.
+    obtain ⟨attestersOk, nonempty, -⟩ := signed (Nat.le_of_not_lt before)
+    simp [EthLib.Consensus.Store.onAttestation, before, valid, stored, read, committees,
+      attestersOk, nonempty, bind, Except.bind, Except.mapError, pure, Except.pure]
 
 /-- At every fork, a held duty vote is accepted at a receiver whose slot is in its recency window.
 
@@ -1033,12 +1045,7 @@ theorem VoteAt.signed_sent {anchor : Store preset fork}
         statements config checks anchorState anchorBlock (Message.attestation attestation) := by
   refine ⟨e.view_subset_sent (n + 1) v (by simp [Execution.world_succ, vote.sends, World.apply]),
     ?_⟩
-  obtain ⟨_, _, _, _, indexedOk, _⟩ := vote.reads
-  obtain ⟨attesters, attestersOk, _⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
-  obtain ⟨indexed', indexedOk', _, dataEq, _⟩ :=
-    getIndexedAttestation_of_getAttestingIndices attestersOk
-  rw [indexedOk, Except.ok.injEq] at indexedOk'
-  subst indexedOk'
+  have dataEq := vote.reads.data_eq
   have reached := e.reachable
     (fun u hu => (start u hu) ▸ Store.Reachable.anchor anchored) n v honest
   refine ⟨(e.world n).state v, indexed, reached, vote.reads, ?_, dataEq.symm⟩

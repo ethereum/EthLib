@@ -288,10 +288,14 @@ def processAttestationAltair (config : Config) (checks : SignatureChecks)
     -- A source that is not the justified checkpoint is an error here.
     let earned ← liftAccessor
       (getAttestationParticipationFlagIndices state data (state.slot - data.slot) parentSlot)
-    -- Its signature is the aggregate signature of its attesters.
-    let indexed ← liftAccessor (getIndexedAttestation config state attestation)
-    let valid ← isValidIndexedAttestation config checks state indexed
-    ensure (valid = true) (.invalidAttestation data.slot indexed.attestingIndices.data.size)
+    -- Before PQ its signature is the aggregate signature of its attesters.
+    --
+    -- From PQ it carries none, and the proof of the block shows the signatures of its attesters.
+    if before : fork < .pq then
+      let indexed ←
+        liftAccessor (getIndexedAttestation config state attestation (.absent before))
+      let valid ← isValidIndexedAttestation config checks state indexed
+      ensure (valid = true) (.invalidAttestation data.slot indexed.attestingIndices.data.size)
     -- The flags of the epoch of the target.
     let current := data.target.epoch == currentEpoch
     let participation := if current then state.currentEpochParticipation altair
@@ -361,7 +365,8 @@ def processAttestation (config : Config) (checks : SignatureChecks)
     -- It joins the pending attestations of the target epoch.
     let updated ← recordPendingAttestation state before current pending
     -- Its signature is then the aggregate signature of the members whose bit is set.
-    let indexed ← liftAccessor (getIndexedAttestation config updated attestation)
+    let indexed ← liftAccessor
+      (getIndexedAttestation config updated attestation (.absent (Nat.lt_trans before (by decide))))
     let valid ← isValidIndexedAttestation config checks updated indexed
     ensure (valid = true) (.invalidAttestation data.slot indexed.attestingIndices.data.size)
     return updated
@@ -756,6 +761,23 @@ def processBlsToExecutionChanges (config : Config) (checks : SignatureChecks)
   -- Each change of the block, in order.
   body.credentialChanges.foldlM (processBlsToExecutionChange config checks) state
 
+/-- From PQ: the check of the proof of a block, over the signatures of all its attestations.
+
+The statements of the attestations follow one another, in the order of the block.
+
+[EIP-8530][eip-8530] describes the proof of a block.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
+-/
+def processStark (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
+    (body : BeaconBlockBody preset fork) (pq : .pq ≤ fork) : Except TransitionError Unit := do
+  -- The statements of each attestation, in order.
+  let statements ← body.attestations.data.foldlM (init := #[]) fun statements attestation =>
+    return statements ++ (← getAttestationStatements config state pq attestation)
+  -- The proof of the block proves them all.
+  ensure (checks.xmss.verifyAggregates statements ⟨(body.proof pq).data⟩ = true)
+    (.invalidStarkProof statements.size)
+
 /-- From Gloas: the state after the operations of a block.
 
 The requests of the execution layer run with the parent payload, as [EIP-7732] specifies.
@@ -778,7 +800,7 @@ def processOperationsGloas (config : Config) (checks : SignatureChecks)
   -- Each list holds at most its limit per block, a check that EIP-7688 asks of a progressive list.
   checkCount body.proposerSlashings.data.size preset.MAX_PROPOSER_SLASHINGS
   checkCount body.attesterSlashings.data.size preset.MAX_ATTESTER_SLASHINGS_ELECTRA
-  checkCount body.attestations.data.size preset.MAX_ATTESTATIONS_ELECTRA
+  checkCount body.attestations.data.size (parameters preset fork).MAX_ATTESTATIONS
   checkCount body.voluntaryExits.data.size preset.MAX_VOLUNTARY_EXITS
   checkCount body.credentialChanges.size preset.MAX_BLS_TO_EXECUTION_CHANGES
   checkCount payloadAttestations.size preset.MAX_PAYLOAD_ATTESTATIONS
@@ -787,6 +809,8 @@ def processOperationsGloas (config : Config) (checks : SignatureChecks)
   let state ← body.attesterSlashings.data.foldlM (processAttesterSlashing config checks) state
   -- The attestations read the slot of the parent block, for their payload vote.
   let state ← body.attestations.data.foldlM (processAttestation config checks · parentSlot ·) state
+  -- From PQ the proof of the block shows the signatures of all its attestations.
+  if pq : .pq ≤ fork then processStark config checks state body pq
   -- The voluntary exits and the changes of credentials follow, and the payload attestations last.
   let state ← body.voluntaryExits.data.foldlM (processVoluntaryExit config checks) state
   let state ← processBlsToExecutionChanges config checks state body

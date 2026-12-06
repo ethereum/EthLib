@@ -147,9 +147,11 @@ private theorem processAttestation_raise {budget scoreBound : Nat} {checks : Sig
       reward.toNat ≤ state.validators.data.size * (64 * preset.baseRewardCeiling) / 448 := by
   rw [processAttestation_of_altair altair] at computed
   -- Before Gloas the step ends with the proposer reward.
-  obtain ⟨-, earned, indexed, total, attesters, updated, numerator, proposer, -, indexedOk,
-    validOk, totalOk, attestersOk, folded, -, raisedOk⟩ :=
+  obtain ⟨-, earned, total, attesters, updated, numerator, proposer, -, signed, totalOk,
+    attestersOk, folded, -, raisedOk⟩ :=
     processAttestationAltair_reads_of_lt_gloas beforeGloas computed
+  -- Before Gloas, and so before PQ, the indexed form passes its signature check.
+  obtain ⟨indexed, indexedOk, validOk⟩ := signed (Nat.lt_trans beforeGloas (by decide))
   obtain ⟨named, namedOk, indices⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
   rw [attestersOk, Except.ok.injEq] at namedOk
   subst namedOk

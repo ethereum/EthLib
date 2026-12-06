@@ -256,7 +256,7 @@ private theorem voteStep_processAttestation {attestation : Attestation preset fo
   refine ⟨(processAttestation_registry computed).1, (frame_processAttestation computed).slot,
     fun altair j value nonzero => ?_⟩
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨⟨recent, slotEpoch, -⟩, _, _, _, attesters, updated, _, _, raised, -, -, -, -,
+  obtain ⟨⟨recent, slotEpoch, -⟩, _, _, attesters, updated, _, _, raised, -, -, -,
     attestersOk, fold, -, raisedOk, written⟩ := processAttestationAltair_reads computed
   have kept : after.previousEpochParticipation altair = raised.previousEpochParticipation altair ∧
       after.currentEpochParticipation altair = raised.currentEpochParticipation altair := by

@@ -420,7 +420,7 @@ private theorem processAttestation_kept {fork : Fork} (early : fork < .glamsterd
       t.consolidationBalanceToConsume = s.consolidationBalanceToConsume := by
   rw [processAttestation_of_altair altair] at ok
   -- Before Gloas the step ends with the proposer reward.
-  obtain ⟨-, _, _, _, _, _, _, _, -, -, -, -, -, -, -, raisedOk⟩ :=
+  obtain ⟨-, _, _, _, _, _, _, -, -, -, -, -, -, raisedOk⟩ :=
     processAttestationAltair_reads_of_lt_gloas early ok
   obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
   obtain ⟨_, rfl⟩ := setBalance_ok set
