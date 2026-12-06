@@ -263,6 +263,17 @@ private theorem Capped.sum_le {receipts : List FrameReceipt} {frames : List Fram
   | nil => exact Nat.le_refl _
   | cons hr _ ih => simp only [List.map_cons, List.sum_cons]; omega
 
+/-- The state gas limits of the frames are at most their unused gas plus the state gas used. -/
+private theorem Capped.stateLimits_le {receipts : List FrameReceipt} {frames : List Frame}
+    (h : Capped receipts frames) :
+    (frames.map fun f => f.limits.state.toNat).sum ≤
+      ((frames.zip receipts).map fun p => (p.1.limits.execution.toNat - p.2.gasUsed.execution) +
+        (p.1.limits.state.toNat - p.2.gasUsed.state)).sum +
+        (receipts.map (·.gasUsed.state)).sum := by
+  induction h with
+  | nil => exact Nat.le_refl _
+  | cons hr _ ih => simp only [List.map_cons, List.sum_cons, List.zip_cons_cons]; omega
+
 /-! ## The transaction -/
 
 variable {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
@@ -322,6 +333,45 @@ theorem processFrameTransaction_gasUsed_le
     unused refund out.settlement.stateGas
   rw [← hs] at hb
   omega
+
+/-- The settlement anchor is the intrinsic gas plus all the gas limits of the frames. -/
+theorem checkFrameTransaction_standardGasLimit {chainId : UInt64} {tx : FrameTransaction}
+    (h : checkFrameTransaction fork chainId tx = .ok validation) :
+    validation.standardGasLimit =
+      validation.intrinsic.execution + executionLimits tx + stateLimits tx := by
+  unfold checkFrameTransaction at h
+  split at h
+  · exact (validateFrameTransaction_ok (mapError_ok_iff.mp h)).2.2.2.2.2.2.2.2.2.2.2.1
+  · cases h
+
+/-- The execution gas that a frame transaction settles is at most its execution reservation.
+
+That reservation is the intrinsic gas plus the execution gas limits, held to the floor.
+
+It needs the anchor of the transaction to be that of its static rules. -/
+theorem processFrameTransaction_executionGas_le {chainId : UInt64}
+    (hCheck : checkFrameTransaction fork chainId env.tx = .ok validation)
+    (hAnchor : env.standardGasLimit = validation.standardGasLimit)
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    out.settlement.executionGas ≤
+      max (validation.intrinsic.execution + executionLimits env.tx)
+        validation.intrinsic.calldataFloor := by
+  have hStd := checkFrameTransaction_standardGasLimit hCheck
+  unfold processFrameTransaction at h
+  obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
+  have hcap := runFrames_capped env.tx.frames _ 0 _ run hrun rfl
+    ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+  -- The gas left unused covers the state gas limits that the receipts do not use.
+  have hle := hcap.stateLimits_le
+  split at h
+  · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    simp only [settleFrameGas]
+    unfold stateLimits at hStd
+    omega
+  · cases h
 
 /-! ## The checks -/
 

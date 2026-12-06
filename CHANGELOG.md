@@ -2098,6 +2098,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the gas bounds of a block body now cover the frame transactions of EIP-8141.
+  `applyTransactions_execution_le_of_glamsterdam`, `applyTransactions_state_le_of_glamsterdam` and `applyTransactions_gas_le` no longer ask for a body with no frame transaction, and take no new hypothesis.
+  `applyTransactions_cumulativeGasUsed_le_sum`, `stateTransition_gas_lt_of_fusaka` and `stateTransition_gas_lt` keep that condition, since their proof goes through the receipt sum bound, and a frame transaction has no gas limit of its own.
+  `Transactions/FrameGasBound.lean` adds `processFrameTransaction_executionGas_le`, which bounds the execution gas that a frame transaction settles by its execution reservation, and `checkFrameTransaction_standardGasLimit`.
+
 - In Lean, the nonce theorems of a block now cover the frame transactions of EIP-8141.
   `applyTransactions_noncesFit`, `applyBody_noncesFit`, `stateTransition_noncesFit`, `stateTransition_rebuild_nonce` and `applyBody_nonceChanges_le` no longer ask for blocks with no frame transaction, and take no new hypothesis.
   `stateTransition_rebuild_nonce_of_wipeAllowed` and `stateTransition_rebuild_nonce_of_rebuildableBlock` take, in place of that condition, the hypothesis on the nonce manager that `stateTransition_rebuild_of_wipeAllowed` takes.
