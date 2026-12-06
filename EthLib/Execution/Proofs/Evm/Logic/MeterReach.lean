@@ -54,7 +54,7 @@ def meterSupported : Op → Bool
   --
   -- For example, PUSH1 0x0C, TXPARAM, PUSH1 d, JUMPI jumps to `d` only with a nonzero reservoir.
   --
-  -- Every other parameter reads the transaction alone, alike under each meter.
+  -- Every other parameter reads the frame view alone, alike under each meter.
   | .txparam => false
   | _ => true
 
@@ -93,7 +93,10 @@ def opWidth : Op → Nat
 -/
 def FixesParam (code : ByteArray) (pc : Nat) (op : Op) : Bool :=
   -- A frame that neither jumps nor halts moves on by the width of the opcode.
+  --
+  -- It lands on an opcode position, so a byte of data there is no TXPARAM that runs.
   Op.decode (byteAtOrZero code (pc + opWidth op)) != some .txparam ||
+    !(opcodePositions code).contains (pc + opWidth op) ||
     match op with
     | .push n => pushData code pc n != 12
     | _ => false
@@ -433,7 +436,7 @@ private theorem approveStep_bridge : Bridge (fork := fork) 1 approveStep approve
     exact Sim.pure ⟨⟨meter, below, rfl⟩, keeps, hc, hf, fun h => by simp at h, fun h => he ▸ h,
       fun h => by simp at h⟩
 
-/-- A TXPARAM of a parameter other than 0x0C reads the transaction alone, not the pool. -/
+/-- A TXPARAM of a parameter other than 0x0C does not read the pool. -/
 theorem txParam_pool (view : FrameView) {param : U256} (pool pool' : Nat) (other : param ≠ 12) :
     FrameTxEnv.txParam view pool param = FrameTxEnv.txParam view pool' param := by
   have other : param.toNat ≠ 0x0C := fun h => other (BitVec.eq_of_toNat_eq (by simpa using h))
@@ -683,12 +686,14 @@ theorem meterSupported_of_supportedCode {code : ByteArray} {pc : Nat} {op : Op}
 theorem fixesParam_of_supportedCode {code : ByteArray} {pc : Nat} {op : Op}
     (supported : SupportedCode code = true) (boundary : pc ∈ opcodePositions code)
     (decoded : Op.decode (byteAtOrZero code pc) = some op)
+    (landed : pc + opWidth op ∈ opcodePositions code)
     (next : Op.decode (byteAtOrZero code (pc + opWidth op)) = some .txparam) :
     ∃ n, op = .push n ∧ pushData code pc n ≠ 12 := by
   have h := List.all_eq_true.mp (Bool.and_eq_true_iff.mp supported).2 pc boundary
   simp only [decoded, Option.all_some, Bool.and_eq_true] at h
   have fixes := h.2
-  simp only [FixesParam, next, bne_self_eq_false, Bool.false_or] at fixes
+  simp only [FixesParam, next, bne_self_eq_false, Bool.false_or, List.contains_iff_mem.mpr landed,
+    Bool.not_true] at fixes
   split at fixes
   · exact ⟨_, rfl, by simpa using fixes⟩
   · cases fixes
@@ -749,6 +754,7 @@ private theorem poolUnread_next {low after : Evm fork Nat} {op : Op}
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
     (boundary : low.pc ∈ opcodePositions low.code)
     (decoded : Op.decode (byteAtOrZero low.code low.pc) = some op)
+    (landed : low.code.size ≤ low.pc + opWidth op ∨ low.pc + opWidth op ∈ opcodePositions low.code)
     (fields : MeterFields low after (low.pc + opWidth op))
     (pushed : ∀ n, op = .push n → after.stack.val.head? = some (pushData low.code low.pc n)) :
     PoolUnread after := by
@@ -757,7 +763,11 @@ private theorem poolUnread_next {low after : Evm fork Nat} {op : Op}
   rw [code] at next
   rcases pc runs with hn | hj
   · rw [hn] at next
-    obtain ⟨n, rfl, other⟩ := fixesParam_of_supportedCode supported boundary decoded next
+    -- Past the end of the code, the byte is STOP.
+    have landed := landed.resolve_left fun past => by
+      rw [EthLib.Base.byteAtOrZero_of_size_le past] at next
+      exact absurd next (by decide)
+    obtain ⟨n, rfl, other⟩ := fixesParam_of_supportedCode supported boundary decoded landed next
     rw [pushed n rfl]
     exact fun h => other (Option.some.inj h)
   · -- A jump lands on JUMPDEST, which is no TXPARAM.
@@ -906,7 +916,8 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
           have one : opWidth op = 1 := by cases op <;> simp_all [callKindOf, opWidth]
           refine ⟨⟨by simpa only [code] using supported,
             by simpa only [code, sameFlags] using flags, ?_,
-            poolUnread_next supported flags boundary hdecode (by rw [one]; exact fields)
+            poolUnread_next supported flags boundary hdecode
+              (by rw [one, ← width]; exact next_boundary boundary) (by rw [one]; exact fields)
               fun n hn => by subst hn; simp [callKindOf] at kindOf⟩, normal, keeps, ?_⟩
           · intro runs
             rcases pc runs with hn | hj
@@ -1034,7 +1045,8 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
             obtain ⟨code, sameFlags, pc, normal, keeps⟩ := fields after ok
             refine ⟨⟨by simpa only [code] using supported,
               by simpa only [code, sameFlags] using flags, ?_,
-              poolUnread_next supported flags boundary hdecode (fields after ok) fun n hn => by
+              poolUnread_next supported flags boundary hdecode (landing boundary hdecode dispatch ok)
+                (fields after ok) fun n hn => by
                 subst hn
                 rw [run_of_push dispatch] at ok
                 exact pushN_head ok⟩, normal, keeps, lift after ok⟩
@@ -1114,7 +1126,8 @@ theorem MeterReady.child {low caller : Evm fork Nat} {message : Message fork}
           rw [nextOpcode_eq hdecode plain]
           cases op <;> simp_all [callKindOf, opWidth]
         have one : opWidth op = 1 := by cases op <;> simp_all [callKindOf, opWidth]
-        have unread := poolUnread_next supported flags boundary hdecode (by rw [one]; exact fields)
+        have unread := poolUnread_next supported flags boundary hdecode
+          (by rw [one, ← width]; exact next_boundary boundary) (by rw [one]; exact fields)
           fun n hn => by subst hn; simp [callKindOf] at kindOf
         obtain ⟨code, sameFlags, pc, -, -⟩ := fields
         refine ⟨by simpa only [code] using supported,

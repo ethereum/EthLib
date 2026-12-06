@@ -2063,12 +2063,13 @@ Not yet released.
 - In Lean, `processMessageCall_stateGasUsed_nonneg` holds for the message of a frame transaction of EIP-8141 too: it takes `Evm.SenderStorageReady` of the message and its state instead of asking that the message be in no frame transaction.
   `Evm.senderStorageReady_of_plain` gives that condition for any other message.
 
-- In Lean, the proofs on frame transactions of EIP-8141 say "no nonce keys" one way, `nonceKeys = []`: `Evm.SenderStorageReady` and `Evm.attemptApproval_approved` read it so instead of `nonceKeys.isEmpty = true`.
-  `nonceManager_of_regular` asks only that no frame transaction of the block have nonce keys, instead of no frame transaction at all.
+- In Lean, the statements on frame transactions of EIP-8141 say "no nonce keys" one way, `nonceKeys = []`: `Evm.SenderStorageReady` and `Evm.attemptApproval_approved` read it so instead of `nonceKeys.isEmpty = true`.
+  `Blocks.nonceManager_of_regular` asks only that no frame transaction of the block have nonce keys, instead of no frame transaction at all.
 
 - In Lean, the bridge from one counter of gas to the state gas meter of EIP-8037 accepts TXPARAM of EIP-8141 right after a PUSH of its parameter, for every parameter but `0x0C`.
   Parameter `0x0C` pushes the state gas pool, which is zero under one counter and the reservoir under the state gas meter, so a later JUMPI can branch apart.
-  `Evm.Logic.SupportedCode` checks that TXPARAM follows only such a PUSH (`Evm.Logic.FixesParam`) and that the code does not start with it.
+  `Evm.Logic.SupportedCode` checks that TXPARAM at an opcode position follows only such a PUSH (`Evm.Logic.FixesParam`) and that the code does not start with it.
+  `Evm.Logic.meterSupported_of_supportedCode` gains the case of TXPARAM.
   `Evm.Logic.MeterReady` gains `Evm.Logic.PoolUnread`: a running frame at TXPARAM has no `0x0C` on top of its stack.
   `Reaches.meterCovers`, `Reaches.followsMeter`, `Reaches.followsMeter_revert` and the `ready` hypotheses of `Spec.covered`, `Costs.covered`, `HoareUnder.meterCovers`, `SpecUnder.covered` and `HoareUnder.runsAsMeter` ask for it of the first frame.
   `At.ready` takes a position whose byte is no TXPARAM: `start_of_supportedCode` gives it at the start of checked code, and `decode_ne_txparam` at a known byte.
