@@ -202,7 +202,7 @@ structure BeaconState (preset : Preset) (fork : Fork) where
     Since .fusaka fork
       (Vector ValidatorIndex ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat))
   /-- From Gloas: the registry of builders. -/
-  builders : Since .glamsterdam fork Builders
+  builders : Since .glamsterdam fork (Builders fork)
   /-- From Gloas: the builder at which the next withdrawal sweep of builders starts. -/
   nextWithdrawalBuilderIndex : Since .glamsterdam fork BuilderIndex
   /-- From Gloas: whether the block of each recent slot has a payload. -/

@@ -102,21 +102,25 @@ def computePendingDeposits (pre : BeaconState preset .hegota) (validators : Arra
 
 /-- The builders of a Heze state, at PQ.
 
-The 48-byte key of each builder becomes the request form of its leanXMSS key.
+Each builder takes its leanXMSS key, and its 48-byte key becomes the request form of that key.
 
 A builder that did not register takes the key derived from its BLS key, and becomes withdrawable
 at the current epoch, unless sooner. -/
-def computeBuilders (pre : BeaconState preset .hegota) : Builders :=
+def computeBuilders (pre : BeaconState preset .hegota) : Builders .pq :=
   let epoch := getCurrentEpoch pre
   let registrations := getBuilderPqRegistrations pre
   ⟨(pre.builders (by decide)).data.map fun builder =>
     -- A later registration of the same key takes the place of an earlier one.
     match registrations.findRev? (·.builderPubkey == builder.pubkey) with
-    | some registration => { builder with pubkey := requestPubkey ⟨registration.pqData⟩ }
+    | some registration =>
+      { builder with
+        pubkey := requestPubkey ⟨registration.pqData⟩
+        xmssPubkey := ⟨registration.pqData⟩ }
     | none =>
       { builder with
         pubkey := requestPubkey (computeLegacyXmssPubkey builder.pubkey.bytes)
-        withdrawableEpoch := min builder.withdrawableEpoch epoch }⟩
+        withdrawableEpoch := min builder.withdrawableEpoch epoch
+        xmssPubkey := computeLegacyXmssPubkey builder.pubkey.bytes }⟩
 
 /-- The builder withdrawals of a Heze state, with the payments of unregistered builders.
 

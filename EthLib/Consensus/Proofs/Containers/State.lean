@@ -247,25 +247,34 @@ instance : LawfulSszProjection (BeaconState preset fork) :=
 
 -- The fields after the registry make a tuple beyond the default size of the search.
 set_option synthInstance.maxSize 512 in
-/-- A state reads back from its value when each validator is zero in the fields its fork omits. -/
+/-- A state reads back from its value when each validator and builder fits its layout.
+
+Before PQ a builder fits it when its leanXMSS key is zero. -/
 theorem BeaconState.ofValue_toValue_of_keys {state : BeaconState preset fork}
-    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) :
+    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork)
+    (builderKeys : ∀ gloas : .glamsterdam ≤ fork, ∀ builder ∈ (state.builders gloas).data,
+      builder.KeysAt fork) :
     SszType.ofValue (SszType.toValue state) = .ok state := by
   have registry : SszType.ofValue (SszType.toValue state.validators) = .ok state.validators :=
     RootedForkList.ofValue_toValue_of fun validator member =>
       Validator.ofValue_toValue_sszAt (keys validator member)
   refine SszType.forkContainer_ofValue_toValue ?_ rfl
-  -- Each field before the registry reads back on its own, and the fields after it are lawful.
+  -- Each field reads back on its own: the two registries by their keys, the others by their laws.
   repeat first
-    | exact SszFields.ofValues_toValues_prod registry (LawfulSszFields.ofValues_toValues _)
+    | exact LawfulSszFields.ofValues_toValues _
+    | refine SszFields.ofValues_toValues_prod registry ?_
     | refine SszFields.ofValues_toValues_prod (LawfulSszType.ofValue_toValue _) ?_
+    | refine ofValues_toValues_presentFieldsProd _
+        (fun gloas => Builders.ofValue_toValue_of (builderKeys gloas)) ?_
     | refine ofValues_toValues_presentFieldsProd _ (fun _ => LawfulSszType.ofValue_toValue _) ?_
 
-/-- The bytes of a state decode to it when each validator is zero in the fields its fork omits. -/
+/-- The bytes of a state decode to it when each validator and builder fits its layout. -/
 theorem BeaconState.deserialize_serialize_of_keys {state : BeaconState preset fork}
-    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) {data : ByteArray}
+    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork)
+    (builderKeys : ∀ gloas : .glamsterdam ≤ fork, ∀ builder ∈ (state.builders gloas).data,
+      builder.KeysAt fork) {data : ByteArray}
     (wrote : SszType.serialize state = .ok data) :
     SszType.deserialize (BeaconState preset fork) data = .ok state :=
-  SszType.deserialize_serialize_of (BeaconState.ofValue_toValue_of_keys keys) wrote
+  SszType.deserialize_serialize_of (BeaconState.ofValue_toValue_of_keys keys builderKeys) wrote
 
 end EthLib.Consensus

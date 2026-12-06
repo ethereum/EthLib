@@ -120,8 +120,11 @@ def Seen.executionPayloadGasLimitFor (seen : Seen) (blockHash : Hash32) : Option
 def ExecutionRequests.exitsBuilder (requests : ExecutionRequests preset fork)
     (gloas : .glamsterdam ≤ fork) (builder : Builder) : Bool :=
   -- An exit request names the key of the builder and comes from its address.
+  --
+  -- From PQ only the last 32 bytes of the key of the request count, as for the exit itself.
   (requests.builderExits gloas).data.toList.any fun request =>
-    request.pubkey == builder.pubkey && request.sourceAddress == builder.executionAddress
+    builderExitRegistryKey fork request.pubkey == builder.pubkey &&
+      request.sourceAddress == builder.executionAddress
 
 /-- Whether the payload of the parent of a bid asks to exit its builder.
 

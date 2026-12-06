@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Builders
+public import EthLib.Consensus.Proofs.DepositPubkey
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Transition.BuilderRequests
 
@@ -220,7 +221,7 @@ theorem builderBalanceSum_addBuilderToRegistry {pubkey : BLSPubkey} {version : U
       exact reusable.2
     have := builderBalanceSum_putBuilder (state := state) (gloas := gloas)
       (builder := ⟨pubkey, version, executionAddress, amount, computeEpochAtSlot preset slot,
-        FAR_FUTURE_EPOCH⟩) inside
+        FAR_FUTURE_EPOCH, Builder.xmssPubkeyAt fork pubkey⟩) inside
     rw [empty] at this
     simpa using this
   · cases computed
@@ -268,13 +269,14 @@ theorem processBuilderDepositRequest_of_invalid {request : BuilderDepositRequest
 That builder is active, its address sent the request, and it owes nothing. -/
 theorem processBuilderExitRequest_cases {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
-    after = state ∨ ∃ index, findBuilderByPubkey state gloas request.pubkey = some index ∧
+    after = state ∨ ∃ index,
+      findBuilderByPubkey state gloas (builderExitRegistryKey fork request.pubkey) = some index ∧
       isActiveBuilder state gloas index.val.toUInt64 = .ok true ∧
       ((state.builders gloas).data[index]).executionAddress = request.sourceAddress ∧
       getPendingBalanceToWithdrawForBuilder state gloas index.val.toUInt64 = .ok 0 ∧
       initiateBuilderExit config state gloas index.val.toUInt64 = .ok after := by
   unfold processBuilderExitRequest at computed
-  cases found : findBuilderByPubkey state gloas request.pubkey with
+  cases found : findBuilderByPubkey state gloas (builderExitRegistryKey fork request.pubkey) with
   | none =>
     simp only [found] at computed
     exact .inl (Except.ok.inj computed).symm
@@ -422,6 +424,92 @@ theorem processBuilderExitRequest_buildersGrow {request : BuilderExitRequest}
   obtain ⟨_, rfl⟩ := setBuilder_ok set
   simp [BeaconState.putBuilder]
 
+/-! ### The keys of the builders -/
+
+/-- A new builder fits the layout of the fork when, from PQ, its key is in request form. -/
+theorem addBuilderToRegistry_builderKeys {pubkey : BLSPubkey} {version : UInt8}
+    {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot}
+    (computed : addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
+      .ok after)
+    (form : .pq ≤ fork → ∃ key, pubkey = requestPubkey key) (keys : BuilderKeysOfFork state) :
+    BuilderKeysOfFork after := by
+  -- From PQ the new builder gets the last 32 bytes of the key, so the key is their request form.
+  have fits : (⟨pubkey, version, executionAddress, amount, computeEpochAtSlot preset slot,
+      FAR_FUTURE_EPOCH, Builder.xmssPubkeyAt fork pubkey⟩ : Builder).KeysAt fork := by
+    unfold Builder.KeysAt Builder.xmssPubkeyAt
+    by_cases pq : Fork.pq ≤ fork
+    · obtain ⟨key, rfl⟩ := form pq
+      simp only [pq, ↓reduceIte, extract_requestPubkey]
+    · simp [pq]
+  simp only [addBuilderToRegistry, bind_ok_iff] at computed
+  obtain ⟨_, _, computed⟩ := computed
+  split at computed
+  · cases computed
+    exact keys.putBuilder _ fits
+  · cases computed
+    intro gloas' other member
+    rcases Array.mem_push.mp member with old | rfl
+    · exact keys gloas' other old
+    · exact fits
+
+/-- A deposit whose preregistration is met keeps every builder fitting the layout. -/
+theorem applyBuilderDeposit_builderKeys {request : BuilderDepositRequest}
+    (computed : applyBuilderDeposit config checks state gloas request = .ok after)
+    (keys : BuilderKeysOfFork state) : BuilderKeysOfFork after := by
+  unfold applyBuilderDeposit at computed
+  split at computed
+  · obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+    split at computed
+    · obtain ⟨added, addedOk, computed⟩ := bind_ok_iff.mp computed
+      -- From PQ the deposit names its builder by the request form of a leanXMSS key.
+      have keysAdded := addBuilderToRegistry_builderKeys addedOk
+        (fun pq => ⟨computeDepositPubkey request.pubkey.bytes, by simp [depositRegistryKey, pq]⟩)
+        keys
+      split at computed
+      · obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+        exact keysAdded.initiateBuilderExit (liftAccessor_ok.mp computed)
+      · cases computed
+        exact keysAdded
+    · cases computed
+      exact keys
+  · obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+    dsimp only at computed
+    split at computed
+    · cases computed
+      exact keys
+    · split at computed
+      all_goals
+        obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+        obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+        cases computed
+        exact keys.putBuilder _ (keys.getElem gloas _)
+
+/-- A builder deposit keeps every builder fitting the layout of the fork. -/
+theorem processBuilderDepositRequest_builderKeys {request : BuilderDepositRequest}
+    (computed : processBuilderDepositRequest config checks state gloas request = .ok after)
+    (keys : BuilderKeysOfFork state) : BuilderKeysOfFork after := by
+  unfold processBuilderDepositRequest at computed
+  split at computed
+  · cases computed
+    exact keys
+  cases used : useBuilderPreregistration state request with
+  | none =>
+    simp only [used] at computed
+    cases computed
+    exact keys
+  | some used' =>
+    simp only [used] at computed
+    obtain ⟨preregistrations, rfl⟩ := useBuilderPreregistration_eq used
+    exact applyBuilderDeposit_builderKeys computed keys
+
+/-- A builder exit request keeps every builder fitting the layout of the fork. -/
+theorem processBuilderExitRequest_builderKeys {request : BuilderExitRequest}
+    (computed : processBuilderExitRequest config state gloas request = .ok after)
+    (keys : BuilderKeysOfFork state) : BuilderKeysOfFork after := by
+  rcases processBuilderExitRequest_cases computed with rfl | ⟨_, _, _, _, _, exited⟩
+  · exact keys
+  · exact keys.initiateBuilderExit exited
+
 /-- Registering a builder rejects its chosen position when it is at least `2^64`. -/
 theorem addBuilderToRegistry_error_of_le {pubkey : BLSPubkey} {version : UInt8}
     {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot}
@@ -445,7 +533,8 @@ theorem applyBuilderDeposit_error_of_le {request : BuilderDepositRequest}
 /-- A builder exit rejects a matching position of `2^64` or more before testing its activity. -/
 theorem processBuilderExitRequest_error_of_le {request : BuilderExitRequest}
     {position : Fin (state.builders gloas).data.size}
-    (found : findBuilderByPubkey state gloas request.pubkey = some position)
+    (found : findBuilderByPubkey state gloas (builderExitRegistryKey fork request.pubkey) =
+      some position)
     (large : 2 ^ 64 ≤ position.val) :
     processBuilderExitRequest config state gloas request =
       .error (.accessor (.arith .overflow)) := by

@@ -529,7 +529,7 @@ theorem applyWithdrawal_steps {state after : BeaconState preset fork} {withdrawa
     -- The values constrain the record of a builder only from Gloas, for an index with the flag.
     --
     -- So any record fills that field, and the proof gives one of default values.
-    exact ⟨⟨⟨default, default, default, default, default, default⟩,
+    exact ⟨⟨⟨default, default, default, default, default, default, default⟩,
       fun named => absurd named other, after, fun _ => computed⟩,
       by rw [ApplyWithdrawalRun.result, dite_eq_right other]⟩
 

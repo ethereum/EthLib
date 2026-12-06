@@ -319,10 +319,12 @@ structure BuilderResponse where
   builder : Builder
   deriving DecidableEq, Repr
 
-/-- The JSON of an entry of the builders answer, with the status as the API names it. -/
-def BuilderResponse.toJson (entry : BuilderResponse) : Except Err Json := do
+/-- The JSON of an entry of the builders answer at a fork, with the status as the API names it. -/
+def BuilderResponse.toJson (fork : Fork) (entry : BuilderResponse) : Except Err Json := do
+  -- The record of the builder takes the layout of the fork.
   return Json.mkObj [("index", .str (toString entry.index.toNat)),
-    ("status", .str entry.status.name), ("builder", ← toApiJson entry.builder)]
+    ("status", .str entry.status.name),
+    ("builder", ← @toApiJson _ (Builder.sszAt fork) _ entry.builder)]
 
 /-- From Gloas: the entries of the builders answer, for the requested builders. -/
 def stateBuilders (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
@@ -350,7 +352,7 @@ def buildersResponse (state : BeaconState preset fork) (ids : List ValidatorId)
   if gloas : .glamsterdam ≤ fork then
     -- An entry with no JSON gives code 500.
     let entries ← (stateBuilders state gloas ids filter).mapM fun entry =>
-      entry.toJson.mapError fun _ => internalError "no JSON of an entry"
+      (entry.toJson fork).mapError fun _ => internalError "no JSON of an entry"
     return { data := .arr entries.toArray }
   -- The builders endpoint: 400 for a state before Gloas.
   else .error (beforeFork "builders" .glamsterdam)

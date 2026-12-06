@@ -90,6 +90,8 @@ structure UpgradeFrame (config : Config) {fork post : Fork} (pre : BeaconState p
   registryIndexable : pre.RegistryIndexable → after.RegistryIndexable
   -- When each validator holds zero in the keys its layout omits before it, each does after it.
   keysOfFork : KeysOfFork pre → KeysOfFork after
+  -- When each builder fits the layout of its fork before it, each does after it.
+  builderKeysOfFork : BuilderKeysOfFork pre → BuilderKeysOfFork after
 
 /-- An upgrade that carries the registry and both lists of flags as the same sequences.
 
@@ -124,7 +126,9 @@ theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset for
     -- From Electra it carries the queue, or sets an empty one when the fork before is earlier.
     (partialWithdrawals : ∀ electra : .pectra ≤ post,
       (after.pendingPartialWithdrawals electra).data =
-        if early : .pectra ≤ fork then (pre.pendingPartialWithdrawals early).data else #[]) :
+        if early : .pectra ≤ fork then (pre.pendingPartialWithdrawals early).data else #[])
+    -- Each builder after it fits the layout when each one before it does.
+    (builderKeys : BuilderKeysOfFork pre → BuilderKeysOfFork after) :
     UpgradeFrame config pre after where
   forward := forward
   slot := slot
@@ -183,6 +187,7 @@ theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset for
     have notPq' : ¬ Fork.pq ≤ fork := fun pq => notPq (Nat.le_trans pq forward)
     simp only [Validator.KeysAt, notPq, notPq', ↓reduceIte] at fits ⊢
     exact fits
+  builderKeysOfFork := builderKeys
 
 /-- An upgrade frame followed by a block frame of the new fork is an upgrade frame.
 
@@ -216,6 +221,7 @@ theorem UpgradeFrame.trans_blockFrame {fork post : Fork} {pre : BeaconState pres
   partialWithdrawalsInside := two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside
   registryIndexable := two.registryIndexable ∘ one.registryIndexable
   keysOfFork := two.keysOfFork ∘ one.keysOfFork
+  builderKeysOfFork := two.builderKeysOfFork ∘ one.builderKeysOfFork
 
 /-- An upgrade frame carries the invariant from the state before to the state after. -/
 theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork}
@@ -239,6 +245,7 @@ theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork
   partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
   registryIndexable := frame.registryIndexable holds.registryIndexable
   keysOfFork := frame.keysOfFork holds.keysOfFork
+  builderKeysOfFork := frame.builderKeysOfFork holds.builderKeysOfFork
 
 /-! ## The upgrades -/
 
@@ -343,7 +350,8 @@ private theorem upgradeToAltair_frame_spec {pre : BeaconState preset .phase0}
   · exact UpgradeFrame.of_carried (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl
       (fun altair => absurd altair (by decide)) (fun capella => absurd capella (by decide))
-      (fun gloas => absurd gloas (by decide)) fun electra => absurd electra (by decide)
+      (fun gloas => absurd gloas (by decide)) (fun electra => absurd electra (by decide))
+      fun _ gloas => absurd gloas (by decide)
   · show participation.data.size = _
     rw [same, previous, Array.size_replicate]
   · show (_ : EpochParticipation preset .altair).data.size = _
@@ -495,7 +503,7 @@ private theorem upgradeToElectra_frame_spec {pre : BeaconState preset .dencun}
       rfl rfl
       (fun _ current => by cases current <;>
         simp [recentParticipation, carryFields, carryList, altair]) (fun _ => rfl)
-      (fun gloas => absurd gloas (by decide)) fun _ => rfl
+      (fun gloas => absurd gloas (by decide)) (fun _ => rfl) fun _ gloas => absurd gloas (by decide)
   exact ⟨frame, validators, balances, congrFun start _, versions⟩
 
 /-- The upgrade to Electra keeps the number of validators and of balances.
@@ -524,7 +532,7 @@ private theorem upgradeToFulu_frame_spec {pre : BeaconState preset .pectra}
       rfl rfl
     (fun _ current => by
       cases current <;> simp [recentParticipation, carryFields, carryList, altair]) (fun _ => rfl)
-    (fun gloas => absurd gloas (by decide)) fun _ => rfl
+    (fun gloas => absurd gloas (by decide)) (fun _ => rfl) fun _ gloas => absurd gloas (by decide)
 
 /-- The upgrade to Fulu keeps the registry and the balances.
 
@@ -673,6 +681,69 @@ theorem foldlM_onboardDeposit {validatorKeys : List BLSPubkey} :
       simp only [builderBalanceSum] at bound ⊢
       omega
 
+/-- One step of the onboarding keeps every builder fitting the layout of Gloas. -/
+theorem onboardDeposit_builderKeys {validatorKeys : List BLSPubkey}
+    {state after : BeaconState preset .glamsterdam} {kept kept' : Array PendingDeposit}
+    {deposit : PendingDeposit}
+    (computed : onboardDeposit config checks validatorKeys (state, kept) deposit =
+      .ok (after, kept'))
+    (keys : BuilderKeysOfFork state) : BuilderKeysOfFork after := by
+  dsimp only [onboardDeposit] at computed
+  split at computed
+  · cases computed
+    exact keys
+  split at computed
+  · -- A known builder keeps its keys, with a new balance.
+    obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
+    obtain ⟨_, _, rest⟩ := bind_ok_iff.mp computed
+    cases rest
+    exact keys.putBuilder _ (keys.getElem (by decide) _)
+  obtain ⟨_, _, rest⟩ := bind_ok_iff.mp computed
+  split at rest
+  · -- Before PQ a new builder gets the zero leanXMSS key.
+    obtain ⟨_, added, rest⟩ := bind_ok_iff.mp rest
+    cases rest
+    exact addBuilderToRegistry_builderKeys added (fun pq => absurd pq (by decide)) keys
+  split at rest
+  · cases rest
+    exact keys
+  obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+  split at rest
+  all_goals
+    cases rest
+    exact keys
+
+/-- A fold of the onboarding keeps every builder fitting the layout of Gloas. -/
+theorem foldlM_onboardDeposit_builderKeys {validatorKeys : List BLSPubkey} :
+    ∀ {deposits : List PendingDeposit} {state after : BeaconState preset .glamsterdam}
+      {kept kept' : Array PendingDeposit},
+      deposits.foldlM (onboardDeposit config checks validatorKeys) (state, kept) =
+          .ok (after, kept') →
+      BuilderKeysOfFork state → BuilderKeysOfFork after := by
+  intro deposits
+  induction deposits with
+  | nil =>
+    intro state after kept kept' folded keys
+    cases folded
+    exact keys
+  | cons deposit rest ih =>
+    intro state after kept kept' folded keys
+    rw [List.foldlM_cons] at folded
+    obtain ⟨⟨middle, middleKept⟩, step, folded⟩ := bind_ok_iff.mp folded
+    exact ih folded (onboardDeposit_builderKeys step keys)
+
+/-- The onboarding keeps every builder fitting the layout of Gloas. -/
+theorem onboardBuildersFromPendingDeposits_builderKeys
+    {state after : BeaconState preset .glamsterdam}
+    (computed : onboardBuildersFromPendingDeposits config checks state = .ok after)
+    (keys : BuilderKeysOfFork state) : BuilderKeysOfFork after := by
+  unfold onboardBuildersFromPendingDeposits at computed
+  obtain ⟨⟨folded, kept⟩, foldedOk, rest⟩ := bind_ok_iff.mp computed
+  cases rest
+  rw [← Array.foldlM_toList] at foldedOk
+  have folded := foldlM_onboardDeposit_builderKeys foldedOk keys
+  exact folded
+
 /-- The onboarding changes only the builders and the queue of pending deposits.
 
 The builder balances and the queue together hold at most the value they held before. -/
@@ -707,11 +778,15 @@ private theorem upgradeToGloas_frame_spec {pre : BeaconState preset .fusaka}
   unfold upgradeToGloas at computed
   obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
   obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+  -- The onboarding starts from no builder, and each builder it adds fits the layout of Gloas.
+  have keys := onboardBuildersFromPendingDeposits_builderKeys onboarded fun _ _ member => by
+    simp [upgradeFields] at member
   obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
   refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
   exact UpgradeFrame.of_carried (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl
-    (fun _ current => by cases current <;> rfl) (fun _ => rfl) (fun _ => .inl rfl) fun _ => rfl
+    (fun _ current => by cases current <;> rfl) (fun _ => rfl) (fun _ => .inl rfl) (fun _ => rfl)
+    fun _ => keys
 
 /-- The upgrade of a Fulu state keeps its registry and balances, and the hash of its payload.
 
@@ -866,9 +941,9 @@ theorem upgradeFrame_carryFields {fork post : Fork} (pre : BeaconState preset fo
     rfl rfl rfl rfl rfl rfl rfl
     (fun altair current => by
       cases current <;> simp [recentParticipation, carryFields, altair, carryList]) (fun _ => rfl)
-    (fun gloas => absurd gloas (Nat.not_le_of_lt before)) fun _ => by
+    (fun gloas => absurd gloas (Nat.not_le_of_lt before)) (fun _ => by
       simp only [carryFields]
-      split <;> rfl
+      split <;> rfl) fun _ gloas => absurd gloas (Nat.not_le_of_lt before)
 
 /-- The upgrade to Altair is an upgrade frame, with no flags before it to keep. -/
 theorem upgradeFrame_upgradeToAltair {pre : BeaconState preset .phase0}
@@ -902,7 +977,10 @@ theorem upgradeFrame_upgradeToHeze {pre : BeaconState preset .glamsterdam}
   exact UpgradeFrame.of_carried (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl
     (fun _ current => by cases current <;> rfl) (fun _ => rfl)
-    (fun _ => .inr ⟨by decide, rfl, Nat.le_refl _⟩) fun _ => rfl
+    (fun _ => .inr ⟨by decide, rfl, Nat.le_refl _⟩) (fun _ => rfl)
+    -- Both forks are before PQ, so a carried builder fits the Heze layout as it did the Gloas one.
+    fun keys gloas builder member =>
+      (Builder.keysAt_iff_of_lt_pq (by decide) (by decide)).mp (keys (by decide) builder member)
 
 /-! ## The invariant across an upgrade -/
 

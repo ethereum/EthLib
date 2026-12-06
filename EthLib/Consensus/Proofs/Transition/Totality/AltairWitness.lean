@@ -182,7 +182,7 @@ theorem runHolds_altairWitnessState :
       fun validator member => by
         rw [witness_validators, Array.mem_singleton] at member
         subst member
-        exact ⟨rfl, rfl⟩⟩
+        exact ⟨rfl, rfl⟩, fun gloas => absurd gloas (by decide)⟩
     · unfold BalancesMatch
       rw [witness_balances, witness_validators]
       rfl

@@ -24,7 +24,53 @@ namespace EthLib.Consensus
 
 open Serialization.Ssz
 
-instance : LawfulSszType Builder := .container (by decide) (fun _ => rfl) (fun _ => rfl)
+namespace Builder
+
+/-- In the layout of Gloas, a builder is a lawful projection that omits its leanXMSS key. -/
+theorem lawful_sszGloas : @LawfulSszProjection Builder sszGloas :=
+  LawfulSszProjection.container (by decide) (fun _ => rfl)
+
+/-- In the layout of PQ, a builder is a lawful projection that omits its BLS key. -/
+theorem lawful_sszPq : @LawfulSszProjection Builder sszPq :=
+  LawfulSszProjection.container (by decide) (fun _ => rfl)
+
+/-- At every fork, the layout of a builder in the registry is a lawful projection. -/
+instance lawful_sszAt {fork : Base.Fork} : @LawfulSszProjection Builder (sszAt fork) := by
+  by_cases pq : Base.Fork.pq ≤ fork
+  · rw [show sszAt fork = sszPq from ite_eq_left pq]
+    exact lawful_sszPq
+  · rw [show sszAt fork = sszGloas from ite_eq_right pq]
+    exact lawful_sszGloas
+
+/-- A builder that holds what its layout gives back reads back from its value at the fork. -/
+theorem ofValue_toValue_sszAt {fork : Base.Fork} {builder : Builder}
+    (keys : builder.KeysAt fork) :
+    @SszType.ofValue _ (sszAt fork) (@SszType.toValue _ (sszAt fork) builder) = .ok builder := by
+  unfold KeysAt at keys
+  by_cases pq : Base.Fork.pq ≤ fork
+  · rw [show sszAt fork = sszPq from ite_eq_left pq]
+    rw [ite_eq_left pq] at keys
+    cases builder
+    simp_all [SszType.toValue, SszType.ofValue, LawfulSszFields.ofValues_toValues, Functor.map,
+      Except.map]
+  · rw [show sszAt fork = sszGloas from ite_eq_right pq]
+    rw [ite_eq_right pq] at keys
+    cases builder
+    simp_all [SszType.toValue, SszType.ofValue, LawfulSszFields.ofValues_toValues, Functor.map,
+      Except.map]
+
+end Builder
+
+/-- At every fork, the registry of builders is a lawful projection. -/
+instance {fork : Base.Fork} : LawfulSszProjection (Builders fork) :=
+  @ProgressiveList.lawfulProjection Builder (Builder.sszAt fork) Builder.lawful_sszAt
+
+/-- A registry of builders reads back when each builder holds what its layout gives back. -/
+theorem Builders.ofValue_toValue_of {fork : Base.Fork} {builders : Builders fork}
+    (keys : ∀ builder ∈ builders.data, builder.KeysAt fork) :
+    SszType.ofValue (SszType.toValue builders) = .ok builders :=
+  @ProgressiveList.ofValue_toValue_of Builder (Builder.sszAt fork) builders
+    fun builder member => Builder.ofValue_toValue_sszAt (keys builder member)
 
 instance : LawfulSszType BuilderPendingWithdrawal :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)

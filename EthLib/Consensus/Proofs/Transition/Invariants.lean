@@ -16,7 +16,7 @@ public import EthLib.Consensus.Proofs.Transition.SyncAggregate
 /-!
 # Proofs: invariants of the state transition
 
-A valid block keeps nine properties of a state, at every fork.
+A valid block keeps eleven properties of a state, at every fork.
 
 * The registry and the balances keep one entry for each validator.
 * Each validator may withdraw no earlier than it exits.
@@ -27,6 +27,8 @@ A valid block keeps nine properties of a state, at every fork.
 * From Gloas, the next sweep of builders starts inside the registry of builders, or at zero.
 * From Electra, each queued partial withdrawal names a validator of the registry.
 * Each position of the registry fits a 64-bit validator index.
+* Each validator holds what the layout of the fork gives back.
+* From Gloas, each builder holds what the layout of the fork gives back.
 
 The fourth one means the next epoch transition cannot lower the finalized epoch.
 
@@ -175,11 +177,13 @@ structure Frame (state after : BeaconState preset fork) : Prop where
   registryIndexable : state.RegistryIndexable → after.RegistryIndexable
   -- When each validator holds what its layout gives back in the omitted fields, each does after it.
   keysOfFork : KeysOfFork state → KeysOfFork after
+  -- So does each builder.
+  builderKeysOfFork : BuilderKeysOfFork state → BuilderKeysOfFork after
 
 theorem Frame.refl (state : BeaconState preset fork) : Frame state state :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, List.prefix_refl _, id,
     fun _ _ _ old found => by cases old.symm.trans found; exact id, id, id,
-    fun _ => id, id, id, id, id, id⟩
+    fun _ => id, id, id, id, id, id, id⟩
 
 theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame first second)
     (two : Frame second third) : Frame first third := by
@@ -197,7 +201,7 @@ theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame 
     two.builderSweepStartInside ∘ one.builderSweepStartInside,
     two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside,
     two.registryIndexable ∘ one.registryIndexable,
-    two.keysOfFork ∘ one.keysOfFork⟩
+    two.keysOfFork ∘ one.keysOfFork, two.builderKeysOfFork ∘ one.builderKeysOfFork⟩
   -- The registry never shrinks, so a position before both steps is a position between them.
   intro position old validator before after slashed
   have inside := (Array.getElem?_eq_some_iff.mp before).1
@@ -212,12 +216,13 @@ The start of the next sweep of withdrawals must stay inside the registry.
 
 The start of the next sweep of builders must stay inside the registry of builders.
 
-Each queued partial withdrawal must still name a validator. -/
+Each queued partial withdrawal must still name a validator, and each builder fit the layout. -/
 theorem Frame.of_registry (sizes : SameSizes state after)
     (sweepStartInside : SweepStartInside state → SweepStartInside after)
     (builderSweepStartInside : BuilderSweepStartInside state → BuilderSweepStartInside after)
     (partialWithdrawalsInside :
       PartialWithdrawalsInside state → PartialWithdrawalsInside after)
+    (builderKeysOfFork : BuilderKeysOfFork state → BuilderKeysOfFork after)
     (validators : after.validators = state.validators := by rfl)
     (slot : after.slot = state.slot := by rfl)
     (finalized : after.finalizedCheckpoint = state.finalizedCheckpoint := by rfl)
@@ -240,7 +245,7 @@ theorem Frame.of_registry (sizes : SameSizes state after)
     fun _ holds => by rw [EffectiveBalancesAligned, validators]; exact holds, sweepStartInside,
     builderSweepStartInside, partialWithdrawalsInside,
     fun indexable => by unfold BeaconState.RegistryIndexable; rw [validators]; exact indexable,
-    fun keys => by unfold KeysOfFork; rw [validators]; exact keys⟩
+    fun keys => by unfold KeysOfFork; rw [validators]; exact keys, builderKeysOfFork⟩
 
 /-- A step that keeps the slot, the checkpoints, the justification bits and the registry.
 
@@ -272,7 +277,8 @@ theorem Frame.of_validators (sizes : SameSizes state after)
     Frame state after :=
   Frame.of_registry sizes (.of_kept (Nat.le_of_eq (by rw [validators])) sweepStart)
     (.of_kept (fun _ => Nat.le_of_eq (by rw [builders])) builderSweepStart)
-    (.of_kept (Nat.le_of_eq (by rw [validators])) partialWithdrawals) validators
+    (.of_kept (Nat.le_of_eq (by rw [validators])) partialWithdrawals)
+    (fun keys => by unfold BuilderKeysOfFork; rw [builders]; exact keys) validators
     slot finalized previousJustified currentJustified justificationBits genesisTime forkVersions
     genesisValidatorsRoot
 
@@ -550,7 +556,7 @@ theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validato
     .of_kept (Nat.le_of_eq sizes.1.symm) rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
     .of_kept (Nat.le_of_eq sizes.1.symm) rfl, Nat.le_trans (Nat.le_of_eq sizes.1),
     fun keys => keys.putValidator inside
-      (keysKept (oldEq ▸ keys _ (Array.getElem_mem inside)))⟩,
+      (keysKept (oldEq ▸ keys _ (Array.getElem_mem inside))), id⟩,
     rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
   -- Only the written position changes, and the new validator there is slashed if the old one was.
   intro i previous next before after marked
@@ -871,7 +877,7 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     -- The new validator gets a zero byte of flags at the registry size, and each other byte stays.
     refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
       exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl, indexable, keysFit⟩, rfl, rfl, rfl, rfl⟩,
+      .of_kept grows rfl, indexable, keysFit, id⟩, rfl, rfl, rfl, rfl⟩,
       fun _ position flags => ⟨fun found => ?_, fun found => ?_⟩⟩
     · rw [setOrAppendList_getElem? previousOk] at found
       split at found
@@ -887,7 +893,7 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
   · cases computed
     exact ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
       exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl, indexable, keysFit⟩, rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
+      .of_kept grows rfl, indexable, keysFit, id⟩, rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
   · cases computed
 
 /-- The base laws that carry a reflexive, transitive relation through most steps of an epoch.
@@ -1319,7 +1325,8 @@ theorem frame_setSweepStart (state : BeaconState preset fork) {value : Validator
     (inside : value.toNat < state.validators.data.size) :
     BlockFrame state { state with nextWithdrawalValidatorIndex := fun _ => value } :=
   ⟨Frame.of_registry ⟨rfl, rfl⟩ (fun _ _ => .inl inside)
-    (.of_kept (fun _ => Nat.le_refl _) rfl) (.of_kept (Nat.le_refl _) rfl), rfl, .of_eq rfl rfl⟩
+    (.of_kept (fun _ => Nat.le_refl _) rfl) (.of_kept (Nat.le_refl _) rfl) id, rfl,
+    .of_eq rfl rfl⟩
 
 /-- A write of a start of the sweep of builders inside their registry forms a block frame. -/
 theorem frame_setBuilderSweepStart (state : BeaconState preset fork)
@@ -1327,22 +1334,27 @@ theorem frame_setBuilderSweepStart (state : BeaconState preset fork)
     (inside : value.toNat < (state.builders gloas).data.size) :
     BlockFrame state { state with nextWithdrawalBuilderIndex := fun _ => value } :=
   ⟨Frame.of_registry ⟨rfl, rfl⟩ (.of_kept (Nat.le_refl _) rfl) (fun _ _ => .inl inside)
-    (.of_kept (Nat.le_refl _) rfl), rfl, .of_eq rfl rfl⟩
+    (.of_kept (Nat.le_refl _) rfl) id, rfl, .of_eq rfl rfl⟩
 
-/-- A write of a registry of builders that is no shorter forms a block frame. -/
+/-- A write of a registry of builders that is no shorter forms a block frame.
+
+Its builders must fit the layout of the fork when those before do. -/
 theorem frame_setBuilders (state : BeaconState preset fork)
-    (builders : Since .glamsterdam fork Builders)
+    (builders : Since .glamsterdam fork (Builders fork))
     (grows : ∀ gloas : .glamsterdam ≤ fork,
-      (state.builders gloas).data.size ≤ (builders gloas).data.size) :
+      (state.builders gloas).data.size ≤ (builders gloas).data.size)
+    (keys : BuilderKeysOfFork state → BuilderKeysOfFork { state with builders }) :
     BlockFrame state { state with builders } :=
   ⟨Frame.of_registry ⟨rfl, rfl⟩ (.of_kept (Nat.le_refl _) rfl) (.of_kept grows rfl)
-    (.of_kept (Nat.le_refl _) rfl), rfl, .of_eq rfl rfl⟩
+    (.of_kept (Nat.le_refl _) rfl) keys, rfl, .of_eq rfl rfl⟩
 
-/-- Replacing a builder of the registry forms a block frame. -/
+/-- Replacing a builder of the registry by one that fits the layout forms a block frame. -/
 theorem frame_putBuilder (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
-    {index : Nat} (inside : index < (state.builders gloas).data.size) (builder : Builder) :
+    {index : Nat} (inside : index < (state.builders gloas).data.size) (builder : Builder)
+    (fits : BuilderKeysOfFork state → builder.KeysAt fork) :
     BlockFrame state (state.putBuilder gloas index inside builder) :=
-  frame_setBuilders state _ fun _ => Nat.le_of_eq (by simp)
+  frame_setBuilders state _ (fun _ => Nat.le_of_eq (by simp)) fun keys =>
+    keys.putBuilder inside (fits keys)
 
 /-- A write of a queue of partial withdrawals whose entries name validators forms a block frame.
 
@@ -1353,7 +1365,7 @@ theorem frame_setPendingPartialWithdrawals (state : BeaconState preset fork)
       PartialWithdrawalsInside { state with pendingPartialWithdrawals := queue }) :
     BlockFrame state { state with pendingPartialWithdrawals := queue } :=
   ⟨Frame.of_registry ⟨rfl, rfl⟩ (.of_kept (Nat.le_refl _) rfl)
-    (.of_kept (fun _ => Nat.le_refl _) rfl) inside, rfl, .of_eq rfl rfl⟩
+    (.of_kept (fun _ => Nat.le_refl _) rfl) inside id, rfl, .of_eq rfl rfl⟩
 
 /-- Dropping the first entries of the queue of partial withdrawals forms a block frame. -/
 theorem frame_updatePendingPartialWithdrawals (state : BeaconState preset fork)
@@ -1485,8 +1497,11 @@ theorem processExecutionRequests {body : BeaconBlockBody preset fork}
 
 theorem applyWithdrawal {withdrawal : Withdrawal}
     (computed : Consensus.applyWithdrawal state withdrawal = .ok after) : R state after := by
-  obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases computed
-  · exact keep (frame_putBuilder _ _ _ _) rfl
+  obtain ⟨run, ⟨named, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases computed
+  · -- The builder keeps its keys, with a lower balance.
+    refine keep (frame_putBuilder _ _ _ _ fun keys => ?_) rfl
+    have fits := keys.getBuilder (run.builderOk named)
+    exact fits
   · exact laws.decreaseBalance lowered
 
 omit laws keep in
@@ -1858,16 +1873,20 @@ theorem frame_processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     BlockFrame state after := by
+  have keys := processBuilderDepositRequest_builderKeys computed
   obtain ⟨_, _, rfl, grows⟩ := processBuilderDepositRequest_grows computed
-  exact (frame_setBuilders state _ fun _ => grows).trans (BlockFrame.of_validators ⟨rfl, rfl⟩)
+  exact (frame_setBuilders state _ (fun _ => grows) keys).trans
+    (BlockFrame.of_validators ⟨rfl, rfl⟩)
 
 theorem frame_processBuilderExitRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
     BlockFrame state after := by
   have grows := processBuilderExitRequest_buildersGrow computed
+  have keys := processBuilderExitRequest_builderKeys computed
   obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders computed
-  exact (frame_setBuilders state _ fun _ => grows).trans (BlockFrame.of_validators ⟨rfl, rfl⟩)
+  exact (frame_setBuilders state _ (fun _ => grows) keys).trans
+    (BlockFrame.of_validators ⟨rfl, rfl⟩)
 
 theorem frame_settleParentPayment {gloas : .glamsterdam ≤ fork}
     (computed : settleParentPayment state gloas = .ok after) : BlockFrame state after := by
@@ -3152,6 +3171,8 @@ structure Invariant (state : BeaconState preset fork) : Prop where
   registryIndexable : state.RegistryIndexable
   -- Each validator holds zero in the keys that the layout of the fork omits.
   keysOfFork : KeysOfFork state
+  -- From Gloas, each builder holds what the layout of the fork gives back.
+  builderKeysOfFork : BuilderKeysOfFork state
 
 theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
     Invariant after where
@@ -3173,6 +3194,7 @@ theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
   partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
   registryIndexable := frame.registryIndexable holds.registryIndexable
   keysOfFork := frame.keysOfFork holds.keysOfFork
+  builderKeysOfFork := frame.builderKeysOfFork holds.builderKeysOfFork
 
 /-- Justification and finalization keep the checkpoints in order, and the finalized epoch rises.
 
@@ -3292,6 +3314,15 @@ theorem processEpoch_keysOfFork (holds : KeysOfFork state)
   rw [processJustificationAndFinalization_eq justifiedOk]
   exact holds
 
+/-- The epoch transition keeps every builder fitting the layout of the fork. -/
+theorem processEpoch_builderKeysOfFork (holds : BuilderKeysOfFork state)
+    (computed : processEpoch config checks state = .ok after) : BuilderKeysOfFork after := by
+  obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame computed
+  refine frame.builderKeysOfFork ?_
+  -- Justification changes only the checkpoints and their bits.
+  rw [processJustificationAndFinalization_eq justifiedOk]
+  exact holds
+
 /-- The epoch transition keeps the order of the checkpoints and the slot.
 
 The finalized epoch does not decrease.
@@ -3338,8 +3369,9 @@ theorem advanceSlot_invariant (holds : Invariant state)
       processEpoch_partialWithdrawalsInside cachedHolds.partialWithdrawalsInside epochedOk
     have indexable := processEpoch_registryIndexable cachedHolds.registryIndexable epochedOk
     have keys := processEpoch_keysOfFork cachedHolds.keysOfFork epochedOk
+    have builderKeys := processEpoch_builderKeysOfFork cachedHolds.builderKeysOfFork epochedOk
     refine ⟨⟨balancesMatch, exitsOrdered, ordered, ?_, whole, inside, builderInside,
-      partialsInside, indexable, keys⟩, ?_⟩
+      partialsInside, indexable, keys, builderKeys⟩, ?_⟩
     · have current' := UInt64.le_iff_toNat_le.mp current
       rw [getCurrentEpoch_toNat, cachedFrame.slot] at current'
       unfold JustifiedSettled
@@ -3352,7 +3384,7 @@ theorem advanceSlot_invariant (holds : Invariant state)
     refine ⟨⟨cachedHolds.balancesMatch, cachedHolds.exitsOrdered, cachedHolds.ordered, ?_,
       cachedHolds.aligned, cachedHolds.sweepStartInside, cachedHolds.builderSweepStartInside,
       cachedHolds.partialWithdrawalsInside, cachedHolds.registryIndexable,
-      cachedHolds.keysOfFork⟩, ?_⟩
+      cachedHolds.keysOfFork, cachedHolds.builderKeysOfFork⟩, ?_⟩
     · have settled := UInt64.le_iff_toNat_le.mp holds.settled
       rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat] at settled
       unfold JustifiedSettled

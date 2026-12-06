@@ -520,6 +520,14 @@ theorem reachable_keysOfFork {g x : ForkedBeaconState preset}
     KeysOfFork x.state :=
   (run.invariant genesis.invariant).keysOfFork
 
+/-- A state reached from genesis holds each builder in the layout of its fork.
+
+From PQ the 48-byte key of each builder is then the request form of its leanXMSS key. -/
+theorem reachable_builderKeysOfFork {g x : ForkedBeaconState preset}
+    (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g) :
+    BuilderKeysOfFork x.state :=
+  (run.invariant genesis.invariant).builderKeysOfFork
+
 /-- From Capella, a state reached from genesis starts its next sweep of withdrawals at a validator.
 
 The registry of the state must hold a validator. -/

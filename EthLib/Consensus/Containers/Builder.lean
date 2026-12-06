@@ -26,9 +26,11 @@ namespace EthLib.Consensus
 
 open Base Cryptography.Bls Serialization.Ssz
 
-/-- A builder in the registry of builders. -/
+/-- A builder in the registry of builders; its layout depends on the fork. -/
 structure Builder where
-  /-- The public key of the builder. -/
+  /-- Before PQ: the BLS public key of the builder.
+
+  From PQ: the 48 bytes that requests name the builder by, 16 zero bytes then its leanXMSS key. -/
   pubkey : BLSPubkey
   /-- The version of the builder. -/
   version : UInt8
@@ -40,15 +42,54 @@ structure Builder where
   depositEpoch : Epoch
   /-- The epoch from which the builder can withdraw its balance. -/
   withdrawableEpoch : Epoch
+  /-- From PQ: the leanXMSS public key of the builder. -/
+  xmssPubkey : XMSSPubkey
   deriving DecidableEq, Repr
 
-instance : SszType Builder :=
+namespace Builder
+
+/-- The leanXMSS key that a builder with a key gets: from PQ its last 32 bytes, else zero. -/
+def xmssPubkeyAt (fork : Fork) (pubkey : BLSPubkey) : XMSSPubkey :=
+  if .pq ≤ fork then ⟨pubkey.bytes.extract 16 48⟩ else Validator.zeroXmssPubkey
+
+/-- Before PQ: the six fields of Gloas, with the BLS key; the leanXMSS key reads back as zero. -/
+@[instance_reducible] def sszGloas : SszType Builder :=
   .container ["pubkey", "version", "execution_address", "balance", "deposit_epoch",
       "withdrawable_epoch"]
     (fun b => (b.pubkey, b.version, b.executionAddress, b.balance, b.depositEpoch,
       b.withdrawableEpoch))
     (fun (pubkey, version, executionAddress, balance, depositEpoch, withdrawableEpoch) =>
-      ⟨pubkey, version, executionAddress, balance, depositEpoch, withdrawableEpoch⟩)
+      ⟨pubkey, version, executionAddress, balance, depositEpoch, withdrawableEpoch,
+        Validator.zeroXmssPubkey⟩)
+
+/-- From PQ: the same six fields, with the leanXMSS key in the place of the BLS key.
+
+The 48-byte key field reads back as the request form of the leanXMSS key. -/
+@[instance_reducible] def sszPq : SszType Builder :=
+  .container ["pubkey", "version", "execution_address", "balance", "deposit_epoch",
+      "withdrawable_epoch"]
+    (fun b => (b.xmssPubkey, b.version, b.executionAddress, b.balance, b.depositEpoch,
+      b.withdrawableEpoch))
+    (fun (xmssPubkey, version, executionAddress, balance, depositEpoch, withdrawableEpoch) =>
+      ⟨requestPubkey xmssPubkey, version, executionAddress, balance, depositEpoch,
+        withdrawableEpoch, xmssPubkey⟩)
+
+/-- The layout of a builder in the registry: the PQ one from PQ, the Gloas one before. -/
+@[instance_reducible] def sszAt (fork : Fork) : SszType Builder :=
+  if .pq ≤ fork then sszPq else sszGloas
+
+/-- The fields that the layout at a fork omits are the ones its decoding gives back.
+
+From PQ the 48-byte key is the request form of the leanXMSS key; before PQ, that key is zero. -/
+def KeysAt (fork : Fork) (builder : Builder) : Prop :=
+  if .pq ≤ fork then builder.pubkey = requestPubkey builder.xmssPubkey
+  else builder.xmssPubkey = Validator.zeroXmssPubkey
+
+instance {fork : Fork} {builder : Builder} : Decidable (KeysAt fork builder) := by
+  unfold KeysAt
+  infer_instance
+
+end Builder
 
 /-- An amount that a builder owes, waiting in the queue until it is paid. -/
 structure BuilderPendingWithdrawal where
@@ -118,8 +159,11 @@ instance : SszType BuilderExitRequest :=
   .container ["source_address", "pubkey"] (fun r => (r.sourceAddress, r.pubkey))
     (fun (sourceAddress, pubkey) => ⟨sourceAddress, pubkey⟩)
 
-/-- The registry of builders, with no limit on its length. -/
-abbrev Builders := ProgressiveList Builder
+/-- The registry of builders, of any length, in the layout of the fork. -/
+def Builders (_fork : Fork) : Type := ProgressiveList Builder
+
+instance {fork : Fork} : SszType (Builders fork) :=
+  @instSszTypeProgressiveList Builder (Builder.sszAt fork)
 
 /-- The queue of builder withdrawals, with no limit on its length. -/
 abbrev BuilderPendingWithdrawals := ProgressiveList BuilderPendingWithdrawal

@@ -219,6 +219,22 @@ theorem upgradeToPq_keysOfFork {pre : BeaconState preset .hegota} {after : Beaco
   obtain ⟨position, inside, rfl⟩ := Array.mem_iff_getElem.mp member
   exact (migrated position (size ▸ inside)).keysAt
 
+/-- Each builder of PQ that the upgrade computes holds the request form of its leanXMSS key. -/
+theorem computeBuilders_keysAt {pre : BeaconState preset .hegota} {builder : Builder}
+    (member : builder ∈ (computeBuilders pre).data) : builder.KeysAt .pq := by
+  simp only [computeBuilders, Array.mem_map] at member
+  obtain ⟨old, -, rfl⟩ := member
+  rw [Builder.KeysAt, ite_eq_left (show Fork.pq ≤ Fork.pq by decide)]
+  split <;> rfl
+
+/-- After the upgrade to PQ, each builder holds the request form of its leanXMSS key. -/
+theorem upgradeToPq_builderKeysOfFork {pre : BeaconState preset .hegota}
+    {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after) :
+    BuilderKeysOfFork after := by
+  obtain ⟨validators, payments, withdrawals, window, -, -, -, -, rfl⟩ :=
+    upgradeToPq_ok_iff.mp computed
+  exact fun _ _ member => computeBuilders_keysAt member
+
 /-- The upgrade to PQ migrates the validator at each position: new keys, or legacy keys and an exit.
 -/
 theorem upgradeToPq_validator {pre : BeaconState preset .hegota}
@@ -319,6 +335,7 @@ theorem upgradeFrame_upgradeToPq {pre : BeaconState preset .hegota}
     UpgradeFrame config pre after := by
   have size := upgradeToPq_validators_size computed
   have keys := upgradeToPq_keysOfFork computed
+  have builderKeys := upgradeToPq_builderKeysOfFork computed
   -- Each validator after it is the migrated validator at its position before it.
   have migrated : ∀ (position : Nat) (inside : position < after.validators.data.size),
       PqMigrated config pre position.toUInt64 pre.validators.data[position]
@@ -383,7 +400,8 @@ theorem upgradeFrame_upgradeToPq {pre : BeaconState preset .hegota}
       unfold BeaconState.RegistryIndexable at holds ⊢
       rw [size]
       exact holds
-    keysOfFork := fun _ => keys }
+    keysOfFork := fun _ => keys
+    builderKeysOfFork := fun _ => builderKeys }
 
 /-- After the upgrade to PQ, the state reads the aggregation committees computed on the new state.
 

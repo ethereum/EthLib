@@ -170,7 +170,8 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "ExecutionPayloadHeader", preset, fork =>
     if .bellatrix ≤ fork ∧ fork < .glamsterdam then some ⟨ExecutionPayloadHeader preset fork⟩
     else none
-  | "Builder", _, fork => if .glamsterdam ≤ fork then some ⟨Builder⟩ else none
+  | "Builder", _, fork =>
+    if .glamsterdam ≤ fork then some { type := Builder, codec := Builder.sszAt fork } else none
   | "BuilderPendingPayment", _, fork =>
     if .glamsterdam ≤ fork then some ⟨BuilderPendingPayment⟩ else none
   | "BuilderPendingWithdrawal", _, fork =>

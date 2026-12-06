@@ -30,6 +30,14 @@ theorem computeDepositPubkey_prefixed (key : XMSSPubkey) :
       (by simp)
   simp [computeDepositPubkey, h, last]
 
+/-- The last 32 bytes of the request form of a leanXMSS key are that key. -/
+theorem extract_requestPubkey (key : XMSSPubkey) :
+    (⟨(requestPubkey key).bytes.extract 16 48⟩ : XMSSPubkey) = key := by
+  obtain ⟨bytes⟩ := key
+  simp only [requestPubkey, XMSSPubkey.mk.injEq]
+  exact (Vector.extract_append_right (xs := XMSS_DEPOSIT_PREFIX) (ys := bytes) (i := 32)).trans
+    (by simp)
+
 /-- With any other prefix, the deposit key is derived from all 48 bytes. -/
 theorem computeDepositPubkey_legacy (tag : Vector UInt8 16) (payload : Base.Bytes32) :
     tag ≠ XMSS_DEPOSIT_PREFIX →

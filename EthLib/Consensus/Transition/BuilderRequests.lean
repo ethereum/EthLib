@@ -94,9 +94,11 @@ def addBuilderToRegistry (state : BeaconState preset fork) (gloas : .glamsterdam
     (pubkey : BLSPubkey) (version : UInt8) (executionAddress : ExecutionAddress) (amount : Gwei)
     (slot : Slot) : Except TransitionError (BeaconState preset fork) := do
   -- Its deposit epoch is the epoch of the slot, and its withdrawable epoch `FAR_FUTURE_EPOCH`.
+  --
+  -- From PQ the key is in request form, and its last 32 bytes are the leanXMSS key.
   let builder : Builder :=
     ⟨pubkey, version, executionAddress, amount, computeEpochAtSlot preset slot,
-      FAR_FUTURE_EPOCH⟩
+      FAR_FUTURE_EPOCH, Builder.xmssPubkeyAt fork pubkey⟩
   let builders := (state.builders gloas).data
   let index := getIndexForNewBuilder state gloas
   let _ ← liftAccessor (liftArith (ofNatChecked index))
@@ -104,7 +106,7 @@ def addBuilderToRegistry (state : BeaconState preset fork) (gloas : .glamsterdam
   if inside : index < builders.size then return state.putBuilder gloas index inside builder
   -- Else the builder is appended.
   else
-    let builders : Builders := ⟨builders.push builder⟩
+    let builders : Builders fork := ⟨builders.push builder⟩
     return { state with builders := fun _ => builders }
 
 /-- The position of the first builder with a key in the registry, if any. -/
@@ -212,13 +214,19 @@ def processBuilderDepositRequest (config : Config) (checks : SignatureChecks)
 
 A request that fails one of its conditions changes nothing.
 
+From PQ the request names the builder by the last 32 bytes of its key.
+
+[EIP-8530] ignores legacy withdrawal and consolidation requests; it names no such rule for exits.
+
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
 -/
 def processBuilderExitRequest (config : Config) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) (request : BuilderExitRequest) :
     Except TransitionError (BeaconState preset fork) := do
-  -- The key is that of a builder.
-  let some index := findBuilderByPubkey state gloas request.pubkey | return state
+  -- The key is that of a builder; from PQ its first 16 bytes are not read, legacy or not.
+  let some index := findBuilderByPubkey state gloas (builderExitRegistryKey fork request.pubkey)
+    | return state
   let builderIndex ← liftAccessor (liftArith (ofNatChecked index.val))
   let builder := (state.builders gloas).data[index]
   -- The builder is active.

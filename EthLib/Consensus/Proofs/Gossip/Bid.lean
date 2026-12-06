@@ -258,6 +258,8 @@ A bid that does not build on the latest payload of the state gets the answer no.
 A bid on that payload needs the envelope that the store keeps for its parent block.
 
 The answer is then yes exactly when a request of that envelope has the builder's key and address.
+
+From PQ only the last 32 bytes of the key of a request count.
 -/
 theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
     {bid : ExecutionPayloadBid preset fork} {builder : Builder} {exiting : Bool} :
@@ -266,7 +268,8 @@ theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
         ∃ envelope, (store.payloads gloas)[bid.parentBlockRoot]? = some envelope ∧
           (exiting = true ↔
             ∃ request ∈ (envelope.executionRequests.builderExits gloas).data,
-              request.pubkey = builder.pubkey ∧ request.sourceAddress = builder.executionAddress)
+              builderExitRegistryKey fork request.pubkey = builder.pubkey ∧
+                request.sourceAddress = builder.executionAddress)
       else exiting = false := by
   unfold builderMayExit ExecutionRequests.exitsBuilder
   by_cases latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
@@ -436,6 +439,8 @@ theorem executionPayloadBidCount_le_limit_of_validateExecutionPayloadBid_eq_acce
 
 No exit request of that envelope has both the key and the address of its builder.
 
+From PQ an exit request names the builder by the last 32 bytes of its key.
+
 The state is that of the parent block at the slot of the bid, which the check reads. -/
 theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
@@ -447,7 +452,7 @@ theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
         (signed.message.parentBlockHash = (advanced.latestExecutionPayloadBid gloas).blockHash →
           ∃ envelope, (store.payloads gloas)[signed.message.parentBlockRoot]? = some envelope ∧
             ∀ request ∈ (envelope.executionRequests.builderExits gloas).data,
-              request.pubkey = builder.pubkey →
+              builderExitRegistryKey fork request.pubkey = builder.pubkey →
                 request.sourceAddress ≠ builder.executionAddress) := by
   obtain ⟨state, advanced, builder, held, slots, found, exit⟩ :=
     builderMayExit_of_validateExecutionPayloadBid_eq_accept valid

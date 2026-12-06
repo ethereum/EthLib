@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.DepositPubkey
+public import EthLib.Consensus.Proofs.Transition.BuilderRequests
 public import EthLib.Consensus.Proofs.Transition.Requests
 
 /-!
@@ -24,10 +25,11 @@ says.
 So does a consolidation request with a legacy key, when it succeeds: EthLib reads the consolidation
 churn before the keys, so an error there comes first.
 
-For builders the rules differ: the exit of a builder reads only the last 32 bytes of its key.
+A builder exit reads only the last 32 bytes of its key, legacy or not.
 
-EthLib compares all 48 bytes, so a legacy key exits no builder, when each builder key is in request
-form.
+It finds the first builder whose leanXMSS key they are, when each builder key is in request form.
+
+Two exits whose keys differ only in their first 16 bytes thus change the state alike.
 -/
 
 @[expose] public section
@@ -145,18 +147,44 @@ theorem findValidatorByPubkey_requestPubkey (pq : .pq ≤ fork)
   simp only [Bool.not_false, Bool.true_and]
   exact congrArg (validator.xmssPubkey == ·) (computeDepositPubkey_prefixed key)
 
-/-- A legacy key is the key of no builder, when every builder key is in request form.
+/-- From PQ, a builder exit names the request form of the last 32 bytes of its key. -/
+theorem builderExitRegistryKey_of_pq (pq : .pq ≤ fork) (key : BLSPubkey) :
+    builderExitRegistryKey fork key = requestPubkey ⟨key.bytes.extract 16 48⟩ := by
+  simp [builderExitRegistryKey, pq]
 
-The PQ rules read only the last 32 bytes of the key of a builder exit, so they differ here. -/
-theorem findBuilderByPubkey_of_legacy {gloas : .glamsterdam ≤ fork}
-    (keys : ∀ builder ∈ (state.builders gloas).data, ∃ key, builder.pubkey = requestPubkey key)
-    {key : BLSPubkey} (legacy : isLegacyPubkey key.bytes = true) :
-    findBuilderByPubkey state gloas key = none := by
-  rw [findBuilderByPubkey, Array.findFinIdx?_eq_none_iff]
-  intro builder member
-  obtain ⟨xmss, form⟩ := keys builder member
-  rw [form, requestPubkey_beq_iff, legacy]
-  simp
+/-- From PQ, an exit finds the first builder whose leanXMSS key is the last 32 bytes of its key.
+
+Every builder key must be in request form. -/
+theorem findBuilderByPubkey_builderExitRegistryKey (pq : .pq ≤ fork) {gloas : .glamsterdam ≤ fork}
+    (keys : BuilderKeysOfFork state) (key : BLSPubkey) :
+    findBuilderByPubkey state gloas (builderExitRegistryKey fork key) =
+      (state.builders gloas).data.findFinIdx? (·.xmssPubkey == ⟨key.bytes.extract 16 48⟩) := by
+  unfold findBuilderByPubkey
+  rw [builderExitRegistryKey_of_pq pq]
+  refine findFinIdx?_congr_mem fun builder member => ?_
+  have form : builder.pubkey = requestPubkey builder.xmssPubkey := by
+    simpa [Builder.KeysAt, pq] using keys gloas builder member
+  rw [form]
+  -- The request form is injective, so two request forms match exactly when their keys do.
+  by_cases same : builder.xmssPubkey = ⟨key.bytes.extract 16 48⟩
+  · simp [same]
+  · rw [beq_eq_false_iff_ne.mpr (fun hit => same (requestPubkey_injective hit)),
+      beq_eq_false_iff_ne.mpr same]
+
+/-- From PQ, two builder exits whose keys share their last 32 bytes change the state alike.
+
+They must come from the same address; the first 16 bytes of each key may differ, legacy or not. -/
+theorem processBuilderExitRequest_of_suffix (pq : .pq ≤ fork) {config : Config}
+    {gloas : .glamsterdam ≤ fork} {request other : BuilderExitRequest}
+    (suffix : request.pubkey.bytes.extract 16 48 = other.pubkey.bytes.extract 16 48)
+    (source : request.sourceAddress = other.sourceAddress) :
+    processBuilderExitRequest config state gloas request =
+      processBuilderExitRequest config state gloas other := by
+  have named : builderExitRegistryKey fork request.pubkey =
+      builderExitRegistryKey fork other.pubkey := by
+    rw [builderExitRegistryKey_of_pq pq, builderExitRegistryKey_of_pq pq, suffix]
+  unfold processBuilderExitRequest
+  rw [named, source]
 
 /-- From PQ, a withdrawal request with a legacy key changes nothing.
 

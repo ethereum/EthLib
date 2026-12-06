@@ -570,4 +570,58 @@ theorem pendingBuilderTotal_settleBuilderPayment {state after : BeaconState pres
   simp only [owedBy, List.map_append, List.sum_append, read] at moved amount ⊢
   omega
 
+/-! ## The keys of the builders -/
+
+/-- From Gloas, each builder holds what the layout of the fork gives back.
+
+From PQ its 48-byte key is the request form of its leanXMSS key; before PQ that key is zero. -/
+def BuilderKeysOfFork (state : BeaconState preset fork) : Prop :=
+  ∀ gloas : .glamsterdam ≤ fork, ∀ builder ∈ (state.builders gloas).data, builder.KeysAt fork
+
+/-- Before PQ every layout of a builder omits the same field, its leanXMSS key. -/
+theorem Builder.keysAt_iff_of_lt_pq {one two : Fork} (first : one < .pq) (second : two < .pq)
+    {builder : Builder} : builder.KeysAt one ↔ builder.KeysAt two := by
+  have notOne : ¬ Fork.pq ≤ one := Nat.not_le_of_lt first
+  have notTwo : ¬ Fork.pq ≤ two := Nat.not_le_of_lt second
+  simp only [Builder.KeysAt, notOne, notTwo, ↓reduceIte]
+
+/-- Replacing a builder by one that fits the layout keeps every builder fitting it. -/
+theorem BuilderKeysOfFork.putBuilder {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : Nat} (inside : index < (state.builders gloas).data.size)
+    {builder : Builder} (keys : BuilderKeysOfFork state) (fits : builder.KeysAt fork) :
+    BuilderKeysOfFork (state.putBuilder gloas index inside builder) := by
+  intro gloas' other member
+  simp only [BeaconState.putBuilder] at member
+  rcases Array.mem_or_eq_of_mem_set member with old | rfl
+  · exact keys gloas' other old
+  · exact fits
+
+/-- The builder at a position of the registry fits the layout when every builder does. -/
+theorem BuilderKeysOfFork.getElem {state : BeaconState preset fork}
+    (keys : BuilderKeysOfFork state) (gloas : .glamsterdam ≤ fork) {index : Nat}
+    (inside : index < (state.builders gloas).data.size) :
+    ((state.builders gloas).data[index]).KeysAt fork :=
+  keys gloas _ (Array.getElem_mem inside)
+
+/-- A builder of the registry fits the layout when every builder does. -/
+theorem BuilderKeysOfFork.getBuilder {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {builder : Builder}
+    (keys : BuilderKeysOfFork state)
+    (found : Consensus.getBuilder state gloas index = .ok builder) : builder.KeysAt fork := by
+  unfold Consensus.getBuilder at found
+  split at found
+  · rename_i read
+    cases found
+    exact keys gloas builder (Array.mem_of_getElem? read)
+  · cases found
+
+/-- A builder exit keeps every builder fitting the layout: it changes only a withdrawable epoch. -/
+theorem BuilderKeysOfFork.initiateBuilderExit {config : Config}
+    {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork} {index : BuilderIndex}
+    (computed : Consensus.initiateBuilderExit config state gloas index = .ok after)
+    (keys : BuilderKeysOfFork state) : BuilderKeysOfFork after := by
+  obtain ⟨inside, _, rfl⟩ := initiateBuilderExit_eq_ok_iff.mp computed
+  exact BuilderKeysOfFork.putBuilder (state := removeBuilderPqRegistration state _) inside keys
+    (keys.getElem gloas inside)
+
 end EthLib.Consensus

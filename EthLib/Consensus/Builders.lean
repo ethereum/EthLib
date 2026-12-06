@@ -64,7 +64,7 @@ variable {preset : Preset} {fork : Base.Fork}
 def BeaconState.putBuilder (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (index : Nat) (inside : index < (state.builders gloas).data.size) (builder : Builder) :
     BeaconState preset fork :=
-  let builders : Builders := ⟨(state.builders gloas).data.set index builder inside⟩
+  let builders : Builders fork := ⟨(state.builders gloas).data.set index builder inside⟩
   { state with builders := fun _ => builders }
 
 /-- From Gloas: the state with a builder of the registry replaced.

@@ -67,6 +67,13 @@ def depositRegistryKey (fork : Fork) (pubkey : Cryptography.Bls.BLSPubkey) :
     Cryptography.Bls.BLSPubkey :=
   if .pq ≤ fork then requestPubkey (computeDepositPubkey pubkey.bytes) else pubkey
 
+/-- The key that a builder exit names a builder by, in the form the registry holds.
+
+From PQ only the last 32 bytes count, whatever the first 16 bytes are. -/
+def builderExitRegistryKey (fork : Fork) (pubkey : Cryptography.Bls.BLSPubkey) :
+    Cryptography.Bls.BLSPubkey :=
+  if .pq ≤ fork then requestPubkey ⟨pubkey.bytes.extract 16 48⟩ else pubkey
+
 /-- The VRF root of the validator that a deposit creates: from a legacy key, the derived one.
 
 Else the first 32 bytes of the signature field, which a deposit of PQ does not sign with. -/
