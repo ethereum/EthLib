@@ -1231,16 +1231,6 @@ theorem processAttestation_proposerLookahead {attestation : Attestation preset f
     after.proposerLookahead = state.proposerLookahead :=
   (SameSyncCommittees.processAttestation ok).2.2
 
-/-- Every state of a run from genesis is before PQ, since the upgrade to PQ is not specified yet. -/
-theorem Run.beforePq {g x : ForkedBeaconState preset} (run : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) : x.fork < .pq := by
-  induction run with
-  | nil => exact Nat.lt_trans genesis.before (by decide)
-  | snoc _ step ih =>
-    cases step with
-    | slot ok => exact advanceSlotAcross_fork_lt_pq ih ok
-    | block => exact ih
-
 /-- Every sync committee key activates by the next epoch of the state that holds it. -/
 theorem Run.syncCommittee_activation_bounded {g x : ForkedBeaconState preset}
     (run : Run config checks g x)

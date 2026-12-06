@@ -4,7 +4,6 @@ import EthLib.Consensus.Proofs.Transition.InactivityLeakBound
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.QuorumDriftBound
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
 import EthLib.Consensus.Proofs.Transition.LookaheadActive
-public import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 import Mathlib.Data.Nat.ModEq
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
 import Mathlib.Algebra.Order.Floor.Div
@@ -1512,7 +1511,8 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     ∃ K : Finset ℕ, K.card ≤ 1 ∧ (∀ k ∈ K, ∃ p, getBeaconProposerIndex s = .ok p ∧ p.toNat = k) ∧
       ∀ e ∈ events, ∀ i, 0 < Internal.keyCredit i e →
-      i ∈ K ∨ (e.source = .sync ∧ ∃ altair : .altair ≤ f ∧ f < .pq, ∃ w, t.validators.data[i]? = some w ∧
+      i ∈ K ∨ (e.source = .sync ∧
+        ∃ altair : .altair ≤ f ∧ f < .pq, ∃ w, t.validators.data[i]? = some w ∧
         w.pubkey ∈ (t.currentSyncCommittee altair).value.pubkeys.toList) := by
   obtain ⟨c, rest, altair, aggregate, credit, debit, split, read, synced, passes, header⟩ :=
     blockReplay_proposer_credits apart electra early (Step.balanceEvents_block early replayed)

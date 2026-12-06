@@ -91,11 +91,11 @@ private theorem withdrawalMaxEffectiveBalance_le_drawCap (electra : .pectra ≤ 
   · exact Nat.le_refl _
   · exact UInt64.le_iff_toNat_le.mp activationCap
 
-/-- From Electra, the epoch transition succeeds under bounds on the state.
+/-- From Electra to Heze, the epoch transition succeeds under bounds on the state.
 
 The vectors of slashed balances and of mixes are not empty.
 
-The committee counts of the configuration must be valid, though only PQ reads them. -/
+The committee counts of the configuration must be valid, which the generic window step reads. -/
 theorem processEpoch_total_of_electra {config : Config} {checks : SignatureChecks}
     (valid : config.CommitteeCountsValid preset)
     {budget scoreBound ceiling : Nat}

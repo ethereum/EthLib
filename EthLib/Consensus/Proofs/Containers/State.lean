@@ -208,6 +208,7 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
 
 -- The fields of every fork make a tuple of fifty-four, beyond the default size of the search.
+--
 -- Each layout of the registry omits some fields of a validator, so the state is only a projection.
 set_option synthInstance.maxSize 512 in
 instance : LawfulSszProjection (BeaconState preset fork) :=

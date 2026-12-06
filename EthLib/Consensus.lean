@@ -154,6 +154,7 @@ public import EthLib.Consensus.Transition.Requests
 public import EthLib.Consensus.Transition.StateTransition
 public import EthLib.Consensus.Transition.SyncAggregate
 public import EthLib.Consensus.Transition.Upgrade
+public import EthLib.Consensus.Transition.UpgradePq
 public import EthLib.Consensus.Transition.Withdrawals
 public import EthLib.Consensus.Types
 public import EthLib.Consensus.Vrf

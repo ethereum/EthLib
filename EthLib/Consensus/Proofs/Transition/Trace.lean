@@ -146,6 +146,11 @@ theorem Run.chainSteps {x y : ForkedBeaconState preset} (run : Run config checks
   | nil => exact .refl
   | snoc _ step ih => exact ih.tail step.chainStep
 
+/-- Every state of a run from genesis is before PQ, since the fork boundary never upgrades to PQ. -/
+theorem Run.beforePq {g x : ForkedBeaconState preset} (run : Run config checks g x)
+    (genesis : Genesis config checks g) : x.fork < .pq :=
+  fork_lt_pq_chainSteps run.chainSteps (Nat.lt_trans genesis.before (by decide))
+
 /-- Prepending the empty run leaves a run unchanged. -/
 theorem Run.nil_append {x y : ForkedBeaconState preset} (r : Run config checks x y) :
     Run.nil.append r = r := by

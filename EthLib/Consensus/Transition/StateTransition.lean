@@ -102,9 +102,13 @@ Heze drops a step, as [EIP-8015] specifies.
 
 Fulu and Gloas add steps, as [EIP-7917] and [EIP-7732] specify.
 
+PQ replaces the update of the sync committees by that of the aggregation committees, as [EIP-8530]
+specifies; EthLib does not yet model the expiry of preregistrations that follows it.
+
 [EIP-7917]: https://eips.ethereum.org/EIPS/eip-7917#specification
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
 [EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#validation-changes
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#aggregation-committees
 -/
 def processEpochAltair (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (altair : .altair ≤ fork) :
@@ -140,10 +144,10 @@ def processEpochAltair (config : Config) (checks : SignatureChecks)
   -- From Fulu, the lookahead of proposers moves on, as EIP-7917 specifies.
   let state ← (if fulu : .fusaka ≤ fork then liftAccessor (processProposerLookahead state fulu)
     else pure state)
-  -- From Gloas, the window of payload committees moves on, as EIP-7732 specifies; it comes last.
+  -- From Gloas, the window of payload committees moves on, as EIP-7732 specifies.
   let state ← if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow config state gloas)
     else pure state
-  -- From PQ, the window of aggregation committees moves on, as EIP-8530 specifies.
+  -- From PQ, the window of aggregation committees moves on last, as EIP-8530 specifies.
   if pq : .pq ≤ fork then liftAccessor (processAggregationCommitteeWindow config state pq)
   else pure state
 

@@ -3023,7 +3023,7 @@ theorem processJustificationAndFinalization_keeps
 def JustifiedSettled (state : BeaconState preset fork) : Prop :=
   state.currentJustifiedCheckpoint.epoch ≤ getPreviousEpoch state
 
-/-- The properties that each valid block keeps.
+/-- The properties that each valid block keeps; they hold only before PQ, which no upgrade reaches.
 
 The fifth one says that each effective balance is a whole number of increments.
 
@@ -3048,7 +3048,9 @@ structure Invariant (state : BeaconState preset fork) : Prop where
   partialWithdrawalsInside : PartialWithdrawalsInside state
   -- Each position of the registry fits a 64-bit validator index.
   registryIndexable : state.RegistryIndexable
-  -- The fork is before PQ: the upgrade to PQ is not specified yet, so no state reaches it.
+  -- The fork is before PQ, since the fork boundary never upgrades to PQ.
+  --
+  -- This field goes when the fork boundary runs the upgrade to PQ.
   beforePq : fork < .pq
 
 theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :

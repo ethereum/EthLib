@@ -42,11 +42,13 @@ theorem TargetFlagAt.of_flagsKeptOrZero {fork : Fork} {state after : BeaconState
     · exact ⟨flags, old, set⟩
     · exact absurd set (by decide)
 
-/-- An upgrade to a fork no earlier than the fork before. -/
+/-- An upgrade to a fork no earlier than the fork before, and before PQ. -/
 structure UpgradeFrame (config : Config) {fork post : Fork} (pre : BeaconState preset fork)
     (after : BeaconState preset post) : Prop where
   forward : fork ≤ post
-  -- The fork after is before PQ, since the upgrade to PQ is not specified yet.
+  -- The fork after is before PQ, since the fork boundary never upgrades to PQ.
+  --
+  -- This field goes when the fork boundary runs the upgrade to PQ.
   beforePq : post < .pq
   -- It keeps the slot, the three checkpoints, the bits of justification and the block roots.
   slot : after.slot = pre.slot
@@ -773,7 +775,7 @@ theorem upgradeBidToHeze_injective :
     Function.Injective (upgradeBidToHeze (preset := preset)) := by
   rintro ⟨_, _, _, _, _, _, _, _, _, _, ⟨data, bound⟩, _⟩
     ⟨_, _, _, _, _, _, _, _, _, _, ⟨data', bound'⟩, _⟩ same
-  simp only [upgradeBidToHeze, toHezeList] at same
+  simp only [upgradeBidToHeze, carryBid, carryList] at same
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
   rfl
 

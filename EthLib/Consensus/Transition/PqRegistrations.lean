@@ -27,6 +27,11 @@ def pqKey (pqData : Vector UInt8 64) : Bytes32 :=
   -- Byte `i` of the key is byte `i` of the data.
   Vector.ofFn fun i => pqData[i.val]
 
+/-- The last 32 bytes of the PQ data of a validator, meant for a VRF root. -/
+def pqVrfRoot (pqData : Vector UInt8 64) : Root :=
+  -- Byte `i` of the root is byte `32 + i` of the data.
+  Vector.ofFn fun i => pqData[32 + i.val]
+
 /-- At Heze: the state after a validator PQ registration request.
 
 The validator must not have started to exit, and must have compounding credentials.

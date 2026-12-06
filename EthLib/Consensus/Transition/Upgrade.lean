@@ -526,9 +526,9 @@ def toHezeList {α : Type} {limit : Nat} (list : ForkList .glamsterdam .glamster
     ForkList .glamsterdam .hegota α limit :=
   ⟨list.data, fun before => absurd before (by decide)⟩
 
-/-- The latest bid of a fresh Heze state: the Gloas bid, field by field. -/
-def upgradeBidToHeze (bid : ExecutionPayloadBid preset .glamsterdam) :
-    ExecutionPayloadBid preset .hegota :=
+/-- A bid as the same bid at a later fork, field by field. -/
+def carryBid {fork post : Fork} (upgrade : fork < post) (bid : ExecutionPayloadBid preset fork) :
+    ExecutionPayloadBid preset post :=
   { parentBlockHash := bid.parentBlockHash
     parentBlockRoot := bid.parentBlockRoot
     blockHash := bid.blockHash
@@ -539,8 +539,13 @@ def upgradeBidToHeze (bid : ExecutionPayloadBid preset .glamsterdam) :
     slot := bid.slot
     value := bid.value
     executionPayment := bid.executionPayment
-    blobKzgCommitments := toHezeList bid.blobKzgCommitments
+    blobKzgCommitments := carryList upgrade bid.blobKzgCommitments
     executionRequestsRoot := bid.executionRequestsRoot }
+
+/-- The latest bid of a fresh Heze state: the Gloas bid, field by field. -/
+def upgradeBidToHeze (bid : ExecutionPayloadBid preset .glamsterdam) :
+    ExecutionPayloadBid preset .hegota :=
+  carryBid (by decide) bid
 
 /-- The Heze state of a Gloas state, with the fields of the deposit contract removed.
 

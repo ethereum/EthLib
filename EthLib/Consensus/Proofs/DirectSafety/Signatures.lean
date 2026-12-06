@@ -82,21 +82,6 @@ theorem CheckSite.genesisValidatorsRoot {g a : ForkedBeaconState preset}
   obtain ⟨pre, -, -⟩ := run.contains_split _ site.member
   exact pre.genesisValidatorsRoot
 
-/-- A step of a chain keeps a state before PQ before PQ, since the upgrade to PQ throws. -/
-theorem fork_lt_pq_chainStep {x y : ForkedBeaconState preset} (step : ChainStep config checks x y)
-    (before : x.fork < .pq) : y.fork < .pq := by
-  cases step with
-  | slot computed => exact advanceSlotAcross_fork_lt_pq before computed
-  | block engine signed _ computed => exact before
-
-/-- Steps of a chain keep a state before PQ before PQ. -/
-theorem fork_lt_pq_chainSteps {x y : ForkedBeaconState preset}
-    (steps : Relation.ReflTransGen (ChainStep config checks) x y) (before : x.fork < .pq) :
-    y.fork < .pq := by
-  induction steps with
-  | refl => exact before
-  | tail _ step ih => exact fork_lt_pq_chainStep step ih
-
 /-- A block of a run from a genesis of deposits is at a fork before PQ. -/
 theorem CheckSite.fork_lt_pq {g a : ForkedBeaconState preset} {run : Run config checks g a}
     (site : CheckSite run) (genesis : Genesis config checks g) : site.fork < .pq := by

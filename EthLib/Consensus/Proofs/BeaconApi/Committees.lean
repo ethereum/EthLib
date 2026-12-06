@@ -397,8 +397,7 @@ theorem epochSyncCommittees_ok_of_keys {state : BeaconState preset fork}
 
 /-- Every error of the sync committees answer has code 400 when validators hold the keys.
 
-From Altair to Heze, a validator of the registry must hold each key of the current and the next
-committee.
+From Altair to Heze, a validator of the registry must hold each key of both committees.
 
 The lookup names the first validator that holds a key, so a key may appear twice in the registry. -/
 theorem syncCommitteesResponse_error_code_of_keys {state : BeaconState preset fork}

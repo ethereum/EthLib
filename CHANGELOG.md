@@ -2075,16 +2075,27 @@ Not yet released.
     `Run.headerCheck_of_proposerSlashing` states the slashing of the check up to a proof that the two forks are equal.
   - `verifyBlockSignature_of_getBlockSignature` and `applySignedBlock_of_processBlock` hold before PQ, a hypothesis they now carry: their honest proposer signs with BLS, and from PQ `SignatureChecks.bls` rejects every block signature.
 
-- In Lean, the beacon state at PQ has the layout of consensus-specs `pq`: the sync committees and the PQ data of Heze stop before PQ, and three fields start at PQ.
+- In Lean, `upgradeToPq` (`Consensus/Transition/UpgradePq.lean`) upgrades a Heze state to PQ, as EIP-8530 specifies; the fork boundary does not run it yet, since EthLib does not yet model the deposits of PQ.
+  - A validator that registered its PQ data at Heze takes its leanXMSS key and its VRF root (`computeValidators`); another takes the legacy keys of its BLS key, exits at the fork and becomes withdrawable `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` epochs later, unless sooner or slashed.
+    A registration of a legacy key is ignored (`getValidatorPqRegistrations`, `getBuilderPqRegistrations`).
+  - A pending deposit for a validator names its leanXMSS key after 16 zero bytes (`computePendingDeposits`).
+  - A builder that did not register becomes withdrawable at the fork, its payments that reached the quorum join the builder withdrawals, and the others are cleared (`computeBuilders`, `computeBuilderPendingWithdrawals`, `computeBuilderPendingPayments`).
+    A builder keeps its BLS key, since EthLib does not yet model the PQ layout of a builder.
+  - The window of aggregation committees is computed on the new state; the preregistrations start empty.
+  - `carryBid` carries a bid to a later fork, and `upgradeBidToHeze` is now that function at Heze.
+
+- In Lean, the beacon state at PQ has the layout of PQ that EIP-8530 and EIP-8205 change: the sync committees and the PQ data of Heze stop before PQ, and three fields start at PQ.
   - `currentSyncCommittee` and `nextSyncCommittee` are now fields from Altair to Heze, so their accessors take `.altair ≤ fork ∧ fork < .pq`.
     `validatorPqRegistrations` and `builderPqRegistrations` are now fields of Heze only.
     `processValidatorPqRegistrationRequest` and `processBuilderPqRegistrationRequest` take `.hegota ≤ fork ∧ fork < .pq`, and the PQ registration requests of a payload change the state only at Heze, since PQ removes their processing.
-  - `validatorPreregistrations` and `builderPreregistrations` (EIP-8205) and `aggregationCommitteeWindow` (EIP-8530) are new from PQ, at places 48, 49 and 50, counting from zero, of 51.
+  - `validatorPreregistrations` (EIP-8205), `builderPreregistrations` and `aggregationCommitteeWindow` (EIP-8530) are new from PQ, at places 48, 49 and 50, counting from zero, of 51.
     The containers of the preregistrations have lawful instances (`Consensus/Proofs/Containers/Preregistration.lean`).
   - The epoch transition updates the sync committees only before PQ, and from PQ moves the window of aggregation committees on, after the window of payload committees (`processAggregationCommitteeWindow`).
     `getAggregationCommittee` reads a committee of a slot from that window.
     EthLib does not yet model the expiry of the preregistrations, which the spec processes after the window.
-  - `Invariant` gains the field `beforePq`, and `UpgradeFrame` the field of the same name: every state of a run from genesis is before PQ, since no upgrade reaches PQ yet (`Run.beforePq`).
+  - `Invariant` gains the field `beforePq`, and `UpgradeFrame` the field of the same name: every state of a run from genesis is before PQ, since no upgrade reaches PQ yet (`Run.beforePq`, in `Proofs/Transition/Trace.lean`).
+    Both fields go when the fork boundary runs the upgrade to PQ.
+    `fork_lt_pq_chainStep` and `fork_lt_pq_chainSteps` move to `Proofs/Transition/Chain.lean`, out of the namespace `DirectSafety`.
     `UpgradeFrame.of_carried` takes that the later fork is before PQ.
   - `EpochBaseLaws` gains the law `aggregationWindow`, from which `EpochBaseLaws.processAggregationCommitteeWindow` follows.
   - `processEpoch_total_of_electra` takes that the fork is before PQ.
