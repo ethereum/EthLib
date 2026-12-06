@@ -105,13 +105,13 @@ theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
 
 It keeps it from Glamsterdam, and from Cancun when the end state has no created account.
 
-The message must approve no payment: an APPROVE with payment debits the payer, by EIP-8141. -/
+From Hegotá, the message must approve no payment: that debits the payer, by EIP-8141. -/
 theorem supplyLe_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
-    (hp : NoPayment message.txEnv) : SupplyLe fork state output.state := by
+    (hp : fork < .hegota ∨ NoPayment message.txEnv) : SupplyLe fork state output.state := by
   rw [processMessageCall_unfold] at h
   split at h
   · split at h
@@ -122,7 +122,7 @@ theorem supplyLe_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
   have start : SupplyLe fork state first.state :=
     SupplyLe.of_eq (supply_prepareFirstFrame hfirst) (createdAccounts_prepareFirstFrame hfirst)
   -- The first frame keeps the transaction of the message.
-  have hplain : NoPayment first.message.txEnv := by
+  have hplain : fork < .hegota ∨ NoPayment first.message.txEnv := by
     rw [txEnv_prepareFirstFrame hfirst]
     exact hp
   split at h
@@ -383,7 +383,7 @@ theorem runTransaction_supply {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
   obtain ⟨target, bought, message, output, settled, hrun⟩ := runTransaction_eq_ok h
   obtain ⟨-, hbought, -, houtput, -, hs, hd⟩ := id hrun
   -- The message then keeps or lowers the supply, since only SELFDESTRUCT can burn ether in it.
-  have hmsg := supplyLe_processMessageCall houtput (NoPayment.of_none (hrun.plain _))
+  have hmsg := supplyLe_processMessageCall houtput (.inr (NoPayment.of_none (hrun.plain _)))
   have cset := createdAccounts_settleGas hs
   -- Before Glamsterdam, the deletions at the end remove the balance of each account to delete.
   obtain ⟨hdel, cdel, hdelEq⟩ := supply_deleteAccounts hd

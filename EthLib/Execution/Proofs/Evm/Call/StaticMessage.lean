@@ -574,7 +574,8 @@ theorem staticTouchResult_messageInstruction {op : Op}
 /-- A step of a static frame gives a static step, or a static touch child. -/
 theorem staticTouchResult_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (static : evm.message.isStatic = true) (hcode : evm.code = evm.message.code)
-    (hhold : StaticCode evm.state evm.message) (hp : NoPayment evm.message.txEnv)
+    (hhold : StaticCode evm.state evm.message)
+    (hp : fork < .hegota ∨ NoPayment evm.message.txEnv)
     (h : step fork evm = .ok result) :
     StaticTouchResult evm result := by
   unfold step stepWith at h
@@ -615,15 +616,17 @@ The step must give static steps and static touch children from a static frame.
 
 The runner must end each static child with a state that differs from its caller's by touches. -/
 theorem staticTouchStep_runFrame [LawfulGasMeter Meter]
-    (next : ∀ {evm after : Evm fork Meter}, StaticFrame evm → NoPayment evm.message.txEnv →
+    (next : ∀ {evm after : Evm fork Meter}, StaticFrame evm →
+      fork < .hegota ∨ NoPayment evm.message.txEnv →
       step evm = .ok (.next after) → StaticStep evm after)
     (child : ∀ {evm caller : Evm fork Meter} {message : Message fork}
       {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}, StaticFrame evm →
-      NoPayment evm.message.txEnv → step evm = .ok (.child caller message resume) →
+      fork < .hegota ∨ NoPayment evm.message.txEnv →
+      step evm = .ok (.child caller message resume) →
       StaticTouchChild evm caller message resume)
     (runs : ∀ {caller : Evm fork Meter} {message : Message fork} {lt : message.gas < bound}
       {c : Evm fork Meter} {used : GasMeter.gasHeld c.gas ≤ message.gas},
-      StaticMessage caller.state message → NoPayment message.txEnv →
+      StaticMessage caller.state message → fork < .hegota ∨ NoPayment message.txEnv →
       runChild caller message lt = .ok ⟨c, used⟩ →
       ∃ touched, TouchesOnly touched caller.state c.state ∧
         c.state.parent = caller.state.parent ∧
@@ -631,18 +634,18 @@ theorem staticTouchStep_runFrame [LawfulGasMeter Meter]
           ((.spuriousDragon ≤ fork → address ∈ c.substate.touchedAccounts) ∨
             address = c.message.currentTarget))
     {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
-    (hf : StaticFrame evm) (hp : NoPayment evm.message.txEnv)
+    (hf : StaticFrame evm) (hp : fork < .hegota ∨ NoPayment evm.message.txEnv)
     (h : runFrame step decreases bound runChild evm within = .ok after) :
     ∃ touched, StaticTouchStep touched evm after := by
   refine rel_runFrame (R := fun a b => ∃ touched, StaticTouchStep touched a b)
     (C := fun caller message c => StaticMessage caller.state message →
-      NoPayment message.txEnv →
+      fork < .hegota ∨ NoPayment message.txEnv →
       ∃ touched, TouchesOnly touched caller.state c.state ∧
         c.state.parent = caller.state.parent ∧
         ∀ address ∈ touched, c.error = none ∧ fork < .paris ∧
           ((.spuriousDragon ≤ fork → address ∈ c.substate.touchedAccounts) ∨
             address = c.message.currentTarget))
-    (Inv := fun e => StaticFrame e ∧ NoPayment e.message.txEnv)
+    (Inv := fun e => StaticFrame e ∧ (fork < .hegota ∨ NoPayment e.message.txEnv))
     (fun _ => ⟨[], StaticTouchStep.refl _⟩)
     (fun ⟨_, hab⟩ ⟨_, hbc⟩ => ⟨_, hab.trans hbc⟩)
     (fun hf ⟨_, hab⟩ => ⟨StaticFrame.of_touchStep hab hf.1, by rw [hab.message]; exact hf.2⟩)
@@ -654,7 +657,7 @@ theorem staticTouchStep_runFrame [LawfulGasMeter Meter]
   | child caller message resume =>
     obtain ⟨c0, hmsg, hframe, hres⟩ := child hf'.1 hf'.2 hstep
     refine ⟨⟨[], .of_staticStep c0⟩, fun c after' hresumed hc => ?_⟩
-    obtain ⟨tc, kept, parent, hrec⟩ := hc hmsg (hf'.2.of_frame_eq hframe)
+    obtain ⟨tc, kept, parent, hrec⟩ := hc hmsg (hf'.2.imp id (·.of_frame_eq hframe))
     exact ⟨_, hres tc c after' hresumed kept parent hrec⟩
 
 end TouchLoop
@@ -663,17 +666,19 @@ end TouchLoop
 
 It touches only when it succeeds before Paris.
 
-Its frame, if any, must not approve payment.
+The fork must be before Hegotá, or its frame must not approve payment.
 
 An APPROVE with payment consumes the nonce of the sender and debits the payer, by EIP-8141.
 
-It does so even in a static VERIFY frame; an approval without payment writes neither.
+It does so even in a static VERIFY frame.
+
+An approval without payment writes neither, and APPROVE is no instruction before Hegotá.
 
 It is the induction on the gas of the message behind the theorems below. -/
 theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
     ∀ (n : Nat) (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas),
-      message.gas = n → StaticMessage state message → NoPayment message.txEnv →
+      message.gas = n → StaticMessage state message → fork < .hegota ∨ NoPayment message.txEnv →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
       ∃ touched, TouchesOnly touched state ended.val.state ∧
         ended.val.state.parent = state.parent ∧
@@ -792,7 +797,7 @@ It is the induction on the gas of the message that the theorem below states for 
 theorem processMessage_static [LawfulGasMeter Meter] (hfork : .paris ≤ fork) :
     ∀ (n : Nat) (message : Message fork) (state : State.TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas),
-      message.gas = n → StaticMessage state message → NoPayment message.txEnv →
+      message.gas = n → StaticMessage state message → fork < .hegota ∨ NoPayment message.txEnv →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
         State.TransactionState.SameOutside [] state ended.val.state ∧
           ended.val.state.parent = state.parent := by
@@ -816,8 +821,8 @@ theorem processMessage_sameOutside_static [LawfulGasMeter Meter] (hfork : .paris
     --
     -- A message with no value, as STATICCALL sends, meets the last condition without a premise.
     --
-    -- Its frame may not approve payment, which writes the state even when static, by EIP-8141.
-    (hmsg : StaticMessage state message) (hp : NoPayment message.txEnv) {ended}
+    -- From Hegotá, its frame may not approve payment: that writes the state even when static.
+    (hmsg : StaticMessage state message) (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
     (h : processMessage fork message state substate meter held = .ok ended) :
     -- From Paris, the account, storage and transient storage of every address read as before.
     State.TransactionState.SameOutside [] state ended.val.state :=
@@ -831,8 +836,8 @@ The storage and the transient storage of every address stay as they were. -/
 theorem processMessage_touches_static [LawfulGasMeter Meter] (hfork : .byzantium ≤ fork)
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
-    -- Its frame may not approve payment, which writes the state even when static, by EIP-8141.
-    (hmsg : StaticMessage state message) (hp : NoPayment message.txEnv) {ended}
+    -- From Hegotá, its frame may not approve payment: that writes the state even when static.
+    (hmsg : StaticMessage state message) (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
     (h : processMessage fork message state substate meter held = .ok ended) :
     -- Each touched address had no account, and holds the empty account after.
     ∃ touched, TouchesOnly touched state ended.val.state ∧
@@ -922,8 +927,8 @@ The deletion is that of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specifi
 theorem destroyTouchedEmptyAccounts_processMessage_static [LawfulGasMeter Meter]
     (hfork : .byzantium ≤ fork) {message : Message fork} {state : TransactionState}
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
-    -- Its frame may not approve payment, which writes the state even when static, by EIP-8141.
-    (hmsg : StaticMessage state message) (hp : NoPayment message.txEnv) {ended}
+    -- From Hegotá, its frame may not approve payment: that writes the state even when static.
+    (hmsg : StaticMessage state message) (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
     (h : processMessage fork message state substate meter held = .ok ended)
     {toDelete : List Address}
     -- If the message succeeds before Paris, the list must hold the substate's touched accounts.

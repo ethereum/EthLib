@@ -129,7 +129,7 @@ private theorem runTransaction_ne_balanceOverflow [LawfulGasMeter Meter]
   -- So the first message starts with at most the supply before the transaction.
   · exact processMessageCall_ne_balanceOverflow (room.mono (by omega)) address h
   -- The message is of no frame transaction.
-  have hended := (supplyLe_processMessageCall houtput (NoPayment.of_none (by
+  have hended := (supplyLe_processMessageCall houtput (.inr <| NoPayment.of_none (by
     show message.txEnv.frame = none
     rw [txEnv_transactionMessage hmessage]))).1
   rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩

@@ -397,28 +397,33 @@ It keeps it exactly from Glamsterdam, and from Cancun when the end state has no 
 
 It also keeps the block of the state.
 
+The fork must be before Hegotá, or the frame of the transaction must not approve payment.
+
 An APPROVE with payment debits the payer by the maximal cost, by EIP-8141, so it breaks exactness.
 
 The supply plus the escrow of the frame transaction stays exact then, as shown for the escrow.
 
-An approval without payment keeps the state, so this hypothesis is the narrowest.
+An approval without payment keeps the state, and APPROVE is no instruction before Hegotá.
+
+So this hypothesis is the narrowest.
 
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
 theorem processMessage_supplyLe [LawfulGasMeter Meter] (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        NoPayment message.txEnv →
+        fork < .hegota ∨ NoPayment message.txEnv →
         SupplyLe fork state ended.val.state ∧ ended.val.state.parent = state.parent) ∧
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        NoPayment message.txEnv →
+        fork < .hegota ∨ NoPayment message.txEnv →
         SupplyLe fork state ended.val.state ∧ ended.val.state.parent = state.parent) :=
   have rules := (stepRules_supplyLe (fork := fork) (Meter := Meter)).and stepRules_parent
-  rules.processMessage_of_approveOn (Q := NoPaymentFrame)
-    -- An APPROVE without payment keeps the state.
-    (fun hq ha => rules.static (staticStep_approveStep_of_noPayment hq ha))
+  rules.processMessage_of_approveSinceOn (Q := fun frame => fork < .hegota ∨ NoPaymentFrame frame)
+    -- APPROVE is no instruction before Hegotá, and without payment it keeps the state.
+    (fun hfork hq ha => hq.elim (fun early => absurd hfork (Nat.not_le.mpr early))
+      fun hp => rules.static (staticStep_approveStep_of_noPayment hp ha))
     (M := fun _ state _ _ ended =>
       SupplyLe fork state ended.state ∧ ended.state.parent = state.parent)
     (fun {message state state1 _ _ _ ended} hentry hrun => by
@@ -447,14 +452,14 @@ It keeps it exactly from Glamsterdam, and from Cancun when the end state has no 
 
 That holds whether or not the frame ends with an error.
 
-The message must approve no payment: an APPROVE with payment debits the payer, by EIP-8141.
+From Hegotá, the message must approve no payment: that debits the payer, by EIP-8141.
 
 The supply plus the escrow of the frame transaction stays exact then, as shown for the escrow. -/
 theorem supplyLe_processMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processMessage fork message state substate meter held = .ok ended)
-    (hp : NoPayment message.txEnv) : SupplyLe fork state ended.val.state :=
+    (hp : fork < .hegota ∨ NoPayment message.txEnv) : SupplyLe fork state ended.val.state :=
   ((processMessage_supplyLe message.gas).1 message state substate meter held rfl ended h hp).1
 
 /-- A creation that returns a frame keeps or lowers the supply, at every fork.
@@ -463,14 +468,14 @@ It keeps it exactly from Glamsterdam, and from Cancun when the end state has no 
 
 That holds whether or not the frame ends with an error.
 
-The message must approve no payment: an APPROVE with payment debits the payer, by EIP-8141.
+From Hegotá, the message must approve no payment: that debits the payer, by EIP-8141.
 
 The supply plus the escrow of the frame transaction stays exact then, as shown for the escrow. -/
 theorem supplyLe_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processCreateMessage fork message state substate meter held = .ok ended)
-    (hp : NoPayment message.txEnv) : SupplyLe fork state ended.val.state :=
+    (hp : fork < .hegota ∨ NoPayment message.txEnv) : SupplyLe fork state ended.val.state :=
   ((processMessage_supplyLe message.gas).2 message state substate meter held rfl ended h hp).1
 
 /-- Every successful call and creation keeps or lowers the supply, and keeps the block of the state.
