@@ -126,7 +126,8 @@ theorem settledLe_prepareFirstFrame {chainId : Nat} {message : Message fork}
         (fun _ => .refl _) (fun one two => one.trans two)
         (fun _ _ _ h => settledLe_applyAuthorization h) (b := ⟨state, _, 0, _, paid, ∅⟩) hdone
     -- The reads of the recipient and of the delegate change no account.
-    have hread : ∀ s : TransactionState, ∀ address, SettledLe fork s (s.recordAccountRead address) :=
+    have hread : ∀ s : TransactionState, ∀ address,
+        SettledLe fork s (s.recordAccountRead address) :=
       fun _ _ => .of_getAccountOptional fun _ => rfl
     have h1 : SettledLe fork state s1 := by
       rw [hs1]
