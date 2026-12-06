@@ -581,7 +581,8 @@ private theorem rise_slashValidator {a b : BeaconState preset fork} {i : Validat
 It raises the sum of the balances by at most its amount. -/
 private theorem add_facts {s t : BeaconState preset fork} {key : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei}
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     t.slashings = s.slashings ∧ t.pendingDeposits = s.pendingDeposits ∧
       balanceSum t ≤ balanceSum s + amount.toNat := by
   unfold addValidatorToRegistry at ok
@@ -859,7 +860,8 @@ private theorem Tail.of_flags {a b : BeaconState preset fork}
 /-- A new validator takes the position at the end of the registry, and keeps the earlier flags. -/
 theorem flagsBelow_add {s t : BeaconState preset fork} {key : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei}
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     ParticipationKeptBelow s t := by
   intro altair j inside
   unfold addValidatorToRegistry at ok
@@ -888,10 +890,10 @@ theorem flagsBelow_deposit {s t : BeaconState preset fork} {before : fork < .heg
       ParticipationKeptBelow s v := by
     intro v later _ _ _
     exact ⟨by rw [later.1, flags.1], by rw [later.2, flags.2]⟩
-  have added : ∀ {v w : BeaconState preset fork} {amount : Gwei},
-      addValidatorToRegistry u deposit.data.pubkey deposit.data.withdrawalCredentials amount =
-        .ok v → ParticipationKept v w → ParticipationKeptBelow s w := by
-    intro v w amount addedOk later _ i below
+  have added : ∀ {v w : BeaconState preset fork} {amount : Gwei} {extras : DepositExtras},
+      addValidatorToRegistry u deposit.data.pubkey deposit.data.withdrawalCredentials amount
+        extras = .ok v → ParticipationKept v w → ParticipationKeptBelow s w := by
+    intro v w amount extras addedOk later _ i below
     have below' : i < u.validators.data.size := by rw [validators]; exact below
     have step := flagsBelow_add addedOk altair i below'
     exact ⟨by rw [later.1, step.1, flags.1], by rw [later.2, step.2, flags.2]⟩

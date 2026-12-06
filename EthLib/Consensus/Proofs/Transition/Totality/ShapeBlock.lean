@@ -236,7 +236,9 @@ private theorem Kept.blockExecution {body : BeaconBlockBody preset fork}
 
 /-- A new validator keeps the facts. -/
 private theorem listed_add {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32}
-    {amount : Gwei} (ok : addValidatorToRegistry s key credentials amount = .ok t)
+    {amount : Gwei}
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t)
     (listed : Listed s) : Listed t := by
   obtain ⟨flags, scored, inside⟩ := listed
   obtain ⟨flags', scored'⟩ := addValidatorToRegistry_matches ok flags scored
@@ -511,7 +513,9 @@ private theorem kept_attestation {attestation : Attestation preset fork} {parent
 
 /-- A new validator keeps the history and the carry, and from Altair appends a zero score. -/
 private theorem kept_addValidator {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32}
-    {amount : Gwei} (ok : addValidatorToRegistry s key credentials amount = .ok t) :
+    {amount : Gwei}
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     BlockKept s t := by
   unfold addValidatorToRegistry at ok
   split at ok

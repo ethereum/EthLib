@@ -87,7 +87,8 @@ private theorem consolidationKept_exit {config : Config} {s t : BeaconState pres
 
 private theorem consolidationKept_addValidator {s t : BeaconState preset fork}
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry s pubkey credentials amount = .ok t) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry s pubkey credentials amount extras = .ok t) :
     ConsolidationKept s t := by
   unfold addValidatorToRegistry at computed
   split at computed
@@ -200,7 +201,7 @@ private theorem ExitsAtMost.of_kept {electra : .pectra ≤ fork} {bound : Nat}
 
 /-- A validator that a pending deposit adds has no exit epoch. -/
 private theorem ExitEpochsKept.of_applyPendingDeposit {config : Config}
-    {checks : SignatureChecks} {deposit : PendingDeposit}
+    {checks : SignatureChecks} {deposit : PendingDeposit} (early : fork < .pq)
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
     ExitEpochsKept state after := by
   rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨_, added⟩
@@ -208,6 +209,7 @@ private theorem ExitEpochsKept.of_applyPendingDeposit {config : Config}
   · obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
     exact .refl _
   · intro validator member set
+    rw [depositExtras_of_lt_pq early] at added
     rw [addValidatorToRegistry_validators_eq_push added, Array.mem_push] at member
     rcases member with old | rfl
     · exact ⟨validator, old, rfl⟩
@@ -231,8 +233,8 @@ private theorem ExitEpochsKept.of_updateEffectiveBalance {index : Nat}
 
 Each exit epoch it sets was set before. -/
 private theorem ExitsKept.of_edge {config : Config} {checks : SignatureChecks}
-    {stage : EpochStage} {s t : BeaconState preset fork} (edge : Edge config checks stage s t)
-    (other : stage ≠ .registry) : ExitsKept s t := by
+    {stage : EpochStage} {s t : BeaconState preset fork} (early : fork < .pq)
+    (edge : Edge config checks stage s t) (other : stage ≠ .registry) : ExitsKept s t := by
   obtain ⟨epoch, carry⟩ := edge.exitQueue other
   refine ⟨epoch, carry, ?_⟩
   by_cases plain : stage ≠ .pendingDeposits ∧ stage ≠ .effectiveBalances
@@ -244,7 +246,7 @@ private theorem ExitsKept.of_edge {config : Config} {checks : SignatureChecks}
     split at edge
     · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
       have kept := foldlM_ok_rel (g := applyPendingDeposit config checks) ExitEpochsKept
-        ExitEpochsKept.refl ExitEpochsKept.trans (fun _ _ _ step => .of_applyPendingDeposit step)
+        ExitEpochsKept.refl ExitEpochsKept.trans (fun _ _ _ step => .of_applyPendingDeposit early step)
         run.applies
       exact kept
     · subst edge
@@ -263,8 +265,8 @@ That sum is the ceiling plus the cost of the exits not yet started before the ep
 
 To apply this again at the next epoch, the ceiling must grow by one more epoch. -/
 theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureChecks}
-    -- The epoch must succeed.
-    (electra : .pectra ≤ fork) (computed : processEpoch config checks state = .ok after)
+    -- The epoch must succeed, before PQ.
+    (electra : .pectra ≤ fork) (early : fork < .pq) (computed : processEpoch config checks state = .ok after)
     -- The registry stays within its limit, and its effective balances sum below 2^64.
     (within : state.RegistryWithinLimit) (summed : effectiveBalanceSum state < 2 ^ 64)
     -- The increment must be positive.
@@ -360,7 +362,7 @@ theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureCheck
   -- A deposit adds a validator with no exit epoch, so it raises only the cost owed.
   have kept := tail.transport ExitsKept ExitsKept.refl (fun one two => one.trans two)
     fun stage member _ _ ok =>
-      ExitsKept.of_edge (action_cases.mp ok)
+      ExitsKept.of_edge early (action_cases.mp ok)
           (by rintro rfl; simp [middleStages, tailStages] at member)
   refine ⟨middle.of_kept kept, ?_⟩
   rw [kept.2.1]
@@ -424,7 +426,7 @@ theorem processEpoch_exits_of_lt_electra {config : Config} {checks : SignatureCh
   -- So the ceiling rises by at most the registry size.
   have kept := tail.transport ExitsKept ExitsKept.refl (fun one two => one.trans two)
     fun stage member _ _ ok =>
-      ExitsKept.of_edge (action_cases.mp ok)
+      ExitsKept.of_edge (Nat.lt_trans before (by decide)) (action_cases.mp ok)
           (by rintro rfl; simp [middleStages, tailStages] at member)
   intro validator member set
   obtain ⟨old, oldMember, same⟩ := kept.2.2 validator member set

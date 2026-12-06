@@ -166,7 +166,8 @@ theorem slashingPenalties_departureQueues {fork : Fork} {s t : BeaconState prese
 theorem addValidator_departureQueues {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) {key : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei}
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     departureQueues electra t = departureQueues electra s := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   simp only [addValidatorToRegistry, altair, ↓reduceDIte,

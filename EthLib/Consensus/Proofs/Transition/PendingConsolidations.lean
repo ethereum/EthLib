@@ -80,7 +80,8 @@ private theorem QueueKept.decrease {f : Fork} {s t : BeaconState preset f}
 
 private theorem QueueKept.addValidator {f : Fork} {s t : BeaconState preset f}
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
-    (ok : addValidatorToRegistry s pubkey credentials amount = .ok t) : QueueKept s t := by
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s pubkey credentials amount extras = .ok t) : QueueKept s t := by
   unfold addValidatorToRegistry at ok
   split at ok
   · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,

@@ -1525,7 +1525,8 @@ private theorem quiet_record {f : Fork} {source : BalanceSource}
 /-- A new validator with no balance never raises a balance. -/
 private theorem addValidatorToRegistry_zero_balance {f : Fork} {s t : BeaconState preset f}
     (altair : .altair ≤ f) {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32}
-    (ok : addValidatorToRegistry s pubkey credentials 0 = .ok t) (i : ℕ) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s pubkey credentials 0 extras = .ok t) (i : ℕ) :
     ((t.balances.data[i]?).map (·.toNat)).getD 0 ≤
       ((s.balances.data[i]?).map (·.toNat)).getD 0 := by
   unfold addValidatorToRegistry at ok
@@ -1672,7 +1673,7 @@ theorem blockReplay_noConsolidations {f : Fork} (electra : .pectra ≤ f)
 
 The pending deposits of an epoch are the only deposit events of the replay. -/
 private theorem epochReplay_quiet {f : Fork} {s : BeaconState preset f}
-    {post : BalanceReplay preset f}
+    {post : BalanceReplay preset f} (early : f < .pq)
     (ok : epochBalanceReplay (config := config) (checks := checks) s = .ok post) :
     Quiet post.2 := by
   refine (epochBalanceReplay_trace ok).transport
@@ -1700,8 +1701,8 @@ private theorem epochReplay_quiet {f : Fork} {s : BeaconState preset f}
       · exact held e old sourceEq
       · obtain rfl := List.mem_singleton.mp new
         intro i v found exited withdrawable
-        exact PinDrift.Internal.processPendingDeposits_exited_balance depositedOk found exited
-          withdrawable
+        exact PinDrift.Internal.processPendingDeposits_exited_balance early depositedOk found
+          exited withdrawable
     · cases step; exact held
   case pendingConsolidations =>
     split at step
@@ -1729,7 +1730,9 @@ private theorem slot_quiet {x y : ForkedBeaconState preset}
   · exact crossed
   · intro e member sourceEq
     rcases List.mem_append.mp member with old | new
-    · exact epochReplay_quiet recordOk e old sourceEq
+    · have xEarly : x.fork < .pq :=
+        Nat.lt_trans (Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early) (by decide)
+      exact epochReplay_quiet xEarly recordOk e old sourceEq
     · exact crossed e new sourceEq
 
 /-- A deposit event of a run raises no balance, or it is an epoch's deposit event of a slot step.
@@ -2760,13 +2763,14 @@ private theorem ExitFarFrom.of_set {n position : ℕ} {f : Fork} {s t : BeaconSt
 
 /-- A pending deposit appends a validator with no exit epoch. -/
 private theorem ExitFarFrom.of_apply {n : ℕ} {f : Fork} {s t : BeaconState preset f}
-    {deposit : PendingDeposit}
+    {deposit : PendingDeposit} (early : f < .pq)
     (ok : Consensus.applyPendingDeposit config checks s deposit = .ok t) (holds : ExitFarFrom n s) :
     ExitFarFrom n t := by
   rcases applyPendingDeposit_cases ok with rfl | ⟨index, raised⟩ | ⟨_, added⟩
   · exact holds
   · exact holds.of_data (congrArg (·.data) (increaseBalance_validators raised))
-  · intro i v large found
+  · rw [depositExtras_of_lt_pq early] at added
+    intro i v large found
     rw [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push] at found
     split at found
     · cases found
@@ -2775,13 +2779,14 @@ private theorem ExitFarFrom.of_apply {n : ℕ} {f : Fork} {s t : BeaconState pre
 
 /-- Applying the pending deposits assigns no exit from position `n` on. -/
 private theorem ExitFarFrom.of_deposits {n : ℕ} {f : Fork} {s t : BeaconState preset f}
-    {electra : .pectra ≤ f} (ok : Consensus.processPendingDeposits config checks s electra = .ok t)
+    {electra : .pectra ≤ f} (early : f < .pq)
+    (ok : Consensus.processPendingDeposits config checks s electra = .ok t)
     (holds : ExitFarFrom n s) : ExitFarFrom n t := by
   obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
   have kept : ExitFarFrom n run.next :=
     foldlM_ok_invariant (g := Consensus.applyPendingDeposit config checks)
       (fun u : BeaconState preset f => ExitFarFrom n u)
-      (fun _ _ _ before step => ExitFarFrom.of_apply step before) holds run.applies
+      (fun _ _ _ before step => ExitFarFrom.of_apply early step before) holds run.applies
   exact kept
 
 /-- The effective-balance updates write only effective balances. -/
@@ -2798,7 +2803,7 @@ private theorem ExitFarFrom.of_updates {n : ℕ} {f : Fork}
 
 So a validator that the epoch creates has no exit epoch. -/
 private theorem ExitFarFrom.of_epoch {n : ℕ} {f : Fork} {s t : BeaconState preset f}
-    (electra : .pectra ≤ f) (ok : Consensus.processEpoch config checks s = .ok t)
+    (electra : .pectra ≤ f) (early : f < .pq) (ok : Consensus.processEpoch config checks s = .ok t)
     (small : s.validators.data.size ≤ n) : ExitFarFrom n t := by
   obtain ⟨run⟩ := EpochTrace.through_payments (processEpoch_trace ok)
   match run with
@@ -2832,7 +2837,7 @@ private theorem ExitFarFrom.of_epoch {n : ℕ} {f : Fork} {s t : BeaconState pre
   have atDeposited : ExitFarFrom n deposited := by
     have edge := EpochStage.action_cases.mp depositedOk
     simp only [EpochStage.Edge, electra, ↓reduceDIte] at edge
-    exact atReset.of_deposits edge
+    exact atReset.of_deposits early edge
   have atConsolidated : ExitFarFrom n consolidated :=
     atDeposited.of_data (congrArg (·.data)
       ((EpochStage.action_cases.mp consolidatedOk).validators_eq ⟨nofun, nofun, nofun⟩))
@@ -2856,7 +2861,8 @@ private theorem ExitFarFrom.of_chainStep {a b : ForkedBeaconState preset}
     obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
     have atEpoched : ExitFarFrom a.state.validators.data.size epoched := by
       obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-      · exact ExitFarFrom.of_epoch electra epochedOk (by rw [cachedEq])
+      · exact ExitFarFrom.of_epoch electra (Nat.lt_trans early (by decide)) epochedOk
+          (by rw [cachedEq])
       · exact .of_size (by rw [cachedEq])
     have atAdvanced : ExitFarFrom a.state.validators.data.size { epoched with slot := next } :=
       atEpoched.of_data rfl

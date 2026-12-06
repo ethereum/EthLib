@@ -58,9 +58,9 @@ def computeValidators (config : Config) (pre : BeaconState preset .hegota) :
     | some pqData =>
       -- A validator that registered takes its keys, and keeps its epochs.
       --
-      -- Its BLS key becomes zero, since the layout of PQ omits it.
+      -- Its 48-byte key becomes the request form of its leanXMSS key.
       return { validator with
-        pubkey := Validator.zeroPubkey
+        pubkey := requestPubkey ⟨pqKey pqData⟩
         xmssPubkey := ⟨pqKey pqData⟩
         vrfRoot := pqVrfRoot pqData }
     | none =>
@@ -76,7 +76,7 @@ def computeValidators (config : Config) (pre : BeaconState preset .hegota) :
             (addChecked epoch config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY))
           pure (min validator.withdrawableEpoch late)
       return { validator with
-        pubkey := Validator.zeroPubkey
+        pubkey := requestPubkey (computeLegacyXmssPubkey validator.pubkey.bytes)
         xmssPubkey := computeLegacyXmssPubkey validator.pubkey.bytes
         vrfRoot := computeLegacyVrfRoot validator.pubkey.bytes
         exitEpoch := min validator.exitEpoch epoch
@@ -94,7 +94,7 @@ def computePendingDeposits (pre : BeaconState preset .hegota) (validators : Arra
   ⟨(pre.pendingDeposits (by decide)).data.map fun deposit =>
     match pairs.find? (·.1.pubkey == deposit.pubkey) with
     | some (_, validator) =>
-      { deposit with pubkey := ⟨XMSS_DEPOSIT_PREFIX ++ validator.xmssPubkey.bytes⟩ }
+      { deposit with pubkey := requestPubkey validator.xmssPubkey }
     | none => deposit,
     fun before => absurd before (by decide)⟩
 

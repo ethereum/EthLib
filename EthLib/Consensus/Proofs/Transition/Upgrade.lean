@@ -220,7 +220,7 @@ theorem UpgradeFrame.trans_blockFrame {fork post : Fork} {pre : BeaconState pres
   builderSweepStartInside := two.builderSweepStartInside ∘ one.builderSweepStartInside
   partialWithdrawalsInside := two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside
   registryIndexable := two.registryIndexable ∘ one.registryIndexable
-  keysOfFork := two.keysOfFork one.beforePq ∘ one.keysOfFork
+  keysOfFork := two.keysOfFork ∘ one.keysOfFork
   beforePq := one.beforePq
 
 /-- An upgrade frame carries the invariant from the state before to the state after. -/

@@ -253,7 +253,9 @@ private theorem registryLoad_addPendingDeposit {electra : .pectra ≤ fork}
 
 /-- A new validator raises the count by one. -/
 private theorem registryLoad_addValidatorToRegistry {pubkey withdrawalCredentials amount}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
+      .ok after) :
     registryLoad after = registryLoad state + 1 := by
   have size : after.validators.data.size = state.validators.data.size + 1 := by
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]

@@ -422,7 +422,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     rw [frame6, frame5]
     exact load4.registryLoad_eq.trans (by rw [frame3, frame2, frame1]; rfl)
   obtain ⟨deposited, depositedOk, loaded7, matched7, supply7, size7, consolidations7, epoch7,
-    -, -, -, capped7⟩ := processPendingDeposits_total config checks reset electra
+    -, -, -, capped7⟩ := processPendingDeposits_total config checks reset electra early
     configPositive.exitQuotient
     (by rw [load6]; exact loaded)
     (by rw [frame6]; exact matched5)

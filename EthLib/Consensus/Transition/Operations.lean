@@ -368,23 +368,50 @@ def processAttestation (config : Config) (checks : SignatureChecks)
 
 /-! ## Deposits -/
 
+/-- From PQ: the VRF root and the exit and withdrawable epochs of the validator a deposit creates.
+
+Before PQ the root is not read, and both epochs are `FAR_FUTURE_EPOCH`.
+
+The exit comes no later than the withdrawal. -/
+structure DepositExtras where
+  /-- From PQ: the VRF root of the validator. -/
+  vrfRoot : Root
+  /-- The exit epoch of the validator. -/
+  exitEpoch : Epoch
+  /-- The withdrawable epoch of the validator. -/
+  withdrawableEpoch : Epoch
+  /-- The exit comes no later than the withdrawal. -/
+  ordered : exitEpoch ≤ withdrawableEpoch
+
+/-- The extras of a validator that neither exits nor withdraws, with a zero VRF root. -/
+def DepositExtras.none : DepositExtras :=
+  ⟨ZERO_HASH, FAR_FUTURE_EPOCH, FAR_FUTURE_EPOCH, UInt64.le_refl _⟩
+
 /-- The validator that a deposit creates.
 
 From Electra the largest effective balance depends on its credentials, as [EIP-7251] specifies.
 
+From PQ the key is the request form of the leanXMSS key, and the extras give the VRF root.
+
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
 def getValidatorFromDeposit (preset : Preset) (fork : Base.Fork) (pubkey : BLSPubkey)
-    (withdrawalCredentials : Bytes32) (amount : Gwei) : Validator :=
+    (withdrawalCredentials : Bytes32) (amount : Gwei) (extras : DepositExtras := .none) :
+    Validator :=
   -- It is not slashed.
   --
-  -- Its eligibility, activation, exit and withdrawable epochs are `FAR_FUTURE_EPOCH`.
+  -- Its eligibility and activation epochs are `FAR_FUTURE_EPOCH`, and the extras give the others.
+  --
+  -- From PQ its key is the request form of the leanXMSS key that the deposit names.
   let validator : Validator :=
-    { pubkey, withdrawalCredentials, effectiveBalance := 0, slashed := false
+    { pubkey := depositRegistryKey fork pubkey, withdrawalCredentials, effectiveBalance := 0
+      slashed := false
       activationEligibilityEpoch := FAR_FUTURE_EPOCH, activationEpoch := FAR_FUTURE_EPOCH
-      exitEpoch := FAR_FUTURE_EPOCH, withdrawableEpoch := FAR_FUTURE_EPOCH
-      -- The PQ fields are zero: the deposits of EIP-8530, which carry them, are not modelled here.
-      xmssPubkey := Validator.zeroXmssPubkey, vrfRoot := ZERO_HASH }
+      exitEpoch := extras.exitEpoch, withdrawableEpoch := extras.withdrawableEpoch
+      -- Before PQ the PQ fields are zero; from PQ the key field carries the leanXMSS key.
+      xmssPubkey :=
+        if .pq ≤ fork then computeDepositPubkey pubkey.bytes else Validator.zeroXmssPubkey
+      vrfRoot := if .pq ≤ fork then extras.vrfRoot else ZERO_HASH }
   -- Its effective balance is `min(a - a mod EFFECTIVE_BALANCE_INCREMENT, M)`.
   --
   -- Here `a` is the amount and `M` the largest effective balance.
@@ -396,13 +423,13 @@ def getValidatorFromDeposit (preset : Preset) (fork : Base.Fork) (pubkey : BLSPu
 
 A list at its limit is an error, and so is a registry of `2^64` validators or more. -/
 def addValidatorToRegistryAltair (state : BeaconState preset fork) (altair : .altair ≤ fork)
-    (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32) (amount : Gwei) :
-    Except TransitionError (BeaconState preset fork) :=
+    (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32) (amount : Gwei)
+    (extras : DepositExtras := .none) : Except TransitionError (BeaconState preset fork) :=
   liftAccessor do
     -- The index is the size of the registry.
     let index ← getIndexForNewValidator state
     -- The validator and its balance go at that index.
-    let validator := getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount
+    let validator := getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras
     let validators ← setOrAppendRooted state.validators index validator
     let balances ← setOrAppendList state.balances index amount
     -- It has no participation flag in either epoch, and an inactivity score of 0.
@@ -419,11 +446,11 @@ def addValidatorToRegistryAltair (state : BeaconState preset fork) (altair : .al
 
 A registry at its limit is an error. -/
 def addValidatorToRegistry (state : BeaconState preset fork) (pubkey : BLSPubkey)
-    (withdrawalCredentials : Bytes32) (amount : Gwei) :
+    (withdrawalCredentials : Bytes32) (amount : Gwei) (extras : DepositExtras := .none) :
     Except TransitionError (BeaconState preset fork) :=
   -- From Altair a new validator also gets participation flags and an inactivity score.
   if altair : .altair ≤ fork then
-    addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount
+    addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount extras
   -- Before Altair the validator and its balance are appended.
   else
     if fits : state.validators.data.size < preset.VALIDATOR_REGISTRY_LIMIT.toNat ∧
@@ -431,11 +458,61 @@ def addValidatorToRegistry (state : BeaconState preset fork) (pubkey : BLSPubkey
       .ok { state with
         validators :=
           state.validators.push
-            (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount)
+            (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras)
             fun _ => fits.1
         balances :=
           ⟨state.balances.data.push amount, fun _ => by simp only [Array.size_push]; omega⟩ }
     else .error (.registryFull preset.VALIDATOR_REGISTRY_LIMIT.toNat)
+
+/-- From PQ: whether a deposit is accepted without a signature check, since it carries none. -/
+def depositSignatureAccepted (config : Config) (checks : SignatureChecks) (fork : Base.Fork)
+    (deposit : PendingDeposit) : Except TransitionError Bool :=
+  -- Before PQ the deposit carries the signature of its key.
+  if .pq ≤ fork then pure true
+  else isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
+    deposit.amount deposit.signature
+
+/-- From PQ: whether a legacy deposit to a known key is refused, since its credentials differ.
+
+Anyone can make a regular deposit for the leanXMSS key derived from a BLS key, so a legacy deposit
+tops up only a validator with the same withdrawal credentials.
+
+A change to EIP-8530 proposes this rule ([ethereum/EIPs#12817][pr]); the pinned EIP lacks it.
+
+[pr]: https://github.com/tcoratger/EIPs/blob/12ff5c07f9b1db0d14515708a349c27758c68a13/EIPS/eip-8530.md#key-migration -/
+def topUpRefused (state : BeaconState preset fork) (index : ValidatorIndex)
+    (deposit : PendingDeposit) : Except AccessorError Bool :=
+  if .pq ≤ fork ∧ isLegacyPubkey deposit.pubkey.bytes = true then do
+    let validator ← getValidator state index
+    return validator.withdrawalCredentials != deposit.withdrawalCredentials
+  else pure false
+
+/-- The extras of the validator that a deposit creates: from PQ its VRF root, and for a legacy
+deposit an exit now and a withdrawal after the least delay, without churn.
+
+A withdrawable epoch past `2^64` never occurs, since the deposit checks it first. -/
+def depositExtras (config : Config) (state : BeaconState preset fork) (deposit : PendingDeposit) :
+    DepositExtras :=
+  if .pq ≤ fork then
+    let vrfRoot := computeDepositVrfRoot deposit.pubkey.bytes deposit.signature
+    -- The exit is the current epoch `e`, and the withdrawal `e + D` for the least delay `D`.
+    let epoch := getCurrentEpoch state
+    let delay := config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY
+    if legacy : isLegacyPubkey deposit.pubkey.bytes = true ∧
+        epoch.toNat + delay.toNat < 2 ^ 64 then
+      ⟨vrfRoot, epoch, epoch + delay, by
+        rw [UInt64.le_iff_toNat_le, UInt64.toNat_add, Nat.mod_eq_of_lt legacy.2]
+        omega⟩
+    else { DepositExtras.none with vrfRoot }
+  else .none
+
+/-- From PQ: the check that the withdrawable epoch of a legacy deposit's validator fits 64 bits. -/
+def checkDepositExtras (config : Config) (state : BeaconState preset fork)
+    (deposit : PendingDeposit) : Except TransitionError Unit :=
+  if .pq ≤ fork ∧ isLegacyPubkey deposit.pubkey.bytes = true then
+    discard <| liftAccessor (liftArith
+      (addChecked (getCurrentEpoch state) config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY))
+  else pure ()
 
 /-- The state after a deposit is credited.
 
@@ -447,13 +524,18 @@ From Heze a deposit to a new key with BLS withdrawal credentials changes nothing
 
 It is not refunded, as [EIP-8365] specifies.
 
+From PQ a deposit names a leanXMSS key and carries no signature, as [EIP-8530] specifies.
+
 [EIP-8365]: https://eips.ethereum.org/EIPS/eip-8365#deposit-processing
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
 -/
 def applyPendingDeposit (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (deposit : PendingDeposit) :
     Except TransitionError (BeaconState preset fork) :=
-  -- The first validator with the key, if any.
-  match state.validators.data.findIdx? (·.pubkey == deposit.pubkey) with
+  -- The first validator with the key in the form of the registry, if any.
+  --
+  -- From PQ a legacy BLS key names the leanXMSS key derived from it.
+  match state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) with
   | none =>
     -- From Heze a new key with BLS withdrawal credentials changes nothing, as EIP-8365 specifies.
     if .hegota ≤ fork ∧ deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] then
@@ -461,14 +543,18 @@ def applyPendingDeposit (config : Config) (checks : SignatureChecks)
     else do
       -- A new key gets a new validator if the deposit carries its signature.
       --
-      -- An invalid signature changes nothing.
-      if ← isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
-          deposit.amount deposit.signature then
+      -- An invalid signature changes nothing; from PQ no signature is checked.
+      if ← depositSignatureAccepted config checks fork deposit then
+        -- From PQ the new validator takes its VRF root, and a legacy one exits at once.
+        checkDepositExtras config state deposit
         addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount
+          (depositExtras config state deposit)
       else return state
-  -- A known key adds the amount to the balance of that validator.
+  -- A known key adds the amount to the balance of that validator, unless the top-up is refused.
   | some position => liftAccessor do
-    increaseBalance state (← liftArith (ofNatChecked position)) deposit.amount
+    let index ← liftArith (ofNatChecked position)
+    if ← topUpRefused state index deposit then pure state
+    else increaseBalance state index deposit.amount
 
 /-- From Electra: the state after the deposit of an amount to a key, as [EIP-7251] specifies.
 
@@ -480,7 +566,7 @@ def applyDepositElectra (config : Config) (checks : SignatureChecks)
     Except TransitionError (BeaconState preset fork) := do
   -- The pending deposit has the genesis slot, which tells it apart from a request.
   let deposit : PendingDeposit := ⟨pubkey, withdrawalCredentials, amount, signature, GENESIS_SLOT⟩
-  match state.validators.data.findIdx? (·.pubkey == pubkey) with
+  match state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork pubkey) with
   | none =>
     -- A new key with a valid signature gets a new validator with a balance of 0.
     if ← isValidDepositSignature config checks pubkey withdrawalCredentials amount signature then

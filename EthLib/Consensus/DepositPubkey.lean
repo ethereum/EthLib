@@ -1,7 +1,9 @@
 module
 
 public import EthLib.Base.Bytes
+public import EthLib.Base.Fork
 public import EthLib.Consensus.Xmss
+public import EthLib.Cryptography.Bls.Types
 public import EthLib.Cryptography.Hash.Keccak
 
 /-!
@@ -32,6 +34,9 @@ def LEGACY_XMSS_PUBKEY_DOMAIN : UInt8 := 0
 /-- The byte appended to a BLS key to derive a VRF root. -/
 def LEGACY_VRF_ROOT_DOMAIN : UInt8 := 1
 
+/-- The 48-byte form of a leanXMSS key that requests name, 16 zero bytes then the key. -/
+def requestPubkey (key : XMSSPubkey) : Cryptography.Bls.BLSPubkey := ⟨XMSS_DEPOSIT_PREFIX ++ key.bytes⟩
+
 /-- A request key is legacy when its first 16 bytes are not all zero. -/
 def isLegacyPubkey (key : Vector UInt8 48) : Bool :=
   -- A compressed BLS key sets the top bit of its first byte, so its prefix is never zero.
@@ -53,5 +58,21 @@ def computeDepositPubkey (key : Vector UInt8 48) : XMSSPubkey :=
   if isLegacyPubkey key then computeLegacyXmssPubkey key
   -- With the zero prefix, the final 32 bytes are already the XMSS key.
   else ⟨key.extract 16 48⟩
+
+/-- The key that a deposit names a validator by, in the form the registry holds.
+
+From PQ that is the request form of the leanXMSS key, and a legacy BLS key names its derived key.
+-/
+def depositRegistryKey (fork : Fork) (pubkey : Cryptography.Bls.BLSPubkey) :
+    Cryptography.Bls.BLSPubkey :=
+  if .pq ≤ fork then requestPubkey (computeDepositPubkey pubkey.bytes) else pubkey
+
+/-- The VRF root of the validator that a deposit creates: from a legacy key, the derived one.
+
+Else the first 32 bytes of the signature field, which a deposit of PQ does not sign with. -/
+def computeDepositVrfRoot (key : Vector UInt8 48) (signature : Vector UInt8 96) : Bytes32 :=
+  if isLegacyPubkey key then computeLegacyVrfRoot key
+  -- Byte `i` of the root is byte `i` of the signature field.
+  else Vector.ofFn fun i => signature[i.val]
 
 end EthLib.Consensus

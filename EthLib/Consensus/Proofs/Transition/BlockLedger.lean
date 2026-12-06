@@ -1798,7 +1798,8 @@ private theorem indexKept_initiateValidatorExit {index : ValidatorIndex}
 
 private theorem indexKept_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry s pubkey withdrawalCredentials amount = .ok t) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry s pubkey withdrawalCredentials amount extras = .ok t) :
     IndexKept s t :=
   (addValidatorToRegistry_eth1 computed).1
 

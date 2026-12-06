@@ -525,7 +525,9 @@ theorem registryLifecycle_processAttestation {attestation : Attestation preset f
 /-- Successful admission appends without replacing any existing validator. -/
 private theorem registryLifecycle_addValidatorToRegistry {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
+      .ok after) :
     RegistryLifecycle state after :=
   .append (addValidatorToRegistry_validators_eq_push computed)
 
@@ -1201,24 +1203,27 @@ private theorem increaseBalance {i : ValidatorIndex} {amount : Gwei}
     (ok : Consensus.increaseBalance state i amount = .ok after) : UnassignedKept state after :=
   of_data (congrArg (·.data) (increaseBalance_validators ok))
 
-private theorem applyPendingDeposit {deposit : PendingDeposit}
+private theorem applyPendingDeposit {deposit : PendingDeposit} (early : fork < .pq)
     (ok : Consensus.applyPendingDeposit config checks state deposit = .ok after) :
     UnassignedKept state after := by
   rcases applyPendingDeposit_cases ok with rfl | ⟨_, ok⟩ | ⟨_, ok⟩
   · exact refl _
   · exact increaseBalance ok
-  · exact append (addValidatorToRegistry_validators_eq_push ok) ⟨rfl, rfl⟩
+  · -- Before PQ the new validator neither activates nor exits.
+    rw [depositExtras_of_lt_pq early] at ok
+    exact append (addValidatorToRegistry_validators_eq_push ok) ⟨rfl, rfl⟩
 
 private theorem applyDeposit {pubkey : BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     {signature : BLSSignature}
     (ok : Consensus.applyDeposit config checks state pubkey credentials amount signature =
       .ok after) : UnassignedKept state after := by
-  rcases applyDeposit_cases ok with rfl | ⟨_, middle, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, ok⟩
+  rcases applyDeposit_cases ok with rfl | ⟨_, middle, _, rfl | ⟨-, added⟩, -, rfl⟩ |
+    ⟨before, ok⟩
   · exact refl _
   · exact of_data
   · exact (append (addValidatorToRegistry_validators_eq_push added) ⟨rfl, rfl⟩).trans
       (of_data (state := middle))
-  · exact applyPendingDeposit ok
+  · exact applyPendingDeposit (Nat.lt_trans before (by decide)) ok
 
 theorem processDeposit {before : fork < .hegota} {deposit : Deposit}
     (ok : Consensus.processDeposit config checks before state deposit = .ok after) :
@@ -1339,11 +1344,11 @@ private theorem processExecutionRequests {body : BeaconBlockBody preset fork}
     (fun ok => processDepositRequest ok) (fun ok => processWithdrawalRequest ok)
     (fun ok => processConsolidationRequest ok) ok
 
-private theorem processPendingDeposits {electra : .pectra ≤ fork}
+private theorem processPendingDeposits {electra : .pectra ≤ fork} (early : fork < .pq)
     (computed : Consensus.processPendingDeposits config checks state electra = .ok after) :
     UnassignedKept state after :=
   processPendingDeposits_of UnassignedKept refl (fun one two => one.trans two)
-    (fun ok => applyPendingDeposit ok) (fun _ _ _ => of_data) computed
+    (fun ok => applyPendingDeposit early ok) (fun _ _ _ => of_data) computed
 
 private theorem processEffectiveBalanceUpdates
     (computed : Consensus.processEffectiveBalanceUpdates state = .ok after) :
@@ -1355,14 +1360,15 @@ private theorem processEffectiveBalanceUpdates
   exact setValidatorAt found set id
 
 /-- Every epoch stage but the registry updates keeps the unassigned suffixes. -/
-private theorem edge {k : EpochStage} (edge : EpochStage.Edge config checks k state after)
+private theorem edge {k : EpochStage} (early : fork < .pq)
+    (edge : EpochStage.Edge config checks k state after)
     (other : k ≠ .registry) : UnassignedKept state after := by
   cases k
   case registry => exact absurd rfl other
   case pendingDeposits =>
     simp only [EpochStage.Edge] at edge
     split at edge
-    · exact processPendingDeposits edge
+    · exact processPendingDeposits early edge
     · exact edge ▸ refl _
   case effectiveBalances => exact processEffectiveBalanceUpdates edge
   all_goals exact of_data (congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩))
@@ -1416,14 +1422,14 @@ The stages before the pending deposits keep the registry size, so the suffix is 
 The registry updates are among them, so a new validator gets no activation in the same epoch.
 
 The pending deposits append unassigned validators, and the later stages keep them so. -/
-private theorem newUnassigned_processEpoch
+private theorem newUnassigned_processEpoch (early : fork < .pq)
     (computed : processEpoch config checks state = .ok after) :
     UnassignedFrom state.validators.data.size after := by
   obtain ⟨reset, deposited, head, depositedOk, rest⟩ := processEpoch_cut .pendingDeposits computed
   have keeps {k : EpochStage} {a b : BeaconState preset fork}
       (ok : EpochStage.action config checks k a = .ok b) (other : k ≠ .registry) :
       UnassignedKept a b :=
-    UnassignedKept.edge (EpochStage.action_cases.mp ok) other
+    UnassignedKept.edge early (EpochStage.action_cases.mp ok) other
   have same {k : EpochStage} {a b : BeaconState preset fork}
       (ok : EpochStage.action config checks k a = .ok b)
       (other : k ≠ .registry ∧ k ≠ .pendingDeposits ∧ k ≠ .effectiveBalances) :
@@ -1447,7 +1453,7 @@ private theorem newUnassigned_processEpoch
   exact tail _ (keeps depositedOk nofun _ start)
 
 /-- A slot appends validators with no assigned epoch, through its epoch step if it has one. -/
-private theorem newUnassigned_advanceSlot
+private theorem newUnassigned_advanceSlot (early : fork < .pq)
     (computed : advanceSlot config checks state = .ok after) :
     UnassignedFrom state.validators.data.size after := by
   simp only [advanceSlot, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
@@ -1458,7 +1464,7 @@ private theorem newUnassigned_advanceSlot
     rfl
   have epochedFrom : UnassignedFrom state.validators.data.size epoched := by
     obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-    · exact cachedSize ▸ newUnassigned_processEpoch epochedOk
+    · exact cachedSize ▸ newUnassigned_processEpoch early epochedOk
     · exact cachedSize ▸ unassignedFrom_size _
   exact UnassignedKept.of_data (same := rfl) _ epochedFrom
 
@@ -1498,6 +1504,8 @@ theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
     ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
       n.state.validators.data[i]? = some w →
       w.activationEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch = FAR_FUTURE_EPOCH := by
+  have mEarly : m.fork < .pq :=
+    Nat.lt_trans (Nat.lt_of_le_of_lt step.chainStep.fork_le early) (by decide)
   cases step with
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -1506,7 +1514,7 @@ theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
         UnassignedFrom m.state.validators.data.size post.state)
       (fun {pre post} held next => ⟨Nat.le_trans held.1 (Nat.le_of_lt post.2),
         UnassignedKept.of_data (upgradeNext_validators_of_electra held.1 next) _ held.2⟩)
-      ⟨electra, newUnassigned_advanceSlot slotOk⟩ upgrades).2
+      ⟨electra, newUnassigned_advanceSlot mEarly slotOk⟩ upgrades).2
   | block engine signed due ok =>
     exact newUnassigned_processBlock early (applySignedBlock_ok ok).2.1
 

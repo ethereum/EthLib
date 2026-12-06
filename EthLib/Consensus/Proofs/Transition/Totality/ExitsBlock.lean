@@ -789,7 +789,8 @@ private theorem Plain.add {a b : BeaconState preset fork} {key : Cryptography.Bl
       exact ⟨rfl, rfl, rfl, rfl⟩
   refine ⟨shape.1, ⟨[((getValidatorFromDeposit preset fork key credentials amount).exitEpoch,
     (getValidatorFromDeposit preset fork key credentials amount).effectiveBalance)],
-    by simp [keys, pushed], by simp [getValidatorFromDeposit]⟩, shape.2.1, shape.2.2.1,
+    by simp [keys, pushed], by simp [getValidatorFromDeposit, DepositExtras.none]⟩, shape.2.1,
+    shape.2.2.1,
     shape.2.2.2⟩
 
 private theorem Plain.deposit {a b : BeaconState preset fork} {before : fork < .hegota}
@@ -804,7 +805,8 @@ private theorem Plain.deposit {a b : BeaconState preset fork} {before : fork < .
   · rcases applyPendingDeposit_cases pending with rfl | ⟨_, raised⟩ | ⟨_, added⟩
     · exact Plain.refl _
     · exact Plain.increase raised
-    · exact Plain.add added
+    · rw [depositExtras_of_lt_pq (Nat.lt_trans before (by decide))] at added
+      exact Plain.add added
 
 private theorem Plain.depositRequest {a b : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : DepositRequest} (ok : processDepositRequest a electra request = .ok b) :

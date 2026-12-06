@@ -1248,7 +1248,7 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
   -- The actual stage trace from the epoch start to the deposit input.
   have trace := epoch.trace
   obtain ⟨resetSlot, resetOrdered, resetExits, resetDelayed⟩ :=
-    deposit_prefix_facts trace ordered exits delayed
+    deposit_prefix_facts (Nat.lt_trans early (by decide)) trace ordered exits delayed
   obtain ⟨rewardedOwned, rewards, rewardedFrame, rewardedCounters, rewardedMatched,
       rewardedCover, rewardedFuture, retiredSame, registrySame, originalSame⟩ :=
     reservedReplay_epochRewardStart_owned (callPosition := callPosition) electra matched
@@ -1307,7 +1307,7 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     omega
   obtain ⟨last, finalFrame, finalCover, finalFuture⟩ :=
     reservedReplay_processPendingDeposits_frame (callPosition := callPosition) electra
-      resetMatched resetOrdered resetExits resetFinite resetDelay
+      (Nat.lt_trans early (by decide)) resetMatched resetOrdered resetExits resetFinite resetDelay
       ((startLife.trans resetLife).size_le) deposits resetFrame slashedCounters
   have finalCounters := last.counters slashedCounters
   simp only [List.length_singleton, List.length_nil, Nat.add_zero] at finalCounters
@@ -1316,6 +1316,7 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     (by simpa only [List.length_singleton, List.length_nil, Nat.add_zero] using last)
   have joined := rewards.append
     (by simpa only [List.length_nil, Nat.add_zero] using tail)
+  have pqEarly : fork < .pq := Nat.lt_trans early (by decide)
   have depositEdge : EpochStage.Edge config checks .pendingDeposits reset t := by
     simp only [EpochStage.Edge, electra, ↓reduceDIte]
     exact deposits
@@ -1329,15 +1330,15 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     fun initial => finalCover ?_, fun initial => finalFuture ?_,
     depositEdge.slot_eq.trans resetSlot, resetLife.trans depositEdge.registryLifecycle,
     (frame_processPendingDeposits deposits).toFrame.exitsOrdered resetExits,
-    depositEdge.exit_withdrawable_delay resetDelayed, fun order => ?_,
+    depositEdge.exit_withdrawable_delay pqEarly resetDelayed, fun order => ?_,
     -- The slashings and deposit credits keep the original balances.
     originalSame⟩
   rotate_left 2
   · -- Every stage of the prefix keeps the activation-exit order.
-    exact depositEdge.activationExitOrder <| epoch.resetOk.activationExitOrder <|
-      slashingsEdge.activationExitOrder <| registryEdge.activationExitOrder <|
-      rewardsEdge.activationExitOrder <| epoch.scoredOk.activationExitOrder <|
-      epoch.justifiedOk.activationExitOrder order
+    exact depositEdge.activationExitOrder pqEarly <| epoch.resetOk.activationExitOrder pqEarly <|
+      slashingsEdge.activationExitOrder pqEarly <| registryEdge.activationExitOrder pqEarly <|
+      rewardsEdge.activationExitOrder pqEarly <| epoch.scoredOk.activationExitOrder pqEarly <|
+      epoch.justifiedOk.activationExitOrder pqEarly order
   · exact endpointCoverAll_records resetValidators resetBalances epoch.resetOk.slot_eq
       (slashedCover (rewardedCover initial))
   · exact futureCover_records resetValidators (by

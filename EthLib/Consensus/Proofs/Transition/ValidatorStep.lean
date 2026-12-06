@@ -279,7 +279,8 @@ private theorem UnassignedEligibleBalance.decrease {f : Fork}
 private theorem UnassignedEligibleBalance.add {f : Fork} {s t : BeaconState preset f}
     {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (held : UnassignedEligibleBalance s) (matched : BalancesMatch s)
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     UnassignedEligibleBalance t := by
   obtain ⟨validators, balances⟩ := addValidatorToRegistry_push ok matched
   have sizes : s.validators.data.size = s.balances.data.size := matched.symm
@@ -523,7 +524,8 @@ private theorem ScheduledFree.setValidatorAt_kept {f : Fork}
 private theorem ScheduledFree.add {f : Fork} {s t : BeaconState preset f}
     {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (held : ScheduledFree s) (matched : BalancesMatch s)
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     ScheduledFree t := by
   obtain ⟨validators, balances⟩ := addValidatorToRegistry_push ok matched
   have slot : t.slot = s.slot := addValidatorToRegistry_slot ok
@@ -2115,7 +2117,8 @@ private theorem CapStep.slash {f : Fork} {s t : BeaconState preset f}
 private theorem preKeyCharge_add {f : Fork} {s t : BeaconState preset f}
     (candidate : Nat → Bool) {key : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei} (matched : BalancesMatch s)
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     ∀ j, preKeyCharge candidate t j ≤ preKeyCharge candidate s j +
       if j = s.validators.data.size then amount.toNat else 0 := by
   obtain ⟨validators, balances⟩ := addValidatorToRegistry_push ok matched
@@ -2141,7 +2144,8 @@ private theorem preKeyCharge_add {f : Fork} {s t : BeaconState preset f}
 
 private theorem CapStep.add {f : Fork} {s t : BeaconState preset f}
     {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     CapStepR config s t ∧
       (BalancesMatch s → UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
       (∀ c, PartialsAt c s → PartialsAt c t) := by
@@ -5066,8 +5070,9 @@ private theorem preKeyCharge_epoch {f : Fork} {s t : BeaconState preset f}
     have finiteA : getCurrentEpoch a < FAR_FUTURE_EPOCH := by
       simpa only [getCurrentEpoch, slot] using finite
     have scheduleStep := epoch_schedule_step edge first
-    refine ⟨scheduleStep.1, edge.slot_eq.trans slot, edge.activationExitOrder activationOrder,
-      ?_, scheduleStep.2 valid checkpoint, ?_⟩
+    refine ⟨scheduleStep.1, edge.slot_eq.trans slot,
+      edge.activationExitOrder valid.beforePq activationOrder, ?_, scheduleStep.2 valid checkpoint,
+      ?_⟩
     · by_cases justification : k = .justification
       · subst k
         obtain ⟨validators, _, _⟩ := edge.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩

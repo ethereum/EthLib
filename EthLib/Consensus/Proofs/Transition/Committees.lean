@@ -733,11 +733,12 @@ private theorem pendingFrame_processAttesterSlashing {slashing : AttesterSlashin
 
 /-- A validator from a deposit is active in no epoch. -/
 theorem isActiveValidator_getValidatorFromDeposit {pubkey : Cryptography.Bls.BLSPubkey}
-    {withdrawalCredentials : Bytes32} {amount : Gwei} (epoch : Epoch) :
-    isActiveValidator (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount)
-      epoch = false := by
+    {withdrawalCredentials : Bytes32} {amount : Gwei} {extras : DepositExtras} (epoch : Epoch) :
+    isActiveValidator (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount
+      extras) epoch = false := by
   have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   have bounded := epoch.toNat_lt
+  have exitBounded := extras.exitEpoch.toNat_lt
   simp only [getValidatorFromDeposit, isActiveValidator, UInt64.le_iff_toNat_le,
     UInt64.lt_iff_toNat_lt, farNat, Bool.and_eq_false_iff, decide_eq_false_iff_not]
   omega
@@ -747,7 +748,9 @@ theorem isActiveValidator_getValidatorFromDeposit {pubkey : Cryptography.Bls.BLS
 Its index is the size of the registry, so it replaces no validator. -/
 theorem activeStep_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
+      .ok after) :
     ActiveStep state after := by
   have pushed := addValidatorToRegistry_validators_eq_push computed
   refine ⟨addValidatorToRegistry_slot computed, fun epoch _ position => ?_⟩
@@ -763,7 +766,9 @@ theorem activeStep_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
 private theorem keeps_addValidatorToRegistry (before : fork < .altair)
     {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
+      .ok after) :
     Keeps state after := by
   have step := activeStep_addValidatorToRegistry computed
   have notAltair : ¬Fork.altair ≤ fork := Nat.not_le_of_lt before
@@ -793,21 +798,10 @@ theorem pendingFrame_processDeposit (before : fork < .altair) {deposit : Deposit
     subst recorded
     exact Keeps.of_eq rfl rfl rfl rfl rfl
   have parts : Keeps middle after := by
-    unfold applyPendingDeposit at applied
-    split at applied
-    · split at applied
-      · cases applied
-        exact Keeps.refl _
-      simp only [bind_ok_iff] at applied
-      obtain ⟨_, _, applied⟩ := applied
-      split at applied
-      · exact keeps_addValidatorToRegistry before applied
-      · simp only [pure, Except.pure, Except.ok.injEq] at applied
-        subst applied
-        exact Keeps.refl _
-    · simp only [liftAccessor_ok, bind_ok_iff] at applied
-      obtain ⟨_, _, applied⟩ := applied
-      exact keeps_increaseBalance applied
+    rcases applyPendingDeposit_cases applied with rfl | ⟨_, raised⟩ | ⟨_, added⟩
+    · exact Keeps.refl _
+    · exact keeps_increaseBalance raised
+    · exact keeps_addValidatorToRegistry before added
   exact PendingFrame.of_keeps frame (kept.trans parts)
 
 private theorem pendingFrame_processVoluntaryExit {signed : SignedVoluntaryExit}

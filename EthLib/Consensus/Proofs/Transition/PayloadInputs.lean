@@ -99,7 +99,9 @@ theorem payloadInputs_initiateValidatorExit {index : ValidatorIndex}
 /-- Adding a validator keeps the inputs of a payload. -/
 theorem payloadInputs_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
+      .ok after) :
     PayloadInputs state after :=
   .of_writes (writesRegistry_addValidatorToRegistry computed)
 

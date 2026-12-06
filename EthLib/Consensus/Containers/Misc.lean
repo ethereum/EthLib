@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Hash32
 public import EthLib.Consensus.Constants
+public import EthLib.Consensus.DepositPubkey
 public import EthLib.Consensus.Preset
 public import EthLib.Consensus.Xmss
 public import EthLib.Cryptography.Bls.Signatures
@@ -64,7 +65,9 @@ instance : SszType Checkpoint :=
 
 /-- A validator; the fork picks its layout, which omits some fields: see `KeysAt` below. -/
 structure Validator where
-  /-- Before PQ: the BLS public key that signs for the validator. -/
+  /-- Before PQ: the BLS public key that signs for the validator.
+
+  From PQ: the 48 bytes that requests name the validator by, 16 zero bytes then its leanXMSS key. -/
   pubkey : BLSPubkey
   /-- The commitment to the key or address that may withdraw the balance. -/
   withdrawalCredentials : Bytes32
@@ -88,8 +91,6 @@ structure Validator where
 
 namespace Validator
 
-/-- The zero BLS key, which the layout of PQ reads back. -/
-def zeroPubkey : BLSPubkey := ⟨Vector.replicate 48 0⟩
 
 /-- The zero leanXMSS key, which the layout of Phase 0 reads back. -/
 def zeroXmssPubkey : XMSSPubkey := ⟨Vector.replicate 32 0⟩
@@ -109,7 +110,7 @@ def zeroXmssPubkey : XMSSPubkey := ⟨Vector.replicate 32 0⟩
 /--
 From PQ: the fields of PQ, with the leanXMSS key in the place of the BLS key, and the VRF root.
 
-The BLS key reads back as zero.
+The 48-byte key field reads back as the request form of the leanXMSS key.
 -/
 @[instance_reducible] def sszPq : SszType Validator :=
   .container ["pubkey", "vrf_root", "withdrawal_credentials", "effective_balance", "slashed",
@@ -118,7 +119,7 @@ The BLS key reads back as zero.
       v.activationEligibilityEpoch, v.activationEpoch, v.exitEpoch, v.withdrawableEpoch))
     (fun (xmssPubkey, vrfRoot, withdrawalCredentials, effectiveBalance, slashed,
         activationEligibilityEpoch, activationEpoch, exitEpoch, withdrawableEpoch) =>
-      { pubkey := zeroPubkey, withdrawalCredentials, effectiveBalance, slashed,
+      { pubkey := requestPubkey xmssPubkey, withdrawalCredentials, effectiveBalance, slashed,
         activationEligibilityEpoch, activationEpoch, exitEpoch, withdrawableEpoch, xmssPubkey,
         vrfRoot })
 
@@ -127,12 +128,13 @@ The BLS key reads back as zero.
   if .pq ≤ fork then sszPq else sszPhase0
 
 /--
-The fields that the layout at a fork omits are zero.
+The fields that the layout at a fork omits are the ones its decoding gives back.
 
-From PQ that is the BLS key; before PQ, the leanXMSS key and the VRF root.
+From PQ the 48-byte key is the request form of the leanXMSS key; before PQ, the leanXMSS key and
+the VRF root are zero.
 -/
 def KeysAt (fork : Fork) (validator : Validator) : Prop :=
-  if .pq ≤ fork then validator.pubkey = zeroPubkey
+  if .pq ≤ fork then validator.pubkey = requestPubkey validator.xmssPubkey
   else validator.xmssPubkey = zeroXmssPubkey ∧ validator.vrfRoot = ZERO_HASH
 
 instance {fork : Fork} {validator : Validator} : Decidable (KeysAt fork validator) := by

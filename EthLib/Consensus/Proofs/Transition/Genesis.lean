@@ -73,7 +73,7 @@ theorem EpochFrameLaws.activateAtGenesis
     R state after := by
   simp only [Consensus.activateAtGenesis, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨validator, found, _, _, set⟩ := computed
-  refine laws.setValidatorAt set found ⟨by split <;> rfl, by split <;> rfl, by split <;> rfl⟩
+  refine laws.setValidatorAt set found ⟨by split <;> rfl, by split <;> exact id⟩
     (by split <;> rfl) (fun ordered => ?_)
     fun maxAligned _ => ?_
   · have le := ordered validator (mem_of_getValidatorAt found)

@@ -60,8 +60,8 @@ A known key at a position of `2^64` or more has no validator index, an overflow.
 The read at that index then always finds the validator. -/
 def depositTargetStatus (state : BeaconState preset fork) (nextEpoch : Epoch)
     (pubkey : BLSPubkey) : Except AccessorError (Bool × Bool) :=
-  -- The first validator of the registry with the key, if any.
-  match state.validators.data.findIdx? (·.pubkey == pubkey) with
+  -- The first validator of the registry with the key, in the form of the registry, if any.
+  match state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork pubkey) with
   | some position => do
     let index ← liftArith (ofNatChecked position)
     let validator ← getValidator state index

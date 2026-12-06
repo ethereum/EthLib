@@ -117,7 +117,8 @@ private theorem joined_processDeposit {before : fork < .hegota} {deposit : Depos
   · rcases applyPendingDeposit_cases applied with rfl | ⟨_, raised⟩ | ⟨_, added⟩
     · exact Joined.of_validators rfl
     · exact Joined.of_validators (by rw [increaseBalance_validators raised])
-    · exact Joined.push (by simpa using addValidatorToRegistry_validators_eq_push added)
+    · rw [depositExtras_of_lt_pq (Nat.lt_trans early (by decide))] at added
+      exact Joined.push (by simpa using addValidatorToRegistry_validators_eq_push added)
         (getValidatorFromDeposit_effectiveBalance_le_max (.inl early))
 
 /-- A relation holds across a block when it holds across each step that keeps the registry.

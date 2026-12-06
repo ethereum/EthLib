@@ -510,7 +510,9 @@ private theorem fixed_processAttestation {attestation : Attestation preset fork}
 It lands at the end of the registry, so each validator before it keeps its score. -/
 private theorem fixed_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
+      .ok after) :
     FixedZ state after := by
   have grows : state.validators.data.size ≤ after.validators.data.size := by
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
@@ -757,7 +759,8 @@ private theorem kept_processAttestation {attestation : Attestation preset fork}
 /-- A new validator lands after the registry, so it keeps the balance at a position of it. -/
 theorem addValidatorToRegistry_balance {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei} {index : Nat}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after)
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after)
     (inside : index < state.validators.data.size) {earlier : Gwei}
     (found : state.balances.data[index]? = some earlier) :
     after.balances.data[index]? = some earlier := by
@@ -781,7 +784,8 @@ theorem addValidatorToRegistry_balance {pubkey : Cryptography.Bls.BLSPubkey}
 /-- A new validator keeps the balance at a position of the registry from rising. -/
 private theorem down_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei} {index : Nat}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after)
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after)
     (inside : index < state.validators.data.size) : BalanceDown index state after := by
   intro earlier found
   exact ⟨earlier, addValidatorToRegistry_balance computed inside found, UInt64.le_refl _⟩
@@ -791,7 +795,8 @@ private theorem down_applyPendingDeposit {index : Nat} {validator : Validator}
     {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after)
     (found : state.validators.data[index]? = some validator)
-    (other : deposit.pubkey ≠ validator.pubkey) : BalanceDown index state after := by
+    (other : depositRegistryKey fork deposit.pubkey ≠ validator.pubkey) :
+    BalanceDown index state after := by
   have inside := (Array.getElem?_eq_some_iff.mp found).1
   unfold applyPendingDeposit at computed
   split at computed
@@ -801,12 +806,16 @@ private theorem down_applyPendingDeposit {index : Nat} {validator : Validator}
     simp only [bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
     split at computed
-    · exact down_addValidatorToRegistry computed inside
+    · obtain ⟨_, _, added⟩ := bind_ok_iff.mp computed
+      exact down_addValidatorToRegistry added inside
     · simp only [pure, Except.pure, Except.ok.injEq] at computed
       exact computed ▸ BalanceDown.refl index _
   · rename_i position located
     simp only [liftAccessor_ok, bind_ok_iff, liftArith, mapError_ok_iff] at computed
-    obtain ⟨target, converted, raised⟩ := computed
+    obtain ⟨target, converted, _, _, raised⟩ := computed
+    split at raised
+    · simp only [pure, Except.pure, Except.ok.injEq] at raised
+      exact raised ▸ BalanceDown.refl index _
     obtain ⟨there, keyed⟩ := Array.findIdx?_eq_some_iff_getElem.mp located
     refine down_increaseBalance raised ?_
     rw [(Uint64.ofNatChecked_ok_iff.mp converted).2]
@@ -829,7 +838,8 @@ theorem down_processDeposit {before : fork < .hegota} {deposit : Deposit} {index
   · exact BalanceDown.refl _ _
   · exact BalanceDown.of_balances rfl
   · exact (down_addValidatorToRegistry added inside).trans (BalanceDown.of_balances rfl)
-  · exact down_applyPendingDeposit applied found other
+  · exact down_applyPendingDeposit applied found
+      (by rwa [depositRegistryKey_of_lt_pq (Nat.lt_trans before (by decide))])
 
 /-- A deposit of a block to another key keeps a balance from rising. -/
 private theorem kept_processDeposit {before : fork < .hegota} {deposit : Deposit} {index : Nat}

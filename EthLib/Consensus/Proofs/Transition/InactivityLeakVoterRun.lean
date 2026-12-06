@@ -172,7 +172,8 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
       Relation.ReflTransGen (QuietStep config checks j (keys j)) (slotted t) (states (t + 1)))
     (within : ∀ t ≤ epochs, (states t).RegistryWithinLimit)
     (unnamed : ∀ j ∈ absents, ∀ t < epochs, ∀ electra : .pectra ≤ fork,
-      ∀ deposit ∈ ((states t).pendingDeposits electra).data, deposit.pubkey ≠ keys j)
+      ∀ deposit ∈ ((states t).pendingDeposits electra).data,
+        depositRegistryKey fork deposit.pubkey ≠ keys j)
     (untargeted : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
         consolidation.targetIndex.toNat ∉ absents)

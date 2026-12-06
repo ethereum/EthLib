@@ -192,7 +192,8 @@ private theorem same_parentPayload {s t : BeaconState preset fork}
 
 private theorem same_add {s t : BeaconState preset fork} {key : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei}
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     t.slashings = s.slashings := by
   unfold addValidatorToRegistry at ok
   split at ok

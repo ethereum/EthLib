@@ -237,7 +237,8 @@ theorem funding_before_of {fork : Fork} {s t : BeaconState preset fork}
           EpochStage.Edge config checks k a b → P a → P b) (start : P s) : P reset :=
       trace.transport (fun a b => P a → P b) (fun _ => id) (fun one two => two ∘ one)
         (fun _ _ _ _ computed => step (EpochStage.action_cases.mp computed)) start
-    have resetActivation := kept (fun edge => edge.activationExitOrder) activation
+    have resetActivation :=
+      kept (fun edge => edge.activationExitOrder (Nat.lt_trans early (by decide))) activation
     have resetPending := kept (fun edge => edge.pendingConsolidationInvariant) pending
     -- After justification, the stages up to the eth1 reset are mutator frames.
     obtain ⟨carry, frame, resetMatch⟩ := funding_epoch_prefix electra early

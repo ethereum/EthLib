@@ -479,7 +479,8 @@ theorem supply_le_of_head {config : Config} {checks : SignatureChecks}
 It takes the amount rounded down to an increment, capped by its largest one. -/
 theorem effectiveBalanceSum_addValidatorToRegistry_le {pubkey : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei}
-    (added : addValidatorToRegistry state pubkey credentials amount = .ok after) :
+    {extras : DepositExtras}
+    (added : addValidatorToRegistry state pubkey credentials amount extras = .ok after) :
     effectiveBalanceSum after ≤ effectiveBalanceSum state + amount.toNat := by
   unfold effectiveBalanceSum
   rw [addValidatorToRegistry_validators_eq_push added, Array.toList_push, List.map_append,

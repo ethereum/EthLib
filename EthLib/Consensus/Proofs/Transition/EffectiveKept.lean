@@ -435,7 +435,8 @@ theorem effectiveKept_fold {f : Fork} {s t : BeaconState preset f}
 
 private theorem effectiveKept_add {f : Fork} {s t : BeaconState preset f}
     {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) : EffectiveKept s t := by
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras = .ok t) : EffectiveKept s t := by
   intro i inside
   simp [effectiveAt, addValidatorToRegistry_validators_eq_push ok, Array.getElem?_push,
     Nat.ne_of_lt inside]
@@ -1822,7 +1823,9 @@ private theorem admissionFunded_sync {f : Fork} {s t : BeaconState preset f}
 private theorem admissionFunded_add {f : Fork} {s t : BeaconState preset f}
     {n : Nat} {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (holds : AdmissionFunded n s) (matched : BalancesMatch s)
-    (ok : addValidatorToRegistry s key credentials amount = .ok t) : AdmissionFunded n t := by
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry s key credentials amount extras =
+      .ok t) : AdmissionFunded n t := by
   obtain ⟨validators, balances⟩ := addValidatorToRegistry_push ok matched
   change s.balances.data.size = s.validators.data.size at matched
   intro i large

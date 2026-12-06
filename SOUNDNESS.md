@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1400 | 15 |
-| altair | 1419 | 15 |
-| bellatrix | 1430 | 15 |
-| shapella | 1440 | 15 |
-| dencun | 1454 | 15 |
-| pectra | 1479 | 15 |
-| fusaka | 1484 | 15 |
-| glamsterdam | 1603 | 17 |
-| hegota | 1589 | 17 |
+| phase0 | 1407 | 15 |
+| altair | 1426 | 15 |
+| bellatrix | 1437 | 15 |
+| shapella | 1447 | 15 |
+| dencun | 1461 | 15 |
+| pectra | 1487 | 15 |
+| fusaka | 1492 | 15 |
+| glamsterdam | 1611 | 17 |
+| hegota | 1597 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -102,13 +102,12 @@ EthLib holds only some of its rules, and a rule it lacks reads PQ as Heze.
 So a theorem that holds from Heze on also holds at PQ, but it says nothing yet about the rules of PQ.
 
 The registry encodes each validator in the layout of its fork, and a layout omits some fields of a validator.
-Before PQ the layout omits the leanXMSS key and the VRF root; from PQ it omits the BLS key.
-`Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) holds `KeysOfFork`: each validator holds zero in the fields that its layout omits.
-Genesis has it, and each step and each upgrade before PQ keeps it.
+Before PQ the layout omits the leanXMSS key and the VRF root; from PQ it omits the 48-byte key field.
+`Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) holds `KeysOfFork`: each validator holds in the fields that its layout omits what the decoding gives back, zero before PQ.
+Genesis has it, each step keeps it at every fork, and each upgrade before PQ keeps it; the upgrade to PQ writes the request form, but no theorem states it yet.
 So each state of a run from genesis has it (`reachable_keysOfFork`).
 That is the hypothesis under which a state reads back from its encoding (`BeaconState.ofValue_toValue_of_keys`).
-From PQ a deposit, as EthLib models it, keeps the BLS key and leaves the leanXMSS key zero, so it breaks `KeysOfFork`.
-EthLib does not model the deposits of EIP-8530 that name PQ keys, so `Frame` keeps `KeysOfFork` only before PQ.
+From PQ that field holds the request form of the leanXMSS key, which a deposit of PQ writes.
 
 ### Merkle trees
 

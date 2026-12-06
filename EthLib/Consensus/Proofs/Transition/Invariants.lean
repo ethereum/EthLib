@@ -173,15 +173,13 @@ structure Frame (state after : BeaconState preset fork) : Prop where
   partialWithdrawalsInside : PartialWithdrawalsInside state → PartialWithdrawalsInside after
   -- When each position of the registry fits a 64-bit index before it, each does after it.
   registryIndexable : state.RegistryIndexable → after.RegistryIndexable
-  -- Before PQ, when each validator holds zero in the fields its layout omits, each does after it.
-  --
-  -- From PQ a deposit still writes a BLS key, since EthLib does not model the deposit of PQ.
-  keysOfFork : fork < .pq → KeysOfFork state → KeysOfFork after
+  -- When each validator holds what its layout gives back in the omitted fields, each does after it.
+  keysOfFork : KeysOfFork state → KeysOfFork after
 
 theorem Frame.refl (state : BeaconState preset fork) : Frame state state :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, List.prefix_refl _, id,
     fun _ _ _ old found => by cases old.symm.trans found; exact id, id, id,
-    fun _ => id, id, id, id, id, fun _ => id⟩
+    fun _ => id, id, id, id, id, id⟩
 
 theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame first second)
     (two : Frame second third) : Frame first third := by
@@ -199,7 +197,7 @@ theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame 
     two.builderSweepStartInside ∘ one.builderSweepStartInside,
     two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside,
     two.registryIndexable ∘ one.registryIndexable,
-    fun early => two.keysOfFork early ∘ one.keysOfFork early⟩
+    two.keysOfFork ∘ one.keysOfFork⟩
   -- The registry never shrinks, so a position before both steps is a position between them.
   intro position old validator before after slashed
   have inside := (Array.getElem?_eq_some_iff.mp before).1
@@ -242,7 +240,7 @@ theorem Frame.of_registry (sizes : SameSizes state after)
     fun _ holds => by rw [EffectiveBalancesAligned, validators]; exact holds, sweepStartInside,
     builderSweepStartInside, partialWithdrawalsInside,
     fun indexable => by unfold BeaconState.RegistryIndexable; rw [validators]; exact indexable,
-    fun _ keys => by unfold KeysOfFork; rw [validators]; exact keys⟩
+    fun keys => by unfold KeysOfFork; rw [validators]; exact keys⟩
 
 /-- A step that keeps the slot, the checkpoints, the justification bits and the registry.
 
@@ -489,18 +487,10 @@ theorem KeysOfFork.putValidator {index : Nat} {validator : Validator}
   · exact keys other old
   · exact fits
 
-/-- Two validators with the same BLS key, leanXMSS key and VRF root. -/
-structure Validator.SameKeys (validator old : Validator) : Prop where
+/-- A validator write keeps the key, and the fields that the layout of the fork gives back. -/
+structure Validator.SameKeys (fork : Fork) (validator old : Validator) : Prop where
   pubkey : validator.pubkey = old.pubkey
-  xmssPubkey : validator.xmssPubkey = old.xmssPubkey
-  vrfRoot : validator.vrfRoot = old.vrfRoot
-
-/-- A validator with the keys and VRF root of another holds zero where that one does. -/
-theorem Validator.SameKeys.keysAt {validator old : Validator} (same : validator.SameKeys old)
-    (fits : old.KeysAt fork) : validator.KeysAt fork := by
-  unfold Validator.KeysAt at fits ⊢
-  rw [same.pubkey, same.xmssPubkey, same.vrfRoot]
-  exact fits
+  keysAt : old.KeysAt fork → validator.KeysAt fork
 
 /-- A write of a validator that keeps the key at its position keeps the keys of the registry. -/
 theorem validatorKeys_setValidatorAt {position : Nat} {validator old : Validator}
@@ -543,8 +533,8 @@ theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validato
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
     -- It must keep its leanXMSS key and its VRF root too.
-    (pqKeys : validator.xmssPubkey = old.xmssPubkey ∧ validator.vrfRoot = old.vrfRoot := by
-      exact ⟨rfl, rfl⟩) :
+    (keysKept : old.KeysAt fork → validator.KeysAt fork := by
+      intro keys; simpa only [Validator.KeysAt] using keys) :
     MutatorFrame state after := by
   have keys := validatorKeys_setValidatorAt set found key
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
@@ -559,9 +549,8 @@ theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validato
       effectiveBalancesAligned_setValidatorAt holds (whole maxAligned holds) set,
     .of_kept (Nat.le_of_eq sizes.1.symm) rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
     .of_kept (Nat.le_of_eq sizes.1.symm) rfl, Nat.le_trans (Nat.le_of_eq sizes.1),
-    fun _ keys => keys.putValidator inside
-      (Validator.SameKeys.keysAt ⟨key, pqKeys.1, pqKeys.2⟩
-        (oldEq ▸ keys _ (Array.getElem_mem inside)))⟩,
+    fun keys => keys.putValidator inside
+      (keysKept (oldEq ▸ keys _ (Array.getElem_mem inside)))⟩,
     rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
   -- Only the written position changes, and the new validator there is slashed if the old one was.
   intro i previous next before after marked
@@ -591,11 +580,11 @@ theorem frame_setValidator_of_whole {index : ValidatorIndex} {validator old : Va
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
     -- It must keep its leanXMSS key and its VRF root too.
-    (pqKeys : validator.xmssPubkey = old.xmssPubkey ∧ validator.vrfRoot = old.vrfRoot := by
-      exact ⟨rfl, rfl⟩) :
+    (keysKept : old.KeysAt fork → validator.KeysAt fork := by
+      intro keys; simpa only [Validator.KeysAt] using keys) :
     MutatorFrame state after :=
   frame_setValidatorAt_of_whole (by rwa [← setValidator_eq_setValidatorAt])
-    (by rwa [← getValidator_eq_getValidatorAt]) key slashed le whole pqKeys
+    (by rwa [← getValidator_eq_getValidatorAt]) key slashed le whole keysKept
 
 /-- Replacing a validator by one with the same effective balance forms a mutator frame.
 
@@ -611,12 +600,12 @@ theorem frame_setValidator {index : ValidatorIndex} {validator old : Validator}
     (slashed : old.slashed = true → validator.slashed = true)
     (le : ExitsOrdered state → validator.exitEpoch ≤ validator.withdrawableEpoch)
     (balance : validator.effectiveBalance = old.effectiveBalance := by rfl)
-    (pqKeys : validator.xmssPubkey = old.xmssPubkey ∧ validator.vrfRoot = old.vrfRoot := by
-      exact ⟨rfl, rfl⟩) :
+    (keysKept : old.KeysAt fork → validator.KeysAt fork := by
+      intro keys; simpa only [Validator.KeysAt] using keys) :
     MutatorFrame state after :=
   frame_setValidator_of_whole set found key slashed le (fun _ holds => by
     rw [balance]
-    exact holds old (mem_of_getValidator found)) pqKeys
+    exact holds old (mem_of_getValidator found)) keysKept
 
 theorem frame_increaseBalance {index : ValidatorIndex} {delta : Gwei}
     (computed : increaseBalance state index delta = .ok after) : MutatorFrame state after := by
@@ -765,7 +754,9 @@ theorem frame_processAttestation {attestation : Attestation preset fork}
 /-- A new validator never shrinks the registry. -/
 private theorem registryGrows_addValidatorToRegistry {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
+      .ok after) :
     state.validators.data.size ≤ after.validators.data.size := by
   unfold addValidatorToRegistry at computed
   split at computed
@@ -782,7 +773,9 @@ private theorem registryGrows_addValidatorToRegistry {pubkey : BLSPubkey}
 /-- A new validator goes at a position that fits a 64-bit index. -/
 private theorem size_lt_of_addValidatorToRegistry {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
+      .ok after) :
     state.validators.data.size < 2 ^ 64 := by
   unfold addValidatorToRegistry at computed
   split at computed
@@ -799,21 +792,24 @@ private theorem size_lt_of_addValidatorToRegistry {pubkey : BLSPubkey}
 
 /-- A validator from a deposit has a whole number of increments as effective balance. -/
 private theorem getValidatorFromDeposit_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
-    (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32) (amount : Gwei) :
-    (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount).effectiveBalance %
+    (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32) (amount : Gwei)
+    (extras : DepositExtras) :
+    (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount
+      extras).effectiveBalance %
       preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
   exact min_sub_mod_mod_self _ (withdrawalMaxEffectiveBalance_aligned maxAligned _)
 
 /-- Adding a validator with a key that no validator has forms a mutator frame.
 
-The new validator exits and withdraws at the far future epoch. -/
+The new validator exits no later than it withdraws. -/
 theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after)
-    -- The key must be one that no validator has.
-    (fresh : pubkey ∉ validatorKeys state) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after)
+    -- The key, in the form of the registry, must be one that no validator has.
+    (fresh : depositRegistryKey fork pubkey ∉ validatorKeys state) :
     MutatorFrame state after := by
-  have keys : validatorKeys after = validatorKeys state ++ [pubkey] := by
+  have keys : validatorKeys after = validatorKeys state ++ [depositRegistryKey fork pubkey] := by
     simp [validatorKeys, addValidatorToRegistry_validators_eq_push computed,
       getValidatorFromDeposit]
   -- It goes at the end of the registry, so the keys before stay a prefix.
@@ -827,7 +823,7 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     simp only [keys, List.nodup_append]
     refine ⟨unique, by simp, ?_⟩
     intro a member b equal same
-    have eq : b = pubkey := List.mem_singleton.mp equal
+    have eq : b = depositRegistryKey fork pubkey := List.mem_singleton.mp equal
     exact fresh (eq ▸ same ▸ member)
   have slashed : ∀ (position : Nat) (old validator : Validator),
       state.validators.data[position]? = some old →
@@ -845,22 +841,22 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     obtain ⟨_, found⟩ := Array.getElem?_of_mem member
     rcases addValidatorToRegistry_validator computed found with old | rfl
     · exact ordered validator (Array.mem_of_getElem? old)
-    · exact UInt64.le_refl _
+    · simpa only [getValidatorFromDeposit] using extras.ordered
   have aligned : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       EffectiveBalancesAligned after := fun maxAligned holds validator member => by
     obtain ⟨_, found⟩ := Array.getElem?_of_mem member
     rcases addValidatorToRegistry_validator computed found with old | rfl
     · exact holds validator (Array.mem_of_getElem? old)
-    · exact getValidatorFromDeposit_aligned maxAligned _ _ _
+    · exact getValidatorFromDeposit_aligned maxAligned _ _ _ _
   have grows := registryGrows_addValidatorToRegistry computed
-  -- Before PQ the new validator has a zero leanXMSS key and a zero VRF root.
-  have keysFit : fork < .pq → KeysOfFork state → KeysOfFork after := fun early keys validator
-      member => by
+  -- The new validator has zero PQ fields before PQ, and the request form of its key from PQ.
+  have keysFit : KeysOfFork state → KeysOfFork after := fun keys validator member => by
     obtain ⟨_, found⟩ := Array.getElem?_of_mem member
     rcases addValidatorToRegistry_validator computed found with old | rfl
     · exact keys validator (Array.mem_of_getElem? old)
-    · have notPq : ¬ Fork.pq ≤ fork := Nat.not_le_of_lt early
-      simp [Validator.KeysAt, notPq, getValidatorFromDeposit]
+    · by_cases pq : Fork.pq ≤ fork
+      · simp [Validator.KeysAt, pq, getValidatorFromDeposit, depositRegistryKey]
+      · simp [Validator.KeysAt, pq, getValidatorFromDeposit]
   have indexable : state.RegistryIndexable → after.RegistryIndexable := fun _ => by
     unfold BeaconState.RegistryIndexable
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
@@ -910,7 +906,7 @@ structure EpochBaseLaws (R : BeaconState preset fork → BeaconState preset fork
     state.setValidatorAt position validator = .ok after →
     getValidatorAt state position = .ok old →
     -- It keeps the BLS key, the leanXMSS key and the VRF root of the old validator.
-    validator.SameKeys old →
+    validator.SameKeys fork old →
     -- It keeps the slashed flag of the old validator.
     validator.slashed = old.slashed →
     -- Its exit comes no later than its withdrawal, when the exits of the state are ordered.
@@ -954,9 +950,9 @@ A new validator with a key that no validator has must relate its states.
 So must a write of the queue of pending deposits and of the deposit balance to consume. -/
 structure EpochFrameBaseLaws (R : BeaconState preset fork → BeaconState preset fork → Prop) : Prop
     extends EpochBaseLaws R where
-  addValidatorToRegistry : ∀ {state after pubkey withdrawalCredentials amount},
-    addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after →
-    pubkey ∉ validatorKeys state → R state after
+  addValidatorToRegistry : ∀ {state after pubkey withdrawalCredentials amount extras},
+    addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after →
+    depositRegistryKey fork pubkey ∉ validatorKeys state → R state after
   pendingDeposits : ∀ state deposits carried, R state
     { state with pendingDeposits := deposits, depositBalanceToConsume := carried }
 
@@ -976,7 +972,7 @@ theorem mutatorEpochFrameLaws : EpochFrameLaws (@MutatorFrame preset fork) where
   trans := MutatorFrame.trans
   setValidatorAt := fun set found keys flag le whole =>
     frame_setValidatorAt_of_whole set found keys.pubkey (fun marked => flag.trans marked) le whole
-      ⟨keys.xmssPubkey, keys.vrfRoot⟩
+      keys.keysAt
   increaseBalance := frame_increaseBalance
   decreaseBalance := frame_decreaseBalance
   initiateValidatorExit := frame_initiateValidatorExit
@@ -1087,10 +1083,10 @@ theorem setValidator {index : ValidatorIndex} {validator old : Validator}
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
     -- It keeps the leanXMSS key and the VRF root of the old validator.
-    (pqKeys : validator.xmssPubkey = old.xmssPubkey ∧ validator.vrfRoot = old.vrfRoot := by
-      exact ⟨rfl, rfl⟩) : R state after :=
+    (keysKept : old.KeysAt fork → validator.KeysAt fork := by
+      intro keys; simpa only [Validator.KeysAt] using keys) : R state after :=
   laws.setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])
-    (by rwa [← getValidator_eq_getValidatorAt]) ⟨key, pqKeys.1, pqKeys.2⟩ flag le whole
+    (by rwa [← getValidator_eq_getValidatorAt]) ⟨key, keysKept⟩ flag le whole
 
 /-- A validator write that keeps the effective balance follows the relation.
 
@@ -1103,11 +1099,11 @@ theorem setValidator_of_sameBalance {index : ValidatorIndex} {validator old : Va
     (key : validator.pubkey = old.pubkey) (flag : validator.slashed = old.slashed)
     (le : ExitsOrdered state → validator.exitEpoch ≤ validator.withdrawableEpoch)
     (balance : validator.effectiveBalance = old.effectiveBalance := by rfl)
-    (pqKeys : validator.xmssPubkey = old.xmssPubkey ∧ validator.vrfRoot = old.vrfRoot := by
-      exact ⟨rfl, rfl⟩) : R state after :=
+    (keysKept : old.KeysAt fork → validator.KeysAt fork := by
+      intro keys; simpa only [Validator.KeysAt] using keys) : R state after :=
   laws.setValidator set found key flag le (fun _ holds => by
     rw [balance]
-    exact holds old (mem_of_getValidator found)) pqKeys
+    exact holds old (mem_of_getValidator found)) keysKept
 
 /-- A validator write at a plain position follows the relation when it keeps the balance.
 
@@ -1120,9 +1116,9 @@ theorem setValidatorAt_of_sameBalance {position : Nat} {validator old : Validato
     (key : validator.pubkey = old.pubkey) (flag : validator.slashed = old.slashed)
     (le : ExitsOrdered state → validator.exitEpoch ≤ validator.withdrawableEpoch)
     (balance : validator.effectiveBalance = old.effectiveBalance := by rfl)
-    (pqKeys : validator.xmssPubkey = old.xmssPubkey ∧ validator.vrfRoot = old.vrfRoot := by
-      exact ⟨rfl, rfl⟩) : R state after :=
-  laws.setValidatorAt set found ⟨key, pqKeys.1, pqKeys.2⟩ flag le fun _ holds => by
+    (keysKept : old.KeysAt fork → validator.KeysAt fork := by
+      intro keys; simpa only [Validator.KeysAt] using keys) : R state after :=
+  laws.setValidatorAt set found ⟨key, keysKept⟩ flag le fun _ holds => by
     rw [balance]
     exact holds old (mem_of_getValidatorAt found)
 
@@ -1192,7 +1188,7 @@ theorem applyDepositElectra {electra : .pectra ≤ fork} {pubkey : BLSPubkey}
   unfold Consensus.applyDepositElectra at computed
   split at computed
   · rename_i absent
-    have fresh : pubkey ∉ validatorKeys state := by
+    have fresh : depositRegistryKey fork pubkey ∉ validatorKeys state := by
       simp only [Array.findIdx?_eq_none_iff, beq_eq_false_iff_ne] at absent
       simpa [validatorKeys, List.mem_map] using absent
     simp only [bind_ok_iff] at computed
@@ -2477,13 +2473,13 @@ theorem updateRegistryEntry {index : Nat}
   obtain ⟨exitSame, withdrawableSame⟩ := queueForActivation_epochs queuedOk
   have flag : queued.slashed = validator.slashed := by
     rcases queueForActivation_cases queuedOk with rfl | ⟨_, rfl⟩ <;> rfl
-  have pqKeys : queued.xmssPubkey = validator.xmssPubkey ∧ queued.vrfRoot = validator.vrfRoot := by
-    rcases queueForActivation_cases queuedOk with rfl | ⟨_, rfl⟩ <;> exact ⟨rfl, rfl⟩
+  have keysKept : validator.KeysAt fork → queued.KeysAt fork := by
+    rcases queueForActivation_cases queuedOk with rfl | ⟨_, rfl⟩ <;> exact id
   have set : R state marked := laws.setValidatorAt_of_sameBalance markedOk found
     (queueForActivation_pubkey queuedOk) flag (fun ordered => by
       rw [exitSame, withdrawableSame]
       exact ordered validator (mem_of_getValidatorAt found))
-    (balance := queueForActivation_effectiveBalance queuedOk) (pqKeys := pqKeys)
+    (balance := queueForActivation_effectiveBalance queuedOk) (keysKept := keysKept)
   split at computed
   · simp only [bind_ok_iff, liftAccessor_ok] at computed
     obtain ⟨_, _, exited⟩ := computed
@@ -2585,7 +2581,7 @@ theorem updateEffectiveBalance {index : Nat}
     (computed : Consensus.updateEffectiveBalance state index = .ok after) : R state after := by
   simp only [Consensus.updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨validator, found, _, _, _, updated, set⟩ := computed
-  refine laws.setValidatorAt set found ⟨rfl, rfl, rfl⟩ rfl
+  refine laws.setValidatorAt set found ⟨rfl, id⟩ rfl
     (fun ordered => ordered validator (mem_of_getValidatorAt found)) fun maxAligned holds => ?_
   exact updatedEffectiveBalance_aligned (withdrawalMaxEffectiveBalance_aligned maxAligned validator)
     (holds validator (mem_of_getValidatorAt found)) updated
@@ -3139,7 +3135,7 @@ theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
   builderSweepStartInside := frame.builderSweepStartInside holds.builderSweepStartInside
   partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
   registryIndexable := frame.registryIndexable holds.registryIndexable
-  keysOfFork := frame.keysOfFork holds.beforePq holds.keysOfFork
+  keysOfFork := frame.keysOfFork holds.keysOfFork
   beforePq := holds.beforePq
 
 /-- Justification and finalization keep the checkpoints in order, and the finalized epoch rises.
@@ -3251,11 +3247,11 @@ theorem processEpoch_registryIndexable (holds : state.RegistryIndexable)
   rw [processJustificationAndFinalization_eq justifiedOk]
   exact holds
 
-/-- Before PQ, the epoch transition keeps each validator's omitted keys at zero. -/
-theorem processEpoch_keysOfFork (early : fork < .pq) (holds : KeysOfFork state)
+/-- The epoch transition keeps what each validator holds in the fields its layout omits. -/
+theorem processEpoch_keysOfFork (holds : KeysOfFork state)
     (computed : processEpoch config checks state = .ok after) : KeysOfFork after := by
   obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame computed
-  refine frame.keysOfFork early ?_
+  refine frame.keysOfFork ?_
   -- Justification changes only the checkpoints and their bits.
   rw [processJustificationAndFinalization_eq justifiedOk]
   exact holds
@@ -3305,7 +3301,7 @@ theorem advanceSlot_invariant (holds : Invariant state)
     have partialsInside :=
       processEpoch_partialWithdrawalsInside cachedHolds.partialWithdrawalsInside epochedOk
     have indexable := processEpoch_registryIndexable cachedHolds.registryIndexable epochedOk
-    have keys := processEpoch_keysOfFork holds.beforePq cachedHolds.keysOfFork epochedOk
+    have keys := processEpoch_keysOfFork cachedHolds.keysOfFork epochedOk
     refine ⟨⟨balancesMatch, exitsOrdered, ordered, ?_, whole, inside, builderInside,
       partialsInside, indexable, keys, holds.beforePq⟩, ?_⟩
     · have current' := UInt64.le_iff_toNat_le.mp current

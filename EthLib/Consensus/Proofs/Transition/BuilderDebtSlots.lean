@@ -76,7 +76,9 @@ theorem builderFrame_initiateValidatorExit {index : ValidatorIndex}
 
 /-- Adding a validator keeps the builder fields and the two slots. -/
 theorem builderFrame_addValidatorToRegistry {pubkey withdrawalCredentials amount}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
+      .ok after) :
     BuilderFrame state after := by
   unfold addValidatorToRegistry at computed
   split at computed

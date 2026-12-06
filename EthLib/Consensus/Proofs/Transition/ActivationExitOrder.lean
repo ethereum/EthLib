@@ -135,7 +135,8 @@ private theorem eligibleStep_queue {bound : Epoch} {old : Validator} (epoch : Ep
 
 private theorem addValidator_keeps {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
     {amount : Gwei}
-    (ok : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    {extras : DepositExtras}
+    (ok : addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after) :
     after.slot = state.slot ∧ after.finalizedCheckpoint = state.finalizedCheckpoint := by
   unfold addValidatorToRegistry at ok
   split at ok
@@ -379,25 +380,27 @@ private theorem processVoluntaryExit {signed : SignedVoluntaryExit}
   obtain ⟨v, found, _, active, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := ok
   exact initiateValidatorExit found (activationLe_of_active active) exited
 
-private theorem applyPendingDeposit {deposit : PendingDeposit}
+private theorem applyPendingDeposit {deposit : PendingDeposit} (early : fork < .pq)
     (ok : Consensus.applyPendingDeposit config checks state deposit = .ok after) :
     Kept config state after := by
   rcases applyPendingDeposit_cases ok with rfl | ⟨_, ok⟩ | ⟨_, ok⟩
   · exact refl _
   · exact increaseBalance ok
-  · exact append (addValidatorToRegistry_validators_eq_push ok) rfl rfl
+  · -- Before PQ the new validator neither activates nor exits.
+    rw [depositExtras_of_lt_pq early] at ok
+    exact append (addValidatorToRegistry_validators_eq_push ok) rfl rfl
       (addValidator_keeps ok).2 (addValidator_keeps ok).1
 
 private theorem applyDeposit {pubkey : BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     {signature : BLSSignature}
     (ok : Consensus.applyDeposit config checks state pubkey credentials amount signature =
       .ok after) : Kept config state after := by
-  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, ok⟩
+  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨before, ok⟩
   · exact refl _
   · exact of_data
   · exact (append (addValidatorToRegistry_validators_eq_push added) rfl rfl
       (addValidator_keeps added).2 (addValidator_keeps added).1).trans of_data
-  · exact applyPendingDeposit ok
+  · exact applyPendingDeposit (Nat.lt_trans before (by decide)) ok
 
 private theorem processDeposit {before : fork < .hegota} {deposit : Deposit}
     (ok : Consensus.processDeposit config checks before state deposit = .ok after) :
@@ -680,11 +683,11 @@ private theorem processRegistryUpdates
     rw [← equal, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' bound]
   simp [getValidator, exact, found]
 
-private theorem processPendingDeposits {electra : .pectra ≤ fork}
+private theorem processPendingDeposits {electra : .pectra ≤ fork} (early : fork < .pq)
     (ok : Consensus.processPendingDeposits config checks state electra = .ok after) :
     Kept config state after := by
   obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
-  exact (foldlM (fun _ _ _ => applyPendingDeposit) run.applies).trans of_data
+  exact (foldlM (fun _ _ _ => applyPendingDeposit early) run.applies).trans of_data
 
 /-- A validator that is not yet activated, put back into the queue, stays not activated. -/
 private theorem queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
@@ -784,7 +787,7 @@ private theorem processEffectiveBalanceUpdates
 /-- Only three epoch stages change the validators, and each of them keeps the order.
 
 Justification is the one stage that can move the finalized epoch, so it is left out. -/
-private theorem edge {stage : EpochStage} (later : stage ≠ .justification)
+private theorem edge {stage : EpochStage} (early : fork < .pq) (later : stage ≠ .justification)
     (edge : EpochStage.Edge config checks stage state after) : Kept config state after := by
   have frame := EpochStage.Edge.frame edge later
   cases stage
@@ -792,7 +795,7 @@ private theorem edge {stage : EpochStage} (later : stage ≠ .justification)
   case pendingDeposits =>
     simp only [EpochStage.Edge] at edge
     split at edge
-    · exact processPendingDeposits edge
+    · exact processPendingDeposits early edge
     · exact edge ▸ refl _
   case effectiveBalances => exact processEffectiveBalanceUpdates edge
   case justification => exact absurd rfl later
@@ -828,7 +831,7 @@ private theorem processEpoch (valid : Invariant state)
       all_goals nofun
     refine (justification valid (EpochStage.action_cases.mp first)).trans ?_
     refine rest.transport (Kept config) refl (fun a b => a.trans b) fun k member _ _ computed => ?_
-    exact edge (later k member) (EpochStage.action_cases.mp computed)
+    exact edge valid.beforePq (later k member) (EpochStage.action_cases.mp computed)
 
 private theorem advanceSlot (valid : Invariant state)
     (ok : Consensus.advanceSlot config checks state = .ok after) :
@@ -950,17 +953,19 @@ private theorem chainStep {first last : ForkedBeaconState preset}
 
 /-- Every epoch stage keeps the order. -/
 theorem _root_.EthLib.Consensus.EpochStage.Edge.activationExitOrder {k : EpochStage}
-    {s t : BeaconState preset fork} (edge : EpochStage.Edge config checks k s t)
+    {s t : BeaconState preset fork} (early : fork < .pq)
+    (edge : EpochStage.Edge config checks k s t)
     (holds : ActivationExitOrder s) : ActivationExitOrder t := by
   by_cases justification : k = .justification
   · subst justification
     intro v member
     exact holds v ((congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩)) ▸ member)
-  · exact (Kept.edge justification edge).1 holds
+  · exact (Kept.edge early justification edge).1 holds
 
 /-- An epoch stage preserves the withdrawal delay of every assigned exit. -/
 theorem _root_.EthLib.Consensus.EpochStage.Edge.exit_withdrawable_delay {k : EpochStage}
-    {s t : BeaconState preset fork} (edge : EpochStage.Edge config checks k s t)
+    {s t : BeaconState preset fork} (early : fork < .pq)
+    (edge : EpochStage.Edge config checks k s t)
     (holds : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
@@ -978,12 +983,13 @@ theorem _root_.EthLib.Consensus.EpochStage.Edge.exit_withdrawable_delay {k : Epo
   · subst justification
     exact before v ((congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩)) ▸
       Array.mem_of_getElem? found)
-  · exact (Kept.edge justification edge).2 before v (Array.mem_of_getElem? found)
+  · exact (Kept.edge early justification edge).2 before v (Array.mem_of_getElem? found)
 
-theorem applyPendingDeposit {deposit : PendingDeposit} (holds : ActivationExitOrder state)
+theorem applyPendingDeposit {deposit : PendingDeposit} (early : fork < .pq)
+    (holds : ActivationExitOrder state)
     (ok : Consensus.applyPendingDeposit config checks state deposit = .ok after) :
     ActivationExitOrder after :=
-  (Kept.applyPendingDeposit ok).1 holds
+  (Kept.applyPendingDeposit early ok).1 holds
 
 end ActivationExitOrder
 

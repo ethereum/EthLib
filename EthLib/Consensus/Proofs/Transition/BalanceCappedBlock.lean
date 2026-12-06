@@ -300,7 +300,8 @@ private theorem rise_processAttestation {attestation : Attestation preset fork}
 /-- A new validator lands after the registry, so it keeps a position of it. -/
 private theorem rise_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after)
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after)
     {index : Nat} (inside : index < state.validators.data.size) : Rise index state after := by
   have pushed := addValidatorToRegistry_validators_eq_push computed
   refine ⟨fun earlier found =>

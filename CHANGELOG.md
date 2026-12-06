@@ -2060,12 +2060,29 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from PQ a pending deposit names a leanXMSS key and carries no signature, as EIP-8530 specifies.
+  - From PQ the 48-byte key field of a validator holds the request form of its leanXMSS key, 16 zero bytes then the key (`requestPubkey`, `Consensus/DepositPubkey.lean`).
+    The layout of PQ reads that field back from the leanXMSS key, and `Validator.KeysAt` asks for it from PQ, in place of a zero key.
+  - `depositRegistryKey fork pubkey` is the key that a deposit names a validator by: from PQ a legacy BLS key names the leanXMSS key derived from it.
+    `applyPendingDeposit`, `applyDepositElectra` and `depositTargetStatus` find the validator by it.
+  - From PQ a deposit to a new key needs no signature (`depositSignatureAccepted`).
+    Its validator takes the VRF root of the deposit, and the validator of a legacy deposit exits at once and becomes withdrawable after `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs, without churn (`DepositExtras`, `depositExtras`, `checkDepositExtras`, `computeDepositVrfRoot`).
+    `getValidatorFromDeposit`, `addValidatorToRegistryAltair` and `addValidatorToRegistry` take these extras as a last argument, `DepositExtras.none` by default.
+  - From PQ a legacy deposit tops up only a validator with the same withdrawal credentials, since anyone can make a regular deposit for the derived key (`topUpRefused`), as a proposed change to EIP-8530 states (ethereum/EIPs#12817).
+  - From PQ the excess balance that the chain queues as a deposit carries a zero signature field (`internalDepositSignature`).
+  - `Frame.keysOfFork` now holds at every fork, and `Validator.zeroPubkey` is removed.
+    The law `addValidatorToRegistry` of `EpochFrameBaseLaws` takes any extras, and the freshness of `depositRegistryKey fork pubkey`.
+  - `applyPendingDeposit_cases` states the third case with `depositRegistryKey`, `depositSignatureAccepted` and `depositExtras`, and `DepositDroppable` also holds for a legacy deposit of PQ.
+  - Some theorems now take that the fork is before PQ, since from PQ a legacy deposit makes its validator exit within the epoch: `depositTargetStatus_applyPendingDeposit`, `processPendingDeposits_postponed`, `processPendingDeposits_postponed_epochs`, `applyPendingDeposit_known`, `applyPendingDeposit_known_balances`, `applyPendingDeposit_exists_ok`, `processPendingDeposits_total`, `processPendingBalances_total`, `processEpoch_exits_of_electra`, `EpochStage.Edge.activationExitOrder`, `EpochStage.Edge.exit_withdrawable_delay`, `ActivationExitOrder.applyPendingDeposit`, `deposit_prefix_facts`, `reservedReplay_processPendingDeposits_frame` and `PinDrift.Internal.processPendingDeposits_exited_balance`.
+    The fields `used`, `appliedFilter`, `movedFilter` and `statusOk` of `PassPendingDepositsFacts` hold before PQ.
+  - `balanceNotRaised_processPendingDeposits` and the inactivity leak theorems that read the pending deposits name each deposit by `depositRegistryKey`.
+
 - In Lean, `Invariant` gains the field `keysOfFork`: each validator holds zero in the fields that the layout of its fork omits (`KeysOfFork`).
   So each state of a run from genesis meets the hypothesis of `BeaconState.ofValue_toValue_of_keys` (`reachable_keysOfFork`).
-  - `Frame` gains the field `keysOfFork`, a law that holds only before PQ, since from PQ a deposit still writes a BLS key.
+  - `Frame` gains the field `keysOfFork`, a law that holds at every fork.
     `UpgradeFrame` gains a field of the same name, and `processEpoch_keysOfFork` carries it through an epoch transition.
-  - The law `setValidatorAt` of `EpochBaseLaws` takes `Validator.SameKeys`, the same BLS key, leanXMSS key and VRF root, in place of the same BLS key.
-    `frame_setValidatorAt_of_whole`, `frame_setValidator_of_whole`, `frame_setValidator`, `EpochBaseLaws.setValidator`, `EpochBaseLaws.setValidator_of_sameBalance` and `EpochBaseLaws.setValidatorAt_of_sameBalance` take the equality of the leanXMSS keys and of the VRF roots as a last argument, `⟨rfl, rfl⟩` by default.
+  - The law `setValidatorAt` of `EpochBaseLaws` takes `Validator.SameKeys fork`, the same 48-byte key and a write that keeps `KeysAt`, in place of the same BLS key.
+    `frame_setValidatorAt_of_whole`, `frame_setValidator_of_whole`, `frame_setValidator`, `EpochBaseLaws.setValidator`, `EpochBaseLaws.setValidator_of_sameBalance` and `EpochBaseLaws.setValidatorAt_of_sameBalance` take that the write keeps `KeysAt` as a last argument, `keysKept`, which a tactic proves by default.
   - From PQ the block signature check reads only the leanXMSS key of the proposer (`verifyBlockSignature_of_pq_le`), and the header signature check does not read the BLS key (`checkHeaderSignature_of_pq_le`).
 - In Lean, from PQ an aggregate and proof carries a STARK proof in place of its selection proof, and its signed form a leanXMSS signature, as EIP-8530 specifies.
   - `AggregateAndProof` holds `selectionProof : Until .pq fork BLSSignature` and `proof : Since .pq fork (AttestationProof preset)`; `SignedAggregateAndProof` holds `signature : Until .pq fork BLSSignature` and `xmssSignature : Since .pq fork XMSSSignature`, under the one SSZ name `signature`.

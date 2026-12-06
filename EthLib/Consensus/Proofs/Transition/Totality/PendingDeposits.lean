@@ -48,8 +48,9 @@ theorem addValidatorToRegistry_exists_ok {state : BeaconState preset fork}
     (matched : BalancesMatch state) (sized : ParticipationMatches state)
     (scored : InactivityScoresMatch state)
     (room : state.validators.data.size < preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    (pubkey : Cryptography.Bls.BLSPubkey) (credentials : Bytes32) (amount : Gwei) :
-    ∃ after, addValidatorToRegistry state pubkey credentials amount = .ok after := by
+    (pubkey : Cryptography.Bls.BLSPubkey) (credentials : Bytes32) (amount : Gwei)
+    (extras : DepositExtras) :
+    ∃ after, addValidatorToRegistry state pubkey credentials amount extras = .ok after := by
   have small : state.validators.data.size < 2 ^ 64 :=
     Nat.lt_trans room preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
   unfold addValidatorToRegistry
@@ -61,7 +62,7 @@ theorem addValidatorToRegistry_exists_ok {state : BeaconState preset fork}
       simpa using small
     obtain ⟨validators, validatorsOk⟩ : ∃ validators, setOrAppendRooted state.validators
         state.validators.data.size.toUInt64
-        (getValidatorFromDeposit preset fork pubkey credentials amount) = .ok validators := by
+        (getValidatorFromDeposit preset fork pubkey credentials amount extras) = .ok validators := by
       simp [setOrAppendRooted, atEnd, Nat.succ_le_of_lt room]
     obtain ⟨balances, balancesOk⟩ := setOrAppendList_exists_ok state.balances amount
       (atEnd.trans matched.symm) (by unfold BalancesMatch at matched; omega)
@@ -83,9 +84,11 @@ theorem addValidatorToRegistry_exists_ok {state : BeaconState preset fork}
 
 The sum of the balances plus its amount must be below `2^64`.
 
-Each list of the registry must have one entry for each validator. -/
+Each list of the registry must have one entry for each validator.
+
+The fork is before PQ, where a legacy deposit also needs its withdrawable epoch to fit. -/
 theorem applyPendingDeposit_exists_ok (config : Config) (checks : SignatureChecks)
-    {state : BeaconState preset fork} (deposit : PendingDeposit)
+    {state : BeaconState preset fork} (deposit : PendingDeposit) (early : fork < .pq)
     (matched : BalancesMatch state) (sized : ParticipationMatches state)
     (scored : InactivityScoresMatch state)
     (room : state.validators.data.size < preset.VALIDATOR_REGISTRY_LIMIT.toNat)
@@ -99,10 +102,11 @@ theorem applyPendingDeposit_exists_ok (config : Config) (checks : SignatureCheck
     · exact ⟨_, rfl⟩
     obtain ⟨valid, validOk⟩ := isValidDepositSignature_exists_ok config checks deposit.pubkey
       deposit.withdrawalCredentials deposit.amount deposit.signature
-    simp only [validOk, bind, Except.bind]
+    simp only [depositSignatureAccepted_of_lt_pq early, validOk, bind, Except.bind]
     cases valid
     · exact ⟨_, rfl⟩
-    · exact addValidatorToRegistry_exists_ok matched sized scored room _ _ _
+    · simp only [checkDepositExtras_of_lt_pq early, ↓reduceIte]
+      exact addValidatorToRegistry_exists_ok matched sized scored room _ _ _ _
   · rename_i position found
     obtain ⟨inside, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
     have converted := ofNatChecked_of_lt (Nat.lt_trans inside small)
@@ -113,7 +117,8 @@ theorem applyPendingDeposit_exists_ok (config : Config) (checks : SignatureCheck
     have le := balance_le_balanceSum state insideBalances
     have raised : increaseBalance state position.toUInt64 deposit.amount = .ok _ :=
       increaseBalance_eq_ok_iff.mpr ⟨insideBalances, by omega, rfl⟩
-    simp only [liftAccessor, liftArith, converted, Except.mapError, bind, Except.bind, raised]
+    simp only [liftAccessor, liftArith, converted, Except.mapError, bind, Except.bind,
+      topUpRefused_of_lt_pq early, Bool.false_eq_true, ↓reduceIte, raised]
     exact ⟨_, rfl⟩
 
 /-- A new validator keeps one entry for each validator in the flags and the scores.
@@ -121,7 +126,8 @@ theorem applyPendingDeposit_exists_ok (config : Config) (checks : SignatureCheck
 From Altair, it appends one entry to each list, and before Altair there are no such lists. -/
 theorem addValidatorToRegistry_matches {state after : BeaconState preset fork}
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey credentials amount = .ok after)
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey credentials amount extras = .ok after)
     (sized : ParticipationMatches state) (scored : InactivityScoresMatch state) :
     ParticipationMatches after ∧ InactivityScoresMatch after := by
   unfold addValidatorToRegistry at computed
@@ -181,7 +187,7 @@ The balances plus the amounts left must be below `2^64`, and so must the churn u
 
 Each list of the registry must have one entry for each validator. -/
 private theorem passPendingDeposits_exists_ok (config : Config) (checks : SignatureChecks)
-    (stop : PendingDeposit → Bool) (nextEpoch : Epoch) (available : Gwei) :
+    (stop : PendingDeposit → Bool) (nextEpoch : Epoch) (available : Gwei) (early : fork < .pq) :
     ∀ (deposits : List PendingDeposit) (state : BeaconState preset fork) (processed : Gwei)
       (count : Nat) (postponed : Array PendingDeposit),
       BalancesMatch state → ParticipationMatches state → InactivityScoresMatch state →
@@ -206,14 +212,16 @@ private theorem passPendingDeposits_exists_ok (config : Config) (checks : Signat
     split
     · exact ⟨_, rfl⟩
     have status : liftAccessor (depositTargetStatus state nextEpoch deposit.pubkey) =
-        .ok (match state.validators.data.find? (·.pubkey == deposit.pubkey) with
+        .ok (match state.validators.data.find? (·.pubkey == depositRegistryKey fork deposit.pubkey)
+          with
           | some validator => (decide (validator.exitEpoch.toNat < 2 ^ 64 - 1),
               decide (validator.withdrawableEpoch.toNat < nextEpoch.toNat))
           | none => (false, false)) := by
       rw [depositTargetStatus_eq small]
       rfl
     rw [status]
-    generalize (match state.validators.data.find? (·.pubkey == deposit.pubkey) with
+    generalize (match state.validators.data.find? (·.pubkey ==
+          depositRegistryKey fork deposit.pubkey) with
           | some validator => (decide (validator.exitEpoch.toNat < 2 ^ 64 - 1),
               decide (validator.withdrawableEpoch.toNat < nextEpoch.toNat))
           | none => (false, false)) = tests
@@ -224,13 +232,13 @@ private theorem passPendingDeposits_exists_ok (config : Config) (checks : Signat
           ∃ pass, passPendingDeposits config checks stop nextEpoch available next processed'
             (count + 1) postponed rest = .ok pass := by
       intro processed' fits
-      obtain ⟨next, nextOk⟩ := applyPendingDeposit_exists_ok config checks deposit matched sized
-        scored (by omega) (by omega)
+      obtain ⟨next, nextOk⟩ := applyPendingDeposit_exists_ok config checks deposit early matched
+        sized scored (by omega) (by omega)
       have grown := (applyPendingDeposit_validators_size_le_and_mem nextOk).1
       have raised := balanceSum_applyPendingDeposit_le nextOk
       have kept := applyPendingDeposit_matches nextOk sized scored
       exact ⟨next, nextOk, passPendingDeposits_exists_ok config checks stop nextEpoch available
-        rest next processed' (count + 1) postponed ((applyPendingDeposit_kept nextOk).1 matched)
+        early rest next processed' (count + 1) postponed ((applyPendingDeposit_kept nextOk).1 matched)
         kept.1 kept.2 (by omega) (by omega) fits⟩
     cases withdrawn
     · cases exited
@@ -247,7 +255,7 @@ private theorem passPendingDeposits_exists_ok (config : Config) (checks : Signat
           simp only [nextOk, passOk]
           exact ⟨_, rfl⟩
       · obtain ⟨pass, passOk⟩ := passPendingDeposits_exists_ok config checks stop nextEpoch
-          available rest state processed (count + 1) (postponed.push deposit) matched sized scored
+          available early rest state processed (count + 1) (postponed.push deposit) matched sized scored
           (by omega) (by omega) (by omega)
         simp only [Bool.false_eq_true, ↓reduceIte, passOk]
         exact ⟨_, rfl⟩
@@ -390,18 +398,19 @@ theorem processPendingConsolidations_fields {electra : .pectra ≤ fork}
 
 Its largest one reads only its credentials, which it shares with the record it starts from. -/
 private theorem getValidatorFromDeposit_capped (pubkey : Cryptography.Bls.BLSPubkey)
-    (credentials : Bytes32) (amount : Gwei) :
-    (getValidatorFromDeposit preset fork pubkey credentials amount).effectiveBalance ≤
+    (credentials : Bytes32) (amount : Gwei) (extras : DepositExtras) :
+    (getValidatorFromDeposit preset fork pubkey credentials amount extras).effectiveBalance ≤
       withdrawalMaxEffectiveBalance preset fork
-        (getValidatorFromDeposit preset fork pubkey credentials amount) := by
+        (getValidatorFromDeposit preset fork pubkey credentials amount extras) := by
   simp only [getValidatorFromDeposit, withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
     hasCompoundingWithdrawalCredential]
   exact Std.min_le_right
 
 /-- A validator from a deposit has an effective balance at most the amount of the deposit. -/
-theorem getValidatorFromDeposit_effectiveBalance_le (pubkey : Cryptography.Bls.BLSPubkey)
-    (credentials : Bytes32) (amount : Gwei) :
-    (getValidatorFromDeposit preset fork pubkey credentials amount).effectiveBalance ≤ amount := by
+theorem getValidatorFromDeposit_effectiveBalance_le {extras : DepositExtras}
+    (pubkey : Cryptography.Bls.BLSPubkey) (credentials : Bytes32) (amount : Gwei) :
+    (getValidatorFromDeposit preset fork pubkey credentials amount extras).effectiveBalance ≤
+      amount := by
   have mod : amount % preset.EFFECTIVE_BALANCE_INCREMENT ≤ amount := Base.Uint64.mod_le _ _
   exact UInt64.le_trans Std.min_le_left (UInt64.sub_le mod)
 
@@ -421,7 +430,7 @@ private theorem applyPendingDeposit_capped {config : Config} {checks : Signature
     intro validator member
     rcases Array.mem_push.mp member with old | rfl
     · exact capped validator old
-    · exact getValidatorFromDeposit_capped _ _ _
+    · exact getValidatorFromDeposit_capped _ _ _ _
 
 /-- From Electra, the pending deposits succeed under bounds on the registry and the amounts.
 
@@ -432,6 +441,8 @@ There is still one balance for each validator.
 The sum of the balances plus the amounts in the queue does not grow. -/
 theorem processPendingDeposits_total (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (electra : .pectra ≤ fork)
+    -- The fork is before PQ, where a legacy deposit also needs its withdrawable epoch to fit.
+    (early : fork < .pq)
     -- The churn quotient of deposits must not be 0.
     (quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
@@ -518,7 +529,7 @@ theorem processPendingDeposits_total (config : Config) (checks : SignatureChecks
   -- So the bound on the validators plus the pending deposits leaves room for it.
   obtain ⟨pass, passOk⟩ := passPendingDeposits_exists_ok config checks
     (depositWaits state (state.finalizedCheckpoint.epoch * preset.SLOTS_PER_EPOCH))
-    (getCurrentEpoch state + 1) (state.depositBalanceToConsume electra + churn)
+    (getCurrentEpoch state + 1) (state.depositBalanceToConsume electra + churn) early
     (state.pendingDeposits electra).data.toList state 0 0 #[] matched sized scored
     (by simpa using load) (by omega) (by simpa using Nat.lt_of_le_of_lt (Nat.le_add_left _ _) sums)
   have used := passPendingDeposits_processed_le passOk (UInt64.zero_le)
@@ -569,6 +580,8 @@ Before Electra the step returns the state unchanged.
 The state after it keeps the bounds that the pending deposits keep. -/
 theorem processPendingBalances_total (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork)
+    -- The fork is before PQ, where a legacy deposit also needs its withdrawable epoch to fit.
+    (early : fork < .pq)
     -- From Electra, the churn quotient of deposits must not be 0.
     (quotient : .pectra ≤ fork → (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
@@ -605,7 +618,8 @@ theorem processPendingBalances_total (config : Config) (checks : SignatureChecks
   · rename_i electra
     obtain ⟨deposited, depositedOk, loaded', matched', sums, grown, consolidations, epoch,
       sized', scored', carried, bounded⟩ :=
-      processPendingDeposits_total config checks state electra (quotient electra) loaded matched
+      processPendingDeposits_total config checks state electra early (quotient electra) loaded
+        matched
         sized scored capped funded summed (churned electra) fits finalized
     obtain ⟨after, afterOk⟩ := processPendingConsolidations_total deposited electra matched'
       (by omega) (by

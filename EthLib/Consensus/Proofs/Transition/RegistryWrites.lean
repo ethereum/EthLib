@@ -22,7 +22,8 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 theorem writesRegistry_addValidatorToRegistry {pubkey : BLSPubkey} {credentials : Bytes32}
     {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey credentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey credentials amount extras = .ok after) :
     WritesRegistry state after := by
   unfold addValidatorToRegistry at computed
   split at computed

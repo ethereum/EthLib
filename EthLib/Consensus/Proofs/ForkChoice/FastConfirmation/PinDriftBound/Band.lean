@@ -748,7 +748,7 @@ namespace PinDrift.Internal
 The validators only grow at the end. -/
 private theorem applyPendingDeposit_frame {s s' : BeaconState preset fork}
     {deposit : PendingDeposit}
-    (altair : .altair ≤ fork)
+    (altair : .altair ≤ fork) (early : fork < .pq)
     (computed : applyPendingDeposit config checks s deposit = .ok s') {i : ℕ}
     (inside : i < s.validators.data.size)
     (other : s.validators.data.findIdx? (·.pubkey == deposit.pubkey) ≠ some i) :
@@ -758,16 +758,17 @@ private theorem applyPendingDeposit_frame {s s' : BeaconState preset fork}
   cases hf : s.validators.data.findIdx? (·.pubkey == deposit.pubkey) with
   | some j =>
     have ne : i ≠ j := fun same => other (same ▸ hf)
-    exact ⟨(applyPendingDeposit_known_balances hf computed).2 i ne, [], by
-      rw [(applyPendingDeposit_known hf computed).2, List.append_nil]⟩
+    exact ⟨(applyPendingDeposit_known_balances early hf computed).2 i ne, [], by
+      rw [(applyPendingDeposit_known early hf computed).2, List.append_nil]⟩
   | none =>
-    refine ⟨DirectSafety.Apriori.Internal.applyPendingDeposit_absent_balances altair hf computed
-      inside, ?_⟩
+    refine ⟨DirectSafety.Apriori.Internal.applyPendingDeposit_absent_balances altair
+      (by rwa [depositRegistryKey_of_lt_pq early]) computed inside, ?_⟩
     rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨_, added⟩
     · exact ⟨[], by simp⟩
     · exact ⟨[], by rw [increaseBalance_validators raised, List.append_nil]⟩
     · exact ⟨[getValidatorFromDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
-        deposit.amount], by rw [addValidatorToRegistry_validators_eq_push added, Array.toList_push]⟩
+        deposit.amount (depositExtras config s deposit)],
+        by rw [addValidatorToRegistry_validators_eq_push added, Array.toList_push]⟩
 
 /-- From Electra, the pending deposits of an epoch leave a key's balance alone.
 
@@ -775,14 +776,14 @@ This holds while the key exits and is not yet withdrawable.
 
 The deposit queue postpones deposits to such a key. -/
 theorem processPendingDeposits_exited_balance {state after : BeaconState preset fork}
-    {electra : .pectra ≤ fork}
+    {electra : .pectra ≤ fork} (early : fork < .pq)
     (computed : processPendingDeposits config checks state electra = .ok after)
     {i : ℕ} {v : Validator} (found : state.validators.data[i]? = some v)
     (exited : v.exitEpoch.toNat < 2 ^ 64 - 1)
     (held : (getCurrentEpoch state).toNat < v.withdrawableEpoch.toNat) :
     after.balances.data[i]? = state.balances.data[i]? := by
   obtain ⟨read, rest, next, pending, carried, -, -, -, folded, rfl⟩ :=
-    processPendingDeposits_postponed_epochs computed
+    processPendingDeposits_postponed_epochs early computed
   have inside : i < state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
   have vAt : state.validators.data[i] = v := (Array.getElem?_eq_some_iff.mp found).2
   let P : BeaconState preset fork → Prop := fun s =>
@@ -822,7 +823,7 @@ theorem processPendingDeposits_exited_balance {state after : BeaconState preset 
         decide_eq_false_iff_not] at kept
       omega
     obtain ⟨bal', suffix', pre2⟩ := applyPendingDeposit_frame
-      (Nat.le_trans (show Fork.altair ≤ Fork.pectra by decide) electra) step
+      (Nat.le_trans (show Fork.altair ≤ Fork.pectra by decide) electra) early step
       (Nat.lt_of_lt_of_le inside sizeV) other
     exact ⟨bal'.trans bal, suffix ++ suffix', by rw [pre2, pre, List.append_assoc]⟩
   exact final.1

@@ -335,7 +335,8 @@ private theorem CountCohortStep.add {f : Fork} {s t : BeaconState preset f}
   constructor
   · simp [data]
   · intro _ capped epoch finite
-    simpa [data, getValidatorFromDeposit, Ne.symm finite] using capped epoch finite
+    simpa [data, getValidatorFromDeposit, DepositExtras.none, Ne.symm finite] using
+      capped epoch finite
   · simp only [getCurrentEpoch, addValidatorToRegistry_slot ok]
     exact Nat.le_refl _
   · intro i old next before after
@@ -345,13 +346,14 @@ private theorem CountCohortStep.add {f : Fork} {s t : BeaconState preset f}
     exact .inl (congrArg Validator.exitEpoch (Option.some.inj (after.symm.trans kept)))
 
 private theorem CountCohortStep.deposit {f : Fork} {s t : BeaconState preset f}
-    (bound : Nat) {deposit : PendingDeposit}
+    (bound : Nat) {deposit : PendingDeposit} (early : f < .pq)
     (ok : applyPendingDeposit config checks s deposit = .ok t) :
     CountCohortStep config bound s t := by
   rcases applyPendingDeposit_cases ok with rfl | ⟨_, raised⟩ | ⟨_, added⟩
   · exact .refl _ bound
   · exact .increase bound raised
-  · exact .add bound added
+  · rw [depositExtras_of_lt_pq early] at added
+    exact .add bound added
 
 private theorem CountCohortStep.processDeposit {f : Fork} {s t : BeaconState preset f}
     (early : f < .pectra) (bound : Nat) {before : f < .hegota} {deposit : Deposit}
@@ -361,7 +363,8 @@ private theorem CountCohortStep.processDeposit {f : Fork} {s t : BeaconState pre
   have notElectra : ¬ .pectra ≤ f := Nat.not_le_of_lt early
   simp only [applyDeposit, notElectra, ↓reduceDIte] at credited
   exact (CountCohortStep.data bound (s := s)
-    (t := { s with eth1DepositIndex := fun _ => next })).trans (.deposit bound credited)
+    (t := { s with eth1DepositIndex := fun _ => next })).trans
+    (.deposit bound (Nat.lt_trans early (by decide)) credited)
 
 private theorem CountedStep.registryEntry {f : Fork} {s t : BeaconState preset f}
     (early : f < .pectra) (bound : Nat) {index : Nat}

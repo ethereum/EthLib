@@ -294,7 +294,8 @@ private theorem pendingTail_processRegistryUpdates {config : Config}
 private theorem pendingTail_addValidator {state after : BeaconState preset fork}
     {count : Nat} {epoch : Epoch} {pubkey : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei}
-    (run : addValidatorToRegistry state pubkey credentials amount = .ok after)
+    {extras : DepositExtras}
+    (run : addValidatorToRegistry state pubkey credentials amount extras = .ok after)
     (finite : epoch < FAR_FUTURE_EPOCH) (tail : PendingTail count epoch state) :
     PendingTail count epoch after := by
   have added := addValidatorToRegistry_validators_eq_push run

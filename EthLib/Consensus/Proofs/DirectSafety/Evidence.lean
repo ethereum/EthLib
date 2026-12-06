@@ -161,13 +161,13 @@ variable {fork : Fork} {state after : BeaconState preset fork}
 private theorem setValidatorAt {position : Nat} {v old : Validator}
     (set : state.setValidatorAt position v = .ok after)
     (found : getValidatorAt state position = .ok old)
-    (keys : v.SameKeys old) (flag : v.slashed = old.slashed)
+    (keys : v.SameKeys fork old) (flag : v.slashed = old.slashed)
     (le : ExitsOrdered state → v.exitEpoch ≤ v.withdrawableEpoch)
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       v.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0) : SlashedKept state after :=
   SlashedKept.of_flags
     (frame_setValidatorAt_of_whole set found keys.pubkey (fun marked => flag.trans marked) le
-      whole ⟨keys.xmssPubkey, keys.vrfRoot⟩).pubkeysPrefix
+      whole keys.keysAt).pubkeysPrefix
     (slashedFlagAt_setValidatorAt found set flag)
 
 private theorem increaseBalance {index : ValidatorIndex} {amount : Gwei}

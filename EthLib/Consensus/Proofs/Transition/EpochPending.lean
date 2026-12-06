@@ -79,49 +79,41 @@ theorem passPendingDeposits_processed_le {stop : PendingDeposit → Bool} {nextE
 They ask whether it exits and whether it is withdrawn.
 
 A new validator neither exits nor is withdrawn, as for a key that no validator has. -/
-theorem depositTargetStatus_applyPendingDeposit {deposit : PendingDeposit}
+theorem depositTargetStatus_applyPendingDeposit {deposit : PendingDeposit} (early : fork < .pq)
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
     depositTargetStatus after = depositTargetStatus state := by
   funext nextEpoch pubkey
-  unfold applyPendingDeposit at computed
-  split at computed
-  · split at computed
-    · cases computed
-      rfl
-    simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    split at computed
-    · have pushed := addValidatorToRegistry_validators_eq_push computed
-      -- The new validator has no exit before the far future, and no epoch passes the far future.
-      have far : ¬FAR_FUTURE_EPOCH < nextEpoch := by
-        rw [UInt64.lt_iff_toNat_lt]
-        have := nextEpoch.toNat_lt
-        have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-        omega
-      have small := addValidatorToRegistry_size_lt computed
-      simp only [depositTargetStatus, getValidator, pushed, Array.findIdx?_push]
-      cases found : state.validators.data.findIdx? (·.pubkey == pubkey) with
-      | some position =>
-        -- The validator found before keeps its position, below the new one.
-        obtain ⟨below, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
-        simp only [Option.some_or, bind, Except.bind]
-        cases converted : liftArith (ofNatChecked position) with
-        | error _ => rfl
-        | ok index =>
-          simp only [getElem?_toNat_eq_of_ofNatChecked (mapError_ok_iff.mp converted),
-            Array.getElem?_push_lt below, Array.getElem?_eq_getElem below]
-      | none =>
-        simp only [Option.none_or]
-        by_cases key : deposit.pubkey = pubkey
-        · simp [getValidatorFromDeposit, key, far, ofNatChecked_of_lt small, liftArith,
-            Except.mapError, bind, Except.bind, pure, Except.pure, Nat.mod_eq_of_lt small]
-        · simp [getValidatorFromDeposit, key]
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      subst computed
-      rfl
-  · simp only [liftAccessor_ok, bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    simp only [depositTargetStatus, getValidator, increaseBalance_validators computed]
+  rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨-, added⟩
+  · rfl
+  · simp only [depositTargetStatus, getValidator, increaseBalance_validators raised]
+  rw [depositExtras_of_lt_pq early] at added
+  have pushed := addValidatorToRegistry_validators_eq_push added
+  -- The new validator has no exit before the far future, and no epoch passes the far future.
+  have far : ¬FAR_FUTURE_EPOCH < nextEpoch := by
+    rw [UInt64.lt_iff_toNat_lt]
+    have := nextEpoch.toNat_lt
+    have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+    omega
+  have small := addValidatorToRegistry_size_lt added
+  simp only [depositTargetStatus, getValidator, pushed, Array.findIdx?_push,
+    depositRegistryKey_of_lt_pq early]
+  cases found : state.validators.data.findIdx? (·.pubkey == pubkey) with
+  | some position =>
+    -- The validator found before keeps its position, below the new one.
+    obtain ⟨below, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
+    simp only [Option.some_or, bind, Except.bind]
+    cases converted : liftArith (ofNatChecked position) with
+    | error _ => rfl
+    | ok index =>
+      simp only [getElem?_toNat_eq_of_ofNatChecked (mapError_ok_iff.mp converted),
+        Array.getElem?_push_lt below, Array.getElem?_eq_getElem below]
+  | none =>
+    simp only [Option.none_or]
+    by_cases key : deposit.pubkey = pubkey
+    · simp [getValidatorFromDeposit, depositRegistryKey_of_lt_pq early, DepositExtras.none, key,
+        far, ofNatChecked_of_lt small, liftArith, Except.mapError, bind, Except.bind, pure,
+        Except.pure, Nat.mod_eq_of_lt small]
+    · simp [getValidatorFromDeposit, depositRegistryKey_of_lt_pq early, key]
 
 /-- The status of a deposit target never fails on an index.
 
@@ -151,13 +143,13 @@ A key that no validator has gives two false tests. -/
 theorem depositTargetStatus_eq {state : BeaconState preset fork} {nextEpoch : Epoch}
     {pubkey : Cryptography.Bls.BLSPubkey} (small : state.validators.data.size < 2 ^ 64) :
     depositTargetStatus state nextEpoch pubkey =
-      .ok (match state.validators.data.find? (·.pubkey == pubkey) with
+      .ok (match state.validators.data.find? (·.pubkey == depositRegistryKey fork pubkey) with
         | some validator => (decide (validator.exitEpoch.toNat < 2 ^ 64 - 1),
             decide (validator.withdrawableEpoch.toNat < nextEpoch.toNat))
         | none => (false, false)) := by
   rw [Array.find?_eq_bind_findIdx?_getElem?]
   unfold depositTargetStatus getValidator
-  cases found : state.validators.data.findIdx? (·.pubkey == pubkey) with
+  cases found : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork pubkey) with
   | none => rfl
   | some position =>
     obtain ⟨inside, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
@@ -177,13 +169,13 @@ A key that no validator has gives two false tests. -/
 theorem depositTargetStatus_of_ok {state : BeaconState preset fork} {nextEpoch : Epoch}
     {pubkey : Cryptography.Bls.BLSPubkey} {status : Bool × Bool}
     (ok : depositTargetStatus state nextEpoch pubkey = .ok status) :
-    status = (match state.validators.data.find? (·.pubkey == pubkey) with
+    status = (match state.validators.data.find? (·.pubkey == depositRegistryKey fork pubkey) with
         | some validator => (decide (validator.exitEpoch.toNat < 2 ^ 64 - 1),
             decide (validator.withdrawableEpoch.toNat < nextEpoch.toNat))
         | none => (false, false)) := by
   rw [Array.find?_eq_bind_findIdx?_getElem?]
   unfold depositTargetStatus getValidator at ok
-  cases found : state.validators.data.findIdx? (·.pubkey == pubkey) with
+  cases found : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork pubkey) with
   | none =>
     rw [found] at ok
     simp only [pure, Except.pure, Except.ok.injEq] at ok
@@ -341,18 +333,21 @@ structure PassPendingDepositsFacts (config : Config) (checks : SignatureChecks)
   -- Those are the deposits whose validator at the start of the pass neither exits nor is withdrawn.
   --
   -- The churn grows by nothing else.
-  used : pass.processed.toNat = processed.toNat + pendingAmount (read.filter fun deposit =>
-      (depositTargetStatus state nextEpoch deposit.pubkey).toOption == some (false, false))
+  --
+  -- Before PQ: from PQ a legacy deposit may make its validator exit within the pass.
+  used : fork < .pq → pass.processed.toNat = processed.toNat + pendingAmount (read.filter
+      fun deposit =>
+        (depositTargetStatus state nextEpoch deposit.pubkey).toOption == some (false, false))
   -- `applied` holds the deposits of `read` that are not in `moved`.
-  appliedFilter : applied = read.filter fun deposit =>
+  appliedFilter : fork < .pq → applied = read.filter fun deposit =>
       (depositTargetStatus state nextEpoch deposit.pubkey).toOption != some (true, false)
   -- `moved` holds exactly the deposits of `read` whose validator exits and is not withdrawn.
   --
   -- As for the churn, the validators are those at the start of the pass.
-  movedFilter : moved = read.filter fun deposit =>
+  movedFilter : fork < .pq → moved = read.filter fun deposit =>
       (depositTargetStatus state nextEpoch deposit.pubkey).toOption == some (true, false)
   -- The tests of a deposit that the pass reads succeed, so the filters may read them as options.
-  statusOk : ∀ deposit ∈ read, ∃ status,
+  statusOk : fork < .pq → ∀ deposit ∈ read, ∃ status,
     depositTargetStatus state nextEpoch deposit.pubkey = .ok status
 
 /-- A pass reads a prefix of its deposits, applies some of them and postpones the others.
@@ -373,8 +368,8 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
     simp only [passPendingDeposits, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
     exact ⟨[], [], [], rfl, by simp, by simp, List.nil_sublist _, List.nil_sublist _,
-      List.Perm.refl _, rfl, by simp, by simp, by simp, by simp [pendingAmount],
-      rfl, rfl, by simp⟩
+      List.Perm.refl _, rfl, by simp, by simp, by simp, fun _ => by simp [pendingAmount],
+      fun _ => rfl, fun _ => rfl, fun _ => by simp⟩
   | deposit :: rest, state, processed, count, postponed, pass, computed => by
     unfold passPendingDeposits at computed
     simp only [bind, Except.bind, pure, Except.pure] at computed
@@ -382,8 +377,8 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
     · rename_i stopped
       cases computed
       refine ⟨[], [], [], rfl, by simp, by simp, List.nil_sublist _, List.nil_sublist _,
-        List.Perm.refl _, rfl, by simp, ?_, by simp, by simp [pendingAmount],
-        rfl, rfl, by simp⟩
+        List.Perm.refl _, rfl, by simp, ?_, by simp, fun _ => by simp [pendingAmount],
+        fun _ => rfl, fun _ => rfl, fun _ => by simp⟩
       rintro _ _ ⟨⟩
       simp only [Bool.or_eq_true, decide_eq_true_eq] at stopped
       exact stopped.imp_right Or.inl
@@ -429,25 +424,26 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
           used := ?_
           appliedFilter := ?_
           movedFilter := ?_
-          statusOk := List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩, by
-            rw [← depositTargetStatus_applyPendingDeposit step]
-            exact facts.statusOk⟩ }⟩
+          statusOk := fun early => List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩, by
+            rw [← depositTargetStatus_applyPendingDeposit early step]
+            exact facts.statusOk early⟩ }⟩
       · simp only [List.foldlM_cons, bind, Except.bind, step]
         exact facts.applies
       all_goals
         -- The rest of the pass tests the state after the deposit, which keeps both tests per key.
-        have kept := depositTargetStatus_applyPendingDeposit step
-      · have used := facts.used
+        intro early
+        have kept := depositTargetStatus_applyPendingDeposit early step
+      · have used := facts.used early
         rw [kept] at used
         -- A deposit credited outside the churn takes none of it.
         have outside :
             (some status == some (false, false)) = false := by
           rw [some_beq_false_false]; simp [isWithdrawn]
         simp only [List.filter_cons, known, outside, Bool.false_eq_true, ↓reduceIte, used]
-      · have filtered := facts.appliedFilter
+      · have filtered := facts.appliedFilter early
         rw [kept] at filtered
         simp only [List.filter_cons, known, bne, notMoved, Bool.not_false, ↓reduceIte, filtered]
-      · have filtered := facts.movedFilter
+      · have filtered := facts.movedFilter early
         rw [kept] at filtered
         simp only [List.filter_cons, known, notMoved, Bool.false_eq_true, ↓reduceIte, filtered]
     rename_i notWithdrawn
@@ -480,21 +476,24 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
           used := ?_
           appliedFilter := ?_
           movedFilter := ?_
-          statusOk := List.forall_mem_cons.mpr
-            ⟨⟨status, liftAccessor_ok.mp found⟩, facts.statusOk⟩ }⟩
+          statusOk := fun early => List.forall_mem_cons.mpr
+            ⟨⟨status, liftAccessor_ok.mp found⟩, facts.statusOk early⟩ }⟩
       · -- The deposit waits after those that earlier steps postponed.
         rw [facts.pushed, Array.toList_push, List.append_assoc]
         rfl
-      · have used := facts.used
+      · intro early
+        have used := facts.used early
         -- A deposit postponed takes no churn.
         have outside :
             (some status == some (false, false)) = false := by
           rw [some_beq_false_false]; simp [isExited]
         simp only [List.filter_cons, known, outside, Bool.false_eq_true, ↓reduceIte, used]
-      · have filtered := facts.appliedFilter
+      · intro early
+        have filtered := facts.appliedFilter early
         simp only [List.filter_cons, known, bne, isMoved, Bool.not_true, Bool.false_eq_true,
           ↓reduceIte, filtered]
-      · have filtered := facts.movedFilter
+      · intro early
+        have filtered := facts.movedFilter early
         simp only [List.filter_cons, known, isMoved, ↓reduceIte, filtered]
     rename_i notExited
     simp only [Bool.not_eq_true] at notWithdrawn notExited
@@ -516,7 +515,8 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
       refine ⟨[], [], [], rfl, by simp, by simp, List.nil_sublist _, List.nil_sublist _,
         List.Perm.refl _, rfl, by simp, ?_,
         fun _ => ⟨deposit, rest, rfl, reads, by simpa using below⟩,
-        by simp [pendingAmount], rfl, rfl, by simp⟩
+        fun _ => by simp [pendingAmount], fun _ => rfl, fun _ => rfl,
+        fun _ => by simp⟩
       rintro _ _ ⟨⟩
       exact Or.inr (Or.inr ⟨(liftAccessor_ok.mp found).trans
         (congrArg _ (Prod.ext notExited notWithdrawn)), beyond, rfl⟩)
@@ -549,23 +549,24 @@ theorem passPendingDeposits_applied {stop : PendingDeposit → Bool} {nextEpoch 
         used := ?_
         appliedFilter := ?_
         movedFilter := ?_
-        statusOk := List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩, by
-          rw [← depositTargetStatus_applyPendingDeposit step]
-          exact facts.statusOk⟩ }⟩
+        statusOk := fun early => List.forall_mem_cons.mpr ⟨⟨status, liftAccessor_ok.mp found⟩, by
+          rw [← depositTargetStatus_applyPendingDeposit early step]
+          exact facts.statusOk early⟩ }⟩
     · simp only [List.foldlM_cons, bind, Except.bind, step]
       exact facts.applies
     all_goals
       -- The rest of the pass tests the state after the deposit, which keeps both tests at each key.
-      have kept := depositTargetStatus_applyPendingDeposit step
-    · have used := facts.used
+      intro early
+      have kept := depositTargetStatus_applyPendingDeposit early step
+    · have used := facts.used early
       rw [kept] at used
       simp only [List.filter_cons, known, inside, ↓reduceIte, pendingAmount, List.map_cons,
         List.sum_cons] at used ⊢
       omega
-    · have filtered := facts.appliedFilter
+    · have filtered := facts.appliedFilter early
       rw [kept] at filtered
       simp only [List.filter_cons, known, bne, notMoved, Bool.not_false, ↓reduceIte, filtered]
-    · have filtered := facts.movedFilter
+    · have filtered := facts.movedFilter early
       rw [kept] at filtered
       simp only [List.filter_cons, known, notMoved, Bool.false_eq_true, ↓reduceIte, filtered]
 
@@ -699,7 +700,8 @@ theorem processPendingDeposits_getElem? {fork : Fork} {s t : BeaconState preset 
 /-- A new validator keeps the pending consolidations. -/
 theorem addValidatorToRegistry_pendingConsolidations {pubkey : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey credentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey credentials amount extras = .ok after) :
     after.pendingConsolidations = state.pendingConsolidations := by
   unfold addValidatorToRegistry at computed
   split at computed
@@ -733,7 +735,8 @@ theorem processPendingDeposits_pendingConsolidations {electra : .pectra ≤ fork
 It also keeps the historical summaries. -/
 theorem addValidatorToRegistry_history {pubkey : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey credentials amount = .ok after) :
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey credentials amount extras = .ok after) :
     after.slashings = state.slashings ∧ after.historicalRoots = state.historicalRoots ∧
       after.historicalSummaries = state.historicalSummaries := by
   unfold addValidatorToRegistry at computed
@@ -773,8 +776,11 @@ theorem processPendingDeposits_history {electra : .pectra ≤ fork}
 
 /-- The pending deposits of an epoch read a prefix of the queue, at most the limit per epoch.
 
-They postpone those whose validator, in the state before, exits and is not withdrawn. -/
-theorem processPendingDeposits_postponed {electra : .pectra ≤ fork}
+They postpone those whose validator, in the state before, exits and is not withdrawn.
+
+That holds before PQ, since from PQ a legacy deposit may make its validator exit within the epoch.
+-/
+theorem processPendingDeposits_postponed {electra : .pectra ≤ fork} (early : fork < .pq)
     (computed : processPendingDeposits config checks state electra = .ok after) :
     ∃ (read rest : List PendingDeposit) (next : BeaconState preset fork)
         (pending : PendingDeposits preset fork) (carried : Gwei),
@@ -805,16 +811,16 @@ theorem processPendingDeposits_postponed {electra : .pectra ≤ fork}
     UInt64.toNat_inj.mp (added.2.trans (toNat_add_of_lt added.1).symm)
   obtain ⟨read, _, _, facts⟩ := passPendingDeposits_applied passed
   have applies := facts.applies
-  rw [facts.appliedFilter] at applies
+  rw [facts.appliedFilter early] at applies
   refine ⟨read, pass.1.rest, pass.1.state, pending, carried, facts.split, ?_,
-    by simpa using facts.bounded, facts.statusOk, applies, result⟩
-  rw [queue, ← facts.movedFilter]
+    by simpa using facts.bounded, facts.statusOk early, applies, result⟩
+  rw [queue, ← facts.movedFilter early]
   simp [facts.pushed]
 
 /-- An epoch postpones exactly the deposits read whose validator exits and is not withdrawn.
 
 The validator and its epochs are those of the state before. -/
-theorem processPendingDeposits_postponed_epochs {electra : .pectra ≤ fork}
+theorem processPendingDeposits_postponed_epochs {electra : .pectra ≤ fork} (early : fork < .pq)
     (computed : processPendingDeposits config checks state electra = .ok after) :
     ∃ (read rest : List PendingDeposit) (next : BeaconState preset fork)
         (pending : PendingDeposits preset fork) (carried : Gwei),
@@ -849,7 +855,7 @@ theorem processPendingDeposits_postponed_epochs {electra : .pectra ≤ fork}
   have plusOne : (getCurrentEpoch state + 1).toNat = (getCurrentEpoch state).toNat + 1 :=
     toNat_add_of_lt added.1
   obtain ⟨read, rest, next, pending, carried, split, queue, bounded, statusOk, applies, record⟩ :=
-    processPendingDeposits_postponed computed
+    processPendingDeposits_postponed early computed
   -- Each filter reads the two tests of a deposit read, which succeed and give them in epochs.
   have tests : ∀ deposit ∈ read,
       ((depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey).toOption ==
@@ -859,7 +865,7 @@ theorem processPendingDeposits_postponed_epochs {electra : .pectra ≤ fork}
           (getCurrentEpoch state).toNat < validator.withdrawableEpoch.toNat) := by
     intro deposit member
     obtain ⟨status, ok⟩ := statusOk deposit member
-    rw [ok, depositTargetStatus_of_ok ok, plusOne]
+    rw [ok, depositTargetStatus_of_ok ok, plusOne, depositRegistryKey_of_lt_pq early]
     cases state.validators.data.find? (·.pubkey == deposit.pubkey) with
     | none => rfl
     | some validator =>

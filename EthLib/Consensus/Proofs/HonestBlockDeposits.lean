@@ -164,7 +164,7 @@ theorem processDeposit_exists_ok (before : fork < .hegota) {state : BeaconState 
       · -- A new key with a valid signature gets a validator with no balance.
         obtain ⟨added, addedOk⟩ := addValidatorToRegistry_exists_ok
           (state := { state with eth1DepositIndex := fun _ => next }) matched sized scored
-          registryRoom deposit.data.pubkey deposit.data.withdrawalCredentials 0
+          registryRoom deposit.data.pubkey deposit.data.withdrawalCredentials 0 .none
         have pendingA : added.pendingDeposits = state.pendingDeposits := by
           unfold addValidatorToRegistry at addedOk
           split at addedOk
@@ -197,7 +197,8 @@ theorem processDeposit_exists_ok (before : fork < .hegota) {state : BeaconState 
     obtain ⟨after, appliedOk⟩ := applyPendingDeposit_exists_ok config checks
       (state := { state with eth1DepositIndex := fun _ => next })
       ⟨deposit.data.pubkey, deposit.data.withdrawalCredentials, deposit.data.amount,
-        deposit.data.signature, GENESIS_SLOT⟩ matched sized scored registryRoom (funded early)
+        deposit.data.signature, GENESIS_SLOT⟩ (Nat.lt_trans early (by decide)) matched sized scored
+        registryRoom (funded early)
     obtain ⟨sizedA, scoredA⟩ := applyPendingDeposit_matches appliedOk sized scored
     refine ⟨after, ?_, (applyPendingDeposit_validators_size_le_and_mem appliedOk).1,
       fun electra' => absurd electra' electra,
