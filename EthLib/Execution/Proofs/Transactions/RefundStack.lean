@@ -178,7 +178,7 @@ theorem RunBurns.ends_byKind {R : Evm fork Meter → Evm fork Meter → Prop}
 
 A call and a creation pay for their clears.
 
-The start must meet the condition on the sender: APPROVE may raise its nonce, by EIP-8141. -/
+The start must meet the condition on the sender: APPROVE may raise its nonce, by EIP-8250. -/
 theorem RunBurns.refund (hfork : .spuriousDragon ≤ fork) {start : BurnStart fork Meter}
     {ended : Evm fork Meter} {log : BurnLog} (h : RunBurns fork Meter start ended log)
     (hready : SenderClearsReady start.message.txEnv start.state) :

@@ -152,7 +152,7 @@ theorem refundKept_finishSelfdestruct {beneficiary : Address} {refund : Nat}
 
 /-! ## APPROVE -/
 
-/-- An approval with payment brings no cleared slot into the refund.
+/-- A condition under which an approval with payment brings no cleared slot into the refund.
 
 The frame may not approve payment, or the transaction has nonce keys.
 
@@ -713,7 +713,7 @@ The clears counted are the slots it leaves cleared at accounts with a nonce or c
 
 When it has code, its current account must have a nonce or code.
 
-The state must meet the condition on the sender: APPROVE may raise its nonce, by EIP-8141. -/
+The state must meet the condition on the sender: APPROVE may raise its nonce, by EIP-8250. -/
 theorem processMessage_clearedRefund_le [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
@@ -730,7 +730,7 @@ theorem processMessage_clearedRefund_le [LawfulGasMeter Meter] (hfork : .spuriou
 
 Its address must have no nonce or code.
 
-The state must meet the condition on the sender: APPROVE may raise its nonce, by EIP-8141. -/
+The state must meet the condition on the sender: APPROVE may raise its nonce, by EIP-8250. -/
 theorem processCreateMessage_clearedRefund_le [LawfulGasMeter Meter]
     (hfork : .spuriousDragon ≤ fork) {message : Message fork} {state : TransactionState}
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas} {ended}

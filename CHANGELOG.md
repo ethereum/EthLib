@@ -2184,7 +2184,9 @@ Not yet released.
   Without it, an approval with payment raises the nonce of a sender whose slot a deletion cleared with no refund, and that slot then counts in the refund.
   `prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros` and `runStack_refundCounter_nonneg_of_wipesHideZeros` take `hready` on the state of the first frame, as their last hypothesis, in place of `plain`.
   `prepareFirstFrame_refundCounter_nonneg` and `runStack_refundCounter_nonneg` drop `plain`: on a rebuildable block state, `RebuildState.senderClearsReady` gives the condition.
-  `processMessageCall_refundCounter_nonneg` and its form with wipes keep `plain`, since `processMessageCall` runs the message of a regular transaction.
+  `processMessageCall_refundCounter_nonneg` drops `plain` for the same reason, and its form with wipes takes `hready : ∀ first, prepareFirstFrame … = .ok first → SenderClearsReady message.txEnv first.state` after `hwipe` in place of `plain`.
+  The new public declarations are `SenderClearsReady` with `SenderClearsReady.of_none`, `.mono`, `.of_keepsPlain`, `.entered` and `.prepareCreation`; `nonceOrCodeClearedSlots_setStorage_subset`, `nonceOrCodeClearedSlots_incrementNonce_subset` and `nonceOrCodeClearedSlots_approveStep_subset`; `refundKept_approveStep`; `RebuildState.senderClearsReady` and `RebuildState.getStorageOriginal_eq_ofBlock`.
+  `keepsPlain_approveStep` is now public and holds for any gas meter (`Evm/Call/CreatesPlain.lean`), in place of a private copy for the state gas meter.
 
 - In Lean, the SSTORE rules in any transaction give that the record of the frame transaction keeps the payer and the approval of the sender (`Evm/Logic/Rules.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
   `sstoreStep_eq_frame` adds both equations after the step, and `sstore_of_accountG_frame` adds them before the frame after the write, which callers now skip with `Triple.pure_pre`.
