@@ -64,14 +64,16 @@ jobs:
             .lake/config
           key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
+      # With no entry for this manifest, the newest entry for this toolchain restores, and Lake rebuilds what changed.
       - name: restore EthLib spec build
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       - name: install Lean
         env:
@@ -128,7 +130,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # A package's `.lake` directory holds its builds, which the Mathlib and dependency caches hold.
       # A cache path cannot leave out a directory inside `.lake/packages`, so the job removes them before it saves.
@@ -194,14 +196,16 @@ jobs:
           echo "BUILD_TIMING_RESULTS=$RUNNER_TEMP/ethlib-proofs-timing/results.jsonl" >> "$GITHUB_ENV"
           echo "BUILD_TIMING_LOG_DIR=$RUNNER_TEMP/ethlib-proofs-timing" >> "$GITHUB_ENV"
 
+      # With no entry for this manifest, the newest entry for this toolchain restores, and Lake rebuilds what changed.
       - name: restore EthLib build
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       # Overlay this commit's freshly built spec and export artifacts on top of any cached build.
       - name: download spec and export artifacts
@@ -241,6 +245,7 @@ jobs:
           fi
           lake exe cache get "${modules[@]}"
 
+      # With no entry for this manifest, the newest entry for this toolchain restores, and Lake rebuilds what changed.
       - name: restore dependency builds
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -249,9 +254,10 @@ jobs:
             .lake/packages/VCVio/.lake/build
             .lake/packages/PolyFun/.lake/build
             .lake/packages/cslib/.lake/build
-          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       - name: build shard
         shell: bash
@@ -332,15 +338,18 @@ jobs:
           echo "BUILD_TIMING_LOG_DIR=$RUNNER_TEMP/ethlib-build-timing" >> "$GITHUB_ENV"
 
       # Keep EthLib's artifacts apart from Mathlib, whose cache is fetched below.
-      # The toolchain and manifest prevent reuse across incompatible dependencies.
+      # The newest entry for this toolchain and manifest restores, or else the newest entry for this toolchain.
+      # Each module's trace holds its sources and its imports, so Lake rebuilds what changed.
+      # An entry of another toolchain never restores, since Lake could use none of it.
       - name: restore EthLib build
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       - name: keep earlier module times
         run: |
@@ -397,6 +406,7 @@ jobs:
 
       # The Mathlib cache does not hold these packages, so without this step every run builds them.
       # Lake compares content hashes, so it rebuilds any restored module whose inputs differ.
+      # So with no entry for this manifest, the newest entry for this toolchain restores.
       - name: restore dependency builds
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -405,9 +415,10 @@ jobs:
             .lake/packages/VCVio/.lake/build
             .lake/packages/PolyFun/.lake/build
             .lake/packages/cslib/.lake/build
-          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
+            ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       # Verify that the downloaded spec and export artifacts are up-to-date.
       - name: exports
@@ -584,7 +595,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build
-          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # Each master run saves under a new key, so the newest entry holds every module imported now.
       - name: prepare dependency cache
@@ -602,7 +613,7 @@ jobs:
             .lake/packages/VCVio/.lake/build
             .lake/packages/PolyFun/.lake/build
             .lake/packages/cslib/.lake/build
-          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # The vector suites run the library through the bindings, so they do not wait for the proofs.
   # They reuse the compiled spec and export objects from `spec-exports`, without invoking Lake.

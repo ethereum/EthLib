@@ -121,6 +121,9 @@ An ordinary import of a property must fail that assertion, even when compile-tim
 A full build of EthLib is slow, so CI caches it.
 CI restores EthLib's `.lake/build` only from successful pushes to `master`, while Mathlib uses its own published cache.
 The EthLib cache key includes the operating system, the architecture, the toolchain and the dependency manifest.
+A run restores the newest entry for its toolchain and manifest.
+With no such entry, it restores the newest entry for its toolchain, and Lake rebuilds each module whose sources or imports changed.
+It never restores an entry of another toolchain, since each module's trace holds the Lean version and Lake could use none of it.
 Pull requests read the cache but never publish one.
 
 The library and the exports import no module of Mathlib, VCVio or their dependencies.
@@ -143,7 +146,7 @@ GitHub keeps one waiting run for each group, so a newer push replaces the older 
 
 The Mathlib cache does not hold the builds of VCVio, PolyFun and cslib, which the proofs import.
 So CI caches their `.lake/build` directories separately, under a key of the operating system, the architecture, the toolchain and the dependency manifest.
-Each successful push to `master` saves this cache under a new key, and a run restores the newest entry for its toolchain and manifest.
+Each successful push to `master` saves this cache under a new key, and a run restores it in the same way.
 So a module of these packages that EthLib starts to import is cached after the next push to `master`.
 Lake compares content hashes, so it rebuilds a restored module whose inputs differ.
 
@@ -177,7 +180,7 @@ The one exception is a specification module whose own imports are all in the Lea
 Before saving, CI deletes `*.setup.json`, `*.irsetup.json` and `bin/` from the build directory.
 Setup files contain absolute runner paths, and Lake regenerates them.
 Checker binaries in `bin/` are not default targets, so dropping them removes over 1 GiB from the cache.
-The spec and full caches use version `v3`, so they do not restore older entries.
+The spec and full caches use version `v3`, so they do not restore entries saved under an earlier version.
 
 Native objects are platform-specific.
 The build therefore does not claim the platform independence that CompPoly's library-only release archive relies on.
