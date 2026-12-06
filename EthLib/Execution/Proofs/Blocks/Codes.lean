@@ -139,10 +139,11 @@ private theorem applyTransaction_hasCodes {env : BlockEnvironment fork} {index :
 /-- The transactions of a block keep the code of each account available. -/
 private theorem applyTransactions_hasCodes {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
     (available : HasCodes (.ofBlock body.block))
     (h : applyTransactions env body transactions = .ok output) :
     HasCodes (.ofBlock output.block) :=
-  (applyTransactions_steps
+  (applyTransactions_steps_regular regular
     (fun a b : BodyOutput fork => HasCodes (.ofBlock a.block) → HasCodes (.ofBlock b.block))
     (fun _ => id) (fun hab hbc fit => hbc (hab fit))
     (fun h fit => applyTransaction_hasCodes fit h) h).1 available
@@ -250,14 +251,17 @@ private theorem payRewards_hasCodes {tx tx' : TransactionState} {coinbase : Addr
       (fun _ _ _ fit step => Transactions.hasCodes_createEther step fit)
       (Transactions.hasCodes_createEther hmid available) h
 
-/-- The body of a block keeps the code of each account available. -/
+/-- The body of a block keeps the code of each account available.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem applyBody_hasCodes {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (available : HasCodes (.ofBlock start)) (h : applyBody config env block start = .ok output) :
     HasCodes (.ofBlock output.block) := by
   obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
     -⟩ := applyBody_eq_ok h
-  have codesTxs := applyTransactions_hasCodes
+  have codesTxs := applyTransactions_hasCodes regular
     (startSystemCalls_hasCodes (daoTransfer_hasCodes available hdao) hsys) htxs
   have codesWithdrawn : HasCodes (.ofBlock withdrawn.block) := by
     by_cases hShapella : .shapella ≤ fork
@@ -339,6 +343,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   inclusion _ _ _ available _ he := fun ⟨_, h⟩ => by
     rcases h with h | h | ⟨_, h⟩ <;> cases h
     exact Transactions.checkInclusion_ne_missingCode available _ he
+  frameRejected _ := fun ⟨_, h⟩ => by rcases h with h | h | ⟨_, h⟩ <;> cases h
   process _ _ _ available _ :=
     notMissing_aborted (Transactions.processTransaction_ne_missingCode available)
   process_out _ _ _ _ available _ h := (Transactions.processTransaction_hasCodes h available).1
@@ -368,23 +373,31 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
 
 /-- The body of a block on a block state that holds every code never aborts for a missing code.
 
-Nor does it fail with that error outside a call. -/
+Nor does it fail with that error outside a call.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem applyBody_ne_missingCode (config : ChainConfig) (env : BlockEnvironment fork)
-    (block : Block fork Transaction) {start : BlockState} (available : HasCodes (.ofBlock start))
+    (block : Block fork Transaction)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    {start : BlockState} (available : HasCodes (.ofBlock start))
     (codeHash : Hash32) :
     applyBody config env block start ≠ .error (.aborted (.state (.missingCode codeHash))) ∧
       applyBody config env block start ≠ .error (.state (.missingCode codeHash)) := by
-  have fails := (leaves config env block).errorsMeet_applyBody available
+  have fails := (leaves config env block).errorsMeet_applyBody regular available
   exact ⟨fun h => fails _ h ⟨codeHash, .inl rfl⟩, fun h => fails _ h ⟨codeHash, .inr (.inl rfl)⟩⟩
 
 /-- A block that passes its transition leaves a state that holds every code.
 
-The state before the block must hold every code. -/
+The state before the block must hold every code.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_hasCodes {chain : BlockChain} {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {checkSeal : Bool} {post : State} (available : chain.state.HasCodes)
     (h : stateTransition chain block checkSeal = .ok post) : post.HasCodes := by
   obtain ⟨-, -, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
-  have codes := applyBody_hasCodes ((State.State.hasCodes_ofState_iff _).mpr available) hbody
+  have codes := applyBody_hasCodes regular ((State.State.hasCodes_ofState_iff _).mpr available)
+    hbody
   intro address account hacc
   obtain ⟨code, hcode⟩ := codes address
   rw [State.BlockState.getAccountOptional_applyChanges] at hacc
@@ -394,9 +407,13 @@ theorem stateTransition_hasCodes {chain : BlockChain} {block : Block fork Transa
   rw [this] at hcode
   exact ⟨code, hcode⟩
 
-/-- The transition of a block on a state that holds every code never fails for a missing code. -/
+/-- The transition of a block on a state that holds every code never fails for a missing code.
+
+From Hegotá, the block must hold no frame transaction. -/
 private theorem errorsMeet_stateTransition_missing {chain : BlockChain}
-    {block : Block fork Transaction} {checkSeal : Bool} (available : chain.state.HasCodes) :
+    {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    {checkSeal : Bool} (available : chain.state.HasCodes) :
     ErrorsMeet (¬Missing ·) (stateTransition chain block checkSeal) :=
   errorsMeet_stateTransition_of_plain
     -- An error of the checks is no abort, no error of the state and no excluded transaction.
@@ -412,27 +429,35 @@ private theorem errorsMeet_stateTransition_missing {chain : BlockChain}
     -- It is not for a missing code.
     (fun _ ⟨_, h⟩ => by rcases h with h | h | ⟨_, h⟩ <;> cases h)
     -- The system calls, the transactions and the requests each keep every code available.
-    fun _ => (leaves _ _ _).errorsMeet_applyBody
+    fun _ => (leaves _ _ _).errorsMeet_applyBody regular
       ((State.State.hasCodes_ofState_iff _).mpr available)
 
 /-- The transition of a block never aborts for a missing code, on a state that holds every code.
 
-Nor does it fail with that error outside a call. -/
+Nor does it fail with that error outside a call.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_ne_missingCode (chain : BlockChain) (block : Block fork Transaction)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (checkSeal : Bool) (available : chain.state.HasCodes) (codeHash : Hash32) :
     stateTransition chain block checkSeal ≠ .error (.aborted (.state (.missingCode codeHash))) ∧
       stateTransition chain block checkSeal ≠ .error (.state (.missingCode codeHash)) := by
-  exact ⟨fun h => errorsMeet_stateTransition_missing available _ h ⟨codeHash, .inl rfl⟩,
-    fun h => errorsMeet_stateTransition_missing available _ h ⟨codeHash, .inr (.inl rfl)⟩⟩
+  exact ⟨fun h => errorsMeet_stateTransition_missing regular available _ h ⟨codeHash, .inl rfl⟩,
+    fun h => errorsMeet_stateTransition_missing regular available _ h ⟨codeHash, .inr (.inl rfl)⟩⟩
 
 /-- No transaction of a block is invalid for the missing code of its sender.
 
-The state of the chain must hold the code of every account. -/
+The state of the chain must hold the code of every account.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_ne_invalidTransaction_missingCode (chain : BlockChain)
-    (block : Block fork Transaction) (checkSeal : Bool) (available : chain.state.HasCodes)
+    (block : Block fork Transaction)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    (checkSeal : Bool) (available : chain.state.HasCodes)
     (index : Nat) (codeHash : Hash32) :
     stateTransition chain block checkSeal ≠
       .error (.invalidTransaction index (.missingCode codeHash)) :=
-  fun h => errorsMeet_stateTransition_missing available _ h ⟨codeHash, .inr (.inr ⟨index, rfl⟩)⟩
+  fun h => errorsMeet_stateTransition_missing regular available _ h
+    ⟨codeHash, .inr (.inr ⟨index, rfl⟩)⟩
 
 end EthLib.Execution.Blocks

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.Transition
+public import EthLib.Execution.Proofs.Transactions.FrameInclusion
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.StateGas
 import EthLib.Execution.Proofs.Fees.GasLimit
@@ -41,23 +42,31 @@ theorem applyTransactions_blob_le {env : BlockEnvironment fork} {body : BodyStat
     (h : applyTransactions env body transactions = .ok output) :
     -- Before Dencun the blob gas limit of the block is 0, so a body that runs uses no blob gas.
     output.gas.blob ≤ maxBlobGasPerBlock env := by
-  refine foldlM_ok_invariant (fun before : BodyOutput fork => before.gas.blob ≤
+  refine applyTransactions_invariant (fun before : BodyOutput fork => before.gas.blob ≤
     maxBlobGasPerBlock env) ?_ (Nat.zero_le _) h
-  rintro before ⟨tx, index⟩ after hBefore hStep
-  obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
-  have hFits := (checkInclusion_eq_ok_iff.mp hIncluded).2.2.2.2.2
-  rw [hGas, BlockGas.add, processTransaction_blockGas_blob hOut]
-  dsimp only
-  omega
+  intro index before after tx _ hBefore hStep
+  rcases applyBodyTransaction_cases hStep with ⟨-, hStep⟩ | ⟨frame, rfl, -, hStep⟩
+  · obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
+    have hFits := (checkInclusion_eq_ok_iff.mp hIncluded).2.2.2.2.2
+    rw [hGas, BlockGas.add, processTransaction_blockGas_blob hOut]
+    dsimp only
+    omega
+  · -- A frame transaction adds its blob gas, which fits in the blob gas left.
+    obtain ⟨included, out, hIncluded, -, -, hGas, -⟩ := applyFrameTransaction_eq_ok hStep
+    have hFits := (checkFrameInclusion_ok hIncluded).2.2.2
+    rw [hGas, BlockGas.add]
+    dsimp only
+    omega
 
 /-- Up to BPO5, the gas of a body that runs is at most the gas limit of its block. -/
 theorem applyTransactions_execution_le_of_lt {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork} (hlt : fork < .glamsterdam)
     (h : applyTransactions env body transactions = .ok output) :
     output.gas.execution ≤ env.gasLimit := by
-  refine foldlM_ok_invariant (fun before : BodyOutput fork =>
+  refine applyTransactions_invariant_regular
+    (.inl (Nat.lt_of_lt_of_le hlt (by decide))) (fun before : BodyOutput fork =>
     before.gas.execution ≤ env.gasLimit) ?_ (Nat.zero_le _) h
-  rintro before ⟨tx, index⟩ after hExecution hStep
+  intro index before after tx hExecution hStep
   obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
   obtain ⟨-, -, hValid, hFits, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
   rw [executionCapacity_of_lt hlt] at hFits
@@ -72,8 +81,10 @@ theorem applyTransactions_state_of_lt {env : BlockEnvironment fork} {body : Body
     {transactions : List Transaction} {output : BodyOutput fork} (hlt : fork < .glamsterdam)
     (h : applyTransactions env body transactions = .ok output) :
     output.gas.state = 0 := by
-  refine foldlM_ok_invariant (fun before : BodyOutput fork => before.gas.state = 0) ?_ rfl h
-  rintro before ⟨tx, index⟩ after hState hStep
+  refine applyTransactions_invariant_regular
+    (.inl (Nat.lt_of_lt_of_le hlt (by decide)))
+    (fun before : BodyOutput fork => before.gas.state = 0) ?_ rfl h
+  intro index before after tx hState hStep
   obtain ⟨included, out, -, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
   have hTx := processTransaction_blockGas_state_of_lt hlt hOut
   rw [hGas, BlockGas.add]
@@ -87,23 +98,28 @@ theorem applyTransactions_execution_of_lt {env : BlockEnvironment fork} {body : 
     {transactions : List Transaction} {output : BodyOutput fork} (hlt : fork < .glamsterdam)
     (h : applyTransactions env body transactions = .ok output) :
     output.gas.execution = output.cumulativeGasUsed := by
-  refine foldlM_ok_invariant (fun before : BodyOutput fork =>
+  refine applyTransactions_invariant_regular
+    (.inl (Nat.lt_of_lt_of_le hlt (by decide))) (fun before : BodyOutput fork =>
     before.gas.execution = before.cumulativeGasUsed) ?_ rfl h
-  rintro before ⟨tx, index⟩ after hExecution hStep
+  intro index before after tx hExecution hStep
   obtain ⟨included, out, -, hOut, hGas, hCumulative, -⟩ := applyTransaction_eq_ok hStep
   have hTx := processTransaction_blockGas_execution_of_lt hlt hOut
   rw [hGas, hCumulative, BlockGas.add]
   dsimp only
   omega
 
-/-- From Glamsterdam, the execution gas of a body that runs is at most its block gas limit. -/
+/-- From Glamsterdam, the execution gas of a body that runs is at most its block gas limit.
+
+From Hegotá, the body must hold no frame transaction. -/
 theorem applyTransactions_execution_le_of_glamsterdam {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
-    (hGlam : .glamsterdam ≤ fork) (h : applyTransactions env body transactions = .ok output) :
+    (hGlam : .glamsterdam ≤ fork)
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
+    (h : applyTransactions env body transactions = .ok output) :
     output.gas.execution ≤ env.gasLimit := by
-  refine foldlM_ok_invariant (fun before : BodyOutput fork =>
+  refine applyTransactions_invariant_regular regular (fun before : BodyOutput fork =>
     before.gas.execution ≤ env.gasLimit) ?_ (Nat.zero_le _) h
-  rintro before ⟨tx, index⟩ after hExecution hStep
+  intro index before after tx hExecution hStep
   obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
   obtain ⟨-, -, hValid, hFits, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
   have hTx := processTransaction_blockGas_execution_le_of_glamsterdam hGlam hValid hOut
@@ -111,14 +127,18 @@ theorem applyTransactions_execution_le_of_glamsterdam {env : BlockEnvironment fo
   dsimp only
   omega
 
-/-- From Glamsterdam, the state gas of a body that runs is at most its block gas limit. -/
+/-- From Glamsterdam, the state gas of a body that runs is at most its block gas limit.
+
+From Hegotá, the body must hold no frame transaction. -/
 theorem applyTransactions_state_le_of_glamsterdam {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
-    (hGlam : .glamsterdam ≤ fork) (h : applyTransactions env body transactions = .ok output) :
+    (hGlam : .glamsterdam ≤ fork)
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
+    (h : applyTransactions env body transactions = .ok output) :
     output.gas.state ≤ env.gasLimit := by
-  refine foldlM_ok_invariant (fun before : BodyOutput fork =>
+  refine applyTransactions_invariant_regular regular (fun before : BodyOutput fork =>
     before.gas.state ≤ env.gasLimit) ?_ (Nat.zero_le _) h
-  rintro before ⟨tx, index⟩ after hState hStep
+  intro index before after tx hState hStep
   obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
   obtain ⟨-, -, -, -, hFits, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
   have hTx := processTransaction_blockGas_state_le_of_glamsterdam hGlam hOut
@@ -131,38 +151,43 @@ theorem applyTransactions_state_le_of_glamsterdam {env : BlockEnvironment fork}
 
 The execution gas and the state gas are at most the gas limit of the block.
 
-The blob gas is at most the blob gas limit of the block. -/
+The blob gas is at most the blob gas limit of the block.
+
+From Hegotá, the body must hold no frame transaction. -/
 theorem applyTransactions_gas_le {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
     (h : applyTransactions env body transactions = .ok output) :
     output.gas.execution ≤ env.gasLimit ∧ output.gas.state ≤ env.gasLimit ∧
       output.gas.blob ≤ maxBlobGasPerBlock env := by
   refine ⟨?_, ?_, applyTransactions_blob_le h⟩
   · by_cases hGlam : .glamsterdam ≤ fork
-    · exact applyTransactions_execution_le_of_glamsterdam hGlam h
+    · exact applyTransactions_execution_le_of_glamsterdam hGlam regular h
     · exact applyTransactions_execution_le_of_lt (Nat.lt_of_not_le hGlam) h
   · by_cases hGlam : .glamsterdam ≤ fork
-    · exact applyTransactions_state_le_of_glamsterdam hGlam h
+    · exact applyTransactions_state_le_of_glamsterdam hGlam regular h
     · rw [applyTransactions_state_of_lt (Nat.lt_of_not_le hGlam) h]
       exact Nat.zero_le _
 
 /-! ## The gas that the receipts record -/
 
-/-- Each transaction of a body that runs passes the inclusion check of its block.
+/-- Each transaction of a body that runs is a frame transaction from Hegotá, or passes the check.
 
-The check runs against some gas used and some state. -/
+It passes the inclusion check of its block, against some gas used and some state. -/
 theorem applyTransactions_checkInclusion {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
     (h : applyTransactions env body transactions = .ok output) :
-    ∀ tx ∈ transactions, ∃ used state included,
-      checkInclusion env.chainId env used state tx = .ok included := by
+    ∀ tx ∈ transactions, (∃ frame, tx = .frame frame ∧ Fork.hegota ≤ fork) ∨
+      ∃ used state included, checkInclusion env.chainId env used state tx = .ok included := by
   intro tx htx
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem htx
   obtain ⟨-, hSteps⟩ := applyTransactions_steps (fun _ _ => True) (fun _ => trivial)
     (fun _ _ => trivial) (fun _ => trivial) h
   obtain ⟨before, next, -, hNext, -⟩ := hSteps i hi
-  obtain ⟨included, out, hIncluded, -⟩ := applyTransaction_eq_ok hNext
-  exact ⟨_, _, included, hIncluded⟩
+  rcases applyBodyTransaction_cases hNext with ⟨-, hNext⟩ | ⟨frame, hf, hle, -⟩
+  · obtain ⟨included, out, hIncluded, -⟩ := applyTransaction_eq_ok hNext
+    exact .inr ⟨_, _, included, hIncluded⟩
+  · exact .inl ⟨frame, hf, hle⟩
 
 /-- Each transaction of a body that runs has a gas limit of at most the gas limit of its block. -/
 theorem applyTransactions_txGas_le {env : BlockEnvironment fork} {body : BodyState}
@@ -170,7 +195,10 @@ theorem applyTransactions_txGas_le {env : BlockEnvironment fork} {body : BodySta
     (h : applyTransactions env body transactions = .ok output) :
     ∀ tx ∈ transactions, tx.gas.toNat ≤ env.gasLimit := by
   intro tx htx
-  obtain ⟨_, _, included, hIncluded⟩ := applyTransactions_checkInclusion h tx htx
+  rcases applyTransactions_checkInclusion h tx htx with
+    ⟨frame, rfl, -⟩ | ⟨_, _, included, hIncluded⟩
+  · -- A frame transaction has no gas limit of its own.
+    exact Nat.zero_le _
   obtain ⟨-, -, -, hFits, hState, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
   by_cases hGlam : .glamsterdam ≤ fork
   · have := hState hGlam
@@ -184,7 +212,9 @@ theorem applyTransactions_txGas_le_of_fusaka {env : BlockEnvironment fork} {body
     (h : applyTransactions env body transactions = .ok output) :
     ∀ tx ∈ transactions, tx.gas.toNat ≤ GasCosts.TX_MAX_TOTAL_GAS_LIMIT := by
   intro tx htx
-  obtain ⟨_, _, included, hIncluded⟩ := applyTransactions_checkInclusion h tx htx
+  rcases applyTransactions_checkInclusion h tx htx with
+    ⟨frame, rfl, -⟩ | ⟨_, _, included, hIncluded⟩
+  · exact Nat.zero_le _
   exact validateTransaction_gas_le_of_fusaka hFork (checkInclusion_eq_ok_iff.mp hIncluded).2.2.1
 
 /-- Each transaction of a body that runs has a type that exists at the fork of its block. -/
@@ -193,7 +223,10 @@ theorem applyTransactions_fork_le {env : BlockEnvironment fork} {body : BodyStat
     (h : applyTransactions env body transactions = .ok output) :
     ∀ tx ∈ transactions, tx.fork ≤ fork := by
   intro tx htx
-  obtain ⟨_, _, included, hIncluded⟩ := applyTransactions_checkInclusion h tx htx
+  rcases applyTransactions_checkInclusion h tx htx with
+    ⟨frame, rfl, hle⟩ | ⟨_, _, included, hIncluded⟩
+  · -- EIP-8141 adds the frame transaction at Hegotá.
+    exact hle
   exact checkInclusion_fork_le hIncluded
 
 /-- Each transaction of a block that passes its transition has a type that exists at its fork. -/
@@ -230,27 +263,57 @@ theorem applyTransactions_cumulativeGasUsed_le_add {env : BlockEnvironment fork}
     (h : applyTransactions env body transactions = .ok output) :
     ∀ p ∈ output.receipts, p.2.cumulativeGasUsed ≤ output.gas.execution + output.gas.state := by
   have hSum : output.cumulativeGasUsed ≤ output.gas.execution + output.gas.state := by
-    refine foldlM_ok_invariant (fun before : BodyOutput fork =>
+    refine applyTransactions_invariant (fun before : BodyOutput fork =>
       before.cumulativeGasUsed ≤ before.gas.execution + before.gas.state) ?_ (Nat.zero_le _) h
-    rintro before ⟨tx, index⟩ after hBefore hStep
-    obtain ⟨included, out, -, hOut, hGas, hCumulative, -⟩ := applyTransaction_eq_ok hStep
-    have hTx := processTransaction_gasUsed_le_add hOut
-    rw [hGas, hCumulative, BlockGas.add]
-    dsimp only
-    omega
+    intro index before after tx _ hBefore hStep
+    rcases applyBodyTransaction_cases hStep with ⟨-, hStep⟩ | ⟨frame, rfl, -, hStep⟩
+    · obtain ⟨included, out, -, hOut, hGas, hCumulative, -⟩ := applyTransaction_eq_ok hStep
+      have hTx := processTransaction_gasUsed_le_add hOut
+      rw [hGas, hCumulative, BlockGas.add]
+      dsimp only
+      omega
+    · -- The payer pays at most the execution gas and the state gas that the block counts.
+      obtain ⟨_, out, _, hOut, _, hGas, hCumulative, -⟩ := applyFrameTransaction_eq_ok hStep
+      have hTx := processFrameTransaction_gasUsed_le hOut
+      rw [hGas, hCumulative, BlockGas.add]
+      dsimp only
+      omega
   intro p hp
   exact Nat.le_trans ((applyTransactions_receipts h).2.2 p hp) hSum
 
+/-- A fold whose step from an item of the list adds at most the weight of the item. -/
+private theorem foldlM_le_add_sum_of_mem {α β ε : Type} {g : β → α → Except ε β}
+    (measure : β → Nat) (weight : α → Nat) {xs : List α}
+    (step : ∀ b x b', x ∈ xs → g b x = .ok b' → measure b' ≤ measure b + weight x)
+    {b b' : β} (computed : xs.foldlM g b = .ok b') :
+    measure b' ≤ measure b + (xs.map weight).sum := by
+  induction xs generalizing b with
+  | nil =>
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    simp
+  | cons x xs ih =>
+    rw [List.foldlM_cons, bind_ok_iff] at computed
+    obtain ⟨middle, first, rest⟩ := computed
+    have h1 := step b x middle List.mem_cons_self first
+    have h2 := ih (fun b y b' hy => step b y b' (List.mem_cons_of_mem x hy)) rest
+    simp only [List.map_cons, List.sum_cons]
+    omega
+
 /-- A body that runs records in each receipt at most the sum of the gas limits of its transactions.
 
-It holds at every fork. -/
+From Hegotá, the body must hold no frame transaction, which has no gas limit of its own. -/
 theorem applyTransactions_cumulativeGasUsed_le_sum {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
     (h : applyTransactions env body transactions = .ok output) :
     ∀ p ∈ output.receipts, p.2.cumulativeGasUsed ≤ (transactions.map (·.gas.toNat)).sum := by
   -- Each transaction adds to the cumulative gas at most its gas limit.
-  have hFold := foldlM_ok_le_add_sum (·.cumulativeGasUsed)
-    (fun x : Transaction × Nat => x.1.gas.toNat) (fun _ _ _ hStep => by
+  rw [applyTransactions_unfold] at h
+  have hFold := foldlM_le_add_sum_of_mem (·.cumulativeGasUsed)
+    (fun x : Transaction × Nat => x.1.gas.toNat) (fun _ x _ mem hStep => by
+      obtain ⟨-, hStep⟩ := applyBodyTransaction_regular hStep
+        (regular.imp_right fun hall => hall _ (List.fst_mem_of_mem_zipIdx mem))
       obtain ⟨included, out, hIncluded, hOut, -, hCumulative, -⟩ := applyTransaction_eq_ok hStep
       have hMin := (validateTransaction_ok (checkInclusion_eq_ok_iff.mp hIncluded).2.2.1).2.1
       have hUsed := processTransaction_gasUsed_le_gas hMin hOut
@@ -306,9 +369,12 @@ theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Tr
 
 /-- From Fusaka, a block that passes its transition records its gas in 64 bits.
 
-It holds for a parent of any gas limit. -/
+It holds for a parent of any gas limit.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (hFork : .fusaka ≤ fork)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (h : stateTransition chain block checkSeal = .ok post) :
     -- Each of its transactions has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
@@ -329,12 +395,16 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
   · have hTx := hCap tx htx
     omega
   · rw [hReceipts] at hp
-    have hReceipt := applyTransactions_cumulativeGasUsed_le_sum hTxs p hp
+    have hReceipt := applyTransactions_cumulativeGasUsed_le_sum regular hTxs p hp
     omega
 
-/-- A block that passes its transition records its gas in 64 bits, at every fork. -/
+/-- A block that passes its transition records its gas in 64 bits, at every fork.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post)
+    {checkSeal : Bool} {post : State.State}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    (h : stateTransition chain block checkSeal = .ok post)
     -- It needs the gas limit of the parent, the last recent block, below `2^62`.
     --
     -- That is the gas limit of the parent that the rule reads, doubled at the first London block.
@@ -352,6 +422,7 @@ theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transact
   by_cases hlt : fork < .glamsterdam
   · exact stateTransition_gas_lt_of_lt hlt h fun parent hLast =>
       Nat.lt_trans (hParent parent hLast) (by decide)
-  · exact stateTransition_gas_lt_of_fusaka (Nat.le_trans (by decide) (Nat.le_of_not_lt hlt)) h
+  · exact stateTransition_gas_lt_of_fusaka (Nat.le_trans (by decide) (Nat.le_of_not_lt hlt))
+      regular h
 
 end EthLib.Execution.Blocks

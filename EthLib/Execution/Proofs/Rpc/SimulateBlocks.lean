@@ -659,16 +659,20 @@ private theorem foldlM_ne_senderNotEoa {fork : Fork} {env : Evm.BlockEnvironment
     {overrides : BodyOverrides} (i : Nat) (address : Address) :
     ∀ (txs : List Transaction) (n : Nat) (init : BodyOutput fork),
     (∀ j, n ≤ j → j < n + txs.length → ∃ sender, overrides.senders j = some sender) →
-    (txs.zipIdx n).foldlM (fun before (tx, index) => applyTransaction env index before tx overrides)
+    (txs.zipIdx n).foldlM
+      (fun before (tx, index) => applyBodyTransaction env index before tx overrides)
       init ≠ .error (.invalidTransaction i (.senderNotEoa address))
   | [], _, _, _ => nofun
   | tx :: rest, n, init, hs => by
     obtain ⟨sender, hSender⟩ := hs n (Nat.le_refl n) (by simp)
     simp only [List.zipIdx_cons, List.foldlM_cons, bind, Except.bind]
-    cases hStep : applyTransaction env n init tx overrides with
+    cases hStep : applyBodyTransaction env n init tx overrides with
     | error e =>
       rintro ⟨⟩
-      exact applyTransaction_ne_senderNotEoa hSender i address hStep
+      rw [applyBodyTransaction_unfold] at hStep
+      cases tx with
+      | frame frame => exact applyFrameTransaction_ne_senderNotEoa i address hStep
+      | _ => exact applyTransaction_ne_senderNotEoa hSender i address hStep
     | ok mid =>
       exact foldlM_ne_senderNotEoa i address rest (n + 1) mid fun j hj hlt =>
         hs j (by omega) (by simp at hlt ⊢; omega)
@@ -975,6 +979,7 @@ private theorem applyTransactions_simulated_gas {fork : Fork} {env : Evm.BlockEn
     {out : BodyOutput fork} (hs : ∀ i < txs.length, ∃ sender, overrides.senders i = some sender)
     (hp : overrides.precompiles = some) (hl : overrides.lifted = { totalGasCap := true })
     (hGas : ∀ tx ∈ txs, tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
+    (regular : fork < .hegota ∨ ∀ tx ∈ txs, tx.isFrame = false)
     (h : applyTransactions env body txs overrides = .ok out) :
     out.gas.execution ≤ env.gasLimit ∧ out.gas.state ≤ env.gasLimit := by
   rw [applyTransactions_unfold] at h
@@ -987,7 +992,8 @@ private theorem applyTransactions_simulated_gas {fork : Fork} {env : Evm.BlockEn
   have hMem : tx ∈ txs := by
     rw [hx]
     exact List.getElem_mem hi
-  exact applyTransaction_simulated_gas hSender hp hl (hGas tx hMem) hE hS hStep
+  exact applyTransaction_simulated_gas hSender hp hl (hGas tx hMem) hE hS
+    (applyBodyTransaction_regular hStep (regular.imp_right fun hall => hall tx hMem)).2
 
 /-- With validation and no overrides, a simulated block runs its calls under its default header.
 
@@ -1050,7 +1056,7 @@ private theorem checkBlock_of_checkHeader {fork : Fork} {config : ChainConfig}
 
 /-- With validation and no overrides, a simulated block passes the checks of a block.
 
-Its calls must then be signed. -/
+Its calls must then be signed, and from Hegotá none may be a frame transaction. -/
 theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : RecentBlock}
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
     {b : SimulatedBlock} {txs : List Transaction} {root : Hash32}
@@ -1070,6 +1076,8 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
     (hUnsigned : txs.map Transaction.unsigned = b.record.block.transactions)
     -- Each transaction has a gas limit of at most `2^32 - 1`.
     (hGas : ∀ tx ∈ txs, tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
+    -- From Hegotá, no transaction is a frame transaction.
+    (regular : b.record.fork < .hegota ∨ ∀ tx ∈ txs, tx.isFrame = false)
     -- The block, with any transactions root, must fit the size limit.
     (hSize : (do validateBlockSize (← bodyItems (b.withTransactions txs root))) = .ok ()) :
     checkBlock chain.config false chain.recent (b.withTransactions txs root) = .ok () := by
@@ -1077,6 +1085,7 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
     simulateBlock_valid_header h
   rw [hParent, Option.some.injEq] at hP
   subst hP
+  dsimp only at regular
   have hUsed : result.output.gas.gasUsed ≤ parent.header.gasLimit := by
     have hU : txs.map Transaction.unsigned = filled.map (·.1) := hUnsigned
     rw [runBody_unfold] at hRun
@@ -1096,7 +1105,13 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
       obtain ⟨t, ht, rfl⟩ := hm
       rw [Transaction.gas_unsigned]
       exact hGas t ht
-    obtain ⟨hE, hS⟩ := applyTransactions_simulated_gas hs rfl rfl hGas' hTxs
+    have hRegular : fork < .hegota ∨ ∀ tx ∈ filled.map (·.1), tx.isFrame = false := by
+      refine regular.imp_right fun hall tx hm => ?_
+      rw [← hU, List.mem_map] at hm
+      obtain ⟨t, ht, rfl⟩ := hm
+      have := hall t ht
+      cases t <;> first | rfl | cases this
+    obtain ⟨hE, hS⟩ := applyTransactions_simulated_gas hs rfl rfl hGas' hRegular hTxs
     dsimp only
     rw [hGasEq, BlockGas.gasUsed]
     exact Nat.max_le.mpr ⟨hE, hS⟩
@@ -1174,6 +1189,21 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
   cases hRun
   dsimp only at hOutput hRoots
   have hNot : ¬.hegota ≤ fork := Nat.not_le_of_lt hHegota
+  -- A signature that names a sender is no frame transaction.
+  have hall : ∀ tx ∈ txs, tx.isFrame = false := by
+    intro tx htx
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem htx
+    have hi' : i < (filled.map (·.2)).length := hLen ▸ hi
+    have hp : (txs[i], (filled.map (·.2))[i]) ∈ txs.zip (filled.map (·.2)) := by
+      have := List.getElem_mem (l := txs.zip (filled.map (·.2))) (n := i)
+        (by simp only [List.length_zip, List.length_map] at hi' ⊢; omega)
+      simpa only [List.getElem_zip] using this
+    exact Transactions.recoverSender_not_frame (hSenders _ hp).1
+  have hallU : ∀ tx ∈ txs.map Transaction.unsigned, tx.isFrame = false := by
+    intro tx htx
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp htx
+    have := hall t ht
+    cases t <;> first | rfl | cases this
   have hTxs : ∀ body out, applyTransactions (blockEnvironment chain.config hashes header
       chain.parentFork) body
       (txs.map Transaction.unsigned)
@@ -1186,6 +1216,8 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
           ((∃ s, (filled.map (·.2))[i]? = some s ∧ e = .senderNotEoa s)
             ∨ ∃ codeHash, e = .missingCode codeHash) := by
     intro body out hT
+    rw [applyTransactions_eq_of_regular hallU] at hT
+    rw [applyTransactions_eq_of_regular hall]
     refine foldlM_signed txs 0 _ out (fun tx index hm before after hA => ?_) hT
     obtain ⟨hi, hx⟩ := List.mem_zipIdx' hm
     rw [hx] at hA ⊢
@@ -1213,7 +1245,7 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
         pure, Except.pure]
     obtain ⟨_, _, txsOut, _, _, _, _, hApply, _, _, _, _, _, _, hGasEq, _⟩ :=
       applyBody_eq_ok hReal
-    rw [applyTransactions_unfold] at hApply
+    rw [applyTransactions_eq_of_regular hall] at hApply
     have hb : output.gas.blob < 2 ^ 64 := by
       rw [hGasEq, foldlM_blob txs 0 _ txsOut hApply]
       simpa [BlockGas.zero] using hBlob
@@ -1291,12 +1323,14 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
       ∃ i s, b.senders[i]? = some s ∧ stateTransition chain (b.withTransactions txs root) false =
         .error (.invalidTransaction i (.senderNotEoa s)) := by
   have hCheck := checkBlock_simulateBlock h hParent hLondon hParentFork hParis hNumber hTime
-    hTimeBits hGasLimit hUnsigned hGas hSize
+    hTimeBits hGasLimit hUnsigned hGas (.inl hHegota) hSize
   rcases stateTransition_of_simulateBlock_or h hFork hHegota hUnsigned hSenders hGas hBlob hRoot
     hCheck with ok | ⟨i, e, he, hE⟩
   · exact .inl ok
   · rcases hE with ⟨s, hs, rfl⟩ | ⟨c, rfl⟩
     · exact .inr ⟨i, s, hs, he⟩
-    · exact absurd he (stateTransition_ne_invalidTransaction_missingCode _ _ _ available i c)
+    · exact absurd he
+        (stateTransition_ne_invalidTransaction_missingCode _ _ (.inl hHegota) _ available
+          i c)
 
 end EthLib.Execution.Rpc

@@ -539,15 +539,19 @@ def BodyBurns (config : ChainConfig) (env : BlockEnvironment fork)
       .ok output.block ∧
     output.gas = txs.gas ∧ output.cumulativeGasUsed = txs.cumulativeGasUsed
 
-/-- Every body that runs certifies its system calls, its transactions and its request calls. -/
+/-- Every body that runs certifies its system calls, its transactions and its request calls.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem applyBody_bodyBurns {config : ChainConfig} {env : BlockEnvironment fork}
-    {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    {start : BlockState} {output : BlockOutput fork}
     (h : applyBody config env block start = .ok output) :
     ∃ losses, BodyBurns config env block start output losses := by
   obtain ⟨dao, system, txs, withdrawn, requested, hdao, hsystem, htxs, hshapella, hnot,
     hrequests, hrewarded, -, -, hgas, hcumulative⟩ := applyBody_eq_ok h
   obtain ⟨startLog, startBurns⟩ := startSystemCalls_startSystemCallsBurns hsystem
-  obtain ⟨txLosses, txBurns⟩ := fold_transactionsBurns htxs
+  obtain ⟨txLosses, txBurns⟩ := fold_transactionsBurns (applyTransactions_fold_regular regular htxs)
   obtain ⟨requestLog, requestBurns⟩ := blockRequests_blockRequestsBurns hrequests
   refine ⟨⟨startLog, txLosses, requestLog⟩,
     dao, system, txs, withdrawn, requested, hdao, startBurns, txBurns, ?_, requestBurns,
@@ -616,8 +620,11 @@ theorem BodyBurns.total_eq_zero_of_glamsterdam {config : ChainConfig} {env : Blo
 
 /-- A block that the transition accepts changes the supply exactly as its run gives.
 
-The fees come from the gas counts of the body, so the form also holds from Glamsterdam. -/
+The fees come from the gas counts of the body, so the form also holds from Glamsterdam.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_supply_eq {chain : BlockChain} {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output losses,
       recentHashes chain.recent = .ok hashes ∧
@@ -635,7 +642,7 @@ theorem stateTransition_supply_eq {chain : BlockChain} {block : Block fork Trans
           output.toBodyOutput + losses.total = chain.state.supply + createdWei block := by
   obtain ⟨-, -, hcheck, hashes, output, _, hhashes, houtput, -, -, hpost⟩ :=
     stateTransition_eq_ok h
-  obtain ⟨losses, certificate⟩ := applyBody_bodyBurns houtput
+  obtain ⟨losses, certificate⟩ := applyBody_bodyBurns regular houtput
   refine ⟨hashes, output, losses, hhashes, houtput, certificate, ?_⟩
   rw [hpost, ← TransactionState.supply_ofBlock, ← TransactionState.supply_ofPreState]
   exact certificate.supply_eq fun hparis =>

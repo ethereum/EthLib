@@ -205,9 +205,12 @@ include hyp safe hfork frames framesState
 
 Each call that runs `code` at `address` must keep them, with the gas meter of the fork.
 
-No system call and no transaction of the body may output or set a code that collides with `code`. -/
+No system call and no transaction of the body may output or set a code that collides with `code`.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (h : applyBody config env block start = .ok output)
     (apart : BodyApart code config env block start)
     (good : GoodAt address code Inv (.ofBlock start)) :
@@ -253,8 +256,7 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       exact hmid
   -- The transactions.
   have h₂ : P txs.body.block := by
-    have hTxs' := hTxs
-    rw [applyTransactions_unfold] at hTxs'
+    have hTxs' := applyTransactions_fold_regular regular hTxs
     refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.block)
       (fun before item after visits hb hstep => ?_) h₁ hTxs'
     obtain ⟨tx, index⟩ := item
@@ -288,15 +290,18 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
 
 Each call that runs `code` at `address` must keep them, with the gas meter of the fork.
 
-No system call and no transaction of the block may output or set a code that collides. -/
+No system call and no transaction of the block may output or set a code that collides.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post)
     (apart : BlockApart code chain block)
     (good : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) := by
   obtain ⟨-, -, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ :=
-    goodAt_applyBody hyp safe hfork frames framesState hbody (apart hashes hhashes) good
+    goodAt_applyBody hyp safe hfork frames framesState regular hbody (apart hashes hhashes) good
   have hacc := State.BlockState.getAccount_applyChanges output.block address
   refine ⟨⟨by rw [hacc]; exact hhash, ?_⟩, ?_⟩
   · have e : (TransactionState.ofBlock ⟨output.block.applyChanges, ∅, ∅, ∅, ∅⟩).getCode
@@ -337,12 +342,16 @@ theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
       FramesKeepCode address code fork StateGasMeter Inv)
     -- No system call and no transaction of the block stores a code that collides with `code`.
     (apart : ∀ chain fork block, allowed chain fork block → BlockApart code chain block)
+    -- From Hegotá, each block holds no frame transaction.
+    (regular : ∀ chain fork block, allowed chain fork block →
+      fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {chain chain' : BlockChain} (reaches : chain.Reaches allowed chain')
     (start : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
   reaches.invariant (P := fun state => GoodAt address code Inv (.ofBlock ⟨state, ∅, ∅, ∅, ∅⟩))
     (fun hallowed transition good => goodAt_stateTransition hyp safe (hforks _ _ _ hallowed)
-      (frames _ _ _ hallowed) (framesState _ _ _ hallowed) transition (apart _ _ _ hallowed) good)
+      (frames _ _ _ hallowed) (framesState _ _ _ hallowed) (regular _ _ _ hallowed) transition
+      (apart _ _ _ hallowed) good)
     start
 
 end EthLib.Execution.Blocks

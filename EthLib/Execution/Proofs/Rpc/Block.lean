@@ -285,11 +285,13 @@ namespace ChainView
 theorem Valid.exists_recoverSender {v : ChainView} {checkSeal : Bool}
     (hv : v.Valid checkSeal) {i : Nat} (hi : i + 1 < v.canonical.length) :
     ∀ tx ∈ v.canonical[i + 1].block.transactions,
+      (v.canonical[i + 1].fork < .hegota ∨ tx.isFrame = false) →
       ∃ sender, recoverSender v.canonical[i + 1].fork tx = .ok sender := by
-  intro tx htx
+  intro tx htx regular
   obtain ⟨index, hlt, hget⟩ := List.getElem_of_mem htx
   obtain ⟨_, _, _, _, _, -, -, -, -, hnext⟩ :=
     hv.applyTransaction_at hi (index := index) (by rw [List.getElem?_eq_getElem hlt, hget])
+      regular
   obtain ⟨inc, -, hinc, -⟩ := Blocks.applyTransaction_eq_ok hnext
   exact ⟨inc.sender, (checkInclusion_ok hinc).1⟩
 
@@ -297,9 +299,13 @@ theorem Valid.exists_recoverSender {v : ChainView} {checkSeal : Bool}
 
 The writer gives its object exactly when the block has an RLP form.
 
-This holds whether or not the transactions are hydrated. -/
+This holds whether or not the transactions are hydrated.
+
+From Hegotá, the block must hold no frame transaction, which has no object yet. -/
 theorem Valid.exists_blockJson_eq_ok_iff {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
-    {i : Nat} (hi : i + 1 < v.canonical.length) (full : Bool) :
+    {i : Nat} (hi : i + 1 < v.canonical.length)
+    (regular : v.canonical[i + 1].fork < .hegota ∨
+      ∀ tx ∈ v.canonical[i + 1].block.transactions, tx.isFrame = false) (full : Bool) :
     (∃ j, v.canonical[i + 1].blockJson full = .ok j) ↔
       ∃ raw, v.canonical[i + 1].rawBlock = .ok raw := by
   constructor
@@ -307,7 +313,8 @@ theorem Valid.exists_blockJson_eq_ok_iff {v : ChainView} {checkSeal : Bool} (hv 
     obtain ⟨raw, hraw, -⟩ := size_blockJson hj
     exact ⟨raw, hraw⟩
   · rintro ⟨raw, hraw⟩
-    exact blockJson_of_rawBlock full hraw (Valid.exists_recoverSender hv hi)
+    exact blockJson_of_rawBlock full hraw fun tx htx =>
+      Valid.exists_recoverSender hv hi tx htx (regular.imp_right fun hall => hall tx htx)
 
 /-- In a valid view, from Fusaka, a canonical block after the lowest has an RLP form.
 
@@ -329,15 +336,19 @@ theorem Valid.exists_rawBlock_of_fusaka_le {v : ChainView} {checkSeal : Bool}
 
 /-- In a valid view, from Fusaka, the writer gives the object of a canonical block after the lowest.
 
-Its size is the length of the RLP form of the block, at most 8 MiB. -/
+Its size is the length of the RLP form of the block, at most 8 MiB.
+
+From Hegotá, the block must hold no frame transaction, which has no object yet. -/
 theorem Valid.exists_blockJson_of_fusaka_le {v : ChainView} {checkSeal : Bool}
     (hv : v.Valid checkSeal) {i : Nat} (hi : i + 1 < v.canonical.length)
-    (hf : .fusaka ≤ v.canonical[i + 1].fork) (full : Bool) :
+    (hf : .fusaka ≤ v.canonical[i + 1].fork)
+    (regular : v.canonical[i + 1].fork < .hegota ∨
+      ∀ tx ∈ v.canonical[i + 1].block.transactions, tx.isFrame = false) (full : Bool) :
     ∃ j raw, v.canonical[i + 1].blockJson full = .ok j ∧ v.canonical[i + 1].rawBlock = .ok raw ∧
       j.getObjVal? "size" = .ok (quantityJson raw.size) ∧
         raw.size ≤ Blocks.MAX_RLP_BLOCK_SIZE := by
   obtain ⟨raw, hraw, hle⟩ := Valid.exists_rawBlock_of_fusaka_le hv hi hf
-  obtain ⟨j, hj⟩ := (Valid.exists_blockJson_eq_ok_iff hv hi full).mpr ⟨raw, hraw⟩
+  obtain ⟨j, hj⟩ := (Valid.exists_blockJson_eq_ok_iff hv hi regular full).mpr ⟨raw, hraw⟩
   obtain ⟨raw', hraw', hs⟩ := size_blockJson hj
   cases hraw.symm.trans hraw'
   exact ⟨j, raw, hj, hraw, hs, hle⟩

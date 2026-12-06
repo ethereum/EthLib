@@ -191,6 +191,9 @@ structure BodyLeaves (config : ChainConfig) (env : BlockEnvironment fork)
     checkInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok included →
       processTransaction env before.block included tx = .ok out → Out out.state := by
     intros; trivial
+  /-- A frame transaction before Hegotá, whose type does not exist, fails in the property. -/
+  frameRejected : ∀ index, P (.invalidTransaction index
+    (.transaction (.unsupportedType FrameTransactions.FRAME_TX_TYPE)))
   /-- A transaction keeps the first invariant. -/
   transaction_inv : ∀ (before after : BodyOutput fork) index tx, Inv before.block →
     applyTransaction env index before tx = .ok after → Inv after.block := by
@@ -271,15 +274,40 @@ private theorem errorsMeet_applyTransaction (leaves : BodyLeaves config env bloc
   · exact ErrorsMeet.bind (ErrorsMeet.map _ (leaves.plain_mapError fun _ =>
       ⟨nofun, nofun, nofun, nofun⟩)) fun _ _ => ErrorsMeet.pure _
 
-/-- The transactions of the body meet the property. -/
+/-- The transactions of the body meet the property.
+
+From Hegotá, the body must hold no frame transaction. -/
 private theorem errorsMeet_applyTransactions
     (leaves : BodyLeaves config env block P Inv Inv' Out) {body : BodyState}
-    (transactions : List Transaction) (inv : Inv body.block) :
-    ErrorsMeet P (applyTransactions env body transactions) := fun _ h =>
-  foldlM_error_of_step (fun before : BodyOutput fork => Inv before.block) P
-    (fun _ _ _ hb hstep => leaves.transaction_inv _ _ _ _ hb hstep)
-    (fun _ _ e hb h => leaves.errorsMeet_applyTransaction _ hb e h)
-    (b := ⟨body, .zero, 0, [], [], []⟩) inv h
+    (transactions : List Transaction)
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
+    (inv : Inv body.block) :
+    ErrorsMeet P (applyTransactions env body transactions) := fun _ h => by
+  rcases regular with hlt | hall
+  · rw [applyTransactions_unfold] at h
+    refine foldlM_error_of_step (fun before : BodyOutput fork => Inv before.block) P
+      (fun _ _ _ hb hstep => leaves.transaction_inv _ _ _ _ hb
+        (applyBodyTransaction_regular hstep (.inl hlt)).2) ?_
+      (b := ⟨body, .zero, 0, [], [], []⟩) inv h
+    rintro b ⟨tx, index⟩ e hb he
+    dsimp only at he
+    cases hframe : tx.isFrame
+    · rw [applyBodyTransaction_of_not_frame _ _ _ _ hframe] at he
+      exact leaves.errorsMeet_applyTransaction _ hb e he
+    · -- Before Hegotá, a frame transaction fails because its type does not exist.
+      cases tx with
+      | frame frame =>
+        rw [applyBodyTransaction_unfold] at he
+        dsimp only at he
+        rw [applyFrameTransaction_of_lt_hegota hlt] at he
+        cases he
+        exact leaves.frameRejected index
+      | _ => cases hframe
+  · rw [applyTransactions_eq_of_regular hall] at h
+    exact foldlM_error_of_step (fun before : BodyOutput fork => Inv before.block) P
+      (fun _ _ _ hb hstep => leaves.transaction_inv _ _ _ _ hb hstep)
+      (fun _ _ e hb h => leaves.errorsMeet_applyTransaction _ hb e h)
+      (b := ⟨body, .zero, 0, [], [], []⟩) inv h
 
 /-- A checked call to a request contract meets the property. -/
 private theorem errorsMeet_checkedSystemCall
@@ -360,8 +388,11 @@ private theorem errorsMeet_accessListHashOf (leaves : BodyLeaves config env bloc
     exact ErrorsMeet.map _ (leaves.plain_mapError fun _ => ⟨nofun, nofun, nofun, nofun⟩)
   · exact ErrorsMeet.pure _
 
-/-- The body of a block fails only in the property, from a block state of the first invariant. -/
+/-- The body of a block fails only in the property, from a block state of the first invariant.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem errorsMeet_applyBody (leaves : BodyLeaves config env block P Inv Inv' Out)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {start : BlockState} (inv : Inv start) : ErrorsMeet P (applyBody config env block start) := by
   rw [applyBody_unfold]
   refine ErrorsMeet.bind ?_ fun state hstate => ?_
@@ -372,10 +403,11 @@ theorem errorsMeet_applyBody (leaves : BodyLeaves config env block P Inv Inv' Ou
   have i1 := leaves.dao_inv _ _ inv hstate
   refine ErrorsMeet.bind (ErrorsMeet.aborted (leaves.start (.init state) i1)) fun body hbody => ?_
   have i2 := leaves.start_inv _ _ i1 (mapError_ok_iff.mp hbody)
-  refine ErrorsMeet.bind (leaves.errorsMeet_applyTransactions _ i2) fun output houtput => ?_
-  have i3 : Inv output.block := foldlM_ok_invariant (fun before : BodyOutput fork =>
-    Inv before.block) (fun _ _ _ hb hstep => leaves.transaction_inv _ _ _ _ hb hstep)
-    (b := ⟨body, .zero, 0, [], [], []⟩) i2 houtput
+  refine ErrorsMeet.bind (leaves.errorsMeet_applyTransactions _ regular i2)
+    fun output houtput => ?_
+  have i3 : Inv output.block := applyTransactions_invariant_regular regular
+    (fun before : BodyOutput fork => Inv before.block)
+    (fun hb hstep => leaves.transaction_inv _ _ _ _ hb hstep) i2 houtput
   dsimp only
   have rest : ∀ b : BodyState, Inv' b.block → ErrorsMeet P (do
       let (body, requests) ← blockRequests config.depositContractAddress env b output.logs

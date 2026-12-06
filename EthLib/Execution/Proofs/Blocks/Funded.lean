@@ -76,6 +76,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
       (fun _ _ _ _ _ => trivial) trivial
   inclusion _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   -- Each transaction runs only once it passes its checks on the state it runs on.
+  frameRejected _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   process _ _ _ _ included :=
     StateErrorOf.not_aborted (Transactions.processTransaction_ne_insufficientBalance included)
   join body tx _ := StateErrorOf.not_state fun a =>
@@ -93,18 +94,25 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
 
 /-- The body of a block never fails with the state error for a short balance.
 
-That holds in a call and outside one. -/
+That holds in a call and outside one.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem applyBody_ne_insufficientBalance (config : ChainConfig) (env : BlockEnvironment fork)
-    (block : Block fork Transaction) (start : BlockState) (address : Address) :
+    (block : Block fork Transaction)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    (start : BlockState) (address : Address) :
     applyBody config env block start ≠ .error (.aborted (.state (.insufficientBalance address))) ∧
       applyBody config env block start ≠ .error (.state (.insufficientBalance address)) :=
-  ⟨fun h => (leaves config env block).errorsMeet_applyBody trivial _ h ⟨address, .inl rfl⟩,
-    fun h => (leaves config env block).errorsMeet_applyBody trivial _ h ⟨address, .inr rfl⟩⟩
+  ⟨fun h => (leaves config env block).errorsMeet_applyBody regular trivial _ h ⟨address, .inl rfl⟩,
+    fun h => (leaves config env block).errorsMeet_applyBody regular trivial _ h ⟨address, .inr rfl⟩⟩
 
 /-- The transition of a block never fails with the state error for a short balance, on any state.
 
-That holds in a call and outside one. -/
+That holds in a call and outside one.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_ne_insufficientBalance (chain : BlockChain) (block : Block fork Transaction)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (checkSeal : Bool) (address : Address) :
     stateTransition chain block checkSeal ≠
         .error (.aborted (.state (.insufficientBalance address))) ∧
@@ -112,7 +120,7 @@ theorem stateTransition_ne_insufficientBalance (chain : BlockChain) (block : Blo
   have fails : ErrorsMeet (¬Short ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
       (fun _ ⟨_, h⟩ => by rcases h with h | h <;> cases h)
-      fun _ => (leaves _ _ _).errorsMeet_applyBody trivial
+      fun _ => (leaves _ _ _).errorsMeet_applyBody regular trivial
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 
 end EthLib.Execution.Blocks

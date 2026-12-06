@@ -213,7 +213,8 @@ private theorem zipWith_sub_append (c : List Nat) (start x : Nat) :
 private theorem applyTransactions_append {env : BlockEnvironment fork} {body : BodyState}
     {l : List Transaction} {tx : Transaction} :
     applyTransactions env body (l ++ [tx]) =
-      applyTransactions env body l >>= fun before => applyTransaction env l.length before tx := by
+      applyTransactions env body l >>= fun before =>
+        applyBodyTransaction env l.length before tx := by
   simp [applyTransactions_unfold, List.zipIdx_append, List.foldlM_append]
 
 /-- A property of every list follows from the empty list and from adding one value at the end. -/
@@ -232,7 +233,7 @@ The priority fees of the run sum those of the output of each transaction, at the
 
 The run of each transaction follows the run of those before it. -/
 private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {body : BodyState}
-    (baseFee : Nat) {l : List Transaction} {output : BodyOutput fork}
+    (hfork : fork < .hegota) (baseFee : Nat) {l : List Transaction} {output : BodyOutput fork}
     (h : applyTransactions env body l = .ok output) :
     (output.receipts.map (·.2.cumulativeGasUsed)).getLast?.getD 0 = output.cumulativeGasUsed ∧
       ∃ outs : List TransactionOutput, outs.length = l.length ∧
@@ -251,11 +252,12 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
   | append_singleton l tx ih =>
     rw [applyTransactions_append] at h
     obtain ⟨before, hBefore, hStep⟩ := bind_ok_iff.mp h
+    obtain ⟨-, hStep⟩ := applyBodyTransaction_regular hStep (.inl hfork)
     obtain ⟨hLast, outs, hOuts, hSum, hRuns⟩ := ih hBefore
     have hLen := applyTransactions_receipts_length hBefore
     obtain ⟨included, out, hInc, hProc, -, hCum, -⟩ := applyTransaction_eq_ok hStep
     obtain ⟨outcome, logs, hReceipts⟩ := applyTransaction_receipts hStep
-    refine ⟨by simp [hReceipts, makeReceipt], outs ++ [out], by simp [hOuts], ?_, ?_⟩
+    refine ⟨by simp [hReceipts], outs ++ [out], by simp [hOuts], ?_, ?_⟩
     · have hUsed : (List.zipWith (· - ·) (before.receipts.map (·.2.cumulativeGasUsed))
           (0 :: before.receipts.map (·.2.cumulativeGasUsed))).length = l.length := by
         simp [hLen]
@@ -264,7 +266,8 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
         List.zipWith_append hOuts.symm, List.sum_append, List.sum_append]
       simp only [priorityFees] at hSum
       rw [hSum]
-      simp only [makeReceipt, hLast, hCum, Nat.add_sub_cancel_left, List.zipWith_cons_cons,
+      simp only [cumulativeGasUsed_makeReceipt, hLast, hCum, Nat.add_sub_cancel_left,
+        List.zipWith_cons_cons,
         List.zipWith_nil_left, List.sum_cons, List.sum_nil]
     · intro i hi
       simp only [List.length_append, List.length_cons, List.length_nil] at hi
@@ -318,8 +321,12 @@ theorem blockValue_of_buildPayload
   obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp hR
   obtain ⟨state, body, txs, hDao, hStart, hTxs, hReceipts⟩ := applyBody_receipts hApply
   rw [hBlock]
+  -- A build runs only before Hegotá.
+  have hfork : fork < .hegota := Nat.lt_of_not_le fun hle => by
+    rw [buildPayload_eq_error_of_hegota_le hle] at h
+    cases h
   obtain ⟨-, outs, hOuts, hSum, hRuns⟩ :=
-    applyTransactions_priorityFees (baseFeeOf (blockEnvironment chain.config hashes
+    applyTransactions_priorityFees hfork (baseFeeOf (blockEnvironment chain.config hashes
       (buildHeader chain.config parent parentHash attributes choices) chain.parentFork)) hTxs
   refine ⟨hashes, state, body, outs, hHashes, hDao, hStart, hOuts, ?_, fun i hi => ?_⟩
   · rw [hValue, hReceipts]

@@ -8,6 +8,7 @@ public import EthLib.Execution.Proofs.Blocks.AccessListBuilder
 public import EthLib.Execution.Proofs.Blocks.Validate
 public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Proofs.Blocks.Unfold
+public import EthLib.Execution.Proofs.Transactions.FrameInclusion
 
 /-!
 # Proofs: the state transition of a block
@@ -431,10 +432,10 @@ The receipt has a successful status exactly when the result has no error. -/
 theorem applyTransaction_status {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
     (hb : .byzantium ≤ fork) (h : applyTransaction env index before tx overrides = .ok after) :
-    ∃ (result : TransactionResult) (receipt : Receipt fork),
+    ∃ (result : TransactionResult) (gas : Nat) (bloom : Bytes256) (logs : List Log),
       after.results = before.results ++ [result] ∧
-      after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
-      receipt.outcome = .status hb result.error.isNone := by
+      after.receipts = before.receipts ++
+        [(tx.type, .regular (.status hb result.error.isNone) gas bloom logs)] := by
   rw [applyTransaction_unfold] at h
   obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
   obtain ⟨out, -, h⟩ := bind_ok_iff.mp h
@@ -444,7 +445,167 @@ theorem applyTransaction_status {env : BlockEnvironment fork} {index : Nat}
   obtain ⟨_, hOutcome, h⟩ := bind_ok_iff.mp h
   cases hOutcome
   cases h
-  exact ⟨_, _, rfl, rfl, rfl⟩
+  exact ⟨_, _, _, _, rfl, rfl⟩
+
+/-- The logs of a frame transaction are the logs of its frame receipts, in order. -/
+theorem processFrameTransaction_logs {env : BlockEnvironment fork} {validation : FrameValidation}
+    {txEnv : FrameTxEnv} {fees : FrameFees} {baseFee blobBaseFee : Nat}
+    {state : State.TransactionState} {precompiles : Address → Option Address}
+    {out : FrameTxOutput}
+    (h : processFrameTransaction fork env validation txEnv fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    out.logs = out.receipts.flatMap (·.logs) := by
+  unfold processFrameTransaction at h
+  obtain ⟨run, -, h⟩ := bind_ok_iff.mp h
+  split at h
+  · rename_i payer _
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    simp [List.flatMap_def]
+  · cases h
+
+/-- The payer of a frame transaction pays at most the execution gas and the state gas of the block.
+
+The refund lowers what the payer pays, and never what the block counts. -/
+theorem settleFrameGas_gasUsed_le (standardGasLimit calldataFloor unused refund stateGas : Nat) :
+    (settleFrameGas standardGasLimit calldataFloor unused refund stateGas).gasUsed ≤
+      (settleFrameGas standardGasLimit calldataFloor unused refund stateGas).executionGas +
+        (settleFrameGas standardGasLimit calldataFloor unused refund stateGas).stateGas := by
+  simp only [settleFrameGas]
+  omega
+
+/-- The payer of a frame transaction that runs pays at most the gas that its block counts. -/
+theorem processFrameTransaction_gasUsed_le {env : BlockEnvironment fork}
+    {validation : FrameValidation} {txEnv : FrameTxEnv} {fees : FrameFees}
+    {baseFee blobBaseFee : Nat} {state : State.TransactionState}
+    {precompiles : Address → Option Address} {out : FrameTxOutput}
+    (h : processFrameTransaction fork env validation txEnv fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    out.settlement.gasUsed ≤ out.settlement.executionGas + out.settlement.stateGas := by
+  unfold processFrameTransaction at h
+  obtain ⟨run, -, h⟩ := bind_ok_iff.mp h
+  split at h
+  · obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact settleFrameGas_gasUsed_le ..
+  · cases h
+
+/-- A frame transaction that enters the body passes its checks, and its frames run.
+
+It adds the receipt of the frame transaction, the gas of its settlement and its logs. -/
+theorem applyFrameTransaction_eq_ok {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
+    {overrides : BodyOverrides}
+    (h : applyFrameTransaction (N := Except BlockError) env index before tx overrides =
+      .ok after) :
+    ∃ (included : FrameIncluded fork) (out : FrameTxOutput),
+      checkFrameInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok included ∧
+      processFrameTransaction fork env included.validation (included.env tx) included.fees
+        (baseFeeOf env) (blobGasPriceOf env) included.state overrides.precompiles = .ok out ∧
+      (before.body.beginIndex (index + 1)).join out.state = .ok after.body ∧
+      after.gas = before.gas.add ⟨out.settlement.executionGas, out.settlement.stateGas,
+        Fees.BlobBaseFee.calculateTotalBlobGas (.frame tx)⟩ ∧
+      after.cumulativeGasUsed = before.cumulativeGasUsed + out.settlement.gasUsed ∧
+      after.receipts = before.receipts ++ [(FrameTransactions.FRAME_TX_TYPE,
+        .frame included.since after.cumulativeGasUsed out.payer out.receipts)] ∧
+      after.logs = before.logs ++ out.logs ∧
+      after.results = before.results ++
+        [⟨.empty, out.settlement.executionGas + out.settlement.stateGas, none, out.logs⟩] := by
+  rw [applyFrameTransaction_unfold] at h
+  obtain ⟨included, hi, h⟩ := bind_ok_iff.mp h
+  obtain ⟨out, ho, h⟩ := bind_ok_iff.mp h
+  obtain ⟨body, hb, h⟩ := bind_ok_iff.mp h
+  cases h
+  exact ⟨included, out, mapError_ok_iff.mp hi, mapError_ok_iff.mp ho, mapError_ok_iff.mp hb,
+    rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Before Hegotá, a frame transaction makes its block invalid: its type does not exist. -/
+theorem applyFrameTransaction_of_lt_hegota {env : BlockEnvironment fork} {index : Nat}
+    {before : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
+    {overrides : BodyOverrides} (hlt : fork < .hegota) :
+    applyFrameTransaction (N := Except BlockError) env index before tx overrides =
+      .error (.invalidTransaction index (.transaction
+        (.unsupportedType FrameTransactions.FRAME_TX_TYPE))) := by
+  rw [applyFrameTransaction_unfold]
+  have hnot : ¬Fork.hegota ≤ fork := Nat.not_le_of_lt hlt
+  simp [checkFrameInclusion, hnot, throw, throwThe, MonadExceptOf.throw, Except.mapError, bind,
+    Except.bind]
+
+/-- A frame transaction is never invalid for the code of its sender, which it names. -/
+theorem applyFrameTransaction_ne_senderNotEoa {env : BlockEnvironment fork} {index : Nat}
+    {before : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
+    {overrides : BodyOverrides} (i : Nat) (address : Address) :
+    applyFrameTransaction (N := Except BlockError) env index before tx overrides ≠
+      .error (.invalidTransaction i (.senderNotEoa address)) := by
+  rw [applyFrameTransaction_unfold]
+  intro h
+  rcases bind_eq_error h with h | ⟨included, -, h⟩
+  · obtain ⟨e, he, heq⟩ := mapError_eq_error h
+    cases heq
+    rcases checkFrameInclusion_error he with ⟨_, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  rcases bind_eq_error h with h | ⟨out, -, h⟩
+  · obtain ⟨e, -, heq⟩ := mapError_eq_error h
+    cases e <;> cases heq
+  rcases bind_eq_error h with h | ⟨_, -, h⟩
+  · obtain ⟨_, -, heq⟩ := mapError_eq_error h
+    cases heq
+  · cases h
+
+/-- A transaction of a body that runs is one with one call, or a frame transaction from Hegotá. -/
+theorem applyBodyTransaction_cases {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (h : applyBodyTransaction env index before tx overrides = .ok after) :
+    (tx.isFrame = false ∧ applyTransaction env index before tx overrides = .ok after) ∨
+      ∃ frame, tx = .frame frame ∧ Fork.hegota ≤ fork ∧
+        applyFrameTransaction (N := Except BlockError) env index before frame overrides =
+          .ok after := by
+  rw [applyBodyTransaction_unfold] at h
+  cases tx with
+  | frame frame =>
+    obtain ⟨included, -⟩ := applyFrameTransaction_eq_ok h
+    exact .inr ⟨frame, rfl, included.since, h⟩
+  | _ => exact .inl ⟨rfl, h⟩
+
+/-- Before Hegotá, or for a transaction with one call, a body runs the transaction with its call.
+-/
+theorem applyBodyTransaction_regular {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (h : applyBodyTransaction env index before tx overrides = .ok after)
+    (regular : fork < .hegota ∨ tx.isFrame = false) :
+    tx.isFrame = false ∧ applyTransaction env index before tx overrides = .ok after := by
+  rcases applyBodyTransaction_cases h with h | ⟨frame, rfl, hf, -⟩
+  · exact h
+  · rcases regular with hlt | hfr
+    · exact absurd hf (Nat.not_le_of_lt hlt)
+    · cases hfr
+
+/-- A transaction that enters the body adds one receipt and one result.
+
+The receipt has the new cumulative gas and the filter of its logs, which the body adds. -/
+theorem applyBodyTransaction_receipts {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (h : applyBodyTransaction env index before tx overrides = .ok after) :
+    ∃ receipt : Receipt fork, after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
+      receipt.cumulativeGasUsed = after.cumulativeGasUsed ∧
+      receipt.bloom = logsBloom receipt.logs ∧
+      before.cumulativeGasUsed ≤ after.cumulativeGasUsed ∧
+      after.results.length = before.results.length + 1 ∧
+      after.logs = before.logs ++ receipt.logs := by
+  rcases applyBodyTransaction_cases h with ⟨-, h⟩ | ⟨frame, rfl, -, h⟩
+  · rw [applyTransaction_unfold] at h
+    obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨out, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
+    dsimp only at h
+    split at h <;>
+      (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h
+       exact ⟨_, rfl, rfl, rfl, Nat.le_add_right _ _, by simp, rfl⟩)
+  · obtain ⟨included, out, -, ho, -, -, hcum, hr, hl, hres⟩ := applyFrameTransaction_eq_ok h
+    refine ⟨_, hr, rfl, rfl, by omega, by simp [hres], ?_⟩
+    rw [hl, processFrameTransaction_logs ho]
+    rfl
 
 /-- The transactions of a body that runs give as many results as receipts. -/
 theorem applyTransactions_results_length {env : BlockEnvironment fork} {body : BodyState}
@@ -454,9 +615,9 @@ theorem applyTransactions_results_length {env : BlockEnvironment fork} {body : B
   refine foldlM_ok_invariant (fun b : BodyOutput fork => b.results.length = b.receipts.length)
     ?_ rfl h
   rintro before ⟨tx, index⟩ after hBefore hStep
-  obtain ⟨_, _, -, -, hReceipts, hResults⟩ := applyTransaction_results hStep
-  rw [hResults, List.length_append, hBefore, hReceipts]
-  rfl
+  obtain ⟨_, hReceipts, -, -, -, hResults, -⟩ := applyBodyTransaction_receipts hStep
+  rw [hResults, hBefore, hReceipts]
+  simp
 
 /-- The transactions of a body that runs give one receipt each. -/
 theorem applyTransactions_receipts_length {env : BlockEnvironment fork} {body : BodyState}
@@ -465,8 +626,9 @@ theorem applyTransactions_receipts_length {env : BlockEnvironment fork} {body : 
     output.receipts.length = transactions.length := by
   have count := foldlM_ok_weighted (fun (b : BodyOutput fork) c => b.receipts.length = c)
     (fun _ => 1) (fun _ _ _ _ hBefore hStep => by
-      obtain ⟨_, _, -, -, hReceipts, -⟩ := applyTransaction_results hStep
-      rw [hReceipts, hBefore]) rfl h
+      obtain ⟨_, hReceipts, -⟩ := applyBodyTransaction_receipts hStep
+      rw [hReceipts, List.length_append, hBefore]
+      rfl) rfl h
   simpa [List.map_const', List.sum_replicate_nat] using count
 
 /-- A transaction that cannot enter its block makes the block invalid, with its error. -/
@@ -493,7 +655,7 @@ theorem applyTransactions_steps {env : BlockEnvironment fork} {body : BodyState}
     (R : BodyOutput fork → BodyOutput fork → Prop) (refl : ∀ a, R a a)
     (trans : ∀ {a b c}, R a b → R b c → R a c)
     -- Each transaction that enters the body relates the output before it to the output after it.
-    (step : ∀ {index before after tx}, applyTransaction env index before tx = .ok after →
+    (step : ∀ {index before after tx}, applyBodyTransaction env index before tx = .ok after →
       R before after)
     (h : applyTransactions env body transactions = .ok output) :
     -- Then the body before the first transaction is related to the end.
@@ -501,7 +663,7 @@ theorem applyTransactions_steps {env : BlockEnvironment fork} {body : BodyState}
       -- For the transaction at index `i`, from 0, the transactions before it run.
       applyTransactions env body (transactions.take i) = .ok before ∧
       -- That transaction then enters the body, and its result is related to the end.
-      applyTransaction env i before transactions[i] = .ok next ∧ R next output := by
+      applyBodyTransaction env i before transactions[i] = .ok next ∧ R next output := by
   obtain ⟨hStart, hSteps⟩ := foldlM_ok_steps R refl trans (fun _ _ _ hStep => step hStep) h
   refine ⟨hStart, fun i hi => ?_⟩
   obtain ⟨before, next, hBefore, hNext, hEnd⟩ := hSteps i (by simpa using hi)
@@ -510,6 +672,142 @@ theorem applyTransactions_steps {env : BlockEnvironment fork} {body : BodyState}
   rw [applyTransactions_unfold]
   rw [zipIdx_take]
   exact hBefore
+
+/-- A body with no frame transaction runs each transaction with its one call. -/
+theorem applyTransactions_eq_of_regular {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {overrides : BodyOverrides}
+    (regular : ∀ tx ∈ transactions, tx.isFrame = false) :
+    applyTransactions env body transactions overrides =
+      transactions.zipIdx.foldlM
+        (fun before (tx, index) => applyTransaction env index before tx overrides)
+        ⟨body, .zero, 0, [], [], []⟩ := by
+  rw [applyTransactions_unfold]
+  generalize (⟨body, .zero, 0, [], [], []⟩ : BodyOutput fork) = init
+  have hall : ∀ x ∈ transactions.zipIdx, x.1.isFrame = false :=
+    fun x hx => regular _ (List.fst_mem_of_mem_zipIdx hx)
+  generalize transactions.zipIdx = l at hall ⊢
+  induction l generalizing init with
+  | nil => rfl
+  | cons x l ih =>
+    rcases x with ⟨tx, index⟩
+    simp only [List.foldlM_cons]
+    rw [applyBodyTransaction_of_not_frame _ _ _ _ (hall _ List.mem_cons_self)]
+    congr 1
+    funext b
+    exact ih b fun y hy => hall y (List.mem_cons_of_mem _ hy)
+
+/-- Before Hegotá, or in a body with no frame transaction, the transactions run with one call each.
+-/
+theorem applyTransactions_fold_regular {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
+    (h : applyTransactions env body transactions overrides = .ok output) :
+    transactions.zipIdx.foldlM
+        (fun before (tx, index) => applyTransaction env index before tx overrides)
+        ⟨body, .zero, 0, [], [], []⟩ = .ok output := by
+  rcases regular with hlt | hall
+  · rw [applyTransactions_unfold] at h
+    generalize (⟨body, .zero, 0, [], [], []⟩ : BodyOutput fork) = init at h ⊢
+    generalize transactions.zipIdx = l at h ⊢
+    induction l generalizing init with
+    | nil => exact h
+    | cons x l ih =>
+      rcases x with ⟨tx, index⟩
+      rw [List.foldlM_cons] at h ⊢
+      obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp h
+      dsimp only at h1 ⊢
+      rw [(applyBodyTransaction_regular h1 (.inl hlt)).2]
+      exact ih mid h2
+  · rw [← applyTransactions_eq_of_regular hall]
+    exact h
+
+/-- A run of transactions reaches each of them, as with `applyTransactions_steps`.
+
+Before Hegotá, or in a body with no frame transaction, each runs with its one call. -/
+theorem applyTransactions_steps_regular {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {output : BodyOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
+    (R : BodyOutput fork → BodyOutput fork → Prop) (refl : ∀ a, R a a)
+    (trans : ∀ {a b c}, R a b → R b c → R a c)
+    (step : ∀ {index before after tx}, applyTransaction env index before tx = .ok after →
+      R before after)
+    (h : applyTransactions env body transactions = .ok output) :
+    R ⟨body, .zero, 0, [], [], []⟩ output ∧ ∀ i (hi : i < transactions.length), ∃ before next,
+      applyTransactions env body (transactions.take i) = .ok before ∧
+      transactions[i].isFrame = false ∧
+      applyTransaction env i before transactions[i] = .ok next ∧ R next output := by
+  rcases regular with hlt | hall
+  · obtain ⟨hStart, hSteps⟩ := applyTransactions_steps R refl trans
+      (fun hStep => step (applyBodyTransaction_regular hStep (.inl hlt)).2) h
+    refine ⟨hStart, fun i hi => ?_⟩
+    obtain ⟨before, next, hBefore, hNext, hEnd⟩ := hSteps i hi
+    obtain ⟨hFrame, hRun⟩ := applyBodyTransaction_regular hNext (.inl hlt)
+    exact ⟨before, next, hBefore, hFrame, hRun, hEnd⟩
+  · rw [applyTransactions_eq_of_regular hall] at h
+    obtain ⟨hStart, hSteps⟩ := foldlM_ok_steps R refl trans (fun _ _ _ hStep => step hStep) h
+    refine ⟨hStart, fun i hi => ?_⟩
+    obtain ⟨before, next, hBefore, hNext, hEnd⟩ := hSteps i (by simpa using hi)
+    simp only [List.getElem_zipIdx, Nat.zero_add] at hNext
+    refine ⟨before, next, ?_, hall _ (List.getElem_mem hi), hNext, hEnd⟩
+    rw [applyTransactions_eq_of_regular fun tx htx => hall tx (List.mem_of_mem_take htx)]
+    rw [zipIdx_take]
+    exact hBefore
+
+/-- A property of the body that each transaction keeps, the run of the transactions keeps. -/
+theorem applyTransactions_invariant {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    (P : BodyOutput fork → Prop)
+    (step : ∀ {index before after tx}, tx ∈ transactions → P before →
+      applyBodyTransaction env index before tx overrides = .ok after → P after)
+    (start : P ⟨body, .zero, 0, [], [], []⟩)
+    (h : applyTransactions env body transactions overrides = .ok output) : P output := by
+  rw [applyTransactions_unfold] at h
+  exact foldlM_ok_invariant_of_mem P
+    (fun _ x _ mem hb hstep => step (List.fst_mem_of_mem_zipIdx mem) hb hstep) start h
+
+/-- A property that each transaction with one call keeps, the run of the transactions keeps.
+
+It holds before Hegotá, or for a body with no frame transaction. -/
+theorem applyTransactions_invariant_regular {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
+    (P : BodyOutput fork → Prop)
+    (step : ∀ {index before after tx}, P before →
+      applyTransaction env index before tx overrides = .ok after → P after)
+    (start : P ⟨body, .zero, 0, [], [], []⟩)
+    (h : applyTransactions env body transactions overrides = .ok output) : P output :=
+  applyTransactions_invariant P (fun mem hb hstep =>
+    step hb (applyBodyTransaction_regular hstep
+      (regular.imp_right fun hall => hall _ mem)).2) start h
+
+/-- Before Hegotá, or in a body with no frame transaction, no receipt is a frame receipt. -/
+theorem applyTransactions_receipts_not_frame {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {output : BodyOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
+    (h : applyTransactions env body transactions = .ok output) :
+    ∀ p ∈ output.receipts, p.2.isFrame = false :=
+  applyTransactions_invariant_regular regular
+    (fun b : BodyOutput fork => ∀ p ∈ b.receipts, p.2.isFrame = false)
+    (fun hb hstep => by
+      obtain ⟨outcome, logs, hr⟩ := applyTransaction_receipts hstep
+      intro p hp
+      rw [hr] at hp
+      rcases List.mem_append.mp hp with hp | hp
+      · exact hb p hp
+      · cases List.mem_singleton.mp hp
+        rfl) (by simp) h
+
+/-- A transaction that enters the body joins its state to the body, at position `index + 1`. -/
+theorem applyBodyTransaction_join {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : Transaction}
+    (h : applyBodyTransaction env index before tx = .ok after) :
+    ∃ state : State.TransactionState,
+      (before.body.beginIndex (index + 1)).join state = .ok after.body := by
+  rcases applyBodyTransaction_cases h with ⟨-, h⟩ | ⟨frame, rfl, -, h⟩
+  · obtain ⟨_, out, -, -, -, -, hJoin⟩ := applyTransaction_eq_ok h
+    exact ⟨out.state, hJoin⟩
+  · obtain ⟨_, out, -, -, hJoin, -⟩ := applyFrameTransaction_eq_ok h
+    exact ⟨out.state, hJoin⟩
 
 /-- The receipts of the transactions of a body have the Bloom filters of their logs.
 
@@ -521,7 +819,7 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
       (output.receipts.map (·.2.cumulativeGasUsed)).Pairwise (· ≤ ·) ∧
       ∀ p ∈ output.receipts, p.2.cumulativeGasUsed ≤ output.cumulativeGasUsed := by
   have step : ∀ {index : Nat} {before after : BodyOutput fork} {tx : Transaction},
-      applyTransaction env index before tx = .ok after →
+      applyBodyTransaction env index before tx = .ok after →
       (((∀ p ∈ before.receipts, p.2.bloom = logsBloom p.2.logs) ∧
         (before.receipts.map (fun p : UInt8 × Receipt fork => p.2.cumulativeGasUsed)).Pairwise
           (· ≤ ·) ∧
@@ -531,29 +829,28 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
           (· ≤ ·) ∧
         ∀ p ∈ after.receipts, p.2.cumulativeGasUsed ≤ after.cumulativeGasUsed)) := by
     intro index before after tx hstep hinv
-    obtain ⟨outcome, logs, hr⟩ := applyTransaction_receipts hstep
-    obtain ⟨_, _, -, -, -, hcum, -⟩ := applyTransaction_eq_ok hstep
+    obtain ⟨receipt, hr, hcum, hbloom, hle, -⟩ := applyBodyTransaction_receipts hstep
     obtain ⟨hb, hp, hl⟩ := hinv
-    have hle : before.cumulativeGasUsed ≤ after.cumulativeGasUsed := by omega
     rw [hr]
     refine ⟨?_, ?_, ?_⟩
     · intro p hp
       rcases List.mem_append.mp hp with hp | hp
       · exact hb p hp
       · cases List.mem_singleton.mp hp
-        exact bloom_makeReceipt ..
+        exact hbloom
     · simp only [List.map_append, List.pairwise_append]
       refine ⟨hp, by simp, ?_⟩
       intro a ha b hb'
       obtain ⟨q, hq, rfl⟩ := List.mem_map.mp ha
       simp only [List.map_cons, List.map_nil, List.mem_singleton] at hb'
       subst hb'
+      rw [hcum]
       exact Nat.le_trans (hl q hq) hle
     · intro p hp
       rcases List.mem_append.mp hp with hp | hp
       · exact Nat.le_trans (hl p hp) hle
       · cases List.mem_singleton.mp hp
-        exact Nat.le_refl _
+        exact Nat.le_of_eq hcum
   obtain ⟨hR, -⟩ := applyTransactions_steps
     (fun a b : BodyOutput fork =>
       ((∀ p ∈ a.receipts, p.2.bloom = logsBloom p.2.logs) ∧

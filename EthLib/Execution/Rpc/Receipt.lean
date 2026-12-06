@@ -135,6 +135,15 @@ def receiptInfoJson (r : ReceiptInfo) : Json :=
       [("blobGasUsed", quantityJson used), ("blobGasPrice", quantityJson price)]
     | none => [])
 
+/-- The outcome of a receipt, or an error for a frame receipt.
+
+No schema of the API defines the receipt of a frame transaction yet.
+
+It has no status of its own, so EthLib's choice is code -32603 for it. -/
+def receiptOutcome {fork : Fork} : Receipt fork → Except RpcError (Hash32 ⊕ Bool)
+  | .regular outcome .. => .ok (outcomeOf outcome)
+  | .frame .. => .error (internalError.toRpcError (some "receipt: a frame receipt has no status"))
+
 namespace BlockRecord
 
 /-- The price per blob gas of a block, on a chain, or 0 before Dencun. -/
@@ -160,6 +169,7 @@ def logInfos (r : BlockRecord) (index firstLog : Nat) (hash : Hash32) (logs : Li
 The receipts before it used `before` gas, and wrote `firstLog` logs. -/
 def receiptInfo (r : BlockRecord) (config : ChainConfig) (index before firstLog : Nat)
     (tx : Transaction) (receipt : Receipt r.fork) : Except RpcError ReceiptInfo := do
+  let outcome ← receiptOutcome receipt
   -- The hash, the sender and the price per gas of the transaction.
   let info ← r.transactionInfo index tx
   -- Yellow Paper §7: a creation makes `B_{96..255}(KEC(RLP((s, n))))`, of sender `s` and nonce `n`.
@@ -190,7 +200,7 @@ def receiptInfo (r : BlockRecord) (config : ChainConfig) (index before firstLog 
            blockHash := r.hash, blockNumber := r.block.header.number, sender := info.sender
            to := tx.to, cumulativeGasUsed := receipt.cumulativeGasUsed
            gasUsed := receipt.cumulativeGasUsed - before, contractAddress, logs
-           logsBloom := receipt.bloom, outcome := outcomeOf receipt.outcome
+           logsBloom := receipt.bloom, outcome
            effectiveGasPrice := info.gasPrice, blob }
 
 /-- The cumulative gas of the first `k` receipts of a block: that of the last of them, or 0. -/

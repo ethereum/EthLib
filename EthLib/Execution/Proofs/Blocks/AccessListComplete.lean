@@ -66,11 +66,26 @@ theorem applyTransaction_covers {env : BlockEnvironment fork} {index : Nat}
 
 /-! ## The transactions -/
 
+/-- The transactions of a body extend the builder. -/
+theorem applyTransactions_extends {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions = .ok output) :
+    body.builder.Extends output.body.builder :=
+  (applyTransactions_steps
+    (fun a b : BodyOutput fork => a.body.builder.Extends b.body.builder)
+    (fun _ => Extends.refl _) (fun h h' => h.trans h')
+    (fun hStep => by
+      obtain ⟨_, hJoin⟩ := applyBodyTransaction_join hStep
+      exact (BodyState.join_covers hJoin).1) h).1
+
 /-- The builder at the end of the transactions covers the run of each of them.
 
-The transaction at index `i` of the list, from 0, runs after the transactions before it. -/
+The transaction at index `i` of the list, from 0, runs after the transactions before it.
+
+From Hegotá, the body must hold no frame transaction. -/
 theorem applyTransactions_covers {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
     (h : applyTransactions env body transactions = .ok output) :
     body.builder.Extends output.body.builder ∧
       ∀ i (hi : i < transactions.length), ∃ before included out,
@@ -79,12 +94,12 @@ theorem applyTransactions_covers {env : BlockEnvironment fork} {body : BodyState
           .ok included ∧
         processTransaction env before.block included transactions[i] = .ok out ∧
         output.body.builder.Covers out.state := by
-  obtain ⟨hExt, hSteps⟩ := applyTransactions_steps
+  obtain ⟨hExt, hSteps⟩ := applyTransactions_steps_regular regular
     (fun a b : BodyOutput fork => a.body.builder.Extends b.body.builder)
     (fun _ => Extends.refl _) (fun h h' => h.trans h')
     (fun hStep => by obtain ⟨-, -, -, -, hExt, -⟩ := applyTransaction_covers hStep; exact hExt) h
   refine ⟨hExt, fun i hi => ?_⟩
-  obtain ⟨before, next, hBefore, hNext, hEnd⟩ := hSteps i hi
+  obtain ⟨before, next, hBefore, -, hNext, hEnd⟩ := hSteps i hi
   obtain ⟨included, out, hIncluded, hOut, -, hCovers⟩ := applyTransaction_covers hNext
   exact ⟨before, included, out, hBefore, hIncluded, hOut, hCovers.mono hEnd⟩
 
@@ -261,7 +276,7 @@ theorem applyBody_covers {config : ChainConfig} {env : BlockEnvironment fork}
       exact Extends.refl _
   have hTxExt := hWExt.trans hReqExt
   obtain ⟨hStartExt, bumped, hBump, hBumpCovers, hStart⟩ := startSystemCalls_covers hBody
-  have hBodyExt := (applyTransactions_covers hTx).1.trans hTxExt
+  have hBodyExt := (applyTransactions_extends hTx).trans hTxExt
   refine ⟨state, body, txOutput, withdrawn, hState, hBody, hStartExt.trans hBodyExt,
     ⟨bumped, hBump, fun hl => ?_, fun hDencun => ?_⟩, hTx, hTxExt, fun hS => ?_, hNotW,
     hReqCovers⟩
@@ -276,9 +291,12 @@ theorem applyBody_covers {config : ChainConfig} {env : BlockEnvironment fork}
 
 /-- The builder at the end of a body covers the run of each of its transactions.
 
-The transaction at index `i` of the list, from 0, runs after the transactions before it. -/
+The transaction at index `i` of the list, from 0, runs after the transactions before it.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem applyBody_covers_transaction {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (h : applyBody config env block start = .ok output) :
     ∃ state body,
       daoTransfer config fork block.header.number start = .ok state ∧
@@ -292,7 +310,7 @@ theorem applyBody_covers_transaction {config : ChainConfig} {env : BlockEnvironm
   obtain ⟨state, body, txOutput, -, hState, hBody, -, -, hTx, hExt, -⟩ := applyBody_covers h
   refine ⟨state, body, hState, hBody, fun i hi => ?_⟩
   obtain ⟨before, included, out, hBefore, hIncluded, hOut, hCovers⟩ :=
-    (applyTransactions_covers hTx).2 i hi
+    (applyTransactions_covers regular hTx).2 i hi
   exact ⟨before, included, out, hBefore, hIncluded, hOut, hCovers.mono hExt⟩
 
 /-! ## The list of the block -/
@@ -301,9 +319,7 @@ theorem applyBody_covers_transaction {config : ChainConfig} {env : BlockEnvironm
 
 The hash in its header is the hash of the list that the builder built after the body.
 
-With the coverage of the body, that list holds what each call touched.
-
-From Hegota the transition is not yet specified, so this holds from Glamsterdam up to Hegota. -/
+With the coverage of the body, that list holds what each call touched. -/
 theorem stateTransition_accessList {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (hFork : .glamsterdam ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post) :
@@ -322,7 +338,7 @@ theorem stateTransition_accessList {chain : BlockChain} {block : Block fork Tran
 
 /-- From Glamsterdam, a block that passes the transition commits to a list that covers its body.
 
-From Hegota the transition is not yet specified, so this holds from Glamsterdam up to Hegota. -/
+Its transactions are covered when they hold no frame transaction, or before Hegotá. -/
 theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (hFork : .glamsterdam ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post) :
@@ -353,12 +369,13 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
       startSystemCalls env block.header.parentHash (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok body ∧
       applyTransactions env body block.transactions = .ok txOutput ∧
       -- It covers the run of each transaction, from the body after the transactions before it.
-      (∀ i (hi : i < block.transactions.length), ∃ before included out,
-        applyTransactions env body (block.transactions.take i) = .ok before ∧
-        checkInclusion env.chainId env before.gas (.ofBlock before.block)
-          block.transactions[i] = .ok included ∧
-        processTransaction env before.block included block.transactions[i] = .ok out ∧
-        output.body.builder.build.Covers out.state) ∧
+      ((fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false) →
+        ∀ i (hi : i < block.transactions.length), ∃ before included out,
+          applyTransactions env body (block.transactions.take i) = .ok before ∧
+          checkInclusion env.chainId env before.gas (.ofBlock before.block)
+            block.transactions[i] = .ok included ∧
+          processTransaction env before.block included block.transactions[i] = .ok out ∧
+          output.body.builder.build.Covers out.state) ∧
       -- It covers the withdrawals.
       (∃ tx,
         withdrawalState fork txOutput.body.block
@@ -385,12 +402,12 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
   -- The list of a builder that covers a call covers that call too.
   refine ⟨hashes, _, output, body, txOutput, withdrawn, hHashes, rfl, hOutput, hHash,
     ⟨bumped, out, mid, out', hBump, fun hl => ?_, hOut, hMid, hOut', hCovers.build,
-      hCovers'.build⟩, hBody, hTx, fun i hi => ?_, ⟨tx, hTxState, hJoin, hCoversTx.build⟩,
+      hCovers'.build⟩, hBody, hTx, fun regular i hi => ?_, ⟨tx, hTxState, hJoin, hCoversTx.build⟩,
     fun j hj => ?_⟩
   · obtain ⟨tx, htx, hJoin, hCovers⟩ := hBumpCovers hl
     exact ⟨tx, htx, hJoin, hCovers.build⟩
   · obtain ⟨before, included, out, hBefore, hIncluded, hRun, hCoversRun⟩ :=
-      (applyTransactions_covers hTx).2 i hi
+      (applyTransactions_covers regular hTx).2 i hi
     exact ⟨before, included, out, hBefore, hIncluded, hRun, (hCoversRun.mono hExt).build⟩
   · obtain ⟨mid, out, hMid, hCall, hCoversCall⟩ := hRequests hPectra j hj
     exact ⟨mid, out, hMid, hCall, hCoversCall.build⟩

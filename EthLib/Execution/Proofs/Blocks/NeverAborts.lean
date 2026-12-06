@@ -59,16 +59,16 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     intro error
     cases error with
     | noAccount a =>
-      exact stateTransition_ne_noAccount chain block checkSeal a |>.imp (· ∘ (· ▸ h))
+      exact stateTransition_ne_noAccount chain block (.inl before) checkSeal a |>.imp (· ∘ (· ▸ h))
         (· ∘ (· ▸ h))
     | missingCode c =>
-      exact stateTransition_ne_missingCode chain block checkSeal available c |>.imp
+      exact stateTransition_ne_missingCode chain block (.inl before) checkSeal available c |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | insufficientBalance a =>
-      exact stateTransition_ne_insufficientBalance chain block checkSeal a |>.imp
+      exact stateTransition_ne_insufficientBalance chain block (.inl before) checkSeal a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | balanceOverflow a =>
-      exact stateTransition_ne_balanceOverflow chain block checkSeal room a |>.imp
+      exact stateTransition_ne_balanceOverflow chain block (.inl before) checkSeal room a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
   refine ⟨fun error he => ?_, fun error he => (noState error).2 he, fun address error he => ?_,
     fun index codeHash he => ?_⟩
@@ -77,9 +77,9 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     obtain ⟨s, rfl⟩ := stateTransition_aborted before hfit hwords h
     exact (noState s).1 rfl
   · subst he
-    exact stateTransition_systemCallFailed h
+    exact stateTransition_systemCallFailed (.inl before) h
   · subst he
-    exact stateTransition_ne_invalidTransaction_missingCode chain block checkSeal available index
-      codeHash h
+    exact stateTransition_ne_invalidTransaction_missingCode chain block (.inl before) checkSeal
+      available index codeHash h
 
 end EthLib.Execution.Blocks

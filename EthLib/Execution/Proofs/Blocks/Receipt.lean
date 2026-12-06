@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Blocks.Receipt
 public import EthLib.Execution.Proofs.Blocks.Bloom
 public import EthLib.Execution.Proofs.Transactions.Envelope
+public import EthLib.Serialization.Proofs.Rlp.Scalar
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -57,17 +58,72 @@ instance : LawfulCodec (Outcome fork) where
     · obtain ⟨root, hRoot, rfl⟩ := map_ok_iff.mp h
       exact LawfulCodec.toItem_of_ofItem (α := Hash32) hRoot
 
--- At every fork, the RLP codec of a receipt is lawful.
-instance : LawfulCodec (Receipt fork) where
+-- The RLP codec of a frame status is lawful.
+instance : LawfulCodec Evm.FrameStatus where
+  ofItem_toItem s := by
+    cases s <;> simp [Codec.ofItem, Codec.toItem, Evm.FrameStatus.code, toScalar_scalar, bind,
+      Except.bind, pure, Except.pure]
+  toItem_of_ofItem {item s} h := by
+    simp only [Codec.ofItem, bind, Except.bind] at h
+    cases hn : item.toScalar with
+    | error e => simp [hn] at h
+    | ok n =>
+      rw [eq_scalar_of_toScalar _ _ hn]
+      simp only [hn] at h
+      split at h <;> first
+        | (cases h; rfl)
+        | simp [throw, throwThe, MonadExceptOf.throw] at h
+
+-- The RLP codec of the gas that a frame used is lawful.
+instance : LawfulCodec Evm.FrameGasUsed where
   ofItem_toItem _ := Item.fields_bind_eq_ok.mpr
     ⟨_, rfl, rfl, by simp [Item.field_toItem, bind, Except.bind, pure, Except.pure]⟩
   toItem_of_ofItem h := by
     obtain ⟨items, rfl, hLen, h⟩ := Item.fields_bind_eq_ok.mp h
     match items, hLen, h with
-    | [x0, x1, x2, x3], _, h =>
+    | [x0, x1], _, h =>
       simp only [Item.field_bind_eq_ok, pure, Except.pure, Except.ok.injEq] at h
+      obtain ⟨y0, rfl, y1, rfl, rfl⟩ := h
+      rfl
+
+-- The RLP codec of the receipt of a frame is lawful.
+instance : LawfulCodec Evm.FrameReceipt where
+  ofItem_toItem _ := Item.fields_bind_eq_ok.mpr
+    ⟨_, rfl, rfl, by simp [Item.field_toItem, bind, Except.bind, pure, Except.pure]⟩
+  toItem_of_ofItem h := by
+    obtain ⟨items, rfl, hLen, h⟩ := Item.fields_bind_eq_ok.mp h
+    match items, hLen, h with
+    | [x0, x1, x2], _, h =>
+      simp only [Item.field_bind_eq_ok, pure, Except.pure, Except.ok.injEq] at h
+      obtain ⟨y0, rfl, y1, rfl, y2, rfl, rfl⟩ := h
+      rfl
+
+-- At every fork, the RLP codec of a receipt is lawful.
+instance : LawfulCodec (Receipt fork) where
+  ofItem_toItem
+    | .regular .. => by
+      show Receipt.ofItem (.list _) = _
+      simp [Receipt.ofItem, Item.toItems, Item.field_toItem, bind, Except.bind, pure,
+        Except.pure]
+    | .frame since .. => by
+      show Receipt.ofItem (.list _) = _
+      simp [Receipt.ofItem, Item.toItems, Item.field_toItem, since, bind, Except.bind, pure,
+        Except.pure]
+  toItem_of_ofItem {item r} h := by
+    change Receipt.ofItem item = .ok r at h
+    unfold Receipt.ofItem at h
+    obtain ⟨items, hi, h⟩ := bind_ok_iff.mp h
+    rw [Item.toItems_eq_ok.mp hi]
+    split at h
+    · simp only [Item.field_bind_eq_ok, pure, Except.pure, Except.ok.injEq] at h
       obtain ⟨y0, rfl, y1, rfl, y2, rfl, y3, rfl, rfl⟩ := h
       rfl
+    · split at h
+      · simp only [Item.field_bind_eq_ok, pure, Except.pure, Except.ok.injEq] at h
+        obtain ⟨y0, rfl, y1, rfl, y2, rfl, rfl⟩ := h
+        rfl
+      · cases h
+    · cases h
 
 /-- A type that some fork adds is below `0xc0`, so it never starts a legacy receipt. -/
 theorem not_le_of_typeFork {type : UInt8} {since : Fork} (h : typeFork type = some since) :
@@ -91,23 +147,37 @@ theorem ne_zero_of_typeFork {type : UInt8} {since : Fork} (h : typeFork type = s
   rintro rfl
   simp [typeFork, FrameTransactions.FRAME_TX_TYPE] at h
 
+/-- The item of a receipt is a list. -/
+theorem Receipt.toItem_list (r : Receipt fork) : ∃ items, Codec.toItem r = .list items := by
+  cases r <;> exact ⟨_, rfl⟩
+
+/-- A receipt goes with its type when it is a frame receipt exactly for type 6. -/
+theorem withType_eq_ok_iff {type type' : UInt8} {r r' : Receipt fork} :
+    withType type r = .ok (type', r') ↔
+      r.isFrame = (type == FrameTransactions.FRAME_TX_TYPE) ∧ type' = type ∧ r' = r := by
+  unfold withType
+  split <;> simp_all [eq_comm]
+
 /-- The decoder gives back the type and the receipt from their bytes.
 
-It does so at each fork that has the type.
+It does so at each fork that has the type, when the receipt has the form of its type.
 
 Type 0, a legacy transaction, exists at every fork. -/
 theorem decodeReceipt_encodeReceipt {type : UInt8} {r : Receipt fork} {bytes : ByteArray}
     (h : encodeReceipt type r = .ok bytes)
-    (hType : type = 0 ∨ ∃ since, typeFork type = some since ∧ since ≤ fork) :
+    (hType : type = 0 ∨ ∃ since, typeFork type = some since ∧ since ≤ fork)
+    (hForm : r.isFrame = (type == FrameTransactions.FRAME_TX_TYPE)) :
     decodeReceipt fork bytes = .ok (type, r) := by
   unfold encodeReceipt at h
   split at h
   · rename_i hZero
     subst hZero
-    obtain ⟨first, rest, hList, hFirst⟩ := encode_list_head _ _ h
+    obtain ⟨items, hItems⟩ := Receipt.toItem_list r
+    have h' : encode (.list items) = .ok bytes := by rw [← hItems]; exact h
+    obtain ⟨first, rest, hList, hFirst⟩ := encode_list_head _ _ h'
     obtain ⟨h0, hEq⟩ := getElem_zero_of_toList hList
-    simp [decodeReceipt, h0, hEq, hFirst, Codec.decode_encode h, Functor.map, Except.map,
-      Except.mapError]
+    simp [decodeReceipt, h0, hEq, hFirst, Codec.decode_encode h, Except.mapError, bind,
+      Except.bind, withType, hForm]
   · rename_i hNe
     obtain ⟨since, hSince, hFork⟩ := hType.resolve_left hNe
     cases hPayload : Codec.encode r with
@@ -117,8 +187,8 @@ theorem decodeReceipt_encodeReceipt {type : UInt8} {r : Receipt fork} {bytes : B
       subst h
       have h0 : 0 < (typedBytes type payload).size := by simp [size_typedBytes]
       simp [decodeReceipt, h0, typedBytes_getElem_zero, not_le_of_typeFork hSince, hSince, hFork,
-        extract_typedBytes, Codec.decode_encode hPayload, Functor.map, Except.map,
-        Except.mapError]
+        extract_typedBytes, Codec.decode_encode hPayload, Except.mapError, bind, Except.bind,
+        withType, hForm]
 
 /-- The bytes of a receipt are the bytes of its RLP form, or that form after its type. -/
 private theorem encodeReceipt_cases {type : UInt8} {r : Receipt fork} {bytes : ByteArray}
@@ -139,7 +209,9 @@ private theorem encodeReceipt_cases {type : UInt8} {r : Receipt fork} {bytes : B
 /-- The first byte of a legacy receipt is at least `0xc0`. -/
 private theorem le_getElem_zero_of_encode {r : Receipt fork} {bytes : ByteArray}
     (h : Codec.encode r = .ok bytes) : ∃ h0 : 0 < bytes.size, (0xc0 : UInt8) ≤ bytes[0] := by
-  obtain ⟨first, rest, hList, hFirst⟩ := encode_list_head _ _ h
+  obtain ⟨items, hItems⟩ := Receipt.toItem_list r
+  have h' : encode (.list items) = .ok bytes := by rw [← hItems]; exact h
+  obtain ⟨first, rest, hList, hFirst⟩ := encode_list_head _ _ h'
   obtain ⟨h0, hEq⟩ := getElem_zero_of_toList hList
   exact ⟨h0, hEq ▸ hFirst⟩
 
@@ -188,11 +260,10 @@ theorem encodeReceipt_of_decodeReceipt {bytes : ByteArray} {type : UInt8} {r : R
     dsimp only at h
     split at h
     · cases hd : (Codec.decode bytes : Except RlpError (Receipt fork)) with
-      | error e => simp [hd, Functor.map, Except.map, Except.mapError] at h
+      | error e => simp [hd, Except.mapError, bind, Except.bind] at h
       | ok r' =>
-        simp only [hd, Functor.map, Except.map, Except.mapError, Except.ok.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
+        simp only [hd, Except.mapError, bind, Except.bind] at h
+        obtain ⟨-, rfl, rfl⟩ := withType_eq_ok_iff.mp h
         simp [encodeReceipt, Codec.encode_decode hd]
     · rename_i hLow
       split at h
@@ -200,11 +271,10 @@ theorem encodeReceipt_of_decodeReceipt {bytes : ByteArray} {type : UInt8} {r : R
         split at h
         · cases hd : (Codec.decode (bytes.extract 1 bytes.size) : Except RlpError (Receipt fork))
             with
-          | error e => simp [hd, Functor.map, Except.map, Except.mapError] at h
+          | error e => simp [hd, Except.mapError, bind, Except.bind] at h
           | ok r' =>
-            simp only [hd, Functor.map, Except.map, Except.mapError, Except.ok.injEq,
-              Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl⟩ := h
+            simp only [hd, Except.mapError, bind, Except.bind] at h
+            obtain ⟨-, rfl, rfl⟩ := withType_eq_ok_iff.mp h
             simp [encodeReceipt, ne_zero_of_typeFork hSince, Codec.encode_decode hd,
               Functor.map, Except.map, typedBytes_getElem_extract bytes h0]
         · cases h
@@ -240,6 +310,15 @@ variable {fork : Fork}
 /-- The Bloom filter of a receipt is the filter of its logs. -/
 theorem bloom_makeReceipt (outcome : Outcome fork) (cumulativeGasUsed : Nat) (logs : List Log) :
     (makeReceipt outcome cumulativeGasUsed logs).bloom = logsBloom logs := rfl
+
+/-- A receipt that a transaction with one call makes holds the cumulative gas it is given. -/
+@[simp] theorem cumulativeGasUsed_makeReceipt (outcome : Outcome fork) (cumulativeGasUsed : Nat)
+    (logs : List Log) :
+    (makeReceipt outcome cumulativeGasUsed logs).cumulativeGasUsed = cumulativeGasUsed := rfl
+
+/-- A receipt that a transaction with one call makes holds the logs it is given. -/
+@[simp] theorem logs_makeReceipt (outcome : Outcome fork) (cumulativeGasUsed : Nat)
+    (logs : List Log) : (makeReceipt outcome cumulativeGasUsed logs).logs = logs := rfl
 
 /-- From Byzantium, the outcome of a transaction is whether it succeeded. -/
 theorem Outcome.make_of_le {fork : Fork} (h : Fork.byzantium ≤ fork) (succeeded : Bool)
@@ -291,7 +370,7 @@ theorem getElem_makeReceiptsFrom_cumulativeGasUsed (gasUsed : Nat)
   | cons head rest ih =>
     obtain ⟨outcome, gas, logs⟩ := head
     cases i with
-    | zero => simp [makeReceiptsFrom, makeReceipt]
+    | zero => simp [makeReceiptsFrom, makeReceipt, Receipt.cumulativeGasUsed]
     | succ i =>
       simp only [makeReceiptsFrom, List.getElem_cons_succ, List.take_succ_cons, List.map_cons,
         List.sum_cons]
@@ -307,7 +386,7 @@ theorem getLast?_makeReceiptsFrom (gasUsed : Nat) (results : List (Outcome fork 
   | cons head rest ih =>
     obtain ⟨outcome, gas, logs⟩ := head
     cases rest with
-    | nil => simp [makeReceiptsFrom, makeReceipt]
+    | nil => simp [makeReceiptsFrom, makeReceipt, Receipt.cumulativeGasUsed]
     | cons next more =>
       have := ih (gasUsed + gas)
       simp only [makeReceiptsFrom, reduceCtorEq, ↓reduceIte, List.map_cons,
@@ -324,7 +403,8 @@ theorem flatMap_logs_makeReceiptsFrom (gasUsed : Nat)
   | nil => rfl
   | cons head rest ih =>
     obtain ⟨outcome, gas, logs⟩ := head
-    simp [makeReceiptsFrom, makeReceipt, ih]
+    simp only [makeReceiptsFrom, List.flatMap_cons, ih]
+    rfl
 
 /-- The filters of some receipts combine into the filter of all their logs. -/
 theorem foldr_ofLogs (receipts : List (Receipt fork)) :

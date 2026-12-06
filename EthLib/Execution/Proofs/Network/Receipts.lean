@@ -48,17 +48,19 @@ instance : LawfulCodec (WireReceipt fork) where
 namespace WireReceipt
 
 /-- A receipt of eth/69 comes back from its consensus form. -/
-theorem ofConsensus_toConsensus (r : WireReceipt fork) : ofConsensus r.toConsensus = r := by
+theorem ofConsensus_toConsensus (r : WireReceipt fork) : ofConsensus r.toConsensus = some r := by
   cases r
   rfl
 
 /-- A receipt in consensus form can come back through eth/69.
 
-It does so exactly when its Bloom filter is the filter of its logs. -/
+It does so exactly when it is no frame receipt, and its Bloom filter is the filter of its logs. -/
 theorem toConsensus_ofConsensus (t : UInt8) (r : Receipt fork) :
-    (ofConsensus (t, r)).toConsensus = (t, r) ↔ r.bloom = logsBloom r.logs := by
-  cases r
-  simp [ofConsensus, toConsensus, makeReceipt, eq_comm]
+    (ofConsensus (t, r)).map toConsensus = some (t, r) ↔
+      r.isFrame = false ∧ r.bloom = logsBloom r.logs := by
+  cases r <;>
+    simp [ofConsensus, toConsensus, makeReceipt, eq_comm, Receipt.isFrame, Receipt.bloom,
+      Receipt.logs]
 
 end WireReceipt
 
@@ -93,11 +95,10 @@ private theorem type_eq_zero_iff_of_decodeReceipt {bytes : ByteArray} {type : UI
     split at h
     · rename_i hHigh
       cases hd : (Codec.decode bytes : Except RlpError (Receipt fork)) with
-      | error e => simp [hd, Functor.map, Except.map, Except.mapError] at h
+      | error e => simp [hd, Except.mapError, bind, Except.bind] at h
       | ok r' =>
-        simp only [hd, Functor.map, Except.map, Except.mapError, Except.ok.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
+        simp only [hd, Except.mapError, bind, Except.bind] at h
+        obtain ⟨-, rfl, rfl⟩ := withType_eq_ok_iff.mp h
         simp [hHigh]
     · rename_i hLow
       split at h
@@ -105,11 +106,10 @@ private theorem type_eq_zero_iff_of_decodeReceipt {bytes : ByteArray} {type : UI
         split at h
         · cases hd : (Codec.decode (bytes.extract 1 bytes.size) : Except RlpError (Receipt fork))
             with
-          | error e => simp [hd, Functor.map, Except.map, Except.mapError] at h
+          | error e => simp [hd, Except.mapError, bind, Except.bind] at h
           | ok r' =>
-            simp only [hd, Functor.map, Except.map, Except.mapError, Except.ok.injEq,
-              Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl⟩ := h
+            simp only [hd, Except.mapError, bind, Except.bind] at h
+            obtain ⟨-, rfl, rfl⟩ := withType_eq_ok_iff.mp h
             simp [hLow, ne_zero_of_typeFork hSince]
         · cases h
       · cases h
@@ -125,19 +125,30 @@ private theorem head?_toList {bytes : ByteArray} (h0 : 0 < bytes.size) :
 
 /-- On eth/68, an item reads as a receipt in consensus form in exactly one of two ways.
 
-A list reads as the receipt of a legacy transaction, whose type is 0.
+A list reads as the receipt of a legacy transaction, whose type is 0, which is no frame receipt.
 
 A byte string reads as the bytes of a receipt whose type is not 0.
 
 So a legacy receipt sent as a byte string does not read. -/
 theorem consensusOfItem_eth68_eq_ok_iff {item : Item} {type : UInt8} {r : Receipt fork} :
     consensusOfItem .eth68 fork item = .ok (type, r) ↔
-      (∃ items, item = .list items ∧ type = 0 ∧ Codec.ofItem item = .ok r) ∨
+      (∃ items, item = .list items ∧ type = 0 ∧ Codec.ofItem item = .ok r ∧ r.isFrame = false) ∨
         ∃ bytes, item = .bytes bytes ∧ type ≠ 0 ∧ decodeReceipt fork bytes = .ok (type, r) := by
   cases item with
   | list items =>
-    cases hd : (Codec.ofItem (.list items) : Except RlpError (Receipt fork)) <;>
-      simp [consensusOfItem, hd, Functor.map, Except.map, Except.mapError, eq_comm, and_comm]
+    simp only [consensusOfItem, ↓reduceIte]
+    cases hd : (Codec.ofItem (.list items) : Except RlpError (Receipt fork)) with
+    | error e => simp [Except.mapError, bind, Except.bind]
+    | ok r' =>
+      simp only [Except.mapError, bind, Except.bind]
+      rw [withType_eq_ok_iff]
+      constructor
+      · rintro ⟨hf, rfl, rfl⟩
+        exact .inl ⟨items, rfl, rfl, rfl, by simpa [FrameTransactions.FRAME_TX_TYPE] using hf⟩
+      · rintro (⟨_, -, rfl, he, hf⟩ | ⟨_, h, -⟩)
+        · cases he
+          exact ⟨by simpa [FrameTransactions.FRAME_TX_TYPE] using hf, rfl, rfl⟩
+        · cases h
   | bytes b =>
     simp only [consensusOfItem, ↓reduceIte, reduceCtorEq, false_and, exists_false, false_or,
       Item.bytes.injEq, exists_eq_left']

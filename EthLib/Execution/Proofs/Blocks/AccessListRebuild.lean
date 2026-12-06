@@ -178,20 +178,23 @@ private theorem startSystemCalls_tracks {env : BlockEnvironment fork} {P : Block
 private theorem applyTransactions_tracks {env : BlockEnvironment fork} {P : BlockState → Prop}
     {W : Address → Prop} {base : BlockState} (hkeep : KeepsFollowable env P W) :
     ∀ (l : List Transaction) (m : Nat) (before out : BodyOutput fork),
+      (fork < .hegota ∨ ∀ tx ∈ l, tx.isFrame = false) →
       P before.body.block → before.body.builder.index.toNat ≤ m → m + l.length < 2 ^ 32 →
-      (l.zipIdx m).foldlM (fun before (tx, index) => applyTransaction env index before tx)
+      (l.zipIdx m).foldlM (fun before (tx, index) => applyBodyTransaction env index before tx)
         before = .ok out →
       P out.body.block ∧ ClearsLe before.body.block out.body.block ∧
         (WipesIn W out.body.block → before.body.builder.Tracks base before.body.block →
           out.body.builder.Tracks base out.body.block) ∧
         out.body.builder.index.toNat ≤ m + l.length
-  | [], m, before, out, hP, hindex, _, hfold => by
+  | [], m, before, out, _, hP, hindex, _, hfold => by
     simp only [List.zipIdx_nil, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hfold
     subst hfold
     exact ⟨hP, fun _ h => h, fun _ h => h, by simpa using hindex⟩
-  | tx :: l, m, before, out, hP, hindex, hlength, hfold => by
+  | tx :: l, m, before, out, regular, hP, hindex, hlength, hfold => by
     rw [List.zipIdx_cons, List.foldlM_cons, bind_ok_iff] at hfold
     obtain ⟨next, hnext, hrest⟩ := hfold
+    obtain ⟨-, hnext⟩ := applyBodyTransaction_regular hnext
+      (regular.imp_right fun hall => hall tx (by simp))
     obtain ⟨included, run, hIncluded, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hnext
     have hm : m + 1 < 2 ^ 32 := by simp only [List.length_cons] at hlength; omega
     have hlt : before.body.builder.index < UInt32.ofNat (m + 1) := by
@@ -205,7 +208,8 @@ private theorem applyTransactions_tracks {env : BlockEnvironment fork} {P : Bloc
       show (UInt32.ofNat (m + 1)).toNat ≤ m + 1
       rw [UInt32.toNat_ofNat_of_lt' hm]
       exact Nat.le_refl _
-    obtain ⟨r₁, r₂, r₃, r₄⟩ := applyTransactions_tracks hkeep l (m + 1) next out h₁ hnext
+    obtain ⟨r₁, r₂, r₃, r₄⟩ := applyTransactions_tracks hkeep l (m + 1) next out
+      (regular.imp_right fun hall t ht => hall t (by simp [ht])) h₁ hnext
       (by simp only [List.length_cons] at hlength; omega) hrest
     simp only [List.length_cons]
     exact ⟨r₁, h₂.trans r₂, fun hwipes h =>
@@ -254,13 +258,16 @@ private theorem onBlock_pure {block block' : BlockState}
 
 Before Dencun, a SELFDESTRUCT can wipe storage that the list does not name.
 
-So the property is not expected to hold there, and the theorem starts at Dencun. -/
+So the property is not expected to hold there, and the theorem starts at Dencun.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem applyBody_tracks {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     -- The calls of the body keep a property of block states.
     --
     -- The builder follows each call whose wipes `W` allows.
     {P : BlockState → Prop} {W : Address → Prop} (hDencun : .dencun ≤ fork)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (hkeep : KeepsFollowable env P W)
     -- The start has that property.
     --
@@ -279,7 +286,8 @@ theorem applyBody_tracks {config : ChainConfig} {env : BlockEnvironment fork}
   obtain ⟨hP₁, -, hT₁, hI₁⟩ := startSystemCalls_tracks (base := start) hkeep hstart hBody
   -- The transactions run at the positions 1 to n.
   obtain ⟨hP₂, hC₂, hT₂, hI₂⟩ := applyTransactions_tracks (base := start) hkeep
-    block.transactions 0 ⟨body, .zero, 0, [], [], []⟩ txs hP₁ (by rw [hI₁]; exact Nat.le_refl _)
+    block.transactions 0 ⟨body, .zero, 0, [], [], []⟩ txs regular hP₁
+    (by rw [hI₁]; exact Nat.le_refl _)
     (by omega) hTxs
   -- The withdrawals and the requests run at position n + 1.
   have hn : block.transactions.length + 1 < 2 ^ 32 := by omega
@@ -323,10 +331,11 @@ theorem applyBody_tracks {config : ChainConfig} {env : BlockEnvironment fork}
 
 /-- From Glamsterdam, the list that a block commits to rebuilds the state after the block.
 
-From Hegota the transition is not yet specified, so this holds from Glamsterdam up to Hegota. -/
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} {P : BlockState → Prop} {W : Address → Prop}
     (hFork : .glamsterdam ≤ fork)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     -- The calls of the body keep a property of block states.
     --
     -- The builder follows each call whose wipes `W` allows.
@@ -383,8 +392,8 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork
   rw [accessListHash_of_outputChecks hFork hChecks] at hValue
   cases hValue
-  have hT := applyBody_tracks (Nat.le_trans (by decide) hFork) (hkeep hashes hHashes) hstart
-    hlength hOutput (hwipes hashes output hHashes hOutput)
+  have hT := applyBody_tracks (Nat.le_trans (by decide) hFork) regular (hkeep hashes hHashes)
+    hstart hlength hOutput (hwipes hashes output hHashes hOutput)
   refine ⟨hashes, output, hHashes, hOutput, hHash, fun address => ?_⟩
   have hacc : (output.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT =
       (TransactionState.ofBlock output.block).getAccount address := by

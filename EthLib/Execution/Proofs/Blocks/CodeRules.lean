@@ -462,10 +462,11 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
 /-- The transactions of a block carry the codes. -/
 private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
     (carried : Carried pre fork body.block)
     (h : applyTransactions env body transactions = .ok output) :
     Carried pre fork output.block :=
-  (applyTransactions_steps
+  (applyTransactions_steps_regular regular
     (fun a b : BodyOutput fork => Carried pre fork a.block → Carried pre fork b.block)
     (fun _ => id) (fun hab hbc fit => hbc (hab fit))
     (fun h fit => fit.applyTransaction h) h).1 carried
@@ -504,12 +505,15 @@ private theorem keeps_payRewards {tx tx' : TransactionState} {coinbase : Address
 Its other steps change balances, nonces and accounts, and write no code. -/
 private theorem Carried.applyBody {pre : State} {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
-    {output : BlockOutput fork} (carried : Carried pre fork start)
+    {output : BlockOutput fork}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    (carried : Carried pre fork start)
     (h : applyBody config env block start = .ok output) : Carried pre fork output.block := by
   obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
     -⟩ := applyBody_eq_ok h
   have afterTxs : Carried pre fork txs.block :=
-    ((carried.daoTransfer hdao).startSystemCalls (body0 := .init _) hsys).applyTransactions htxs
+    ((carried.daoTransfer hdao).startSystemCalls (body0 := .init _) hsys).applyTransactions
+      regular htxs
   have afterWithdrawn : Carried pre fork withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨_, htx, hj⟩ := hWithdrawn hShapella
@@ -528,9 +532,13 @@ From Pectra, it may also be a delegation indicator.
 
 From Hegotá, SETCODEFROM may give an account the code of another account, by EIP-8298.
 
-An account changes its code when it is new, or when its code hash differs from the one before. -/
+An account changes its code when it is new, or when its code hash differs from the one before.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
-    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post) {address : Address} {account : Account}
     (hpost : post.getAccountOptional address = some account)
     (changed : ∀ before, chain.state.getAccountOptional address = some before →
@@ -539,7 +547,7 @@ theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
     TxCodeRules fork code ∨ ∃ source before, chain.state.getAccountOptional source = some before ∧
       before.codeHash = account.codeHash := by
   obtain ⟨-, -, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
-  have carried := (carried_start chain.state).applyBody hbody
+  have carried := (carried_start chain.state).applyBody regular hbody
   rw [State.BlockState.getAccountOptional_applyChanges] at hpost
   rw [State.BlockState.getCode_applyChanges] at hcode
   have hacc : (TransactionState.ofBlock output.block).getAccount address = account := by

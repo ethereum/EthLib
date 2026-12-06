@@ -16124,7 +16124,8 @@
      "codes":
      [{"constructor": "emptyReceipt", "code": 101},
       {"constructor": "unsupportedType", "code": 102},
-      {"constructor": "decoding", "code": 103}]}],
+      {"constructor": "decoding", "code": 103},
+      {"constructor": "wrongForm", "code": 104}]}],
    "error_class": "BlockError",
    "docstring":
    "The bytes of a receipt, decoded at the fork and encoded again with its transaction type."},
@@ -16183,7 +16184,8 @@
      "codes":
      [{"constructor": "emptyReceipt", "code": 101},
       {"constructor": "unsupportedType", "code": 102},
-      {"constructor": "decoding", "code": 103}]}],
+      {"constructor": "decoding", "code": 103},
+      {"constructor": "wrongForm", "code": 104}]}],
    "error_class": "BlockError",
    "docstring":
    "The logs Bloom filter of the logs of a receipt, decoded at the fork."},

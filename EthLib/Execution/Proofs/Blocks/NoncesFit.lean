@@ -43,12 +43,17 @@ theorem applyTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
   obtain ⟨included, out, hcheck, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
   exact BodyState.noncesFit_join hjoin (noncesFit_processTransaction hfit hcheck hout)
 
-/-- The transactions of a block keep every nonce within the bound. -/
+/-- The transactions of a block keep every nonce within the bound.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodyState}
-    {transactions : List Transaction} {output : BodyOutput fork} (hfit : body.block.NoncesFit)
+    {transactions : List Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ transactions, tx.isFrame = false)
+    {output : BodyOutput fork} (hfit : body.block.NoncesFit)
     (h : applyTransactions env body transactions = .ok output) :
     output.block.NoncesFit :=
-  (applyTransactions_steps (fun a b : BodyOutput fork => a.block.NoncesFit → b.block.NoncesFit)
+  (applyTransactions_steps_regular regular
+    (fun a b : BodyOutput fork => a.block.NoncesFit → b.block.NoncesFit)
     (fun _ => id) (fun hab hbc fit => hbc (hab fit)) (fun h fit => applyTransaction_noncesFit fit h)
     h).1 hfit
 
@@ -157,9 +162,13 @@ theorem daoTransfer_noncesFit {config : ChainConfig} {number : Nat}
   · cases h
     exact hfit
 
-/-- The body of a block keeps every nonce within the bound. -/
+/-- The body of a block keeps every nonce within the bound.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem applyBody_noncesFit {config : ChainConfig} {env : BlockEnvironment fork}
-    {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    {start : BlockState} {output : BlockOutput fork}
     (hfit : start.NoncesFit) (h : applyBody config env block start = .ok output) :
     output.block.NoncesFit := by
   obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
@@ -167,7 +176,7 @@ theorem applyBody_noncesFit {config : ChainConfig} {env : BlockEnvironment fork}
   -- The DAO transfer changes only balances.
   --
   -- Each system call and each transaction keeps the bound.
-  have fitTxs := applyTransactions_noncesFit
+  have fitTxs := applyTransactions_noncesFit regular
     (startSystemCalls_noncesFit (daoTransfer_noncesFit hfit hdao) hsys) htxs
   -- The withdrawals change only balances.
   have fitWithdrawn : withdrawn.block.NoncesFit := by
@@ -185,13 +194,17 @@ theorem applyBody_noncesFit {config : ChainConfig} {env : BlockEnvironment fork}
 
 /-- A block that passes its transition keeps every nonce within the bound.
 
-Every nonce of the state before the block must be within the bound. -/
+Every nonce of the state before the block must be within the bound.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_noncesFit {chain : BlockChain} {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {checkSeal : Bool} {post : State} (hfit : chain.state.NoncesFit)
     (h : stateTransition chain block checkSeal = .ok post) :
     post.NoncesFit := by
   obtain ⟨env, output, hbody, -, hread⟩ := stateTransition_body h
-  have fit := applyBody_noncesFit ((State.BlockState.noncesFit_ofState_iff _).mpr hfit) hbody
+  have fit :=
+    applyBody_noncesFit regular ((State.BlockState.noncesFit_ofState_iff _).mpr hfit) hbody
   refine (State.BlockState.noncesFit_ofState_iff post).mp fun address => ?_
   rw [hread]
   exact fit address
@@ -214,10 +227,13 @@ The hypotheses are those of the rebuild of the state after the block.
 
 The state before the block must also hold every nonce at most `2^64 - 1`.
 
-The list holds a nonce in 64 bits, and the bound before and after the block makes that lossless. -/
+The list holds a nonce in 64 bits, and the bound before and after the block makes that lossless.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} {P : BlockState → Prop} {W : Address → Prop}
     (hFork : .glamsterdam ≤ fork)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
       KeepsFollowable (blockEnvironment chain.config hashes block.header chain.parentFork) P W)
     (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩) (hlength : block.transactions.length < 2 ^ 32 - 1)
@@ -239,9 +255,9 @@ theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork T
           UInt64.toNat (output.body.builder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
   let ⟨hashes, output, hHashes, hOutput, hHash, hall⟩ :=
-    stateTransition_rebuild hFork hkeep hstart hlength hwipes h
+    stateTransition_rebuild hFork regular hkeep hstart hlength hwipes h
   ⟨hashes, output, hHashes, hOutput, hHash, fun address =>
-    (toNat_ofNat_nonce (stateTransition_noncesFit hfit h) address).trans
+    (toNat_ofNat_nonce (stateTransition_noncesFit regular hfit h) address).trans
       (congrArg UInt64.toNat (hall address).2.1)⟩
 
 /-! ## The nonces that the builder records -/
@@ -337,9 +353,13 @@ private theorem BodyFits.systemCall {env : BlockEnvironment fork} {body body' : 
 
 Every nonce of the block state that it starts from must be within the bound.
 
-So the 64-bit nonces of its block access list hold every recorded nonce unchanged. -/
+So the 64-bit nonces of its block access list hold every recorded nonce unchanged.
+
+From Hegotá, the block must hold no frame transaction. -/
 theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment fork}
-    {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    {start : BlockState} {output : BlockOutput fork}
     (hfit : start.NoncesFit) (h : applyBody config env block start = .ok output)
     {address : Address} {record : AccountRecord}
     (hrecord : output.body.builder.accounts[address]? = some record)
@@ -372,7 +392,8 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
       exact first
   -- The transactions, each at its own position.
   have fitTxs : BodyFits txs.body :=
-    (applyTransactions_steps (fun a b : BodyOutput fork => BodyFits a.body → BodyFits b.body)
+    (applyTransactions_steps_regular regular
+      (fun a b : BodyOutput fork => BodyFits a.body → BodyFits b.body)
       (fun _ => id) (fun hab hbc fit => hbc (hab fit))
       (fun hstep fit => by
         obtain ⟨included, out, hcheck, hout, -, -, hjoin⟩ := applyTransaction_eq_ok hstep

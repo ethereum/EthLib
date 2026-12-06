@@ -127,21 +127,6 @@ theorem filterOfJson_eq_ok_iff {j : Lean.Json} {f : Filter} :
       ite_error_bind_eq_ok_iff]
   all_goals grind
 
-/-- A transaction that enters the body adds one receipt, and its logs to those of the body. -/
-private theorem applyTransaction_logs {fork : Fork} {env : Evm.BlockEnvironment fork}
-    {index : Nat} {before after : BodyOutput fork} {tx : Transaction}
-    (h : applyTransaction env index before tx = .ok after) :
-    ∃ outcome logs, after.receipts =
-      before.receipts ++ [(tx.type, makeReceipt outcome after.cumulativeGasUsed logs)] ∧
-      after.logs = before.logs ++ logs := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  dsimp only at h
-  split at h <;>
-    (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; exact ⟨_, _, rfl, rfl⟩)
-
 /-- The logs of the receipts of the transactions of a body are the logs of the body. -/
 private theorem applyTransactions_logs {fork : Fork} {env : Evm.BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
@@ -152,9 +137,9 @@ private theorem applyTransactions_logs {fork : Fork} {env : Evm.BlockEnvironment
       a.receipts.flatMap (·.2.logs) = a.logs → b.receipts.flatMap (·.2.logs) = b.logs)
     (fun _ => id) (fun h₁ h₂ x => h₂ (h₁ x))
     (fun {index before after tx} hstep hinv => by
-      obtain ⟨outcome, logs, hr, hl⟩ := applyTransaction_logs hstep
+      obtain ⟨receipt, hr, -, -, -, -, hl⟩ := applyBodyTransaction_receipts hstep
       rw [hr, hl, List.flatMap_append, hinv]
-      simp [makeReceipt]) h
+      simp) h
   exact hR rfl
 
 /-- A log with fewer topics than a filter has topic positions does not match it.
@@ -277,6 +262,7 @@ private theorem receiptInfo_blockHash {r : BlockRecord} {config : ChainConfig}
     {info : ReceiptInfo} (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
     ∀ l ∈ info.logs, l.blockHash = r.hash := by
   unfold BlockRecord.receiptInfo BlockRecord.logInfos at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
   obtain ⟨ti, hti, h⟩ := bind_ok_iff.mp h
   obtain ⟨sender, hash, -, -, rfl⟩ := BlockRecord.transactionInfo_eq_ok.mp hti
   cases hto : tx.to <;> simp only [hto] at h <;>

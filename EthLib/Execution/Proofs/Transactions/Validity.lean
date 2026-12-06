@@ -319,6 +319,13 @@ theorem validateTransaction_fork_le {fork : Fork} {sender : Address} {tx : Trans
   obtain ⟨-, -, -, -, -, -, -, hType, -⟩ := validateTransaction_eq_ok_iff.mp h
   exact hType
 
+/-- A transaction whose signature names a sender is no frame transaction, whose `r` is 0. -/
+theorem recoverSender_not_frame {fork : Fork} {tx : Transaction} {sender : Address}
+    (h : recoverSender fork tx = .ok sender) : tx.isFrame = false := by
+  cases tx with
+  | frame _ => simp [recoverSender, Transaction.r] at h
+  | _ => rfl
+
 /-- A transaction that passes the type, gas, nonce and fee rules is not a frame transaction. -/
 theorem validateTransaction_not_frame {fork : Fork} {sender : Address} {tx : Transaction}
     {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.isFrame = false := by

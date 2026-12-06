@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Bytes
 public import EthLib.Base.Fork
 public import EthLib.Execution.Blocks.Bloom
+public import EthLib.Execution.Evm.FrameContext
 public import EthLib.Execution.Evm.Log
 public import EthLib.Execution.Transactions.Envelope
 
@@ -63,11 +64,57 @@ end Outcome
 
 instance {fork : Fork} : Codec (Outcome fork) := ⟨Outcome.toItem, Outcome.ofItem⟩
 
-/-- The receipt of a transaction at fork `fork`. -/
-structure Receipt (fork : Fork) : Type where
-  /-- The outcome of the transaction. -/
-  outcome : Outcome fork
-  /-- The gas that the block used up to and with the transaction.
+/-! ## The receipt of a frame -/
+
+/-- A frame status is the scalar of its code: 0, 1 or 2.
+
+No other scalar is a status, and such a scalar fails as one too large for a status. -/
+instance : Codec Evm.FrameStatus where
+  -- EIP-8141, Receipt Encoding: the return code of the call, or `0x2` for a skipped frame.
+  toItem s := .scalar s.code
+  ofItem item := do
+    match ← item.toScalar with
+    | 0 => return .failure
+    | 1 => return .success
+    | 2 => return .skipped
+    | code => throw (.scalarTooLarge code 2)
+
+/-- The gas that a frame used is the list `[execution, state]`, as its gas limits are. -/
+instance : Codec Evm.FrameGasUsed where
+  -- EIP-8141, Receipt Encoding: the gas used mirrors the list of the gas limits of the frame.
+  toItem g := .list [Codec.toItem g.execution, Codec.toItem g.state]
+  ofItem item := do
+    match ← item.fields 2 with
+    | [execution, state] =>
+      return { execution := ← Item.field 0 execution, state := ← Item.field 1 state }
+    | items => .error (.wrongFieldCount 2 items.length)
+
+/-- The receipt of a frame is the list `[status, gas_used, logs]`. -/
+instance : Codec Evm.FrameReceipt where
+  -- EIP-8141, Receipt Encoding: the status, the gas used, then the logs of the frame.
+  toItem r := .list [Codec.toItem r.status, Codec.toItem r.gasUsed, Codec.toItem r.logs]
+  ofItem item := do
+    match ← item.fields 3 with
+    | [status, gasUsed, logs] =>
+      return {
+        status := ← Item.field 0 status
+        gasUsed := ← Item.field 1 gasUsed
+        logs := ← Item.field 2 logs }
+    | items => .error (.wrongFieldCount 3 items.length)
+
+/-! ## The receipt of a transaction -/
+
+/-- The receipt of a transaction at fork `fork`.
+
+A frame transaction of [EIP-8141][eip-8141] has a receipt of its own, from Hegotá.
+
+It has no status and no Bloom filter of its own, and it names the account that paid.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#receipt-encoding -/
+inductive Receipt (fork : Fork) : Type where
+  /-- The receipt of a transaction with one call: its outcome, its gas, its filter and its logs.
+
+  The gas is that of the block up to and with the transaction.
 
   From Glamsterdam, it is the gas that the senders paid up to and with the transaction.
 
@@ -79,29 +126,79 @@ structure Receipt (fork : Fork) : Type where
 
   [eip-7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
   [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#receipt-semantics -/
-  cumulativeGasUsed : Nat
-  /-- The Bloom filter of the logs. -/
-  bloom : Bytes256
-  /-- The logs that the transaction wrote. -/
-  logs : List Log
+  | regular (outcome : Outcome fork) (cumulativeGasUsed : Nat) (bloom : Bytes256)
+      (logs : List Log)
+  /-- The receipt of a frame transaction: the gas so far, the payer and the receipt of each frame.
+  -/
+  | frame (since : Fork.hegota ≤ fork) (cumulativeGasUsed : Nat) (payer : Address)
+      (frames : List Evm.FrameReceipt)
 
-/-- A receipt is the list of its four fields, in order. -/
-instance {fork : Fork} : Codec (Receipt fork) where
+namespace Receipt
+
+variable {fork : Fork}
+
+/-- The gas that the block used up to and with the transaction, which the payers paid. -/
+def cumulativeGasUsed : Receipt fork → Nat
+  | .regular _ gas _ _ => gas
+  -- EIP-8141: the gas used by the transaction, added to the cumulative sum before it.
+  | .frame _ gas _ _ => gas
+
+/-- The logs of the transaction.
+
+Those of a frame transaction are the logs of its frames, in order. -/
+def logs : Receipt fork → List Log
+  | .regular _ _ _ logs => logs
+  -- EIP-8141, Receipt Encoding: the logs of the frame receipts, concatenated in frame order.
+  | .frame _ _ _ frames => frames.flatMap (·.logs)
+
+/-- The Bloom filter of the receipt.
+
+A frame receipt holds none, so it is the filter of its logs, which the filter of the block covers.
+-/
+def bloom : Receipt fork → Bytes256
+  | .regular _ _ bloom _ => bloom
+  | r@(.frame ..) => logsBloom r.logs
+
+/-- The outcome of a transaction with one call, or none for a frame receipt, which has none. -/
+def outcome? : Receipt fork → Option (Outcome fork)
+  | .regular outcome .. => some outcome
+  | .frame .. => none
+
+/-- Whether the receipt is that of a frame transaction. -/
+def isFrame : Receipt fork → Bool
+  | .frame .. => true
+  | .regular .. => false
+
+/-- The item of a receipt: the list of its four fields, or the three of a frame receipt. -/
+def toItem : Receipt fork → Item
   -- Yellow Paper §4.4.1: `L_R(R) = (R_z, R_u, R_b, R_l)`.
   --
   -- Those are the outcome, the gas used so far, the Bloom filter of the logs and the logs.
-  toItem r := .list [Codec.toItem r.outcome, Codec.toItem r.cumulativeGasUsed,
-    Codec.toItem r.bloom, Codec.toItem r.logs]
-  ofItem item := do
-    -- A list of exactly four items, read in the order of `L_R`.
-    match ← item.fields 4 with
-    | [outcome, cumulativeGasUsed, bloom, logs] =>
-      return {
-        outcome := ← Item.field 0 outcome
-        cumulativeGasUsed := ← Item.field 1 cumulativeGasUsed
-        bloom := ← Item.field 2 bloom
-        logs := ← Item.field 3 logs }
-    | items => .error (.wrongFieldCount 4 items.length)
+  | .regular outcome gas bloom logs =>
+    .list [Codec.toItem outcome, Codec.toItem gas, Codec.toItem bloom, Codec.toItem logs]
+  -- EIP-8141, Receipt Encoding: the gas used so far, the payer, then the receipt of each frame.
+  | .frame _ gas payer frames => .list [Codec.toItem gas, Codec.toItem payer, Codec.toItem frames]
+
+/-- The receipt that an item holds at `fork`.
+
+A list of four items is a receipt of one call.
+
+From Hegotá, a list of three items is a frame receipt. -/
+def ofItem (item : Item) : Except RlpError (Receipt fork) := do
+  let items ← item.toItems
+  match items with
+  | [outcome, gas, bloom, logs] =>
+    return .regular (← Item.field 0 outcome) (← Item.field 1 gas) (← Item.field 2 bloom)
+      (← Item.field 3 logs)
+  | [gas, payer, frames] =>
+    if h : Fork.hegota ≤ fork then
+      return .frame h (← Item.field 0 gas) (← Item.field 1 payer) (← Item.field 2 frames)
+    else .error (.wrongFieldCount 4 3)
+  | items => .error (.wrongFieldCount 4 items.length)
+
+end Receipt
+
+instance {fork : Fork} : Codec (Receipt fork) := ⟨Receipt.toItem, Receipt.ofItem⟩
 
 /-! ## Making the receipts of a block -/
 
@@ -122,7 +219,7 @@ Its Bloom filter is the filter of its logs. -/
 def makeReceipt {fork : Fork} (outcome : Outcome fork) (cumulativeGasUsed : Nat)
     (logs : List Log) : Receipt fork :=
   -- `R_b` is the filter of the logs `R_l`: the OR of `M(O)` over each log `O`.
-  ⟨outcome, cumulativeGasUsed, logsBloom logs, logs⟩
+  .regular outcome cumulativeGasUsed (logsBloom logs) logs
 
 /-- The receipts of some transactions, after `gasUsed` gas of their block.
 
@@ -158,6 +255,8 @@ inductive ReceiptError where
   | unsupportedType (type : UInt8)
   /-- The RLP form holds no receipt. -/
   | decoding (error : RlpError)
+  /-- The receipt has the form of a frame receipt for another type than 6, or the other way. -/
+  | wrongForm (type : UInt8)
   deriving DecidableEq, Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -172,6 +271,7 @@ def ReceiptError.code : ReceiptError → UInt32
   | .emptyReceipt => 101
   | .unsupportedType _ => 102
   | .decoding _ => 103
+  | .wrongForm _ => 104
 
 /-- The bytes of the receipt of a transaction of type `type`, where type 0 is a legacy transaction.
 
@@ -186,11 +286,22 @@ def encodeReceipt {fork : Fork} (type : UInt8) (r : Receipt fork) : Except RlpEr
   -- And `(R_x) · RLP(L_R(R))` otherwise.
   if type = 0 then Codec.encode r else typedBytes type <$> Codec.encode r
 
+/-- The type and the receipt, when the receipt has the form of the type.
+
+A frame receipt goes with type 6 alone, and every other receipt with any other type. -/
+def withType {fork : Fork} (type : UInt8) (r : Receipt fork) :
+    Except ReceiptError (UInt8 × Receipt fork) :=
+  -- EIP-8141: type 6 has its own receipt payload.
+  if r.isFrame = (type == FrameTransactions.FRAME_TX_TYPE) then .ok (type, r)
+  else .error (.wrongForm type)
+
 /-- The type of the transaction and the receipt that `bytes` hold at `fork`.
 
 A first byte of at least `0xc0` starts the receipt of a legacy transaction, of type 0.
 
-Any other first byte is the type of a transaction, which the fork must have. -/
+Any other first byte is the type of a transaction, which the fork must have.
+
+The receipt must have the form of its type. -/
 def decodeReceipt (fork : Fork) (bytes : ByteArray) :
     Except ReceiptError (UInt8 × Receipt fork) :=
   if h : 0 < bytes.size then
@@ -198,8 +309,8 @@ def decodeReceipt (fork : Fork) (bytes : ByteArray) :
     -- EIP-2718: a legacy receipt is an RLP list, whose first byte is at least `0xc0`.
     --
     -- The receipt of a legacy transaction stays the RLP form.
-    if 0xc0 ≤ first then
-      ((0, ·) <$> Codec.decode bytes).mapError .decoding
+    if 0xc0 ≤ first then do
+      withType 0 (← (Codec.decode bytes).mapError .decoding)
     else
       -- Else the first byte is the type `R_x`, at most `0x7f` by EIP-2718.
       --
@@ -208,8 +319,8 @@ def decodeReceipt (fork : Fork) (bytes : ByteArray) :
       -- The fork must have that type of transaction.
       match typeFork first with
       | some since =>
-        if since ≤ fork then
-          ((first, ·) <$> Codec.decode (bytes.extract 1 bytes.size)).mapError .decoding
+        if since ≤ fork then do
+          withType first (← (Codec.decode (bytes.extract 1 bytes.size)).mapError .decoding)
         else .error (.unsupportedType first)
       | none => .error (.unsupportedType first)
   else .error .emptyReceipt

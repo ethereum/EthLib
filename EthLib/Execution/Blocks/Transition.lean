@@ -5,6 +5,8 @@ public import EthLib.Execution.Blocks.Ommers
 public import EthLib.Execution.Blocks.Rewards
 public import EthLib.Execution.Blocks.Roots
 public import EthLib.Execution.Blocks.SystemCall
+public import EthLib.Execution.Transactions.FrameInclusion
+public import EthLib.Execution.Transactions.FrameProcess
 
 /-!
 # `Blocks.Transition`
@@ -234,6 +236,72 @@ def applyTransaction {fork : Fork} (env : BlockEnvironment fork) (index : Nat)
     Except BlockError (BodyOutput fork) :=
   applyTransactionWith .none env index before tx overrides
 
+/-- Run the frame transaction `tx`, the `index`-th of its block, after the transactions before it.
+
+It fails when the transaction cannot enter the block, or when it is invalid once its frames run.
+
+No observer sees it: the observers of a body watch transactions with one call. -/
+def applyFrameTransaction {fork : Fork} {N : Type → Type} [Monad N] [MonadExceptOf BlockError N]
+    (env : BlockEnvironment fork) (index : Nat) (before : BodyOutput fork)
+    (tx : FrameTransactions.FrameTransaction) (overrides : BodyOverrides := {}) :
+    N (BodyOutput fork) := do
+  -- The transaction must be able to enter the block.
+  let included ← liftExcept ((checkFrameInclusion env.chainId env before.gas
+    (.ofBlock before.block) tx).mapError (BlockError.invalidTransaction index))
+  -- Its frames run, then it settles its gas and pays its fees.
+  --
+  -- A failed `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
+  let out ← liftExcept ((processFrameTransaction fork env included.validation (included.env tx)
+    included.fees (baseFeeOf env) (blobGasPriceOf env) included.state
+    overrides.precompiles).mapError
+    fun
+      | .invalid reason =>
+        BlockError.invalidTransaction index (.transaction (.frameExecution reason))
+      | .aborted e => BlockError.aborted e)
+  -- The transaction runs at position `index + 1` of the block access list.
+  let body ←
+    liftExcept (((before.body.beginIndex (index + 1)).join out.state).mapError BlockError.state)
+  -- EIP-8141: the block counts the execution gas and the state gas of the settlement.
+  --
+  -- It counts the blob gas of the transaction too.
+  let gas := before.gas.add ⟨out.settlement.executionGas, out.settlement.stateGas,
+    Fees.BlobBaseFee.calculateTotalBlobGas (.frame tx)⟩
+  -- The receipts add up the gas that the payer paid.
+  let cumulativeGasUsed := before.cumulativeGasUsed + out.settlement.gasUsed
+  return { body, gas, cumulativeGasUsed
+           receipts := before.receipts ++ [(FrameTransactions.FRAME_TX_TYPE,
+             .frame included.since cumulativeGasUsed out.payer out.receipts)]
+           logs := before.logs ++ out.logs
+           -- The result has no output and no error of its own, since each frame has its status.
+           --
+           -- Its gas before the refund is its execution gas held to the floor, plus its state gas.
+           --
+           -- A simulation reports the logs of its frames.
+           results := before.results ++
+             [⟨.empty, out.settlement.executionGas + out.settlement.stateGas, none, out.logs⟩] }
+
+/-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
+
+A frame transaction runs by the rules of EIP-8141, and any other by the rules of one call.
+
+It runs in the monad `N`, with the runs of the observer, which sees only the latter. -/
+def applyBodyTransactionWith {fork : Fork} {M N : Type → Type} [Monad N]
+    [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (env : BlockEnvironment fork)
+    (index : Nat) (before : BodyOutput fork) (tx : Transaction) (overrides : BodyOverrides := {}) :
+    N (BodyOutput fork) :=
+  match tx with
+  -- EIP-8141: a frame transaction has its own flow from its checks on.
+  | .frame tx => applyFrameTransaction env index before tx overrides
+  | tx => applyTransactionWith obs env index before tx overrides
+
+/-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
+
+It is the run with no observer, in the monad of errors. -/
+def applyBodyTransaction {fork : Fork} (env : BlockEnvironment fork) (index : Nat)
+    (before : BodyOutput fork) (tx : Transaction) (overrides : BodyOverrides := {}) :
+    Except BlockError (BodyOutput fork) :=
+  applyBodyTransactionWith .none env index before tx overrides
+
 /-- Run the transactions of a block in order, from the body so far.
 
 It runs in the monad `N`, with the runs of the observer, which then sees each output. -/
@@ -241,7 +309,7 @@ def applyTransactionsWith {fork : Fork} {M N : Type → Type} [Monad N] [MonadEx
     (obs : BodyObserver M N fork) (env : BlockEnvironment fork) (body : BodyState)
     (transactions : List Transaction) (overrides : BodyOverrides := {}) : N (BodyOutput fork) :=
   transactions.zipIdx.foldlM
-    (fun before (tx, index) => applyTransactionWith obs env index before tx overrides)
+    (fun before (tx, index) => applyBodyTransactionWith obs env index before tx overrides)
     ⟨body, .zero, 0, [], [], []⟩
 
 /-- Run the transactions of a block in order, from the body so far.

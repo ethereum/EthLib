@@ -201,6 +201,7 @@ theorem ring_of_reaches {chain chain' : BlockChain}
   -- The history contract is not the nonce manager.
   reaches.goodAt codeHyp_CODE (NonceSafe.of_ne (by decide)) (fun _ _ _ h => h.1)
     (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1))
-    (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) (fun _ _ _ h => h.2.2) start
+    (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) (fun _ _ _ h => h.2.2)
+    (fun _ _ _ h => .inl (Nat.lt_of_lt_of_le h.2.1 (by decide))) start
 
 end EthLib.Execution.Blocks.HistoryStorage

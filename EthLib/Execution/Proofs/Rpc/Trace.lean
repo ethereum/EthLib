@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Transactions.Depth
 public import EthLib.Execution.Rpc.Trace
 public import EthLib.Execution.Proofs.Blocks.Unfold
+public import EthLib.Execution.Proofs.Transactions.Inclusion
 
 /-!
 # Proofs: the opcode trace
@@ -54,7 +55,7 @@ private theorem traceTransaction_receipt {fork : Fork} (config : TraceConfig)
     (h : applyTransaction env index before tx = .ok after) :
     ∃ trace, traceTransaction config env index before tx = .ok trace ∧
       ∃ receipt, after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
-        receipt.outcome = .status since (!trace.failed) := by
+        receipt.outcome? = some (.status since (!trace.failed)) := by
   rw [applyTransaction_unfold] at h
   obtain ⟨included, hinc, h⟩ := bind_ok_iff.mp h
   obtain ⟨out, hout, h⟩ := bind_ok_iff.mp h
@@ -101,7 +102,7 @@ theorem traceTransaction_failed {fork : Fork} (config : TraceConfig)
     (h : applyTransaction env index before tx = .ok after)
     (htrace : traceTransaction config env index before tx = .ok trace) :
     ∃ receipt, after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
-      receipt.outcome = .status since (!trace.failed) := by
+      receipt.outcome? = some (.status since (!trace.failed)) := by
   obtain ⟨trace', h', hr⟩ := traceTransaction_receipt config env since h
   rw [htrace] at h'
   cases h'
@@ -193,6 +194,24 @@ private theorem foldlM_trace_of_ok {fork : Fork} {α : Type}
     refine bind_ok_iff.mpr ⟨_, ?_, h'⟩
     simp only [htrace, hnext, bind, Except.bind, pure, Except.pure]
 
+/-- A run of transactions, each with its one call, is the run that the body makes. -/
+private theorem foldlM_applyBodyTransaction {fork : Fork} {env : BlockEnvironment fork} :
+    ∀ (l : List (Transaction × Nat)) (init out : BodyOutput fork),
+      l.foldlM (fun before (tx, index) => applyTransaction env index before tx) init = .ok out →
+      l.foldlM (fun before (tx, index) => applyBodyTransaction env index before tx) init =
+        .ok out
+  | [], _, _, h => h
+  | (tx, index) :: rest, init, out, h => by
+    rw [List.foldlM_cons] at h ⊢
+    obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp h
+    dsimp only at h1 ⊢
+    -- A transaction that passes the checks of one call is no frame transaction.
+    have hnf : tx.isFrame = false := by
+      obtain ⟨included, -, hinc, -⟩ := applyTransaction_eq_ok h1
+      exact validateTransaction_not_frame (checkInclusion_ok hinc).2.1
+    rw [applyBodyTransaction_of_not_frame _ _ _ _ hnf]
+    exact bind_ok_iff.mpr ⟨mid, h1, foldlM_applyBodyTransaction rest mid out h2⟩
+
 /-- A block trace that succeeds has one entry per transaction, for any tracer of a transaction.
 
 Each entry is the trace of that transaction alone, after the transactions before it. -/
@@ -220,7 +239,7 @@ theorem traceBlockWith_eq_ok {chain : BlockChain} {fork : Fork} {α : Type}
   have happly : applyTransactions env body (block.transactions.take i) = .ok mid := by
     rw [applyTransactions_unfold]
     rw [zipIdx_take]
-    exact hf
+    exact foldlM_applyBodyTransaction _ _ _ hf
   simp only [traceTransactionAtWith, List.getElem?_eq_getElem hlt, hstart, happly, ht, bind,
     Except.bind, Functor.map, Except.map]
 
@@ -237,7 +256,9 @@ theorem traceBlock_eq_ok (config : TraceConfig) {chain : BlockChain} {fork : For
 
 /-- A block whose transactions run after the start of its body has a trace.
 
-The tracer of a transaction must succeed whenever the body runs that transaction. -/
+The tracer of a transaction must succeed whenever the body runs that transaction.
+
+From Hegotá, the block must hold no frame transaction, which has no trace yet. -/
 theorem traceBlockWith_ok {chain : BlockChain} {fork : Fork} {α : Type}
     {block : Block fork Transaction}
     {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
@@ -245,32 +266,38 @@ theorem traceBlockWith_ok {chain : BlockChain} {fork : Fork} {α : Type}
     (traces_ok : ∀ {index before after tx}, applyTransaction env index before tx = .ok after →
       ∃ t, trace env index before tx = .ok t)
     (start : bodyStart chain block = .ok (env, body))
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (h : applyTransactions env body block.transactions = .ok output) :
     ∃ traces, traceBlockWith chain block trace = .ok traces := by
-  have hfold : block.transactions.zipIdx.foldlM
-      (fun before (tx, index) => applyTransaction env index before tx)
-      ⟨body, .zero, 0, [], [], []⟩ = .ok output := h
+  have hfold := applyTransactions_fold_regular regular h
   obtain ⟨traces, ht⟩ := foldlM_trace_of_ok traces_ok _ _ _ [] hfold
   exact ⟨traces, bind_ok_iff.mpr ⟨_, start, bind_ok_iff.mpr ⟨_, ht, rfl⟩⟩⟩
 
-/-- A block whose transactions run after the start of its body has a trace. -/
+/-- A block whose transactions run after the start of its body has a trace.
+
+From Hegotá, the block must hold no frame transaction, which has no trace yet. -/
 theorem traceBlock_ok (config : TraceConfig) {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {env : BlockEnvironment fork} {body : BodyState}
     {output : BodyOutput fork} (start : bodyStart chain block = .ok (env, body))
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (h : applyTransactions env body block.transactions = .ok output) :
     ∃ traces, traceBlock config chain block = .ok traces :=
-  traceBlockWith_ok (traceTransaction_ok config env) start h
+  traceBlockWith_ok (traceTransaction_ok config env) start regular h
 
 /-- A block that passes its transition has a trace, with one entry per receipt of its body.
 
-From Byzantium, each entry failed exactly when the receipt of its transaction says so. -/
+From Byzantium, each entry failed exactly when the receipt of its transaction says so.
+
+From Hegotá, the block must hold no frame transaction, which has no trace yet. -/
 theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {fork : Fork}
-    {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
+    {block : Block fork Transaction}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    {checkSeal : Bool} {post : State.State}
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ traces result, traceBlock config chain block = .ok traces ∧
       runBody chain block = .ok result ∧ result.output.receipts.length = traces.length ∧
       ∀ (since : .byzantium ≤ fork) i (hi : i < traces.length),
-        result.output.receipts[i]?.map (·.2.outcome) =
+        result.output.receipts[i]?.bind (·.2.outcome?) =
           some (.status since (!traces[i].failed)) := by
   obtain ⟨-, -, -, hashes, output, roots, hHashes, hBody, hRoots, -, -⟩ := stateTransition_eq_ok h
   obtain ⟨state, body, txs, hdao, hsys, htxs, hrec⟩ := applyBody_receipts hBody
@@ -279,20 +306,20 @@ theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {
           chain.parentFork, body) := by
     simp only [bodyStart, hHashes, hdao, hsys, bind, Except.bind, Except.mapError, pure,
       Except.pure]
-  obtain ⟨traces, ht⟩ := traceBlock_ok config hstart htxs
+  obtain ⟨traces, ht⟩ := traceBlock_ok config hstart regular htxs
   obtain ⟨hlen, hat⟩ := traceBlock_eq_ok config ht
   refine ⟨traces, ⟨output, roots⟩, ht, runBody_eq_ok.mpr ⟨hashes, hHashes, hBody, hRoots⟩, ?_, ?_⟩
   · rw [hrec, applyTransactions_receipts_length htxs, hlen]
   intro since i hi
   have hlt : i < block.transactions.length := hlen ▸ hi
   -- Each transaction extends the receipts of the body before it.
-  obtain ⟨-, steps⟩ := applyTransactions_steps
+  obtain ⟨-, steps⟩ := applyTransactions_steps_regular regular
     (fun a b : BodyOutput fork => a.receipts <+: b.receipts) (fun _ => List.prefix_refl _)
     (fun hab hbc => hab.trans hbc)
     (fun hstep => by
-      obtain ⟨_, _, -, hr, -⟩ := applyTransaction_status since hstep
+      obtain ⟨_, _, _, _, -, hr⟩ := applyTransaction_status since hstep
       exact ⟨_, hr.symm⟩) htxs
-  obtain ⟨before, next, hb, hn, hpre⟩ := steps i hlt
+  obtain ⟨before, next, hb, -, hn, hpre⟩ := steps i hlt
   -- The trace of the block at `i` is the trace of that transaction after those before it.
   have htrace : traceTransaction config (blockEnvironment chain.config hashes block.header
       chain.parentFork) i
@@ -308,7 +335,7 @@ theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {
     rw [hnr, List.getElem?_append_right (Nat.le_of_eq hbl), hbl, Nat.sub_self]
     rfl
   obtain ⟨rest, hrest⟩ := hpre
-  show (output.receipts[i]?).map (·.2.outcome) = _
+  show (output.receipts[i]?).bind (·.2.outcome?) = _
   rw [hrec, ← hrest, List.getElem?_append_left (by rw [hnr]; simp [hbl]), hget]
   simp [hout]
 

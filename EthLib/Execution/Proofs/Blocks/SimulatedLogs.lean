@@ -42,7 +42,7 @@ theorem applyTransaction_simulatedLogs {env : BlockEnvironment fork} {index : Na
   cases hOutcome
   cases h
   refine ⟨_, _, rfl, rfl, ?_⟩
-  simp [makeReceipt,
+  simp [makeReceipt, Receipt.logs,
     Transactions.simulatedLogs_processTransaction hfork (mapError_ok_iff.mp hOut)]
 
 /-- From Glamsterdam, the result of each transaction of a body reports the logs of its receipt. -/
@@ -51,12 +51,19 @@ theorem applyTransactions_simulatedLogs {env : BlockEnvironment fork} {body : Bo
     (hfork : fork ≥ .glamsterdam)
     (h : applyTransactions env body transactions overrides = .ok output) :
     output.results.map (·.simulatedLogs) = output.receipts.map (·.2.logs) := by
-  refine foldlM_ok_invariant
+  refine applyTransactions_invariant
     (fun b : BodyOutput fork => b.results.map (·.simulatedLogs) = b.receipts.map (·.2.logs))
     ?_ rfl h
-  rintro before ⟨tx, index⟩ after hBefore hStep
-  obtain ⟨result, receipt, hResults, hReceipts, hLogs⟩ := applyTransaction_simulatedLogs hfork hStep
-  simp [hResults, hReceipts, hBefore, hLogs]
+  intro index before after tx _ hBefore hStep
+  rcases applyBodyTransaction_cases hStep with ⟨-, hStep⟩ | ⟨frame, rfl, -, hStep⟩
+  · obtain ⟨result, receipt, hResults, hReceipts, hLogs⟩ :=
+      applyTransaction_simulatedLogs hfork hStep
+    simp [hResults, hReceipts, hBefore, hLogs]
+  · -- A frame transaction reports the logs of its frames, which its receipt holds.
+    obtain ⟨_, out, _, hOut, -, -, -, hReceipts, -, hResults⟩ := applyFrameTransaction_eq_ok hStep
+    simp only [hResults, hReceipts, List.map_append, hBefore, List.map_cons, List.map_nil]
+    rw [processFrameTransaction_logs hOut]
+    rfl
 
 /-- From Glamsterdam, each result of a block reports the logs of its receipt. -/
 theorem runBody_simulatedLogs {chain : BlockChain} {block : Block fork Transaction}

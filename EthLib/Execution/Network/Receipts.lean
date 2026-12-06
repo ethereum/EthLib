@@ -88,9 +88,12 @@ def toConsensus (r : WireReceipt fork) : UInt8 × Receipt fork :=
   -- The Bloom filter comes back from the logs, as eth/69 leaves it out.
   (r.txType, makeReceipt r.outcome r.cumulativeGasUsed r.logs)
 
-/-- The receipt that eth/69 sends for a receipt in consensus form: the filter left out. -/
-def ofConsensus : UInt8 × Receipt fork → WireReceipt fork
-  | (t, r) => ⟨t, r.outcome, r.cumulativeGasUsed, r.logs⟩
+/-- The receipt that eth/69 sends for a receipt in consensus form: the filter left out.
+
+A frame receipt has another wire form, of EIP-8141, which this form does not cover. -/
+def ofConsensus : UInt8 × Receipt fork → Option (WireReceipt fork)
+  | (t, .regular outcome gas _ logs) => some ⟨t, outcome, gas, logs⟩
+  | (_, .frame ..) => none
 
 end WireReceipt
 
@@ -112,7 +115,7 @@ def consensusOfItem (version : EthVersion) (fork : Fork) (item : Item) :
   -- On eth/68, `legacy-receipt` as a list, or `typed-receipt = tx-type || rlp(legacy-receipt)`.
   if version = .eth68 then
     match item with
-    | .list _ => ((0, ·) <$> Codec.ofItem item).mapError .decoding
+    | .list _ => do withType 0 (← (Codec.ofItem item).mapError .decoding)
     | .bytes b =>
       -- A legacy receipt crosses the wire as a list, so a byte string must hold a typed one.
       if b.data.toList.head?.all (· < 0xc0) then decodeReceipt fork b

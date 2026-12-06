@@ -178,12 +178,8 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
 
 /-- Why a frame transaction is invalid once its frames run. -/
 inductive FrameExecError where
-  /-- A `VERIFY` frame failed, at `index`, counted from 0. -/
-  | verifyFailed (index : Nat)
-  /-- A `SENDER` frame, at `index`, runs before the sender approved execution. -/
-  | senderNotApproved (index : Nat)
-  /-- No frame approved payment. -/
-  | noPayer
+  /-- The transaction is invalid, for `reason`. -/
+  | invalid (reason : FrameInvalidity)
   /-- A state read or write failed, a case that no valid chain reaches. -/
   | aborted (error : EvmError)
   deriving Repr
@@ -237,14 +233,14 @@ def runFrames (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
         if batched then { loop with run } else { loop with run, batch := none, skip := false }
       return ← runFrames fork blockEnv env gasPrice precompiles rest (index + 1) loop
     -- A `SENDER` frame needs the approval of execution.
-    if frame.mode = .sender ∧ !loop.run.st.senderApproved then throw (.senderNotApproved index)
+    if frame.mode = .sender ∧ !loop.run.st.senderApproved then throw (.invalid (.senderNotApproved index))
     -- The transient storage goes between frames.
     let run := { loop.run with state := { loop.run.state with transientStorage := ∅ } }
     let outcome ← (executeFrame fork blockEnv env gasPrice precompiles index frame run).mapError
       .aborted
     let receipt := outcome.receipt
     -- A `VERIFY` frame that fails makes the transaction invalid.
-    if frame.mode = .verify ∧ receipt.status = .failure then throw (.verifyFailed index)
+    if frame.mode = .verify ∧ receipt.status = .failure then throw (.invalid (.verifyFailed index))
     -- The refills of this frame come off the receipts of the frames that paid them.
     let run := outcome.run
     let run := { run with
@@ -325,7 +321,7 @@ def processFrameTransaction (fork : Fork) (blockEnv : BlockEnvironment fork)
   let run ← runFrames fork blockEnv env fees.gasPrice precompiles tx.frames 0
     ⟨⟨state, {}, [], journal⟩, none, false, none⟩
   -- No payer at the end makes the transaction invalid.
-  let some payer := run.st.payer | throw .noPayer
+  let some payer := run.st.payer | throw (.invalid .noPayer)
   -- The gas of each frame that its receipt does not use counts as unused.
   let pairs := tx.frames.zip run.receipts
   let unused := (pairs.map fun (f, r) =>

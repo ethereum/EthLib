@@ -116,10 +116,12 @@ private theorem checkInclusion_of_sender {fork : Fork} {chainId : UInt64}
 
 /-- From Glamsterdam, each transaction of a block that passes depends only on what its list names.
 
-From Hegotá the transition is not yet specified, so this holds from Glamsterdam up to Hegotá. -/
+From Hegotá, the block must hold no frame transaction. -/
 theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
-    (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
+    (hFork : .glamsterdam ≤ fork)
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body,
       recentHashes chain.recent = .ok hashes ∧
       env = blockEnvironment chain.config hashes block.header chain.parentFork ∧
@@ -150,7 +152,7 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
   obtain ⟨hashes, env, output, body, -, -, hHashes, hEnv, hOutput, hBal, -, hStart, -, hTx, -, -⟩ :=
     stateTransition_accessList_covers hFork h
   refine ⟨hashes, env, output, body, hHashes, hEnv, hOutput, hBal, hStart, fun i hi => ?_⟩
-  obtain ⟨before, included, out, hBefore, hIncluded, hRun, hCovers⟩ := hTx i hi
+  obtain ⟨before, included, out, hBefore, hIncluded, hRun, hCovers⟩ := hTx regular i hi
   refine ⟨before, included, out, hBefore, hIncluded, hRun, fun other hagree => ?_⟩
   have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hFork
   have hSender := hCovers.accountRead _ (sender_mem_processTransaction hParis hRun)
@@ -164,9 +166,7 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
 
 They are the two system calls at the start, the withdrawals and each call to a request contract.
 
-The system calls at the start run after the nonces of EIP-8253.
-
-From Hegotá the transition is not yet specified, so this holds from Glamsterdam up to Hegotá. -/
+The system calls at the start run after the nonces of EIP-8253. -/
 theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
     (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :

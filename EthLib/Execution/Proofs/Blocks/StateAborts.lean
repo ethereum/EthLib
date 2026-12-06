@@ -123,6 +123,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   start_inv _ _ fit h := startSystemCalls_noncesFit fit h
   inclusion _ _ _ _ _ _ _ h := by cases h
   -- A transaction on a block state within the bound aborts only with an error of the state.
+  frameRejected _ _ h := by cases h
   process _ _ _ fit included _ h :=
     stateAbort_aborted (Transactions.processTransaction_eq_error before fit hwords included h)
   transaction_inv _ _ _ _ fit h := applyTransaction_noncesFit fit h
@@ -155,7 +156,7 @@ theorem applyBody_aborted {config : ChainConfig} {env : BlockEnvironment fork}
     (hfit : start.NoncesFit) (hwords : env.WordsFit)
     (h : applyBody config env block start = .error (.aborted e)) :
     ∃ error, e = .state error :=
-  (leaves config env block before hwords).errorsMeet_applyBody hfit _ h e rfl
+  (leaves config env block before hwords).errorsMeet_applyBody (.inl before) hfit _ h e rfl
 
 /-- Before Hegotá, the transition of a block aborts only with an error of the state.
 
@@ -173,7 +174,7 @@ theorem stateTransition_aborted {chain : BlockChain} {block : Block fork Transac
     errorsMeet_stateTransition (fun _ ha _ x hx => absurd hx (ha x))
       -- From Hegotá on, a block also aborts because its fork is not yet specified.
       (fun hle => absurd hle (Nat.not_le_of_lt before))
-      fun hashes => (leaves _ _ _ before (hwords hashes)).errorsMeet_applyBody
+      fun hashes => (leaves _ _ _ before (hwords hashes)).errorsMeet_applyBody (.inl before)
         ((State.BlockState.noncesFit_ofState_iff _).mpr hfit)
   exact meets _ h e rfl
 
