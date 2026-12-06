@@ -2198,6 +2198,15 @@ Not yet released.
   The other new public declarations are `nonceOrCodeClearedSlots_setStorage_subset`, `nonceOrCodeClearedSlots_approveStep_subset` (from Hegotá, APPROVE adds no cleared slot but a stuck one), `mem_nonceOrCodeClearedSlots_of_incrementNonce`, `refundSurplus_le`, `CodeAtCodeOrCreated.of_refundFrame`, `PlainAccount.keeps`, `PlainAccount.ne_of_codeOrCreated` and `RebuildState.getStorageOriginal_eq_ofBlock`.
   `keepsPlain_approveStep` is now public and holds for any gas meter (`Evm/Call/CreatesPlain.lean`), in place of a private copy for the state gas meter.
 
+- In Lean, the slot surplus proofs drop the condition on the sender of a frame transaction (`Evm/Call/SlotSurplus.lean`, `Evm/Call/SlotSurplusSteps.lean`, `Evm/Call/SlotSurplusCalls.lean`, `Evm/Call/SlotSurplusRun.lean`, `Transactions/StateGasUsed.lean`, [#5613](https://github.com/ethereum/EthLib/issues/5613)).
+  An approval with payment and no nonce keys may make a sender with nonce 0 and no code count fresh slots with no state gas, a case that a reverted creation at its address reaches, but no frame runs code at that sender again, so no write reaches those slots.
+  The new `stuckFreshSlots` are those slots, from Hegotá, in a transaction with no nonce keys, for a frame at another address than the sender, while the sender has a nonce and no code; with `stuckFreshSlots_subset`, `stuckFreshSlots_of_none`, `stuckFreshSlots_of_lt_hegota`, `stuckFreshSlots_of_not`, `stuckFreshSlots_self`, `stuckFreshSlots_subset_of`, `stuckFreshSlots_congr`, `stuckFreshSlots_of_readsMore`, `stuckFreshSlots_congr_here`, `counted_le_of`, `KeepsStuck` with `.refl`, `.trans`, `.symm_of` and `.of_eq`, `slotSurplus_le_of` and `messagePays_iff_of_lt_hegota`.
+  `slotSurplus` and `MessagePays` leave out the stuck slots of the frame or the message; `messagePays_iff_of_lt_hegota` gives back the former `MessagePays` before Hegotá.
+  `paysSlots_instruction`, `paysSlots_step`, `processMessage_messagePays`, `processCreateMessage_messagePays` and `processMessageCall_stateGasUsed_nonneg` drop `hready` or `ready`.
+  `paysSlots_step` and `paysSlots_messageInstruction` ask each message to satisfy `ChildPays` (new), which adds `ChildStuckLe` (new) to `ChildRel MessagePays`.
+  `keepsStuck_modifyState`, `keepsStuck_incrementNonce`, `keepsStuck_setAccountBalance`, `keepsStuck_moveEther`, `keepsStuck_selfdestructTransfer`, `keepsStuck_setStorage`, `keepsStuck_adoptCode` and `stuckFreshSlots_subset_of_keeps` are new.
+  `SenderStorageReady` with `senderStorageReady_of_plain` and `SenderStorageReady.of_kept`, and `Keyless`, are removed.
+
 - In Lean, the SSTORE rules in any transaction give that the record of the frame transaction keeps the payer and the approval of the sender (`Evm/Logic/Rules.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
   `sstoreStep_eq_frame` adds both equations after the step, and `sstore_of_accountG_frame` adds them before the frame after the write, which callers now skip with `Triple.pure_pre`.
 

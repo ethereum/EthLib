@@ -23,10 +23,118 @@ Source: [EIP-8250][eip8250], the keyed nonces that APPROVE writes and their stat
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Fork U256 toAddressMasked)
+open EthLib.Base (Address Bytes32 Fork U256 toAddressMasked)
+open EthLib.Execution.State (Account EMPTY_ACCOUNT EMPTY_CODE_HASH StateError TransactionState)
 open GasCosts
 
 variable {fork : Fork}
+
+/-! ## The writes that keep the sender -/
+
+/-- A change of an account keeps `other` when, at `other`, it lowers no nonce and keeps the code.
+
+The change deletes an account only when it is empty, and `other` keeps a nonce. -/
+theorem keepsStuck_modifyState {tx tx' : TransactionState} {address other : Address}
+    {f : Account → Except StateError Account} (h : tx.modifyState fork address f = .ok tx')
+    (hf : other = address → ∀ account, f (tx.getAccount address) = .ok account →
+      (tx.getAccount address).nonce ≤ account.nonce ∧
+        account.codeHash = (tx.getAccount address).codeHash) :
+    KeepsStuck other tx tx' := by
+  intro hn hc
+  obtain ⟨account, hfa, hself, hother⟩ := TransactionState.modifyState_eq_ok h
+  have hacc : 1 ≤ (tx'.getAccount other).nonce ∧
+      (tx'.getAccount other).codeHash = EMPTY_CODE_HASH := by
+    by_cases ho : other = address
+    · subst ho
+      obtain ⟨h1, h2⟩ := hf rfl account hfa
+      rw [hself]
+      exact ⟨Nat.le_trans hn h1, h2.trans hc⟩
+    · rw [hother other ho]
+      exact ⟨hn, hc⟩
+  refine ⟨hacc.1, hacc.2, fun key => ?_, fun key => by
+    rw [TransactionState.getStorageOriginal_modifyState h]⟩
+  rw [TransactionState.getStorage_modifyState h]
+  -- A deleted account reads as the empty account, which has nonce 0.
+  have hkept : ¬(other = address ∧ tx'.getAccountOptional address = none) := by
+    rintro ⟨rfl, hnone⟩
+    have hempty : tx'.getAccount other = EMPTY_ACCOUNT := by
+      simp only [TransactionState.getAccount, hnone, Option.getD_none]
+    have := hacc.1
+    rw [hempty] at this
+    exact absurd this (by decide)
+  simp only [hkept, ↓reduceIte]
+
+/-- The rise of a nonce keeps every account. -/
+theorem keepsStuck_incrementNonce {tx tx' : TransactionState} {address : Address}
+    (h : tx.incrementNonce fork address = .ok tx') (other : Address) : KeepsStuck other tx tx' :=
+  keepsStuck_modifyState h fun _ _ hf => by
+    cases hf
+    exact ⟨Nat.le_succ _, rfl⟩
+
+/-- A new balance keeps every account. -/
+theorem keepsStuck_setAccountBalance {tx tx' : TransactionState} {address : Address}
+    {amount : U256} (h : tx.setAccountBalance fork address amount = .ok tx') (other : Address) :
+    KeepsStuck other tx tx' :=
+  keepsStuck_modifyState h fun _ _ hf => by
+    cases hf
+    exact ⟨Nat.le_refl _, rfl⟩
+
+/-- A move of ether keeps every account. -/
+theorem keepsStuck_moveEther {tx tx' : TransactionState} {sender recipient : Address}
+    {amount : U256} (h : tx.moveEther fork sender recipient amount = .ok tx') (other : Address) :
+    KeepsStuck other tx tx' := by
+  unfold TransactionState.moveEther at h
+  obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
+  exact (keepsStuck_modifyState h1 fun _ _ hf => by
+    rw [Account.debit_frame hf]
+    exact ⟨Nat.le_refl _, rfl⟩).trans (keepsStuck_modifyState h2 fun _ _ hf => by
+    rw [Account.credit_frame hf]
+    exact ⟨Nat.le_refl _, rfl⟩)
+
+/-- The move of the balance of a destroyed account keeps every account. -/
+theorem keepsStuck_selfdestructTransfer {tx tx' : TransactionState}
+    {originator beneficiary : Address}
+    (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') (other : Address) :
+    KeepsStuck other tx tx' := by
+  unfold selfdestructTransfer at h
+  split at h
+  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
+    split at h
+    · exact (keepsStuck_moveEther h1 other).trans (keepsStuck_setAccountBalance h other)
+    · cases h
+      exact keepsStuck_moveEther h1 other
+  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
+    exact (keepsStuck_modifyState h1 fun _ _ hf => by
+      rw [Account.credit_frame hf]
+      exact ⟨Nat.le_refl _, rfl⟩).trans (keepsStuck_setAccountBalance h other)
+
+/-- A write of storage keeps every other account. -/
+theorem keepsStuck_setStorage {tx tx' : TransactionState} {address other : Address}
+    {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx')
+    (hne : other ≠ address) : KeepsStuck other tx tx' := by
+  have hso := (TransactionState.sameOutside_setStorage h) other (by simpa using hne)
+  refine .of_eq ?_ ?_ hso.2.1 fun key => by rw [TransactionState.getStorageOriginal_setStorage h]
+  · unfold TransactionState.getAccount
+    rw [hso.1]
+  · unfold TransactionState.getAccount
+    rw [hso.1]
+
+/-- An adoption of code keeps every other account. -/
+theorem keepsStuck_adoptCode {tx tx' : TransactionState} {address other : Address}
+    {codeHash : Base.Hash32} (h : tx.adoptCode fork address codeHash = .ok tx')
+    (hne : other ≠ address) : KeepsStuck other tx tx' := by
+  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
+  exact (keepsStuck_modifyState hmid fun ho => absurd ho hne : KeepsStuck other tx mid)
+
+/-- A step in a frame at another address keeps the stuck slots, when it keeps the sender.
+
+The frames have the same message. -/
+theorem stuckFreshSlots_subset_of_keeps {Meter : Type} [GasMeter Meter] {a b : Evm fork Meter}
+    (h : ∀ view, a.message.txEnv.frame = some view → a.message.currentTarget ≠ view.env.tx.sender →
+      KeepsStuck view.env.tx.sender a.state b.state) :
+    stuckFreshSlots fork a.message.txEnv a.message.currentTarget a.state ⊆
+      stuckFreshSlots fork a.message.txEnv a.message.currentTarget b.state :=
+  stuckFreshSlots_subset_of fun view hv _ _ hne => ⟨hne, h view hv hne⟩
 
 /-- A frame that keeps the error and the surplus of a running frame pays from it. -/
 private theorem paysSlots_of_surplusKept {evm after : Evm fork StateGasMeter}
@@ -52,15 +160,18 @@ private theorem stateGasUsed_chargeStateGas {evm after : Evm fork StateGasMeter}
 
 The net state gas rises by a charge less at most a refill.
 
-The count changes by that charge less that refill, in units of the state gas of a new slot. -/
+The count changes by that charge less that refill, in units of the state gas of a new slot.
+
+The later frame keeps the message and each stuck slot. -/
 private theorem slotSurplus_le_of_net {a b : Evm fork StateGasMeter} {refill charge : Nat}
+    (hm : b.message = a.message)
+    (hs : stuckFreshSlots fork a.message.txEnv a.message.currentTarget a.state ⊆
+      stuckFreshSlots fork a.message.txEnv a.message.currentTarget b.state)
     (hgas : a.gas.stateGasUsed - refill + charge ≤ b.gas.stateGasUsed)
     (hnet : (charge : Int) - refill = STORAGE_SET_STATE_GAS *
       (((nonceOrCodeFreshSlots b.state).card : Int) - (nonceOrCodeFreshSlots a.state).card)) :
-    slotSurplus a ≤ slotSurplus b := by
-  unfold slotSurplus
-  rw [Int.mul_sub] at hnet
-  omega
+    slotSurplus a ≤ slotSurplus b :=
+  slotSurplus_le_of hm (by rw [Int.mul_sub] at hnet; omega) hs
 
 /-- The refill of a slot keeps the error, and lowers the net state gas by at most its amount.
 
@@ -141,8 +252,15 @@ private theorem paysSlots_sstoreStep (hfork : .glamsterdam ≤ fork)
     have hnet := sstoreStateGas_sub_sstoreStateRefill_of_hasNonceOrCode hfork hcode'
       (Base.mapError_ok_iff.mp hst)
     refine PaysSlots.of_le running (err5.trans pre.1) (pre.2.trans ?_)
-    refine slotSurplus_le_of_net ?_ hnet
-    exact (Int.add_le_add_right g4 _).trans_eq g5.symm
+    refine slotSurplus_le_of_net ?_ ?_ ?_ hnet
+    · have m5 := (chargeStateGas_sameContext hc5).message.trans (chargeGas_sameContext h4).message
+      rw [← hR] at m5
+      simp only [message_refillSlotStateGas] at m5
+      exact m5
+    · -- SSTORE writes the account of the frame, so it keeps the sender of another frame.
+      exact stuckFreshSlots_subset_of_keeps fun _ _ hne =>
+        keepsStuck_setStorage (Base.mapError_ok_iff.mp hst) (Ne.symm hne)
+    · exact (Int.add_le_add_right g4 _).trans_eq g5.symm
   -- An exceptional halt rolls the meter back.
   · exact paysSlots_exceptionalHalt _ _ _
 
@@ -172,8 +290,10 @@ private theorem paysSlots_selfdestructStep {evm after : Evm fork StateGasMeter}
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     -- The move of the balance keeps the counted slots, and the frame stops.
     have hslots := nonceOrCodeFreshSlots_selfdestructTransfer hst
-    refine PaysSlots.of_le running paid.1 (paid.2.trans (le_of_eq ?_))
-    simp only [slotSurplus, hslots]
+    refine PaysSlots.of_le running paid.1 (paid.2.trans (slotSurplus_le_of rfl ?_
+      (stuckFreshSlots_subset_of_keeps fun _ _ _ => keepsStuck_selfdestructTransfer hst _)))
+    dsimp only
+    rw [hslots]
   · exact paysSlots_exceptionalHalt _ _ _
 
 /-- SETCODEFROM from a running frame pays for its slots.
@@ -237,9 +357,15 @@ private theorem paysSlots_setcodefromStep {evm after : Evm fork StateGasMeter}
       refine paysSlots_of_surplusKept running
         ((?_ : SurplusKept evm { e7 with state := st }).trans
           ((surplusKept_pushWord h6).trans (kept _)))
-      refine ⟨p7.1, p7.2.trans (le_of_eq ?_)⟩
-      simp only [slotSurplus,
-        nonceOrCodeFreshSlots_adoptCode hcode' hne (Base.mapError_ok_iff.mp hst)]
+      have hst' := Base.mapError_ok_iff.mp hst
+      refine ⟨p7.1, p7.2.trans (slotSurplus_le_of rfl ?_
+        (stuckFreshSlots_subset_of_keeps fun _ _ hne' => keepsStuck_adoptCode hst' ?_))⟩
+      · dsimp only
+        rw [nonceOrCodeFreshSlots_adoptCode hcode' hne hst']
+      · intro heq
+        apply hne'
+        rw [c7.message, heq]
+        rfl
     · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
       cases h8
       obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
@@ -248,25 +374,6 @@ private theorem paysSlots_setcodefromStep {evm after : Evm fork StateGasMeter}
   · exact paysSlots_exceptionalHalt _ _ _
 
 /-! ## APPROVE -/
-
-/-- In a frame transaction with no nonce keys, the sender has a nonce or code, or no storage.
-
-APPROVE may raise the nonce of that sender, and its slots then start to count. -/
-def SenderStorageReady (txEnv : TransactionEnvironment fork) (state : State.TransactionState) :
-    Prop :=
-  -- Without it, take a sender with nonce 0, no code and a balance of 1 wei.
-  --
-  -- Let one of its slots hold 0 before the transaction and 1 now.
-  --
-  -- A payment approval counts that slot and charges no state gas, so the surplus drops.
-  --
-  -- No fresh slot at the sender is not enough, since a run can make one.
-  --
-  -- A creation at the address of the sender that reverts leaves the address created.
-  --
-  -- Its words before the transaction then read as 0, while its storage comes back.
-  ∀ view, txEnv.frame = some view → view.env.tx.nonceKeys = [] →
-    HasNonceOrCode state view.env.tx.sender ∨ ∀ key, state.getStorage view.env.tx.sender key = 0
 
 /-- A write of storage adds at most one counted slot, and none over a nonzero word. -/
 private theorem card_setStorage_le {tx tx' : State.TransactionState} {address : Base.Address}
@@ -340,53 +447,116 @@ private theorem card_foldlM_setStorage_le {sender : Base.Address} {value : U256}
     rw [List.filter_cons]
     split at h1 <;> split <;> simp_all <;> omega
 
-/-- The rise of the nonce of an account with a nonce or code, or with no storage, keeps the count.
--/
-private theorem nonceOrCodeFreshSlots_incrementNonce_of_ready {tx tx' : State.TransactionState}
-    {address : Base.Address}
-    (hready : HasNonceOrCode tx address ∨ ∀ key, tx.getStorage address key = 0)
-    (h : tx.incrementNonce fork address = .ok tx') :
-    nonceOrCodeFreshSlots tx' = nonceOrCodeFreshSlots tx := by
-  rcases hready with hc | hz
-  · exact nonceOrCodeFreshSlots_incrementNonce hc h
-  obtain ⟨-, hother⟩ := State.TransactionState.getAccount_incrementNonce h
-  have horig := State.TransactionState.getStorageOriginal_modifyState h
-  ext ⟨a, k⟩
-  rw [mem_nonceOrCodeFreshSlots, mem_nonceOrCodeFreshSlots, horig,
-    State.TransactionState.getStorage_modifyState h]
-  by_cases ha : a = address
-  · -- The account holds no storage, before the rise and after it.
-    subst ha
-    simp only [hz, ite_self, ne_eq, not_true_eq_false, and_false]
-  · simp only [ha, false_and, ↓reduceIte,
-      HasNonceOrCode.congr (by simp only [State.TransactionState.getAccount, hother a ha] :
-        tx'.getAccount a = tx.getAccount a)]
+/-- A frame transaction with nonce keys has no stuck slot. -/
+private theorem stuckFreshSlots_of_keys {txEnv : TransactionEnvironment fork} {view : FrameView}
+    (hv : txEnv.frame = some view) (hk : view.env.tx.nonceKeys ≠ []) (here : Address)
+    (state : TransactionState) : stuckFreshSlots fork txEnv here state = ∅ := by
+  unfold stuckFreshSlots
+  rw [hv]
+  exact ite_eq_right_of_eq_false _ _ (eq_false fun h => hk h.2.1)
+
+/-- The rise of the nonce of an account with neither a nonce nor code adds only stuck slots.
+
+That holds from Hegotá, with no nonce keys, for a frame at another address. -/
+private theorem nonceOrCodeFreshSlots_subset_of_incrementNonce (hfork : .hegota ≤ fork)
+    {txEnv : TransactionEnvironment fork} {view : FrameView} {here : Address}
+    {state mid state' : TransactionState} (hv : txEnv.frame = some view)
+    (hkeys : view.env.tx.nonceKeys = []) (hne : here ≠ view.env.tx.sender)
+    (hnc : ¬HasNonceOrCode state view.env.tx.sender)
+    (hc : state.incrementNonce fork view.env.tx.sender = .ok mid)
+    (hfresh : nonceOrCodeFreshSlots state' = nonceOrCodeFreshSlots mid)
+    (hkeep : KeepsStuck view.env.tx.sender mid state') :
+    nonceOrCodeFreshSlots state' ⊆
+      nonceOrCodeFreshSlots state ∪ stuckFreshSlots fork txEnv here state' := by
+  obtain ⟨hself, hother⟩ := TransactionState.getAccount_incrementNonce hc
+  obtain ⟨hn0, hcode⟩ := not_hasNonceOrCode_iff.mp hnc
+  -- The sender gets nonce 1 and keeps no code.
+  obtain ⟨hn', hcode', -, -⟩ := hkeep (by rw [hself]; exact Nat.le_add_left _ _)
+    (by rw [hself]; exact hcode)
+  intro ⟨address, key⟩ hmem
+  rw [Finset.mem_union]
+  by_cases ho : address = view.env.tx.sender
+  · -- A fresh slot of the sender is stuck now.
+    right
+    unfold stuckFreshSlots
+    rw [hv]
+    dsimp only
+    rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hfork, hkeys, hne, hn', hcode'⟩), Finset.mem_filter]
+    exact ⟨hmem, ho⟩
+  · -- Any other account keeps its nonce, its code and its words.
+    left
+    rw [hfresh, mem_nonceOrCodeFreshSlots] at hmem
+    rw [mem_nonceOrCodeFreshSlots]
+    have hacc : mid.getAccount address = state.getAccount address := by
+      unfold TransactionState.getAccount
+      rw [hother address ho]
+    rw [HasNonceOrCode.congr hacc, TransactionState.getStorageOriginal_modifyState hc,
+      TransactionState.getStorage_modifyState hc] at hmem
+    simp only [ho, false_and, ↓reduceIte] at hmem
+    exact hmem
 
 /-- An approval adds no more counted slots than its nonce state gas pays for.
 
-With no nonce keys, the sender must have a nonce or code, or no storage. -/
-private theorem card_approved_le {state state' : State.TransactionState} {view : FrameView}
-    {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
-    (hready : view.env.tx.nonceKeys = [] →
-      HasNonceOrCode state view.env.tx.sender ∨ ∀ key, state.getStorage view.env.tx.sender key = 0)
+That holds from Hegotá, for a frame at an account with a nonce or code. -/
+private theorem card_approved_le (hfork : .hegota ≤ fork) {txEnv : TransactionEnvironment fork}
+    {here : Address} {state state' : TransactionState} {view : FrameView} {pool pool' : Nat}
+    {st st' : FrameTxState} {scope : Nat} (hv : txEnv.frame = some view)
+    (hhere : HasNonceOrCode state here)
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
-    pool' ≤ pool ∧ STORAGE_SET_STATE_GAS * (((nonceOrCodeFreshSlots state').card : Int) -
-      (nonceOrCodeFreshSlots state).card) ≤ ((pool - pool' : Nat) : Int) := by
+    pool' ≤ pool ∧ STORAGE_SET_STATE_GAS *
+      ((((nonceOrCodeFreshSlots state').card : Int) -
+          (stuckFreshSlots fork txEnv here state').card) -
+        (((nonceOrCodeFreshSlots state).card : Int) -
+          (stuckFreshSlots fork txEnv here state).card)) ≤ ((pool - pool' : Nat) : Int) := by
   rcases attemptApproval_pool h with ⟨rfl, rfl, -⟩ | ⟨mid, target, value, hle, rfl, hc, hb, -, -⟩
   · simp
   refine ⟨Nat.sub_le _ _, ?_⟩
   -- The new balance keeps every nonce and every code.
-  rw [nonceOrCodeFreshSlots_modifyState hb fun _ hf => by cases hf; exact ⟨rfl, rfl⟩,
-    Nat.sub_sub_self hle]
+  have hbal : nonceOrCodeFreshSlots state' = nonceOrCodeFreshSlots mid :=
+    nonceOrCodeFreshSlots_modifyState hb fun _ hf => by cases hf; exact ⟨rfl, rfl⟩
+  rw [Nat.sub_sub_self hle]
   unfold FrameTransactions.consumeNonceSet at hc
   unfold nonceStateGas
   split at hc
-  · -- With no keys, the rise of the nonce keeps the count.
+  · -- With no keys, the rise of the nonce adds no counted slot.
     rename_i hk
-    rw [nonceOrCodeFreshSlots_incrementNonce_of_ready (hready (List.isEmpty_iff.mp hk)) hc]
-    simp
-  · -- With keys, each key used for the first time adds at most one slot, and pays for it.
+    have hkeys : view.env.tx.nonceKeys = [] := List.isEmpty_iff.mp hk
+    have hkeep : KeepsStuck view.env.tx.sender mid state' := keepsStuck_setAccountBalance hb _
+    suffices hle : ((nonceOrCodeFreshSlots state').card : Int) -
+        (stuckFreshSlots fork txEnv here state').card ≤
+        ((nonceOrCodeFreshSlots state).card : Int) - (stuckFreshSlots fork txEnv here state).card by
+      have := Int.mul_le_mul_of_nonneg_left hle (Int.natCast_nonneg STORAGE_SET_STATE_GAS)
+      rw [Int.mul_sub STORAGE_SET_STATE_GAS]
+      exact Int.le_trans (by omega) (Int.natCast_nonneg _)
+    by_cases hnc : HasNonceOrCode state view.env.tx.sender
+    · -- A sender with a nonce or code counts the same slots, and keeps its stuck slots.
+      have hfresh := hbal.trans (nonceOrCodeFreshSlots_incrementNonce hnc hc)
+      have hstuck :
+          stuckFreshSlots fork txEnv here state ⊆ stuckFreshSlots fork txEnv here state' :=
+        stuckFreshSlots_subset_of fun _ hv' _ _ hne => by
+          rw [hv] at hv'
+          cases hv'
+          exact ⟨hne, (keepsStuck_incrementNonce hc _).trans hkeep⟩
+      have := Finset.card_le_card hstuck
+      rw [hfresh]
+      omega
+    · -- A sender with neither had no stuck slot, and each slot it adds is stuck.
+      have hne : here ≠ view.env.tx.sender := fun heq => hnc (heq ▸ hhere)
+      have hzero : stuckFreshSlots fork txEnv here state = ∅ := by
+        unfold stuckFreshSlots
+        rw [hv]
+        exact ite_eq_right_of_eq_false _ _ (eq_false fun h' =>
+          absurd h'.2.2.2.1 (by rw [(not_hasNonceOrCode_iff.mp hnc).1]; decide))
+      have hsub :=
+        nonceOrCodeFreshSlots_subset_of_incrementNonce hfork hv hkeys hne hnc hc hbal hkeep
+      have := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+      rw [hzero, Finset.card_empty]
+      omega
+  · -- With keys, no slot is stuck, and each key used for the first time pays for its slot.
     rename_i hk
+    have hk' : view.env.tx.nonceKeys ≠ [] := fun he => hk (by rw [he]; rfl)
+    rw [stuckFreshSlots_of_keys hv hk', stuckFreshSlots_of_keys hv hk', Finset.card_empty,
+      Int.natCast_zero, Int.sub_zero, Int.sub_zero, hbal]
     simp only [hk, Bool.false_eq_true, ↓reduceIte]
     have hcard := card_foldlM_setStorage_le (sender := view.env.tx.sender) ?_ _ _ _ hc
     · unfold FrameTransactions.countFirstUses
@@ -410,13 +580,15 @@ private theorem card_approved_le {state state' : State.TransactionState} {view :
         simp at this
         omega
 
-/-- APPROVE from a running frame pays for its slots.
+/-- From Hegotá, APPROVE from a running frame pays for its slots.
 
-In a frame transaction with no nonce keys, the sender must have a nonce or code, or no storage.
+The frame runs at an account with a nonce or code.
 
-Its state gas pays for each keyed-nonce slot that it writes for the first time. -/
-private theorem paysSlots_approveStep {evm after : Evm fork StateGasMeter}
-    (running : evm.running = true) (hready : SenderStorageReady evm.message.txEnv evm.state)
+Its state gas pays for each keyed-nonce slot that it writes for the first time.
+
+With no nonce keys, a slot that it starts to count at the sender is stuck. -/
+private theorem paysSlots_approveStep (hfork : .hegota ≤ fork) {evm after : Evm fork StateGasMeter}
+    (running : evm.running = true) (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : approveStep evm = .ok after) : PaysSlots evm after := by
   obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -454,16 +626,14 @@ private theorem paysSlots_approveStep {evm after : Evm fork StateGasMeter}
     have g5 := stateGasUsed_chargeStateGas h5
     have s5 := (chargeStateGas_sameContext h5).state
     have err5 := (surplusKept_chargeStateGas h5).1
+    have m5 := (chargeStateGas_sameContext h5).message
     rw [c.state] at happ
-    obtain ⟨-, hcard⟩ := card_approved_le (hready view hview) happ
+    obtain ⟨-, hcard⟩ := card_approved_le hfork hview hcode happ
     refine PaysSlots.of_le running (err5.trans pre.1) (pre.2.trans ?_)
-    have hs : (nonceOrCodeFreshSlots e4.state) = nonceOrCodeFreshSlots evm.state := by
-      rw [c.state]
     unfold slotSurplus
-    change _ ≤ e5.gas.stateGasUsed - _
-    rw [g5, s5]
-    simp only at hs ⊢
-    rw [hs]
+    rw [g5, s5, m5]
+    simp only
+    rw [c.state, c.message]
     rw [Int.mul_sub] at hcard
     omega
 
@@ -508,11 +678,10 @@ theorem approveStep_state {Meter : Type} [GasMeter Meter] {evm after : Evm fork 
 
 The frame must run, and its current account must have a nonce or code.
 
-In a frame transaction with no nonce keys, the sender must have a nonce or code, or no storage. -/
+The surplus leaves out the stuck slots, which APPROVE may add at the sender. -/
 theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
     {run : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
     {evm after : Evm fork StateGasMeter} (running : evm.running = true)
-    (hready : SenderStorageReady evm.message.txEnv evm.state)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : PaysSlots evm after := by
   unfold instruction at hrun
@@ -558,7 +727,7 @@ theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
     split at hf
     · simp only [Option.some.injEq] at hf
       subst hf
-      exact paysSlots_approveStep running hready h
+      exact paysSlots_approveStep (by assumption) running hcode h
     · cases hf
   · exact paysSlots_of_surplusKept running
       (surplusKept_chargeRules.frameStep_keeps_of_ne_approve hf hop h)

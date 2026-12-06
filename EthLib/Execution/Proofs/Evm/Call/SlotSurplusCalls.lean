@@ -25,6 +25,24 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
 
+/-! ## What a message pays -/
+
+/-- The stuck slots that a message counts grow no more than those that its caller counts.
+
+The two counts differ only when one of the frames runs at the sender of a frame transaction. -/
+def ChildStuckLe (caller : Evm fork StateGasMeter) (message : Message fork)
+    (child : Evm fork StateGasMeter) : Prop :=
+  ((stuckFreshSlots fork message.txEnv message.currentTarget child.state).card : Int) -
+      (stuckFreshSlots fork message.txEnv message.currentTarget caller.state).card ≤
+    ((stuckFreshSlots fork caller.message.txEnv caller.message.currentTarget child.state).card :
+        Int) -
+      (stuckFreshSlots fork caller.message.txEnv caller.message.currentTarget caller.state).card
+
+/-- A message pays for its slots, and its stuck slots grow no more than its caller counts. -/
+def ChildPays (caller : Evm fork StateGasMeter) (message : Message fork)
+    (child : Evm fork StateGasMeter) : Prop :=
+  ChildRel MessagePays caller message child ∧ ChildStuckLe caller message child
+
 /-! ## The meter and the counted slots of the parts of a call -/
 
 /-- A refill of state gas lowers the surplus by its amount. -/
@@ -39,7 +57,9 @@ private theorem slotSurplus_refillStateGas (evm : Evm fork StateGasMeter) (amoun
 private theorem slotSurplus_callerFrame (evm : Evm fork StateGasMeter) (expandBy : Nat) :
     slotSurplus (callerFrame evm expandBy) = slotSurplus evm + evm.gas.reservoir := by
   unfold slotSurplus callerFrame
-  rw [nonceOrCodeFreshSlots_of_readsMore (staticStep_recordAccountRead _ _).tracker]
+  rw [nonceOrCodeFreshSlots_of_readsMore (staticStep_recordAccountRead _ _).tracker,
+    stuckFreshSlots_of_readsMore (staticStep_recordAccountRead _ _).tracker,
+    (staticStep_recordAccountRead _ _).message]
   simp only [recordAccountRead, GasMeter.drain, StateGasMeter.drain, StateGasMeter.stateGasUsed]
   omega
 
@@ -47,10 +67,13 @@ private theorem slotSurplus_callerFrame (evm : Evm fork StateGasMeter) (expandBy
 
 The child must pay from a meter that starts with that reservoir.
 
+Its stuck slots must grow no more than the caller counts them to grow.
+
 The merged frame keeps the error of the caller. -/
 private theorem slotSurplus_incorporateChild {message : Message fork} {substate : Substate}
     {caller child : Evm fork StateGasMeter} {gas reservoir : Nat}
-    (paid : MessagePays message caller.state substate (StateGasMeter.start gas reservoir) child) :
+    (paid : MessagePays message caller.state substate (StateGasMeter.start gas reservoir) child)
+    (hstuck : ChildStuckLe caller message child) :
     (incorporateChild fork caller child).error = caller.error ∧
       slotSurplus caller - reservoir ≤ slotSurplus (incorporateChild fork caller child) := by
   obtain ⟨hgrant, hcommitted, hle⟩ := paid
@@ -70,9 +93,12 @@ private theorem slotSurplus_incorporateChild {message : Message fork} {substate 
   -- Taking the child back adds its net state gas.
   --
   -- It lowers the net state gas of the caller by the reservoir that the child started with.
-  simp only [slotSurplus, hgas, hstate, StateGasMeter.stateGasUsed_absorb_sub, hgrant, hcommitted]
+  have hs := Int.mul_le_mul_of_nonneg_left hstuck
+    (Int.natCast_nonneg GasCosts.STORAGE_SET_STATE_GAS)
+  simp only [slotSurplus, hgas, hstate, message_incorporateChild,
+    StateGasMeter.stateGasUsed_absorb_sub, hgrant, hcommitted]
   simp only [StateGasMeter.start] at hle ⊢
-  rw [Int.mul_sub] at hle
+  simp only [Int.mul_sub] at hle hs ⊢
   omega
 
 /-- A caller that resumes after a call that paid for its slots loses at most two amounts.
@@ -82,10 +108,11 @@ private theorem resumeCall_slotSurplus {message : Message fork} {substate : Subs
     {caller child after : Evm fork StateGasMeter} {gas reservoir newAccount : Nat}
     {outputStart outputSize : U256}
     (paid : MessagePays message caller.state substate (StateGasMeter.start gas reservoir) child)
+    (hstuck : ChildStuckLe caller message child)
     (h : resumeCall fork caller newAccount outputStart outputSize child = .ok after) :
     after.error = caller.error ∧
       slotSurplus caller - reservoir - newAccount ≤ slotSurplus after := by
-  obtain ⟨herr, hle⟩ := slotSurplus_incorporateChild paid
+  obtain ⟨herr, hle⟩ := slotSurplus_incorporateChild paid hstuck
   obtain ⟨e, h1, h⟩ := Base.bind_ok_iff.mp h
   cases h
   split at h1
@@ -103,10 +130,11 @@ private theorem resumeCreate_slotSurplus {message : Message fork} {substate : Su
     {caller child after : Evm fork StateGasMeter} {gas reservoir newAccount : Nat}
     {address : Address}
     (paid : MessagePays message caller.state substate (StateGasMeter.start gas reservoir) child)
+    (hstuck : ChildStuckLe caller message child)
     (h : resumeCreate fork caller newAccount address child = .ok after) :
     after.error = caller.error ∧
       slotSurplus caller - reservoir - newAccount ≤ slotSurplus after := by
-  obtain ⟨herr, hle⟩ := slotSurplus_incorporateChild paid
+  obtain ⟨herr, hle⟩ := slotSurplus_incorporateChild paid hstuck
   obtain ⟨e, h1, h⟩ := Base.bind_ok_iff.mp h
   cases h
   split at h1
@@ -217,7 +245,7 @@ private theorem finishCall_paysSlots {kind : CallKind} {call : CallOperands} {ca
     {result : StepResult fork StateGasMeter} (running : start.running = true)
     (herr : evm.error = start.error) (hle : slotSurplus start + newAccount ≤ slotSurplus evm)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
-    StepResult.Keeps PaysSlots (ChildRel MessagePays) start result := by
+    StepResult.Keeps PaysSlots ChildPays start result := by
   unfold finishCall finishCallUsing at h
   split at h
   · cases h
@@ -242,7 +270,7 @@ private theorem finishCall_paysSlots {kind : CallKind} {call : CallOperands} {ca
   · cases h
     refine ⟨PaysSlots.of_le running herr (by omega), fun child after hres hpays => ?_⟩
     -- The caller takes back the child, which paid for its slots from the reservoir passed on.
-    obtain ⟨e1, l1⟩ := resumeCall_slotSurplus hpays hres
+    obtain ⟨e1, l1⟩ := resumeCall_slotSurplus hpays.1 hpays.2 hres
     exact PaysSlots.of_le running (e1.trans herr) (by simp only [callMessage] at l1; omega)
 
 /-- From Glamsterdam, the step of a call pays for its slots, given what its message pays.
@@ -251,7 +279,7 @@ The frame must run. -/
 private theorem callStep_paysSlots (hfork : .glamsterdam ≤ fork) {kind : CallKind}
     {evm : Evm fork StateGasMeter} {result : StepResult fork StateGasMeter}
     (running : evm.running = true) (h : callStep kind evm = .ok result) :
-    StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
+    StepResult.Keeps PaysSlots ChildPays evm result := by
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
@@ -291,7 +319,7 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
     (running : start.running = true) (kept : SurplusKept start evm)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : launchCreate evm value initCode salt = .ok result) :
-    StepResult.Keeps PaysSlots (ChildRel MessagePays) start result := by
+    StepResult.Keeps PaysSlots ChildPays start result := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
   -- The read of the sender keeps the surplus.
@@ -325,9 +353,11 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
       · exact hcode
       · simp [recordAccountRead]
     -- The rise of its nonce keeps the counted slots, since it has a nonce or code.
-    have hslots := nonceOrCodeFreshSlots_incrementNonce hcode' (Base.mapError_ok_iff.mp hst)
-    have hstate : slotSurplus { e2 with state } = slotSurplus e2 := by
-      simp only [slotSurplus, hslots]
+    have hst' := Base.mapError_ok_iff.mp hst
+    have hslots := nonceOrCodeFreshSlots_incrementNonce hcode' hst'
+    have hstate : slotSurplus e2 ≤ slotSurplus { e2 with state } :=
+      slotSurplus_le_of rfl (by dsimp only; rw [hslots])
+        (stuckFreshSlots_subset_of_keeps fun _ _ _ => keepsStuck_incrementNonce hst' _)
     have base : slotSurplus start + createNewAccountStateGas fork A.state address ≤
         slotSurplus { e2 with state } := by
       have := s2.2
@@ -346,7 +376,7 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
         omega
       refine ⟨PaysSlots.of_le running herr (by omega), fun child after hres hpays => ?_⟩
       -- The creator takes back the child, which paid for its slots from the reservoir passed on.
-      obtain ⟨e3, l3⟩ := resumeCreate_slotSurplus hpays hres
+      obtain ⟨e3, l3⟩ := resumeCreate_slotSurplus hpays.1 hpays.2 hres
       dsimp only at l3
       exact PaysSlots.of_le running (e3.trans herr) (by
         have : GasMeter.reservoir e2.gas = e2.gas.reservoir := rfl
@@ -369,7 +399,7 @@ private theorem createStep_paysSlots {create2 : Bool} {evm : Evm fork StateGasMe
     {result : StepResult fork StateGasMeter} (running : evm.running = true)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : createStep create2 evm = .ok result) :
-    StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
+    StepResult.Keeps PaysSlots ChildPays evm result := by
   unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
@@ -416,7 +446,7 @@ theorem paysSlots_messageInstruction (hfork : .glamsterdam ≤ fork) {op : Op}
     {evm : Evm fork StateGasMeter} {result : StepResult fork StateGasMeter}
     (running : evm.running = true) (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (hrun : messageInstruction fork op = some run) (h : run evm = .ok result) :
-    StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
+    StepResult.Keeps PaysSlots ChildPays evm result := by
   unfold messageInstruction at hrun
   cases hc : callInstruction (Meter := StateGasMeter) fork op with
   | some call =>
@@ -446,13 +476,12 @@ theorem paysSlots_messageInstruction (hfork : .glamsterdam ≤ fork) {op : Op}
 
 When its code is not empty, its current account must have a nonce or code.
 
-In a frame transaction with no nonce keys, the sender must have a nonce or code, or no storage. -/
+Each message must also keep the stuck slots as its caller counts them. -/
 theorem paysSlots_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter} (running : evm.running = true)
-    (hready : SenderStorageReady evm.message.txEnv evm.state)
     (hcode : evm.code.size ≠ 0 → HasNonceOrCode evm.state evm.message.currentTarget)
     (h : step fork evm = .ok result) :
-    StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
+    StepResult.Keeps PaysSlots ChildPays evm result := by
   unfold Evm.step Evm.stepWith at h
   dsimp (config := { zeta := false }) only [id] at h
   split at h
@@ -465,7 +494,7 @@ theorem paysSlots_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasM
       · -- An instruction that gives the next frame pays by its own rule.
         rename_i run hop
         obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact paysSlots_instruction hfork running hready (hcode (by omega)) hop hr
+        exact paysSlots_instruction hfork running (hcode (by omega)) hop hr
       · split at h
         · -- A call or a creation pays, given what its message pays.
           rename_i run hcall

@@ -10,6 +10,10 @@ The meter of [EIP-8037][eip8037] counts the net state gas of a frame, which can 
 
 The surplus of a frame is its net state gas, less the state gas of a new slot per counted slot.
 
+From Hegotá, a frame transaction can leave fresh slots at its sender that no write reaches again.
+
+Those stuck slots are not counted.
+
 The definitions below say when a frame or a message pays for its slots.
 
 [eip8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
@@ -19,16 +23,232 @@ The definitions below say when a frame or a message pays for its slots.
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Fork)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Base (Address Bytes32 Fork)
+open EthLib.Execution.State (EMPTY_CODE_HASH TransactionState)
 open GasCosts
 
 variable {fork : Fork}
 
+/-! ## The stuck fresh slots -/
+
+open Classical in
+/-- The fresh slots at the sender of a frame transaction that no write can reach again.
+
+They count from Hegotá, in a transaction with no nonce keys, for a frame at another address.
+
+The sender must then have a nonce and no code.
+
+An approval with payment raises the nonce of the sender, by EIP-8250, with no state gas.
+
+A sender with nonce 0 and no code then starts to count its fresh slots, and that is reachable.
+
+A creation at its address wipes it, its init code reverts, and the rollback keeps it created.
+
+Its old words then read as fresh, and the approval counts them.
+
+After the approval, no frame runs code at the sender again.
+
+A creation there collides with its nonce, and a call there runs its empty code.
+
+A frame already waiting there would need a nonce or code, which the approval excludes.
+
+So these slots stay as they are to the end.
+
+A frame at the sender, as its own init code, still writes them, so they count there. -/
+noncomputable def stuckFreshSlots (fork : Fork) (txEnv : TransactionEnvironment fork)
+    (here : Address) (state : TransactionState) : Finset (Address × Bytes32) :=
+  match txEnv.frame with
+  | some view =>
+    if .hegota ≤ fork ∧ view.env.tx.nonceKeys = [] ∧ here ≠ view.env.tx.sender ∧
+        1 ≤ (state.getAccount view.env.tx.sender).nonce ∧
+        (state.getAccount view.env.tx.sender).codeHash = EMPTY_CODE_HASH then
+      (nonceOrCodeFreshSlots state).filter (·.1 = view.env.tx.sender)
+    else ∅
+  | none => ∅
+
+/-- The stuck slots are fresh slots of an account with a nonce or code. -/
+theorem stuckFreshSlots_subset (txEnv : TransactionEnvironment fork) (here : Address)
+    (state : TransactionState) :
+    stuckFreshSlots fork txEnv here state ⊆ nonceOrCodeFreshSlots state := by
+  unfold stuckFreshSlots
+  split
+  · split
+    · exact Finset.filter_subset _ _
+    · exact Finset.empty_subset _
+  · exact Finset.empty_subset _
+
+/-- A message of no frame transaction has no stuck slot. -/
+theorem stuckFreshSlots_of_none {txEnv : TransactionEnvironment fork} (plain : txEnv.frame = none)
+    (here : Address) (state : TransactionState) : stuckFreshSlots fork txEnv here state = ∅ := by
+  unfold stuckFreshSlots
+  rw [plain]
+
+/-- Before Hegotá, no slot is stuck. -/
+theorem stuckFreshSlots_of_lt_hegota (hfork : fork < .hegota) (txEnv : TransactionEnvironment fork)
+    (here : Address) (state : TransactionState) : stuckFreshSlots fork txEnv here state = ∅ := by
+  unfold stuckFreshSlots
+  split
+  · exact ite_eq_right_of_eq_false _ _ (eq_false fun h => absurd h.1 (Nat.not_le.mpr hfork))
+  · rfl
+
+/-- A frame at the sender has no stuck slot. -/
+theorem stuckFreshSlots_self {txEnv : TransactionEnvironment fork} {view : FrameView}
+    (hv : txEnv.frame = some view) (state : TransactionState) :
+    stuckFreshSlots fork txEnv view.env.tx.sender state = ∅ := by
+  unfold stuckFreshSlots
+  rw [hv]
+  exact ite_eq_right_of_eq_false _ _ (eq_false fun h => h.2.2.1 rfl)
+
+/-- Before Hegotá, or with nonce keys, no slot is stuck. -/
+theorem stuckFreshSlots_of_not {txEnv : TransactionEnvironment fork} {view : FrameView}
+    (hv : txEnv.frame = some view) (h : ¬(.hegota ≤ fork ∧ view.env.tx.nonceKeys = []))
+    (here : Address) (state : TransactionState) : stuckFreshSlots fork txEnv here state = ∅ := by
+  unfold stuckFreshSlots
+  rw [hv]
+  exact ite_eq_right_of_eq_false _ _ (eq_false fun h' => h ⟨h'.1, h'.2.1⟩)
+
+/-- The second state keeps `address` with a nonce and no code, and keeps its words.
+
+That is asked only when the first state has it with a nonce and no code. -/
+def KeepsStuck (address : Address) (tx tx' : TransactionState) : Prop :=
+  1 ≤ (tx.getAccount address).nonce → (tx.getAccount address).codeHash = EMPTY_CODE_HASH →
+    1 ≤ (tx'.getAccount address).nonce ∧ (tx'.getAccount address).codeHash = EMPTY_CODE_HASH ∧
+      (∀ key, tx'.getStorage address key = tx.getStorage address key) ∧
+      ∀ key, tx'.getStorageOriginal address key = tx.getStorageOriginal address key
+
+/-- Every state keeps itself. -/
+theorem KeepsStuck.refl (address : Address) (tx : TransactionState) : KeepsStuck address tx tx :=
+  fun hn hc => ⟨hn, hc, fun _ => rfl, fun _ => rfl⟩
+
+/-- Two changes that each keep the account do so together. -/
+theorem KeepsStuck.trans {address : Address} {a b c : TransactionState}
+    (hab : KeepsStuck address a b) (hbc : KeepsStuck address b c) : KeepsStuck address a c :=
+  fun hn hc =>
+    have ⟨hn', hc', hs, ho⟩ := hab hn hc
+    have ⟨hn'', hc'', hs', ho'⟩ := hbc hn' hc'
+    ⟨hn'', hc'', fun key => (hs' key).trans (hs key), fun key => (ho' key).trans (ho key)⟩
+
+/-- A change that keeps the account the other way, when the account has a nonce and no code. -/
+theorem KeepsStuck.symm_of {address : Address} {tx tx' : TransactionState}
+    (h : KeepsStuck address tx tx') (hn : 1 ≤ (tx.getAccount address).nonce)
+    (hc : (tx.getAccount address).codeHash = EMPTY_CODE_HASH) : KeepsStuck address tx' tx :=
+  fun _ _ =>
+    have ⟨_, _, hs, ho⟩ := h hn hc
+    ⟨hn, hc, fun key => (hs key).symm, fun key => (ho key).symm⟩
+
+/-- Two states with the same nonce, code hash and words at `address` keep it. -/
+theorem KeepsStuck.of_eq {address : Address} {tx tx' : TransactionState}
+    (hn : (tx'.getAccount address).nonce = (tx.getAccount address).nonce)
+    (hc : (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash)
+    (hs : ∀ key, tx'.getStorage address key = tx.getStorage address key)
+    (ho : ∀ key, tx'.getStorageOriginal address key = tx.getStorageOriginal address key) :
+    KeepsStuck address tx tx' :=
+  fun hn' hc' => ⟨hn ▸ hn', hc ▸ hc', hs, ho⟩
+
+/-- A later state has the stuck slots of an earlier one, when it keeps the sender.
+
+The later frame must not be at the sender, when the earlier one is not. -/
+theorem stuckFreshSlots_subset_of {txEnv : TransactionEnvironment fork} {here here' : Address}
+    {tx tx' : TransactionState}
+    (h : ∀ view, txEnv.frame = some view → .hegota ≤ fork → view.env.tx.nonceKeys = [] →
+      here ≠ view.env.tx.sender →
+        here' ≠ view.env.tx.sender ∧ KeepsStuck view.env.tx.sender tx tx') :
+    stuckFreshSlots fork txEnv here tx ⊆ stuckFreshSlots fork txEnv here' tx' := by
+  unfold stuckFreshSlots
+  split
+  · rename_i view hv
+    by_cases hc : .hegota ≤ fork ∧ view.env.tx.nonceKeys = [] ∧ here ≠ view.env.tx.sender ∧
+        1 ≤ (tx.getAccount view.env.tx.sender).nonce ∧
+        (tx.getAccount view.env.tx.sender).codeHash = EMPTY_CODE_HASH
+    · obtain ⟨hf, hk, hne, hn, hcode⟩ := hc
+      obtain ⟨hne', hkeep⟩ := h view hv hf hk hne
+      obtain ⟨hn', hcode', hs, ho⟩ := hkeep hn hcode
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hf, hk, hne, hn, hcode⟩),
+        ite_eq_left_of_eq_true _ _ (eq_true ⟨hf, hk, hne', hn', hcode'⟩)]
+      intro ⟨address, key⟩ hmem
+      rw [Finset.mem_filter] at hmem ⊢
+      obtain ⟨hmem, heq⟩ := hmem
+      dsimp only at heq
+      subst heq
+      refine ⟨?_, rfl⟩
+      -- The sender keeps its words, now and before the transaction.
+      rw [mem_nonceOrCodeFreshSlots] at hmem ⊢
+      exact ⟨.inl hn', (ho key).trans hmem.2.1, by rw [hs key]; exact hmem.2.2⟩
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+      exact Finset.empty_subset _
+  · exact Finset.empty_subset _
+
+/-- Two states with the same accounts and the same words count the same stuck slots. -/
+theorem stuckFreshSlots_congr {txEnv : TransactionEnvironment fork} {here : Address}
+    {tx tx' : TransactionState} (hacc : ∀ address, tx'.getAccount address = tx.getAccount address)
+    (hs : ∀ address key, tx'.getStorage address key = tx.getStorage address key)
+    (ho : ∀ address key, tx'.getStorageOriginal address key = tx.getStorageOriginal address key) :
+    stuckFreshSlots fork txEnv here tx' = stuckFreshSlots fork txEnv here tx :=
+  Finset.Subset.antisymm
+    (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, .of_eq (by rw [hacc]) (by rw [hacc])
+      (fun key => (hs _ key).symm) fun key => (ho _ key).symm⟩)
+    (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, .of_eq (by rw [hacc]) (by rw [hacc])
+      (hs _) (ho _)⟩)
+
+/-- A state with more reads counts the same stuck slots. -/
+theorem stuckFreshSlots_of_readsMore {txEnv : TransactionEnvironment fork} {here : Address}
+    {tx tx' : TransactionState} (h : tx.ReadsMore tx') :
+    stuckFreshSlots fork txEnv here tx' = stuckFreshSlots fork txEnv here tx :=
+  stuckFreshSlots_congr (fun _ => by rw [h.rest]; rfl) (fun _ _ => by rw [h.getStorage])
+    fun _ _ => by rw [h.getStorageOriginal]
+
+/-- A state with the fresh slots of another and its stuck slots counts no more slots. -/
+theorem counted_le_of {txEnv : TransactionEnvironment fork} {here here' : Address}
+    {tx tx' : TransactionState}
+    (hf : nonceOrCodeFreshSlots tx' = nonceOrCodeFreshSlots tx)
+    (hs : stuckFreshSlots fork txEnv here tx ⊆ stuckFreshSlots fork txEnv here' tx') :
+    STORAGE_SET_STATE_GAS * (((nonceOrCodeFreshSlots tx').card : Int) -
+        (stuckFreshSlots fork txEnv here' tx').card) ≤
+      STORAGE_SET_STATE_GAS * (((nonceOrCodeFreshSlots tx).card : Int) -
+        (stuckFreshSlots fork txEnv here tx).card) := by
+  refine Int.mul_le_mul_of_nonneg_left ?_ (Int.natCast_nonneg _)
+  have := Finset.card_le_card hs
+  rw [hf]
+  omega
+
+/-- Two frames whose addresses are both the sender or both not count the same stuck slots. -/
+theorem stuckFreshSlots_congr_here {txEnv : TransactionEnvironment fork} {here here' : Address}
+    (h : ∀ view, txEnv.frame = some view → (here = view.env.tx.sender ↔ here' = view.env.tx.sender))
+    (state : TransactionState) :
+    stuckFreshSlots fork txEnv here state = stuckFreshSlots fork txEnv here' state := by
+  unfold stuckFreshSlots
+  split
+  · rename_i view hv
+    simp only [ne_eq, h view hv]
+  · rfl
+
+/-! ## The surplus -/
+
 /-- The net state gas of a frame, less the state gas of a new slot for each slot it counts. -/
-def slotSurplus (evm : Evm fork StateGasMeter) : Int :=
+noncomputable def slotSurplus (evm : Evm fork StateGasMeter) : Int :=
   -- The slots counted are the fresh slots of the accounts with a nonce or code.
-  evm.gas.stateGasUsed - STORAGE_SET_STATE_GAS * (nonceOrCodeFreshSlots evm.state).card
+  --
+  -- The stuck slots are left out: no write reaches them.
+  evm.gas.stateGasUsed - STORAGE_SET_STATE_GAS *
+    (((nonceOrCodeFreshSlots evm.state).card : Int) -
+      (stuckFreshSlots fork evm.message.txEnv evm.message.currentTarget evm.state).card)
+
+/-- A frame has a surplus at least that of another with its message, under two conditions.
+
+Its net state gas less that of its fresh slots is at least that of the other.
+
+It keeps each stuck slot of the other. -/
+theorem slotSurplus_le_of {a b : Evm fork StateGasMeter} (hm : b.message = a.message)
+    (hle : a.gas.stateGasUsed - STORAGE_SET_STATE_GAS * ((nonceOrCodeFreshSlots a.state).card : Int)
+      ≤ b.gas.stateGasUsed - STORAGE_SET_STATE_GAS * ((nonceOrCodeFreshSlots b.state).card : Int))
+    (hs : stuckFreshSlots fork a.message.txEnv a.message.currentTarget a.state ⊆
+      stuckFreshSlots fork a.message.txEnv a.message.currentTarget b.state) :
+    slotSurplus a ≤ slotSurplus b := by
+  have hcard := Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Finset.card_le_card hs))
+    (Int.natCast_nonneg STORAGE_SET_STATE_GAS)
+  unfold slotSurplus
+  rw [hm, Int.mul_sub, Int.mul_sub]
+  omega
 
 /-- A frame that stops with an error.
 
@@ -91,10 +311,10 @@ theorem PaysSlots.of_le {a b : Evm fork StateGasMeter} (running : a.running = tr
 
 /-- A message pays for its slots, from the state and the meter it starts with.
 
-The message and the substate are not read.
+The message gives the stuck slots, from its transaction and its address.
 
-They give the definition the form of a relation of messages. -/
-def MessagePays (_message : Message fork) (state : TransactionState) (_substate : Substate)
+The substate is not read: it gives the definition the form of a relation of messages. -/
+def MessagePays (message : Message fork) (state : TransactionState) (_substate : Substate)
     (meter : StateGasMeter) (ended : Evm fork StateGasMeter) : Prop :=
   -- The frame that ends it keeps the starting reservoir and the committed spill of the meter.
   ended.gas.grant = meter.grant ∧ ended.gas.committed = meter.committed ∧
@@ -103,8 +323,25 @@ def MessagePays (_message : Message fork) (state : TransactionState) (_substate 
     -- The floor is the least of the net state gas of the meter and that of the meter rolled back.
     min meter.stateGasUsed meter.restore.stateGasUsed +
         STORAGE_SET_STATE_GAS *
-          (((nonceOrCodeFreshSlots ended.state).card : Int) - (nonceOrCodeFreshSlots state).card) ≤
+          ((((nonceOrCodeFreshSlots ended.state).card : Int) -
+              (stuckFreshSlots fork message.txEnv message.currentTarget ended.state).card) -
+            (((nonceOrCodeFreshSlots state).card : Int) -
+              (stuckFreshSlots fork message.txEnv message.currentTarget state).card)) ≤
       ended.gas.stateGasUsed
+
+/-- Before Hegotá, a message pays for all the fresh slots of the accounts with a nonce or code. -/
+theorem messagePays_iff_of_lt_hegota (hfork : fork < .hegota) {message : Message fork}
+    {state : TransactionState} {substate : Substate} {meter : StateGasMeter}
+    {ended : Evm fork StateGasMeter} :
+    MessagePays message state substate meter ended ↔
+      ended.gas.grant = meter.grant ∧ ended.gas.committed = meter.committed ∧
+        min meter.stateGasUsed meter.restore.stateGasUsed +
+            STORAGE_SET_STATE_GAS *
+              (((nonceOrCodeFreshSlots ended.state).card : Int) -
+                (nonceOrCodeFreshSlots state).card) ≤
+          ended.gas.stateGasUsed := by
+  unfold MessagePays
+  simp only [stuckFreshSlots_of_lt_hegota hfork, Finset.card_empty, Int.natCast_zero, Int.sub_zero]
 
 /-- A meter at the start of a message has a floor of zero. -/
 theorem min_stateGasUsed_start (gas reservoir : Nat) :

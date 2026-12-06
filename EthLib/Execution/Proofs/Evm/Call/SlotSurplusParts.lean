@@ -59,7 +59,8 @@ theorem surplusKept_chargeStateGas {evm after : Evm fork StateGasMeter} {amount 
 theorem surplusKept_of_staticStep {a b : Evm fork StateGasMeter} (h : StaticStep a b)
     (hgas : b.gas = a.gas) (herr : b.error = a.error) : SurplusKept a b := by
   refine ⟨herr, le_of_eq ?_⟩
-  simp only [slotSurplus, hgas, nonceOrCodeFreshSlots_of_readsMore h.tracker]
+  simp only [slotSurplus, hgas, h.message, nonceOrCodeFreshSlots_of_readsMore h.tracker,
+    stuckFreshSlots_of_readsMore h.tracker]
 
 /-- Each part of an instruction that charges only execution gas keeps the surplus. -/
 theorem surplusKept_chargeRules : ChargeRules (fork := fork) SurplusKept where
