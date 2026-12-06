@@ -193,7 +193,7 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
     -- Otherwise two honest stores collide.
     JustifiedPinned (e := e) anchorEpoch margin first last := by
   subst bls
-  have beforePq : fork < .pq := Nat.lt_trans preGloas (by decide)
+  have keys := pre.not_legacyKeyCollision_of_lt_pq (Nat.lt_trans preGloas (by decide))
   obtain ⟨sound, -, -⟩ := DirectSafety.run_justified_separated pre genesis
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by have := parameters.slots; omega
   have twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat := by
@@ -243,7 +243,7 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
     Store.Reachable.finalizedState_of_blockState reachedA.reachable sound anchorSlot parameters
       nonzeroA ancOk
   have signed := Execution.justifiedSigned_at (epoch := getCurrentEpoch anchorState) anchored
-    start anchorSlot anchorHeader anchorZero slots parameters delay genesis beforePq pre roots
+    start anchorSlot anchorHeader anchorZero slots parameters delay genesis pre keys roots
     absent
     heldEarly bounded enough terminal (UInt64.le_refl _) receiver high slotOk later
     (· ∈ voters)
@@ -458,10 +458,11 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
     anchorSlot rfl header zero params delay genesis pre roots absent storeBound enough
     terminal unslashed finality guarded preGloas electra forkWindow bands caps exitWindow
     maxAligned long facts
-  exact Execution.justified_eq_currentTarget_of_noConflictingCheckpoint (beforePq :=
-    (Nat.lt_trans preGloas (by decide))) anchored start anchorSlot
-    anchorBoundary slots fits windows params roots absent genesis pre storeBound enough terminal
-    caller receiver headOk check targetOk reserved afterAnchor callOk callBeginOk atCall
+  exact Execution.justified_eq_currentTarget_of_noConflictingCheckpoint (keys :=
+    pre.not_legacyKeyCollision_of_lt_pq (Nat.lt_trans preGloas (by decide)))
+    anchored start anchorSlot anchorBoundary slots fits windows params roots absent
+    genesis pre storeBound enough terminal caller receiver headOk check targetOk reserved
+    afterAnchor callOk callBeginOk atCall
     originEpochOk descends nextOk firstOk beginOk covers callBound byTime ready sameEpoch early
     pins
 

@@ -1990,11 +1990,12 @@ The store is up to date, and the root strictly descends from its justified block
 
 Otherwise two honest stores collide, or accountable-safety evidence holds.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
-    (beforePq : fork < .pq)
     {anchor : Store preset fork} {Δ time T : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (admitted : BlocksAdmitted e 0 Δ time) (fits : DelayFits fork config genesisTimeMs Δ)
     (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
@@ -2059,12 +2060,12 @@ theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
   swap
   · exact .inr (.inl collision)
   rcases e.selectedCheckpointsAgree_or_evidence
-      (beforePq := beforePq) anchorStore anchored anchorSlot roots anchorParent
+      (keys := keys) anchorStore anchored anchorSlot roots anchorParent
       params genesis pre upgrade enough floor with selected | crossEvidence
   swap
   · exact .inr (.inr (.inr crossEvidence))
   rcases Execution.heldFinality_or_evidence
-      (beforePq := beforePq) pre anchorStore anchored sound anchorSlot
+      (keys := keys) pre anchorStore anchored sound anchorSlot
       anchorBoundary slots inHorizon roots anchorParent params genesis upgrade enough floor with
     heldReads | evidence
   · exact .inl (root_mem_filtered_of_reads sync slots positive registries admitted fits prompt votes

@@ -2216,7 +2216,8 @@ theorem joinedKeys_class {g : ForkedBeaconState preset}
         · right
           have slashed : w.slashed = true := by simpa using unslashed
           have delayed := Internal.slashed_waits (rf.append rs) h.genesis
-            (Internal.Setting.beforePq h) rp rc h.caps
+            ((rf.append rs).not_legacyKeyCollision_of_lt_pq (Internal.Setting.beforePq h))
+            rp rc h.caps
             (Internal.Setting.delay h)
             found slashed (by simp [foundU, uUnslashed])
           omega
@@ -2394,7 +2395,8 @@ theorem exit_charged (h : Setting config checks g split fin pulled anc counted V
       cases slashed : w.slashed
       · exact .inl rfl
       · have delayed := Internal.slashed_waits (shared.append fromFin) h.genesis
-          (Internal.Setting.beforePq h) toPulled tailC
+          ((shared.append fromFin).not_legacyKeyCollision_of_lt_pq (Internal.Setting.beforePq h))
+          toPulled tailC
           h.caps (Internal.Setting.delay h) foundW slashed (by simp [foundU, unslashedC])
         have := UInt64.le_iff_toNat_le.mp h.finalized
         exact .inr (Nat.le_trans (Nat.add_le_add_right this _) delayed)
@@ -3100,9 +3102,11 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
   obtain ⟨bm, foundM⟩ : ∃ bm, m.state.validators.data[i]? = some bm := by
     by_cases inside : i < m.state.validators.data.size
     · exact ⟨_, Array.getElem?_eq_getElem inside⟩
-    · have := Internal.fresh_unslashed toM step h.genesis
-        (Nat.lt_of_le_of_lt (fork_le_of_chainSteps postR.chainSteps) (Internal.Setting.beforePq h))
-        (Nat.le_of_not_lt inside) foundN
+    · have nEarly : n.fork < .pq :=
+        Nat.lt_of_le_of_lt (fork_le_of_chainSteps postR.chainSteps) (Internal.Setting.beforePq h)
+      have := Internal.fresh_unslashed toM step h.genesis
+        (toM.not_legacyKeyCollision_of_lt_pq (Nat.lt_of_le_of_lt step.chainStep.fork_le nEarly))
+        (.of_lt_pq nEarly) (Nat.le_of_not_lt inside) foundN
       simp [this] at slashedN
   have cleanM : bm.slashed = false := by
     cases flag : bm.slashed

@@ -1609,12 +1609,13 @@ Every up-to-date honest store holds it from the call to `limit`, or evidence app
 
 It needs the call's realized guard, and the source window's reserve over the adversary.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
-    (beforePq : fork < .pq)
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     {i n : ℕ} {fcr after : FastConfirmationStore}
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
@@ -1784,7 +1785,7 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
     subst readSlot
     exact ⟨v, honest, n, le_rfl, sentMessage, e.view_subset_sent n u inView, attestation.data,
       signed, past, voteDescends⟩
-  rcases Execution.rootHeld_of_honest_vote (beforePq := beforePq) pre ctx.sync ctx.slots ctx.fits
+  rcases Execution.rootHeld_of_honest_vote (keys := keys) pre ctx.sync ctx.slots ctx.fits
       ctx.admitted ctx.prompt ctx.anchored ctx.sound ctx.anchorSlot
       ctx.anchorBoundary ctx.start ctx.bounded ctx.roots ctx.absent ctx.parameters ctx.genesis
       ctx.heldEarly ctx.enough ctx.terminal ctx.caller beginOk timeEq nBound blockFound
@@ -1892,12 +1893,13 @@ Otherwise one of the five evidence alternatives holds.
 
 An induction on time and along the segment covers the members one by one.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
-    (beforePq : fork < .pq)
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     (good : Good (e := e) horizon limit)
     (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
@@ -2065,7 +2067,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       receiverUpToDate receiverHeadOk receiverParent receiverDescends receiverEpochOk
       receiverNear ordered (targetEpoch ▸ boundLe)).resolve_right collision
   -- The member's step at time T.
-  rcases Execution.honestHeadsCover_of_viableAt (beforePq := beforePq)
+  rcases Execution.honestHeadsCover_of_viableAt (keys := keys)
       (room := ctx.room) ctx.sync ctx.slots
       ctx.minLookahead maxLookahead ctx.ring
       (fun v hv w hw n k le => ctx.admitted v hv w hw n k (le.trans hT)) ctx.half
@@ -2110,12 +2112,13 @@ The walk is a one-confirmed segment above the start, which covers honest heads f
 
 The call invariant at the start gives the segment's historical block.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
-    (beforePq : fork < .pq)
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     (good : Good (e := e) horizon limit)
     (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
@@ -2172,7 +2175,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       RootViableAt (e := e) after.confirmedRoot T (computeEpochAtSlot preset slot) :=
     fun T low high covers =>
     (e.rootViableAt_of_checked_or_evidence
-      (beforePq := beforePq) pre ctx.sync ctx.slots ctx.admitted ctx.fits
+      (keys := keys) pre ctx.sync ctx.slots ctx.admitted ctx.fits
       ctx.prompt ctx.votes ctx.windows ctx.fit ctx.ring ctx.incrementPositive ctx.anchored
       ctx.anchorSlot ctx.anchorBoundary ctx.start ctx.anchorEpochOk ctx.bounded ctx.roots
       ctx.absent ctx.pinned ctx.signedAll good.quorum ctx.unslashed ctx.terminal
@@ -2192,7 +2195,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     simpa using walked
   -- The walk is a one-confirmed segment above the start.
   refine segmentMembers_cover
-      (beforePq := beforePq) ctx good forkWindow calls nBound headOk slotOk sourceOk walkedAll
+      (keys := keys) ctx good forkWindow calls nBound headOk slotOk sourceOk walkedAll
     confirmedAll memberObligations onChainAll startBelow epochOk historicalEpochOk near
     epochStartOk epochStartTimeOk (honestHeadsCover_mono historyCovers le_rfl (by omega))
     startCovers ?_

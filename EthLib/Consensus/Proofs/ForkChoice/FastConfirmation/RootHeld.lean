@@ -31,10 +31,11 @@ Every up-to-date honest store holds the root from the call up to `time`.
 
 Otherwise two honest stores collide, or a held state's justification conflicts with a finality.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork} {time : ℕ}
-    (beforePq : fork < .pq)
     {horizon : Epoch} {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (fits : DelayFits fork config genesisTimeMs Δ)
     (admitted : BlocksAdmitted e 0 Δ time) (prompt : Prompt e time)
@@ -68,7 +69,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
     omega
   -- Every held state reads every honest finality at or below its justification.
   rcases Execution.heldFinality_or_evidence
-      (beforePq := beforePq) pre anchorStore anchored sound anchorSlot
+      (keys := keys) pre anchorStore anchored sound anchorSlot
       anchorBoundary slots inHorizon roots anchorParent params genesis upgrade enough floor with
     reads | evidence
   swap

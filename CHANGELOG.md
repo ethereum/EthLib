@@ -2167,7 +2167,19 @@ Not yet released.
   `Store.ForwardReachableWith.pubkeysDistinct_of_blockState`, `Store.ForwardReachableWith.countedRun_enoughStake`, `Store.Reachable.finalized_ancestor_or_accountable`, `Store.Reachable.finalized_prefix_or_accountable`, `Store.Reachable.justified_eq_or_accountable`, `Execution.finalized_read_or_accountable`, `Execution.finalized_prefix_or_accountable`, `Execution.justified_eq_or_accountable` and `Execution.held_finalized_read_or_accountable` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` in place of `beforePq : fork < .pq`.
   All their states are in the fork of the store, so no run from the anchor to a held state crosses into PQ, and only a collision of legacy keys in the run to the anchor, a collision of Keccak-256, could break distinct keys.
   Where the old argument `beforePq` came before `pre`, `keys` now comes after it; `pre.not_legacyKeyCollision_of_lt_pq beforePq` gives it before PQ.
-  The fast-confirmation theorems built on them still take `beforePq`.
+  The fast-confirmation theorems built on them take `keys` too, see below.
+
+- In Lean, the fast-confirmation theorems no longer take that the fork is before PQ when they need it only for distinct keys ([#5580](https://github.com/ethereum/EthLib/issues/5580)).
+  The theorems of `HistoricalSigners`, `HistoricalReads`, `HistoricalCoverage`, `HonestHeads`, `DutySupport`, `HistoricalAnchor`, `ConfirmedCalls`, `ConfirmedCallStep`, `RootHeld`, `RootViability`, `SourceWindowMargin` and `CheckpointConsistency` that took `beforePq` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` after `pre` instead; `pre.not_legacyKeyCollision_of_lt_pq beforePq` gives it before PQ.
+  The theorems that end in a fast-confirmation result still take that the fork is before Gloas, and `Execution.callInvariant_of_run` and `Execution.confirmedRoot_covers` still take `early : fork < .pq`, since their bound on the quorum drift reads the pending deposits before PQ.
+  `PinDrift.Internal.fresh_unslashed` takes `keys` on the run to the first state and `within : PqUncrossed m.fork n.fork` in place of `early`; `PinDrift.Internal.slashed_waits` takes `keys` on the run to the split in place of `beforePq`, and the private `seat_positions` takes `keys` in place of `early`.
+  The other facts of the pin drift bound read the fork of its setting, which is before Gloas.
+
+- In Lean, the signed forms of accountable safety counted by index hold at every fork (`DirectSafety/IndexSafety.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
+  `accountable_safety_signed_indices` and `accountable_safety_signed_third_indices` take `upgraded` and the leanXMSS assumptions in place of `beforeA` and `beforeB`, and add the alternative `LegacyKeyCollision shared.legacyKeys`, as their forms keyed by BLS key do; the `_of_lt_pq` forms keep the old statements.
+  `accountable_safety_indices` and `accountable_safety_third_indices` still take that both runs end before PQ ([#5609](https://github.com/ethereum/EthLib/issues/5609)).
+  `accountableAt_iff`, `accountableKeys_eq_image` and `stake_accountableKeys` take `withinA : PqUncrossed g.fork a.fork` and `withinB` in place of `earlyA` and `earlyB`, and `accepted_keyAt_of_votes` takes `within` in place of `early`: neither run from the start of the shared prefix crosses into PQ.
+  `selected_vote_key` is removed: `vote_key_of_uncrossed` gives it.
 
 - In Lean, direct accountable safety holds for runs that reach PQ, when the PQ upgrade lies in the shared prefix ([#5580](https://github.com/ethereum/EthLib/issues/5580)).
   `accountable_safety` and `accountable_safety_third` take `upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x` in place of `earlyA` and `earlyB`.

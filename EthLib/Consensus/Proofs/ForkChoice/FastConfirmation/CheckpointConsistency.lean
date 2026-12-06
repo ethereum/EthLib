@@ -806,9 +806,9 @@ The checkpoint is of the call's epoch or earlier.
 
 Otherwise two honest stores collide on a block, or hold conflicting justified checkpoints.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.justified_comparable_of_checked {anchor : Store preset fork} {Δ time T : ℕ}
-    (beforePq : fork < .pq)
     {anchorEpoch horizon : Epoch} {margin : ℕ} {g : ForkedBeaconState preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -823,7 +823,7 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset fork} {
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (absent : AnchorParentAbsent (e := e) time) (genesis : Genesis config checks g)
-    (pre : Run config checks g ⟨fork, anchorState⟩)
+    (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
@@ -860,7 +860,7 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset fork} {
   swap
   · exact .inr (.inl collision)
   rcases e.selectedCheckpointsAgree_or_evidence
-      (beforePq := beforePq) anchored start anchorSlot roots absent params
+      (keys := keys) anchored start anchorSlot roots absent params
       genesis pre heldEarly enough terminal with selected | evidence
   swap
   · exact .inr (.inr evidence)
@@ -942,9 +942,10 @@ Its target's epoch is after the anchor's justified epoch.
 
 It assumes origin coverage, the reserved count, the pin and held states before the next fork.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
-    (beforePq : fork < .pq)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (early : HeldStatesBeforeUpgrade (e := e) time)
     (pins : JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch margin 0 time) :
     ((e.world k).state w).justifiedCheckpoint = target ∨ HonestCollision (e := e) time ∨
@@ -953,7 +954,7 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
   swap
   · exact .inr (.inl collision)
   rcases e.selectedCheckpointsAgree_or_evidence
-      (beforePq := beforePq) anchored start anchorSlot roots absent params
+      (keys := keys) anchored start anchorSlot roots absent params
       genesis pre early enough terminal with selected | evidence
   swap
   · exact .inr (.inr evidence)

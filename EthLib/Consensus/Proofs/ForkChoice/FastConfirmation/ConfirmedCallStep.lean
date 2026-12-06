@@ -706,11 +706,12 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
 
 Otherwise two honest stores collide, or cross-store direct-safety or justified evidence holds.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.observedRestart_covers_or_evidence
-    (beforePq : fork < .pq)
     {Δ limit : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
-    (pre : Run config checks g ⟨fork, anchorState⟩) (genesis : Genesis config checks g)
+    (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys) (genesis : Genesis config checks g)
     (parameters : DirectSafety.Parameters preset) (sync : e.Synchronous Δ)
     (admitted : BlocksAdmitted e 0 Δ limit) (fits : DelayFits fork config genesisTimeMs Δ)
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -747,10 +748,10 @@ theorem Execution.observedRestart_covers_or_evidence
   -- Justified checkpoints agree, and finality reads across stores, unless evidence holds.
   exact observedRestart_core pre ctx sync admitted fits bounded signedAll
     (e.selectedCheckpointsAgree_or_evidence
-      (beforePq := beforePq) anchored start anchorSlot roots absent parameters
+      (keys := keys) anchored start anchorSlot roots absent parameters
       genesis pre heldEarly enough terminal)
     (e.crossStoreFinality_or_evidence
-      (beforePq := beforePq) anchored start anchorSlot anchorBoundary slots bounded roots
+      (keys := keys) anchored start anchorSlot anchorBoundary slots bounded roots
       absent parameters genesis pre heldEarly enough terminal) calls nBound slotOk replaces
 
 /-- At a call that replaces its base, the observed justified checkpoint covers honest heads.
@@ -917,6 +918,7 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
     omega
   have incrementPositive := band.1
   have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
+  have keys := pre.not_legacyKeyCollision_of_lt_pq early
   have ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot :=
     { bls, anchorGenesis, sync, slots, positive, minLookahead, exitWindow, ring, room, weights,
       supply,
@@ -930,13 +932,13 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
       after.confirmedRoot ∨ Bad (e := e) pre limit from goal
   -- Honest justified checkpoints agree, or the cross-store justified evidence holds.
   rcases e.selectedCheckpointsAgree_or_evidence
-      (beforePq := early) anchored start anchorSlot roots absent parameters
+      (keys := keys) anchored start anchorSlot roots absent parameters
       genesis pre heldEarly enough terminal with agree | evidence
   swap
   · exact .inr (.inr (.inr (.inr (.inl evidence))))
   -- Each store's finalized checkpoint is on the chain of each justified one, or evidence holds.
   rcases e.crossStoreFinality_or_evidence
-      (beforePq := early) anchored start anchorSlot anchorBoundary slots bounded
+      (keys := keys) anchored start anchorSlot anchorBoundary slots bounded
       roots absent parameters genesis pre heldEarly enough terminal with finality | evidence
   swap
   · exact .inr (.inr (.inr (.inl evidence)))
@@ -1008,7 +1010,7 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
   have inputs := walk_inputs ctx calls nBound headOk slotOk selects checked sourceOk walked
     confirmedAll obligations startInv
   rcases walk_holds
-      (beforePq := early) ctx calls nBound headOk slotOk selects checked sourceOk walked
+      (keys := keys) ctx calls nBound headOk slotOk selects checked sourceOk walked
       confirmedAll obligations with holds | bad
   swap
   · exact .inr bad
@@ -1017,7 +1019,7 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
     headOk slotOk selects checked walked
   -- Each walked member is covered from the call to the horizon, from the coverage of its parent.
   rcases walkMembers_cover
-      (beforePq := early) ctx good forkWindow calls nBound headOk slotOk selects checked sourceOk
+      (keys := keys) ctx good forkWindow calls nBound headOk slotOk selects checked sourceOk
       walked confirmedAll obligations startInv startCovers inputs holds onChainAll with covers | bad
   swap
   · exact .inr bad
@@ -1180,10 +1182,10 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     obtain ⟨_, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
     rw [← anchorEpochOk, anchorJustified]
     exact UInt64.le_refl _
+  have keys := pre.not_legacyKeyCollision_of_lt_pq early
   have signedAll := Execution.justifiedHonestlySigned anchored start anchorSlot anchorHeader
-    anchorZero slots parameters delay genesis early pre roots absent heldEarly bounded enough
-    terminal
-    afterAnchor byzantine
+    anchorZero slots parameters delay genesis pre keys roots absent heldEarly bounded enough
+    terminal afterAnchor byzantine
   by_cases bad : Bad (e := e) pre limit
   · exact .inr bad
   -- From Electra up to Gloas, the voters of each call pin its justification.
@@ -1192,7 +1194,7 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     · rcases pinOrGuard window.1 window.2 with held | ⟨guarded, facts⟩
       · exact held
       -- Without evidence, each honest finalized checkpoint is on each honest justified chain.
-      have finality := (e.crossStoreFinality_or_evidence (Nat.lt_trans window.2 (by decide))
+      have finality := (e.crossStoreFinality_or_evidence (keys := keys)
         anchored start anchorSlot anchorBoundary slots bounded roots absent parameters genesis pre
         heldEarly enough terminal).resolve_right
         fun evidence => bad (.inr (.inr (.inl evidence)))

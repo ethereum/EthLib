@@ -297,9 +297,9 @@ Otherwise bounded honest stores collide, or a store's finalized checkpoints give
 
 The evidence is that of direct safety, relative to the anchor.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 private theorem Execution.justifiedState_or_evidence {Δ : ℕ} (sync : e.Synchronous Δ)
-    (beforePq : fork < .pq)
     (slots : 0 < config.SLOT_DURATION_MS)
     {last : ℕ} (admitted : BlocksAdmitted e 0 Δ last)
     (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e last)
@@ -312,6 +312,7 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ} (sync : e.Synchr
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
     (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
@@ -331,7 +332,7 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ} (sync : e.Synchr
   obtain ⟨u, uHonest, n₀, n₀Time⟩ := some
   have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
   rcases e.finalizedFamily_or_historical_evidence
-      (beforePq := beforePq) anchored start sound anchorSlot anchorBoundary
+      (keys := keys) anchored start sound anchorSlot anchorBoundary
       slots bounded roots absent parameters genesis pre heldEarly enough terminal uHonest
       n₀Time with chain | evidence
   swap
@@ -549,8 +550,8 @@ theorem Execution.honestHeadsExist_or_evidence {Δ : ℕ} (sync : e.Synchronous 
   -- So the state needs a reason.
   --
   -- The store holds the state of its justified checkpoint, through an honest vote for it.
-  rcases e.justifiedState_or_evidence (beforePq := (Nat.lt_trans preGloas
-    (by decide))) sync slots admitted fits prompt votes anchored start
+  rcases e.justifiedState_or_evidence (keys := pre.not_legacyKeyCollision_of_lt_pq
+    (Nat.lt_trans preGloas (by decide))) sync slots admitted fits prompt votes anchored start
       anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre heldEarly
       enough terminal with states | alternative
   · left
@@ -727,9 +728,9 @@ private def HonestActiveEquivocatorsRegistered (last : ℕ) : Prop :=
 
 The evidence is relative to the anchor.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 private theorem Execution.activeEquivocatorsRegistered_or_evidence {anchor : Store preset fork}
-    (beforePq : fork < .pq)
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
@@ -738,6 +739,7 @@ private theorem Execution.activeEquivocatorsRegistered_or_evidence {anchor : Sto
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
     (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
@@ -752,7 +754,7 @@ private theorem Execution.activeEquivocatorsRegistered_or_evidence {anchor : Sto
   have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
   -- Each justified checkpoint reads every earlier finalized checkpoint of its store.
   rcases e.finalizedFamily_or_historical_evidence
-      (beforePq := beforePq) anchored start sound anchorSlot anchorBoundary
+      (keys := keys) anchored start sound anchorSlot anchorBoundary
       slots bounded roots absent parameters genesis pre heldEarly enough terminal uHonest
       n₀Time with chain | evidence
   swap
@@ -819,9 +821,9 @@ The evidence is relative to the anchor.
 
 The claim holds from every start time.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.honestHeadsExist_or_evidence_of_gloas {Δ : ℕ} (sync : e.Synchronous Δ)
-    (beforePq : fork < .pq)
     (gloas : .glamsterdam ≤ fork) {last : ℕ} (admitted : BlocksAdmitted e 0 Δ last)
     (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e last)
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
@@ -833,6 +835,7 @@ theorem Execution.honestHeadsExist_or_evidence_of_gloas {Δ : ℕ} (sync : e.Syn
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
@@ -856,14 +859,14 @@ theorem Execution.honestHeadsExist_or_evidence_of_gloas {Δ : ℕ} (sync : e.Syn
   have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
   -- The store holds the state of its justified checkpoint, through an honest vote for it.
   rcases e.justifiedState_or_evidence
-      (beforePq := beforePq) sync slots admitted fits prompt votes anchored start
+      (keys := keys) sync slots admitted fits prompt votes anchored start
       anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre heldEarly
       enough terminal with states | alternative
   swap
   · exact .inr alternative
   -- The justified state registers the equivocators that the head reads count.
   rcases e.activeEquivocatorsRegistered_or_evidence
-      (beforePq := beforePq) anchored start anchorSlot anchorBoundary slots
+      (keys := keys) anchored start anchorSlot anchorBoundary slots
       bounded roots absent parameters genesis pre heldEarly enough terminal with
     registered | evidence
   swap
@@ -892,9 +895,9 @@ The evidence is relative to the anchor.
 
 The claim holds from every start time.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ} (sync : e.Synchronous Δ)
-    (beforePq : fork < .pq)
     (slots : 0 < config.SLOT_DURATION_MS) {last : ℕ} (admitted : BlocksAdmitted e 0 Δ last)
     (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e last)
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
@@ -906,6 +909,7 @@ theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ} (sync : e.Syn
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
@@ -928,7 +932,7 @@ theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ} (sync : e.Syn
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   by_cases gloas : .glamsterdam ≤ fork
   · exact e.honestHeadsExist_or_evidence_of_gloas
-      (beforePq := beforePq) sync gloas admitted fits prompt votes anchored
+      (keys := keys) sync gloas admitted fits prompt votes anchored
       start anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre heldEarly
       enough terminal scoreFits (fit gloas) (weights gloas) (room gloas) (supply gloas) first
   · exact e.honestHeadsExist_or_evidence sync slots (Nat.lt_of_not_le gloas) admitted fits prompt
@@ -941,9 +945,9 @@ Otherwise two honest stores collide by `last`, or direct-safety evidence holds.
 
 The evidence is relative to the anchor.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.callRolloverRead_or_evidence {Δ : ℕ} (sync : e.Synchronous Δ)
-    (beforePq : fork < .pq)
     (slots : 0 < config.SLOT_DURATION_MS) {last : ℕ} (admitted : BlocksAdmitted e 0 Δ last)
     (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e last)
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
@@ -955,6 +959,7 @@ theorem Execution.callRolloverRead_or_evidence {Δ : ℕ} (sync : e.Synchronous 
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
@@ -981,7 +986,7 @@ theorem Execution.callRolloverRead_or_evidence {Δ : ℕ} (sync : e.Synchronous 
     HonestCollision (e := e) last ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   rcases e.honestHeadsExist_or_evidence_of_gated
-      (beforePq := beforePq) sync slots admitted fits prompt votes anchored
+      (keys := keys) sync slots admitted fits prompt votes anchored
       start anchorSlot anchorBoundary signed roots absent bounded parameters genesis pre heldEarly
       enough terminal ceiling scoreFits seeds room weights supply fit 0 with heads | alternative
   swap
@@ -1001,11 +1006,12 @@ The evidence is historical direct-safety, held-state or cross-store.
 
 The caller's head read at each rollover is derived, not assumed.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· ∈ J)]
-    (beforePq : fork < .pq)
     {anchor : Store preset fork} {Δ time T : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (admitted : BlocksAdmitted e 0 Δ time) (fits : DelayFits fork config genesisTimeMs Δ)
     (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
@@ -1072,12 +1078,12 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
           CrossStoreJustifiedEvidence (e := e) pre time := by
   have sound := (DirectSafety.run_justified_separated pre genesis).1
   rcases e.callRolloverRead_or_evidence
-      (beforePq := beforePq) sync slots admitted fits prompt votes anchorStore anchored
+      (keys := keys) sync slots admitted fits prompt votes anchorStore anchored
       anchorSlot anchorBoundary (anchorOk ▸ signed) roots anchorParent inHorizon params genesis pre
       upgrade enough floor ceiling scoreFits fit.seeds caller n head.root room weights supply
       (fun _ => fit) with rollover | collision | historical
   · rcases e.rootInFilteredTree_of_checked
-      (beforePq := beforePq) pre sync slots admitted fits prompt votes windows fit
+      (keys := keys) pre sync slots admitted fits prompt votes windows fit
         ring anchorStore sound anchorSlot anchorBoundary anchored anchorOk inHorizon room roots
         anchorParent pinned signed drift unslashed floor anchorGenesis params genesis upgrade
         enough included caller upToDate atSlot headOk rollover inputs walk realized realizedHead
@@ -1098,9 +1104,9 @@ Otherwise two honest stores collide, or historical direct-safety evidence holds.
 
 The caller's head read, the lookahead bound and, from Gloas, the registry bound are derived.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Store preset fork}
-    (beforePq : fork < .pq)
     {Δ time : ℕ} {margin : ℕ} (slots : 0 < config.SLOT_DURATION_MS)
     (fits : DelayFits fork config genesisTimeMs Δ)
     (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
@@ -1136,6 +1142,7 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
@@ -1158,7 +1165,7 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
     (e.honestRegistries_of_room slots h anchored start (UInt64.le_of_eq anchorSlot) sound
       bounded (room h) w hw k hk).1
   rcases e.callRolloverRead_or_evidence
-      (beforePq := beforePq) sync slots admitted fits prompt votes anchored start
+      (keys := keys) sync slots admitted fits prompt votes anchored start
       anchorSlot anchorAtBoundary signed nonzero absent bounded parameters genesis pre heldEarly
       enough terminal ceiling scoreFits fit.seeds caller n head.root room weights supply
       (fun _ => fit) with read | collision | historical

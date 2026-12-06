@@ -29,9 +29,9 @@ The alternatives are a block collision of honest stores and historical direct-sa
 
 From Gloas, honest registries must stay within the limit through `time`.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 public theorem Execution.isAncestor_getHead_of_historical_anchor_with [DecidablePred (· ∈ J)]
-    (beforePq : fork < .pq)
     {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -96,6 +96,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
@@ -146,7 +147,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (((e.world k).state w).isAncestor receiverHead ⟨root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) time) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
   have sourceResult := e.source_surplus_or_historical_evidence_with
-      (beforePq := beforePq) sync slots positive
+      (keys := keys) sync slots positive
     minLookahead maxLookahead ring admitted half votes fits prompt windows anchored sound
     anchorSlot anchorBoundary start caller callerUpToDate headNode slotOk beginOk timeEq blockOk
     parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk registry
@@ -294,8 +295,8 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
       ∃ a ∈ J, ∃ b ∈ J, ∃ i j, (e.world i).time ≤ time ∧ (e.world j).time ≤ time ∧
         ∃ r evidence, Store.findBlockCollision ((e.world i).state a) ((e.world j).state b) [r] =
           some evidence) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
-  exact e.isAncestor_getHead_of_historical_anchor_with (beforePq := (Nat.lt_trans preGloas
-    (by decide))) sync slots positive minLookahead
+  exact e.isAncestor_getHead_of_historical_anchor_with (keys := pre.not_legacyKeyCollision_of_lt_pq
+    (Nat.lt_trans preGloas (by decide))) sync slots positive minLookahead
     maxLookahead ring admitted half votes fits prompt windows membership anchored sound
     anchorSlot anchorBoundary start caller callerUpToDate headNode slotOk beginOk timeEq blockOk
     parentOk sourceOk boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk registry

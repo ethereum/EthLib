@@ -69,17 +69,6 @@ theorem vote_key_of_uncrossed {g a : ForkedBeaconState preset} (run : Run config
   have equal : current = v := Option.some.inj (currentFound.symm.trans found)
   exact ⟨before, after, step, member, i, old, vote, oldFound, by simpa [equal] using same.symm⟩
 
-/-- A vote of the run at an index is accepted under the key that the last state has there.
-
-The index is read in the registry of the run itself, before the block of the vote.
-
-The run must end before PQ, whose upgrade rewrites the key of every validator. -/
-theorem selected_vote_key {g a : ForkedBeaconState preset} (run : Run config checks g a)
-    (i : ValidatorIndex) (data : AttestationData)
-    (v : Validator) (found : a.state.validators.data[i.toNat]? = some v)
-    (voted : (i, data) ∈ run.votes) (early : a.fork < .pq) : run.Accepted v.pubkey data :=
-  vote_key_of_uncrossed run i data v found voted fun _ _ _ => .inl early
-
 /-- With distinct registry keys, the weight of a member's key is its effective balance. -/
 theorem effectiveWeight_of_member {fork : Fork} {state : BeaconState preset fork}
     (unique : PubkeysDistinct state) {v : Validator} (member : v ∈ state.validators.data.toList) :

@@ -53,18 +53,23 @@ private theorem slashingEvidence_key {x y : ForkedBeaconState preset} (st : Step
 
 /-- A validator that first appears in a step, at a position the first state lacks, is unslashed.
 
-The step must end before PQ, whose upgrade rewrites the key of every validator. -/
+The step must not cross into PQ, whose upgrade rewrites the key of every validator.
+
+It assumes that no two different keys of the run to the first state derive one legacy key at
+the upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem fresh_unslashed {g m n : ForkedBeaconState preset}
     (toM : Run config checks g m) (step : Step config checks m n)
-    (genesis : Genesis config checks g) (early : n.fork < .pq) {i : ℕ}
+    (genesis : Genesis config checks g) (keys : ¬ LegacyKeyCollision toM.legacyKeys)
+    (within : PqUncrossed m.fork n.fork) {i : ℕ}
     (fresh : m.state.validators.data.size ≤ i)
     {w : Validator} (found : n.state.validators.data[i]? = some w) : w.slashed = false := by
   by_contra not
   have slashed : w.slashed = true := by simpa using not
   -- The keys of a run from genesis are distinct.
-  have unique : PubkeysDistinct n.state := (toM.snoc step).pubkeysDistinct genesis early
+  have unique : PubkeysDistinct n.state := (toM.snoc step).pubkeysDistinct_of_keys genesis
+    (toM.not_legacyKeyCollision_append (Run.nil.snoc step) keys within)
   have kept := (validatorKeys_prefix_and_distinct_of_chainSteps
-    (Relation.ReflTransGen.single step.chainStep) (.inl early)).1
+    (Relation.ReflTransGen.single step.chainStep) within).1
   have taken : ∀ (j : ℕ) (v : Validator), m.state.validators.data[j]? = some v →
       v.pubkey = w.pubkey → False := by
     intro j v read key
@@ -80,7 +85,7 @@ theorem fresh_unslashed {g m n : ForkedBeaconState preset}
   -- Otherwise the step carries a slashing that names its key.
   --
   -- Either way a validator of the first state holds that key.
-  rcases (Run.nil.snoc step).slashed_evidence w member slashed (.inl early) with
+  rcases (Run.nil.snoc step).slashed_evidence w member slashed within with
     ⟨v, memberV, key, -⟩ | ⟨a, b, st, contained, evidence⟩
   · obtain ⟨j, read⟩ := List.mem_iff_getElem?.mp memberV
     exact taken j v (by simpa using read) key
@@ -92,11 +97,12 @@ theorem fresh_unslashed {g m n : ForkedBeaconState preset}
 
 /-- A key that R slashed and C did not has waited the slashings vector.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the split derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 theorem slashed_waits {g : ForkedBeaconState preset}
     {split pulled counted : BeaconState preset fork}
     (toSplit : Run config checks g ⟨fork, split⟩) (genesis : Genesis config checks g)
-    (beforePq : fork < .pq)
+    (keys : ¬ LegacyKeyCollision toSplit.legacyKeys)
     (toPulled : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     (toCounted : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     (caps : CapOrder preset)
@@ -129,9 +135,14 @@ theorem slashed_waits {g : ForkedBeaconState preset}
       (Array.getElem?_eq_some_iff.mp found).1
     obtain ⟨w, arrivedFound⟩ : ∃ w, n.state.validators.data[i]? = some w :=
       ⟨_, Array.getElem?_eq_getElem arrived⟩
-    have nEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq
+    -- The registry run stays at one fork, so its steps do not cross into PQ.
+    have nLe : n.fork ≤ fork := fork_le_of_chainSteps post.chainSteps
+    have mLe : m.fork ≤ n.fork := step.chainStep.fork_le
+    have geM : fork ≤ m.fork := fork_le_of_chainSteps pre.chainSteps
     have unslashedAtN := PinDrift.Internal.fresh_unslashed (toSplit.append pre) step genesis
-      nEarly (Nat.le_of_not_lt notYet) arrivedFound
+      (toSplit.not_legacyKeyCollision_append pre keys
+        ((PqUncrossed.refl fork).prefix (Nat.le_trans mLe nLe)))
+      (((PqUncrossed.refl fork).suffix geM).prefix nLe) (Nat.le_of_not_lt notYet) arrivedFound
     have delayed := (post.newly_slashed_withdrawableEpoch caps
       withdrawDelay i w validator arrivedFound found unslashedAtN slashed).2
     have forward : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch n.state).toNat :=

@@ -2184,16 +2184,20 @@ private theorem listed_positions_card (state : BeaconState preset fork)
     simpa [List.length_map, smul_eq_mul, Nat.mul_comm] using this
   exact mapped.trans ((List.toFinset_card_le _).trans total)
 
-/-- The positions that hold a key of a committee are at most the size of the committee. -/
+/-- The positions that hold a key of a committee are at most the size of the committee.
+
+It assumes that no two different keys of the run derive one legacy key at the upgrade to PQ,
+which would be a collision of Keccak-256. -/
 private theorem seat_positions {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) {x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (r : Run config checks x y)
-    (altair : .altair ≤ x.fork ∧ x.fork < .pq) (early : y.fork < .pq) :
+    (altair : .altair ≤ x.fork ∧ x.fork < .pq)
+    (keys : ¬ LegacyKeyCollision (shared.append r).legacyKeys) :
     ∃ S : Finset ℕ, S.card ≤ preset.SYNC_COMMITTEE_SIZE.toNat ∧ ∀ (i : ℕ) (w : Validator),
       y.state.validators.data[i]? = some w →
         w.pubkey ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList → i ∈ S := by
   classical
-  have distinct := (shared.append r).pubkeysDistinct genesis early
+  have distinct := (shared.append r).pubkeysDistinct_of_keys genesis keys
   let L := (x.state.currentSyncCommittee altair).value.pubkeys.toList
   refine ⟨(Finset.range y.state.validators.data.size).filter fun i =>
       ∃ w, y.state.validators.data[i]? = some w ∧ w.pubkey ∈ L, ?_, ?_⟩
@@ -2263,7 +2267,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
     obtain ⟨B, D, cardB, cardD, hB, hDep, hD, hP⟩ := Internal.credited_piece genesis apart shared r
       electra early delay high (by simpa using count)
     obtain ⟨S, cardS, hS⟩ := seat_positions genesis shared r altair
-      (Nat.lt_trans early (by decide))
+      ((shared.append r).not_legacyKeyCollision_of_lt_pq (Nat.lt_trans early (by decide)))
     refine ⟨fun _ => (x.state.currentSyncCommittee altair).value.pubkeys.toList, B, S, D, cardB,
       by simpa using cardS, cardD, fun i pos => ?_, hDep,
       fun i pos => (hB i pos).imp id fun ⟨w, found, mem⟩ => ⟨w, 0, found, Nat.le_refl _, mem⟩, hP,
@@ -2312,7 +2316,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
       shared pre
       electra mEarly delay high (by simpa using mSame)
     obtain ⟨S₁, cardS₁, hS₁⟩ := seat_positions genesis shared pre altair
-      (Nat.lt_trans mEarly (by decide))
+      ((shared.append pre).not_legacyKeyCollision_of_lt_pq (Nat.lt_trans mEarly (by decide)))
     obtain ⟨Ls₂, B₂, S₂, D₂, cardB₂, cardS₂, cardD₂, hB₂, hDep₂, hG₂, hP₂, hD₂, hz₂⟩ := ih (x := v)
       (shared.append (pre.snoc step)) post vElectra
       (by omega)

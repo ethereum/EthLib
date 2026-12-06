@@ -2392,9 +2392,9 @@ The receiver's justified block may instead descend from the block.
 
 Bounded honest stores may instead collide, or historical direct-safety evidence holds.
 
-The fork must be before PQ, whose upgrade rewrites the key of every validator. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key at the
+upgrade to PQ, which would be a collision of Keccak-256. -/
 public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePred (· ∈ J)]
-    (beforePq : fork < .pq)
     {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -2454,6 +2454,7 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
@@ -2520,7 +2521,7 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
   set receiverStore := (e.world k).state w
   -- The finalized prefixes form one family, or the runs from the anchor give evidence.
   rcases e.finalizedFamily_or_historical_evidence
-      (beforePq := beforePq) anchored start sound anchorSlot anchorBoundary
+      (keys := keys) anchored start sound anchorSlot anchorBoundary
       slots bounded roots absent parameters genesis pre heldEarly enough terminal caller
       callerTime with family | evidence
   swap
@@ -2949,8 +2950,8 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
       --
       -- With enough churn since the anchor, it holds with no accountable key.
       HonestCollision (e := e) time ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
-  exact e.source_surplus_or_historical_evidence_with (beforePq := (Nat.lt_trans preGloas
-    (by decide))) sync slots positive minLookahead maxLookahead
+  exact e.source_surplus_or_historical_evidence_with (keys := pre.not_legacyKeyCollision_of_lt_pq
+    (Nat.lt_trans preGloas (by decide))) sync slots positive minLookahead maxLookahead
     ring admitted half votes fits prompt windows anchored sound anchorSlot anchorBoundary
     start caller callerUpToDate headNode slotOk beginOk timeEq blockOk parentOk sourceOk boostOk
     firstOk lastOk beforeOk maximumOk parentParticipantsOk registry aligned increment supportOk
