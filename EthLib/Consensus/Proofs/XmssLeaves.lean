@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Proofs.HonestValidator
+public import EthLib.Consensus.Proofs.Xmss
 
 /-!
 # Proofs: the leaves of an honest leanXMSS signer
@@ -12,11 +13,13 @@ A leaf that signs two messages exposes the key at that leaf, so an honest signer
 
 Each duty with a leaf of its own takes it from its kind and slot, or from its target epoch.
 
-Distinct duties take distinct leaves, after the reserved leaves and inside the tree.
+Distinct duties take distinct leaves, none of them reserved or among the leaves of bids.
+
+This needs an attestation leaf among the leaves of attestations, for the first 2^29 target epochs.
 
 The tree has 2^32 leaves, which holds the leaves of the first 335,540,224 slots.
 
-An attestation leaf stays among the leaves of attestations for the first 2^29 target epochs.
+The duties are those of a validator; the envelope of a payload is signed with the key of a builder.
 
 [EIP-8530][eip-8530] specifies the signatures.
 
@@ -55,9 +58,6 @@ def XmssDuty.leafIndex : XmssDuty → Except ArithError UInt64
   | .preferences slot => computeXmssLeafIndex slot LEAF_OFFSET_PROPOSER_PREFERENCES
   | .attestation epoch => computeXmssAttestationLeafIndex epoch
 
-/-- The number of leaves of a leanXMSS tree, of height 32. -/
-def xmssTreeLeaves : Nat := 2 ^ 32
-
 /-- The first leaf of the slots: after the reserved leaves, those of attestations and of bids. -/
 def xmssSlotLeavesStart : Nat :=
   XMSS_RESERVED_LEAVES.toNat + XMSS_ATTESTATION_LEAVES.toNat + XMSS_BUILDER_BID_LEAVES.toNat
@@ -69,7 +69,15 @@ For a slot, every leaf of the slot is in the tree.
 For a target epoch, its leaf is among the leaves of attestations. -/
 def XmssDuty.InRange : XmssDuty → Prop
   | .block slot | .aggregate slot | .payloadAttestation slot | .preferences slot =>
-    xmssSlotLeavesStart + XMSS_LEAVES_PER_SLOT.toNat * (slot.toNat + 1) ≤ xmssTreeLeaves
+    xmssSlotLeavesStart + XMSS_LEAVES_PER_SLOT.toNat * (slot.toNat + 1) ≤ LeanXmss.lifetime
+  | .attestation epoch => epoch.toNat < XMSS_ATTESTATION_LEAVES.toNat
+
+/-- Whether the leaf of a duty stays in the leaves of its kind, apart from those of other kinds.
+
+A slot duty always does; an attestation does while its target epoch is below the attestation leaves.
+-/
+def XmssDuty.Disjoint : XmssDuty → Prop
+  | .block _ | .aggregate _ | .payloadAttestation _ | .preferences _ => True
   | .attestation epoch => epoch.toNat < XMSS_ATTESTATION_LEAVES.toNat
 
 /-- The values of the constants of the leaves. -/
@@ -78,8 +86,9 @@ private theorem leaf_constants :
       XMSS_BUILDER_BID_LEAVES.toNat = 1073741824 ∧ XMSS_LEAVES_PER_SLOT.toNat = 8 ∧
       LEAF_OFFSET_BEACON_PROPOSER.toNat = 0 ∧ LEAF_OFFSET_AGGREGATE_AND_PROOF.toNat = 1 ∧
       LEAF_OFFSET_PTC_ATTESTER.toNat = 2 ∧ LEAF_OFFSET_PROPOSER_PREFERENCES.toNat = 3 ∧
-      xmssSlotLeavesStart = 1610645504 ∧ xmssTreeLeaves = 4294967296 := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      xmssSlotLeavesStart = 1610645504 ∧ LeanXmss.lifetime = 4294967296 := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  simp [LeanXmss.lifetime, LeanXmss.logLifetime]
 
 /-- The leaf of a kind at a slot follows the first leaf of the slots, by the slot and the offset. -/
 theorem computeXmssLeafIndex_toNat {slot offset leaf : UInt64}
@@ -171,14 +180,14 @@ private theorem XmssDuty.leafIndex_toNat {duty : XmssDuty} {leaf : UInt64}
 /-- A duty in range has a leaf, after the reserved leaves and inside the tree. -/
 theorem XmssDuty.exists_leafIndex_of_inRange {duty : XmssDuty} (inRange : duty.InRange) :
     ∃ leaf, duty.leafIndex = .ok leaf ∧ XMSS_RESERVED_LEAVES.toNat ≤ leaf.toNat ∧
-      leaf.toNat < xmssTreeLeaves := by
+      leaf.toNat < LeanXmss.lifetime := by
   obtain ⟨reserved, attestations, -, perSlot, proposer, aggregator, ptc, preferences, start,
     leaves⟩ := leaf_constants
   -- A slot duty in range has a leaf below `2^64`, so its computation succeeds.
   have slotLeaf : ∀ slot offset : UInt64, offset.toNat < 8 →
-      xmssSlotLeavesStart + XMSS_LEAVES_PER_SLOT.toNat * (slot.toNat + 1) ≤ xmssTreeLeaves →
+      xmssSlotLeavesStart + XMSS_LEAVES_PER_SLOT.toNat * (slot.toNat + 1) ≤ LeanXmss.lifetime →
       ∃ leaf, computeXmssLeafIndex slot offset = .ok leaf ∧
-        XMSS_RESERVED_LEAVES.toNat ≤ leaf.toNat ∧ leaf.toNat < xmssTreeLeaves := by
+        XMSS_RESERVED_LEAVES.toNat ≤ leaf.toNat ∧ leaf.toNat < LeanXmss.lifetime := by
     intro slot offset small fits
     rw [start, perSlot, leaves] at fits
     obtain ⟨leaf, computed⟩ := computeXmssLeafIndex_ok_of_lt (slot := slot) (offset := offset)
@@ -198,87 +207,120 @@ theorem XmssDuty.exists_leafIndex_of_inRange {duty : XmssDuty} (inRange : duty.I
     have value := computeXmssAttestationLeafIndex_toNat computed
     exact ⟨_, computed, by omega, by rw [leaves, value, reserved]; omega⟩
 
-/-- Distinct duties in range sign at distinct leaves.
+/-- Distinct duties sign at distinct leaves, when each attestation leaf stays in its range.
 
 So an honest validator that signs once for each duty never signs twice at one leaf.
 
 Two messages of one duty share its leaf, which the validator signs at most once. -/
 theorem XmssDuty.eq_of_leafIndex_eq {duty other : XmssDuty} {leaf : UInt64}
     (computed : duty.leafIndex = .ok leaf) (otherComputed : other.leafIndex = .ok leaf)
-    (inRange : duty.InRange) (otherInRange : other.InRange) : duty = other := by
+    (disjoint : duty.Disjoint) (otherDisjoint : other.Disjoint) : duty = other := by
   have value := XmssDuty.leafIndex_toNat computed
   have otherValue := XmssDuty.leafIndex_toNat otherComputed
   obtain ⟨-, attestations, -⟩ := leaf_constants
   -- Slot leaves differ by slot and offset, and the leaves of attestations lie before them.
-  cases duty <;> cases other <;> simp only [XmssDuty.InRange, attestations] at inRange otherInRange
+  cases duty <;> cases other <;>
+    simp only [XmssDuty.Disjoint, attestations] at disjoint otherDisjoint
     <;> simp only [XmssDuty.block.injEq, XmssDuty.aggregate.injEq,
       XmssDuty.payloadAttestation.injEq, XmssDuty.preferences.injEq,
       XmssDuty.attestation.injEq, reduceCtorEq] <;> first
     | (rw [← UInt64.toNat_inj]; omega)
     | omega
 
-/-- Distinct duties in range sign at distinct leaves, stated with the leaves. -/
+/-- Distinct duties sign at distinct leaves, stated with the leaves.
+
+Each attestation leaf must stay in its range. -/
 theorem XmssDuty.leafIndex_ne {duty other : XmssDuty} {leaf otherLeaf : UInt64}
     (distinct : duty ≠ other) (computed : duty.leafIndex = .ok leaf)
-    (otherComputed : other.leafIndex = .ok otherLeaf) (inRange : duty.InRange)
-    (otherInRange : other.InRange) : leaf ≠ otherLeaf := fun same =>
-  distinct (XmssDuty.eq_of_leafIndex_eq computed (same ▸ otherComputed) inRange otherInRange)
+    (otherComputed : other.leafIndex = .ok otherLeaf) (disjoint : duty.Disjoint)
+    (otherDisjoint : other.Disjoint) : leaf ≠ otherLeaf := fun same =>
+  distinct (XmssDuty.eq_of_leafIndex_eq computed (same ▸ otherComputed) disjoint otherDisjoint)
+
+/-- The leaf of a duty is neither a reserved leaf nor a leaf of bids.
+
+Each attestation leaf must stay in its range. -/
+theorem XmssDuty.leafIndex_not_reserved_not_bid {duty : XmssDuty} {leaf : UInt64}
+    (computed : duty.leafIndex = .ok leaf) (disjoint : duty.Disjoint) :
+    XMSS_RESERVED_LEAVES.toNat ≤ leaf.toNat ∧
+      (leaf.toNat < XMSS_RESERVED_LEAVES.toNat + XMSS_ATTESTATION_LEAVES.toNat ∨
+        xmssSlotLeavesStart ≤ leaf.toNat) := by
+  have value := XmssDuty.leafIndex_toNat computed
+  obtain ⟨reserved, attestations, -, -, -, -, -, -, start, -⟩ := leaf_constants
+  rw [reserved, attestations, start]
+  cases duty <;> simp only [XmssDuty.Disjoint, attestations] at disjoint value <;> omega
 
 /-! ## The duties sign at their leaves -/
 
-/-- From PQ a block signature is the prover's signature at the leaf of blocks for its slot. -/
+/-- From PQ a block signature signs the root of the block at the leaf of blocks for its slot.
+
+The root is under the proposer domain at the epoch of the slot. -/
 theorem getBlockXmssSignature_signsAt {state : BeaconState preset fork} {prover : XMSSProver}
     {block : BeaconBlock preset fork} {key : Bytes32} {signature : XMSSSignature}
     (signed : getBlockXmssSignature config state prover block key = .ok signature) :
-    ∃ leaf root, (XmssDuty.block block.slot).leafIndex = .ok leaf ∧
-      signature = prover.sign key leaf root := by
-  obtain ⟨-, root, leaf, -, -, leafOk, signs⟩ := xmssSignAtEpoch_ok signed
-  exact ⟨leaf, root, leafOk, signs⟩
+    ∃ domain root leaf, getDomain config state DOMAIN_BEACON_PROPOSER
+        (some (computeEpochAtSlot preset block.slot)) = .ok domain ∧
+      computeSigningRoot block domain = .ok root ∧
+      (XmssDuty.block block.slot).leafIndex = .ok leaf ∧ signature = prover.sign key leaf root :=
+  xmssSignAtEpoch_ok signed
 
-/-- From PQ an aggregate and proof signature is at the leaf of aggregates for its slot. -/
+/-- From PQ an aggregate and proof signature signs its root at the leaf of aggregates of the slot.
+
+The root is under the aggregate and proof domain at the epoch of the slot of the aggregate. -/
 theorem getAggregateAndProofXmssSignature_signsAt {state : BeaconState preset fork}
     {prover : XMSSProver} {message : AggregateAndProof preset fork} {key : Bytes32}
     {signature : XMSSSignature}
     (signed : getAggregateAndProofXmssSignature config state prover message key = .ok signature) :
-    ∃ leaf root, (XmssDuty.aggregate message.aggregate.data.slot).leafIndex = .ok leaf ∧
-      signature = prover.sign key leaf root := by
-  obtain ⟨-, root, leaf, -, -, leafOk, signs⟩ := xmssSignAtEpoch_ok signed
-  exact ⟨leaf, root, leafOk, signs⟩
+    ∃ domain root leaf, getDomain config state DOMAIN_AGGREGATE_AND_PROOF
+        (some (computeEpochAtSlot preset message.aggregate.data.slot)) = .ok domain ∧
+      computeSigningRoot message domain = .ok root ∧
+      (XmssDuty.aggregate message.aggregate.data.slot).leafIndex = .ok leaf ∧
+      signature = prover.sign key leaf root :=
+  xmssSignAtEpoch_ok signed
 
-/-- From PQ a payload attestation signature is at the leaf of payload attestations for its slot.
--/
+/-- From PQ a payload attestation signature signs the root of its data at the leaf of its slot.
+
+The root is under the PTC attester domain at the epoch of the slot. -/
 theorem getPayloadAttestationMessageXmssSignature_signsAt {state : BeaconState preset fork}
     {prover : XMSSProver} {message : PayloadAttestationMessage fork} {key : Bytes32}
     {signature : XMSSSignature}
     (signed : getPayloadAttestationMessageXmssSignature config state prover message key =
       .ok signature) :
-    ∃ leaf root, (XmssDuty.payloadAttestation message.data.slot).leafIndex = .ok leaf ∧
-      signature = prover.sign key leaf root := by
-  obtain ⟨-, root, leaf, -, -, leafOk, signs⟩ := xmssSignAtEpoch_ok signed
-  exact ⟨leaf, root, leafOk, signs⟩
+    ∃ domain root leaf, getDomain config state DOMAIN_PTC_ATTESTER
+        (some (computeEpochAtSlot preset message.data.slot)) = .ok domain ∧
+      computeSigningRoot message.data domain = .ok root ∧
+      (XmssDuty.payloadAttestation message.data.slot).leafIndex = .ok leaf ∧
+      signature = prover.sign key leaf root :=
+  xmssSignAtEpoch_ok signed
 
-/-- From PQ a signature of preferences is at the leaf of preferences for the proposal slot. -/
+/-- From PQ a signature of preferences signs their root at the leaf of preferences of the slot.
+
+The root is under the preferences domain, at the fork version of the proposal epoch. -/
 theorem getProposerPreferencesXmssSignature_signsAt {state : BeaconState preset fork}
     {prover : XMSSProver} {preferences : ProposerPreferences} {key : Bytes32}
     {signature : XMSSSignature}
     (signed : getProposerPreferencesXmssSignature config state prover preferences key =
       .ok signature) :
-    ∃ leaf root, (XmssDuty.preferences preferences.proposalSlot).leafIndex = .ok leaf ∧
+    ∃ root leaf, proposerPreferencesSigningRoot config state preferences = .ok root ∧
+      (XmssDuty.preferences preferences.proposalSlot).leafIndex = .ok leaf ∧
       signature = prover.sign key leaf root := by
   unfold getProposerPreferencesXmssSignature at signed
-  obtain ⟨root, -, signed⟩ := bind_ok_iff.mp signed
+  obtain ⟨root, rooted, signed⟩ := bind_ok_iff.mp signed
   obtain ⟨leaf, leafOk, signed⟩ := bind_ok_iff.mp signed
-  rw [mapError_ok_iff] at leafOk
+  rw [mapError_ok_iff] at rooted leafOk
   simp only [pure, Except.pure, Except.ok.injEq] at signed
-  exact ⟨leaf, root, leafOk, signed.symm⟩
+  exact ⟨root, leaf, rooted, leafOk, signed.symm⟩
 
-/-- From PQ an attestation signature is at the leaf of attestations for its target epoch. -/
+/-- From PQ an attestation signature signs the root of its data at the leaf of its target epoch.
+
+The root is under the attester domain at the target epoch. -/
 theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
     {prover : XMSSProver} {data : AttestationData} {key : Bytes32} {signature : XMSSSignature}
     (signed : getAttestationXmssSignature config state prover data key = .ok signature) :
-    ∃ leaf root, (XmssDuty.attestation data.target.epoch).leafIndex = .ok leaf ∧
-      signature = prover.sign key leaf root := by
-  obtain ⟨-, root, leaf, -, -, leafOk, signs⟩ := xmssSignAtEpoch_ok signed
-  exact ⟨leaf, root, leafOk, signs⟩
+    ∃ domain root leaf, getDomain config state DOMAIN_BEACON_ATTESTER
+        (some data.target.epoch) = .ok domain ∧
+      computeSigningRoot data domain = .ok root ∧
+      (XmssDuty.attestation data.target.epoch).leafIndex = .ok leaf ∧
+      signature = prover.sign key leaf root :=
+  xmssSignAtEpoch_ok signed
 
 end EthLib.Consensus

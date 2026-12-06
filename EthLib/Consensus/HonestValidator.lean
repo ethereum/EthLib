@@ -99,6 +99,10 @@ inductive ValidatorDutyError where
   | aggregateAtInfinity
   /-- From PQ the message has no BLS signature, so no BLS key or aggregate makes it. -/
   | noBlsSignatureFromPq
+  /-- A step of the state transition fails. -/
+  | transition (error : TransitionError)
+  /-- From PQ: a STARK proof has more bytes than the limit of a proof. -/
+  | proofTooLarge (size limit : Nat)
 
 /-- The code of an error at the C boundary, one for each constructor. -/
 def ValidatorDutyError.code : ValidatorDutyError → UInt32
@@ -117,6 +121,8 @@ def ValidatorDutyError.code : ValidatorDutyError → UInt32
   | .pendingPayloadStatus .. => 13
   | .aggregateAtInfinity => 14
   | .noBlsSignatureFromPq => 15
+  | .transition _ => 16
+  | .proofTooLarge .. => 17
 
 /-- The message of an error, with the values that its check compared. -/
 instance : ToString ValidatorDutyError where
@@ -144,6 +150,8 @@ instance : ToString ValidatorDutyError where
         "has a pending payload status"
     | .aggregateAtInfinity => "the aggregate signature is the point at infinity"
     | .noBlsSignatureFromPq => "from PQ the message has no BLS signature"
+    | .transition error => s!"state transition: {error}"
+    | .proofTooLarge size limit => s!"the proof of {size} bytes exceeds the limit {limit}"
 
 /-! ## Assignments -/
 

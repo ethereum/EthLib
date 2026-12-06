@@ -52,7 +52,7 @@ def honestAttestation (config : Config) (state : BeaconState preset fork)
     --
     -- Each member sends a single attestation that names its committee.
     --
-    -- The model signs with BLS keys: from PQ the aggregate step fails, whatever leanXMSS signs.
+    -- The model signs with BLS keys: from PQ the aggregate step fails.
     let singles ← (honestSigners honest committee).mapM fun index =>
       constructSingleAttestation config state .zero data committeeIndex index (fun _ => key index)
         fun _ => default

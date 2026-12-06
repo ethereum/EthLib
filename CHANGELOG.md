@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/XmssLeaves.lean` shows that the honest duties of a validator never share a leanXMSS leaf.
+  `XmssDuty.eq_of_leafIndex_eq` gives that two duties at one leaf are the same duty, when each attestation leaf stays among the leaves of attestations (`XmssDuty.Disjoint`).
+  `XmssDuty.exists_leafIndex_of_inRange` gives each duty a leaf after the reserved leaves and inside the tree of 2^32 leaves, for the first 335,540,224 slots and the first 2^29 target epochs.
+  Each duty function signs the signing root of its object, under its domain, at the leaf of its duty (`getBlockXmssSignature_signsAt` and the others).
+- In Lean, `getAggregateStark` proves the signatures of the attesters of an aggregate, and `verifyAggregates_getAggregateStark` (`Consensus/Proofs/HonestAggregation.lean`) shows that the proof passes the check of its one statement when the prover proves what it is given (`XMSSProver.ProveCompleteOn`).
+  `Consensus/Proofs/XmssClaimSet.lean` gives checks and a prover of the claim-set kind, from any check and signer of one signature, that meet both `XMSSProver.ProveCompleteOn` and `XMSSProver.MergeSoundOn` (`claimSet_proveCompleteOn`, `claimSet_mergeSoundOn`) and reject a proof with no entry.
+
 - In Lean, `computeAggregationCommitteeOf_first_at_cap` (`Consensus/Proofs/AggregationCommittee.lean`) concerns the aggregation committees of EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   A first member of a beacon committee at the cap of the draw is the first member of a computed aggregation committee, for every seed.
   The cap is `MAX_EFFECTIVE_BALANCE_ELECTRA` from Electra, so a validator at the 32 ETH cap of its credential does not qualify.
@@ -2059,6 +2066,15 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the honest PQ duties sign with leanXMSS at the leaves of EIP-8530.
+  - `constructSingleAttestation` and `getSignedProposerPreferences` take an `XMSSProver`, the BLS key as `Until .pq fork Signatures.SecretKey` and the leanXMSS key as `Since .pq fork Bytes32`; from PQ they sign with the leanXMSS key in place of failing with `noBlsSignatureFromPq`.
+  - `XMSSProver` gains the field `proveAggregates`, which `getAggregateStark` calls.
+  - `ValidatorDutyError` gains `transition error`, with code 16, and `proofTooLarge size limit`, with code 17.
+  - `lt_pq_of_constructSingleAttestation` is removed, as a single attestation now exists at PQ, and `constructSingleAttestation_spec` gives the signature of each fork.
+  - `getSignedProposerPreferences_ok` is now `getSignedProposerPreferences_ok_of_lt_pq`, with `getSignedProposerPreferences_ok_of_pq_le` beside it.
+  - `Store.onAttestation_steps` also gives that the attestation passes `validateBlockShuffling`, after `validateOnAttestation`.
+  - The export of a single attestation refuses PQ, where it has no prover.
 
 - In Lean, `processMessageCall_stateGasUsed_nonneg` holds for the message of a frame transaction of EIP-8141 too: it takes `Evm.SenderStorageReady` of the message and its state instead of asking that the message be in no frame transaction.
   `Evm.senderStorageReady_of_plain` gives that condition for any other message.

@@ -960,4 +960,51 @@ theorem constructSyncCommitteeContribution_spec {state : BeaconState preset fork
       exact ⟨validator.pubkey, message, entryMember, owned⟩
   · simp [throw, throwThe, MonadExceptOf.throw] at built
 
+/-! ## The STARK proof of an aggregator -/
+
+/-- The assumption on the proofs of a prover: it proves the signatures that it is given.
+
+The signatures of each statement are one for each key, in order, that the checks accept.
+
+The checks then accept the proof for the statements.
+
+The assumption is on the prover, not on the checks: it says the prover is complete. -/
+def XMSSProver.ProveCompleteOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
+  ∀ statements signatures,
+    List.Forall₂ (fun statement signed => List.Forall₂
+        (fun pubkey signature => checks.verify pubkey statement.message signature = true)
+        statement.pubkeys.toList signed.toList) statements.toList signatures.toList →
+      checks.verifyAggregates statements (prover.proveAggregates statements signatures) = true
+
+/-- The assumption has content: checks that reject every proof fail it, even for no statement. -/
+theorem XMSSProver.not_proveCompleteOn_rejectAll (prover : XMSSProver) :
+    ¬prover.ProveCompleteOn .rejectAll :=
+  fun proves => Bool.false_ne_true (proves #[] #[] .nil)
+
+/-- From PQ the STARK proof of an aggregator passes the check of the proof of its aggregate.
+
+When the aggregate covers one committee, it has one statement.
+
+The signatures must be one for each key of that statement, in order, that the checks accept.
+
+The prover must prove the signatures it is given. -/
+theorem verifyAggregates_getAggregateStark {checks : XMSSChecks} {prover : XMSSProver}
+    {state : BeaconState preset fork} {aggregate : Attestation preset fork}
+    {signatures : Array XMSSSignature} {statement : XMSSAggregateStatement}
+    {proof : AttestationProof preset} (pq : .pq ≤ fork) (proves : prover.ProveCompleteOn checks)
+    (one : getAttestationStatements config state pq aggregate = .ok #[statement])
+    (signed : List.Forall₂
+      (fun pubkey signature => checks.verify pubkey statement.message signature = true)
+      statement.pubkeys.toList signatures.toList)
+    (made : getAggregateStark config state pq prover aggregate signatures = .ok proof) :
+    checks.verifyAggregates #[statement] ⟨proof.data⟩ = true := by
+  unfold getAggregateStark at made
+  rw [one, mapError_ok_bind] at made
+  dsimp only at made
+  split at made
+  · simp only [pure, Except.pure, Except.ok.injEq] at made
+    subst made
+    exact proves #[statement] #[signatures] (.cons signed .nil)
+  · simp [throw, throwThe, MonadExceptOf.throw] at made
+
 end EthLib.Consensus
