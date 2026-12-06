@@ -514,7 +514,7 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
     refine ⟨w, found, fun far' => ?_⟩
     rw [far'] at activated
     exact absurd (UInt64.lt_of_le_of_lt activated finite) (UInt64.lt_irrefl _)
-  have slashedSpan := epochPrefix_slashedSpan pre caps (.inl (Nat.lt_trans early (by decide)))
+  have slashedSpan := epochPrefix_slashedSpan pre caps
     cachedOk epoch.toEpochPrefix depositsOk
   have horizon : next.toNat ≤ horizonEnd x high := by
     have epochs : (getCurrentEpoch cached).toNat = (getCurrentEpoch s).toNat := by
@@ -531,8 +531,7 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
       exits finite delayed delayTwo activationOrder nextOk twoSlots capped unique apart sources
       initialZero slashedSpan horizon (Run.pendingConsolidationsOrdered shared genesis delay
       (Nat.lt_trans earlyX (by decide)))
-      (fun i v found flag => run_slashed_exit_assigned shared genesis caps delay i v found flag
-        (Nat.lt_trans earlyX (by decide)))
+      (fun i v found flag => run_slashed_exit_assigned shared genesis caps delay i v found flag)
       provenance
   -- The pass keeps a sublist of the queue, and pays from states with the pass input's registry.
   have shape := pass.pass_shape
@@ -1034,7 +1033,7 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset}
     have invariant := (run_justified_separated whole genesis).1
     have slashedExit : SlashedExitAssigned middle.state := fun i v found flag =>
       run_slashed_exit_assigned whole genesis caps delay
-        i v found flag (Nat.lt_trans middleEarly (by decide))
+        i v found flag
     have finite : getCurrentEpoch middle.state < FAR_FUTURE_EPOCH := by
       have ne := getCurrentEpoch_ne_farFuture twoSlots middle.state
       have bound := (getCurrentEpoch middle.state).toNat_lt

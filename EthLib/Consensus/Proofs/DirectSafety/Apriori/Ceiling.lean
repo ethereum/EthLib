@@ -923,8 +923,8 @@ private theorem newly_slashed_initial_classification {g x y : ForkedBeaconState 
     have unslashed : v.slashed = false := by simpa [before] using initialFlag
     by_cases exited : v.exitEpoch ≤ getCurrentEpoch x.state
     · exact .inr ⟨v, rfl, unslashed, exited,
-        tail.newly_slashed_initial_exited_unwithdrawable caps
-          (.inl (Nat.lt_trans early (by decide))) i v w before after unslashed slashed exited⟩
+        tail.newly_slashed_initial_exited_unwithdrawable caps i v w before after unslashed slashed
+          exited⟩
     · have live := UInt64.not_le.mp exited
       exact .inl (by simp [after, assigned, live])
 
@@ -1047,7 +1047,7 @@ theorem consolidationChurn_mono {low high : Nat} (le : low ≤ high) :
 
 The epoch prefix starts after slot processing, which keeps the validator registry. -/
 private theorem newly_slashed_epoch_prefix {x m : ForkedBeaconState preset}
-    (pre : Run config checks x m) (caps : CapOrder preset) (within : PqUncrossed x.fork m.fork)
+    (pre : Run config checks x m) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {s t : BeaconState preset m.fork}
     (same : s.validators = m.state.validators)
@@ -1061,7 +1061,7 @@ private theorem newly_slashed_epoch_prefix {x m : ForkedBeaconState preset}
     w.slashed = true ∧ w.exitEpoch = u.exitEpoch ∧
       (getCurrentEpoch x.state).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
         w.withdrawableEpoch.toNat := by
-  have lower := pre.newly_slashed_withdrawableEpoch caps within
+  have lower := pre.newly_slashed_withdrawableEpoch caps
     delay i v u initial middle unslashed slashed
   have located : s.validators.data[i]? = some u := by rwa [same]
   have kept := trace.slashed_withdrawableEpoch_mono i u w located site slashed lower.1
@@ -1135,8 +1135,6 @@ private theorem epoch_delayed_slashing_nondebit {x m n : ForkedBeaconState prese
     ∀ event ∈ recorded, event.source = .slashings →
       actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat ∧
         event.after.state.validators.data = event.before.state.validators.data := by
-  have within : PqUncrossed x.fork m.fork :=
-    .inl (Nat.lt_trans (Nat.lt_of_le_of_lt step.chainStep.fork_le early) (by decide))
   have same : cached.validators = m.state.validators := by
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     rfl
@@ -1216,13 +1214,13 @@ private theorem epoch_delayed_slashing_nondebit {x m n : ForkedBeaconState prese
   cases slashed : u.slashed with
   | true =>
     rcases start with ⟨unslashed, short⟩ | ⟨vslashed, wait⟩
-    · have kept := newly_slashed_epoch_prefix pre caps within delay same fixed
+    · have kept := newly_slashed_epoch_prefix pre caps delay same fixed
         i.toNat v u w initial located found unslashed slashed
       exact sites.2.2.2.2.2.1 rfl i w found kept.1
         (newly_slashed_epoch_not_due (getCurrentEpoch x.state)
           (getCurrentEpoch registered) w kept.2.2 (by rwa [epoch]))
     · -- A key slashed at the start keeps its slash and its withdrawable epoch.
-      obtain ⟨flag, -, lower⟩ := Run.slashed_withdrawableEpoch_mono_epoch pre caps within cachedOk
+      obtain ⟨flag, -, lower⟩ := Run.slashed_withdrawableEpoch_mono_epoch pre caps cachedOk
         fixed i.toNat v w initial found vslashed (assigned vslashed)
       refine sites.2.2.2.2.2.1 rfl i w found flag ?_
       intro due

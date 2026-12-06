@@ -1328,7 +1328,7 @@ The key was unslashed at `x`, so its new slashing delays withdrawal by the slash
 
 The guard keeps the window below half that vector. -/
 private theorem retained_slashed_bound {x s : ForkedBeaconState preset} {high : Nat}
-    (pre : Run config checks x s) (caps : CapOrder preset) (within : PqUncrossed x.fork s.fork)
+    (pre : Run config checks x s) (caps : CapOrder preset)
     (guard : aprioriGuardAt config x high) (cutoff : Epoch) (cutoffLe : cutoff.toNat ≤ high + 1) :
     ∀ (i : Nat) (v : Validator), (x.state.validators.data[i]?).any (fun old =>
         isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) = true →
@@ -1339,7 +1339,7 @@ private theorem retained_slashed_bound {x s : ForkedBeaconState preset} {high : 
   | none => simp [old] at cohort
   | some u =>
     simp only [old, Option.any_some, Bool.and_eq_true, Bool.not_eq_true'] at cohort
-    have lower := pre.newly_slashed_withdrawableEpoch caps within
+    have lower := pre.newly_slashed_withdrawableEpoch caps
       (by omega) i u v old found cohort.2 slashed
     rw [UInt64.lt_iff_toNat_lt]
     unfold driftHorizon at short
@@ -1365,7 +1365,7 @@ private theorem retained_block_reachable {g x : ForkedBeaconState preset} {high 
   have holds := (run_justified_separated (shared.append pre) genesis).1
   exact retained_block x cutoff early holds.balancesMatch caps.compounding engine block ok events
     replayed holds.exitsOrdered (registryGrows_of_chainSteps pre.chainSteps) cutoffLe
-    (retained_slashed_bound pre caps (.inl (Nat.lt_trans early (by decide))) guard cutoff
+    (retained_slashed_bound pre caps guard cutoff
       ((UInt64.le_iff_toNat_le.mp cutoffLe).trans endEpoch))
 
 end
@@ -1495,7 +1495,7 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
   have effective := run_same_epoch_effective inner same
   have exits := (run_justified_separated (shared.append pre) genesis).1.exitsOrdered
   have slashedBound :=
-    retained_slashed_bound pre caps (.inl (Nat.lt_trans rEarly (by decide))) guard
+    retained_slashed_bound pre caps guard
     (getCurrentEpoch r.state)
     (by omega)
   have inside : ∀ i ∈ penaltyCohort x, i < r.state.validators.data.size := fun i member =>
@@ -1537,7 +1537,7 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
         apply UInt64.not_le.mp
         intro withdrawn
         have exited := UInt64.le_trans (exits _ (Array.mem_of_getElem? foundR)) withdrawn
-        have stays := inner.retired_validator caps (.inl (Nat.lt_trans zEarly (by decide)))
+        have stays := inner.retired_validator caps
           i v w' foundR foundZ exited (Bool.eq_false_iff.mpr slashed) withdrawn
         rw [stays.2.2] at notWithdrawable
         exact absurd (UInt64.lt_of_lt_of_le notWithdrawable withdrawn) (UInt64.lt_irrefl _)

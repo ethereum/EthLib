@@ -373,7 +373,7 @@ theorem activeNewlySlashed_unwithdrawn (h : Setting config checks g split fin pu
   obtain ⟨tailC⟩ := h.toCounted
   have finSplit := UInt64.le_iff_toNat_le.mp h.finalized
   obtain ⟨uAssigned, -⟩ := tailC.newly_slashed_withdrawableEpoch h.caps
-    (.inl (Internal.Setting.beforePq h)) (Internal.Setting.delay h) i
+    (Internal.Setting.delay h) i
       s u foundS foundC cleanS slashedC
   -- If the split has no exit for the key, C's slashing assigns one.
   --
@@ -396,7 +396,7 @@ theorem activeNewlySlashed_unwithdrawn (h : Setting config checks g split fin pu
         (Array.mem_of_getElem? foundS))
     have exited : s.exitEpoch.toNat ≤ (getCurrentEpoch split).toNat := by omega
     have withdrawn : s.withdrawableEpoch.toNat ≤ (getCurrentEpoch split).toNat := by omega
-    have clean := (Run.retired_validator tailC h.caps (.inl (Internal.Setting.beforePq h)) i s u
+    have clean := (Run.retired_validator tailC h.caps i s u
       foundS foundC (UInt64.le_iff_toNat_le.mpr exited) cleanS
       (UInt64.le_iff_toNat_le.mpr withdrawn)).1
     simp [slashedC] at clean
@@ -1245,7 +1245,7 @@ private theorem cut_whistle (h : Setting config checks g split fin pulled anc co
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
     have epochB : (getCurrentEpoch b).toNat = (getCurrentEpoch split).toNat := by rw [sameEpoch]
     have withdrawable := ((rest.append toPulled).newly_slashed_withdrawableEpoch h.caps
-        (.inl (Internal.Setting.beforePq h)) (Internal.Setting.delay h) j u wP foundA foundP clean
+        (Internal.Setting.delay h) j u wP foundA foundP clean
           markedP).2
     have p : P j := by
       refine ⟨?_, by simp [foundS, markedS], ?_⟩
@@ -1585,7 +1585,7 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
     obtain ⟨wP, foundP, slashedP⟩ :=
       (after.append toPulled).slashedPersistence v.toNat w foundN slashedN
     have withdrawable := ((((Run.nil.snoc step).append after).append toPulled)
-      |>.newly_slashed_withdrawableEpoch h.caps (.inl (Internal.Setting.beforePq h))
+      |>.newly_slashed_withdrawableEpoch h.caps
         (Internal.Setting.delay h)
         v.toNat u wP foundM foundP unslashedM slashedP).2
     have cut : v ∈ Internal.cutKeys config pulled anc fin split := by

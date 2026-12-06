@@ -683,8 +683,7 @@ private theorem scheduled_effective_le_cap {g x y : ForkedBeaconState preset}
     effectiveAt y i ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat := by
   obtain ⟨genesis, _, caps, _, early, endEpoch, guard⟩ := supported
   obtain ⟨w, read, credentials⟩ :=
-    tail.compounding_of_exit_assigned caps (.inl (Nat.lt_trans early (by decide))) i v found
-      assigned
+    tail.compounding_of_exit_assigned caps i v found assigned
   have cap := (shared.append tail).effectiveBalance_capped genesis caps w
       (Array.mem_of_getElem? read)
   have atEnd : effectiveAt y i = w.effectiveBalance.toNat := by simp [effectiveAt, read]

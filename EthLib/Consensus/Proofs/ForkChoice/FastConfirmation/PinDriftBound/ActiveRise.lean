@@ -198,8 +198,6 @@ private theorem exited_credit_ceiling
   have lateA : (getCurrentEpoch as).toNat < vA'.withdrawableEpoch.toNat :=
     Internal.newly_slashed_unwithdrawable h.genesis h.caps (shared.append (fromFin.append pre))
       step
-      (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps)
-        (Internal.Setting.beforePq h)))
       foundA foundB cleanA slashedB
   have exitLt := Internal.exitEpoch_toNat_lt_of_ne_far unset
   have deposits := Internal.Run.exiting_deposit_credit_zero (shared.invariant h.genesis.invariant)
@@ -1178,7 +1176,7 @@ private theorem voter_not_withdrawn (h : Setting config checks g split fin pulle
   have beyond : (getCurrentEpoch pulled).toNat + 1 < wP.withdrawableEpoch.toNat := by
     by_cases slashedP : wP.slashed = true
     · have newly := (tail.newly_slashed_withdrawableEpoch h.caps
-        (.inl (Internal.Setting.beforePq h)) (Internal.Setting.delay h) v.toNat uS wP foundS foundP
+        (Internal.Setting.delay h) v.toNat uS wP foundS foundP
         cleanS slashedP).2
       have newly' : (getCurrentEpoch split).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
           wP.withdrawableEpoch.toNat := newly

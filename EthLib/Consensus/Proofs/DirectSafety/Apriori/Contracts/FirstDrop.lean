@@ -761,10 +761,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
         (v.slashed = true → last.slashedHigh = none) ∧
         PotentialFloor tail i v events quotient := by
   have assignedStart : v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH := fun slashed =>
-    run_slashed_exit_assigned shared genesis caps delay i.toNat v
-      initial
-      slashed (Nat.lt_trans (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early)
-        (by decide))
+    run_slashed_exit_assigned shared genesis caps delay i.toNat v initial slashed
   induction tail generalizing events with
   | nil =>
     have empty : events = [] := Except.ok.inj replayed.symm

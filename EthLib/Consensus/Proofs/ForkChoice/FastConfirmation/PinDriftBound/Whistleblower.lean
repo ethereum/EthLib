@@ -916,7 +916,7 @@ private theorem slashedC_retained (h : Setting config checks g split fin pulled 
   simp only at finSplit
   have shallow := h.shallow
   have slashC := tailC.newly_slashed_withdrawableEpoch h.caps
-    (.inl (Internal.Setting.beforePq h)) (Internal.Setting.delay h) i.toNat vS wC foundS foundC
+    (Internal.Setting.delay h) i.toNat vS wC foundS foundC
     unslashedS slashedAtC
   have late : (getCurrentEpoch pulled).toNat + 1 <
       wC.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
@@ -1167,7 +1167,7 @@ private theorem newlySlashed_inactive_charged
   by_cases unset : u.exitEpoch = FAR_FUTURE_EPOCH
   · have assigned : wc.exitEpoch ≠ FAR_FUTURE_EPOCH :=
       run_slashed_exit_assigned ((toFin.append fromFin).append tailC) h.genesis
-        h.caps (Internal.Setting.delay h) i wc foundC markedC (Internal.Setting.beforePq h)
+        h.caps (Internal.Setting.delay h) i wc foundC markedC
     obtain ⟨c, inRun, index, -⟩ :=
       tailC.departure_charge_of_assigned i u wc foundS foundC unset assigned
         (.inl (Internal.Setting.beforePq h))
@@ -1204,7 +1204,7 @@ private theorem newlySlashed_inactive_charged
       have openS : (getCurrentEpoch split).toNat < u.withdrawableEpoch.toNat := by
         by_cases exited : u.exitEpoch ≤ getCurrentEpoch split
         · exact UInt64.lt_iff_toNat_lt.mp (tailC.newly_slashed_initial_exited_unwithdrawable
-            h.caps (.inl (Internal.Setting.beforePq h)) i u wc foundS foundC cleanU markedC exited)
+            h.caps i u wc foundS foundC cleanU markedC exited)
         · have later := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp exited)
           rcases delayS with ⟨same, -⟩ | same
           · exact absurd same unset
@@ -2205,7 +2205,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     | some w => exact ⟨w, rfl⟩
   have markedC : wc.slashed = true := by simpa [foundC] using slashedC
   have assignedC := run_slashed_exit_assigned ((shared.append fromFin).append tailC) h.genesis
-    h.caps (Internal.Setting.delay h) i wc foundC markedC (Internal.Setting.beforePq h)
+    h.caps (Internal.Setting.delay h) i wc foundC markedC
   obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC electra h.early i
     (fun v found => absurd (Array.getElem?_eq_some_iff.mp found).1 created) wc foundC assignedC
   have late := DirectSafety.Run.departureCharges_epoch_ge_start tailC electra h.early c inRun
@@ -2226,8 +2226,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     cases s : u.slashed
     · rfl
     · exact absurd unset (run_slashed_exit_assigned ((shared.append fromFin).append pre)
-        h.genesis h.caps (Internal.Setting.delay h) i u foundA
-          s (Nat.lt_trans aEarly (by decide)))
+        h.genesis h.caps (Internal.Setting.delay h) i u foundA s)
   -- the events of C's run are those before the step and those from it
   obtain ⟨e1, replayed1⟩ := pre.balanceEvents_ok aEarly highC
   obtain ⟨eS, replayedS⟩ := ((Run.nil.snoc step).append post).balanceEvents_ok h.early highC

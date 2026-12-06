@@ -115,7 +115,7 @@ theorem slashed_waits {g : ForkedBeaconState preset}
   by_cases inside : i < split.validators.data.size
   · have oldFound := Array.getElem?_eq_getElem inside
     cases oldSlashed : split.validators.data[i].slashed
-    · exact (toPulled.newly_slashed_withdrawableEpoch caps (Nat.lt_or_ge _ _)
+    · exact (toPulled.newly_slashed_withdrawableEpoch caps
         withdrawDelay i _ validator oldFound found oldSlashed slashed).2
     -- A run keeps every slashing.
     --
@@ -132,7 +132,7 @@ theorem slashed_waits {g : ForkedBeaconState preset}
     have nEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) beforePq
     have unslashedAtN := PinDrift.Internal.fresh_unslashed (toSplit.append pre) step genesis
       nEarly (Nat.le_of_not_lt notYet) arrivedFound
-    have delayed := (post.newly_slashed_withdrawableEpoch caps (.inl beforePq)
+    have delayed := (post.newly_slashed_withdrawableEpoch caps
       withdrawDelay i w validator arrivedFound found unslashedAtN slashed).2
     have forward : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch n.state).toNat :=
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps (pre.snoc step).chainSteps)

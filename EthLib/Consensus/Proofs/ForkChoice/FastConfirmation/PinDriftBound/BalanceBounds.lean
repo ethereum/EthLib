@@ -2582,8 +2582,7 @@ private theorem exitQ_potential (h : Setting config checks g split fin pulled an
     intro w found
     by_contra slashed
     exact run_slashed_exit_assigned (shared.append pre) h.genesis h.caps (Internal.Setting.delay h)
-        v.toNat w found (by simpa using slashed)
-        (Internal.Setting.beforePq h) (far w found)
+        v.toNat w found (by simpa using slashed) (far w found)
   have retained : ∀ {m n : ForkedBeaconState preset} (b : Run config checks ⟨fork, fin⟩ m)
       (step : Step config checks m n) (a : Run config checks n ⟨fork, se⟩),
       (b.snoc step).append a = pre → ∀ w, n.state.validators.data[v.toNat]? = some w →

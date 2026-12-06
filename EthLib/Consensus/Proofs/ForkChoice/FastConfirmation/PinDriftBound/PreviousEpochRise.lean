@@ -434,10 +434,9 @@ Compounding needs an unset exit, so the run cannot switch the key to it. -/
 private theorem capAt_le_of_exit {x z : ForkedBeaconState preset} (r : Run config checks x z)
     (caps : CapOrder preset) (electraX : .pectra ≤ x.fork) (electraZ : .pectra ≤ z.fork)
     (i : ℕ) {w : Validator}
-    (found : x.state.validators.data[i]? = some w) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (within : PqUncrossed x.fork z.fork) :
+    (found : x.state.validators.data[i]? = some w) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     PinTerms.capAt z i ≤ PinTerms.capAt x i := by
-  obtain ⟨wz, foundZ, kept⟩ := r.compounding_of_exit_assigned caps within
+  obtain ⟨wz, foundZ, kept⟩ := r.compounding_of_exit_assigned caps
     i w found assigned
   rw [Internal.capAt_of_found electraZ foundZ, Internal.capAt_of_found electraX found]
   have order := UInt64.le_iff_toNat_le.mp caps.compounding
@@ -511,7 +510,7 @@ private theorem charge_rise_fold (h : Setting config checks g split fin pulled a
     have zFork : z.fork = fork := Internal.fork_eq_of_run ((pre.snoc step).append r1) r2 yBack
     exact capAt_le_of_exit r1 h.caps (by rw [bFork]; exact h.electra)
       (by rw [zFork]; exact h.electra) i
-      foundB assigned (.inl (by rw [zFork]; exact Internal.Setting.beforePq h))
+      foundB assigned
   -- the fold from `b`, through the charged prefix
   have seen : (Internal.riseScan i highC (pre.snoc step)).1 = true := by
     simp [Internal.riseScan, charged]
@@ -1205,7 +1204,7 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
     have eqW : w = ww := Option.some.inj (foundW.symm.trans foundQ)
     have lateA : (getCurrentEpoch a.state).toNat < old.withdrawableEpoch.toNat :=
       Internal.newly_slashed_unwithdrawable h.genesis h.caps (shared.append (fromFin.append front))
-        step (.inl (Nat.lt_trans bEarly (by decide)))
+        step
         foundA foundB cleanA markedB
     have kept := Run.registryKept
       ((shared.append (fromFin.append (cf.snoc step'))).invariant h.genesis.invariant) post'
@@ -1969,7 +1968,7 @@ private theorem whist_created (h : Setting config checks g split fin pulled anc 
     Array.getElem?_eq_some_iff.mpr ⟨insideC, rfl⟩
   have slashedW : counted.validators.data[i].slashed = true := by simpa [foundC] using flagC
   have exitAssigned := run_slashed_exit_assigned ((toFin.append fromFin).append tailC) h.genesis
-    h.caps (Internal.Setting.delay h) i _ foundC slashedW (Internal.Setting.beforePq h)
+    h.caps (Internal.Setting.delay h) i _ foundC slashedW
   have unset : ∀ v, (⟨fork, split⟩ : ForkedBeaconState preset).state.validators.data[i]? =
       some v → v.exitEpoch = FAR_FUTURE_EPOCH := fun v found => by
     rw [Array.getElem?_eq_none (Nat.le_of_not_lt outside)] at found

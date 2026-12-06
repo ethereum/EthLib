@@ -9,13 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/Transition/ExitStep.lean` shows the facts about exits, withdrawals and slashings that every step keeps at every fork, across the upgrade to PQ.
+  `ExitStep` holds the exit, withdrawal and slashing facts of a cap step, except that a set exit epoch may fall: the upgrade to PQ lowers the exit epoch of a validator without a PQ registration to the fork epoch, unless sooner, so `CapStep` fails there.
+  The exit epoch never rises and a set one stays set, a slashed validator keeps its withdrawable epoch, and a retired validator keeps both epochs.
+  `ExitStep.refl` and `ExitStep.trans` compose it, and `CapStep.toExitStep`, `upgradeToPq_exitStep`, `upgradeNext_exitStep`, `processUpgrades_exitStep`, `Step.exitStep` and `Run.exitStep` give it.
+
 - In Lean, `Consensus/Proofs/PayloadTimeliness.lean` shows that a balance-weighted selection of fewer validators draws the first ones that a selection of more draws, from the same candidates and seed: `balanceWeightedSearch_take` and `computeBalanceWeightedSelection_take`.
   `computeBalanceWeightedSelection_cutPtc` applies it to the payload committee: cut to its size at PQ, a committee is the selection that the same draw makes at that size, from the same state, fork, candidates and seed.
   So each committee that the upgrade cuts keeps the members that the draw of its Heze state selects at the PQ size; the draw on the PQ state is not compared.
 
 - In Lean, `PqUncrossed first last` (`Consensus/Proofs/Transition/ForkBoundary.lean`) names a span of forks that does not cross into PQ: it ends before PQ, or it starts at PQ.
   `PqUncrossed.of_lt_pq`, `PqUncrossed.of_pq_le` and `PqUncrossed.refl` give it, `PqUncrossed.suffix` and `PqUncrossed.prefix` keep it on the end and the start of a span, and `Run.pqUncrossed_suffix` and `Run.pqUncrossed_prefix` do so for runs.
-  The hypotheses `last.fork < .pq ∨ .pq ≤ first.fork` of the run lemmas now read `PqUncrossed first.fork last.fork`, which is the same proposition, so callers are unchanged.
+  The hypotheses `last.fork < .pq ∨ .pq ≤ first.fork` of the run lemmas now read `PqUncrossed first.fork last.fork`, which is the same proposition, so callers of the lemmas that still take it are unchanged.
 
 - In Lean, `upgradeToPq_builders` (`Consensus/Proofs/Transition/UpgradePq/Builders.lean`) states the builder registry after a successful upgrade to PQ, by the key migration rule of EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   The registry keeps its length, and each builder keeps its position, version, execution address, balance and deposit epoch.
@@ -2147,6 +2152,9 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the run lemmas on slashed and retired validators hold at every fork, through `Run.exitStep`.
+  `run_slashed_exit_assigned` drops its argument `early`, and `Run.newly_slashed_initial_exited_unwithdrawable`, `Run.newly_slashed_withdrawableEpoch`, `Run.slashed_withdrawableEpoch_mono_epoch`, `Run.slashed_withdrawable_eq`, `Run.compounding_of_exit_assigned`, `Run.retired_validator`, `epochPrefix_slashedSpan` and `newly_slashed_unwithdrawable` drop their argument `within`.
 
 - In Lean, from PQ the payload timeliness committee of a slot has `PTC_SIZE_PQ` members (a new preset field: 128 on mainnet, 8 on minimal) in place of `PTC_SIZE`.
   `ptcSize preset fork` gives the size at a fork (`ptcSize_of_lt_pq`, `ptcSize_of_pq`), and `PayloadTimelinessCommittee`, `PayloadTimelinessCommitteeWindow` and `PtcResponse` take the fork; `computePtc` draws `ptcSize` members.

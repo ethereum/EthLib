@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.ExitStep
 public import EthLib.Consensus.Proofs.Transition.ValidatorStep
 
 /-!
@@ -20,22 +21,21 @@ open Base Internal
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- A validator with an assigned exit never gains compounding credentials along a run.
-
-The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
--/
+/-- A validator with an assigned exit never gains compounding credentials along a run. -/
 theorem Run.compounding_of_exit_assigned {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
-    (caps : CapOrder preset) (within : PqUncrossed x.fork y.fork)
+    (caps : CapOrder preset)
     (i : Nat) (v : Validator)
     (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     ∃ w, y.state.validators.data[i]? = some w ∧
       (hasCompoundingWithdrawalCredential w = true →
         hasCompoundingWithdrawalCredential v = true) := by
-  have kept := (CapStep.run run caps within).1
-  obtain ⟨w, read, _⟩ := kept.monotone i v found
-  exact ⟨w, read, (kept.frozen i v w found read assigned).2⟩
+  have kept := run.exitStep caps
+  -- The registry only grows, so the position still holds a validator.
+  have inside := Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp found).1 kept.size
+  have read := Array.getElem?_eq_getElem inside
+  exact ⟨_, read, (kept.exits i v _ found read assigned).2.2⟩
 
 /-- The cap at an existing index cannot decrease during an epoch. -/
 theorem processEpoch_validatorCap_mono {f : Fork} {s t : BeaconState preset f}

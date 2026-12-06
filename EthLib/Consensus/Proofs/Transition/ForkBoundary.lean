@@ -358,7 +358,7 @@ theorem processUpgrades_induction_within {property : ForkedBeaconState preset �
   -- Each upgrade starts before PQ, so none runs from a state at PQ.
   obtain ⟨-, carried⟩ := processUpgrades_induction
     (property := fun upgraded => forked.fork ≤ upgraded.fork ∧
-      (upgraded.fork < .pq ∨ .pq ≤ forked.fork → property upgraded))
+      (PqUncrossed forked.fork upgraded.fork → property upgraded))
     (fun {pre post} ⟨forward, held⟩ (stepOk : upgradeNext config checks pre = .ok post) => by
       have start := fork_lt_pq_of_upgradeNext stepOk
       refine ⟨Nat.le_trans forward (Nat.le_of_lt post.property), fun early => ?_⟩

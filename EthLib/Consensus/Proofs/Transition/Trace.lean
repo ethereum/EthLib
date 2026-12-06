@@ -146,13 +146,13 @@ theorem Run.chainSteps {x y : ForkedBeaconState preset} (run : Run config checks
   | nil => exact .refl
   | snoc _ step ih => exact ih.tail step.chainStep
 
-/-- The rest of a run that does not cross into PQ does not cross into PQ. -/
+/-- After a run from the start, the rest of a span that does not cross into PQ does not either. -/
 theorem Run.pqUncrossed_suffix {x middle y : ForkedBeaconState preset}
     (pre : Run config checks x middle) (within : PqUncrossed x.fork y.fork) :
     PqUncrossed middle.fork y.fork :=
   within.suffix (fork_le_of_chainSteps pre.chainSteps)
 
-/-- The start of a run that does not cross into PQ does not cross into PQ. -/
+/-- Before a run to the end, the start of a span that does not cross into PQ does not either. -/
 theorem Run.pqUncrossed_prefix {x middle y : ForkedBeaconState preset}
     (tail : Run config checks middle y) (within : PqUncrossed x.fork y.fork) :
     PqUncrossed x.fork middle.fork :=

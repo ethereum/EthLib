@@ -3032,12 +3032,10 @@ private theorem deposits_scan_le (h : Setting config checks g split fin pulled a
 
 A key that has exited is not withdrawable, since a withdrawable key is not slashed.
 
-A key that has not exited has a withdrawable epoch at or after its exit, which is later.
-
-The step must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
+A key that has not exited has a withdrawable epoch at or after its exit, which is later. -/
 theorem newly_slashed_unwithdrawable {g m n : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (caps : CapOrder preset) (toM : Run config checks g m)
-    (step : Step config checks m n) (within : PqUncrossed m.fork n.fork)
+    (step : Step config checks m n)
     {i : ℕ} {old new : Validator}
     (foundOld : m.state.validators.data[i]? = some old)
     (foundNew : n.state.validators.data[i]? = some new)
@@ -3045,7 +3043,7 @@ theorem newly_slashed_unwithdrawable {g m n : ForkedBeaconState preset}
     (getCurrentEpoch m.state).toNat < old.withdrawableEpoch.toNat := by
   by_cases exited : old.exitEpoch ≤ getCurrentEpoch m.state
   · exact UInt64.lt_iff_toNat_lt.mp
-      ((Run.nil.snoc step).newly_slashed_initial_exited_unwithdrawable caps within i old new
+      ((Run.nil.snoc step).newly_slashed_initial_exited_unwithdrawable caps i old new
           foundOld
           foundNew clean marked exited)
   · have ordered := UInt64.le_iff_toNat_le.mp
@@ -3114,8 +3112,7 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
   have earlyN : n.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps postR.chainSteps) h.early
   have lateM : (getCurrentEpoch m.state).toNat < bm.withdrawableEpoch.toNat :=
-    Internal.newly_slashed_unwithdrawable h.genesis h.caps toM step
-      (.inl (Nat.lt_trans earlyN (by decide))) foundM foundN cleanM
+    Internal.newly_slashed_unwithdrawable h.genesis h.caps toM step foundM foundN cleanM
       slashedN
   have epochs : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch m.state).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps preR.chainSteps)
@@ -3324,13 +3321,11 @@ theorem slash_exit_charge (h : Setting config checks g split fin pulled anc coun
   classical
   unfold Internal.chargeAmt
   obtain ⟨shared⟩ := h.toFin
-  obtain ⟨pre, post, cut, -, -⟩ :=
+  obtain ⟨pre, _, cut, -, -⟩ :=
     DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
-  have bEarly : b.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have assigned : new.exitEpoch ≠ FAR_FUTURE_EPOCH :=
     run_slashed_exit_assigned (((shared.append fromFin).append pre).snoc step) h.genesis
-      h.caps (Internal.Setting.delay h) i new foundB slashed (Nat.lt_trans bEarly (by decide))
+      h.caps (Internal.Setting.delay h) i new foundB slashed
   have inStep : (⟨i, new.exitEpoch.toNat, old.effectiveBalance.toNat⟩ : DepartureCharge) ∈
       step.departureCharges := by
     apply List.mem_filterMap.mpr
