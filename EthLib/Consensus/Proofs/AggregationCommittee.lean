@@ -221,34 +221,31 @@ private theorem drawFits_of_drawAccepts {random : Bytes32} {i : Nat} {e : Gwei} 
   unfold drawCap at atCap
   unfold drawAccepts liftArith at draw
   by_cases electra : .pectra ≤ fork
-  · rw [ite_eq_left electra] at atCap ⊢
-    rw [ite_eq_left electra] at draw
-    by_contra large
-    -- The balance at the cap times `2^16 - 1` would overflow, so the draw would fail.
-    have over : ¬e.toNat * (2 ^ 16 - 1 : UInt64).toNat < 2 ^ 64 := by
-      rw [atCap, show (2 ^ 16 - 1 : UInt64).toNat = 65535 by decide]
-      omega
-    have bad : mulChecked e (2 ^ 16 - 1) = .error .overflow := by
-      simp only [mulChecked, over, ↓reduceIte]
-    simp only [bind, Except.bind, bad, Except.mapError] at draw
-    split at draw
-    · simp at draw
-    · rename_i result
-      split at result <;> cases result
-  · rw [ite_eq_right electra] at atCap ⊢
-    rw [ite_eq_right electra] at draw
-    by_contra large
-    -- The balance at the cap times `2^8 - 1` would overflow, so the draw would fail.
-    have over : ¬e.toNat * (2 ^ 8 - 1 : UInt64).toNat < 2 ^ 64 := by
-      rw [atCap, show (2 ^ 8 - 1 : UInt64).toNat = 255 by decide]
-      omega
-    have bad : mulChecked e (2 ^ 8 - 1) = .error .overflow := by
-      simp only [mulChecked, over, ↓reduceIte]
-    simp only [bind, Except.bind, bad, Except.mapError] at draw
-    split at draw
-    · simp at draw
-    · rename_i result
-      split at result <;> cases result
+  · simp only [electra, ↓reduceIte, mapError_ok_iff, bind_ok_iff] at atCap draw ⊢
+    -- The second checked product is the balance at the cap times `2^16 - 1`.
+    obtain ⟨_, _, z, hz, _⟩ := draw
+    have fits := (mulChecked_ok_iff.mp hz).1
+    rwa [atCap, show (2 ^ 16 - 1 : UInt64).toNat = 2 ^ 16 - 1 by decide] at fits
+  · simp only [electra, ↓reduceIte, mapError_ok_iff, bind_ok_iff] at atCap draw ⊢
+    -- The second checked product is the balance at the cap times `2^8 - 1`.
+    obtain ⟨_, _, z, hz, _⟩ := draw
+    have fits := (mulChecked_ok_iff.mp hz).1
+    rwa [atCap, show (2 ^ 8 - 1 : UInt64).toNat = 2 ^ 8 - 1 by decide] at fits
+
+/-- The balances that a selection reads hold at position 0 the balance of its first candidate. -/
+private theorem getD_zero_of_mapM_effectiveBalance {state : BeaconState preset fork}
+    {indices : Array ValidatorIndex} {balances : Array Gwei} {validator : Validator}
+    (nonempty : 0 < indices.size)
+    (mapped : indices.mapM (fun index => return (← getValidator state index).effectiveBalance) =
+      .ok balances)
+    (found : getValidator state indices[0] = .ok validator) :
+    balances.getD 0 0 = validator.effectiveBalance := by
+  obtain ⟨sizeEq, each⟩ := array_mapM_ok mapped
+  have step := each 0 nonempty (sizeEq ▸ nonempty)
+  rw [found] at step
+  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (sizeEq ▸ nonempty),
+    Option.getD_some]
+  exact (Except.ok.inj step).symm
 
 /-- An unshuffled selection of one member takes a first candidate at the cap of the draw. -/
 private theorem computeBalanceWeightedSelection_one_of_first_at_cap
@@ -267,14 +264,8 @@ private theorem computeBalanceWeightedSelection_one_of_first_at_cap
     obtain ⟨v, read⟩ := known x mem
     exact ⟨_, by rw [read]; rfl⟩
   rename_i balances mapped
-  obtain ⟨sizeEq, each⟩ := array_mapM_ok mapped
   -- The balance at position 0 is the effective balance of the first candidate.
-  have first : balances.getD 0 0 = validator.effectiveBalance := by
-    have step := each 0 nonempty (sizeEq ▸ nonempty)
-    rw [found] at step
-    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (sizeEq ▸ nonempty),
-      Option.getD_some]
-    exact (Except.ok.inj step).symm
+  have first := getD_zero_of_mapM_effectiveBalance nonempty mapped found
   simp only [Bool.false_eq_true, false_and, ↓reduceIte]
   obtain ⟨accepted, draw, top⟩ := drawAccepts_ok_of_le fits (drawHash fork seed 0) 0
     (e := balances.getD 0 0) (by rw [first, cap])
@@ -367,12 +358,7 @@ theorem computeAggregationCommitteeOf_first_at_cap {state : BeaconState preset f
   simp only [Bool.false_eq_true, false_and, ↓reduceIte] at picked
   obtain ⟨accepted, draw⟩ := drawAccepts_ok_of_balanceWeightedSearch_one picked
   obtain ⟨validator, found, cap⟩ := atCap
-  have firstBalance : balances.getD 0 0 = validator.effectiveBalance := by
-    have step := each 0 nonempty (sizeEq ▸ nonempty)
-    rw [found] at step
-    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (sizeEq ▸ nonempty),
-      Option.getD_some]
-    exact (Except.ok.inj step).symm
+  have firstBalance := getD_zero_of_mapM_effectiveBalance nonempty mapped found
   have fits := drawFits_of_drawAccepts (by rw [firstBalance, cap]) draw
   rw [drawAggregators_first_at_cap nonempty small fits known ⟨validator, found, cap⟩] at drew
   obtain ⟨rest, split⟩ := drawAggregators_prefix drew
