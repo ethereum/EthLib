@@ -2177,7 +2177,7 @@ Not yet released.
   The new `SlashableFrom`, `AccountableFrom` and `accountable_safety_from` (`DirectSafety/Conflict.lean`, `DirectSafety/Safety.lean`) state it.
   `view_same_epoch` and `view_conflicting_fields_quorums` conclude `SlashableFrom` in place of `Slashable` for the common voters; a caller that needs `Slashable` drops the last two conjuncts.
   `stake_accountableKeys`, `accountableKeys_eq_image`, `accountableAt_iff`, `accepted_keyAt_of_votes`, `slashingEvidence_keyAt_of_at` and `keyAt_of_prefix` (`DirectSafety/Indices.lean`) are removed: nothing reads them once the headlines no longer move every vote.
-  `votes_of_accepted_keyAt` takes `within`, that each step casting a vote for the data does not cross into PQ before the end of the run, in place of `within : PqUncrossed g.fork a.fork`.
+  `votes_of_accepted_keyAt` takes `within`, that each step casting a vote for the data does not cross into PQ before the end of the run, in place of `within : PqUncrossed g.fork a.fork`, and the hypothesis moves after `data`, before `accepted`.
   The new `accountableAt_of_accountableFrom` and `stake_accountableFrom_le_accountableIndices` move a key accountable from a settled epoch to its index.
   `PqSettledFrom.uncrossed_of_vote` (`DirectSafety/Settled.lean`) gives that a step casting a vote from the settled epoch is on the PQ side of the end of the run; `SlashableFrom.slashable` and `AccountableFrom.accountable` drop the epoch bounds.
   `accountable_safety`, `accountable_safety_at_calls_reference` and `conflicting_fields_quorums` keep their statements.

@@ -33,8 +33,7 @@ def Slashable {g a b : ForkedBeaconState preset} (left : Run config checks g a)
     isSlashableAttestationData d₁ d₂ = true
 
 /-- The runs accepted two votes by `key` that a slashing punishes, both targeting `epoch` or later.
-
-A vote with such a target is cast from the first slot of `epoch` on. -/
+-/
 def SlashableFrom {g a b : ForkedBeaconState preset} (left : Run config checks g a)
     (right : Run config checks g b) (epoch : Nat) (key : BLSPubkey) : Prop :=
   ∃ d₁ d₂, AcceptedEither left right key d₁ ∧ AcceptedEither left right key d₂ ∧
