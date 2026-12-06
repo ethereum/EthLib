@@ -9155,8 +9155,6 @@ touched pectra EthLib.Consensus.computeForkDigest
 touched fusaka EthLib.Consensus.computeForkDigest
 touched glamsterdam EthLib.Consensus.computeForkDigest
 touched hegota EthLib.Consensus.computeForkDigest
-touched glamsterdam EthLib.Consensus.computeLegacyVrfRoot
-touched hegota EthLib.Consensus.computeLegacyVrfRoot
 touched phase0 EthLib.Consensus.computeLegacyXmssPubkey
 touched altair EthLib.Consensus.computeLegacyXmssPubkey
 touched bellatrix EthLib.Consensus.computeLegacyXmssPubkey
@@ -11992,10 +11990,7 @@ touched pectra EthLib.Consensus.phase0PeriodEpochs
 touched fusaka EthLib.Consensus.phase0PeriodEpochs
 touched glamsterdam EthLib.Consensus.phase0PeriodEpochs
 touched hegota EthLib.Consensus.phase0PeriodEpochs
-touched glamsterdam EthLib.Consensus.pqKey
 touched hegota EthLib.Consensus.pqKey
-touched glamsterdam EthLib.Consensus.pqVrfRoot
-touched hegota EthLib.Consensus.pqVrfRoot
 touched phase0 EthLib.Consensus.preActivationIndices
 touched altair EthLib.Consensus.preActivationIndices
 touched bellatrix EthLib.Consensus.preActivationIndices

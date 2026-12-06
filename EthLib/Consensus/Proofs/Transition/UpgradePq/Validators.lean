@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.UpgradePq
-import EthLib.Base.Proofs.Uint64
 import Std.Data.TreeMap.Lemmas
 
 /-!
@@ -27,7 +26,7 @@ namespace EthLib.Consensus
 
 open Base Uint64
 
-variable {preset : Preset} {config : Config}
+variable {preset : Preset}
 
 /-- A fold of the eligible insertions gives, at an index, the data of its last eligible registration.
 -/
@@ -47,7 +46,7 @@ private theorem lookup_eq_last_eligible (rs : Array ValidatorPQRegistration)
   | cons r s ih =>
     simp at ih
     cases keep : eligible r <;> by_cases key : r.validatorIndex = k <;>
-      simp [keep, Std.TreeMap.getElem?_insert, UInt64.toNat_inj, key, ih]
+      simp [keep, Std.TreeMap.getElem?_insert, key, ih]
 
 /-- The PQ data of an index is that of the last eligible registration that names it.
 
