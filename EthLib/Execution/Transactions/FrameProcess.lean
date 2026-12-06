@@ -1,0 +1,345 @@
+module
+
+public import EthLib.Execution.Evm.FrameApproval
+public import EthLib.Execution.Evm.Machine.FrameGas
+public import EthLib.Execution.Transactions.FrameFees
+public import EthLib.Execution.Transactions.FrameValidity
+public import EthLib.Execution.Transactions.Process
+
+/-!
+# `Transactions.FrameProcess`
+
+The frames of a frame transaction, run in order, and the settlement of its gas.
+
+[EIP-8141][eip-8141] gives the frame loop, the atomic batches and the default code.
+
+[EIP-7906][eip-7906] gives the trailing `ASSERT` frames, whose failure reverts the execution body.
+
+A failed `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#behavior
+[eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#the-assert-frame-mode
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution.Transactions
+
+open EthLib.Base
+open EthLib.Execution.Blocks (Log)
+open EthLib.Execution.Evm
+open EthLib.Execution.Evm.GasCosts
+open EthLib.Execution.FrameTransactions
+open EthLib.Execution.State
+
+/-- The entry point `0xaa`, the caller of `DEFAULT`, `VERIFY` and `ASSERT` frames. -/
+def ENTRY_POINT : Address := toAddressMasked (BitVec.ofNat 256 0xaa)
+
+/-! ## One frame -/
+
+/-- What the frames that succeeded leave for the frames after them. -/
+structure FrameJournal where
+  /-- The addresses that stay warm. -/
+  warmAddresses : Std.ExtTreeSet Address
+  /-- The storage keys that stay warm, at each address. -/
+  warmKeys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)
+  /-- The refund counter, summed over the frames that succeeded. -/
+  refund : Int
+
+/-- The state of the frame loop between two frames. -/
+structure FrameRun where
+  /-- The state of the transaction. -/
+  state : TransactionState
+  /-- The approval context and the records of outstanding charges. -/
+  st : FrameTxState
+  /-- The receipt of each frame so far, in order. -/
+  receipts : List FrameReceipt
+  /-- What the frames that succeeded leave. -/
+  journal : FrameJournal
+
+/-- What one frame leaves: its receipt, then the loop state after it. -/
+structure FrameOutcome where
+  /-- The receipt of the frame. -/
+  receipt : FrameReceipt
+  /-- The refund counter of the frame, 0 unless it succeeded. -/
+  refund : Int
+  /-- The loop state after the frame, with the receipts as they were before it. -/
+  run : FrameRun
+
+/-- The receipt of a frame that failed: no logs and no state gas. -/
+def failedReceipt (execution : Nat) : FrameReceipt :=
+  ⟨.failure, ⟨execution, 0⟩, []⟩
+
+/-- The receipt of a frame that never ran. -/
+def skippedReceipt : FrameReceipt :=
+  ⟨.skipped, ⟨0, 0⟩, []⟩
+
+/-- A receipt as an unrolled batch or a reverted body leaves it: no logs and no state gas. -/
+def FrameReceipt.unrolled (r : FrameReceipt) : FrameReceipt :=
+  { r with gasUsed := { r.gasUsed with state := 0 }, logs := [] }
+
+/-- What the default code of a `VERIFY` frame does: the approval it grants, or a failure. -/
+def defaultVerifyCode (fork : Fork) (state : TransactionState) (view : FrameView) (pool : Nat)
+    (st : FrameTxState) (frame : Frame) : ApprovalOutcome :=
+  let env := view.env
+  let target := env.tx.resolveTarget frame
+  -- EIP-8141, Default code: the scope that the flags of the frame allow, which must not be empty.
+  let scope := frame.flags.toNat % 4
+  if scope = 0 then .refused
+  else
+    -- The entry at index 0 for a frame that may approve execution, else the entry at index 1.
+    let index := if frame.flags.approveExecution then 0 else 1
+    match env.tx.signatures[index]?, env.resolvedSigners[index]? with
+    | some s, some signer =>
+      -- A secp256k1 entry over the canonical hash, whose signer is the target of the frame.
+      if s.scheme = .secp256k1 ∧ s.message = none ∧ signer = some target then
+        attemptApproval fork state view pool st scope
+      else .refused
+    | _, _ => .refused
+
+/-- Run the frame at `index`, with execution gas `budget` and state gas `stateBudget`. -/
+def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
+    (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
+    (run : FrameRun) : Except EvmError FrameOutcome := do
+  let tx := env.tx
+  let target := tx.resolveTarget frame
+  let budget := frame.limits.execution.toNat
+  let stateBudget := frame.limits.state.toNat
+  -- The caller of the frame, which ORIGIN returns at every depth.
+  let origin := if frame.mode = .sender then tx.sender else ENTRY_POINT
+  let view : FrameView := ⟨env, index, run.receipts⟩
+  -- The frame starts warm with the journal, the coinbase and the precompiles.
+  let warm := (run.journal.warmAddresses.insert blockEnv.coinbase).insertMany
+    (precompileAddresses fork)
+  -- EIP-8141, Behavior: the access to the resolved target, warm or cold, before anything else.
+  let access := accountAccessCost fork (target ∉ warm)
+  let failed := fun (execution : Nat) => FrameOutcome.mk (failedReceipt execution) 0 run
+  if budget < access then return failed budget
+  let warm := warm.insert target
+  let gas := budget - access
+  -- The frame reads its target.
+  let state := run.state.recordAccountRead target
+  let run := { run with state }
+  let account := state.getAccount target
+  -- A `VERIFY` frame whose target has no code and is no precompile runs the default code.
+  if frame.mode = .verify ∧ target ∉ precompileAddresses fork ∧
+      account.codeHash = EMPTY_CODE_HASH then
+    match defaultVerifyCode fork state view stateBudget run.st frame with
+    | .approved state pool st =>
+      let receipt : FrameReceipt := ⟨.success, ⟨access, stateBudget - pool⟩, []⟩
+      return ⟨receipt, 0, { run with
+        state := state, st := st, journal := { run.journal with warmAddresses := warm } }⟩
+    | .refused => return ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, run⟩
+    | .halted => return failed budget
+    | .aborted e => throw (.state e)
+  -- A frame that sends value fails when its caller cannot pay it, keeping what it paid.
+  let state := if frame.value ≠ 0 then state.recordAccountRead origin else state
+  let run := { run with state }
+  if frame.value ≠ 0 ∧ (state.getAccount origin).balance.toNat < frame.value.toNat then
+    return ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, run⟩
+  -- The message of the frame: a top-level call from the caller to the target.
+  let txEnv : TransactionEnvironment fork :=
+    { origin, gasPrice, blobVersionedHashes := fun _ => tx.blobVersionedHashes, precompiles,
+      frame := some view }
+  let message : Message fork :=
+    { blockEnv, txEnv, caller := origin, target := some target, currentTarget := target, gas,
+      reservoir := stateBudget, value := frame.value, data := frame.data,
+      codeAddress := some target, code := .empty, depth := 0, shouldTransferValue := true,
+      -- `VERIFY` and `ASSERT` frames run as a static call.
+      isStatic := frame.mode = .verify ∨ frame.mode = .assert, disablePrecompiles := false }
+  let substate : Substate :=
+    { Substate.empty with
+      accessedAddresses := warm, accessedStorageKeys := run.journal.warmKeys, frame := run.st }
+  -- The entry charges of the frame: a new account for its value, then the code and its delegate.
+  match prepareFirstFrame (Meter := FrameGasMeter) blockEnv.chainId.toNat message state substate
+      [] ((∅ : Std.ExtTreeSet Address).insert tx.sender) with
+  | .error (e, read) =>
+    if e.aborts then throw e
+    -- A charge past either budget halts the frame, which consumes its execution budget.
+    return ⟨failedReceipt budget, 0, { run with state := state.withReadsOf read }⟩
+  | .ok first =>
+    let ⟨evm, _⟩ ← processMessage fork first.message first.state first.substate first.meter
+      first.held
+    let used := budget - GasMeter.gasLeft evm.gas
+    if evm.error.isNone then
+      -- A frame that succeeds keeps its logs, its refund, its approvals and its warm accesses.
+      let receipt : FrameReceipt :=
+        ⟨.success, ⟨used, stateBudget - GasMeter.reservoir evm.gas⟩, evm.substate.logs.toList⟩
+      return ⟨receipt, evm.substate.refundCounter, { run with
+        state := evm.state, st := evm.substate.frame,
+        journal := { run.journal with
+          warmAddresses := evm.substate.accessedAddresses,
+          warmKeys := evm.substate.accessedStorageKeys } }⟩
+    else
+      -- A frame that fails keeps its reads and the execution gas it used, and nothing else.
+      return ⟨⟨.failure, ⟨used, 0⟩, []⟩, 0, { run with state := evm.state }⟩
+
+/-! ## The loop -/
+
+/-- Why a frame transaction is invalid once its frames run. -/
+inductive FrameExecError where
+  /-- A `VERIFY` frame failed, at `index`, counted from 0. -/
+  | verifyFailed (index : Nat)
+  /-- A `SENDER` frame, at `index`, runs before the sender approved execution. -/
+  | senderNotApproved (index : Nat)
+  /-- No frame approved payment. -/
+  | noPayer
+  /-- A state read or write failed, a case that no valid chain reaches. -/
+  | aborted (error : EvmError)
+  deriving Repr
+
+/-- A point that the loop can roll back to: the loop state at the start of a frame. -/
+structure FrameCheckpoint where
+  /-- The index of the first frame after the point. -/
+  first : Nat
+  /-- The loop state at the point. -/
+  run : FrameRun
+
+/-- The loop state rolled back to a checkpoint, with the frames since kept as unrolled receipts. -/
+def FrameRun.rollback (run : FrameRun) (point : FrameCheckpoint) : FrameRun :=
+  -- EIP-8141: the receipts of the frames that ran keep their status and execution gas.
+  --
+  -- Their logs and their state gas go.
+  { point.run with
+    receipts := point.run.receipts ++ (run.receipts.drop point.first).map FrameReceipt.unrolled }
+
+/-- The receipts with the refills of a frame taken off the receipts of the frames that paid. -/
+def applyRefunds (receipts : List FrameReceipt) (refunds : Std.ExtTreeMap Nat Nat) :
+    List FrameReceipt :=
+  receipts.mapIdx fun i r =>
+    { r with gasUsed := { r.gasUsed with state := r.gasUsed.state - refunds.getD i 0 } }
+
+/-- The state of the loop across frames: the run, the open batch and the end of the prefix. -/
+structure FrameLoop where
+  /-- The loop state. -/
+  run : FrameRun
+  /-- The point before the open atomic batch, if one is open. -/
+  batch : Option FrameCheckpoint
+  /-- Whether the rest of the open batch is skipped, after a frame of it failed. -/
+  skip : Bool
+  /-- The point at the end of the validation prefix, once a frame set the payer. -/
+  prefixEnd : Option FrameCheckpoint
+
+/-- Run the frames from `index` on, after the loop state `loop`. -/
+def runFrames (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
+    (gasPrice : Nat) (precompiles : Address → Option Address) :
+    List Frame → (index : Nat) → FrameLoop → Except FrameExecError FrameRun
+  | [], _, loop => .ok loop.run
+  | frame :: rest, index, loop => do
+    let batched := frame.flags.atomicBatch
+    -- A frame with the atomic batch flag opens a batch, unless one is open.
+    let loop := if batched ∧ loop.batch.isNone then
+        { loop with batch := some ⟨index, loop.run⟩ } else loop
+    -- A frame of a failed batch never runs.
+    if loop.skip then
+      let run := { loop.run with receipts := loop.run.receipts ++ [skippedReceipt] }
+      let loop :=
+        if batched then { loop with run } else { loop with run, batch := none, skip := false }
+      return ← runFrames fork blockEnv env gasPrice precompiles rest (index + 1) loop
+    -- A `SENDER` frame needs the approval of execution.
+    if frame.mode = .sender ∧ !loop.run.st.senderApproved then throw (.senderNotApproved index)
+    -- The transient storage goes between frames.
+    let run := { loop.run with state := { loop.run.state with transientStorage := ∅ } }
+    let outcome ← (executeFrame fork blockEnv env gasPrice precompiles index frame run).mapError
+      .aborted
+    let receipt := outcome.receipt
+    -- A `VERIFY` frame that fails makes the transaction invalid.
+    if frame.mode = .verify ∧ receipt.status = .failure then throw (.verifyFailed index)
+    -- The refills of this frame come off the receipts of the frames that paid them.
+    let run := outcome.run
+    let run := { run with
+      receipts := applyRefunds run.receipts run.st.refunds ++ [receipt]
+      st := { run.st with refunds := ∅ }
+      journal := { run.journal with refund := run.journal.refund + outcome.refund } }
+    -- EIP-7906: an `ASSERT` frame that fails reverts the body, and the rest is skipped.
+    if frame.mode = .assert ∧ receipt.status = .failure then
+      let run := match loop.prefixEnd with
+        | some point => run.rollback point
+        | none => run
+      return { run with receipts := run.receipts ++ rest.map fun _ => skippedReceipt }
+    -- A frame that fails in a batch unrolls it, and the rest of the batch is skipped.
+    let ends := loop.batch.isSome ∧ !batched
+    let loop := { loop with run }
+    let loop :=
+      match loop.batch with
+      | some point =>
+        if receipt.status = .failure then
+          if ends then { loop with run := run.rollback point, batch := none }
+          else { loop with run := run.rollback point, skip := true }
+        else if ends then { loop with batch := none } else loop
+      | none => loop
+    -- The validation prefix ends with the first frame after which a payer is set.
+    let loop := if loop.prefixEnd.isNone ∧ loop.run.st.payer.isSome then
+        { loop with prefixEnd := some ⟨index + 1, loop.run⟩ } else loop
+    runFrames fork blockEnv env gasPrice precompiles rest (index + 1) loop
+
+/-! ## The transaction -/
+
+/-- How a frame transaction settles its gas once its frames ran. -/
+structure FrameSettlement where
+  /-- The gas that the payer pays for: its execution gas, held to the floor, plus its state gas. -/
+  gasUsed : Nat
+  /-- The execution gas that the block counts, before the refund, held to the floor. -/
+  executionGas : Nat
+  /-- The state gas that the block counts: the state gas of the receipts. -/
+  stateGas : Nat
+  deriving DecidableEq, Repr
+
+/-- The settlement from the anchor, the floor, the gas left unused, the refund and the state gas. -/
+def settleFrameGas (standardGasLimit calldataFloor unused refund stateGas : Nat) :
+    FrameSettlement :=
+  -- EIP-8141, Gas Accounting: the gas used before the refund.
+  let before := standardGasLimit - unused
+  -- The refund, capped at a fifth of that, by EIP-3529.
+  let applied := min refund (before / 5)
+  -- The payer pays the execution gas after the refund, held to the floor, plus the state gas.
+  let execution := max ((before - applied : Int) - stateGas) calldataFloor
+  -- The block counts the execution gas before the refund, held to the floor, by EIP-7778.
+  { gasUsed := execution.toNat + stateGas
+    executionGas := max (before - stateGas) calldataFloor
+    stateGas }
+
+/-- What a frame transaction leaves once it has run. -/
+structure FrameTxOutput where
+  /-- The state of the transaction once it has run and paid. -/
+  state : TransactionState
+  /-- The account that paid. -/
+  payer : Address
+  /-- The receipt of each frame. -/
+  receipts : List FrameReceipt
+  /-- The settlement of its gas. -/
+  settlement : FrameSettlement
+  /-- The logs of its frames, in order. -/
+  logs : List Log
+
+/-- Run the frames of a validated frame transaction, then settle its gas and pay its fees.
+
+The block gives the base fee and the blob base fee. -/
+def processFrameTransaction (fork : Fork) (blockEnv : BlockEnvironment fork)
+    (validation : FrameValidation) (env : FrameTxEnv) (fees : FrameFees) (baseFee blobBaseFee : Nat)
+    (state : TransactionState) (precompiles : Address → Option Address := some) :
+    Except FrameExecError FrameTxOutput := do
+  let tx := env.tx
+  -- The sender starts warm, and nothing else does.
+  let journal : FrameJournal := ⟨(∅ : Std.ExtTreeSet Address).insert tx.sender, ∅, 0⟩
+  let run ← runFrames fork blockEnv env fees.gasPrice precompiles tx.frames 0
+    ⟨⟨state, {}, [], journal⟩, none, false, none⟩
+  -- No payer at the end makes the transaction invalid.
+  let some payer := run.st.payer | throw .noPayer
+  -- The gas of each frame that its receipt does not use counts as unused.
+  let pairs := tx.frames.zip run.receipts
+  let unused := (pairs.map fun (f, r) =>
+    (f.limits.execution.toNat - r.gasUsed.execution) + (f.limits.state.toNat - r.gasUsed.state)).sum
+  let stateGas := (run.receipts.map (·.gasUsed.state)).sum
+  -- The refund counter never goes below zero across frames that succeeded.
+  let settlement := settleFrameGas env.standardGasLimit validation.intrinsic.calldataFloor unused
+    run.journal.refund.toNat stateGas
+  -- The base fees burn, the coinbase gets the tip, and the payer the rest of the escrow.
+  let split := frameDisbursement tx env.maxCost settlement.gasUsed baseFee blobBaseFee
+  let state ← (run.state.createEther fork payer (BitVec.ofNat 256 split.payerRefund)).mapError
+    (.aborted ∘ .state)
+  let state ← (state.createEther fork blockEnv.coinbase
+    (BitVec.ofNat 256 split.priorityFee)).mapError (.aborted ∘ .state)
+  return ⟨state, payer, run.receipts, settlement, (run.receipts.map (·.logs)).flatten⟩
+
+end EthLib.Execution.Transactions
