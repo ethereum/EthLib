@@ -104,6 +104,19 @@ noncomputable def stateDriftOn (reference : Finset BLSPubkey)
       Models.supported reference (effectiveWeight x.state) k)) + 2 * boundaryStake y
 
 open Classical in
+/-- The keys accountable from an epoch are accountable, so they weigh at most the accountable keys.
+-/
+private theorem stake_filter_accountableFrom_le {g x a b : ForkedBeaconState preset}
+    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    (epoch : Nat) (w : BLSPubkey → Nat) (reference : Finset BLSPubkey) :
+    Models.stake w (reference.filter (AccountableFrom shared left right epoch)) ≤
+      Models.stake w (reference.filter (Accountable shared left right)) :=
+  Models.stake_mono fun _ member =>
+    have ⟨inside, accountable⟩ := Finset.mem_filter.mp member
+    Finset.mem_filter.mpr ⟨inside, accountable.imp_left
+      fun ⟨d₁, d₂, one, two, slashable, _, _⟩ => ⟨d₁, d₂, one, two, slashable⟩⟩
+
+open Classical in
 /-- Two quorums with slashable common voters bound a subset of the unslashed stake at `x`.
 
 The bound is three times the accountable stake, plus the drift at the state of each quorum.
@@ -131,18 +144,18 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
     (lowerOne : low ≤ one.target.epoch.toNat) (lowerTwo : low ≤ two.target.epoch.toNat)
     (withinOne : one.target.epoch.toNat ≤ high) (withinTwo : two.target.epoch.toNat ≤ high)
     (overlap : ∀ key ∈ one.voters ∩ two.voters,
-      Slashable (shared.append left) (shared.append right) key)
+      SlashableFrom (shared.append left) (shared.append right) low key)
     (reference : Finset BLSPubkey) (referenceSubset : reference ⊆ unslashedKeys x.state) :
     Models.stake (effectiveWeight x.state) reference ≤
       3 * Models.stake (effectiveWeight x.state)
-          (reference.filter (Accountable shared left right)) +
+          (reference.filter (AccountableFrom shared left right low)) +
       stateDriftOn reference x one.state + stateDriftOn reference x two.state := by
   classical
-  let bad := reference.filter (Accountable shared left right)
+  let bad := reference.filter (AccountableFrom shared left right low)
   have facts {z : ForkedBeaconState preset} {tail : Run config checks x z}
       {view : TerminalView config z} (uncrossed : PqUncrossed x.fork z.fork)
       (enough : EnoughStake (shared.append tail) high) (terminal : view.enough high)
-      (included : ∀ k, tail.SlashingEvidence k → Accountable shared left right k)
+      (included : ∀ k, tail.SlashingEvidence k → AccountableFrom shared left right low k)
       (call : ViewQuorum (shared.append tail) view) (lower : low ≤ call.target.epoch.toNat)
       (within : call.target.epoch.toNat ≤ high) :
       call.voters ⊆ recentKeys call.state.state ∧
@@ -271,14 +284,16 @@ private theorem view_pair_bound {g x a b : ForkedBeaconState preset}
     (lowerOne : low ≤ one.target.epoch.toNat) (lowerTwo : low ≤ two.target.epoch.toNat)
     (withinOne : one.target.epoch.toNat ≤ high) (withinTwo : two.target.epoch.toNat ≤ high)
     (overlap : ∀ key ∈ one.voters ∩ two.voters,
-      Slashable (shared.append left) (shared.append right) key) :
+      SlashableFrom (shared.append left) (shared.append right) low key) :
     Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
       3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
       stateDrift x one.state + stateDrift x two.state := by
-  exact view_pair_reference_bound shared left right parameters genesis uncrossedA uncrossedB keys
-    starts enoughA enoughB
+  have bound := view_pair_reference_bound shared left right parameters genesis uncrossedA
+    uncrossedB keys starts enoughA enoughB
     terminalA terminalB one two lowerOne lowerTwo withinOne withinTwo overlap
     (unslashedKeys x.state) (Finset.Subset.refl _)
+  exact bound.trans (Nat.add_le_add_right (Nat.add_le_add_right (Nat.mul_le_mul_left 3
+    (stake_filter_accountableFrom_le shared left right low _ _)) _) _)
 
 /-- A conflict between two checkpoints puts `x` no later than the first slot of the earlier epoch.
 
@@ -290,6 +305,51 @@ theorem conflict_starts {g x a b : ForkedBeaconState preset}
     x.state.slot.toNat ≤ f.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat := by
   apply shared.slot_le_of_checkpointPath_ne left right
   simpa only [Conflict, UInt64.min_def, ite_eq_left ordered] using conflict
+
+open Classical in
+/-- The conflict's selected calls transfer a reference chosen from their target epochs.
+
+A key counts through two slashable votes that both target the earlier finalized epoch or later.
+
+It also counts through a slashing in either tail, at any epoch. -/
+private theorem accountable_safety_at_calls_reference_from {g x a b : ForkedBeaconState preset}
+    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    (uncrossedA : PqUncrossed x.fork a.fork) (uncrossedB : PqUncrossed x.fork b.fork)
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    (j : Checkpoint)
+    (enoughA : EnoughStake (shared.append left) j.epoch.toNat)
+    (enoughB : EnoughStake (shared.append right) j.epoch.toNat)
+    (field : j = b.state.previousJustifiedCheckpoint ∨ j = b.state.currentJustifiedCheckpoint ∨
+      j = b.state.finalizedCheckpoint)
+    (ordered : a.state.finalizedCheckpoint.epoch ≤ j.epoch)
+    (conflict : Conflict (shared.append left) (shared.append right) a.state.finalizedCheckpoint j)
+    (reference : Nat → Nat → Finset BLSPubkey)
+    (inside : ∀ e f, reference e f ⊆ unslashedKeys x.state) :
+    (∃ one two : EitherCall (shared.append left) (shared.append right),
+      a.state.finalizedCheckpoint.epoch.toNat ≤ one.targetEpoch ∧ one.targetEpoch ≤ j.epoch.toNat ∧
+      a.state.finalizedCheckpoint.epoch.toNat ≤ two.targetEpoch ∧ two.targetEpoch ≤ j.epoch.toNat ∧
+      let r := reference one.targetEpoch two.targetEpoch
+      Models.stake (effectiveWeight x.state) r ≤
+        3 * Models.stake (effectiveWeight x.state) (r.filter
+          (AccountableFrom shared left right a.state.finalizedCheckpoint.epoch.toNat)) +
+          stateDriftOn r x one.state + stateDriftOn r x two.state) ∨
+      HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
+  have starts := conflict_starts shared left right _ j ordered conflict
+  rcases view_conflicting_fields_quorums (shared.append left) (shared.append right)
+      parameters genesis .realized .realized j field ordered conflict
+      (PqSettledFrom.of_append shared left uncrossedA starts)
+      (PqSettledFrom.of_append shared right uncrossedB starts) with
+    ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩ | hashes
+  · have bound := view_pair_reference_bound shared left right parameters genesis uncrossedA
+      uncrossedB keys starts enoughA enoughB
+      (va := .realized) (vb := .realized) trivial trivial one two lowerOne lowerTwo
+      upperOne upperTwo overlap (reference one.target.epoch.toNat two.target.epoch.toNat)
+          (inside _ _)
+    obtain ⟨one, rfl⟩ := one.eq_inl_of_realized
+    obtain ⟨two, rfl⟩ := two.eq_inl_of_realized
+    exact .inl ⟨.inl one, .inr two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩
+  · exact .inr hashes
 
 open Classical in
 /-- The conflict's selected calls transfer a reference chosen from their target epochs.
@@ -319,21 +379,12 @@ theorem accountable_safety_at_calls_reference {g x a b : ForkedBeaconState prese
         3 * Models.stake (effectiveWeight x.state) (r.filter (Accountable shared left right)) +
           stateDriftOn r x one.state + stateDriftOn r x two.state) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
-  have starts := conflict_starts shared left right _ j ordered conflict
-  rcases view_conflicting_fields_quorums (shared.append left) (shared.append right)
-      parameters genesis .realized .realized j field ordered conflict
-      (PqSettledFrom.of_append shared left uncrossedA starts)
-      (PqSettledFrom.of_append shared right uncrossedB starts) with
-    ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩ | hashes
-  · have bound := view_pair_reference_bound shared left right parameters genesis uncrossedA
-      uncrossedB keys starts enoughA enoughB
-      (va := .realized) (vb := .realized) trivial trivial one two lowerOne lowerTwo
-      upperOne upperTwo overlap (reference one.target.epoch.toNat two.target.epoch.toNat)
-          (inside _ _)
-    obtain ⟨one, rfl⟩ := one.eq_inl_of_realized
-    obtain ⟨two, rfl⟩ := two.eq_inl_of_realized
-    exact .inl ⟨.inl one, .inr two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩
-  · exact .inr hashes
+  refine (accountable_safety_at_calls_reference_from shared left right parameters genesis
+    uncrossedA uncrossedB keys j enoughA enoughB field ordered conflict reference inside).imp_left
+    fun ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩ =>
+      ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, bound.trans (Nat.add_le_add_right
+        (Nat.add_le_add_right (Nat.mul_le_mul_left 3
+          (stake_filter_accountableFrom_le shared left right _ _ _)) _) _)⟩
 
 /-- A finalized field of the left run conflicts with a field of the right run at its epoch or later.
 
@@ -472,6 +523,58 @@ private theorem either_call_drift_le {g x a b : ForkedBeaconState preset}
   | inr c => exact (selected_call_drift_le shared right parameters low high starts c lower
       upper).trans (Nat.le_max_right _ _)
 
+open Classical in
+/-- Conflicting finalized fields give the direct-safety bound.
+
+The bound holds with only the keys accountable from the left finalized epoch.
+
+A key counts when the runs accepted two of its votes that a slashing punishes.
+
+Both votes must target the left finalized epoch or later.
+
+A key also counts when a block of either tail applied a slashing that names it, at any epoch.
+
+The other alternatives and the hypotheses are those of direct accountable safety. -/
+theorem accountable_safety_from {g x a b : ForkedBeaconState preset}
+    -- The runs start at one genesis built from deposits, and the preset meets the parameters.
+    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- A run that reaches PQ has the PQ upgrade in the shared prefix.
+    (upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x)
+    -- The floor covers epoch calls after epoch 1 through one epoch past the right finalized epoch.
+    --
+    -- Each run has active stake above 1.5 increments at each covered call.
+    (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The left finalized epoch is at most the right one.
+    (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The conflict puts `x` no later than the first slot of the earlier finalized epoch.
+    (conflict : Conflict (shared.append left) (shared.append right)
+      a.state.finalizedCheckpoint b.state.finalizedCheckpoint) :
+    Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        3 * Models.stake (effectiveWeight x.state) ((unslashedKeys x.state).filter
+          (AccountableFrom shared left right a.state.finalizedCheckpoint.epoch.toNat)) +
+        2 * max (derivedDrift b.state.finalizedCheckpoint.epoch.toNat left)
+          (derivedDrift b.state.finalizedCheckpoint.epoch.toNat right) ∨
+      HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
+      LegacyKeyCollision shared.legacyKeys := by
+  by_cases keys : LegacyKeyCollision shared.legacyKeys
+  · exact .inr (.inr keys)
+  rcases accountable_safety_at_calls_reference_from shared left right parameters genesis
+    (PqInSharedPrefix.pqUncrossed fun late => upgraded (.inl late))
+    (PqInSharedPrefix.pqUncrossed fun late => upgraded (.inr late)) keys
+    b.state.finalizedCheckpoint enoughA enoughB (.inr (.inr rfl)) ordered conflict
+    (fun _ _ => unslashedKeys x.state) (fun _ _ => Finset.Subset.refl _) with
+    witnesses | hashes
+  · obtain ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩ := witnesses
+    have start := conflict_starts shared left right _ _ ordered conflict
+    have first : stateDriftOn (unslashedKeys x.state) x one.state ≤ _ :=
+      either_call_drift_le shared left right parameters _ _ start one lowerOne upperOne
+    have second : stateDriftOn (unslashedKeys x.state) x two.state ≤ _ :=
+      either_call_drift_le shared left right parameters _ _ start two lowerTwo upperTwo
+    exact .inl (by dsimp only at bound; omega)
+  · exact .inr (.inl hashes)
+
 /-- Conflicting finalized fields of the two runs give the direct-safety bound or hash evidence.
 
 A tail's drift is the largest over its states up to one epoch past the right finalized epoch.
@@ -500,20 +603,13 @@ theorem accountable_safety {g x a b : ForkedBeaconState preset}
     AccountableOrHashEvidence shared left right b.state.finalizedCheckpoint.epoch.toNat ∨
       -- Otherwise two keys of the prefix derive one legacy key at the upgrade to PQ.
       LegacyKeyCollision shared.legacyKeys := by
-  by_cases keys : LegacyKeyCollision shared.legacyKeys
+  have kept := stake_filter_accountableFrom_le shared left right
+    a.state.finalizedCheckpoint.epoch.toNat (effectiveWeight x.state) (unslashedKeys x.state)
+  rcases accountable_safety_from shared left right parameters genesis upgraded enoughA enoughB
+    ordered conflict with bound | hashes | keys
+  · exact .inl (.inl (by unfold accountableKeys; omega))
+  · exact .inl (.inr hashes)
   · exact .inr keys
-  refine .inl ?_
-  rcases accountable_safety_at_calls shared left right parameters genesis
-    (PqInSharedPrefix.pqUncrossed fun late => upgraded (.inl late))
-    (PqInSharedPrefix.pqUncrossed fun late => upgraded (.inr late)) keys
-    b.state.finalizedCheckpoint enoughA enoughB (.inr (.inr rfl)) ordered conflict with
-    witnesses | hashes
-  · obtain ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩ := witnesses
-    have start := conflict_starts shared left right _ _ ordered conflict
-    have first := either_call_drift_le shared left right parameters _ _ start one lowerOne upperOne
-    have second := either_call_drift_le shared left right parameters _ _ start two lowerTwo upperTwo
-    exact .inl (by omega)
-  · exact .inr hashes
 
 /-- Conflicting finalized fields of the two runs give the direct-safety bound or hash evidence.
 

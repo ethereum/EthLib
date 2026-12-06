@@ -32,6 +32,15 @@ def Slashable {g a b : ForkedBeaconState preset} (left : Run config checks g a)
   ∃ d₁ d₂, AcceptedEither left right key d₁ ∧ AcceptedEither left right key d₂ ∧
     isSlashableAttestationData d₁ d₂ = true
 
+/-- The runs accepted two votes by `key` that a slashing punishes, both targeting `epoch` or later.
+
+A vote with such a target is cast from the first slot of `epoch` on. -/
+def SlashableFrom {g a b : ForkedBeaconState preset} (left : Run config checks g a)
+    (right : Run config checks g b) (epoch : Nat) (key : BLSPubkey) : Prop :=
+  ∃ d₁ d₂, AcceptedEither left right key d₁ ∧ AcceptedEither left right key d₂ ∧
+    isSlashableAttestationData d₁ d₂ = true ∧ epoch ≤ d₁.target.epoch.toNat ∧
+    epoch ≤ d₂.target.epoch.toNat
+
 /-- A key is accountable when the runs accepted two of its votes that a slashing would punish.
 
 It is also accountable when a block of either tail applied a slashing that names it. -/
@@ -42,6 +51,17 @@ def Accountable {g x a b : ForkedBeaconState preset} (shared : Run config checks
     -- That slashing may be a proposer slashing.
     --
     -- A slashing in the shared prefix does not make a key accountable by itself.
+    left.SlashingEvidence key ∨ right.SlashingEvidence key
+
+/-- A key is accountable from `epoch` through two slashable votes that both target `epoch` or later.
+
+It is also accountable when a block of either tail applied a slashing that names it.
+
+That slashing has no restriction on its epoch, as in `Accountable`. -/
+def AccountableFrom {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
+    (left : Run config checks x a) (right : Run config checks x b) (epoch : Nat)
+    (key : BLSPubkey) : Prop :=
+  SlashableFrom (shared.append left) (shared.append right) epoch key ∨
     left.SlashingEvidence key ∨ right.SlashingEvidence key
 
 /-- A quorum call of either run.
@@ -74,6 +94,8 @@ def EitherCall.state {g a b : ForkedBeaconState preset} {left : Run config check
 
 /-- Two quorums with different targets at one epoch make their common voters slashable.
 
+Both of the two votes of each common voter target an epoch from `low` on.
+
 Each common voter has a vote of the runs for each target, so it voted twice in that epoch.
 
 Each quorum is a quorum call of its run, or the test of the step of its view.
@@ -91,7 +113,7 @@ theorem view_same_epoch {g a b : ForkedBeaconState preset}
     (epoch : one.target.epoch = two.target.epoch) (different : one.target ≠ two.target)
     {low : Nat} (settledA : PqSettledFrom left low) (settledB : PqSettledFrom right low)
     (late : low ≤ one.target.epoch.toNat) :
-    ∀ key ∈ one.voters ∩ two.voters, Slashable left right key := by
+    ∀ key ∈ one.voters ∩ two.voters, SlashableFrom left right low key := by
   intro key member
   obtain ⟨inOne, inTwo⟩ := Finset.mem_inter.mp member
   obtain ⟨d₁, accepted₁, _, target₁⟩ :=
@@ -99,7 +121,8 @@ theorem view_same_epoch {g a b : ForkedBeaconState preset}
   obtain ⟨d₂, accepted₂, _, target₂⟩ :=
     view_quorum_attestations right parameters genesis two settledB (by rw [← epoch]; exact late)
       key inTwo
-  refine ⟨d₁, d₂, Or.inl accepted₁, Or.inr accepted₂, ?_⟩
+  refine ⟨d₁, d₂, Or.inl accepted₁, Or.inr accepted₂, ?_, by rw [target₁]; exact late,
+    by rw [target₂, ← epoch]; exact late⟩
   apply isSlashableAttestationData_of_double
   · intro same
     exact different (target₁.symm.trans ((congrArg AttestationData.target same).trans target₂))
@@ -115,7 +138,7 @@ private theorem view_surround {g a b : ForkedBeaconState preset}
     (target : inner.target.epoch < outer.target.epoch)
     {low : Nat} (settledA : PqSettledFrom left low) (settledB : PqSettledFrom right low)
     (late : low ≤ inner.target.epoch.toNat) :
-    ∀ key ∈ outer.voters ∩ inner.voters, Slashable left right key := by
+    ∀ key ∈ outer.voters ∩ inner.voters, SlashableFrom left right low key := by
   intro key member
   obtain ⟨inOuter, inInner⟩ := Finset.mem_inter.mp member
   obtain ⟨d₁, accepted₁, source₁, target₁⟩ :=
@@ -123,7 +146,9 @@ private theorem view_surround {g a b : ForkedBeaconState preset}
       (Nat.le_trans late (Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp target))) key inOuter
   obtain ⟨d₂, accepted₂, source₂, target₂⟩ :=
     view_quorum_attestations right parameters genesis inner settledB late key inInner
-  refine ⟨d₁, d₂, Or.inl accepted₁, Or.inr accepted₂, ?_⟩
+  refine ⟨d₁, d₂, Or.inl accepted₁, Or.inr accepted₂, ?_,
+    by rw [target₁]; exact Nat.le_trans late (Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp target)),
+    by rw [target₂]; exact late⟩
   apply isSlashableAttestationData_of_surround
   · simpa only [source₁, source₂] using source
   · simpa only [target₁, target₂] using target
@@ -154,6 +179,8 @@ private theorem checkpointPath_zero {g a : ForkedBeaconState preset}
 
 Then two quorums between the two epochs have slashable common voters, or there is hash evidence.
 
+Both of the two votes of each common voter target the left finalized epoch or later.
+
 Both runs are settled on one side of PQ from the finalized epoch of the left view.
 
 The upgrade to PQ rewrites the key of every validator. -/
@@ -178,8 +205,9 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
       one.target.epoch.toNat ≤ j.epoch.toNat ∧
       va.state.finalizedCheckpoint.epoch.toNat ≤ two.target.epoch.toNat ∧
       two.target.epoch.toNat ≤ j.epoch.toNat ∧
-      -- The common voters of the two quorums are slashable.
-      ∀ key ∈ one.voters ∩ two.voters, Slashable left right key) ∨
+      -- The common voters of the two quorums are slashable by votes from the finalized epoch on.
+      ∀ key ∈ one.voters ∩ two.voters,
+        SlashableFrom left right va.state.finalizedCheckpoint.epoch.toNat key) ∨
       -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
       --
       -- That root is the root of a header or a state.
@@ -206,7 +234,7 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
       (∃ (one : ViewQuorum left va) (two : ViewQuorum right vb),
         f.epoch.toNat ≤ one.target.epoch.toNat ∧ one.target.epoch.toNat ≤ j.epoch.toNat ∧
         f.epoch.toNat ≤ two.target.epoch.toNat ∧ two.target.epoch.toNat ≤ j.epoch.toNat ∧
-        ∀ key ∈ one.voters ∩ two.voters, Slashable left right key) ∨
+        ∀ key ∈ one.voters ∩ two.voters, SlashableFrom left right f.epoch.toNat key) ∨
         HashEvidence (left.hashObjects ++ right.hashObjects) := by
     by_cases same : one.target = crossing.target
     · rcases view_quorum_target_binding left right parameters genesis one crossing same with
@@ -245,9 +273,9 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
       rcases distance with one | two <;> omega
     · omega
     · intro key member
-      obtain ⟨d₁, d₂, accepted₁, accepted₂, slashable⟩ :=
+      obtain ⟨d₁, d₂, accepted₁, accepted₂, slashable, late₁, late₂⟩ :=
         surround key (by rwa [Finset.inter_comm] at member)
-      exact ⟨d₁, d₂, accepted₁.symm, accepted₂.symm, slashable⟩
+      exact ⟨d₁, d₂, accepted₁.symm, accepted₂.symm, slashable, late₁, late₂⟩
   by_cases sameEpoch : outgoing.target.epoch = crossing.target.epoch
   · exact pair outgoing sameEpoch (by rw [sameEpoch]; exact above)
   have middleEpoch : crossing.target.epoch.toNat = f.epoch.toNat + 1 := by
@@ -300,7 +328,9 @@ theorem conflicting_fields_quorums {g a b : ForkedBeaconState preset}
       overlap⟩ | hashes
   · obtain ⟨one, rfl⟩ := one.eq_inl_of_realized
     obtain ⟨two, rfl⟩ := two.eq_inl_of_realized
-    exact .inl ⟨.inl one, .inr two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩
+    exact .inl ⟨.inl one, .inr two, lowerOne, upperOne, lowerTwo, upperTwo, fun key member =>
+      have ⟨d₁, d₂, accepted₁, accepted₂, slashable, _, _⟩ := overlap key member
+      ⟨d₁, d₂, accepted₁, accepted₂, slashable⟩⟩
   · exact .inr hashes
 
 end EthLib.Consensus.DirectSafety

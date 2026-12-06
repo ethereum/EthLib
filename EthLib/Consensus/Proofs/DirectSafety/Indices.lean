@@ -23,7 +23,7 @@ The PQ upgrade rewrites the key of each validator from the registrations of its 
 
 So from PQ a key is no stable name across the branches, and an index of that registry is.
 
-With distinct BLS keys, the accountable keys are the keys of the accountable indices.
+With distinct BLS keys, a set of indices of the registry weighs what the set of their keys weighs.
 -/
 
 @[expose] public section
@@ -151,81 +151,6 @@ theorem validatorKeys_prefix_of_contains_start {x a u v : ForkedBeaconState pres
     (within_pq_split (fork_le_of_chainSteps pre.chainSteps)
       (fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps) within).1).1
 
-/-- A key at index `i` of a registry stays at index `i` of every registry that extends its keys. -/
-theorem keyAt_of_prefix {post : Fork} {fork : Fork} {s : BeaconState preset fork}
-    {t : BeaconState preset post} (kept : validatorKeys s <+: validatorKeys t) {i : Nat}
-    (inside : i < s.validators.data.size) :
-    i < t.validators.data.size ∧ keyAt t i = keyAt s i := by
-  obtain ⟨current, currentFound, same⟩ :=
-    validators_getElem?_of_validatorKeys_prefix kept (i := i) (old := s.validators.data[i])
-      (by simp [inside])
-  obtain ⟨small, -⟩ := Array.getElem?_eq_some_iff.mp currentFound
-  exact ⟨small, by simp [keyAt, currentFound, same, inside]⟩
-
-/-- A vote of a run from `x` by an index of `x` is a vote accepted under its key at `x`.
-
-The run may start before `x`: it ends at a state whose keys extend those of `x`.
-
-The run must not cross into PQ, whose upgrade rewrites the key under which a vote was accepted. -/
-theorem accepted_keyAt_of_votes {g x a : ForkedBeaconState preset} (run : Run config checks g a)
-    (kept : validatorKeys x.state <+: validatorKeys a.state) (within : PqUncrossed g.fork a.fork)
-    {i : ValidatorIndex} (inside : i.toNat < x.state.validators.data.size) {data : AttestationData}
-    (voted : (i, data) ∈ run.votes) : run.Accepted (keyAt x.state i.toNat) data := by
-  obtain ⟨later, same⟩ := keyAt_of_prefix kept inside
-  have found : a.state.validators.data[i.toNat]? = some a.state.validators.data[i.toNat] := by
-    simp [later]
-  -- Each step of the run starts on the side of PQ of its last state.
-  have accepted := vote_key_of_uncrossed run i data _ found voted fun step member _ => by
-    obtain ⟨pre, -, -⟩ := run.contains_split step member
-    exact within.suffix (fork_le_of_chainSteps pre.chainSteps)
-  rwa [show a.state.validators.data[i.toNat].pubkey = keyAt x.state i.toNat by
-    rw [← same]; simp [keyAt, later]] at accepted
-
-/-- A vote accepted under the key at index `i` of `x` is a vote by index `i`.
-
-The keys at the end of the run extend those of `x` and are distinct.
-
-The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
-theorem votes_of_accepted_keyAt {g x a : ForkedBeaconState preset} (run : Run config checks g a)
-    (within : PqUncrossed g.fork a.fork)
-    (kept : validatorKeys x.state <+: validatorKeys a.state) (unique : PubkeysDistinct a.state)
-    {i : ValidatorIndex} (inside : i.toNat < x.state.validators.data.size)
-    {data : AttestationData} (accepted : run.Accepted (keyAt x.state i.toNat) data) :
-    (i, data) ∈ run.votes := by
-  obtain ⟨u, v, step, member, j, w, vote, found, key⟩ := accepted
-  -- The voter at `j` keeps its key at the end of the run.
-  obtain ⟨current, currentFound, same⟩ :=
-    validators_getElem?_of_validatorKeys_prefix
-      (validatorKeys_prefix_of_contains run within member) found
-  -- So it holds the key of `i` at the end of the run, which only `i` holds there.
-  have equal : j.toNat = i.toNat :=
-    index_eq_of_keyAt kept unique inside currentFound (same.trans key)
-  have : j = i := UInt64.toNat_inj.mp equal
-  subst this
-  exact ⟨u, v, step, member, vote⟩
-
-/-- A slashing of a tail that names an index of `x` names its key at `x`.
-
-The tail must not cross into PQ, whose upgrade rewrites the key of every validator. -/
-theorem slashingEvidence_keyAt_of_at {x a : ForkedBeaconState preset}
-    (tail : Run config checks x a) (within : PqUncrossed x.fork a.fork) {i : ValidatorIndex}
-    (inside : i.toNat < x.state.validators.data.size) (evidence : tail.SlashingEvidenceAt i) :
-    tail.SlashingEvidence (keyAt x.state i.toNat) := by
-  obtain ⟨u, v, step, member, evidence⟩ := evidence
-  obtain ⟨later, same⟩ :=
-    keyAt_of_prefix (validatorKeys_prefix_of_contains_start tail within member) inside
-  have found : u.state.validators.data[i.toNat]? = some u.state.validators.data[i.toNat] := by
-    simp [later]
-  have key : u.state.validators.data[i.toNat].pubkey = keyAt x.state i.toNat := by
-    rw [← same]; simp [keyAt, later]
-  refine ⟨u, v, step, member, ?_⟩
-  cases step with
-  | slot _ => exact evidence.elim
-  | block _ signed _ _ =>
-    rcases evidence with ⟨sl, listed, proposer⟩ | ⟨sl, listed, attester⟩
-    · exact .inl ⟨sl, listed, _, proposer ▸ found, key⟩
-    · exact .inr ⟨sl, listed, i, attester, _, found, key⟩
-
 /-- A slashing of a tail that names the key at index `i` of `x` names index `i`.
 
 The keys at the end of the tail are distinct.
@@ -252,44 +177,6 @@ theorem slashingEvidenceAt_of_keyAt {x a : ForkedBeaconState preset}
     · exact .inl ⟨sl, listed, named _ w found key⟩
     · exact .inr ⟨sl, listed, named j w found key ▸ attester⟩
 
-/-- An index of `x` is accountable exactly when its key at `x` is accountable.
-
-The keys of `x` are distinct.
-
-Neither run from the start of the shared prefix may cross into PQ.
-
-The upgrade to PQ rewrites the key under which a vote was accepted. -/
-theorem accountableAt_iff {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
-    (left : Run config checks x a) (right : Run config checks x b)
-    (withinA : PqUncrossed g.fork a.fork) (withinB : PqUncrossed g.fork b.fork)
-    (unique : PubkeysDistinct x.state) {i : ValidatorIndex}
-    (inside : i.toNat < x.state.validators.data.size) :
-    AccountableAt shared left right i ↔ Accountable shared left right (keyAt x.state i.toNat) := by
-  have start : g.fork ≤ x.fork := fork_le_of_chainSteps shared.chainSteps
-  have tailA := withinA.suffix start
-  have tailB := withinB.suffix start
-  obtain ⟨keptA, distinctA⟩ := validatorKeys_prefix_and_distinct_of_chainSteps left.chainSteps tailA
-  obtain ⟨keptB, distinctB⟩ :=
-    validatorKeys_prefix_and_distinct_of_chainSteps right.chainSteps tailB
-  have uniqueA := distinctA unique
-  have uniqueB := distinctB unique
-  -- A vote of either run by `i` is a vote accepted under its key, and back.
-  have either : ∀ data, ((i, data) ∈ (shared.append left).votes ∨
-      (i, data) ∈ (shared.append right).votes) ↔
-        AcceptedEither (shared.append left) (shared.append right) (keyAt x.state i.toNat) data :=
-    fun data => or_congr
-      ⟨accepted_keyAt_of_votes _ keptA withinA inside,
-        votes_of_accepted_keyAt _ withinA keptA uniqueA inside⟩
-      ⟨accepted_keyAt_of_votes _ keptB withinB inside,
-        votes_of_accepted_keyAt _ withinB keptB uniqueB inside⟩
-  unfold AccountableAt Accountable Slashable SlashableAt
-  simp only [inside, true_and, either]
-  exact or_congr_right (or_congr
-    ⟨slashingEvidence_keyAt_of_at left tailA inside,
-      slashingEvidenceAt_of_keyAt left tailA uniqueA inside⟩
-    ⟨slashingEvidence_keyAt_of_at right tailB inside,
-      slashingEvidenceAt_of_keyAt right tailB uniqueB inside⟩)
-
 /-- With distinct keys, the unslashed active keys are the keys of the unslashed active indices. -/
 theorem unslashedKeys_eq_image {fork : Fork} {s : BeaconState preset fork}
     (unique : PubkeysDistinct s) :
@@ -310,28 +197,6 @@ theorem unslashedKeys_eq_image {fork : Fork} {s : BeaconState preset fork}
     refine ⟨⟨i, active, v, found, key.symm⟩, ?_⟩
     rw [key]
     exact not_slashedAt unique (Array.mem_toList_iff.mpr (Array.mem_of_getElem? found)) unslashed
-
-/-- With distinct keys at `x`, the accountable keys are the keys of the accountable indices.
-
-Each accountable index of `x` gives its key at `x`, and each accountable key comes from one.
-
-Neither run from the start of the shared prefix may cross into PQ.
-
-The upgrade to PQ rewrites the key under which a vote was accepted. -/
-theorem accountableKeys_eq_image {g x a b : ForkedBeaconState preset}
-    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (withinA : PqUncrossed g.fork a.fork) (withinB : PqUncrossed g.fork b.fork)
-    (unique : PubkeysDistinct x.state) :
-    accountableKeys shared left right =
-      (accountableIndices shared left right).image fun i => keyAt x.state i.toNat := by
-  classical
-  unfold accountableKeys accountableIndices
-  rw [unslashedKeys_eq_image unique, Finset.filter_image]
-  congr 1
-  refine Finset.filter_congr fun i member => ?_
-  obtain ⟨-, v, found, -⟩ := Finset.mem_filter.mp member
-  exact (accountableAt_iff shared left right withinA withinB unique
-    (Array.getElem?_eq_some_iff.mp found).1).symm
 
 /-- The effective balance of the validator at the index, in Gwei, or zero past the registry. -/
 def indexWeight {fork : Fork} (s : BeaconState preset fork) (i : ValidatorIndex) : Nat :=
@@ -362,22 +227,6 @@ theorem stake_image_keyAt {fork : Fork} {s : BeaconState preset fork}
     exact (UInt64.toNat_inj.mp
       (index_eq_of_keyAt (List.prefix_refl _) unique small found
         (by simpa [keyAt, small, otherSmall] using same.symm))).symm
-
-/-- With distinct keys at `x`, the accountable keys weigh what their indices weigh there.
-
-Neither run from the start of the shared prefix may cross into PQ.
-
-The upgrade to PQ rewrites the key under which a vote was accepted. -/
-theorem stake_accountableKeys {g x a b : ForkedBeaconState preset}
-    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (withinA : PqUncrossed g.fork a.fork) (withinB : PqUncrossed g.fork b.fork)
-    (unique : PubkeysDistinct x.state) :
-    Models.stake (effectiveWeight x.state) (accountableKeys shared left right) =
-      Models.stake (indexWeight x.state) (accountableIndices shared left right) := by
-  classical
-  rw [accountableKeys_eq_image shared left right withinA withinB unique]
-  refine stake_image_keyAt unique _ fun i member => ?_
-  exact (Finset.mem_filter.mp member).2.1
 
 /-- With distinct keys, the unslashed active keys weigh what their indices weigh. -/
 theorem stake_unslashedKeys {fork : Fork} {s : BeaconState preset fork}

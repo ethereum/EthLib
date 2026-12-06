@@ -2170,6 +2170,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the unsigned forms of accountable safety counted by index hold at every fork (`DirectSafety/IndexSafety.lean`, [#5609](https://github.com/ethereum/EthLib/issues/5609)).
+  `accountable_safety_indices` and `accountable_safety_third_indices` take `upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x` in place of `earlyA` and `earlyB`, and add the alternative `LegacyKeyCollision shared.legacyKeys` as their last disjunct, as their forms keyed by BLS key do.
+  A caller that cases on the old conclusion handles the new case, or calls the new `accountable_safety_indices_of_lt_pq` and `accountable_safety_third_indices_of_lt_pq`, which keep the old statements.
+  The move from keys to indices counts only the two slashable votes, which target the left finalized epoch or later, and slashing evidence in a tail at any epoch.
+  The new `SlashableFrom`, `AccountableFrom` and `accountable_safety_from` (`DirectSafety/Conflict.lean`, `DirectSafety/Safety.lean`) state it.
+  `view_same_epoch` and `view_conflicting_fields_quorums` conclude `SlashableFrom` in place of `Slashable` for the common voters; a caller that needs `Slashable` drops the last two conjuncts.
+  `stake_accountableKeys`, `accountableKeys_eq_image`, `accountableAt_iff`, `votes_of_accepted_keyAt`, `accepted_keyAt_of_votes`, `slashingEvidence_keyAt_of_at` and `keyAt_of_prefix` (`DirectSafety/Indices.lean`) are removed: nothing reads them once the headlines no longer move every vote.
+  `accountable_safety`, `accountable_safety_at_calls_reference` and `conflicting_fields_quorums` keep their statements.
+
 - In Lean, `processMessageCall_ne_noAccount` (`Execution/Proofs/Transactions/NoAccount.lean`) covers frame transactions ([#5588](https://github.com/ethereum/EthLib/issues/5588)): its hypothesis `plain` becomes `hosted`, that each first frame finds the nonce manager settled when the transaction has nonce keys (`ApproveHosted` of the first state).
   An APPROVE with payment writes the slots of the nonce manager, by EIP-8250, and that write fails with no account there.
   Migration: a message of no frame transaction passes `fun _ _ => .of_none plain`.
@@ -2240,7 +2249,6 @@ Not yet released.
 
 - In Lean, the signed forms of accountable safety counted by index hold at every fork (`DirectSafety/IndexSafety.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
   `accountable_safety_signed_indices` and `accountable_safety_signed_third_indices` take `upgraded` and the leanXMSS assumptions in place of `beforeA` and `beforeB`, and add the alternative `LegacyKeyCollision shared.legacyKeys`, as their forms keyed by BLS key do; the `_of_lt_pq` forms keep the old statements.
-  `accountable_safety_indices` and `accountable_safety_third_indices` still take that both runs end before PQ ([#5609](https://github.com/ethereum/EthLib/issues/5609)).
   `accountableAt_iff`, `accountableKeys_eq_image` and `stake_accountableKeys` take `withinA : PqUncrossed g.fork a.fork` and `withinB` in place of `earlyA` and `earlyB`, and `accepted_keyAt_of_votes` takes `within` in place of `early`: neither run from the start of the shared prefix crosses into PQ.
   `selected_vote_key` is removed: `vote_key_of_uncrossed` gives it.
 
