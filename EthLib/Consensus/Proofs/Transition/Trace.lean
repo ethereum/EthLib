@@ -279,6 +279,13 @@ theorem Run.contains_split {g a x y : ForkedBeaconState preset}
     obtain ⟨pre, post, same⟩ := ih
     exact ⟨pre, post.snoc next, congrArg (fun run => run.snoc next) same⟩
 
+/-- A step of a run starts at a fork no later than the fork of the last state of the run. -/
+theorem Run.fork_le_of_contains {g a x y : ForkedBeaconState preset}
+    (run : Run config checks g a) {step : Step config checks x y} (member : run.Contains step) :
+    x.fork ≤ a.fork := by
+  obtain ⟨-, post, -⟩ := run.contains_split step member
+  exact Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
+
 namespace DirectSafety.Apriori.Internal
 
 /-- A segment of a run that starts in an epoch either stays in it or ends it with one slot.

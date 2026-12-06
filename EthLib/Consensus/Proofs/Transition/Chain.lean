@@ -210,19 +210,4 @@ theorem fork_lt_pq_of_epoch {x y : ForkedBeaconState preset}
     | tail _ step more => exact step.epoch_of_pq more
   exact reach.resolve_right (Nat.not_le_of_lt early)
 
-/-- A step of a chain keeps a state before PQ before PQ, since the upgrade to PQ throws. -/
-theorem fork_lt_pq_chainStep {x y : ForkedBeaconState preset} (step : ChainStep config checks x y)
-    (before : x.fork < .pq) : y.fork < .pq := by
-  cases step with
-  | slot computed => exact advanceSlotAcross_fork_lt_pq before computed
-  | block engine signed _ computed => exact before
-
-/-- Steps of a chain keep a state before PQ before PQ. -/
-theorem fork_lt_pq_chainSteps {x y : ForkedBeaconState preset}
-    (steps : Relation.ReflTransGen (ChainStep config checks) x y) (before : x.fork < .pq) :
-    y.fork < .pq := by
-  induction steps with
-  | refl => exact before
-  | tail _ step ih => exact fork_lt_pq_chainStep step ih
-
 end EthLib.Consensus

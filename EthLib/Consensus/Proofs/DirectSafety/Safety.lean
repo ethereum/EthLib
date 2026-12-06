@@ -737,13 +737,13 @@ It holds for any signature checks, so it says which checks accepted, not who sig
 
 It needs more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
 
-The runs start before PQ, so their blocks check the BLS signatures of their attestations. -/
+The runs end before PQ, so their blocks check the BLS signatures of their attestations. -/
 theorem verifiedConflict_of_accountable {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a)
     (right : Run config checks x b)
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
-      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) (bls : g.fork < .pq) (key : BLSPubkey)
-    (accountable : Accountable shared left right key) :
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) (beforeA : a.fork < .pq)
+    (beforeB : b.fork < .pq) (key : BLSPubkey) (accountable : Accountable shared left right key) :
     VerifiedConflict (shared.append left) (shared.append right) key := by
   -- Evidence in a tail is evidence in the run that the tail ends.
   have lift {z : ForkedBeaconState preset} (tail : Run config checks x z)
@@ -754,8 +754,8 @@ theorem verifiedConflict_of_accountable {g x a b : ForkedBeaconState preset}
   · have verified {data : AttestationData}
         (accepted : AcceptedEither (shared.append left) (shared.append right) key data) :
         VerifiedEither (shared.append left) (shared.append right) key data :=
-      accepted.imp (Run.attestationCheck_of_accepted lookahead bls)
-        (Run.attestationCheck_of_accepted lookahead bls)
+      accepted.imp (Run.attestationCheck_of_accepted lookahead beforeA)
+        (Run.attestationCheck_of_accepted lookahead beforeB)
     exact .inl ⟨d₁, d₂, verified first, verified second, conflict⟩
   · rcases checked_of_slashingEvidence (lift left evidence) with
       ⟨one, two, conflict⟩ | ⟨c, conflict⟩

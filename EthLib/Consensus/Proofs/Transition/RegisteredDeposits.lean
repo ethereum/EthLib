@@ -640,16 +640,17 @@ private theorem Kept.step {x y : ForkedBeaconState preset} (step : Step config c
     obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
     exact .processBlock blockOk sub
 
-/-- A run whose deposits are among the inputs. -/
+/-- A run that ends before PQ, whose deposits are among the inputs. -/
 private theorem Kept.run {x y : ForkedBeaconState preset} (run : Run config checks x y)
-    (early : x.fork < .pq) (sub : ∀ data, run.Deposit data → inputs data) :
+    (early : y.fork < .pq) (sub : ∀ data, run.Deposit data → inputs data) :
     Kept config checks inputs x.state y.state := by
   induction run with
   | nil => exact .refl _
   | snoc pre step ih =>
-    exact (ih fun data input => sub data (.inl input)).trans
-      (.step step (fork_lt_pq_chainSteps pre.chainSteps early) fun data input =>
-        sub data (.inr input))
+    -- The step does not move the fork back, so it starts before PQ.
+    have before := Nat.lt_of_le_of_lt step.chainStep.fork_le early
+    exact (ih before fun data input => sub data (.inl input)).trans
+      (.step step before fun data input => sub data (.inr input))
 
 /-- A deposit of the genesis, when its data is among the inputs. -/
 private theorem Kept.genesisDeposit {before : fork < .hegota} {leaves : Array DepositData}
@@ -707,15 +708,18 @@ The deposits are those of the genesis and those that the blocks of the run carry
 
 The deposit check accepts the deposit of each key.
 
-From Electra each queued deposit is one of them, or it is for a key of the registry. -/
+From Electra each queued deposit is one of them, or it is for a key of the registry.
+
+The run ends before PQ, since the upgrade to PQ writes keys that no deposit carries. -/
 theorem Run.depositsWitnessed {g last : ForkedBeaconState preset} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
-    (run : Run config checks g last) :
+    (run : Run config checks g last) (early : last.fork < .pq) :
     DepositsWitnessed config checks
       (fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) last.state :=
-  (Kept.run run (by rw [phase0]; decide) fun _ => .inr).2 ((depositsWitnessed_genesis initialized).mono fun _ => .inl)
+  (Kept.run run early fun _ => .inr).2
+    ((depositsWitnessed_genesis initialized).mono fun _ => .inl)
 
 end EthLib.Consensus

@@ -10012,13 +10012,12 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The form over every input would hold, with the BLS checks, only for a relation that relates every valid key to every message (`verify_sign`, `fastAggregateVerify_sign`), so the theorems take the form on one call.
 - Direct accountable safety, signed form: the accepted aggregate checks that blocks of the two runs made accept only if every key of the call signed its message (`SignatureChecks.AggregateSoundOn`, `Consensus/Proofs/SignatureChecks.lean`).
   The accepted header checks of their proposer slashings accept only if the key signed the header (`SignatureChecks.VerifySoundOn`).
-  From PQ those header checks are leanXMSS checks under the leanXMSS key of the proposer, as EIP-8530 specifies.
-  A third assumption says that the accepted leanXMSS header checks of the runs accept only roots that their leanXMSS key signed (`XMSSChecks.VerifySoundOn` on `xmssVerifyCalls`, `Consensus/Proofs/Xmss.lean`), under a relation `xmssSigned` on leanXMSS keys.
-  That relation must exclude forgeries, as a log of a signing oracle does; one that holds when some signature verifies makes the assumption say nothing.
-  EthLib gives no bound for it; the checks that accept every signature fail it (`XMSSChecks.not_verifySoundOn_acceptAll`), and the checks of the BLS scheme reject every leanXMSS signature, so they meet it (`XMSSChecks.rejectAll_verifySoundOn`).
-  The upgrade to PQ is not yet specified and throws, so two runs from a genesis of deposits make no leanXMSS header call and meet it for any checks (`xmssVerifySoundOn_of_genesis`, `Consensus/Proofs/DirectSafety/Signatures.lean`).
   For the relation of real signatures, these say that none of those calls accepted a forgery.
   That relation relates a key held by the adversary to every message the adversary chose to sign with it.
+  From PQ those header checks are leanXMSS checks under the leanXMSS key of the proposer, as EIP-8530 specifies.
+  The theorems take that both runs end before PQ, since from PQ attestations and their slashings carry no BLS signature.
+  So the runs make no leanXMSS header call, and the theorems hold for any relation `xmssSigned` on leanXMSS keys (`xmssVerifySoundOn_of_lt_pq`, `Consensus/Proofs/DirectSafety/Signatures.lean`).
+  For runs from PQ, the leanXMSS header checks would need an assumption of their own (`XMSSChecks.VerifySoundOn` on `xmssVerifyCalls`, `Consensus/Proofs/Xmss.lean`); the checks of the BLS scheme meet it (`XMSSChecks.rejectAll_verifySoundOn`), and the checks that accept every signature fail it (`XMSSChecks.not_verifySoundOn_acceptAll`).
   `Security.byteForgeAdvantage_le_coCdhAdvantage_of_byteHashCallBound` (`Cryptography/Proofs/Bls/Security/Refinement.lean`) bounds a forger of one signature of one honest key on EthLib's bytes, under chosen messages, in the random oracle model.
   Its bound is `q` times the advantage of a named co-Diffie-Hellman solver, where `q` counts hash calls.
   `DirectSafety.twoRunsForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedForgery.lean`) extends it to `n` honest keys and to the BLS header calls of two runs, those before PQ.
@@ -10044,7 +10043,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   It hashes under the message tag in the deposit domain, so it shares the oracle of the other signatures.
   `computeSigningRoot_ne_or_collision_of_domainType_ne` (`Consensus/Proofs/Signing.lean`) shows the part that domains give: a signing root in one domain type is never one in another, unless the node hash collides on the signing data.
   So no honest signature on an attestation, a block or a sync message signs the signing root of a deposit, unless SHA-256 collides.
-  `Run.depositsWitnessed` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves an invariant of the transition for a run from a Phase 0 genesis built from deposits, through each later fork up to Hegotá.
+  `Run.depositsWitnessed` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves an invariant of the transition for a run from a Phase 0 genesis built from deposits, through each later fork up to Hegotá, for a run that ends before PQ.
   Each key of the registry is the key of a deposit that the run took in: a deposit of the genesis, a deposit that a block carries, or a deposit request of a block through Fulu or of the parent payload from Gloas.
   `isValidDepositSignature` accepts that deposit, with the signature that the deposit carries.
   From Electra each queued deposit is one of those deposits, or it is for a key of the registry, as the upgrade to Electra and a switch to compounding credentials queue it.

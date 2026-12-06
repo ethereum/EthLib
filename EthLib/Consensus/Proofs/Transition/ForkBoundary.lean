@@ -290,32 +290,6 @@ theorem processUpgrades_induction {property : ForkedBeaconState preset → Prop}
     (computed : processUpgrades config checks forked = .ok after) : property after :=
   processUpgrades_induction_due (fun _ => step) holds computed
 
-/-- The upgrade to PQ throws, so every upgrade that succeeds reaches a fork before PQ. -/
-theorem upgradeNext_fork_lt_pq {pre : ForkedBeaconState preset}
-    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (computed : upgradeNext config checks pre = .ok post) : post.val.fork < .pq := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork <;>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed <;>
-    first
-      | (obtain ⟨_, -, rfl⟩ := computed; dsimp only; decide)
-      | (subst computed; dsimp only; decide)
-
-/-- The upgrades due at a slot keep a state before PQ before PQ, since the upgrade to PQ throws. -/
-theorem processUpgrades_fork_lt_pq {forked after : ForkedBeaconState preset}
-    (before : forked.fork < .pq) (computed : processUpgrades config checks forked = .ok after) :
-    after.fork < .pq :=
-  processUpgrades_induction (property := fun state => state.fork < .pq)
-    (fun _ stepOk => upgradeNext_fork_lt_pq stepOk) before computed
-
-/-- A slot and its upgrades keep a state before PQ before PQ. -/
-theorem advanceSlotAcross_fork_lt_pq {forked after : ForkedBeaconState preset}
-    (before : forked.fork < .pq) (computed : advanceSlotAcross config checks forked = .ok after) :
-    after.fork < .pq := by
-  obtain ⟨advanced, -, upgraded⟩ := bind_ok_iff.mp computed
-  exact processUpgrades_fork_lt_pq (forked := ⟨forked.fork, advanced⟩) before upgraded
-
 /-- The upgrades due at a slot keep the slot. -/
 theorem processUpgrades_slot {forked after : ForkedBeaconState preset}
     (computed : processUpgrades config checks forked = .ok after) :

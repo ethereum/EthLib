@@ -2081,6 +2081,14 @@ Not yet released.
     `Run.eligibility_le_finalized` takes it too, since its proof goes through the epoch transition before PQ.
     `Run.exitWithdrawableOrder` still holds at every fork.
   - `effectiveRise_le`, `quorumDrift_le_quorumReserve`, `Execution.quorumDriftWithin`, `Execution.callInvariant_of_run` and `Execution.confirmedRoot_covers` take that the fork is before PQ (`PinDrift.Internal.Setting.beforePq` gives it in the setting of the pin).
+  - The theorems of direct safety with signatures take that both runs end before PQ, since from PQ attestations and their slashings carry no BLS signature: `signedConflict_of_accountable`, `accountableKeys_subset_signedConflictKeys`, `accountable_safety_signed` and `accountable_safety_signed_third`.
+    Such runs make no leanXMSS header call, so these four theorems drop their assumption on those calls and conclude for any relation `xmssSigned`.
+    `verifiedConflict_of_accountable` and `Run.attestationCheck_of_accepted` take that the runs end before PQ, in place of that the genesis is before PQ.
+    `xmssVerifyCalls_eq_empty` takes that the run ends before PQ, and `CheckSite.fork_lt_pq` takes it in place of the genesis.
+    `xmssVerifySoundOn_of_genesis` becomes `xmssVerifySoundOn_of_lt_pq`, for two runs that end before PQ.
+    `Run.depositsWitnessed` takes that the run ends before PQ, since from PQ the registry holds keys that the upgrade writes, not deposits.
+    `Run.fork_le_of_contains` bounds the fork of a step of a run by the fork of its last state.
+    `fork_lt_pq_chainStep`, `fork_lt_pq_chainSteps`, `upgradeNext_fork_lt_pq`, `processUpgrades_fork_lt_pq` and `advanceSlotAcross_fork_lt_pq` are removed, since they rest on the upgrade to PQ throwing.
 - In Lean, from PQ a pending deposit names a leanXMSS key and carries no signature, as EIP-8530 specifies.
   - From PQ the 48-byte key field of a validator holds the request form of its leanXMSS key, 16 zero bytes then the key (`requestPubkey`, `Consensus/DepositPubkey.lean`).
     The layout of PQ reads that field back from the leanXMSS key, and `Validator.KeysAt` asks for it from PQ, in place of a zero key.
@@ -2160,8 +2168,8 @@ Not yet released.
   - `DirectSafety.HeaderCheck` records the leanXMSS key of the proposer; `verifyCalls` holds the BLS header calls before PQ, and `xmssVerifyCalls run` the leanXMSS header calls from PQ.
     `HeaderCheck.signedIn` concludes per fork: a BLS signature by the key before PQ, a leanXMSS signature by the leanXMSS key from PQ.
     `SignedConflict` and `signedConflictKeys` take a relation `xmssSigned` on leanXMSS keys, and their header evidence is two BLS signatures by the key or two leanXMSS signatures by one leanXMSS key.
-    `signedConflict_of_accountable`, `accountableKeys_subset_signedConflictKeys`, `accountable_safety_signed` and `accountable_safety_signed_third` take a third assumption, `XMSSChecks.VerifySoundOn` on those leanXMSS calls with `xmssSigned` (`Consensus/Proofs/Xmss.lean`).
-    The checks of the BLS scheme meet it (`XMSSChecks.rejectAll_verifySoundOn`), the checks that accept everything fail it (`XMSSChecks.not_verifySoundOn_acceptAll`), and two runs from a genesis of deposits meet it since the upgrade to PQ throws (`xmssVerifySoundOn_of_genesis`, from `upgradeNext_fork_lt_pq`).
+    `XMSSChecks.VerifySoundOn` (`Consensus/Proofs/Xmss.lean`) states the assumption on those leanXMSS calls, with `xmssSigned`.
+    The checks of the BLS scheme meet it (`XMSSChecks.rejectAll_verifySoundOn`), the checks that accept everything fail it (`XMSSChecks.not_verifySoundOn_acceptAll`), and two runs that end before PQ meet it (`xmssVerifySoundOn_of_lt_pq`).
     `Run.headerCheck_of_proposerSlashing` states the slashing of the check up to a proof that the two forks are equal.
   - `verifyBlockSignature_of_getBlockSignature` and `applySignedBlock_of_processBlock` hold before PQ, a hypothesis they now carry: their honest proposer signs with BLS, and from PQ `SignatureChecks.bls` rejects every block signature.
 
