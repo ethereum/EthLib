@@ -62,11 +62,22 @@ pytestmark = pytest.mark.archive(ARCHIVE, *SOURCES)
 _RULES = {
     "GAS_ALLOWANCE_EXCEEDED": r"gasAllowanceExceeded",
     "INSUFFICIENT_ACCOUNT_FUNDS": r"insufficientBalance",
-    "NONCE_MISMATCH_TOO_HIGH": r"nonceTooHigh",
-    "NONCE_MISMATCH_TOO_LOW": r"nonceTooLow",
+    # A frame transaction of EIP-8141 checks the keyed nonces of EIP-8250 instead.
+    # A used single-use key counts as a nonce too low.
+    "NONCE_MISMATCH_TOO_HIGH": r"nonceTooHigh|frameNonce .*NonceError\.tooHigh",
+    "NONCE_MISMATCH_TOO_LOW": r"nonceTooLow|frameNonce .*NonceError\.(tooLow|keyUsed)",
     "NONCE_IS_MAX": r"nonceOverflow",
     "SENDER_NOT_EOA": r"senderNotEoa",
-    "INSUFFICIENT_MAX_FEE_PER_GAS": r"insufficientMaxFeePerGas",
+    "INSUFFICIENT_MAX_FEE_PER_GAS": r"insufficientMaxFeePerGas|frameFee",
+    # A frame transaction that breaks a static rule of EIP-8141.
+    # The fixtures also give this name to some faults of a signature, such as an arbitrary signer.
+    "TYPE_6_INVALID_FRAME_FORMAT": r"frameDecoding|FrameError\.",
+    "TYPE_6_INVALID_SIGNATURE": r"FrameError\.invalidSignature",
+    # A fee of a frame transaction of 2^256 or more.
+    "GASPRICE_OVERFLOW": r"FrameError\.maxFeeOverflow",
+    "PRIORITY_OVERFLOW": r"FrameError\.priorityFeeOverflow",
+    # A frame transaction that is invalid once its frames run, by EIP-8141.
+    "TYPE_6_INVALID_FRAME_EXECUTION": r"frameExecution",
     "INSUFFICIENT_MAX_FEE_PER_BLOB_GAS": r"insufficientMaxFeePerBlobGas",
     "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED": r"blobGasLimitExceeded",
     "TYPE_3_TX_BLOB_COUNT_EXCEEDED": r"blobCountExceeded",

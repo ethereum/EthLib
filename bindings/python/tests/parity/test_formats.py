@@ -122,3 +122,32 @@ def test_the_transition_to_bogota_activates_hegota_at_its_time():
 )
 def test_static_fork_of_a_network(network: str, fork: str | None):
     assert runners.static_fork(network) == fork
+
+
+# Errors of frame transactions in the form that the checks against the block give them.
+_FRAME_ERRORS = "EthLib.Execution.FrameTransactions"
+
+
+@pytest.mark.parametrize(
+    ("exception", "message"),
+    [
+        ("NONCE_MISMATCH_TOO_LOW", f"frameNonce ({_FRAME_ERRORS}.NonceError.keyUsed 1)"),
+        ("NONCE_MISMATCH_TOO_HIGH", f"frameNonce ({_FRAME_ERRORS}.NonceError.tooHigh 0 1)"),
+        (
+            "TYPE_6_INVALID_FRAME_FORMAT",
+            f"frame ({_FRAME_ERRORS}.FrameError.invalidSignature 1 (x))",
+        ),
+        (
+            "TYPE_6_INVALID_SIGNATURE",
+            f"frame ({_FRAME_ERRORS}.FrameError.invalidSignature 1 (x))",
+        ),
+        ("TYPE_6_INVALID_FRAME_EXECUTION", f"frameExecution ({_FRAME_ERRORS}.noPayer)"),
+    ],
+)
+def test_frame_exceptions_name_the_frame_errors(exception: str, message: str):
+    assert runners.names_in_block(f"TransactionException.{exception}", message)
+
+
+def test_a_frame_execution_error_is_not_a_format_error():
+    message = f"frameExecution ({_FRAME_ERRORS}.FrameInvalidity.noPayer)"
+    assert not runners.names_in_block("TransactionException.TYPE_6_INVALID_FRAME_FORMAT", message)
