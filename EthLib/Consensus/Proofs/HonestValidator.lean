@@ -81,37 +81,33 @@ theorem isValidSignatureAtEpoch_of_signAtEpoch {α : Type} [SszType α]
 /-- From PQ a leanXMSS signature at an epoch signs the signing root there, at the leaf given. -/
 theorem xmssSignAtEpoch_ok {α : Type} [SszType α] {state : BeaconState preset fork}
     {prover : XMSSProver} {domainType : DomainType} {epoch : Epoch} {object : α}
-    {leaf : Except ArithError UInt64} {key : Bytes32} {signature : XMSSSignature}
-    (signed : xmssSignAtEpoch config state prover domainType epoch object leaf key =
+    {leafIndex : UInt64} {key : Bytes32} {signature : XMSSSignature}
+    (signed : xmssSignAtEpoch config state prover domainType epoch object leafIndex key =
       .ok signature) :
-    ∃ domain root leafIndex, getDomain config state domainType (some epoch) = .ok domain ∧
-      computeSigningRoot object domain = .ok root ∧ leaf = .ok leafIndex ∧
-      signature = prover.sign key leafIndex root := by
+    ∃ domain root, getDomain config state domainType (some epoch) = .ok domain ∧
+      computeSigningRoot object domain = .ok root ∧ signature = prover.sign key leafIndex root := by
   unfold xmssSignAtEpoch at signed
   obtain ⟨domain, domained, signed⟩ := bind_ok_iff.mp signed
   obtain ⟨root, rooted, signed⟩ := bind_ok_iff.mp signed
-  obtain ⟨leafIndex, leafOk, signed⟩ := bind_ok_iff.mp signed
-  rw [mapError_ok_iff] at domained rooted leafOk
+  rw [mapError_ok_iff] at domained rooted
   simp only [pure, Except.pure, Except.ok.injEq] at signed
-  exact ⟨domain, root, leafIndex, domained, rooted, leafOk, signed.symm⟩
+  exact ⟨domain, root, domained, rooted, signed.symm⟩
 
 /-- From PQ a leanXMSS signature at an epoch passes the check of a signature of the fork there.
 
 The leanXMSS key must accept the signatures of the secret key at the leaf used. -/
 theorem isValidForkSignatureAtEpoch_of_xmssSignAtEpoch {α : Type} [SszType α]
     {state : BeaconState preset fork} {checks : SignatureChecks} {prover : XMSSProver}
-    {domainType : DomainType} {epoch : Epoch} {object : α} {leaf : Except ArithError UInt64}
+    {domainType : DomainType} {epoch : Epoch} {object : α}
     {leafIndex : UInt64} {key : Bytes32} {pubkey : BLSPubkey} {xmssPubkey : XMSSPubkey}
     {signature : Until .pq fork BLSSignature} {xmssSignature : Since .pq fork XMSSSignature}
-    (pq : .pq ≤ fork) (leafOk : leaf = .ok leafIndex)
+    (pq : .pq ≤ fork)
     (keyPair : ∀ root, checks.xmss.verify xmssPubkey root (prover.sign key leafIndex root) = true)
-    (signed : xmssSignAtEpoch config state prover domainType epoch object leaf key =
+    (signed : xmssSignAtEpoch config state prover domainType epoch object leafIndex key =
       .ok (xmssSignature pq)) :
     isValidForkSignatureAtEpoch config checks state domainType epoch object pubkey xmssPubkey
       signature xmssSignature = .ok true := by
-  obtain ⟨domain, root, used, domained, rooted, usedOk, signs⟩ := xmssSignAtEpoch_ok signed
-  rw [leafOk, Except.ok.injEq] at usedOk
-  subst usedOk
+  obtain ⟨domain, root, domained, rooted, signs⟩ := xmssSignAtEpoch_ok signed
   simp only [isValidForkSignatureAtEpoch, signingRootAtEpoch, domained, rooted, bind,
     Except.bind, Except.mapError, pure, Except.pure]
   rw [checks.verifyAt_of_pq_le pq, signs]
@@ -145,23 +141,20 @@ theorem verifyBlockSignature_of_getBlockSignature {config : Config}
 
 The block must be for a slot of the current epoch.
 
-The proposer's leanXMSS key must accept the signatures of the secret key at the leaf of blocks. -/
+The proposer's leanXMSS key must accept the signatures of the secret key at the leaf used. -/
 theorem verifyBlockSignature_of_getBlockXmssSignature {state : BeaconState preset fork}
     {checks : SignatureChecks} {prover : XMSSProver} {signed : SignedBeaconBlock preset fork}
     {key : Bytes32} {proposer : Validator} {leaf : UInt64} (pq : .pq ≤ fork)
     (registered : getValidator state signed.message.proposerIndex = .ok proposer)
-    (leafOk : computeXmssLeafIndex signed.message.slot LEAF_OFFSET_BEACON_PROPOSER = .ok leaf)
     (keyPair : ∀ root,
       checks.xmss.verify proposer.xmssPubkey root (prover.sign key leaf root) = true)
     (current : computeEpochAtSlot preset signed.message.slot = getCurrentEpoch state)
-    (signedBy : getBlockXmssSignature config state prover signed.message key =
+    (signedBy : getBlockXmssSignature config state prover signed.message key leaf =
       .ok (signed.xmssSignature pq)) :
     verifyBlockSignature config checks state signed = .ok true := by
   unfold getBlockXmssSignature at signedBy
   rw [current] at signedBy
-  obtain ⟨domain, root, used, domained, rooted, usedOk, signs⟩ := xmssSignAtEpoch_ok signedBy
-  rw [leafOk, Except.ok.injEq] at usedOk
-  subst usedOk
+  obtain ⟨domain, root, domained, rooted, signs⟩ := xmssSignAtEpoch_ok signedBy
   -- The domain of the current epoch is the default domain of the state.
   have domainDefault : getDomain config state DOMAIN_BEACON_PROPOSER = .ok domain := domained
   unfold verifyBlockSignature
@@ -236,14 +229,14 @@ theorem isValidForkSignatureAtEpoch_getSignedAggregateAndProof_of_pq_le
     {state : BeaconState preset fork} {checks : SignatureChecks} {prover : XMSSProver}
     {message : AggregateAndProof preset fork} {key : Until .pq fork Signatures.SecretKey}
     {xmssKey : Since .pq fork Bytes32} {signed : SignedAggregateAndProof preset fork}
-    {pubkey : BLSPubkey} {xmssPubkey : XMSSPubkey} {leaf : UInt64} (pq : .pq ≤ fork)
-    (leafOk : computeXmssLeafIndex message.aggregate.data.slot LEAF_OFFSET_AGGREGATE_AND_PROOF =
-      .ok leaf)
+    {pubkey : BLSPubkey} {xmssPubkey : XMSSPubkey} {leafIndex : Since .pq fork UInt64}
+    (pq : .pq ≤ fork)
     (keyPair : ∀ root,
-      checks.xmss.verify xmssPubkey root (prover.sign (xmssKey pq) leaf root) = true)
+      checks.xmss.verify xmssPubkey root (prover.sign (xmssKey pq) (leafIndex pq) root) = true)
     (sameEpoch : message.aggregate.data.target.epoch =
       computeEpochAtSlot preset message.aggregate.data.slot)
-    (made : getSignedAggregateAndProof config state prover message key xmssKey = .ok signed) :
+    (made : getSignedAggregateAndProof config state prover message key xmssKey leafIndex =
+      .ok signed) :
     signed.message = message ∧
       isValidForkSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
         message.aggregate.data.target.epoch message pubkey xmssPubkey signed.signature
@@ -256,7 +249,7 @@ theorem isValidForkSignatureAtEpoch_getSignedAggregateAndProof_of_pq_le
   refine ⟨rfl, ?_⟩
   rw [sameEpoch]
   exact isValidForkSignatureAtEpoch_of_xmssSignAtEpoch (xmssSignature := fun _ => xmssSignature)
-    pq leafOk keyPair signs
+    pq keyPair signs
 
 /-- Before PQ an aggregate and proof that its aggregator signs passes the BLS gossip check.
 
@@ -266,11 +259,12 @@ The check reads the target epoch of the aggregate, which must be the epoch of it
 theorem isValidForkSignatureAtEpoch_getSignedAggregateAndProof_of_lt_pq
     {state : BeaconState preset fork} {prover : XMSSProver}
     {message : AggregateAndProof preset fork} {key : Until .pq fork Signatures.SecretKey}
-    {xmssKey : Since .pq fork Bytes32} {signed : SignedAggregateAndProof preset fork}
-    {xmssPubkey : XMSSPubkey} (before : fork < .pq)
+    {xmssKey : Since .pq fork Bytes32} {leafIndex : Since .pq fork UInt64}
+    {signed : SignedAggregateAndProof preset fork} {xmssPubkey : XMSSPubkey} (before : fork < .pq)
     (sameEpoch : message.aggregate.data.target.epoch =
       computeEpochAtSlot preset message.aggregate.data.slot)
-    (made : getSignedAggregateAndProof config state prover message key xmssKey = .ok signed) :
+    (made : getSignedAggregateAndProof config state prover message key xmssKey leafIndex =
+      .ok signed) :
     signed.message = message ∧
       isValidForkSignatureAtEpoch config .bls state DOMAIN_AGGREGATE_AND_PROOF
         message.aggregate.data.target.epoch message (Signatures.skToPk (key before)) xmssPubkey
@@ -1374,10 +1368,9 @@ theorem validatePtcMessage_getPayloadAttestationMessageXmssSignature
     {store : Store preset fork} {state : BeaconState preset fork} {checks : SignatureChecks}
     {prover : XMSSProver} {message : PayloadAttestationMessage fork} {key : Bytes32}
     {leaf : UInt64} {signature : XMSSSignature} (pq : .pq ≤ fork)
-    (signed : getPayloadAttestationMessageXmssSignature config state prover message key =
+    (signed : getPayloadAttestationMessageXmssSignature config state prover message key leaf =
       .ok signature)
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
-    (leafOk : computeXmssLeafIndex message.data.slot LEAF_OFFSET_PTC_ATTESTER = .ok leaf)
     (keyPair : ∀ root,
       checks.xmss.verify validator.xmssPubkey root (prover.sign key leaf root) = true)
     (bound : 0 < preset.PTC_SIZE.toNat)
@@ -1385,9 +1378,7 @@ theorem validatePtcMessage_getPayloadAttestationMessageXmssSignature
     store.validatePtcMessage config checks state
       { message with xmssSignature := fun _ => signature } bound = .ok () := by
   unfold getPayloadAttestationMessageXmssSignature at signed
-  obtain ⟨domain, root, used, domained, rooted, usedOk, signs⟩ := xmssSignAtEpoch_ok signed
-  rw [leafOk, Except.ok.injEq] at usedOk
-  subst usedOk
+  obtain ⟨domain, root, domained, rooted, signs⟩ := xmssSignAtEpoch_ok signed
   have notBefore : ¬fork < .pq := Nat.not_lt_of_le pq
   unfold Store.validatePtcMessage
   simp only [current, bind, Except.bind, ne_eq, not_true_eq_false, ite_false, notBefore,
@@ -1446,9 +1437,10 @@ theorem getSignedProposerPreferences_ok_of_lt_pq {config : Config}
     {headRoot : Root} {proposalSlot : Slot} {validatorIndex : ValidatorIndex}
     {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {key : Until .pq fork Signatures.SecretKey} {xmssKey : Since .pq fork Bytes32}
-    {signed : SignedProposerPreferences fork} (before : fork < .pq)
+    {leafIndex : Since .pq fork UInt64} {signed : SignedProposerPreferences fork}
+    (before : fork < .pq)
     (made : getSignedProposerPreferences config store signer prover headRoot proposalSlot
-      validatorIndex feeRecipient targetGasLimit key xmssKey = .ok signed)
+      validatorIndex feeRecipient targetGasLimit key xmssKey leafIndex = .ok signed)
     {validator : Validator} (registered : getValidator state validatorIndex = .ok validator)
     (owned : validator.pubkey = Signatures.skToPk (key before))
     (sameChain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot) :
@@ -1484,13 +1476,13 @@ theorem getSignedProposerPreferences_ok_of_pq_le {config : Config}
     {prover : XMSSProver} {headRoot : Root} {proposalSlot : Slot}
     {validatorIndex : ValidatorIndex} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {key : Until .pq fork Signatures.SecretKey} {xmssKey : Since .pq fork Bytes32}
-    {signed : SignedProposerPreferences fork} {leaf : UInt64} (pq : .pq ≤ fork)
+    {leafIndex : Since .pq fork UInt64} {signed : SignedProposerPreferences fork}
+    (pq : .pq ≤ fork)
     (made : getSignedProposerPreferences config store signer prover headRoot proposalSlot
-      validatorIndex feeRecipient targetGasLimit key xmssKey = .ok signed)
+      validatorIndex feeRecipient targetGasLimit key xmssKey leafIndex = .ok signed)
     {validator : Validator} (registered : getValidator state validatorIndex = .ok validator)
-    (leafOk : computeXmssLeafIndex proposalSlot LEAF_OFFSET_PROPOSER_PREFERENCES = .ok leaf)
-    (keyPair : ∀ root,
-      checks.xmss.verify validator.xmssPubkey root (prover.sign (xmssKey pq) leaf root) = true)
+    (keyPair : ∀ root, checks.xmss.verify validator.xmssPubkey root
+      (prover.sign (xmssKey pq) (leafIndex pq) root) = true)
     (sameChain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot) :
     store.getShufflingDependentRoot headRoot (computeEpochAtSlot preset proposalSlot) =
         .ok signed.message.dependentRoot ∧
@@ -1511,10 +1503,7 @@ theorem getSignedProposerPreferences_ok_of_pq_le {config : Config}
   unfold getProposerPreferencesXmssSignature at signedBy
   rw [proposerPreferencesSigningRoot_of_genesisValidatorsRoot sameChain] at signedBy
   obtain ⟨root, signingRooted, signedBy⟩ := bind_ok_iff.mp signedBy
-  obtain ⟨used, usedOk, signedBy⟩ := bind_ok_iff.mp signedBy
-  rw [mapError_ok_iff] at signingRooted usedOk
-  rw [leafOk, Except.ok.injEq] at usedOk
-  subst usedOk
+  rw [mapError_ok_iff] at signingRooted
   simp only [pure, Except.pure, Except.ok.injEq] at signedBy
   unfold isValidProposerPreferencesSignature
   simp only [registered, signingRooted, Except.mapError, bind, Except.bind, pure, Except.pure]

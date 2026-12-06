@@ -52,13 +52,13 @@ theorem signAtEpoch_eq_of_forkInfoDomain {α : Type} [SszType α] {domainType : 
 
 /-- From PQ a leanXMSS signature at an epoch signs the root that the state's fork info gives.
 
-It signs at the leaf that the leaf computation gives. -/
+It signs at the leaf given. -/
 theorem xmssSignAtEpoch_eq_of_forkInfoDomain {α : Type} [SszType α] {domainType : DomainType}
     {epoch : Epoch} {object : α} {info : ForkInfo} {prover : XMSSProver} {xmssKey : Bytes32}
-    {leaf : Except ArithError UInt64} {leafIndex : UInt64} (forked : info = .ofState state)
+    {leafIndex : UInt64} (forked : info = .ofState state)
     (rooted : (do computeSigningRoot object (← forkInfoDomain config info domainType epoch)) =
-      .ok root) (leafOk : leaf = .ok leafIndex) :
-    xmssSignAtEpoch config state prover domainType epoch object leaf xmssKey =
+      .ok root) :
+    xmssSignAtEpoch config state prover domainType epoch object leafIndex xmssKey =
       .ok (prover.sign xmssKey leafIndex root) := by
   subst forked
   obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
@@ -66,7 +66,7 @@ theorem xmssSignAtEpoch_eq_of_forkInfoDomain {α : Type} [SszType α] {domainTyp
     rw [getDomain_eq_forkInfoDomain, domained]
     rfl
   unfold xmssSignAtEpoch
-  rw [got, mapError_ok_bind, rooted, mapError_ok_bind, leafOk, mapError_ok_bind]
+  rw [got, mapError_ok_bind, rooted, mapError_ok_bind]
   rfl
 
 /-! ## The duties of a validator -/
@@ -102,30 +102,27 @@ theorem getAggregateAndProofSignature_eq_of_requestSigningRoot_v2 {version : Con
 
 /-- From PQ, the root of a versioned aggregate is the root that its leanXMSS signature signs.
 
-The signature is at the leaf of aggregates for the slot of the aggregate. -/
+The signature is at the leaf given. -/
 theorem getAggregateAndProofXmssSignature_eq_of_requestSigningRoot_v2
     {version : ConsensusVersion} {state : BeaconState preset version.fork}
     {body : AggregateAndProof preset version.fork} {prover : XMSSProver} {xmssKey : Bytes32}
     {leaf : UInt64} (forked : signing.forkInfo = .ofState state)
     (rooted : requestSigningRoot (preset := preset) config
-      (.aggregateAndProofV2 signing version body) = .ok root)
-    (leafOk : computeXmssLeafIndex body.aggregate.data.slot LEAF_OFFSET_AGGREGATE_AND_PROOF =
-      .ok leaf) :
-    getAggregateAndProofXmssSignature config state prover body xmssKey =
+      (.aggregateAndProofV2 signing version body) = .ok root) :
+    getAggregateAndProofXmssSignature config state prover body xmssKey leaf =
       .ok (prover.sign xmssKey leaf root) :=
-  xmssSignAtEpoch_eq_of_forkInfoDomain forked rooted leafOk
+  xmssSignAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- From PQ, the root of attestation data is the root that its leanXMSS signature signs.
 
-The signature is at the leaf of attestations for the target epoch of the data. -/
+The signature is at the leaf given. -/
 theorem getAttestationXmssSignature_eq_of_requestSigningRoot {body : AttestationData}
     {prover : XMSSProver} {xmssKey : Bytes32} {leaf : UInt64}
     (forked : signing.forkInfo = .ofState state)
-    (rooted : requestSigningRoot (preset := preset) config (.attestation signing body) = .ok root)
-    (leafOk : computeXmssAttestationLeafIndex body.target.epoch = .ok leaf) :
-    getAttestationXmssSignature config state prover body xmssKey =
+    (rooted : requestSigningRoot (preset := preset) config (.attestation signing body) = .ok root) :
+    getAttestationXmssSignature config state prover body xmssKey leaf =
       .ok (prover.sign xmssKey leaf root) :=
-  xmssSignAtEpoch_eq_of_forkInfoDomain forked rooted leafOk
+  xmssSignAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of attestation data is the root of its attestation signature. -/
 theorem getAttestationSignature_eq_of_requestSigningRoot {body : AttestationData}
@@ -388,16 +385,15 @@ theorem getPayloadAttestationMessageSignature_eq_of_requestSigningRoot
 
 /-- From PQ, the root of the data of a payload attestation is the root its member signs.
 
-The signature is at the leaf of payload attestations for the slot of the data. -/
+The signature is at the leaf given. -/
 theorem getPayloadAttestationMessageXmssSignature_eq_of_requestSigningRoot
     {message : PayloadAttestationMessage fork} {prover : XMSSProver} {xmssKey : Bytes32}
     {leaf : UInt64} (forked : signing.forkInfo = .ofState state)
     (rooted : requestSigningRoot (preset := preset) config
-      (.payloadAttestationMessage signing message.data) = .ok root)
-    (leafOk : computeXmssLeafIndex message.data.slot LEAF_OFFSET_PTC_ATTESTER = .ok leaf) :
-    getPayloadAttestationMessageXmssSignature config state prover message xmssKey =
+      (.payloadAttestationMessage signing message.data) = .ok root) :
+    getPayloadAttestationMessageXmssSignature config state prover message xmssKey leaf =
       .ok (prover.sign xmssKey leaf root) :=
-  xmssSignAtEpoch_eq_of_forkInfoDomain forked rooted leafOk
+  xmssSignAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of proposer preferences is the root that the proposer signs for them.
 

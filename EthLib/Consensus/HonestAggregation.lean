@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Gossip.Attestation
 public import EthLib.Consensus.HonestValidator
 
 /-!
@@ -162,11 +163,14 @@ def constructAttestation (config : Config) (state : BeaconState preset fork)
 
 It fails when the signature fails.
 
-The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key. -/
+The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key.
+
+From PQ it signs at the given leaf. -/
 def constructSingleAttestation (config : Config) (state : BeaconState preset fork)
     (prover : XMSSProver) (data : AttestationData) (committeeIndex : CommitteeIndex)
     (validatorIndex : ValidatorIndex) (key : Until .pq fork Signatures.SecretKey)
-    (xmssKey : Since .pq fork Bytes32) : Except ValidatorDutyError (SingleAttestation fork) :=
+    (xmssKey : Since .pq fork Bytes32) (leafIndex : Since .pq fork UInt64) :
+    Except ValidatorDutyError (SingleAttestation fork) :=
   if before : fork < .pq then do
     -- Before PQ: the BLS signature of the data at its target epoch, and no leanXMSS signature.
     let signature ← getAttestationSignature config state data (key before)
@@ -174,9 +178,10 @@ def constructSingleAttestation (config : Config) (state : BeaconState preset for
       committeeIndex, attesterIndex := validatorIndex, data, signature := fun _ => signature
       xmssSignature := fun pq => absurd before (Nat.not_lt_of_le pq) }
   else do
-    -- From PQ: the leanXMSS signature of the data at the leaf of its target epoch, and no BLS one.
+    -- From PQ: the leanXMSS signature of the data at the leaf, and no BLS one.
     let pq := Nat.le_of_not_lt before
-    let xmssSignature ← getAttestationXmssSignature config state prover data (xmssKey pq)
+    let xmssSignature ←
+      getAttestationXmssSignature config state prover data (xmssKey pq) (leafIndex pq)
     return {
       committeeIndex, attesterIndex := validatorIndex, data
       signature := fun early => absurd early before, xmssSignature := fun _ => xmssSignature }
@@ -344,6 +349,44 @@ def getAggregateStark (config : Config) (state : BeaconState preset fork) (pq : 
   -- It fits in the limit of a proof.
   if fits : proof.data.size ≤ preset.MAX_STARK_PROOF_SIZE.toNat then return ⟨proof.data, fits⟩
   else throw (.proofTooLarge proof.data.size preset.MAX_STARK_PROOF_SIZE.toNat)
+
+/-! ## Aggregators -/
+
+/-- Whether a validator aggregates the votes of a committee at a slot.
+
+Before PQ its selection proof of the slot decides, for the size of the committee.
+
+From PQ it aggregates when the aggregation committee of the committee holds it, with no proof.
+
+It fails when the committee has no value. -/
+def isAggregatorOf (config : Config) (state : BeaconState preset fork) (slot : Slot)
+    (index : CommitteeIndex) (validatorIndex : ValidatorIndex)
+    (slotSignature : Until .pq fork BLSSignature) : Except AccessorError Bool :=
+  if pq : .pq ≤ fork then do
+    -- From PQ: the validator is a member of the aggregation committee.
+    let members ← getAggregationCommittee state pq slot index
+    return members.data.contains validatorIndex
+  else do
+    -- Before PQ: the selection proof selects the validator, for the size of the committee.
+    let committee ← getBeaconCommittee config state slot index
+    return isAggregator committee.size (slotSignature (Nat.lt_of_not_le pq))
+
+/-- From PQ: whether an aggregator broadcasts its aggregate, given the aggregates it received.
+
+It does unless one received aggregate with the same data and committee bits covers its bits.
+
+Two received aggregates do not cover it together: a block holds one aggregate per committee.
+
+Gossip ignores an aggregate whose bits an earlier aggregate covers. -/
+def shouldBroadcastAggregate (pq : .pq ≤ fork) (aggregate : Attestation preset fork)
+    (received : List (Attestation preset fork)) : Bool :=
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
+  -- The bits of each received aggregate with the same data and committee bits.
+  let receivedBits := received.filterMap fun other =>
+    if other.data = aggregate.data ∧ other.committeeBits electra = aggregate.committeeBits electra
+    then some other.aggregationBits.bits.toList else none
+  -- None of them sets every bit that the aggregate sets.
+  !isNonStrictSuperset receivedBits aggregate.aggregationBits.bits.toList
 
 /-! ## Sync committee contributions -/
 

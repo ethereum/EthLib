@@ -31,15 +31,23 @@ Not yet released.
   With distinct BLS keys at the last common state, `accountableKeys_eq_image` gives the accountable keys as the keys of the accountable indices, and `stake_accountableKeys` and `stake_unslashedKeys` give equal stakes, weighed by index with `indexWeight`.
   `PqInSharedPrefix` names the hypothesis that the PQ upgrade lies in the shared prefix, so that the leanXMSS key of an index is the same on both branches.
 
-- In Lean, `Consensus/Proofs/XmssLeaves.lean` shows that the honest duties of a validator never share a leanXMSS leaf.
-  `XmssDuty.eq_of_leafIndex_eq` gives that two duties at one leaf are the same duty, when each attestation leaf stays among the leaves of attestations (`XmssDuty.Disjoint`).
-  `XmssDuty.exists_leafIndex_of_inRange` gives each duty a leaf after the reserved leaves and inside the tree of 2^32 leaves, for the first 335,540,224 slots and the first 2^29 target epochs.
-  Each duty function signs the signing root of its object, under its domain, at the leaf of its duty (`getBlockXmssSignature_signsAt` and the others).
+- In Lean, `Consensus/Proofs/XmssLeaves.lean` shows that an honest signer whose counter of leaves only moves forward never draws one leanXMSS leaf twice, so its signatures at two draws use two leaves.
+  `XmssLeafHistory` lists the leaves drawn with `getNextXmssLeafIndex`, where the counter may also move on between draws, never back, as after a restore.
+  `XmssLeafHistory.increasing` shows that the leaves drawn strictly increase, `XmssLeafHistory.nodup` and `XmssLeafHistory.getElem_ne` that no leaf is drawn twice, `XmssLeafHistory.bounds` that each lies between the first counter and the last, and `XmssLeafHistory.append` joins two histories.
+  `XmssLeafHistory.signs_ne` gives two signatures made at two draws two different leaves.
+  `getNextXmssLeafIndex_ok_iff` and `getNextXmssLeafIndex_ok_of_lt` state a draw, which fails only when the counter is at the last 64-bit leaf, `2^64 - 1`.
+  Each duty function signs the signing root of its object, under its domain, at the leaf given (`getBlockXmssSignature_signsAt` and the others).
+
 - In Lean, `Consensus/HonestVrf.lean` derives the tree of secrets of a validator from its VRF seed, for the VRF root and the reveals that EIP-8530 adds: `computeVrfSecret`, `computeVrfNode`, `computeVrfRoot` and `computeVrfProof`.
   `isValidVrfProof_computeVrfProof` (`Consensus/Proofs/HonestVrf.lean`) shows that the honest reveal of a slot below `2^31` is valid under the VRF root of the seed.
   `computeVrfNode_zero` and `computeVrfNode_succ` give the recursion of a node, `computeVrfProof_zero` the secret of a reveal, and `computeVrfNode_branch` that entry `h + 1` of its branch is the sibling of the ancestor of the leaf at height `h`.
   `hashVrfChildren` names the hash of two children, which `isValidVrfProof` now reads; its behaviour is the same.
 
+- In Lean, from PQ the aggregators of a committee are staggered by their position in its aggregation committee.
+  `getAggregationCutoffMs` gives when the aggregator at a position stops collecting votes, and `getAggregationCutoffMs_le_getAggregateDueMs` that this is no later than its aggregate is due.
+  `getAggregateDueMs_of_lt_pq` shows that the position plays no part before PQ, and `getAggregateDueMs_of_pq_le` unfolds the time from PQ.
+  `isAggregatorOf` decides whether a validator aggregates for a committee: by its selection proof before PQ, by membership of the aggregation committee from PQ (`isAggregatorOf_of_pq_le`).
+  `shouldBroadcastAggregate` decides whether an aggregator broadcasts its aggregate, and `shouldBroadcastAggregate_eq_false_iff` shows that it keeps it exactly when one received aggregate of the same data and committee covers its bits.
 - In Lean, `getAggregateStark` proves the signatures of the attesters of an aggregate, and `verifyAggregates_getAggregateStark` (`Consensus/Proofs/HonestAggregation.lean`) shows that the proof passes the check of its one statement when the prover proves what it is given (`XMSSProver.ProveCompleteOn`).
   From PQ, `verifyAggregates_constructAggregateOfSingleAttestations` (`Consensus/Proofs/HonestAggregateSignatures.lean`) shows that the proof of an aggregate of honest single attestations passes the check of its statements, when each signer's leanXMSS key accepts its signatures at the leaf used and the prover of the aggregator proves what it is given (`XMSSProver.ProveCompleteOn`).
   `getAggregateXmssSignatures_ok` gives those signatures in committee order, and `committeeAttesters_ofFn` gives the attesters of bits that test each seat, in order.
@@ -2186,8 +2194,8 @@ Not yet released.
   `GoodAt.of_attemptApproval` is new.
   `executeFrame` builds the call of a frame with the new `frameCall`, `frameOrigin` and `frameWarm`, and `processFrameTransaction` starts the loop at `FrameLoop.start`; the behaviour is the same.
 
-- In Lean, the honest PQ duties sign with leanXMSS at the leaves of EIP-8530.
-  - `constructSingleAttestation` and `getSignedProposerPreferences` take an `XMSSProver`, the BLS key as `Until .pq fork Signatures.SecretKey` and the leanXMSS key as `Since .pq fork Bytes32`; from PQ they sign with the leanXMSS key.
+- In Lean, the honest PQ duties sign with leanXMSS, at a leaf that the signer gives.
+  - `constructSingleAttestation` and `getSignedProposerPreferences` take an `XMSSProver`, the BLS key as `Until .pq fork Signatures.SecretKey`, the leanXMSS key as `Since .pq fork Bytes32`, and the leaf as `leafIndex : Since .pq fork UInt64`; from PQ they sign with the leanXMSS key.
   - `XMSSProver` gains the field `proveAggregates`, which `getAggregateStark` calls.
   - `ValidatorDutyError` gains `transition error`, with code 15, and `proofTooLarge size limit`, with code 16.
   - From PQ `constructAggregateOfSingleAttestations` builds the aggregate, with no signature, and `getAggregateXmssSignatures` gives the leanXMSS signatures of its attesters in committee order, which `getAggregateStark` proves.
@@ -2202,13 +2210,15 @@ Not yet released.
     There they take the leanXMSS key pairs of the signers, `XMSSProver.ProveCompleteOn` for the prover of the aggregator, and that the proof is `getAggregateStark` of `getAggregateXmssSignatures`.
   - `honestAttestation_spec` keeps its statement, and now also holds from PQ, where the honest attestation is built.
   - `honestAttestation_exists_ok` no longer takes `fork < .pq`.
-    From PQ it takes that the target epoch of the data has a leanXMSS leaf (`computeXmssAttestationLeafIndex`), and its hypothesis `apart` on the BLS signatures takes `fork < .pq`.
+    Its hypothesis `apart` on the BLS signatures takes `fork < .pq`.
   - `committeeSingles` names the single attestations of a committee that vote for given data, which `constructAggregateOfSingleAttestations` and `getAggregateXmssSignatures` both select.
     The statements that spelled out that filter now read `committeeSingles`, and `mem_filter_data_committee_of_find?_singleMatchesRequest` is now `mem_committeeSingles_of_find?_singleMatchesRequest`.
   - `lt_pq_of_constructSingleAttestation` is removed, as a single attestation now exists at PQ, and `constructSingleAttestation_spec` gives the signature of each fork.
   - `getSignedProposerPreferences_ok` is now `getSignedProposerPreferences_ok_of_lt_pq`, with `getSignedProposerPreferences_ok_of_pq_le` beside it.
   - `Store.onAttestation_steps` also gives that the attestation passes `validateBlockShuffling`, after `validateOnAttestation`.
   - The export of a single attestation refuses PQ, where it has no prover.
+
+- In Lean, `getAggregateDueMs` takes the position of the aggregator in its aggregation committee, which counts only from PQ; `getAggregateDueMs_of_lt` takes it too.
 
 - In Lean, `processMessageCall_stateGasUsed_nonneg` takes `Evm.SenderStorageReady` of the message and its state instead of `message.txEnv.frame = none`.
   `Evm.senderStorageReady_of_plain` gives that condition for a message in no frame transaction, so no caller loses a case.

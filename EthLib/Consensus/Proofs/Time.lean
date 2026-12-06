@@ -447,11 +447,46 @@ theorem getAttestationDueMs_of_lt {fork : Fork} (before : fork < .glamsterdam) :
   simp only [getAttestationDueMs, later, ↓reduceIte]
 
 /-- Before Gloas, an aggregate is due at the part that the configuration gives before Gloas. -/
-theorem getAggregateDueMs_of_lt {fork : Fork} (before : fork < .glamsterdam) :
-    getAggregateDueMs config fork =
+theorem getAggregateDueMs_of_lt {fork : Fork} {position : UInt64} (before : fork < .glamsterdam) :
+    getAggregateDueMs config fork position =
       getSlotComponentDurationMs config config.AGGREGATE_DUE_BPS := by
   have later : ¬ fork ≥ .glamsterdam := Nat.not_le_of_lt before
-  simp only [getAggregateDueMs, later, ↓reduceIte]
+  have early : ¬ fork ≥ .pq := fun pq => later (Nat.le_trans (by decide) pq)
+  simp only [getAggregateDueMs, later, early, ↓reduceIte]
+
+/-- Before PQ, the time at which an aggregate is due does not read the position. -/
+theorem getAggregateDueMs_of_lt_pq {fork : Fork} {position : UInt64} (before : fork < .pq) :
+    getAggregateDueMs config fork position = getAggregateDueMs config fork 0 := by
+  have early : ¬ fork ≥ .pq := Nat.not_le_of_lt before
+  simp only [getAggregateDueMs, early, ↓reduceIte]
+
+/-- From PQ, an aggregate is due at its part of the slot plus the delay of the position. -/
+theorem getAggregateDueMs_of_pq_le {fork : Fork} {position : UInt64} (pq : .pq ≤ fork) :
+    getAggregateDueMs config fork position = (do
+      let delay ← getAggregatorDelayMs config position
+      addChecked (← getSlotComponentDurationMs config config.AGGREGATE_DUE_BPS_PQ) delay) := by
+  simp only [getAggregateDueMs, show fork ≥ .pq from pq, ↓reduceIte]
+
+/-- From PQ, an aggregator stops collecting votes no later than its aggregate is due.
+
+This needs the part of the cutoff at most the part at which aggregates are due. -/
+theorem getAggregationCutoffMs_le_getAggregateDueMs {fork : Fork} {position cutoff due : UInt64}
+    (pq : .pq ≤ fork) (le : config.AGGREGATION_CUTOFF_BPS ≤ config.AGGREGATE_DUE_BPS_PQ)
+    (stopped : getAggregationCutoffMs config position = .ok cutoff)
+    (dueOk : getAggregateDueMs config fork position = .ok due) : cutoff ≤ due := by
+  rw [getAggregateDueMs_of_pq_le pq] at dueOk
+  unfold getAggregationCutoffMs at stopped
+  -- Both add the same delay to their part of the slot.
+  obtain ⟨delay, delayed, dueOk⟩ := bind_ok_iff.mp dueOk
+  obtain ⟨delay', delayed', stopped⟩ := bind_ok_iff.mp stopped
+  rw [delayed, Except.ok.injEq] at delayed'
+  subst delayed'
+  obtain ⟨duePart, duePartOk, dueOk⟩ := bind_ok_iff.mp dueOk
+  obtain ⟨cutoffPart, cutoffPartOk, stopped⟩ := bind_ok_iff.mp stopped
+  have parts := getSlotComponentDurationMs_mono le cutoffPartOk duePartOk
+  rw [addChecked_ok_iff] at dueOk stopped
+  rw [UInt64.le_iff_toNat_le] at parts ⊢
+  omega
 
 /-- Before Gloas, a sync committee message is due at the part given before Gloas. -/
 theorem getSyncMessageDueMs_of_lt {fork : Fork} (before : fork < .glamsterdam) :

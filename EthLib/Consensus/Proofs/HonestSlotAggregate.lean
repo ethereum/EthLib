@@ -676,8 +676,7 @@ theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid prese
       exact honestAttestation_exists_ok (fun before => absurd electra before) committeeOk
         (fun gloas => (sized pair kept).trans (fits gloas))
         (fun _ => Uint64.toUInt64_lt_of_lt (Nat.lt_of_lt_of_le below countBelow))
-        someSigner (fun pq => absurd pq (Nat.not_le_of_lt beforePq))
-        (fun _ => committeesApart pair.2 (within pair kept) someSigner)
+        someSigner (fun _ => committeesApart pair.2 (within pair kept) someSigner)
   have made := List.forall₂_map_left_iff.mp (List.mapM_eq_ok_iff_forall₂.mp aggregatesOk)
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)

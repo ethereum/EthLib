@@ -122,11 +122,37 @@ def getAttestationDueMs (config : Config) (fork : Fork) : Except ArithError UInt
   getSlotComponentDurationMs config <|
     if fork ≥ .glamsterdam then config.ATTESTATION_DUE_BPS_GLOAS else config.ATTESTATION_DUE_BPS
 
-/-- The time into a slot at which an aggregate is due. -/
-def getAggregateDueMs (config : Config) (fork : Fork) : Except ArithError UInt64 :=
-  -- From Gloas, the earlier deadline, as EIP-7732 specifies.
-  getSlotComponentDurationMs config <|
-    if fork ≥ .glamsterdam then config.AGGREGATE_DUE_BPS_GLOAS else config.AGGREGATE_DUE_BPS
+/-- From PQ: the delay of the aggregator at a position of its aggregation committee.
+
+Each later position waits one more aggregator delay, a part of the slot set by the configuration.
+-/
+def getAggregatorDelayMs (config : Config) (position : UInt64) : Except ArithError UInt64 := do
+  -- `position * part(AGGREGATOR_DELAY_BPS)`.
+  mulChecked position (← getSlotComponentDurationMs config config.AGGREGATOR_DELAY_BPS)
+
+/-- The time into a slot at which an aggregate is due.
+
+From PQ the aggregators of a committee are staggered by their position in its aggregation committee.
+
+Before PQ the position plays no part. -/
+def getAggregateDueMs (config : Config) (fork : Fork) (position : UInt64) :
+    Except ArithError UInt64 :=
+  if fork ≥ .pq then do
+    -- From PQ, `part(AGGREGATE_DUE_BPS_PQ)` plus the delay of the position.
+    let delay ← getAggregatorDelayMs config position
+    addChecked (← getSlotComponentDurationMs config config.AGGREGATE_DUE_BPS_PQ) delay
+  else
+    -- From Gloas to Heze, the earlier deadline, as EIP-7732 specifies.
+    getSlotComponentDurationMs config <|
+      if fork ≥ .glamsterdam then config.AGGREGATE_DUE_BPS_GLOAS else config.AGGREGATE_DUE_BPS
+
+/-- From PQ: the time into a slot at which the aggregator at a position stops collecting votes.
+
+The cutoffs are staggered by position as the times at which the aggregates are due. -/
+def getAggregationCutoffMs (config : Config) (position : UInt64) : Except ArithError UInt64 := do
+  -- `part(AGGREGATION_CUTOFF_BPS)` plus the delay of the position.
+  let delay ← getAggregatorDelayMs config position
+  addChecked (← getSlotComponentDurationMs config config.AGGREGATION_CUTOFF_BPS) delay
 
 /-- From Altair: the time into a slot at which a sync committee message is due. -/
 def getSyncMessageDueMs (config : Config) (fork : Fork) : Except ArithError UInt64 :=

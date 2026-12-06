@@ -355,39 +355,35 @@ def signAtEpoch {α : Type} [SszType α] (config : Config) (state : BeaconState 
   let signingRoot ← (computeSigningRoot object domain).mapError .ssz
   (Signatures.sign key (packBytes signingRoot)).mapError .bls
 
-/-- From PQ: the leaf of the leanXMSS tree at which a validator signs a kind of message at a slot.
+/-- From PQ: a counter of the leaves of a leanXMSS key, above every leaf that the key signed at.
 
-Each slot has `XMSS_LEAVES_PER_SLOT` leaves after those of the other uses; a kind takes one.
+A signer keeps it across restarts, and moves it with the key. -/
+structure XMSSLeafCounter where
+  /-- The next leaf to sign at; every leaf below it may be used. -/
+  nextLeafIndex : UInt64
+  deriving DecidableEq, Repr
 
-A slot so late that the leaf leaves the 64-bit range is an error. -/
-def computeXmssLeafIndex (slot : Slot) (leafOffset : UInt64) : Except ArithError UInt64 := do
-  -- The leaves before those of the slots: reserved, for attestations, then for bids.
-  let first ← addChecked XMSS_RESERVED_LEAVES XMSS_ATTESTATION_LEAVES
-  let first ← addChecked first XMSS_BUILDER_BID_LEAVES
-  -- Then `XMSS_LEAVES_PER_SLOT` leaves for each slot before this one, and the offset of the kind.
-  let slotStart ← addChecked first (← mulChecked slot XMSS_LEAVES_PER_SLOT)
-  addChecked slotStart leafOffset
+/-- From PQ: the next unused leaf of a leanXMSS key, and the counter moved past it.
 
-/-- From PQ: the leaf of the leanXMSS tree at which a validator attests for a target epoch.
+It is one way to choose leaves: a signer must never sign two messages at one leaf.
 
-The leaves of attestations follow the reserved leaves, one for each target epoch.
-
-An epoch so late that the leaf leaves the 64-bit range is an error. -/
-def computeXmssAttestationLeafIndex (epoch : Epoch) : Except ArithError UInt64 :=
-  -- The reserved leaves, then one leaf for each target epoch before this one.
-  addChecked XMSS_RESERVED_LEAVES epoch
+The counter fails rather than wrap past the last 64-bit leaf. -/
+def getNextXmssLeafIndex (counter : XMSSLeafCounter) :
+    Except ArithError (UInt64 × XMSSLeafCounter) := do
+  -- The leaf is the counter, which moves on by one.
+  let next ← addChecked counter.nextLeafIndex 1
+  return (counter.nextLeafIndex, { nextLeafIndex := next })
 
 /-- From PQ: the leanXMSS signature of an object by a secret key, under a domain type at an epoch.
 
-It signs at the given leaf, whose computation may fail. -/
+It signs at the given leaf. -/
 def xmssSignAtEpoch {α : Type} [SszType α] (config : Config) (state : BeaconState preset fork)
     (prover : XMSSProver) (domainType : DomainType) (epoch : Epoch) (object : α)
-    (leaf : Except ArithError UInt64) (key : Bytes32) : Except ValidatorDutyError XMSSSignature := do
+    (leafIndex : UInt64) (key : Bytes32) : Except ValidatorDutyError XMSSSignature := do
   -- The domain of the type at the epoch, from the state.
   let domain ← (getDomain config state domainType (some epoch)).mapError .accessor
   -- The leanXMSS signature of the signing root of the object under that domain, at the leaf.
   let signingRoot ← (computeSigningRoot object domain).mapError .ssz
-  let leafIndex ← leaf.mapError .arith
   return prover.sign key leafIndex signingRoot
 
 /-- The RANDAO reveal of a block: the signature of the epoch of its slot. -/
@@ -410,13 +406,13 @@ def getBlockSignature (config : Config) (state : BeaconState preset fork)
 
 /-- From PQ: the leanXMSS signature of a block by its proposer, in the epoch of its slot.
 
-It signs at the leaf of blocks for that slot. -/
+It signs at the given leaf. -/
 def getBlockXmssSignature (config : Config) (state : BeaconState preset fork)
-    (prover : XMSSProver) (block : BeaconBlock preset fork) (key : Bytes32) :
+    (prover : XMSSProver) (block : BeaconBlock preset fork) (key : Bytes32) (leafIndex : UInt64) :
     Except ValidatorDutyError XMSSSignature :=
-  -- The signature under the proposer domain at the epoch of the slot, at the leaf of blocks.
+  -- The signature under the proposer domain at the epoch of the slot.
   xmssSignAtEpoch config state prover DOMAIN_BEACON_PROPOSER (computeEpochAtSlot preset block.slot)
-    block (computeXmssLeafIndex block.slot LEAF_OFFSET_BEACON_PROPOSER) key
+    block leafIndex key
 
 /-- Before PQ: the signature of attestation data, in its target epoch.
 
@@ -429,14 +425,13 @@ def getAttestationSignature (config : Config) (state : BeaconState preset fork)
 
 /-- From PQ: the leanXMSS signature of attestation data, in its target epoch.
 
-It signs at the leaf of attestations for that target epoch. -/
+It signs at the given leaf. -/
 def getAttestationXmssSignature (config : Config) (state : BeaconState preset fork)
-    (prover : XMSSProver) (attestationData : AttestationData) (key : Bytes32) :
-    Except ValidatorDutyError XMSSSignature :=
-  let epoch := attestationData.target.epoch
-  -- The signature under the attester domain at the target epoch, at the leaf of that epoch.
-  xmssSignAtEpoch config state prover DOMAIN_BEACON_ATTESTER epoch attestationData
-    (computeXmssAttestationLeafIndex epoch) key
+    (prover : XMSSProver) (attestationData : AttestationData) (key : Bytes32)
+    (leafIndex : UInt64) : Except ValidatorDutyError XMSSSignature :=
+  -- The signature under the attester domain at the target epoch.
+  xmssSignAtEpoch config state prover DOMAIN_BEACON_ATTESTER attestationData.target.epoch
+    attestationData leafIndex key
 
 /-- The selection proof of a slot: the signature of the slot, in its epoch.
 
@@ -476,21 +471,24 @@ def getAggregateAndProofSignature (config : Config) (state : BeaconState preset 
 
 /-- From PQ: the leanXMSS signature of an aggregate and proof, in the epoch of the aggregate's slot.
 
-It signs at the leaf of aggregates for that slot. -/
+It signs at the given leaf. -/
 def getAggregateAndProofXmssSignature (config : Config) (state : BeaconState preset fork)
-    (prover : XMSSProver) (aggregateAndProof : AggregateAndProof preset fork) (key : Bytes32) :
-    Except ValidatorDutyError XMSSSignature :=
-  let slot := aggregateAndProof.aggregate.data.slot
+    (prover : XMSSProver) (aggregateAndProof : AggregateAndProof preset fork) (key : Bytes32)
+    (leafIndex : UInt64) : Except ValidatorDutyError XMSSSignature :=
   -- The signature under the aggregate and proof domain at the epoch of the aggregate's slot.
-  xmssSignAtEpoch config state prover DOMAIN_AGGREGATE_AND_PROOF (computeEpochAtSlot preset slot)
-    aggregateAndProof (computeXmssLeafIndex slot LEAF_OFFSET_AGGREGATE_AND_PROOF) key
+  xmssSignAtEpoch config state prover DOMAIN_AGGREGATE_AND_PROOF
+    (computeEpochAtSlot preset aggregateAndProof.aggregate.data.slot) aggregateAndProof leafIndex
+    key
 
 /-- An aggregate and proof with the signature of its aggregator.
 
-The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key. -/
+The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key.
+
+From PQ it signs at the given leaf. -/
 def getSignedAggregateAndProof (config : Config) (state : BeaconState preset fork)
     (prover : XMSSProver) (message : AggregateAndProof preset fork)
-    (key : Until .pq fork Signatures.SecretKey) (xmssKey : Since .pq fork Bytes32) :
+    (key : Until .pq fork Signatures.SecretKey) (xmssKey : Since .pq fork Bytes32)
+    (leafIndex : Since .pq fork UInt64) :
     Except ValidatorDutyError (SignedAggregateAndProof preset fork) :=
   if before : fork < .pq then do
     -- Before PQ: the BLS signature, and no leanXMSS signature.
@@ -501,7 +499,8 @@ def getSignedAggregateAndProof (config : Config) (state : BeaconState preset for
   else do
     -- From PQ: the leanXMSS signature, and no BLS signature.
     let pq := Nat.le_of_not_lt before
-    let xmssSignature ← getAggregateAndProofXmssSignature config state prover message (xmssKey pq)
+    let xmssSignature ←
+      getAggregateAndProofXmssSignature config state prover message (xmssKey pq) (leafIndex pq)
     return { message, signature := fun early => absurd early before, xmssSignature := fun _ =>
       xmssSignature }
 
@@ -556,14 +555,13 @@ def getPayloadAttestationMessageSignature (config : Config) (state : BeaconState
 
 /-- From PQ: the leanXMSS signature of the data of a payload attestation message, in its epoch.
 
-It signs at the leaf of payload attestations for the slot of the data. -/
+It signs at the given leaf. -/
 def getPayloadAttestationMessageXmssSignature (config : Config) (state : BeaconState preset fork)
-    (prover : XMSSProver) (message : PayloadAttestationMessage fork) (key : Bytes32) :
-    Except ValidatorDutyError XMSSSignature :=
-  let slot := message.data.slot
-  -- The signature of the data alone under the PTC attester domain, at the leaf of the slot.
-  xmssSignAtEpoch config state prover DOMAIN_PTC_ATTESTER (computeEpochAtSlot preset slot)
-    message.data (computeXmssLeafIndex slot LEAF_OFFSET_PTC_ATTESTER) key
+    (prover : XMSSProver) (message : PayloadAttestationMessage fork) (key : Bytes32)
+    (leafIndex : UInt64) : Except ValidatorDutyError XMSSSignature :=
+  -- The signature of the data alone under the PTC attester domain at the epoch of its slot.
+  xmssSignAtEpoch config state prover DOMAIN_PTC_ATTESTER
+    (computeEpochAtSlot preset message.data.slot) message.data leafIndex key
 
 /-- From Gloas to Heze: the signature of the preferences of a proposer.
 
@@ -582,26 +580,27 @@ def getProposerPreferencesSignature (config : Config) (state : BeaconState prese
 
 The domain is that of preferences, at the fork version of the proposal epoch.
 
-It signs at the leaf of preferences for the proposal slot, whatever the dependent root. -/
+It signs at the given leaf. -/
 def getProposerPreferencesXmssSignature (config : Config) (state : BeaconState preset fork)
-    (prover : XMSSProver) (preferences : ProposerPreferences) (key : Bytes32) :
-    Except ValidatorDutyError XMSSSignature := do
+    (prover : XMSSProver) (preferences : ProposerPreferences) (key : Bytes32)
+    (leafIndex : UInt64) : Except ValidatorDutyError XMSSSignature := do
   -- The signing root under the preferences domain, at the fork version of the proposal epoch.
   let root ← (proposerPreferencesSigningRoot config state preferences).mapError .ssz
-  -- The leanXMSS signature of that root, at the leaf of preferences for the proposal slot.
-  let leafIndex ←
-    (computeXmssLeafIndex preferences.proposalSlot LEAF_OFFSET_PROPOSER_PREFERENCES).mapError .arith
+  -- The leanXMSS signature of that root, at the leaf.
   return prover.sign key leafIndex root
 
 /-- From Gloas: the signed preferences of a proposer for a slot, on the chain of a head.
 
 The dependent root is the block that fixes the proposers of the epoch of the slot, on that chain.
 
-The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key. -/
+The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key.
+
+From PQ it signs at the given leaf. -/
 def getSignedProposerPreferences (config : Config) (store : Store preset fork)
     (state : BeaconState preset fork) (prover : XMSSProver) (headRoot : Root) (proposalSlot : Slot)
     (validatorIndex : ValidatorIndex) (feeRecipient : ExecutionAddress) (targetGasLimit : UInt64)
-    (key : Until .pq fork Signatures.SecretKey) (xmssKey : Since .pq fork Bytes32) :
+    (key : Until .pq fork Signatures.SecretKey) (xmssKey : Since .pq fork Bytes32)
+    (leafIndex : Since .pq fork UInt64) :
     Except ValidatorDutyError (SignedProposerPreferences fork) := do
   -- The dependent root of the epoch of the proposal slot, on the chain of the head.
   let dependentRoot ← (store.getShufflingDependentRoot headRoot
@@ -617,7 +616,8 @@ def getSignedProposerPreferences (config : Config) (store : Store preset fork)
   else do
     -- From PQ: the leanXMSS signature, and no BLS signature.
     let pq := Nat.le_of_not_lt before
-    let xmssSignature ← getProposerPreferencesXmssSignature config state prover message (xmssKey pq)
+    let xmssSignature ←
+      getProposerPreferencesXmssSignature config state prover message (xmssKey pq) (leafIndex pq)
     return { message, signature := fun early => absurd early before, xmssSignature := fun _ =>
       xmssSignature }
 

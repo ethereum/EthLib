@@ -124,7 +124,7 @@ def constructSingleAttestationOf
   let data ← decodeInput AttestationData data
   let key ← secretKeyOf secretKey
   let single ← toResult none (constructSingleAttestation config state .zero data committeeIndex
-    validatorIndex (fun _ => key) fun pq => absurd before (Nat.not_lt_of_le pq))
+    validatorIndex (fun _ => key) (.absent before) (.absent before))
   toResult none ((SszType.serialize single).mapError fun e =>
     UnreadArgument.mk s!"attestation rejected: {reprStr e}")
 

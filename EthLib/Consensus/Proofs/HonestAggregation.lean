@@ -1013,4 +1013,43 @@ theorem verifyAggregates_getAggregateStark {checks : XMSSChecks} {prover : XMSSP
     exact proves #[statement] #[signatures] (.cons signed .nil)
   · simp [throw, throwThe, MonadExceptOf.throw] at made
 
+/-! ## Aggregators -/
+
+/-- From PQ, a validator aggregates for a committee exactly when its aggregation committee has it.
+
+The selection proof plays no part. -/
+theorem isAggregatorOf_of_pq_le {state : BeaconState preset fork} {slot : Slot}
+    {index : CommitteeIndex} {validatorIndex : ValidatorIndex}
+    {slotSignature : Until .pq fork BLSSignature} (pq : .pq ≤ fork) :
+    isAggregatorOf config state slot index validatorIndex slotSignature =
+      (getAggregationCommittee state pq slot index).map (·.data.contains validatorIndex) := by
+  simp only [isAggregatorOf, pq, ↓reduceDIte]
+  cases getAggregationCommittee state pq slot index <;> rfl
+
+/-- From PQ, an aggregator keeps its aggregate exactly when one received aggregate covers it.
+
+That aggregate has the same data and committee bits, and sets every bit that the aggregate sets.
+
+Each received aggregate is compared alone, never with the bits of the others. -/
+theorem shouldBroadcastAggregate_eq_false_iff {pq : .pq ≤ fork}
+    {aggregate : Attestation preset fork} {received : List (Attestation preset fork)} :
+    shouldBroadcastAggregate pq aggregate received = false ↔
+      ∃ other ∈ received, other.data = aggregate.data ∧
+        other.committeeBits (Nat.le_trans (by decide) pq) =
+          aggregate.committeeBits (Nat.le_trans (by decide) pq) ∧
+        isNonStrictSuperset [other.aggregationBits.bits.toList]
+          aggregate.aggregationBits.bits.toList = true := by
+  simp only [shouldBroadcastAggregate, Bool.not_eq_false', isNonStrictSuperset, List.any_eq_true,
+    List.mem_filterMap, List.any_cons, List.any_nil, Bool.or_false]
+  constructor
+  · rintro ⟨bits, ⟨other, mem, chosen⟩, covers⟩
+    split at chosen
+    · rename_i same
+      simp only [Option.some.injEq] at chosen
+      subst chosen
+      exact ⟨other, mem, same.1, same.2, covers⟩
+    · simp at chosen
+  · rintro ⟨other, mem, data, bits, covers⟩
+    exact ⟨_, ⟨other, mem, by simp [data, bits]⟩, covers⟩
+
 end EthLib.Consensus
