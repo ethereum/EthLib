@@ -44,7 +44,9 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 /-! ## The rise of an effective balance over the end of an epoch -/
 
 open ConsolidationQueueRise in
-/-- Inside one epoch the queue keeps its old entries, and new sources exit later. -/
+/-- Inside one epoch the queue keeps its old entries, and each new source exits after that epoch.
+
+If the run ends at PQ or later, the unregistered withdrawal delay must be at least the minimum. -/
 private theorem run_queueFrom {g x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (history : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state)

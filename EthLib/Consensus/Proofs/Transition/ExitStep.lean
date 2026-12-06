@@ -198,16 +198,10 @@ theorem upgradeToPq_exitStep {pre : BeaconState preset .hegota} {after : BeaconS
   · intro i v w before found
     have holds := migrated i v w before found
     obtain ⟨flag, -, -⟩ := holds.kept
-    obtain ⟨lower, -, kept, -⟩ := holds.epochs
+    obtain ⟨-, -, kept, -⟩ := holds.epochs
     refine ⟨fun slashed assigned => ⟨flag.trans slashed, ?_, kept slashed⟩,
       fun _ unslashed slashed => absurd (flag.symm.trans slashed) (by simp [unslashed])⟩
-    -- An exit at or below a set exit is set.
-    intro far
-    rw [far] at lower
-    exact assigned (UInt64.le_antisymm (UInt64.le_iff_toNat_le.mpr (by
-      have := v.exitEpoch.toNat_lt
-      change v.exitEpoch.toNat ≤ 2 ^ 64 - 1
-      omega)) lower)
+    exact holds.exitEpoch_ne assigned
   · intro _ j w outside found
     have inside := (Array.getElem?_eq_some_iff.mp found).1
     omega
@@ -216,11 +210,7 @@ theorem upgradeToPq_exitStep {pre : BeaconState preset .hegota} {after : BeaconS
     obtain ⟨-, -, credentials⟩ := holds.kept
     obtain ⟨lower, -, -, -⟩ := holds.epochs
     refine ⟨fun far => ?_, lower, fun compounding => ?_⟩
-    · rw [far] at lower
-      exact assigned (UInt64.le_antisymm (UInt64.le_iff_toNat_le.mpr (by
-        have := v.exitEpoch.toNat_lt
-        change v.exitEpoch.toNat ≤ 2 ^ 64 - 1
-        omega)) lower)
+    · exact holds.exitEpoch_ne assigned far
     · simpa only [hasCompoundingWithdrawalCredential, credentials] using compounding
 
 /-- An upgrade keeps the facts about exits, withdrawals and slashings, at every fork. -/

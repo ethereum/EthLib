@@ -6,7 +6,6 @@ public import EthLib.Consensus.Proofs.Transition.Genesis
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
 import EthLib.Consensus.Proofs.Transition.Committees
 import EthLib.Consensus.Proofs.Transition.EpochPending
-import Batteries.Data.UInt
 
 /-!
 # Pending consolidation sources and lifecycle
@@ -16,6 +15,8 @@ Every pending source remains in the validator registry along a run.
 Electra starts an empty queue, requests append existing indices, and processing drops a prefix.
 
 With positive withdrawal delay, sources are distinct and keep their activation and exit ordering.
+
+From PQ, this needs the unregistered withdrawal delay to be at least the minimum delay.
 
 An assigned exit prevents a source from being queued twice, and slashing only delays withdrawal.
 
@@ -417,7 +418,7 @@ The property must cross such a carry.
 
 The upgrade to PQ carries the queue and the size of the registry, but not the exit epochs.
 
-The property must cross that carry too.
+The property must cross that carry, and it may read the upgrade itself.
 -/
 private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f → Prop)
     (vacuous : ∀ {f : Fork} (s : BeaconState preset f), f < .pectra → P s)
@@ -1449,7 +1450,9 @@ private theorem consolidations {electra : .pectra ≤ fork}
 
 /-- A consolidation request appends its source, which exits at the new earliest epoch.
 
-If the queue was ordered, the new exit is no earlier than any queued exit. -/
+It keeps the invariant of the queue.
+
+If the queue was ordered, it stays ordered, and the source withdraws after the current epoch. -/
 private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : ValidatorIndex}
     {source : Validator}
     (holds : PendingConsolidationInvariant config state)
@@ -1696,6 +1699,8 @@ private theorem epoch {track : Prop}
         apart.kept (edge.withdrawalFrame electra pass).1 (edge.withdrawalFrame electra pass).2.1⟩
   exact ⟨fun tracked => done.2.2.1 tracked List.not_mem_nil, done.2.2.2⟩
 
+end PendingConsolidationsOrdered
+
 section BlockWalk
 
 private abbrev KeepsFrame (Held : BeaconState preset fork → Prop) :=
@@ -1707,26 +1712,28 @@ variable (Held : BeaconState preset fork → Prop)
       Held s → processConsolidationRequest config s electra r = .ok t → Held t)
 
 include request in
-private theorem executionRequests (framedApart : KeepsFrame Held)
+private theorem processExecutionRequests_kept (framed : KeepsFrame Held)
     {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
     (holds : Held state) (ok : processExecutionRequests config state body electra = .ok after) :
     Held after := by
   simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at ok
   obtain ⟨_, deposits, _, withdrawals, consolidations⟩ := ok
-  have first := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart
+  have first := foldlM_ok_invariant Held (fun _ _ _ h ok => framed
     (QueueKept.depositRequest ok) (registryLifecycle_processDepositRequest ok)
     (WithdrawalKept.depositRequest ok) (frame_processDepositRequest ok).slot h)
     holds deposits
-  have second := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart
+  have second := foldlM_ok_invariant Held (fun _ _ _ h ok => framed
     (QueueKept.withdrawalRequest ok) (registryLifecycle_processWithdrawalRequest ok)
     (WithdrawalKept.withdrawalRequest ok) (frame_processWithdrawalRequest ok).slot h)
     first withdrawals
   exact foldlM_ok_invariant Held (fun _ _ _ h ok => request h ok) second consolidations
 
 include request in
-/-- A block preserves a queue property through framed steps and consolidation requests. -/
-private theorem blockWalk (framedApart : KeepsFrame Held) (electra : .pectra ≤ fork)
+/-- A block keeps a property of the queue that framed steps and consolidation requests keep.
+
+A block frame does not carry the queue, so each request reads its own queue lemma. -/
+private theorem processBlock_kept (framed : KeepsFrame Held) (electra : .pectra ≤ fork)
     (holds : Held state)
     {block : BeaconBlock preset fork}
     (ok : processBlock config checks engine state block = .ok after) : Held after := by
@@ -1737,64 +1744,69 @@ private theorem blockWalk (framedApart : KeepsFrame Held) (electra : .pectra ≤
   have head : Kept state input :=
     OperationsInput.step_of Kept (fun _ => id) trans
       (fun _ paid => QueueKept.parentPayload_of Kept (fun _ => id) trans
-        (fun queue frame validators => framedApart queue
+        (fun queue frame validators => framed queue
           (.of_data (congrArg (·.data) validators))
           (WithdrawalKept.of_data (congrArg (·.data) validators)) frame.slot)
-        (fun ok => framedApart (QueueKept.withdrawalRequest ok)
+        (fun ok => framed (QueueKept.withdrawalRequest ok)
           (registryLifecycle_processWithdrawalRequest ok) (WithdrawalKept.withdrawalRequest ok)
           (frame_processWithdrawalRequest ok).slot)
         (fun ok h => request h ok)
-        (fun ok => framedApart (QueueKept.voluntaryExitRequest ok)
+        (fun ok => framed (QueueKept.voluntaryExitRequest ok)
           (registryLifecycle_processVoluntaryExitRequest ok)
           (WithdrawalKept.voluntaryExitRequest ok) (frame_processVoluntaryExitRequest ok).slot)
         paid)
       (fun headed => by
         obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
-        exact framedApart rfl (.of_data rfl) .of_data rfl)
-      (fun _ executed => framedApart (QueueKept.blockExecution executed)
+        exact framed rfl (.of_data rfl) .of_data rfl)
+      (fun _ executed => framed (QueueKept.blockExecution executed)
         (.of_data (congrArg (·.data) (processBlockExecution_validators executed)))
         (WithdrawalKept.blockExecution executed)
         (frame_processBlockExecution executed).slot)
       (fun revealed => by
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
-        exact framedApart rfl (.of_data rfl) .of_data rfl)
+        exact framed rfl (.of_data rfl) .of_data rfl)
       (fun _ voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest]
-        exact framedApart rfl (.of_data rfl) .of_data rfl)
+        exact framed rfl (.of_data rfl) .of_data rfl)
       started
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of Kept (fun _ => id) trans
-      (fun deposited => framedApart (QueueKept.deposit electra deposited)
+      (fun deposited => framed (QueueKept.deposit electra deposited)
         (registryLifecycle_processDeposit deposited) (WithdrawalKept.blockDeposit electra deposited)
         (frame_processDeposit deposited).slot)
-      (fun exited => framedApart (QueueKept.voluntary exited)
+      (fun exited => framed (QueueKept.voluntary exited)
         (registryLifecycle_processVoluntaryExit exited)
         (WithdrawalKept.exit (processVoluntaryExit_initiates exited))
         (frame_processVoluntaryExit exited).slot)
-      (fun changed => framedApart (QueueKept.bls changed)
+      (fun changed => framed (QueueKept.bls changed)
         (registryLifecycle_processBlsToExecutionChange changed) (WithdrawalKept.bls changed)
         (frame_processBlsToExecutionChange changed).slot)
-      (fun requested h => executionRequests Held request framedApart h requested) operated
+      (fun requested h => processExecutionRequests_kept Held request framed h requested) operated
   have tail : Kept last after := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact framedApart rfl (.of_data rfl) .of_data rfl
+      exact framed rfl (.of_data rfl) .of_data rfl
     · cases synced
       exact id
-  have p := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart (QueueKept.proposer ok)
+  have p := foldlM_ok_invariant Held (fun _ _ _ h ok => framed (QueueKept.proposer ok)
     (registryLifecycle_processProposerSlashing ok) (WithdrawalKept.proposer ok)
     (frame_processProposerSlashing ok).slot h) (head holds) proposersOk
-  have a := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart (QueueKept.attester ok)
+  have a := foldlM_ok_invariant Held (fun _ _ _ h ok => framed (QueueKept.attester ok)
     (registryLifecycle_processAttesterSlashing ok) (WithdrawalKept.attester ok)
     (frame_processAttesterSlashing ok).slot h) p slashingsOk
-  have att := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart
+  have att := foldlM_ok_invariant Held (fun _ _ _ h ok => framed
     (QueueKept.attestation electra ok) (registryLifecycle_processAttestation ok)
     (WithdrawalKept.attestation ok) (frame_processAttestation ok).slot h) a attestedOk
   exact tail (rest att)
 
 end BlockWalk
 
+namespace PendingConsolidationsOrdered
+
+variable {bound : Nat}
+
+/-- A block keeps the order when it is tracked, and keeps the queue apart. -/
 private theorem block {track : Prop}
     (holds : (track → PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state) ∧
       PendingApart state)
@@ -1804,7 +1816,7 @@ private theorem block {track : Prop}
     (track → PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after) ∧
       PendingApart after := by
   by_cases electra : .pectra ≤ fork
-  · exact blockWalk (fun s => (track → PendingConsolidationsOrdered config
+  · exact processBlock_kept (fun s => (track → PendingConsolidationsOrdered config
       (getCurrentEpoch s).toNat s) ∧ PendingApart s)
       (fun h ok => request h delay ok) framedApart electra holds ok
   · exact ⟨fun _ => ⟨fun witness => absurd witness electra, fun witness => absurd witness electra⟩,
@@ -2053,7 +2065,7 @@ private theorem block (holds : PendingConsolidationInvariant config state)
     PendingConsolidationInvariant config after := by
   by_cases electra : .pectra ≤ fork
   case neg => exact fun witness => absurd witness electra
-  apply PendingConsolidationsOrdered.blockWalk (PendingConsolidationInvariant config) _
+  apply processBlock_kept (PendingConsolidationInvariant config) _
     (fun queue life wd slot h => h.framed queue.queue life wd slot) electra holds ok
   intro s t e r h done
   rcases consolidationRequest_cases done with rfl | ⟨_, _, -, switched⟩ |
@@ -2104,6 +2116,7 @@ private theorem upgrade {pre : ForkedBeaconState preset}
     have epoch : getCurrentEpoch t = getCurrentEpoch s := congrArg (computeEpochAtSlot preset) slot
     simpa only [queue, validators, epoch] using h (fun pq => absurd pq (Nat.not_le_of_lt early)) e
   · intro s t upgraded _ queue h cond e
+    -- The upgrade to PQ needs the unregistered delay to be at least the minimum delay.
     have d := cond (by decide)
     dsimp [D] at d
     have epoch : getCurrentEpoch t = getCurrentEpoch s := by
@@ -2114,25 +2127,8 @@ private theorem upgrade {pre : ForkedBeaconState preset}
     refine ⟨unique, fun c mem => ?_⟩
     obtain ⟨v, read, active, lower, assigned⟩ := sources c mem
     obtain ⟨w, read', migrated⟩ := upgradeToPq_validator upgraded read
-    refine ⟨w, read', ?_⟩
-    unfold PqMigrated at migrated
-    split at migrated
-    · subst w; exact ⟨active, lower, assigned⟩
-    · obtain ⟨fits, rfl⟩ := migrated
-      refine ⟨active, ?_, ?_⟩
-      · by_cases slashed : v.slashed
-        · simp only [slashed, ↓reduceIte, UInt64.toNat_min]; omega
-        · simp only [slashed, Bool.false_eq_true, ↓reduceIte, UInt64.toNat_min,
-            Uint64.toNat_add_of_lt (fits slashed)]; omega
-      · intro eq
-        have h := congrArg UInt64.toNat eq
-        change (min v.exitEpoch (getCurrentEpoch s)).toNat = 18446744073709551615 at h
-        rw [UInt64.toNat_min] at h
-        apply assigned
-        apply UInt64.toNat_inj.mp
-        change _ = 18446744073709551615
-        have := v.exitEpoch.toNat_lt
-        omega
+    exact ⟨w, read', by rw [migrated.activationEpoch]; exact active,
+      migrated.withdrawalDelay d lower, migrated.exitEpoch_ne assigned⟩
 
 end PendingConsolidationInvariant
 
@@ -2140,7 +2136,7 @@ end PendingConsolidationInvariant
 
 Each has an assigned exit and can withdraw no earlier than that exit plus the minimum delay.
 
-From PQ, the unregistered withdrawal delay must be at least the minimum delay. -/
+From PQ, it assumes that the unregistered withdrawal delay is at least the minimum delay. -/
 theorem Run.pendingConsolidation_invariant {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
