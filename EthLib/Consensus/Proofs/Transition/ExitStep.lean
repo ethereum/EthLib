@@ -265,7 +265,7 @@ theorem Step.exitStep {x y : ForkedBeaconState preset} (step : Step config check
     exact (CapStep.run (Run.nil.snoc (.block engine signed due ok)) caps
       (PqUncrossed.refl _)).1.toExitStep
 
-/-- The lifecycle of the validators, at every fork, except that a set exit epoch may fall.
+/-- The lifecycle of the validators, except that a set exit epoch may fall.
 
 The registry only grows, a set activation epoch stays, and a set exit epoch stays set. -/
 structure LoweredLifecycle {f h : Fork} (s : BeaconState preset f) (t : BeaconState preset h) :

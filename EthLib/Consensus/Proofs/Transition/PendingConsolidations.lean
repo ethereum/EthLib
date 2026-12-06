@@ -472,7 +472,8 @@ private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f �
     obtain ⟨_, _, rfl⟩ := upgraded
     exact carried (s := state) (show Fork.pectra ≤ .pectra by decide)
       (show Fork.pectra ≤ .fusaka by decide)
-      (show Fork.pectra < .pq by decide) (show Fork.fusaka < .pq by decide) rfl rfl rfl rfl holds
+      (show Fork.pectra < .pq by decide) (show Fork.fusaka < .pq by decide)
+      rfl rfl rfl rfl holds
   · obtain ⟨_, upgraded, rfl⟩ := ok
     unfold upgradeToGloas at upgraded
     obtain ⟨_, -, rest⟩ := bind_ok_iff.mp upgraded
@@ -480,12 +481,14 @@ private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f �
     obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
     exact carried (s := state) (show Fork.pectra ≤ .fusaka by decide)
       (show Fork.pectra ≤ .glamsterdam by decide)
-      (show Fork.fusaka < .pq by decide) (show Fork.glamsterdam < .pq by decide) rfl rfl rfl rfl holds
+      (show Fork.fusaka < .pq by decide) (show Fork.glamsterdam < .pq by decide)
+      rfl rfl rfl rfl holds
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact carried (s := state) (show Fork.pectra ≤ .glamsterdam by decide)
       (show Fork.pectra ≤ .hegota by decide)
-      (show Fork.glamsterdam < .pq by decide) (show Fork.hegota < .pq by decide) rfl rfl rfl rfl holds
+      (show Fork.glamsterdam < .pq by decide) (show Fork.hegota < .pq by decide)
+      rfl rfl rfl rfl holds
   · obtain ⟨_, upgraded, rfl⟩ := ok
     refine pq (upgradeToPq_validators_size upgraded) ?_ holds
     obtain ⟨-, -, -, -, -, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
@@ -1249,7 +1252,17 @@ It adds four facts about each source to the invariant of the pending consolidati
 - It exits no earlier than each source before it in the queue.
 - It exits no later than the earliest consolidation epoch.
 - If it is unslashed, it can withdraw no later than the withdrawal delay after its exit.
-- It can withdraw only after the epoch `bound`. -/
+- It can withdraw only after the epoch `bound`.
+
+The upgrade to PQ can break the third fact.
+
+It lowers to the fork epoch the exit of each unregistered source that exits later.
+
+Its withdrawable epoch falls only to the fork epoch plus the unregistered withdrawal delay, if
+that is sooner.
+
+So when that delay is longer than the minimum one, the withdrawable epoch can exceed the new exit
+plus the minimum withdrawal delay. -/
 def PendingConsolidationsOrdered (config : Config) (bound : Nat) {fork : Fork}
     (s : BeaconState preset fork) : Prop :=
   PendingConsolidationInvariant config s ∧ ∀ electra : .pectra ≤ fork,
@@ -1820,9 +1833,9 @@ private theorem advance {track : Prop}
 
 /-- An upgrade keeps the queue apart, and keeps the order up to PQ.
 
-The upgrade to PQ lowers the exit of each unregistered source to the fork epoch.
+The upgrade to PQ lowers to the fork epoch the exit of each unregistered source that exits later.
 
-Its withdrawable epoch stays later than that exit plus the minimum withdrawal delay. -/
+Its withdrawable epoch can then exceed that exit plus the minimum withdrawal delay. -/
 private theorem upgrade {track : Prop} {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (holds : (pre.fork < .pq → track → PendingConsolidationsOrdered config bound pre.state) ∧
@@ -1973,9 +1986,9 @@ So no pending source can withdraw at the current epoch, whether it is slashed or
 
 The run must end before PQ.
 
-An unregistered source exits at the fork epoch, and can withdraw only much later.
+The upgrade to PQ lowers to the fork epoch the exit of each unregistered source that exits later.
 
-Its withdrawable epoch then exceeds its exit plus the minimum withdrawal delay. -/
+Its withdrawable epoch can then exceed that exit plus the minimum withdrawal delay. -/
 theorem Run.pendingConsolidationsOrdered {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -2012,10 +2025,10 @@ theorem Run.pendingConsolidation_targets {g x : ForkedBeaconState preset}
 
 The run must end before PQ.
 
-An unregistered source exits at the fork epoch, and can withdraw only much later.
+The proof goes through the order of the queue, which can fail at PQ.
 
-Its withdrawable epoch then exceeds its exit plus the minimum withdrawal delay, and this invariant
-is kept only through the order of the queue. -/
+The upgrade to PQ keeps this invariant only when the unregistered withdrawal delay is at least the
+minimum withdrawal delay. -/
 theorem Run.pendingConsolidation_invariant {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)

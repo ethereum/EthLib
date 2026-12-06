@@ -131,9 +131,9 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_assigned
 
 The run must not cross into PQ.
 
-Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+Its upgrade lowers to the fork epoch the exit of an unregistered validator that exits later.
 
-A charge made before then still names the earlier exit.
+A charge made before then keeps the exit epoch it assigned.
 -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_of_assigned
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
@@ -171,9 +171,9 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_of_assigned
 
 The run must not cross into PQ.
 
-Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+Its upgrade lowers to the fork epoch the exit of an unregistered validator that exits later.
 
-A charge made before then still names the earlier exit.
+A charge made before then keeps the exit epoch it assigned.
 -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_exit
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
@@ -242,9 +242,9 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_ne_of_assigned
 
 The run must not cross into PQ.
 
-Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+Its upgrade lowers to the fork epoch the exit of an unregistered validator that exits later.
 
-A charge made before then still names the earlier exit.
+A charge made before then keeps the exit epoch it assigned.
 -/
 private theorem _root_.EthLib.Consensus.Run.departure_origin
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
@@ -285,9 +285,9 @@ The validator must be present at the start of the run.
 
 The run must not cross into PQ.
 
-Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+Its upgrade lowers to the fork epoch the exit of an unregistered validator that exits later.
 
-A charge made before then still names the earlier exit.
+A charge made before then keeps the exit epoch it assigned.
 -/
 theorem _root_.EthLib.Consensus.Run.departure_baseline
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)

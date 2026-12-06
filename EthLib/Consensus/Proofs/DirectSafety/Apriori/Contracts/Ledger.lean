@@ -780,7 +780,9 @@ private theorem Stop.charge_endpoint {x y : ForkedBeaconState preset}
 
 The run must not cross into PQ.
 
-Its upgrade lowers the exit of an unregistered key to the fork epoch, below the charged epoch. -/
+Its upgrade lowers to the fork epoch the exit of an unregistered key that exits later.
+
+So the final exit can fall below the charged epoch. -/
 theorem Stop.charge_cutoff {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {i : Nat} (stop : Stop tail i)
     {c : DepartureCharge} (selected : stop.charge = some c) (within : PqUncrossed x.fork y.fork)
@@ -819,7 +821,9 @@ by the final epoch.
 
 The run must not cross into PQ.
 
-Its upgrade lowers the exit of an unregistered key to the fork epoch, below the charged epoch. -/
+Its upgrade lowers to the fork epoch the exit of an unregistered key that exits later.
+
+So the final exit can fall below the charged epoch. -/
 theorem Stop.inactive_charge_cutoff {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {i : Nat} (stop : Stop tail i)
     {c : DepartureCharge} (selected : stop.charge = some c) (within : PqUncrossed x.fork y.fork)

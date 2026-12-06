@@ -691,9 +691,9 @@ A charge names a validator whose exit was unassigned, so it is not in the cohort
 
 The run must not cross into PQ.
 
-Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+Its upgrade lowers to the fork epoch the exit of an unregistered validator that exits later.
 
-A charge made before then still names the earlier exit.
+A charge made before then keeps the exit epoch it assigned.
 -/
 private theorem charge_count_le_cohort {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (epoch : Nat) (finite : epoch ≠ FAR_FUTURE_EPOCH.toNat)
