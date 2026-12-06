@@ -82,13 +82,12 @@ public theorem Execution.finalizedFamily_or_historical_evidence {anchor : Store 
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root) ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
-  exact e.finalized_prefix_or_accountable
-      (keys := keys) anchorStore anchored parameters
+  exact (e.finalized_prefix_or_accountable anchorStore anchored parameters
       genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honest inTime) absent
     (fun w member k time =>
       (e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots bounded w member k
-        time).1) early enough terminal
+        time).1) early enough terminal).imp_right fun rest => rest.resolve_right keys
 
 /-- Honest justified checkpoints agree at each epoch up to the horizon, or evidence holds.
 
@@ -123,14 +122,14 @@ public theorem Execution.selectedCheckpointsAgree_or_evidence {anchor : Store pr
   obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, first, second, selectedFirst,
     selectedSecond, epoch, inHorizon, different⟩ := agree
   have nonzero := e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA
-  rcases e.justified_eq_or_accountable
-      (keys := keys) anchorStore anchored parameters
+  rcases e.justified_eq_or_accountable anchorStore anchored parameters
       genesis pre
       anchorSlot nonzero absent early enough terminal honestA honestB timeA timeB selectedFirst
-      selectedSecond epoch inHorizon with same | evidence
+      selectedSecond epoch inHorizon with same | evidence | collision
   · exact absurd same different
   · exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, first, second, selectedFirst,
       selectedSecond, epoch, different, evidence⟩
+  · exact absurd collision keys
 
 /-- A held state's justified checkpoint reads every honest finalized checkpoint up to its epoch.
 
@@ -200,12 +199,12 @@ public theorem Execution.heldFinality_or_evidence {anchor : Store preset fork}
       (UInt64.le_trans (forward.forwardReachable.blockState_epoch_le_current slots
         (UInt64.le_of_eq anchorSlot) epochOk r st held)
         (bounded b honestB j _ timeB epochOk))
-  have result := e.held_finalized_read_or_accountable
-      (keys := keys) anchorStore anchored parameters
+  have result := e.held_finalized_read_or_accountable anchorStore anchored parameters
       genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA)
     absent early enough terminal honestA honestB timeA timeB held after ordered inHorizon
-  exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, result.resolve_left failed⟩
+  exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB,
+    (result.resolve_left failed).resolve_right keys⟩
 
 /-- Each honest finalized checkpoint is on every honest justified chain at its epoch or later.
 
@@ -265,13 +264,12 @@ public theorem Execution.crossStoreFinality_or_evidence {anchor : Store preset f
     rcases selected with rfl | rfl
     · exact within.1
     · exact within.2
-  have result := e.finalized_read_or_accountable
-      (keys := keys) anchorStore anchored parameters
+  have result := e.finalized_read_or_accountable anchorStore anchored parameters
       genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA)
     absent early enough terminal honestA honestB timeA timeB selected inHorizon ordered
   exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, second, selected,
-    result.resolve_left failed⟩
+    (result.resolve_left failed).resolve_right keys⟩
 
 /-- A block and state an honest sender holds reach each up-to-date honest receiver a delay later.
 

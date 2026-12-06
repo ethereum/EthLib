@@ -1326,14 +1326,15 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ : ℕ} (sync
   obtain ⟨anchorNonzero, bounded⟩ := duty_prefix_bounds anchored start sound slots anchorSlot
     inHorizon nonzero receiver atTime
   rcases e.finalized_prefix_or_accountable anchored start parameters genesis pre
-      keys anchorSlot
+      anchorSlot
       anchorBoundary anchorNonzero anchorParent bounded early enough heldEnough with
-    chain | evidence
+    chain | evidence | collision
   · exact .inl (e.mem_supportersOf_of_duty_epoch_core sync slots admitted fits prompt
       anchored anchorSlot anchorBoundary start started chain nonzero votes beginOk nextOk
       beginTimeOk endTimeOk fresh complete safe receiver atTime upToDate known rootFinal
       honest active duty)
   · exact .inr evidence
+  · exact absurd collision keys
 
 open scoped Classical in
 /-- An honest-duty margin gives head ancestry, a store collision, or accountable safety evidence.
@@ -1452,9 +1453,9 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sy
   obtain ⟨anchorNonzero, bounded⟩ := duty_prefix_bounds anchored start sound slots anchorSlot
     inHorizon nonzero receiver atTime
   rcases e.finalized_prefix_or_accountable anchored start parameters genesis pre
-      keys anchorSlot
+      anchorSlot
       anchorBoundary anchorNonzero anchorParent bounded early enough heldEnough with
-    chain | evidence
+    chain | evidence | collision
   · exact .inl (e.isAncestor_getHead_of_duty_epoch_core sync slots admitted fits prompt
       anchored anchorSlot anchorBoundary start started chain nonzero anchorParent safe parentSafe
       receiver atTime upToDate known stateOk
@@ -1462,5 +1463,6 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sy
         receiver (by omega) stateOk)
       tree coverage margin headOk)
   · exact .inr evidence
+  · exact absurd collision keys
 
 end EthLib.Consensus.Models.Network

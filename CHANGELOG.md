@@ -2164,10 +2164,11 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, the accountable-safety theorems of fork choice no longer take that the fork of the store is before PQ (`ForkChoice/CheckpointAncestry.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
-  `Store.ForwardReachableWith.pubkeysDistinct_of_blockState`, `Store.ForwardReachableWith.countedRun_enoughStake`, `Store.Reachable.finalized_ancestor_or_accountable`, `Store.Reachable.finalized_prefix_or_accountable`, `Store.Reachable.justified_eq_or_accountable`, `Execution.finalized_read_or_accountable`, `Execution.finalized_prefix_or_accountable`, `Execution.justified_eq_or_accountable` and `Execution.held_finalized_read_or_accountable` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` in place of `beforePq : fork < .pq`.
+  `Store.ForwardReachableWith.pubkeysDistinct_of_blockState` and `Store.ForwardReachableWith.countedRun_enoughStake` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` in place of `beforePq : fork < .pq`.
+  `Store.Reachable.finalized_ancestor_or_accountable`, `Store.Reachable.finalized_prefix_or_accountable`, `Store.Reachable.justified_eq_or_accountable`, `Execution.finalized_read_or_accountable`, `Execution.finalized_prefix_or_accountable`, `Execution.justified_eq_or_accountable` and `Execution.held_finalized_read_or_accountable` drop `beforePq` and take no `keys`: like direct accountable safety, they add the alternative `LegacyKeyCollision pre.legacyKeys` as their last disjunct.
   All their states are in the fork of the store, so no run from the anchor to a held state crosses into PQ, and only a collision of legacy keys in the run to the anchor, a collision of Keccak-256, could break distinct keys.
   Where the old argument `beforePq` came before `pre`, `keys` now comes after it; `pre.not_legacyKeyCollision_of_lt_pq beforePq` gives it before PQ.
-  The fast-confirmation theorems built on them take `keys` too, see below.
+  The fast-confirmation theorems below keep `keys` as a hypothesis too, since their top-level theorems derive it from the pre-Gloas bound.
 
 - In Lean, the fast-confirmation theorems no longer take that the fork is before PQ when they need it only for distinct keys ([#5580](https://github.com/ethereum/EthLib/issues/5580)).
   The theorems of `HistoricalSigners`, `HistoricalReads`, `HistoricalCoverage`, `HonestHeads`, `DutySupport`, `HistoricalAnchor`, `ConfirmedCalls`, `ConfirmedCallStep`, `RootHeld`, `RootViability`, `SourceWindowMargin` and `CheckpointConsistency` that took `beforePq` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` after `pre` instead; `pre.not_legacyKeyCollision_of_lt_pq beforePq` gives it before PQ.
