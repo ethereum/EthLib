@@ -36,7 +36,7 @@ open Classical in
 
 From Hegotá, with no nonce keys, they are those of a sender with a nonce and no code.
 
-A frame at the sender itself counts them. -/
+A frame at the sender itself leaves none of them out. -/
 noncomputable def stuckFreshSlots (fork : Fork) (txEnv : TransactionEnvironment fork)
     (here : Address) (state : TransactionState) : Finset (Address × Bytes32) :=
   -- An approval with payment raises the nonce of the sender, by EIP-8250, with no state gas.
