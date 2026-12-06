@@ -1448,7 +1448,8 @@ theorem ReservedReplay.fresh_not_initial {g x y : ForkedBeaconState preset} {hig
     ∀ pair ∈ allPayments, ((∃ n, pair.1.tag = .fresh n) ↔
       (x.state.pendingConsolidations electra).data.toList.any
         (fun c => c.sourceIndex.toNat == pair.2.source) = false) := by
-  have invariant := shared.pendingConsolidation_invariant genesis electra delay early
+  have invariant := shared.pendingConsolidation_invariant genesis electra delay
+    (fun pq => absurd pq (Nat.not_le_of_lt early))
   have initialKnown :
       TagsKnown x (initialTags (x.state.pendingConsolidations electra).data.toList) := by
     intro tag member

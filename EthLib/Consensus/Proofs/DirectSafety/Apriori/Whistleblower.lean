@@ -972,7 +972,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
         if pooled u i && !pooled v i then weight u i else 0 := by
   have uEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
   have invariant := Run.pendingConsolidation_invariant shared genesis electra delay
-    (Nat.lt_trans uEarly (by decide))
+    (fun pq => absurd pq (Nat.not_le_of_lt (Nat.lt_trans uEarly (by decide))))
   have ordered := ((Run.pendingConsolidationsOrdered shared genesis delay
     (Nat.lt_trans uEarly (by decide))).2 electra).2
   have sites := step.balanceEvents_sites early (run_justified_separated shared genesis).1

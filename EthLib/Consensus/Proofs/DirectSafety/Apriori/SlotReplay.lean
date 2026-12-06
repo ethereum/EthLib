@@ -961,7 +961,7 @@ private theorem reservedReplay_run {g x y : ForkedBeaconState preset}
     reservedFrame_initial shared genesis xEarly high electraX rounding
   -- The sources of the queue at `x` have their exits assigned there.
   have initialSources := (shared.pendingConsolidation_invariant genesis electraX delay
-    (Nat.lt_trans xEarly (by decide))).2
+    (fun pq => absurd pq (Nat.not_le_of_lt (Nat.lt_trans xEarly (by decide))))).2
   revert early endEpoch roundingAt
   -- A slot step extends the replay by the replay of a slot step.
   --

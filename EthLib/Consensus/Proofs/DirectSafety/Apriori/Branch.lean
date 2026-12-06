@@ -1328,9 +1328,10 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
     ((frame_processSlot cachedZOk).balancesMatch holds.balancesMatch)
     ((frame_processSlot cachedZOk).exitsOrdered holds.exitsOrdered)
     (by rw [cachedZEq]; exact shared.activationExitOrder genesis (Nat.lt_trans zEarly (by decide)))
-    (by rw [cachedZEq]; exact fun witness =>
-      shared.pendingConsolidation_invariant genesis witness (by omega) (Nat.lt_trans zEarly
-        (by decide)))
+    (by
+      rw [cachedZEq]
+      exact fun witness => shared.pendingConsolidation_invariant genesis witness (by omega)
+        (fun pq => absurd pq (Nat.not_le_of_lt (Nat.lt_trans zEarly (by decide)))))
     epochOk epochEvents epochReplay
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
   have split := Step.balanceEvents_epoch_slot boundary cachedZOk nextOk last epochReplay

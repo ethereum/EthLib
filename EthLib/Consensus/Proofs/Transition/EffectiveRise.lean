@@ -44,34 +44,37 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 /-! ## The rise of an effective balance over the end of an epoch -/
 
 open ConsolidationQueueRise in
-/-- Inside one epoch from Altair and before PQ, the queue keeps its property. -/
-private theorem run_queueFrom {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (altair : .altair ≤ y.fork) (early : y.fork < .pq)
+/-- Inside one epoch the queue keeps its old entries, and new sources exit later. -/
+private theorem run_queueFrom {g x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (history : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
     (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (holds : ∀ {w : ForkedBeaconState preset}, Run config checks x w → w.fork < .pq →
-      PendingConsolidationInvariant config w.state) :
+    (delays : .pq ≤ y.fork → config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+      config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
     ∀ L, QueueFrom L (getCurrentEpoch x.state) x.state →
       QueueFrom L (getCurrentEpoch x.state) y.state := by
-  revert altair early
+  revert delays
   refine Run.induction_of_same_epoch
-    (fun w _ => .altair ≤ w.fork → w.fork < .pq →
+    (fun w _ => (.pq ≤ w.fork → config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+      config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) →
       ∀ L, QueueFrom L (getCurrentEpoch x.state) x.state →
         QueueFrom L (getCurrentEpoch x.state) w.state)
-    (fun _ _ _ h => h)
-    (fun _ _ _ ok pre prior altair beforePq => ?_)
-    (fun _ _ lastEq cachedOk _ prior altair beforePq => ?_) tail same
+    (fun _ _ h => h)
+    (fun _ _ _ ok pre prior delays => ?_)
+    (fun _ _ lastEq cachedOk _ prior delays => ?_) tail same
   · have step := riseStep_processBlock delay (applySignedBlock_ok ok).2.1
     have le := currentEpoch_le_of_chainSteps pre.chainSteps
     intro L start electra
     -- An entry queued before the block keeps its source exit, which the invariant assigns.
-    obtain ⟨old, new⟩ := prior altair beforePq L start electra
+    obtain ⟨old, new⟩ := prior delays L start electra
     obtain ⟨grows, added⟩ := step.2.2 electra
     refine ⟨fun c member => grows c (old c member), fun c member => ?_⟩
     rcases added c member with before | ⟨w, read, later, -⟩
     · rcases new c before with listed | ⟨w, read, later⟩
       · exact .inl listed
-      · obtain ⟨v, found, -, -, assigned⟩ := (holds pre beforePq electra).2 c before
+      · obtain ⟨v, found, -, -, assigned⟩ :=
+          ((history.append pre).pendingConsolidation_invariant genesis electra delay delays).2
+            c before
         rw [read, Option.some.injEq] at found
         subst found
         obtain ⟨w', read', kept⟩ := step.2.1.validators _ w read
@@ -79,7 +82,7 @@ private theorem run_queueFrom {x y : ForkedBeaconState preset} (tail : Run confi
     · exact .inr ⟨w, read, UInt64.lt_of_le_of_lt le later⟩
   · subst lastEq
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    exact prior altair beforePq
+    exact prior delays
 
 /-! ### What the epoch keeps up to the update of the effective balances -/
 
@@ -1093,19 +1096,18 @@ theorem effectiveRise_le
   have invR := Run.invariant invG history
   have invZ := Run.invariant invG histZ
   have invP := Run.invariant invG histP
+  have delays (pq : .pq ≤ F) : config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
+      config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat :=
+    absurd pq (Nat.not_le_of_lt early)
   have holdsZ : PendingConsolidationInvariant config zs := fun electra =>
-    histZ.pendingConsolidation_invariant genesis electra withdrawDelay early
+    histZ.pendingConsolidation_invariant genesis electra withdrawDelay delays
   have holdsP : PendingConsolidationInvariant config q := fun electra =>
-    histP.pendingConsolidation_invariant genesis electra withdrawDelay early
+    histP.pendingConsolidation_invariant genesis electra withdrawDelay delays
   have holdsR : PendingConsolidationInvariant config r := fun electra =>
-    history.pendingConsolidation_invariant genesis electra withdrawDelay early
+    history.pendingConsolidation_invariant genesis electra withdrawDelay delays
   -- The slashes, exits, withdrawal epochs and queues inside the epoch.
-  have reachable : ∀ {w : ForkedBeaconState preset}, Run config checks ⟨F, r⟩ w →
-      w.fork < .pq → PendingConsolidationInvariant config w.state :=
-    fun pre wEarly electra =>
-      (history.append pre).pendingConsolidation_invariant genesis electra withdrawDelay wEarly
-  have queueP := run_queueFrom tailP altair early callEpoch withdrawDelay reachable
-  have queueZ := run_queueFrom toZ altair early zEpoch withdrawDelay reachable
+  have queueP := run_queueFrom tailP history genesis callEpoch withdrawDelay delays
+  have queueZ := run_queueFrom toZ history genesis zEpoch withdrawDelay delays
   have wdP := Run.withdrawableKept_of_same_epoch tailP callEpoch invR.balancesMatch
   have wdZ := Run.withdrawableKept_of_same_epoch toZ zEpoch invR.balancesMatch
   -- The slot that ends the epoch.
