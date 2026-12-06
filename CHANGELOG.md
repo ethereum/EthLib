@@ -26,6 +26,12 @@ Not yet released.
   `aggregateSignaturesOutcome_constructAggregateOfSingleAttestations` closes the loop on gossip: from PQ the topic of aggregates accepts the aggregator and the STARK proof of an honest aggregate, so that the checks after them decide the outcome.
   `Consensus/Proofs/XmssClaimSet.lean` gives checks and a prover of the claim-set kind, from any check and signer of one signature, that meet both `XMSSProver.ProveCompleteOn` and `XMSSProver.MergeSoundOn` (`claimSet_proveCompleteOn`, `claimSet_mergeSoundOn`) and reject a proof with no entry.
 
+- In Lean, `upgradeToPq_builderPendingWithdrawals` and `upgradeToPq_builderPendingPayments` (`Consensus/Proofs/Transition/UpgradePq/BuilderPayments.lean`) state what a successful upgrade to PQ does to the builder payments, by the key migration rule of EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  The withdrawals keep the existing ones in order.
+  Then each payment slot that settles adds its withdrawal, in slot order.
+  A slot settles if it holds a bid, its builder did not register, and it reaches the payment quorum.
+  A payment slot without a bid stays, and a slot with a bid stays if its builder registered and becomes empty otherwise, whatever its weight.
+
 - In Lean, `computeAggregationCommitteeOf_first_at_cap` (`Consensus/Proofs/AggregationCommittee.lean`) concerns the aggregation committees of EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   A first member of a beacon committee at the cap of the draw is the first member of a computed aggregation committee, for every seed.
   The cap is `MAX_EFFECTIVE_BALANCE_ELECTRA` from Electra, so a validator at the 32 ETH cap of its credential does not qualify.
