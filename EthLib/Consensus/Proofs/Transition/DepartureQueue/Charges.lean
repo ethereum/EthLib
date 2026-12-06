@@ -204,6 +204,74 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_exit
           exact ⟨v, found, assigned.2, rfl⟩
         · cases added
 
+/-- An existing validator whose exit becomes assigned has a charge at that exit epoch or later.
+
+This holds at every fork.
+
+The upgrade to PQ can lower the exit after the charge, but it never raises or unsets it. -/
+theorem _root_.EthLib.Consensus.Run.departure_charge_ge_of_assigned
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (i : Nat) (old current : Validator)
+    (before : x.state.validators.data[i]? = some old)
+    (after : y.state.validators.data[i]? = some current)
+    (unset : old.exitEpoch = FAR_FUTURE_EPOCH)
+    (assigned : current.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    ∃ charge ∈ tail.departureCharges,
+      charge.index = i ∧ current.exitEpoch.toNat ≤ charge.epoch := by
+  induction tail generalizing current with
+  | nil =>
+    have same : old = current := Option.some.inj (before.symm.trans after)
+    exact False.elim (assigned (same ▸ unset))
+  | snoc pre step ih =>
+    obtain ⟨middle, found, -, -⟩ := pre.loweredLifecycle.validators i old before
+    by_cases pending : middle.exitEpoch = FAR_FUTURE_EPOCH
+    · -- The step assigns the exit, so it records a charge at that exit epoch.
+      refine ⟨⟨i, current.exitEpoch.toNat, middle.effectiveBalance.toNat⟩,
+        List.mem_append_right _ ?_, rfl, Nat.le_refl _⟩
+      apply List.mem_filterMap.mpr
+      refine ⟨(middle, i), ?_, ?_⟩
+      · simpa only [List.mem_zipIdx_iff_getElem?, Array.getElem?_toList] using found
+      · simp [after, pending, assigned]
+    · -- An earlier charge covers the exit, and the step can only lower it.
+      obtain ⟨charge, member, index, epoch⟩ := ih middle found pending
+      obtain ⟨last, lastFound, -, lowered⟩ := step.loweredLifecycle.validators i middle found
+      have same : last = current := Option.some.inj (lastFound.symm.trans after)
+      subst same
+      exact ⟨charge, List.mem_append_left _ member, index,
+        (UInt64.le_iff_toNat_le.mp (lowered pending).2).trans epoch⟩
+
+/-- Every recorded charge names an exit that stays assigned, at that charge epoch or earlier.
+
+This holds at every fork.
+
+The upgrade to PQ can lower the exit after the charge, but it never raises or unsets it. -/
+theorem _root_.EthLib.Consensus.Run.departure_charge_exit_le
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (charge : DepartureCharge) (member : charge ∈ tail.departureCharges) :
+    ∃ v, y.state.validators.data[charge.index]? = some v ∧
+      v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ v.exitEpoch.toNat ≤ charge.epoch := by
+  induction tail with
+  | nil => simp [Run.departureCharges] at member
+  | snoc pre step ih =>
+    rcases List.mem_append.mp member with earlier | latest
+    · -- An earlier charge: the step keeps the exit assigned and can only lower it.
+      obtain ⟨v, found, set, epoch⟩ := ih earlier
+      obtain ⟨w, foundLater, -, lowered⟩ := step.loweredLifecycle.validators charge.index v found
+      exact ⟨w, foundLater, (lowered set).1,
+        (UInt64.le_iff_toNat_le.mp (lowered set).2).trans epoch⟩
+    · -- A charge of the step: the exit is the one the step assigns.
+      obtain ⟨⟨old, i⟩, _, added⟩ := List.mem_filterMap.mp latest
+      dsimp only at added
+      split at added
+      · cases added
+      · rename_i v found
+        split at added
+        · rename_i set
+          cases Option.some.inj added
+          simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at set
+          exact ⟨v, found, set.2, Nat.le_refl _⟩
+        · cases added
+
 /-- An exit already assigned at the reference state is never charged again, at every fork.
 
 The upgrade to PQ can lower an assigned exit, but it never unsets it. -/

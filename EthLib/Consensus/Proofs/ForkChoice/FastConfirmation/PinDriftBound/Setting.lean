@@ -1217,7 +1217,9 @@ theorem netScan_append (v high : ℕ) {x m y : ForkedBeaconState preset}
     rw [Internal.netScan_snoc, Internal.netScan_snoc, ih]
     split <;> omega
 
-/-- A key keeps its public key at its position along a run. -/
+/-- A key keeps its public key at its position along a run.
+
+The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 private theorem key_persists {x y : ForkedBeaconState preset} (run : Run config checks x y)
     (within : PqUncrossed x.fork y.fork)
     {i : ℕ} {w : Validator} (found : x.state.validators.data[i]? = some w) :

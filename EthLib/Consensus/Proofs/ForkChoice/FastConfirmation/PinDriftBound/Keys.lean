@@ -2854,7 +2854,11 @@ private theorem ExitFarFrom.of_epoch {n : ℕ} {f : Fork} {s t : BeaconState pre
   have same : t.validators = updated.validators := (EpochTrace.records (by decide) rest).1
   exact atUpdated.of_data (congrArg (·.data) same)
 
-/-- From Electra, a step before Gloas leaves every validator that it creates with no exit epoch. -/
+/-- From Electra, a step before Gloas leaves every validator that it creates with no exit epoch.
+
+The step must end before PQ.
+
+Its upgrade exits each unregistered validator, even one that the same slot creates. -/
 private theorem ExitFarFrom.of_chainStep {a b : ForkedBeaconState preset}
     (step : ChainStep config checks a b) (electra : .pectra ≤ a.fork)
     (early : a.fork < .glamsterdam) (late : b.fork < .pq) :

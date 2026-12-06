@@ -2146,7 +2146,6 @@ The steps from the key's departure charge on count, and the key is in the regist
 So the bound is needed for a step only when the key is in the registry at its start. -/
 private theorem riseScan_snd_le (v high R : ℕ) {x : ForkedBeaconState preset}
     {y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (within : PqUncrossed x.fork y.fork)
     (bound : ∀ {m n : ForkedBeaconState preset} (step : Step config checks m n),
       tail.Contains step → v < m.state.validators.data.size →
         Internal.epochRewards v step ≤
@@ -2156,10 +2155,8 @@ private theorem riseScan_snd_le (v high R : ℕ) {x : ForkedBeaconState preset}
   induction tail with
   | nil => simp [Internal.riseScan]
   | @snoc m n pre step ih =>
-    have splitWithin := within_pq_split (fork_le_of_chainSteps pre.chainSteps)
-      step.chainStep.fork_le within
     have prior :=
-      ih splitWithin.1 fun inner member inside => bound inner (.earlier member step) inside
+      ih fun inner member inside => bound inner (.earlier member step) inside
     have xm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
     have mn := UInt64.le_iff_toNat_le.mp
       (currentEpoch_le_of_chainSteps (Run.nil.snoc step : Run config checks m n).chainSteps)
@@ -2169,7 +2166,7 @@ private theorem riseScan_snd_le (v high R : ℕ) {x : ForkedBeaconState preset}
       have inside : v < m.state.validators.data.size := by
         rcases cond.1 with seen | charged
         · obtain ⟨c, member, same⟩ := (Internal.riseScan_fst v high pre).mp seen
-          obtain ⟨w, found, -, -⟩ := pre.departure_charge_exit c member splitWithin.1
+          obtain ⟨w, found, -⟩ := pre.departure_charge_assigned c member
           rw [same] at found
           exact (Array.getElem?_eq_some_iff.mp found).1
         · exact charge_inside step charged
@@ -2203,7 +2200,6 @@ theorem riseQ_le (h : Setting config checks g split fin pulled anc counted V)
   have scan := riseScan_snd_le (config := config) (checks := checks) v highC
     (preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * P *
       (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat) tailC
-    (.inl (Internal.Setting.beforePq h))
     (fun {m n} step member inside => by
       obtain ⟨pre, post, _, mEarly, mEpoch⟩ :=
         DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early

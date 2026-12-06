@@ -4778,7 +4778,9 @@ private theorem CapStep.step {s t : ForkedBeaconState preset}
       CapStep.upgrades caps upgrades (.inl (Nat.lt_trans early (by decide)))
     exact ⟨first.trans last, fun c => assigned early c ∘ partials c⟩
 
-/-- Each step of a run is a cap step, at every fork. -/
+/-- Each step of a run is a cap step, when the run does not cross into PQ.
+
+The upgrade to PQ lowers the exit epochs of unregistered validators. -/
 private theorem CapStepR.run_all {s t : ForkedBeaconState preset}
     (run : Run config checks s t)
     (caps : CapOrder preset) (within : PqUncrossed s.fork t.fork) :

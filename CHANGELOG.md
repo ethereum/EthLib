@@ -2182,6 +2182,7 @@ Not yet released.
   `DirectSafety.departureCharges_run_indices`, `Run.departure_charge_ne_of_assigned`, `PinDrift.Internal.charge_unique`, `PinDrift.Internal.stop_of_charge`, `PinDrift.Internal.step_charges_of_exits`, `Apriori.Internal.Stop.charge_of_new_exit` and `Apriori.Internal.initial_active_exit_cutoff` drop their argument `within`.
   New: `LoweredLifecycle`, `RegistryLifecycle.toLowered`, `LoweredLifecycle.trans`, `upgradeToPq_loweredLifecycle`, `upgradeNext_loweredLifecycle`, `Step.loweredLifecycle`, `Run.loweredLifecycle`, `Run.departure_charged_of_assigned`, `Run.departure_charge_assigned` and `PqMigrated.activationEpoch`.
   The lemmas that equate a charge's epoch with the final exit keep `within`: the upgrade to PQ lowers to the fork epoch the exit of an unregistered validator that exits later, so the final exit can fall below an earlier charge.
+  At every fork, `Run.departure_charge_ge_of_assigned` and `Run.departure_charge_exit_le` give the charge at an epoch at least the final exit.
 
 - In Lean, the run lemmas on slashed and retired validators hold at every fork, through `Run.exitStep`.
   `run_slashed_exit_assigned` drops its argument `early`, and `Run.newly_slashed_initial_exited_unwithdrawable`, `Run.newly_slashed_withdrawableEpoch`, `Run.slashed_withdrawableEpoch_mono_epoch`, `Run.slashed_withdrawable_eq`, `Run.compounding_of_exit_assigned`, `Run.retired_validator`, `epochPrefix_slashedSpan` and `newly_slashed_unwithdrawable` drop their argument `within`.

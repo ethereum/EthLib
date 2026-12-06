@@ -45,7 +45,9 @@ It is twice the a priori drift and twice the room of the slashed validators belo
 noncomputable def stakeMargin (config : Config) (x : ForkedBeaconState preset) (high : ℕ) : ℕ :=
   2 * drift (config := config) x high + 2 * slashedHeadroom x
 
-/-- Along a run, a registry position keeps its key. -/
+/-- Along a run, a registry position keeps its key.
+
+The run must not cross into PQ, whose upgrade rewrites the key of every validator. -/
 private theorem pubkey_eq_of_run {x w : ForkedBeaconState preset}
     (tail : Run config checks x w) (within : PqUncrossed x.fork w.fork) {i : Nat}
     {vx vw : Validator}

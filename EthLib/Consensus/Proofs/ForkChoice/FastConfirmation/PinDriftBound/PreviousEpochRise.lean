@@ -199,7 +199,11 @@ private theorem same_epoch_no_epoch_credits (v : ValidatorIndex) (high : ℕ)
       omega
     · simp [quiet u w ok es contained replayedEs] at inStep
 
-/-- A key charged at a step is in the registry at any state of the epoch that it started. -/
+/-- A key charged at a step is in the registry at any state of the epoch that it started.
+
+The step must end before PQ.
+
+Its upgrade exits each unregistered validator, even one not yet activated. -/
 private theorem charge_start_at
     -- A run leads from `n` to the step's start `a`, inside one epoch.
     (highC : ℕ) {n a b : ForkedBeaconState preset} (rest : Run config checks n a)
