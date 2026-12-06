@@ -307,6 +307,7 @@ sha256 = "f8e44a31ebf0a6d0734dcb301b0716e2c77f3ae18ed0cab0870fbcc2ca55616f"
 
 # The pinned vector directories whose cases come from no repository, with their source.
 [other]
+"tests/consensus/deposit_pubkey" = "Locally chosen 48-byte deposit keys and their domain-tagged Keccak-256 digests"
 "tests/execution/sepolia" = "The Sepolia header with the TERMINAL_BLOCK_HASH of config.yaml, read from the chain"
 "tests/cryptography/keystore" = "Unicode Character Database 16.0.0, UnicodeData.txt and NormalizationTest.txt"
 "tests/cryptography/hash_to_curve" = "RFC 9380, Appendices J.10.1, K.1 and K.2"

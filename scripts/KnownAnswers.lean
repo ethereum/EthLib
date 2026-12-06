@@ -1,6 +1,7 @@
 module
 
 import EthLib.Base.Hex
+import EthLib.Consensus.DepositPubkey
 import EthLib.Consensus.Shuffle
 import EthLib.Cryptography.Hash.Sha256
 import EthLib.Cryptography.Kzg.Polynomials
@@ -17,7 +18,7 @@ This program calls the definitions that the theorems are about, compiled.
 
 So a disagreement lies in the specification, in the compiler or in how this program reads files.
 
-The shuffling and SHA-256 families read their vectors from `tests/`.
+The shuffling, deposit key and SHA-256 families read their vectors from `tests/`.
 
 `tests/sources.toml` records their pinned origins.
 
@@ -80,6 +81,23 @@ def Tally.add (t : Tally) (name : String) (ok : Bool) : Tally :=
     names := if ok || t.names.size ≥ 5 then t.names else t.names.push name }
 
 /-! ## Families -/
+
+/-- The deposit key vectors: the legacy flag, XMSS key, VRF root and deposit key of each key. -/
+def depositPubkeys (root : System.FilePath) : IO Tally := do
+  let mut tally : Tally := {}
+  for case in ← caseDirs (root / "tests/consensus/deposit_pubkey") do
+    let yaml ← IO.FS.readFile (case / "data.yaml")
+    let ok := Id.run do
+      let some raw := (field yaml "key").bind hexBytes | return false
+      let some key := Base.exactArray? 48 raw.data | return false
+      let agrees (name : String) (bytes : Base.Bytes32) :=
+        field yaml name == some (Base.hexString bytes.toList)
+      return field yaml "legacy" == some (toString (Consensus.isLegacyPubkey key)) &&
+        agrees "xmss" (Consensus.computeLegacyXmssPubkey key).bytes &&
+        agrees "vrf" (Consensus.computeLegacyVrfRoot key) &&
+        agrees "deposit" (Consensus.computeDepositPubkey key).bytes
+    tally := tally.add case.toString ok
+  return tally
 
 /-- The shuffling vectors of consensus-specs: each case gives a seed, a count and a list.
 
@@ -179,10 +197,11 @@ end KnownAnswers
 public def main (args : List String) : IO UInt32 := do
   -- Run it as `lake exe known-answers`, optionally followed by the repository root.
   let root : System.FilePath := args.headD "."
-  -- The Python suite also covers each family, through the bindings.
+  -- The Python suite also covers the shuffling, SHA-256 and trusted-setup families.
   --
-  -- Here they check the specification without the bindings.
+  -- The deposit key family has no export, so it runs only here.
   let a ← KnownAnswers.report "shuffling" (KnownAnswers.shuffling root)
   let b ← KnownAnswers.report "sha256" (KnownAnswers.sha256 root)
   let c ← KnownAnswers.report "kzg-trusted-setup" KnownAnswers.kzgTrustedSetup
-  return if a && b && c then 0 else 1
+  let d ← KnownAnswers.report "deposit-pubkeys" (KnownAnswers.depositPubkeys root)
+  return if a && b && c && d then 0 else 1

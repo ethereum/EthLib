@@ -67,6 +67,7 @@ public import EthLib.Consensus.DataAvailability.Column
 public import EthLib.Consensus.DataAvailability.Custody
 public import EthLib.Consensus.DataAvailability.CustodyColumns
 public import EthLib.Consensus.DataAvailability.Sampling
+public import EthLib.Consensus.DepositPubkey
 public import EthLib.Consensus.DepositTree
 public import EthLib.Consensus.ForkChoice.FastConfirmation
 public import EthLib.Consensus.ForkChoice.Handlers
