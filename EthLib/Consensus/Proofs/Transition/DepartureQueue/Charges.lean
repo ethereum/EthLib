@@ -101,7 +101,7 @@ theorem _root_.EthLib.Consensus.Run.departure_charged_of_assigned
     · obtain ⟨charge, member, index⟩ := ih _ found pending
       exact ⟨charge, List.mem_append_left _ member, index⟩
 
-/-- Every recorded charge names an exit that stays assigned, at that charge epoch or earlier.
+/-- Every recorded charge names a validator whose exit stays assigned, no later than the charge.
 
 This holds at every fork.
 
@@ -148,12 +148,7 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_assigned
 
 /-- An existing validator whose exit becomes assigned has a charge at that exit epoch or later.
 
-This holds at every fork.
-
-The upgrade to PQ can lower the exit after the charge, but it never raises or unsets it.
-
-So the charge bounds the exit from above only: across PQ it does not bound how early the stake
-leaves. -/
+This holds at every fork: by the lemma above, a charge bounds its exit from above. -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_ge_of_assigned
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (i : Nat) (old current : Validator)

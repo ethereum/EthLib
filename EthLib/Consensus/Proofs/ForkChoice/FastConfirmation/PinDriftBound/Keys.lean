@@ -2858,7 +2858,8 @@ private theorem ExitFarFrom.of_epoch {n : ℕ} {f : Fork} {s t : BeaconState pre
 
 The step must end before PQ.
 
-Its upgrade exits each unregistered validator, even one that the same slot creates. -/
+Its upgrade sets the exit of each validator without a PQ registration, even one that the step's
+epoch processing creates. -/
 private theorem ExitFarFrom.of_chainStep {a b : ForkedBeaconState preset}
     (step : ChainStep config checks a b) (electra : .pectra ≤ a.fork)
     (early : a.fork < .glamsterdam) (late : b.fork < .pq) :

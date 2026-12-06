@@ -203,8 +203,9 @@ private theorem same_epoch_no_epoch_credits (v : ValidatorIndex) (high : ℕ)
 
 The step must end before PQ.
 
-Its upgrade charges each unregistered validator, even one that is not active, such as one that a
-block deposit of that epoch created. -/
+Its upgrade charges each validator without a PQ registration whose exit is unset.
+
+That includes one that is not active, such as one that a block deposit of that epoch created. -/
 private theorem charge_start_at
     -- A run leads from `n` to the step's start `a`, inside one epoch.
     (highC : ℕ) {n a b : ForkedBeaconState preset} (rest : Run config checks n a)
