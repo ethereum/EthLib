@@ -457,6 +457,14 @@ private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request :
       (frame_requestPartialWithdrawal inside withdrawn).finalized
       (frame_requestPartialWithdrawal inside withdrawn).slot
 
+private theorem processVoluntaryExitRequest {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (ok : Consensus.processVoluntaryExitRequest config state pq request = .ok after) :
+    Kept full config state after := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, accepted, exited⟩
+  · exact refl _
+  · exact initiateValidatorExit (config := config) (getValidator_eq_ok_iff.mpr accepted.found)
+      (activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)) exited
+
 private theorem queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     (found : state.validators.data[sourceIndex.toNat]? = some source)
@@ -922,7 +930,7 @@ private theorem processBlock {block : BeaconBlock preset fork}
     OperationsInput.step_of (Kept full config) refl (fun one two => one.trans two)
       (fun _ paid => processParentExecutionPayload_step_of (Kept full config) refl
         (fun one two => one.trans two)
-        keep processWithdrawalRequest processConsolidationRequest paid)
+        keep processWithdrawalRequest processConsolidationRequest processVoluntaryExitRequest paid)
       blockHeader
       (fun _ executed => of_data (congrArg (·.data) (processBlockExecution_validators executed))
         (frame_processBlockExecution executed).finalized

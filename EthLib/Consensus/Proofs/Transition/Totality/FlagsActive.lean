@@ -159,6 +159,7 @@ private theorem flagsFrameLaws : EpochFrameLaws (@FlagsFrame preset fork) where
   proposerLookahead _ _ := .refl _
   ptcWindow _ _ := .refl _
   aggregationWindow _ _ := .refl _
+  preregistrations _ _ _ := .refl _
 
 /-! ## Attestations -/
 
@@ -364,7 +365,8 @@ private theorem flagsFrame_operationsInput {block : BeaconBlock preset fork}
   started.step_of FlagsFrame FlagsFrame.refl FlagsFrame.trans
     (fun _ ok => processParentExecutionPayload_step_of FlagsFrame FlagsFrame.refl
       FlagsFrame.trans FlagsFrame.keep (flagsFrameLaws.processWithdrawalRequest FlagsFrame.keep)
-      (flagsFrameLaws.processConsolidationRequest FlagsFrame.keep) ok)
+      (flagsFrameLaws.processConsolidationRequest FlagsFrame.keep)
+      flagsFrameLaws.processVoluntaryExitRequest ok)
     (fun ok => .of_sizes (frame_processBlockHeader ok).flags (sameSizes_processBlockHeader ok))
     (fun _ ok => processBlockExecution_step_of FlagsFrame FlagsFrame.refl FlagsFrame.trans
       FlagsFrame.keep (flagsFrameLaws.processWithdrawals FlagsFrame.keep) ok)
@@ -379,7 +381,7 @@ theorem activeStep_operationsInput {block : BeaconBlock preset fork}
   started.step_of ActiveStep ActiveStep.refl ActiveStep.trans
     (fun _ ok => processParentExecutionPayload_step_of ActiveStep ActiveStep.refl
       ActiveStep.trans activeStep_keep activeStep_processWithdrawalRequest
-      activeStep_processConsolidationRequest ok)
+      activeStep_processConsolidationRequest activeStep_processVoluntaryExitRequest ok)
     activeStep_processBlockHeader (fun _ ok => activeStep_processBlockExecution ok)
     activeStep_processRandao (fun _ ok => activeStep_processEth1Data ok)
 

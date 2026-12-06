@@ -296,6 +296,10 @@ inductive TransitionError where
 
   It holds the number of statements that the proof had to prove. -/
   | invalidStarkProof (statements : Nat)
+  /-- From PQ: the full parent is of Heze, but the block carries requests that PQ adds for it.
+
+  It holds the number of preregistration and voluntary exit requests. -/
+  | preForkParentPqRequests (count : Nat)
   deriving DecidableEq, Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -389,6 +393,7 @@ def TransitionError.code : TransitionError → UInt32
   | .wrongPayloadSlot .. => 89
   | .preForkParentPqRegistrations _ => 90
   | .invalidStarkProof _ => 91
+  | .preForkParentPqRequests _ => 92
 
 /-- The message of an error: its constructor and its values, on one line, with roots in hex.
 

@@ -177,6 +177,14 @@ private theorem down_processWithdrawalRequest {electra : .pectra ≤ fork}
   · exact down_initiateValidatorExit exited index
   · exact down_requestPartialWithdrawal withdrawn index
 
+private theorem down_processVoluntaryExitRequest {pq : .pq ≤ fork}
+    {request : VoluntaryExitRequest}
+    (computed : processVoluntaryExitRequest config state pq request = .ok after) (index : Nat) :
+    BalanceDown index state after := by
+  rcases voluntaryExitRequest_cases computed with rfl | ⟨_, _, _, exited⟩
+  · exact BalanceDown.refl _ _
+  · exact down_initiateValidatorExit exited index
+
 /-- A switch to compounding credentials keeps every balance from rising. -/
 private theorem down_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {position : ValidatorIndex}
@@ -411,7 +419,7 @@ private theorem fixed_slashValidator {slashedIndex : ValidatorIndex}
 private theorem fixed_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     FixedZ state after := by
-  obtain ⟨-, -, -, start, pending, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨-, -, -, start, _, pending, rfl⟩ := processDepositRequest_ok computed
   exact FixedZ.of_eq
 
 /-- A partial withdrawal request keeps the fields. -/
@@ -440,6 +448,14 @@ private theorem fixed_processWithdrawalRequest {electra : .pectra ≤ fork}
   · exact FixedZ.refl _
   · exact fixed_initiateValidatorExit exited
   · exact fixed_requestPartialWithdrawal withdrawn
+
+private theorem fixed_processVoluntaryExitRequest {pq : .pq ≤ fork}
+    {request : VoluntaryExitRequest}
+    (computed : processVoluntaryExitRequest config state pq request = .ok after) :
+    FixedZ state after := by
+  rcases voluntaryExitRequest_cases computed with rfl | ⟨_, _, _, exited⟩
+  · exact FixedZ.refl _
+  · exact fixed_initiateValidatorExit exited
 
 /-- A switch to compounding credentials keeps the fields. -/
 private theorem fixed_switchToCompoundingValidator {electra : .pectra ≤ fork}
@@ -1067,9 +1083,9 @@ private theorem fixedZ_processParentExecutionPayload {gloas : .glamsterdam ≤ f
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     (BalanceDown index state after ∧ BlockFixed state after) ∧ ScoreZero state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, _, _,
-      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, -, rfl⟩
+    ⟨-, _, _, _, _, _, _, _, _, _, _, _, _,
+      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+      exitsOk, -, requestedOk, -, rfl⟩
   · exact ⟨⟨BalanceDown.refl _ _, BlockFixed.refl _⟩, ScoreZero.refl _⟩
   have settled := settleParentPayment_eq settledOk
   have builders {s t : BeaconState preset fork} {request : BuilderDepositRequest}
@@ -1088,7 +1104,9 @@ private theorem fixedZ_processParentExecutionPayload {gloas : .glamsterdam ≤ f
     (FixedZ.foldlM (fun _ _ _ ok => fixed_processConsolidationRequest ok)
       consolidationsOk).trans <|
     (FixedZ.foldlM (fun _ _ _ ok => ?_) buildersOk).trans <|
-    (FixedZ.foldlM (fun _ _ _ ok => ?_) exitsOk).trans FixedZ.of_eq
+    (FixedZ.foldlM (fun _ _ _ ok => ?_) exitsOk).trans <| (FixedZ.of_eq).trans <|
+    (processParentVoluntaryExits_rel FixedZ FixedZ.refl (fun one two => one.trans two)
+      fixed_processVoluntaryExitRequest requestedOk).trans FixedZ.of_eq
   · exact ⟨⟨(BalanceDown.of_balances (by rw [settled])).trans <|
       (BalanceDown.foldlM (fun _ _ _ ok => down_processDepositRequest ok index) depositsOk).trans <|
       (BalanceDown.foldlM (fun _ _ _ ok => down_processWithdrawalRequest ok index)
@@ -1096,8 +1114,11 @@ private theorem fixedZ_processParentExecutionPayload {gloas : .glamsterdam ≤ f
       (BalanceDown.foldlM (fun _ _ _ ok => down_processConsolidationRequest ok index)
         consolidationsOk).trans <|
       (BalanceDown.foldlM (fun _ _ _ ok => builders ok) buildersOk).trans <|
-      (BalanceDown.foldlM (fun _ _ _ ok => exits ok) exitsOk).trans
-        (BalanceDown.of_balances rfl), fixed.1⟩, fixed.2⟩
+      (BalanceDown.foldlM (fun _ _ _ ok => exits ok) exitsOk).trans <|
+      (BalanceDown.of_balances rfl).trans <|
+      (processParentVoluntaryExits_rel (BalanceDown index) (BalanceDown.refl index)
+        (fun one two => one.trans two) (fun ok => down_processVoluntaryExitRequest ok index)
+        requestedOk).trans (BalanceDown.of_balances rfl), fixed.1⟩, fixed.2⟩
   · obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
     exact FixedZ.of_eq
   · obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok

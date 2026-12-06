@@ -118,6 +118,7 @@ private def ctorIdxOfCode : UInt32 → Nat
   | 89 => 82
   | 90 => 83
   | 91 => 84
+  | 92 => 85
   | _ => 0
 
 /-- Two errors with one code come from one constructor. -/

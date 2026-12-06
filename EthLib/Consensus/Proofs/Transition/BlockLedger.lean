@@ -504,6 +504,13 @@ private theorem lives_processWithdrawalRequest {electra : .pectra ≤ fork}
   · exact lives_initiateValidatorExit exited
   · exact Lives.of_data (congrArg (·.data) (requestPartialWithdrawal_kept requested).1)
 
+private theorem lives_processVoluntaryExitRequest {pq : .pq ≤ fork}
+    {request : VoluntaryExitRequest}
+    (computed : processVoluntaryExitRequest config s pq request = .ok t) : Lives s t := by
+  rcases voluntaryExitRequest_cases computed with rfl | ⟨_, _, _, exited⟩
+  · exact Lives.refl _
+  · exact lives_initiateValidatorExit exited
+
 private theorem lives_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
     (computed : switchToCompoundingValidator s electra index = .ok t) : Lives s t := by
@@ -575,8 +582,9 @@ theorem lives_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     (computed : processParentExecutionPayload config checks s gloas body = .ok t) :
     Lives s t := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, consolidated, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, validatorRecords, builderRecords, _, _, consolidated, _, exited,
+      validatorRegistrations, builderRegistrations, requested, bits, settledOk, -, depositsOk,
+      withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact Lives.refl _
   -- Settling the payment and the requests of builders keeps the registry of validators.
   have builders := foldlM_ok_invariant
@@ -589,9 +597,44 @@ theorem lives_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     (fun _ _ _ before ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact before) builders exitsOk
-  exact Lives.of_data_left (u := settled) (by rw [settleParentPayment_eq settledOk])
-    ((lives_requests depositsOk withdrawalsOk consolidationsOk).of_data_right
+  have head : Lives s exited := Lives.of_data_left (u := { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords }) (by rw [settleParentPayment_eq settledOk])
+    ((lives_requests depositsOk withdrawalsOk consolidationsOk).of_data_right (t := exited)
       (congrArg (·.data) exits))
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  have voluntary := processParentVoluntaryExits_rel
+    (fun a b : BeaconState preset fork =>
+      Lives a b ∧ RegistryLifecycle a b ∧ SlashedPersistence a b)
+    (fun a => ⟨Lives.refl a, .refl a, .refl a⟩)
+    (fun one two => ⟨one.1.trans two.1 one.2.1 two.2.2, one.2.1.trans two.2.1,
+      one.2.2.trans two.2.2⟩)
+    (fun ok => ⟨lives_processVoluntaryExitRequest ok,
+      registryLifecycle_processVoluntaryExitRequest ok,
+      .of_frame (frame_processVoluntaryExitRequest ok).toFrame⟩) requestedOk
+  -- The steps before the voluntary exits keep the lifecycle of the registry.
+  have life : RegistryLifecycle s exited :=
+    (RegistryLifecycle.of_data (after := { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords })
+      (by rw [settleParentPayment_eq settledOk])).trans <|
+    (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processDepositRequest ok)
+      depositsOk).trans <|
+    (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processWithdrawalRequest ok)
+      withdrawalsOk).trans <|
+    (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processConsolidationRequest ok)
+      consolidationsOk).trans (RegistryLifecycle.of_data (congrArg (·.data) exits))
+  have tail : Lives exited { requested with
+      executionPayloadAvailability := fun _ => ⟨bits⟩
+      latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } :=
+    (Lives.of_data_left (s := exited) (u := { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations }) rfl voluntary.1).of_data_right rfl
+  exact head.trans tail life
+    ((SlashedPersistence.of_data (s := exited) (t := { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations })).trans
+      (voluntary.2.2.trans SlashedPersistence.of_data))
 
 /-- An unslashed validator, active by an epoch, whose exit is unset or not yet withdrawable. -/
 def Eligible (E : Epoch) (w : Validator) : Prop :=
@@ -1524,12 +1567,26 @@ theorem ledger_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
       conv.card ≤ preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat := by
   have bound := (processParentExecutionPayload_counts computed).2.1
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
+      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact ⟨∅, Ledger.refl _, Nat.zero_le _⟩
   -- Settling the payment and the requests of builders keeps the balances and the validators.
   have settledEq := settleParentPayment_eq settledOk
-  have settle := Ledger.of_eq (s := s) (t := settled) (by rw [settledEq]) (by rw [settledEq])
+  have settle := Ledger.of_eq (s := s) (t := { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords }) (by rw [settledEq]) (by rw [settledEq])
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  have registered := Ledger.of_eq (s := exited) (t := { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations }) rfl rfl
+  have voluntary := processParentVoluntaryExits_rel
+    (fun a b : BeaconState preset fork => Ledger a b ∅ ∅ 0 0 0) Ledger.refl
+    (fun one two => by simpa only [Finset.empty_union, add_zero] using one.trans two)
+    (fun ok => by
+      rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+      · exact Ledger.refl _
+      · exact Ledger.exit exited) requestedOk
   have builders := Ledger.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
     exact Ledger.of_eq rfl rfl) buildersOk
@@ -1538,8 +1595,8 @@ theorem ledger_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     exact Ledger.of_eq rfl rfl) exitsOk
   obtain ⟨conv, requests, card⟩ := ledger_requests depositsOk withdrawalsOk consolidationsOk
   refine ⟨conv, ?_, ?_⟩
-  · exact ((settle.zero_left requests).zero_right builders).zero_right exits |>.zero_right
-      (Ledger.of_eq rfl rfl)
+  · exact ((((settle.zero_left requests).zero_right builders).zero_right exits).zero_right
+      registered).zero_right voluntary |>.zero_right (Ledger.of_eq rfl rfl)
   · simp only [Array.length_toList] at card
     omega
 
@@ -1825,6 +1882,7 @@ theorem indexKeptLaws : EpochFrameLaws (@IndexKept preset fork) where
   proposerLookahead _ _ := rfl
   ptcWindow _ _ := rfl
   aggregationWindow _ _ := rfl
+  preregistrations _ _ _ := rfl
 
 private theorem indexKept_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}

@@ -431,6 +431,9 @@ private theorem epochStage_departureQueues {fork : Fork} {stage : EpochStage}
       obtain ⟨_, _, rfl⟩ := edge
       rfl
     · exact edge ▸ rfl
+  case preregistrationExpiry =>
+    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
+    rfl
   all_goals exact edge ▸ rfl
 
 /-- Every epoch stage except registry updates assigns no exit and keeps the registry entries. -/

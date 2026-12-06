@@ -653,19 +653,23 @@ theorem potentialRise_depositRequest {epoch : Nat} {s t : BeaconState preset for
     {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : processDepositRequest s electra request = .ok t) :
     PotentialRise epoch request.amount.toNat s t := by
-  obtain ⟨pushed, -, balances, start, pending, shape⟩ := processDepositRequest_ok ok
+  obtain ⟨added, -, balances, start, records, pending, shape⟩ := processDepositRequest_ok ok
   have validators : t.validators = s.validators := by rw [shape]
   have slashings : t.slashings = s.slashings := by rw [shape]
   refine PotentialRiseOn.of_le slashings fun held =>
-    ⟨held.of_frame (frame_processDepositRequest ok).toFrame validators, Nat.le_of_eq ?_⟩
-  rw [supplyPotential_eq, supplyPotential_eq, pendingDepositSum_of_push electra pushed]
+    ⟨held.of_frame (frame_processDepositRequest ok).toFrame validators, ?_⟩
   have sameShares : potentialShareAt t epoch = potentialShareAt s epoch := by
     unfold potentialShareAt
     rw [validators, balances]
   have sameSlashed := slashedBalanceSum_eq_of_slashings slashings
-  rw [sameShares, sameSlashed, validators]
-  dsimp only
-  omega
+  rcases added with pushed | ⟨-, kept⟩
+  · rw [supplyPotential_eq, supplyPotential_eq, pendingDepositSum_of_push electra pushed]
+    rw [sameShares, sameSlashed, validators]
+    dsimp only
+    omega
+  -- From PQ a deposit that its preregistration rejects keeps the queue.
+  · rw [supplyPotential_congr validators balances slashings kept]
+    exact Nat.le_add_right _ _
 
 /-- A partial withdrawal only joins its queue, so it keeps the potential. -/
 theorem requestPartialWithdrawal_potential {s t : BeaconState preset fork}
@@ -705,6 +709,17 @@ theorem potentialRise_withdrawalRequest {epoch : Nat} {s t : BeaconState preset 
   PotentialRise.of_capStep (frame_processWithdrawalRequest ok).toFrame
     (CapStep.withdrawalRequest ok).1 delay (withdrawalRequest_potential ok epoch).1
     fun _ => (withdrawalRequest_potential ok epoch).2
+
+/-- From PQ, a voluntary exit request keeps the facts of a block and does not raise the potential.
+-/
+theorem potentialRise_voluntaryExitRequest {epoch : Nat} {s t : BeaconState preset fork}
+    {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (ok : processVoluntaryExitRequest config s pq request = .ok t) :
+    PotentialRise epoch 0 s t := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · exact PotentialRiseOn.refl epoch _
+  · exact potentialRise_exit delay exited
 
 /-- Credentials with an address are not compounding. -/
 private theorem not_compounding_of_eth1 {validator : Validator}
@@ -917,10 +932,13 @@ theorem potentialRise_parentPayload {epoch : Nat} {s t : BeaconState preset fork
     PotentialRise epoch (((body.parentExecutionRequests gloas).deposits.data.toList.map
       (·.amount.toNat)).sum) s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
+      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact (PotentialRiseOn.refl epoch _).mono (Nat.zero_le _)
-  have settle : PotentialRise epoch 0 s settled := by
+  have settle : PotentialRise epoch 0 s { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := by
     rw [settleParentPayment_eq settledOk]
     exact PotentialRise.of_same rfl rfl rfl rfl rfl
   have deposits := PotentialRiseOn.foldlM
@@ -939,8 +957,16 @@ theorem potentialRise_parentPayload {epoch : Nat} {s t : BeaconState preset fork
     (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact PotentialRise.of_same rfl rfl rfl rfl rfl) exitsOk
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  have registered : PotentialRise epoch 0 exited { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations } :=
+    PotentialRise.of_same rfl rfl rfl rfl rfl
+  have voluntary := processParentVoluntaryExits_rel (PotentialRise epoch 0)
+    (PotentialRiseOn.refl epoch) (fun one two => (one.trans two).mono (by simp))
+    (potentialRise_voluntaryExitRequest delay) requestedOk
   have whole := (settle.trans deposits).trans <| withdrawals.trans <| consolidations.trans <|
-    builders.trans exits
+    builders.trans <| exits.trans <| registered.trans voluntary
   refine (whole.trans (PotentialRise.of_same (epoch := epoch) ?_ ?_ ?_ ?_ ?_)).mono (by simp)
   all_goals rfl
 

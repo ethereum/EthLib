@@ -198,9 +198,15 @@ private theorem Kept.withdrawalRequest {electra : .pectra ≤ fork} {request : W
   · exact Kept.exit exited
   · exact Kept.partialWithdrawal withdrawn
 
+private theorem Kept.voluntaryExitRequest {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config s pq request = .ok t) : Kept s t := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · exact Kept.refl _
+  · exact Kept.exit exited
+
 private theorem Kept.depositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : processDepositRequest s electra request = .ok t) : Kept s t := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Kept.excess {electra : .pectra ≤ fork} {index : ValidatorIndex}
@@ -349,10 +355,13 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t)
     (listed : Listed s) : Listed t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
+      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact listed
-  have settled : Kept s settled := by
+  have settled : Kept s { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := by
     rw [settleParentPayment_eq settledOk]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have requested := listed_foldlM (fun _ _ _ ok => listed_consolidationRequest ok)
@@ -365,7 +374,14 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
   have exits := Kept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) exitsOk
-  have tail : Kept _ _ := (builders.trans exits).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  have registered : Kept exited { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations } := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have voluntary := processParentVoluntaryExits_rel Kept Kept.refl (fun one two => one.trans two)
+    Kept.voluntaryExitRequest requestedOk
+  have tail : Kept _ _ := ((builders.trans exits).trans (registered.trans voluntary)).trans
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact tail.listed requested
 
 /-- A block keeps the facts on the flags, the scores and the queue. -/
@@ -470,23 +486,32 @@ private theorem kept_parentPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) : BlockKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
+      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact BlockKept.refl _
-  have settled : BlockKept s settled := by
+  have settled : BlockKept s { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := by
     rw [settleParentPayment_eq settledOk]
     exact BlockKept.of_eq
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  have registered : BlockKept exited { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations } := BlockKept.of_eq
+  have voluntary := processParentVoluntaryExits_rel Kept Kept.refl (fun one two => one.trans two)
+    Kept.voluntaryExitRequest requestedOk
   have builders := BlockKept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
     exact BlockKept.of_eq) buildersOk
   have exits := BlockKept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact BlockKept.of_eq) exitsOk
-  exact (((((settled.trans (BlockKept.foldlM (fun _ _ _ ok => (Kept.depositRequest ok).kept)
+  exact ((((((settled.trans (BlockKept.foldlM (fun _ _ _ ok => (Kept.depositRequest ok).kept)
     depositsOk)).trans
     (BlockKept.foldlM (fun _ _ _ ok => (Kept.withdrawalRequest ok).kept) withdrawalsOk)).trans
     (BlockKept.foldlM (fun _ _ _ => kept_consolidationRequest) consolidationsOk)).trans
-    builders).trans exits).trans BlockKept.of_eq
+    builders).trans exits).trans (registered.trans voluntary.kept)).trans BlockKept.of_eq
 
 /-- An attestation keeps the history, the carry and the scores.
 

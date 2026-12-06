@@ -101,14 +101,17 @@ private theorem paymentAt_processParentExecutionPayload {gloas : .glamsterdam �
     paymentAt after gloas position = paymentAt state gloas position ∨
       paymentAt after gloas position = .empty := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, _, requested, _, settledOk, -, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact .inl rfl
   -- The requests keep the payments, and the payment of the parent empties at most one.
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
-  have kept := (builderRequests_paymentFields buildersOk exitsOk).2.1.trans frame.payments
-  change paymentAt exited gloas position = _ ∨ paymentAt exited gloas position = _
-  rw [show paymentAt exited gloas position = paymentAt settled gloas position by
+  have voluntary := processParentVoluntaryExits_rel BuilderFrame BuilderFrame.refl
+    (fun one two => one.trans two) builderFrame_processVoluntaryExitRequest requestedOk
+  have kept := voluntary.payments.trans
+    ((builderRequests_paymentFields buildersOk exitsOk).2.1.trans frame.payments)
+  change paymentAt requested gloas position = _ ∨ paymentAt requested gloas position = _
+  rw [show paymentAt requested gloas position = paymentAt settled gloas position by
     simp only [paymentAt, kept]]
   exact paymentAt_settleParentPayment settledOk position
 

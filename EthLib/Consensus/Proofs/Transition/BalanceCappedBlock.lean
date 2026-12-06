@@ -76,17 +76,24 @@ theorem CappedNotLowered.of_balances (same : after.balances = state.balances) (i
   intro earlier found
   exact ⟨earlier, by rw [same]; exact found, UInt64.le_refl _⟩
 
-/-- No withdrawal or consolidation request among the execution requests comes from a key.
+/-- No withdrawal, consolidation or voluntary exit request among the execution requests comes from
+a key.
 
 A consolidation request comes from the key of its source.
 
+From PQ a voluntary exit request names the request form of a leanXMSS key.
+
 This excludes more than a block needs: only a switch to compounding lowers a balance at once.
 
-A withdrawal request only queues a partial withdrawal or starts an exit. -/
+A withdrawal request only queues a partial withdrawal or starts an exit.
+
+From PQ a voluntary exit request only starts an exit. -/
 def ExecutionRequests.NoneFrom (key : Cryptography.Bls.BLSPubkey)
     (requests : ExecutionRequests preset fork) : Prop :=
   (∀ request ∈ requests.withdrawals.data, request.validatorPubkey ≠ key) ∧
-    ∀ request ∈ requests.consolidations.data, request.sourcePubkey ≠ key
+    (∀ request ∈ requests.consolidations.data, request.sourcePubkey ≠ key) ∧
+    ∀ pq : .pq ≤ fork, ∀ request ∈ (requests.voluntaryExits pq).data,
+      requestPubkey request.pubkey ≠ key
 
 /-! ## Balances that do not fall -/
 
@@ -493,6 +500,17 @@ private theorem still_processWithdrawalRequest {electra : .pectra ≤ fork}
   · exact still_initiateValidatorExit exited (first_ne accepted.first found other)
   · exact still_requestPartialWithdrawal withdrawn (first_ne accepted.first found other)
 
+/-- From PQ, a voluntary exit request for another key keeps the balance and validator at this one.
+-/
+private theorem still_processVoluntaryExitRequest {pq : .pq ≤ fork}
+    {request : VoluntaryExitRequest}
+    (computed : processVoluntaryExitRequest config state pq request = .ok after) {index : Nat}
+    {validator : Validator} (found : state.validators.data[index]? = some validator)
+    (other : requestPubkey request.pubkey ≠ validator.pubkey) : Still index state after := by
+  rcases voluntaryExitRequest_cases computed with rfl | ⟨_, _, accepted, exited⟩
+  · exact Still.refl _ _
+  · exact still_initiateValidatorExit exited (first_ne accepted.first found other)
+
 /-- A switch of another validator to compounding keeps the balance and validator at this one. -/
 private theorem still_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {position : ValidatorIndex}
@@ -532,7 +550,7 @@ private theorem still_processConsolidationRequest {electra : .pectra ≤ fork}
 private theorem still_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) (index : Nat) :
     Still index state after := by
-  obtain ⟨-, -, -, start, pending, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨-, -, -, start, _, pending, rfl⟩ := processDepositRequest_ok computed
   exact Still.of_eq rfl rfl rfl index
 
 /-! ## The balance alone -/
@@ -578,7 +596,7 @@ theorem balanceStays_processConsolidationRequest {electra : .pectra ≤ fork}
 
 /-- From Gloas, the payload of the parent keeps the balance and validator of a voter.
 
-No withdrawal or consolidation request of it comes from the key of the voter. -/
+No withdrawal, consolidation or voluntary exit request of it comes from the key of the voter. -/
 private theorem still_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (computed : processParentExecutionPayload config checks state gloas body = .ok after)
@@ -586,12 +604,14 @@ private theorem still_processParentExecutionPayload {gloas : .glamsterdam ≤ fo
     (unrequested : (body.parentExecutionRequests gloas).NoneFrom validator.pubkey) :
     Still index state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settledState, _, _, _, _, _, _, _, _,
-      settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settledState, validatorRecords, builderRecords, _, _, _, _, exited,
+      validatorRegistrations, builderRegistrations, _, _, settledOk, -, depositsOk,
+      withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact Still.refl _ _
   have settled := settleParentPayment_eq settledOk
-  have one : Still index state settledState := by
+  have one : Still index state { settledState with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := by
     rw [settled]
     exact Still.of_eq rfl rfl rfl index
   have two := Still.foldlM (fun _ _ _ _ _ ok => still_processDepositRequest ok index) one depositsOk
@@ -601,14 +621,27 @@ private theorem still_processParentExecutionPayload {gloas : .glamsterdam ≤ fo
       (unrequested.1 request (Array.mem_toList_iff.mp member))) two withdrawalsOk
   have four := Still.foldlM (fun _ request _ member held ok =>
     still_processConsolidationRequest ok (held.2.1.trans found)
-      (unrequested.2 request (Array.mem_toList_iff.mp member))) three consolidationsOk
+      (unrequested.2.1 request (Array.mem_toList_iff.mp member))) three consolidationsOk
   have five := Still.foldlM (fun _ _ _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
     exact Still.of_eq rfl rfl rfl index) four buildersOk
   have six := Still.foldlM (fun _ _ _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact Still.of_eq rfl rfl rfl index) five exitsOk
-  exact six.trans (Still.of_eq rfl rfl rfl index)
+  -- From PQ the voluntary exits follow the PQ registrations, each for another key.
+  have seven : Still index state { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations } := six.trans (Still.of_eq rfl rfl rfl index)
+  unfold processParentVoluntaryExits at requestedOk
+  split at requestedOk
+  · rename_i pq
+    rw [← Array.foldlM_toList] at requestedOk
+    have eight := Still.foldlM (fun _ request _ member held ok =>
+      still_processVoluntaryExitRequest ok (held.2.1.trans found)
+        (unrequested.2.2 pq request (Array.mem_toList_iff.mp member))) seven requestedOk
+    exact eight.trans (Still.of_eq rfl rfl rfl index)
+  · cases requestedOk
+    exact seven.trans (Still.of_eq rfl rfl rfl index)
 
 /-- The execution part of a block keeps the capped balance of a validator that may not yet withdraw.
 
@@ -709,7 +742,7 @@ private theorem rise_processOperations {body : BeaconBlockBody preset fork} {par
       obtain ⟨now, atNow, key⟩ := held.keyed found
       refine (still_processConsolidationRequest ok atNow ?_).rise
       rw [key]
-      exact requests.2 request (Array.mem_toList_iff.mp member)) two consolidationsOk
+      exact requests.2.1 request (Array.mem_toList_iff.mp member)) two consolidationsOk
   · simp only [pure, Except.pure, Except.ok.injEq] at requestsOk
     exact requestsOk ▸ changed
 
@@ -926,7 +959,7 @@ inductive VoterStep (config : Config) (checks : SignatureChecks) (index : Nat)
 
 /-- A plain block is a step of a validator.
 
-It has no slashing, no withdrawal or consolidation request, and every sync bit set.
+It has no slashing, no withdrawal, consolidation or voluntary exit request, and every sync bit set.
 
 The validator may not yet withdraw, and no queued partial withdrawal names it.
 
@@ -943,7 +976,9 @@ theorem VoterStep.of_plain {block : BeaconBlock preset fork}
         (block.body.executionRequests electra).consolidations.data = #[])
     (noParentRequest : ∀ gloas : .glamsterdam ≤ fork,
       (block.body.parentExecutionRequests gloas).withdrawals.data = #[] ∧
-        (block.body.parentExecutionRequests gloas).consolidations.data = #[])
+        (block.body.parentExecutionRequests gloas).consolidations.data = #[] ∧
+        ∀ pq : .pq ≤ fork,
+          ((block.body.parentExecutionRequests gloas).voluntaryExits pq).data = #[])
     (unwithdrawable : ∀ validator, state.validators.data[index]? = some validator →
       getCurrentEpoch state < validator.withdrawableEpoch)
     (unqueued : ∀ electra : .pectra ≤ fork,
@@ -961,10 +996,12 @@ theorem VoterStep.of_plain {block : BeaconBlock preset fork}
     exact full altair bit (Array.mem_toList_iff.mp (List.of_mem_zip inside).2)
   · obtain ⟨withdrawals, consolidations⟩ := noRequest electra
     exact ⟨fun _ member => by simp [withdrawals] at member,
-      fun _ member => by simp [consolidations] at member⟩
-  · obtain ⟨withdrawals, consolidations⟩ := noParentRequest gloas
+      fun _ member => by simp [consolidations] at member,
+      fun pq => absurd (Nat.le_trans (by decide) pq) (Nat.not_le_of_lt electra.2)⟩
+  · obtain ⟨withdrawals, consolidations, exits⟩ := noParentRequest gloas
     exact ⟨fun _ member => by simp [withdrawals] at member,
-      fun _ member => by simp [consolidations] at member⟩
+      fun _ member => by simp [consolidations] at member,
+      fun pq _ member => by simp [exits pq] at member⟩
 
 /-- A run of such steps keeps what the inactivity leak reads of the validator.
 

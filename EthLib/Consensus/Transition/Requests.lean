@@ -22,6 +22,8 @@ The source exits, and its balance moves once it can withdraw.
 
 A request with one key for both source and target switches that validator to compounding instead.
 
+From PQ the execution layer also requests voluntary exits, by the leanXMSS key of the validator.
+
 A request that fails a condition changes nothing.
 
 A 64-bit overflow is an error, and so is a known key at a position of `2^64` or more.
@@ -112,6 +114,25 @@ def processWithdrawalRequest (config : Config) (state : BeaconState preset fork)
     if owed = 0 then liftAccessor (initiateValidatorExit config state index) else return state
   -- Any other amount asks for a partial withdrawal.
   else requestPartialWithdrawal config state electra index validator request.amount owed
+
+/-- From PQ: the state after a voluntary exit request.
+
+The system contract checked the signature of the exit, so the request carries none.
+
+A known key at a position of `2^64` or more is an overflow. -/
+def processVoluntaryExitRequest (config : Config) (state : BeaconState preset fork)
+    (pq : .pq ≤ fork) (request : VoluntaryExitRequest) :
+    Except TransitionError (BeaconState preset fork) := do
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
+  -- The key is that of a validator, in the request form that the registry holds from PQ.
+  let some position := findValidatorByPubkey state (requestPubkey request.pubkey) | return state
+  let index ← liftAccessor (liftArith (ofNatChecked position.val))
+  -- It is active, its exit epoch is `FAR_FUTURE_EPOCH`, and it has been active long enough.
+  unless ← canRequest config state state.validators.data[position] do return state
+  -- No partial withdrawal of it waits.
+  unless (← liftAccessor (getPendingBalanceToWithdraw state electra index)) = 0 do return state
+  -- It then starts to exit.
+  liftAccessor (initiateValidatorExit config state index)
 
 /-- From Electra: whether a validator may switch to compounding credentials on a request. -/
 def isValidSwitchToCompoundingRequest (state : BeaconState preset fork)

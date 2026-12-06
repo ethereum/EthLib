@@ -175,6 +175,7 @@ private theorem growsLaws : EpochFrameLaws (@FlagKeeps preset fork) where
   proposerLookahead _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
   ptcWindow _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
   aggregationWindow _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
+  preregistrations _ _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
 
 /-- From Altair an attestation credits the proposer of the slot its reward, and nothing else.
 
@@ -1208,7 +1209,8 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       · exact processParentExecutionPayload_step_of ActiveStep ActiveStep.refl ActiveStep.trans
           (fun frame validators =>
             ActiveStep.of_validators (congrArg (·.data) validators) frame.slot)
-          activeStep_processWithdrawalRequest activeStep_processConsolidationRequest paidOk
+          activeStep_processWithdrawalRequest activeStep_processConsolidationRequest
+          activeStep_processVoluntaryExitRequest paidOk
       · exact registryLifecycle_processParentExecutionPayload paidOk
     · cases paidOk
       exact ⟨∅, Ledger.refl s, Nat.zero_le _, steady_of_validators rfl rfl, Lives.refl s,

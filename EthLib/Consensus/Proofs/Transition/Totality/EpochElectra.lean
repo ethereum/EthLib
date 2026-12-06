@@ -677,7 +677,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     · exact ⟨moved, action_cases.mpr (by simp only [Edge, gloas, ↓reduceDIte])⟩
   refine ⟨windowed, ?_⟩
   have whole : epochStages =
-      readyStages ++ [.syncCommittees, .proposerLookahead, .ptcWindow, .aggregationWindow] :=
+      readyStages ++ [.syncCommittees, .proposerLookahead, .ptcWindow, .aggregationWindow,
+        .preregistrationExpiry] :=
     rfl
   rw [processEpoch_eq_run, whole]
   obtain ⟨middle, ready, last⟩ := append_iff.mp movedTrace
@@ -688,7 +689,10 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
   have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt early
   have aggregated : action config checks .aggregationWindow windowed = .ok windowed := by
     simp only [action, notPq, ↓reduceDIte, pure, Except.pure]
+  -- Before PQ no preregistration expires.
+  have expired : action config checks .preregistrationExpiry windowed = .ok windowed := by
+    simp only [action, notPq, ↓reduceIte, pure, Except.pure]
   exact run_ok_iff.mpr (append_iff.mpr ⟨middle, ready,
-    .cons first (.cons second (.cons windowedOk (.cons aggregated .nil)))⟩)
+    .cons first (.cons second (.cons windowedOk (.cons aggregated (.cons expired .nil))))⟩)
 
 end EthLib.Consensus

@@ -1386,7 +1386,7 @@ theorem depositRequests_kept {fork : Fork} {electra : .pectra ≤ fork}
         v.earliestConsolidationEpoch = u.earliestConsolidationEpoch ∧
         v.consolidationBalanceToConsume = u.consolidationBalanceToConsume := by
     intro u request v first
-    obtain ⟨-, -, -, start, pending, rfl⟩ := processDepositRequest_ok first
+    obtain ⟨-, -, -, start, _, pending, rfl⟩ := processDepositRequest_ok first
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨registry, balances, slot, pending, earliest, consume⟩ := foldlM_ok_rel
     (fun a b : BeaconState preset fork => b.validators = a.validators ∧ b.balances = a.balances ∧

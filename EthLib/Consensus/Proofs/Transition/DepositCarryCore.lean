@@ -92,6 +92,7 @@ theorem depositCarryLaws : EpochStepLaws (fork := fork) (preset := preset)
   proposerLookahead _ _ := rfl
   ptcWindow _ _ := rfl
   aggregationWindow _ _ := rfl
+  preregistrations _ _ _ := rfl
 
 /-- Every epoch stage other than the pending deposits keeps the deposit balance to consume. -/
 theorem EpochStage.Edge.depositCarry {stage : EpochStage}

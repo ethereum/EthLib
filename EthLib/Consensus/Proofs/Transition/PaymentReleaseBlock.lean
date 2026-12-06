@@ -108,8 +108,8 @@ private theorem parentPayload_release {gloas : .glamsterdam ≤ fork}
   have parentHeader : parented.latestBlockHeader = state.latestBlockHeader :=
     (payloadInputs_processParentExecutionPayload parentOk).latestBlockHeader
   rcases processParentExecutionPayload_ok parentOk with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, parentedEq⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, _, _, _, settledOk, -, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, parentedEq⟩
   · exact ⟨[], .refl _ gloas, nofun, List.nil_sublist _⟩
   have settledHeader : settled.latestBlockHeader = state.latestBlockHeader := by
     have same := congrArg BeaconState.latestBlockHeader (settleParentPayment_eq settledOk)
@@ -118,9 +118,15 @@ private theorem parentPayload_release {gloas : .glamsterdam ≤ fork}
     settledOk
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
   obtain ⟨slot, payments, withdrawals, bid⟩ := builderRequests_paymentFields buildersOk exitsOk
-  have kept : PaymentFields settled parented :=
-    ((PaymentFields.of_frame frame).trans ⟨slot, payments, withdrawals, bid⟩).trans
-      (by rw [parentedEq]; exact ⟨rfl, rfl, rfl, rfl⟩)
+  -- From PQ the voluntary exits of validators keep the builder fields too.
+  have tail := PaymentFields.of_frame (processParentVoluntaryExits_rel BuilderFrame
+    BuilderFrame.refl (fun one two => one.trans two) builderFrame_processVoluntaryExitRequest
+    requestedOk)
+  have middle := (PaymentFields.of_frame frame).trans ⟨slot, payments, withdrawals, bid⟩
+  have kept : PaymentFields settled parented := by
+    rw [parentedEq]
+    exact ⟨tail.slot.trans middle.slot, tail.payments.trans middle.payments,
+      tail.withdrawals.trans middle.withdrawals, tail.bid.trans middle.bid⟩
   have closes := closed_of_fields release (fun paid member => by
     rw [List.mem_singleton.mp (sub.subset member)]
     exact closed) kept headedOk

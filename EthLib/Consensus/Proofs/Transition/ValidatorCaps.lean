@@ -99,6 +99,17 @@ theorem processWithdrawalRequest_validatorCap_mono {f : Fork} {s t : BeaconState
       withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
   (CapStep.withdrawalRequest ok).1.monotone i v found
 
+/-- From PQ, the cap at an existing index cannot decrease in a voluntary exit request. -/
+theorem processVoluntaryExitRequest_validatorCap_mono {f : Fork} {s t : BeaconState preset f}
+    {pq : .pq ≤ f} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config s pq request = .ok t)
+    (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
+    ∃ w, t.validators.data[i]? = some w ∧
+      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · exact ⟨v, found, UInt64.le_refl _⟩
+  · exact (CapStep.exit exited).1.monotone i v found
+
 /-- The cap at an existing index cannot decrease in a consolidation request.
 
 This needs `MIN_ACTIVATION_BALANCE` to be at most `MAX_EFFECTIVE_BALANCE_ELECTRA`. -/

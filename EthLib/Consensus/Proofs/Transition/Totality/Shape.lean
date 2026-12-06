@@ -283,6 +283,9 @@ private theorem Sized.of_action {stage : EpochStage} {s t : BeaconState preset f
       exact shaped.of_eq
     · subst edge
       exact shaped
+  case preregistrationExpiry =>
+    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
+    exact shaped.of_eq
 
 /-- One epoch keeps the facts of the shape other than the caps. -/
 private theorem processEpoch_sized (computed : processEpoch config checks state = .ok after)

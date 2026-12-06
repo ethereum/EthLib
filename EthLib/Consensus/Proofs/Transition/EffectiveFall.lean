@@ -1203,6 +1203,7 @@ private theorem partialsEpochFrameLaws : EpochFrameLaws (@PartialsSame preset fo
   proposerLookahead _ _ := fun _ => rfl
   ptcWindow _ _ := fun _ => rfl
   aggregationWindow _ _ := fun _ => rfl
+  preregistrations _ _ _ := fun _ => rfl
 
 /-- From Altair, the epoch transition keeps the queue. -/
 private theorem partialsSame_processEpoch (altair : .altair ≤ fork)
@@ -1510,12 +1511,16 @@ private theorem parent_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     QueueAppend s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited, _, _, bits,
-      settledOk,
-      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, validatorRecords, builderRecords, deposited, withdrawn, consolidated,
+      builderDeposited, exited, validatorRegistrations, builderRegistrations, requested, bits,
+      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -,
+      requestedOk, -, rfl⟩
   · exact .of_same (PartialsSame.refl _)
   have settledEq := settleParentPayment_eq settledOk
-  have settledSame : PartialsSame s settled := fun _ => by rw [settledEq]
+  -- The preregistrations change only their records.
+  have settledSame : PartialsSame s { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := fun _ => by rw [settledEq]
   have settledSlot : settled.slot = s.slot := by rw [settledEq]
   have deposits := PartialsSame.foldlM (fun _ _ _ called =>
     .of_frame fun e => depositRequest_departureQueues e called) depositsOk
@@ -1534,11 +1539,21 @@ private theorem parent_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     PartialsSame.foldlM (fun _ _ _ called => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders called
       exact PartialsSame.refl _) exitsOk
+  -- From PQ a voluntary exit request starts an exit, which keeps the queue.
+  have voluntary : PartialsSame exited requested :=
+    PartialsSame.trans (fun _ => rfl) <| processParentVoluntaryExits_rel (state := { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations }) PartialsSame PartialsSame.refl
+      (fun one two => one.trans two) (fun called => by
+        rcases voluntaryExitRequest_cases called with rfl | ⟨_, _, _, exitOk⟩
+        · exact PartialsSame.refl _
+        · exact partialsSame_initiateValidatorExit exitOk) requestedOk
   have withdrawnSlot := (BlockFrame.foldlM
     (fun _ _ _ called => frame_processWithdrawalRequest called) withdrawalsOk).slot
   exact ((QueueAppend.of_same (settledSame.trans deposits)).trans withdrawals (by
     simp only [getCurrentEpoch, depositedSlot, settledSlot]; exact UInt64.le_refl _)).trans
-    (.of_same (consolidations.trans (builders.trans (exits.trans fun _ => rfl)))) (by
+    (.of_same (consolidations.trans (builders.trans (exits.trans
+      (voluntary.trans fun _ => rfl))))) (by
       simp only [getCurrentEpoch, withdrawnSlot, depositedSlot, settledSlot]
       exact UInt64.le_refl _)
 

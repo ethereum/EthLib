@@ -134,6 +134,7 @@ theorem payloadInputsLaws : EpochFrameBaseLaws (@PayloadInputs preset fork) wher
   syncCommittees _ _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   ptcWindow _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   aggregationWindow _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  preregistrations _ _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   addValidatorToRegistry added _ := payloadInputs_addValidatorToRegistry added
   pendingDeposits _ _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -185,6 +186,7 @@ theorem EpochStage.Edge.payloadInputs {config : Config} {checks : SignatureCheck
         | exact payloadInputsLaws.processSyncCommitteeUpdates edge
         | exact payloadInputsLaws.processPtcWindow edge
         | exact payloadInputsLaws.processAggregationCommitteeWindow edge
+        | exact payloadInputsLaws.processPreregistrationExpiry edge
     · exact edge ▸ PayloadInputs.refl _
 
 /-- The stages of an epoch before the RANDAO reset keep the inputs of a payload. -/
@@ -218,6 +220,12 @@ theorem payloadInputs_processWithdrawalRequest {electra : .pectra ≤ fork}
     (computed : processWithdrawalRequest config state electra request = .ok after) :
     PayloadInputs state after :=
   .of_writes (writesRegistry_processWithdrawalRequest computed)
+
+theorem payloadInputs_processVoluntaryExitRequest {pq : .pq ≤ fork}
+    {request : VoluntaryExitRequest}
+    (computed : processVoluntaryExitRequest config state pq request = .ok after) :
+    PayloadInputs state after :=
+  .of_writes (writesRegistry_processVoluntaryExitRequest computed)
 
 theorem payloadInputs_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
@@ -270,10 +278,16 @@ theorem payloadInputs_settleParentPayment
 
 Only its last step records a latest block hash. -/
 private theorem payloadInputs_parentSteps {requests : ExecutionRequests preset fork}
-    {settled deposited withdrawn consolidated builderDeposited exited : BeaconState preset fork}
+    {settled deposited withdrawn consolidated builderDeposited exited requested :
+      BeaconState preset fork}
+    {validatorRecords : Since .pq fork ValidatorPreregistrations}
+    {builderRecords : Since .pq fork BuilderPreregistrations}
     (settledOk : settleParentPayment state gloas = .ok settled)
     (depositsOk : requests.deposits.data.toList.foldlM
-      (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited)
+      (processDepositRequest · (Nat.le_trans (by decide) gloas) ·)
+      { settled with
+        validatorPreregistrations := validatorRecords
+        builderPreregistrations := builderRecords } = .ok deposited)
     (withdrawalsOk : requests.withdrawals.data.toList.foldlM
       (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
       .ok withdrawn)
@@ -286,13 +300,18 @@ private theorem payloadInputs_parentSteps {requests : ExecutionRequests preset f
       (processBuilderExitRequest config · gloas ·) builderDeposited = .ok exited)
     {validatorRegistrations : During .hegota .pq fork ValidatorPQRegistrations}
     {builderRegistrations : During .hegota .pq fork BuilderPQRegistrations}
-    {bits : Vector Bool preset.SLOTS_PER_HISTORICAL_ROOT.toNat} {hash : Hash32} :
-    PayloadInputs state { { exited with
+    (requestedOk : processParentVoluntaryExits config { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations
+      builderPqRegistrations := builderRegistrations } requests = .ok requested)
+    {bits : Vector Bool preset.SLOTS_PER_HISTORICAL_ROOT.toNat} {hash : Hash32} :
+    PayloadInputs state { { requested with
       executionPayloadAvailability := fun _ => ⟨bits⟩
       latestBlockHash := fun _ => hash } with latestBlockHash := state.latestBlockHash } := by
   have kept := (payloadInputs_settleParentPayment settledOk).trans <|
+    (show PayloadInputs settled { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } from
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans <|
     (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processDepositRequest ok)
       depositsOk).trans <|
     (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processWithdrawalRequest ok)
@@ -301,7 +320,14 @@ private theorem payloadInputs_parentSteps {requests : ExecutionRequests preset f
       consolidationsOk).trans <|
     (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processBuilderDepositRequest ok)
       buildersOk).trans <|
-    PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processBuilderExitRequest ok) exitsOk
+    (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processBuilderExitRequest ok)
+      exitsOk).trans <|
+    (show PayloadInputs exited { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations } from
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans <|
+    processParentVoluntaryExits_rel PayloadInputs PayloadInputs.refl PayloadInputs.trans
+      payloadInputs_processVoluntaryExitRequest requestedOk
   exact ⟨kept.slot, kept.genesisTime, kept.randaoMixes, kept.blockRoots,
     kept.latestExecutionPayloadHeader, kept.latestBlockHeader, rfl,
     kept.latestExecutionPayloadBid, kept.proposerLookahead⟩
@@ -312,11 +338,11 @@ Its payment and its requests keep them, and it then records the hash of the late
 theorem payloadInputs_applyParentExecutionPayload {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     PayloadInputs state { after with latestBlockHash := state.latestBlockHash } := by
-  obtain ⟨_, _, _, _, _, _, _, _, _,
-    settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-    exitsOk, -, -, rfl⟩ := applyParentExecutionPayload_ok computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _,
+    settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+    exitsOk, -, requestedOk, -, rfl⟩ := applyParentExecutionPayload_ok computed
   exact payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk buildersOk
-    exitsOk
+    exitsOk requestedOk
 
 /-- A full parent keeps the latest bid.
 
@@ -332,12 +358,12 @@ theorem payloadInputs_processParentExecutionPayload {body : BeaconBlockBody pres
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     PayloadInputs state { after with latestBlockHash := state.latestBlockHash } := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, _, bits,
-      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, -, rfl⟩
+    ⟨-, _, _, _, _, _, _, _, _, _, _, _, bits,
+      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+      exitsOk, -, requestedOk, -, rfl⟩
   · exact PayloadInputs.refl _
   · exact payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk buildersOk
-      exitsOk
+      exitsOk requestedOk
 
 /-- From Gloas, the parent step keeps the proposer of the slot of the state.
 

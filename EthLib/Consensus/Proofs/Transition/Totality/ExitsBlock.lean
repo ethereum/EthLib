@@ -754,6 +754,15 @@ private theorem moves_queueConsolidation (rates : Rates preset config)
   simp only [costK]
   omega
 
+/-- From PQ, a voluntary exit request keeps the bounds, and its validator pays for its move. -/
+private theorem moves_voluntaryExitRequest (rates : Rates preset config)
+    {a b : BeaconState preset fork} {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config a pq request = .ok b) :
+    Moves config start ceiling 0 a b := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · exact Moves.refl _
+  · exact moves_exit rates exited
+
 /-- A consolidation request keeps the bounds, whether it switches, consolidates or does nothing. -/
 private theorem moves_consolidationRequest (rates : Rates preset config)
     {a b : BeaconState preset fork} {electra : .pectra ≤ fork} {request : ConsolidationRequest}
@@ -811,7 +820,7 @@ private theorem Plain.deposit {a b : BeaconState preset fork} {before : fork < .
 private theorem Plain.depositRequest {a b : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : DepositRequest} (ok : processDepositRequest a electra request = .ok b) :
     Plain a b := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
   exact Plain.of_validators
 
 private theorem Plain.withdrawals {a b : BeaconState preset fork} {capella : .shapella ≤ fork}
@@ -919,19 +928,23 @@ private theorem moves_parentPayload (rates : Rates preset config)
     (ok : processParentExecutionPayload config checks a gloas body = .ok b) :
     Moves config start ceiling (partialExitCost preset cap body) a b := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, _, _,
-      settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, recorded⟩
+    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
+      builderRegistrations, requested, _, settledOk, -, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, recorded⟩
   · exact (Moves.refl _).mono (Nat.zero_le _)
   have cost : partialExitCost preset cap body =
       ((body.parentExecutionRequests gloas).withdrawals.data.toList.map fun request =>
         min request.amount.toNat cap / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1).sum := by
     simp only [partialExitCost, blockWithdrawalRequests, gloas, ↓reduceDIte]
   rw [cost]
-  have settledPlain : Plain a settled := by
+  have settledPlain : Plain a { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := by
     rw [settleParentPayment_eq settledOk]
     exact Plain.of_validators
-  have settledCapped : balanceSum settled ≤ cap := by
+  have settledCapped : balanceSum { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } ≤ cap := by
     rw [settleParentPayment_eq settledOk]
     exact capped
   have builders := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
@@ -940,7 +953,13 @@ private theorem moves_parentPayload (rates : Rates preset config)
   have exits := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact Plain.of_validators) exitsOk
-  have last : Plain exited b := by
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  have registered : Plain exited { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations } := Plain.of_validators
+  have voluntary := processParentVoluntaryExits_rel (Moves config start ceiling 0) Moves.refl
+    (fun one two => one.trans₀ two) (moves_voluntaryExitRequest rates) requestedOk
+  have last : Plain requested b := by
     rw [recorded]
     exact Plain.of_validators
   have whole := (settledPlain.moves (config := config) (start := start)
@@ -949,7 +968,8 @@ private theorem moves_parentPayload (rates : Rates preset config)
     (moves_withdrawalRequests rates
       ((depositRequests_balanceSum depositsOk).trans_le settledCapped) withdrawalsOk).trans <|
     (Moves.foldlM (fun _ _ _ ok => moves_consolidationRequest rates ok) consolidationsOk).trans <|
-    builders.moves.trans <| exits.moves.trans last.moves
+    builders.moves.trans <| exits.moves.trans <| registered.moves.trans <|
+    voluntary.trans last.moves
   exact whole.mono (by omega)
 
 /-- The proposer slashings of a body, then attester slashings, keep the bounds and spend nothing. -/

@@ -222,6 +222,7 @@ private theorem slashedKeptLaws :
   proposerLookahead _ _ := of_validators
   ptcWindow _ _ := of_validators
   aggregationWindow _ _ := of_validators
+  preregistrations _ _ _ := of_validators
 
 -- A step of a block that keeps the registry keeps the slashed flags.
 private theorem keep {after : BeaconState preset fork} (_ : BlockFrame state after)
@@ -289,7 +290,7 @@ private theorem slashedKept_operationsInput {fork : Fork}
   refine ⟨started.step_of SlashedKept .refl (·.trans ·)
     (fun _ ok => processParentExecutionPayload_step_of SlashedKept .refl (·.trans ·)
       SlashedKept.keep (laws.processWithdrawalRequest SlashedKept.keep)
-      (laws.processConsolidationRequest SlashedKept.keep) ok)
+      (laws.processConsolidationRequest SlashedKept.keep) laws.processVoluntaryExitRequest ok)
     (fun ok => ?_)
     (fun _ ok => processBlockExecution_step_of SlashedKept .refl (·.trans ·) SlashedKept.keep
       (laws.processWithdrawals SlashedKept.keep) ok)

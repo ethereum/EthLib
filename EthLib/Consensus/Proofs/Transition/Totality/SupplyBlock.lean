@@ -304,6 +304,13 @@ private theorem fixed_withdrawalRequest {s t : BeaconState preset fork}
   · exact fixed_exit exited
   · exact fixed_partialWithdrawal withdrawn
 
+private theorem fixed_voluntaryExitRequest {s t : BeaconState preset fork}
+    {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config s pq request = .ok t) : Fixed s t := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · exact Fixed.refl _
+  · exact fixed_exit exited
+
 private theorem fixed_queueConsolidation {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
@@ -378,15 +385,22 @@ theorem pendingDepositSum_of_push {s t : BeaconState preset fork}
 private theorem rise_depositRequest {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : DepositRequest} (ok : processDepositRequest s electra request = .ok t) :
     Rise request.amount.toNat s t := by
-  obtain ⟨pushed, -, balances, start, pending, shape⟩ := processDepositRequest_ok ok
+  obtain ⟨added, -, balances, start, records, pending, shape⟩ := processDepositRequest_ok ok
   have slashings : t.slashings = s.slashings := by rw [shape]
   have summed : balanceSum t = balanceSum s := by
     unfold balanceSum
     rw [balances]
-  refine Rise.of_le slashings (Nat.le_of_eq ?_)
+  refine Rise.of_le slashings ?_
   unfold supply
-  rw [pendingDepositSum_of_push electra pushed, summed]
-  simp only [Nat.add_assoc]
+  rcases added with pushed | ⟨-, kept⟩
+  · rw [pendingDepositSum_of_push electra pushed, summed]
+    simp only [Nat.add_assoc, Nat.le_refl]
+  -- From PQ a deposit that its preregistration rejects keeps the queue.
+  · have same : pendingDepositSum t = pendingDepositSum s := by
+      unfold pendingDepositSum
+      rw [kept]
+    rw [same, summed]
+    exact Nat.le_add_right _ _
 
 /-- Moving the balance above the activation balance to the queue keeps the supply. -/
 private theorem rise_queueExcess {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
@@ -473,12 +487,21 @@ private theorem rise_parentPayload {s t : BeaconState preset fork}
     Rise (((body.parentExecutionRequests gloas).deposits.data.toList.map
       (·.amount.toNat)).sum) s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
+      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact (Rise.refl _).mono (Nat.zero_le _)
-  have settle : Fixed s settled := by
+  have settle : Fixed s { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := by
     rw [settleParentPayment_eq settledOk]
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  have voluntary : Fixed exited _ := (show Fixed exited { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations } from ⟨rfl, rfl, rfl, rfl, rfl⟩).trans
+    (processParentVoluntaryExits_rel Fixed Fixed.refl (fun one two => one.trans two)
+      fixed_voluntaryExitRequest requestedOk)
   have deposits := Rise.foldlM (amount := fun request : DepositRequest => request.amount.toNat)
     (fun _ _ _ ok => rise_depositRequest ok) depositsOk
   have withdrawals := Rise.foldlM_zero (fun _ _ _ ok => (fixed_withdrawalRequest ok).rise)
@@ -492,7 +515,7 @@ private theorem rise_parentPayload {s t : BeaconState preset fork}
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩) exitsOk
   have whole := (settle.rise.trans deposits).trans <| withdrawals.trans <| consolidations.trans <|
-    builders.trans <| exits.trans (Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩)
+    builders.trans <| exits.trans <| voluntary.rise.trans (Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩)
   exact whole.mono (by simp)
 
 /-- Raising a balance adds the amount to the supply, and keeps the slashed balances. -/
@@ -720,7 +743,7 @@ theorem flags_decrease {s t : BeaconState preset fork} {i : ValidatorIndex} {d :
 private theorem flags_depositRequest {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : DepositRequest} (ok : processDepositRequest s electra request = .ok t) :
     ParticipationKept s t := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
   exact ⟨rfl, rfl⟩
 
 private theorem flags_queueExcess {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
@@ -770,12 +793,21 @@ private theorem flags_parentPayload {s t : BeaconState preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     ParticipationKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, validatorRecords, builderRecords, _, _, _, _, exited, validatorRegistrations,
+      builderRegistrations, _, _, settledOk, -, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact ParticipationKept.refl _
-  have settle : ParticipationKept s settled := by
+  have settle : ParticipationKept s { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := by
     rw [settleParentPayment_eq settledOk]
     exact ⟨rfl, rfl⟩
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
+  have voluntary : Fixed exited _ := (show Fixed exited { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations } from ⟨rfl, rfl, rfl, rfl, rfl⟩).trans
+    (processParentVoluntaryExits_rel Fixed Fixed.refl (fun one two => one.trans two)
+      fixed_voluntaryExitRequest requestedOk)
   exact settle.trans <|
     (ParticipationKept.foldlM (fun _ _ _ ok => flags_depositRequest ok) depositsOk).trans <|
     (ParticipationKept.foldlM (fun _ _ _ ok => (fixed_withdrawalRequest ok).flags)
@@ -787,7 +819,7 @@ private theorem flags_parentPayload {s t : BeaconState preset fork}
       exact ⟨rfl, rfl⟩) buildersOk).trans <|
     (ParticipationKept.foldlM (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
-      exact ⟨rfl, rfl⟩) exitsOk).trans ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl⟩) exitsOk).trans <| voluntary.flags.trans ⟨rfl, rfl⟩
 
 /-- From Electra to Fulu, the requests of a block keep both lists of flags. -/
 theorem flags_processExecutionRequests {body : BeaconBlockBody preset fork}
@@ -1673,7 +1705,8 @@ private theorem attestationsStart_same {engine : ExecutionEngine preset fork}
       Steady a b :=
     ⟨processParentExecutionPayload_step_of ActiveStep ActiveStep.refl ActiveStep.trans
       (fun frame validators => ActiveStep.of_validators (congrArg (·.data) validators) frame.slot)
-      activeStep_processWithdrawalRequest activeStep_processConsolidationRequest ok,
+      activeStep_processWithdrawalRequest activeStep_processConsolidationRequest
+      activeStep_processVoluntaryExitRequest ok,
       effectiveKept_parentPayload ok⟩
   have head := started.step_of Steady Steady.refl Steady.trans paid
     (fun headed => by

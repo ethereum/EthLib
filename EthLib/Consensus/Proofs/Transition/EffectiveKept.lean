@@ -543,6 +543,13 @@ theorem effectiveKept_withdrawalRequest {f : Fork} {s t : BeaconState preset f}
   · exact effectiveKept_exit exited
   · exact effectiveKept_partial withdrawn
 
+theorem effectiveKept_voluntaryExitRequest {f : Fork} {s t : BeaconState preset f}
+    {pq : .pq ≤ f} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config s pq request = .ok t) : EffectiveKept s t := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · exact EffectiveKept.refl _
+  · exact effectiveKept_exit exited
+
 /-- The payload of the parent keeps the size of the registry and each effective balance in it. -/
 theorem effectiveKept_parentPayload {f : Fork} {s t : BeaconState preset f}
     {gloas : .glamsterdam ≤ f} {body : BeaconBlockBody preset f}
@@ -557,12 +564,14 @@ theorem effectiveKept_parentPayload {f : Fork} {s t : BeaconState preset f}
     (fun requested => ⟨effectiveKept_withdrawalRequest requested,
       (sameSizes_processWithdrawalRequest requested).1⟩)
     (fun requested => ⟨effectiveKept_consolidationRequest requested,
-      (sameSizes_processConsolidationRequest requested).1⟩) ok
+      (sameSizes_processConsolidationRequest requested).1⟩)
+    (fun requested => ⟨effectiveKept_voluntaryExitRequest requested,
+      (sameSizes_processVoluntaryExitRequest requested).1⟩) ok
 
 theorem effectiveKept_depositRequest {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {request : DepositRequest}
     (ok : processDepositRequest s electra request = .ok t) : EffectiveKept s t := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
   exact EffectiveKept.refl _
 
 theorem effectiveKept_requests {f : Fork} {s t : BeaconState preset f}

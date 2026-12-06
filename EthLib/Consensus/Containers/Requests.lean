@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Constants
 public import EthLib.Consensus.Containers.Builder
 public import EthLib.Consensus.Containers.Execution
+public import EthLib.Consensus.Containers.Preregistration
 
 /-!
 # `Consensus.Containers.Requests`
@@ -21,6 +22,8 @@ Gloas also adds the deposit and exit requests of builders, as [EIP-8282] specifi
 
 Heze adds the PQ registration requests of validators and builders, for [EIP-8483].
 
+PQ adds the preregistrations of validators and builders, for [EIP-8205], and voluntary exits.
+
 The beacon chain asks the execution layer to check a payload with a new payload request.
 
 [EIP-7685]: https://eips.ethereum.org/EIPS/eip-7685#consensus-layer
@@ -30,6 +33,7 @@ The beacon chain asks the execution layer to check a payload with a new payload 
 [EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#converted-types
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
+[EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
 -/
 
 @[expose] public section
@@ -239,6 +243,12 @@ structure ExecutionRequests (preset : Preset) (fork : Fork) where
   validatorPqRegistrations : Since .hegota fork ValidatorPQRegistrationRequests
   /-- From Heze: the PQ registration requests of builders. -/
   builderPqRegistrations : Since .hegota fork BuilderPQRegistrationRequests
+  /-- From PQ: the preregistration requests of validators. -/
+  validatorPreregistrations : Since .pq fork ValidatorPreregistrationRequests
+  /-- From PQ: the preregistration requests of builders. -/
+  builderPreregistrations : Since .pq fork BuilderPreregistrationRequests
+  /-- From PQ: the voluntary exit requests of validators. -/
+  voluntaryExits : Since .pq fork VoluntaryExitRequests
 
 namespace ExecutionRequests
 
@@ -251,27 +261,37 @@ def empty (preset : Preset) (fork : Fork) : ExecutionRequests preset fork where
   builderExits := fun _ => ⟨#[]⟩
   validatorPqRegistrations := fun _ => ⟨#[]⟩
   builderPqRegistrations := fun _ => ⟨#[]⟩
+  validatorPreregistrations := fun _ => ⟨#[]⟩
+  builderPreregistrations := fun _ => ⟨#[]⟩
+  voluntaryExits := fun _ => ⟨#[]⟩
 
 /-- The names of the fields of the requests at a fork, in their order. -/
 def names (fork : Fork) : List String :=
   ["deposits", "withdrawals", "consolidations"] ++
   sinceNames .glamsterdam fork ["builder_deposits", "builder_exits"] ++
-  sinceNames .hegota fork ["validator_pq_registrations", "builder_pq_registrations"]
+  sinceNames .hegota fork ["validator_pq_registrations", "builder_pq_registrations"] ++
+  sinceNames .pq fork ["validator_preregistrations", "builder_preregistrations", "voluntary_exits"]
 
 /-- From Gloas: the layout of the requests, their five fields in their order.
 
-From Heze the two lists of PQ registrations follow them. -/
+From Heze the two lists of PQ registrations follow them.
+
+From PQ the two lists of preregistrations and the list of voluntary exits follow those. -/
 def activeFields (fork : Fork) : List Bool :=
-  if .hegota ≤ fork then List.replicate 7 true else List.replicate 5 true
+  if .pq ≤ fork then List.replicate 10 true
+  else if .hegota ≤ fork then List.replicate 7 true else List.replicate 5 true
 
 instance {preset : Preset} {fork : Fork} : SszType (ExecutionRequests preset fork) :=
   .forkContainer .glamsterdam fork (activeFields fork) (names fork)
     (fun r => (r.deposits, r.withdrawals, r.consolidations, r.builderDeposits, r.builderExits,
-      r.validatorPqRegistrations, r.builderPqRegistrations))
+      r.validatorPqRegistrations, r.builderPqRegistrations, r.validatorPreregistrations,
+      r.builderPreregistrations, r.voluntaryExits))
     (fun (deposits, withdrawals, consolidations, builderDeposits, builderExits,
-        validatorPqRegistrations, builderPqRegistrations) =>
+        validatorPqRegistrations, builderPqRegistrations, validatorPreregistrations,
+        builderPreregistrations, voluntaryExits) =>
       ⟨deposits, withdrawals, consolidations, builderDeposits, builderExits,
-        validatorPqRegistrations, builderPqRegistrations⟩)
+        validatorPqRegistrations, builderPqRegistrations, validatorPreregistrations,
+        builderPreregistrations, voluntaryExits⟩)
 
 /-- One list of requests: its type, the number of its requests, and its SSZ bytes. -/
 structure TypedList where
@@ -296,11 +316,19 @@ def typedLists {preset : Preset} {fork : Fork} (requests : ExecutionRequests pre
       ⟨BUILDER_EXIT_REQUEST_TYPE, (requests.builderExits gloas).data.size,
         SszType.serialize (requests.builderExits gloas)⟩]
   else []) ++
-  if heze : .hegota ≤ fork then
+  (if heze : .hegota ≤ fork then
     [⟨VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, (requests.validatorPqRegistrations heze).data.size,
         SszType.serialize (requests.validatorPqRegistrations heze)⟩,
       ⟨BUILDER_PQ_REGISTRATION_REQUEST_TYPE, (requests.builderPqRegistrations heze).data.size,
         SszType.serialize (requests.builderPqRegistrations heze)⟩]
+  else []) ++
+  if pq : .pq ≤ fork then
+    [⟨VALIDATOR_PREREGISTRATION_REQUEST_TYPE, (requests.validatorPreregistrations pq).data.size,
+        SszType.serialize (requests.validatorPreregistrations pq)⟩,
+      ⟨BUILDER_PREREGISTRATION_REQUEST_TYPE, (requests.builderPreregistrations pq).data.size,
+        SszType.serialize (requests.builderPreregistrations pq)⟩,
+      ⟨VOLUNTARY_EXIT_REQUEST_TYPE, (requests.voluntaryExits pq).data.size,
+        SszType.serialize (requests.voluntaryExits pq)⟩]
   else []
 
 end ExecutionRequests

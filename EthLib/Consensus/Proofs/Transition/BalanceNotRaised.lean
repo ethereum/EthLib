@@ -736,6 +736,9 @@ theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
       exact ⟨rfl, rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl, rfl⟩
+  case preregistrationExpiry =>
+    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
+    exact ⟨rfl, rfl, rfl⟩
 
 /-- The stages between the builder payments and the effective balances keep the balances.
 

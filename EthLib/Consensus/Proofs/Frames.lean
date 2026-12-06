@@ -76,6 +76,7 @@ structure RegistryWrites (preset : Preset) (fork : Base.Fork) where
   pendingConsolidations : Since .pectra fork (PendingConsolidations preset fork)
   builderPendingPayments : Since .glamsterdam fork (BuilderPendingPayments preset)
   validatorPqRegistrations : During .hegota .pq fork ValidatorPQRegistrations
+  validatorPreregistrations : Since .pq fork ValidatorPreregistrations
 
 /-- The written fields of a state. -/
 def RegistryWrites.of (state : BeaconState preset fork) : RegistryWrites preset fork :=
@@ -84,7 +85,7 @@ def RegistryWrites.of (state : BeaconState preset fork) : RegistryWrites preset 
     state.depositRequestsStartIndex, state.exitBalanceToConsume, state.earliestExitEpoch,
     state.consolidationBalanceToConsume, state.earliestConsolidationEpoch, state.pendingDeposits,
     state.pendingPartialWithdrawals, state.pendingConsolidations, state.builderPendingPayments,
-    state.validatorPqRegistrations⟩
+    state.validatorPqRegistrations, state.validatorPreregistrations⟩
 
 /-- The state with each written field replaced by its value in the writes. -/
 abbrev RegistryWrites.apply (writes : RegistryWrites preset fork)
@@ -106,7 +107,8 @@ abbrev RegistryWrites.apply (writes : RegistryWrites preset fork)
     pendingPartialWithdrawals := writes.pendingPartialWithdrawals
     pendingConsolidations := writes.pendingConsolidations
     builderPendingPayments := writes.builderPendingPayments
-    validatorPqRegistrations := writes.validatorPqRegistrations }
+    validatorPqRegistrations := writes.validatorPqRegistrations
+    validatorPreregistrations := writes.validatorPreregistrations }
 
 /-- A step that changes at most the fields that the mutators of the registry write. -/
 def WritesRegistry (state after : BeaconState preset fork) : Prop :=

@@ -284,6 +284,9 @@ theorem EpochStage.Edge.records {stage : EpochStage} {s t : BeaconState preset f
       obtain ⟨_, _, rfl⟩ := edge
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
+  case preregistrationExpiry =>
+    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   all_goals simp at other
 
 /-- A stage of a list that holds none of six stages is none of them.
@@ -413,6 +416,9 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
       all_goals exact ⟨rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl⟩
+  case preregistrationExpiry =>
+    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
+    exact ⟨rfl, rfl⟩
   all_goals
     split at edge
     · first
@@ -569,7 +575,7 @@ theorem registryLifecycle_processDepositRequest {electra : .pectra ≤ fork}
     {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     RegistryLifecycle state after := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok computed
   exact .of_data rfl
 
 private theorem registryLifecycle_computeExitEpochAndUpdateChurn {electra : .pectra ≤ fork}
@@ -611,6 +617,14 @@ theorem registryLifecycle_processWithdrawalRequest {electra : .pectra ≤ fork}
   · exact .refl _
   · exact registryLifecycle_initiateValidatorExit exited
   · exact registryLifecycle_requestPartialWithdrawal withdrawn
+
+theorem registryLifecycle_processVoluntaryExitRequest {pq : .pq ≤ fork}
+    {request : VoluntaryExitRequest}
+    (computed : processVoluntaryExitRequest config state pq request = .ok after) :
+    RegistryLifecycle state after := by
+  rcases voluntaryExitRequest_cases computed with rfl | ⟨_, _, _, exited⟩
+  · exact .refl _
+  · exact registryLifecycle_initiateValidatorExit exited
 
 private theorem registryLifecycle_queueExcessActiveBalance {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
@@ -656,7 +670,7 @@ theorem registryLifecycle_processConsolidationRequest {electra : .pectra ≤ for
 
 It also preserves any assigned activation and exit epochs of each existing validator.
 
-Only withdrawal and consolidation requests can change validator records. -/
+Only withdrawal, consolidation and voluntary exit requests can change validator records. -/
 theorem registryLifecycle_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
@@ -664,7 +678,8 @@ theorem registryLifecycle_processParentExecutionPayload {gloas : .glamsterdam �
   processParentExecutionPayload_step_of RegistryLifecycle .refl (fun one two => one.trans two)
     (fun _ same => .of_data (congrArg (·.data) same))
     (fun ok => registryLifecycle_processWithdrawalRequest ok)
-    (fun ok => registryLifecycle_processConsolidationRequest ok) computed
+    (fun ok => registryLifecycle_processConsolidationRequest ok)
+    (fun ok => registryLifecycle_processVoluntaryExitRequest ok) computed
 
 theorem registryLifecycle_processExecutionRequests {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
@@ -1441,6 +1456,15 @@ private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request :
       (fun pending => Bool.false_ne_true ((inactive pending _).symm.trans
         (isActiveValidator_of_canRequest accepted.allowed))) exited
   · exact requestPartialWithdrawal withdrawn
+
+private theorem processVoluntaryExitRequest {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (ok : Consensus.processVoluntaryExitRequest config state pq request = .ok after) :
+    UnassignedKept state after := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, accepted, exited⟩
+  · exact refl _
+  · exact initiateValidatorExit (config := config) (getValidator_eq_ok_iff.mpr accepted.found)
+      (fun pending => Bool.false_ne_true ((inactive pending _).symm.trans
+        (isActiveValidator_of_canRequest accepted.allowed))) exited
 
 private theorem queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Transition.Operations
 public import EthLib.Consensus.Transition.PqRegistrations
+public import EthLib.Consensus.Transition.Preregistrations
 
 /-!
 # `Consensus.Transition.ParentPayload`
@@ -22,6 +23,7 @@ A full parent applies its payload, in this order:
 
 * the payment of its builder is settled;
 * the requests of its payload run, at the slot of the new block;
+* from PQ the preregistrations run first and the voluntary exits last;
 * its slot is marked as having a payload, and its hash becomes the latest block hash.
 
 The block carries the requests of the parent payload, which must match the root in the parent bid.
@@ -32,9 +34,17 @@ The block carries the requests of the parent payload, which must match the root 
 
 The first block of Heze may build on a full parent of Gloas, whose bid commits to Gloas requests.
 
+Likewise the first block of PQ may build on a full parent of Heze.
+
+[EIP-8205] adds the preregistrations from PQ.
+
+A change to the PQ rules runs them before the deposits ([consensus-specs#5942][order]).
+
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
+[EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
+[order]: https://github.com/ethereum/consensus-specs/pull/5942
 -/
 
 @[expose] public section
@@ -55,32 +65,62 @@ def ExecutionRequests.pqCount (requests : ExecutionRequests preset fork) : Nat :
       (requests.builderPqRegistrations heze).data.size
   else 0
 
+/-- From PQ: the number of preregistration and voluntary exit requests of a payload.
+
+Before PQ it is zero. -/
+def ExecutionRequests.pqOnlyCount (requests : ExecutionRequests preset fork) : Nat :=
+  -- The sum of the lengths of the three lists.
+  if pq : .pq ≤ fork then
+    (requests.validatorPreregistrations pq).data.size +
+      (requests.builderPreregistrations pq).data.size + (requests.voluntaryExits pq).data.size
+  else 0
+
 /-- From Gloas: whether the requests of a payload hold no request of any type. -/
 def ExecutionRequests.isEmpty (requests : ExecutionRequests preset fork)
     (gloas : .glamsterdam ≤ fork) : Bool :=
   -- Each of the five lists is empty, and from Heze the two lists of PQ registrations too.
+  --
+  -- From PQ the two lists of preregistrations and the list of voluntary exits are empty too.
   requests.deposits.data.isEmpty && requests.withdrawals.data.isEmpty &&
     requests.consolidations.data.isEmpty && (requests.builderDeposits gloas).data.isEmpty &&
-    (requests.builderExits gloas).data.isEmpty && requests.pqCount == 0
+    (requests.builderExits gloas).data.isEmpty && requests.pqCount == 0 &&
+    requests.pqOnlyCount == 0
 
 /-- From Gloas: the total number of requests of a payload, over all its types. -/
 def ExecutionRequests.count (requests : ExecutionRequests preset fork)
     (gloas : .glamsterdam ≤ fork) : Nat :=
   -- The sum of the lengths of the five lists, and from Heze of the two lists of PQ registrations.
+  --
+  -- From PQ the lengths of the three lists that PQ adds join the sum.
   requests.deposits.data.size + requests.withdrawals.data.size +
     requests.consolidations.data.size + (requests.builderDeposits gloas).data.size +
-    (requests.builderExits gloas).data.size + requests.pqCount
+    (requests.builderExits gloas).data.size + requests.pqCount + requests.pqOnlyCount
 
-/-- From Gloas: the requests in the form of Gloas, without the lists that Heze adds. -/
-def ExecutionRequests.toGloas (requests : ExecutionRequests preset fork)
-    (gloas : .glamsterdam ≤ fork) : ExecutionRequests preset .glamsterdam where
-  deposits := ⟨requests.deposits.data, fun before => absurd before (by decide)⟩
-  withdrawals := ⟨requests.withdrawals.data, fun before => absurd before (by decide)⟩
-  consolidations := ⟨requests.consolidations.data, fun before => absurd before (by decide)⟩
-  builderDeposits := fun _ => requests.builderDeposits gloas
-  builderExits := fun _ => requests.builderExits gloas
-  validatorPqRegistrations := fun heze => absurd heze (by decide)
-  builderPqRegistrations := fun heze => absurd heze (by decide)
+/-- From Gloas: the requests in the form of a fork from Gloas on.
+
+A list that the fork lacks is dropped, and a list that the requests lack is empty. -/
+def ExecutionRequests.toFork (requests : ExecutionRequests preset fork) (target : Base.Fork)
+    (gloas : .glamsterdam ≤ target) : ExecutionRequests preset target where
+  -- The lists of every fork keep their requests; the fork bounds none of them from Gloas.
+  deposits := ⟨requests.deposits.data, fun before => absurd gloas (Nat.not_le_of_lt before)⟩
+  withdrawals := ⟨requests.withdrawals.data, fun before => absurd gloas (Nat.not_le_of_lt before)⟩
+  consolidations :=
+    ⟨requests.consolidations.data, fun before => absurd gloas (Nat.not_le_of_lt before)⟩
+  -- Each list from a later fork keeps its requests where the requests have it, else it is empty.
+  builderDeposits := fun _ =>
+    if since : .glamsterdam ≤ fork then requests.builderDeposits since else ⟨#[]⟩
+  builderExits := fun _ =>
+    if since : .glamsterdam ≤ fork then requests.builderExits since else ⟨#[]⟩
+  validatorPqRegistrations := fun _ =>
+    if since : .hegota ≤ fork then requests.validatorPqRegistrations since else ⟨#[]⟩
+  builderPqRegistrations := fun _ =>
+    if since : .hegota ≤ fork then requests.builderPqRegistrations since else ⟨#[]⟩
+  validatorPreregistrations := fun _ =>
+    if since : .pq ≤ fork then requests.validatorPreregistrations since else ⟨#[]⟩
+  builderPreregistrations := fun _ =>
+    if since : .pq ≤ fork then requests.builderPreregistrations since else ⟨#[]⟩
+  voluntaryExits := fun _ =>
+    if since : .pq ≤ fork then requests.voluntaryExits since else ⟨#[]⟩
 
 /-- From Gloas: the position of the pending payment of the block at a slot, if it has one.
 
@@ -136,13 +176,41 @@ def processParentPqRegistrations (state : BeaconState preset fork)
       (processBuilderPqRegistrationRequest · heze ·) state
   else return state
 
+/-- From PQ: the state after the preregistration requests of a payload.
+
+The preregistrations of validators run first, then those of builders.
+
+Before PQ nothing changes. -/
+def processParentPreregistrations (state : BeaconState preset fork)
+    (requests : ExecutionRequests preset fork) :
+    Except TransitionError (BeaconState preset fork) :=
+  if pq : .pq ≤ fork then do
+    let state ← (requests.validatorPreregistrations pq).data.foldlM
+      (processValidatorPreregistrationRequest · pq ·) state
+    (requests.builderPreregistrations pq).data.foldlM
+      (processBuilderPreregistrationRequest · pq ·) state
+  else return state
+
+/-- From PQ: the state after the voluntary exit requests of a payload.
+
+Before PQ nothing changes. -/
+def processParentVoluntaryExits (config : Config) (state : BeaconState preset fork)
+    (requests : ExecutionRequests preset fork) :
+    Except TransitionError (BeaconState preset fork) :=
+  if pq : .pq ≤ fork then
+    (requests.voluntaryExits pq).data.foldlM
+      (processVoluntaryExitRequest config · pq ·) state
+  else return state
+
 /-- From Gloas: the state after the requests of the parent payload. -/
 def processParentRequests (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (requests : ExecutionRequests preset fork) :
     Except TransitionError (BeaconState preset fork) := do
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
-  -- The deposit requests run first, then the withdrawal and consolidation requests.
+  -- From PQ the preregistrations run first, so that a deposit of the same payload meets them.
+  let state ← processParentPreregistrations state requests
+  -- The deposit requests run next, then the withdrawal and consolidation requests.
   --
   -- They run at the slot of the new block, not that of the parent.
   let state ← requests.deposits.data.foldlM (processDepositRequest · electra ·) state
@@ -154,8 +222,10 @@ def processParentRequests (config : Config) (checks : SignatureChecks)
     (processBuilderDepositRequest config checks · gloas ·) state
   let state ←
     (requests.builderExits gloas).data.foldlM (processBuilderExitRequest config · gloas ·) state
-  -- From Heze the PQ registrations follow.
-  processParentPqRegistrations state requests
+  -- At Heze the PQ registrations follow.
+  let state ← processParentPqRegistrations state requests
+  -- From PQ the voluntary exit requests run last.
+  processParentVoluntaryExits config state requests
 
 /-- From Heze: the checks of the counts of the PQ registration requests, each against its limit.
 
@@ -167,6 +237,19 @@ def ExecutionRequests.checkPqCounts (requests : ExecutionRequests preset fork) :
       preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD
     checkCount (requests.builderPqRegistrations heze).data.size
       preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD
+  else pure ()
+
+/-- From PQ: the checks of the counts of the preregistration and voluntary exit requests.
+
+Before PQ there is nothing to check. -/
+def ExecutionRequests.checkPqOnlyCounts (requests : ExecutionRequests preset fork) :
+    Except TransitionError Unit :=
+  if pq : .pq ≤ fork then do
+    checkCount (requests.validatorPreregistrations pq).data.size
+      preset.MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD
+    checkCount (requests.builderPreregistrations pq).data.size
+      preset.MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD
+    checkCount (requests.voluntaryExits pq).data.size preset.MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD
   else pure ()
 
 /-- From Gloas: the state after the payload of a full parent, given its requests.
@@ -185,6 +268,7 @@ def applyParentExecutionPayload (config : Config) (checks : SignatureChecks)
     preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD
   checkCount (requests.builderExits gloas).data.size preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD
   requests.checkPqCounts
+  requests.checkPqOnlyCounts
   -- The payment of the builder is settled before the requests run.
   let state ← settleParentPayment state gloas
   -- Then the requests of the payload run.
@@ -199,15 +283,26 @@ def applyParentExecutionPayload (config : Config) (checks : SignatureChecks)
 
 /-- From Gloas: the root of the requests that a block carries for its full parent.
 
-From Heze, a parent of a slot before the fork has a bid that commits to requests of Gloas.
+At Heze, a parent of a slot before the fork has a bid that commits to requests of Gloas.
 
-Such requests carry no PQ registration, and their root is that of the Gloas form. -/
+Such requests carry no PQ registration, and their root is that of the Gloas form.
+
+From PQ, a parent of a slot before the fork has a bid that commits to requests of Heze.
+
+Such requests carry no preregistration and no voluntary exit, and their root is that of Heze. -/
 def parentRequestsRoot (config : Config) (parentBid : ExecutionPayloadBid preset fork)
-    (gloas : .glamsterdam ≤ fork) (requests : ExecutionRequests preset fork) :
-    Except TransitionError Root :=
-  if .hegota ≤ fork ∧ computeEpochAtSlot preset parentBid.slot < config.HEZE_FORK_EPOCH then do
+    (requests : ExecutionRequests preset fork) : Except TransitionError Root :=
+  if .pq ≤ fork then
+    -- From PQ the form of Heze applies to a parent before the fork of PQ.
+    if computeEpochAtSlot preset parentBid.slot < config.PQ_FORK_EPOCH then do
+      ensure (requests.pqOnlyCount = 0) (.preForkParentPqRequests requests.pqOnlyCount)
+      liftSsz (hashTreeRoot (requests.toFork .hegota (by decide)))
+    else liftSsz (hashTreeRoot requests)
+  -- At Heze the form of Gloas applies to a parent before the fork of Heze.
+  else if .hegota ≤ fork ∧ computeEpochAtSlot preset parentBid.slot < config.HEZE_FORK_EPOCH
+  then do
     ensure (requests.pqCount = 0) (.preForkParentPqRegistrations requests.pqCount)
-    liftSsz (hashTreeRoot (requests.toGloas gloas))
+    liftSsz (hashTreeRoot (requests.toFork .glamsterdam (by decide)))
   else liftSsz (hashTreeRoot requests)
 
 /-- From Gloas: the state after the parent payload, as a block finds it.
@@ -229,7 +324,7 @@ def processParentExecutionPayload (config : Config) (checks : SignatureChecks)
     ensure (requests.isEmpty gloas) (.parentRequestsNotEmpty (requests.count gloas))
     return state
   -- For a full parent, the root of the requests of the block is the root in the parent bid.
-  let root ← parentRequestsRoot config parentBid gloas requests
+  let root ← parentRequestsRoot config parentBid requests
   ensure (root = parentBid.executionRequestsRoot)
     (.wrongParentRequestsRoot root parentBid.executionRequestsRoot)
   -- The payload of the parent then applies with these requests.

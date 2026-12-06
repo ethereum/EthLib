@@ -3048,6 +3048,17 @@ private theorem CapStepR.withdrawalRequest {f : Fork} {s t : BeaconState preset 
       assigned_and_reached_of_active (isActiveValidator_of_canRequest accepted.allowed)⟩,
       charge, scheduled⟩
 
+private theorem CapStepR.voluntaryExitRequest {f : Fork} {s t : BeaconState preset f}
+    {pq : .pq ≤ f} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config s pq request = .ok t) :
+    CapStepR config s t ∧ (UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
+      (∀ c, PartialsAt c s → PartialsAt c t) ∧
+      (∀ candidate i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
+      (ScheduledFree s → ScheduledFree t) := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · exact ⟨CapStepR.refl _, id, fun _ => id, fun _ _ => Nat.le_refl _, id⟩
+  · exact CapStepR.exit exited
+
 private theorem CapStep.depositRequest {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {request : DepositRequest}
     (ok : processDepositRequest s electra request = .ok t) :
@@ -3055,7 +3066,7 @@ private theorem CapStep.depositRequest {f : Fork} {s t : BeaconState preset f}
       (∀ c, PartialsAt c s → PartialsAt c t) ∧
       (∀ candidate i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
       (ScheduledFree s → ScheduledFree t) := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
   exact ⟨CapStepR.data rfl, fun held => held.transfer rfl
     (fun _ _ b _ _ read low => ⟨b, read, low⟩), fun _ => id, fun _ _ => Nat.le_refl _,
     fun held => held.transfer (UInt64.le_refl _) rfl
@@ -3488,7 +3499,8 @@ private theorem CapStepR.block {f : Fork} {s t : BeaconState preset f}
           (fun early => (Nat.not_le_of_lt early gloas).elim)
           (fun early => (Nat.not_le_of_lt early gloas).elim))
         (fun ok => (CapStepR.withdrawalRequest ok).1)
-        (fun ok => (CapStepR.consolidationRequest order ok).1) paid,
+        (fun ok => (CapStepR.consolidationRequest order ok).1)
+        (fun ok => (CapStepR.voluntaryExitRequest ok).1) paid,
         fun early => (Nat.not_le_of_lt early gloas).elim⟩
     header := fun headed => by
       obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
@@ -4010,6 +4022,7 @@ private theorem CapStep.epochEdge {f : Fork} {a b : BeaconState preset f} {k : E
            Except.ok.injEq] at edge
          obtain ⟨_, _, rfl⟩ := edge; rfl
        · exact edge ▸ rfl)
+    | (obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge; rfl)
 
 private theorem CapStep.epoch_of {f : Fork} {s t : BeaconState preset f}
     (Q : List EpochStage → BeaconState preset f → Prop)
@@ -4192,7 +4205,8 @@ private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
               EpochStage.middleStages, EpochStage.tailStages, List.cons_append,
               List.nil_append, List.suffix_cons_iff, List.suffix_nil, List.cons.injEq,
               reduceCtorEq] at schedule
-            rcases schedule with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+            rcases schedule with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h |
+              h
             all_goals obtain ⟨rfl, rfl⟩ := h
             all_goals simp_all
           obtain ⟨validators, balances, _⟩ :=

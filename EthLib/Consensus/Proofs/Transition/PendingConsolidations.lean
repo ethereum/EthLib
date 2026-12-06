@@ -221,7 +221,7 @@ private theorem deposit {before : fork < .hegota} {deposit : Deposit}
 private theorem depositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : processDepositRequest state electra request = .ok after) :
     QueueKept state after := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
   rfl
 
 /-- A partial withdrawal writes the exit churn and the pending partial withdrawals only. -/
@@ -247,6 +247,13 @@ private theorem withdrawalRequest {electra : .pectra ≤ fork} {request : Withdr
   · rfl
   · exact exit exited
   · exact partialWithdrawal withdrawn
+
+private theorem voluntaryExitRequest {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config state pq request = .ok after) :
+    QueueKept state after := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · rfl
+  · exact exit exited
 
 private theorem attestation {attestation : Attestation preset fork} {parentSlot : Slot}
     (electra : .pectra ≤ fork)
@@ -285,7 +292,8 @@ private theorem blockExecution {body : BeaconBlockBody preset fork} {bellatrix :
 
 Its other parts are block frames that keep the queue and the validators.
 
-So the relation must hold across those, and across the withdrawal and consolidation requests. -/
+So the relation must hold across those, and across the withdrawal, consolidation and voluntary exit
+requests. -/
 private theorem parentPayload_of (step : BeaconState preset fork → BeaconState preset fork → Prop)
     (refl : ∀ s, step s s)
     (trans : ∀ {a b c}, step a b → step b c → step a c)
@@ -295,13 +303,16 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
       processWithdrawalRequest config a electra request = .ok b → step a b)
     (consolidation : ∀ {a b} {electra : .pectra ≤ fork} {request : ConsolidationRequest},
       processConsolidationRequest config a electra request = .ok b → step a b)
+    (voluntaryExit : ∀ {a b} {pq : .pq ≤ fork} {request : VoluntaryExitRequest},
+      processVoluntaryExitRequest config a pq request = .ok b → step a b)
     {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
     (ok : processParentExecutionPayload config checks state gloas body = .ok after) :
     step state after := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, _, _,
-      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, -, rfl⟩
+    ⟨-, settledState, validatorRecords, builderRecords, _, _, _, _, exited,
+      validatorRegistrations, builderRegistrations, _, _,
+      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+      exitsOk, -, requestedOk, -, rfl⟩
   · exact refl _
   have folds {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ a x b, f a x = .ok b → step a b) {items : List α} {a b : BeaconState preset fork}
@@ -310,6 +321,9 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
   have settled := settleParentPayment_eq settledOk
   refine trans (keep (by rw [settled]; rfl) (frame_settleParentPayment settledOk)
       (by rw [settled])) <|
+    trans (keep (a := settledState) (b := { settledState with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords }) rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) <|
     trans (folds (fun _ _ _ ok => keep (depositRequest ok) (frame_processDepositRequest ok)
       (processDepositRequest_ok ok).2.1) depositsOk) <|
     trans (folds (fun _ _ _ ok => withdrawal ok) withdrawalsOk) <|
@@ -321,7 +335,13 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
     trans (folds (fun _ _ _ ok => by
       have frame := frame_processBuilderExitRequest ok
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
-      exact keep rfl frame rfl) exitsOk) (keep rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
+      exact keep rfl frame rfl) exitsOk) <|
+    trans (keep (a := exited) (b := { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations }) rfl (BlockFrame.of_validators ⟨rfl, rfl⟩)
+      rfl) <|
+    trans (processParentVoluntaryExits_rel step refl trans voluntaryExit requestedOk)
+      (keep rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
 
 end QueueKept
 
@@ -364,6 +384,11 @@ theorem withdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequ
     (ok : processWithdrawalRequest config state electra request = .ok after) :
     SamePendingQueue state after :=
   (QueueKept.withdrawalRequest ok).queue
+
+theorem voluntaryExitRequest {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config state pq request = .ok after) :
+    SamePendingQueue state after :=
+  (QueueKept.voluntaryExitRequest ok).queue
 
 theorem attestation {attestation : Attestation preset fork} {parentSlot : Slot}
     (electra : .pectra ≤ fork)
@@ -885,7 +910,7 @@ private theorem blockDeposit {before : fork < .hegota} {deposit : Deposit}
 private theorem depositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : processDepositRequest state electra request = .ok after) :
     WithdrawalKept state after := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
   exact of_data
 
 /-- A withdrawal request starts an exit or queues a partial withdrawal. -/
@@ -896,6 +921,13 @@ private theorem withdrawalRequest {electra : .pectra ≤ fork} {request : Withdr
   · exact of_data
   · exact exit exited
   · exact of_data (congrArg (·.data) (requestPartialWithdrawal_kept withdrawn).1)
+
+private theorem voluntaryExitRequest {pq : .pq ≤ fork} {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config state pq request = .ok after) :
+    WithdrawalKept state after := by
+  rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
+  · exact of_data
+  · exact exit exited
 
 /-- The execution part of a block keeps the validators, so it keeps their withdrawal epochs. -/
 private theorem blockExecution {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
@@ -1034,6 +1066,7 @@ private theorem earliestLaws : EpochFrameLaws (preset := preset) (fork := fork)
   proposerLookahead _ _ := rfl
   ptcWindow _ _ := rfl
   aggregationWindow _ _ := rfl
+  preregistrations _ _ _ := rfl
   pendingDeposits _ _ _ := rfl
 
 /-- Every epoch stage keeps the earliest consolidation epoch.
@@ -1643,7 +1676,12 @@ private theorem block
           (frame_processWithdrawalRequest ok).slot,
           h.2.kept (QueueKept.withdrawalRequest ok)
             (registryLifecycle_processWithdrawalRequest ok)⟩)
-        (fun ok h => request h delay ok) paid)
+        (fun ok h => request h delay ok)
+        (fun ok h => ⟨h.1.framed (QueueKept.voluntaryExitRequest ok)
+          (registryLifecycle_processVoluntaryExitRequest ok)
+          (WithdrawalKept.voluntaryExitRequest ok) (frame_processVoluntaryExitRequest ok).slot,
+          h.2.kept (QueueKept.voluntaryExitRequest ok)
+            (registryLifecycle_processVoluntaryExitRequest ok)⟩) paid)
       (fun headed => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed; exact id)
       (fun _ executed h => ⟨h.1.framed (QueueKept.blockExecution executed)
         (.of_data (congrArg (·.data) (processBlockExecution_validators executed)))
@@ -2160,6 +2198,13 @@ private theorem appendStep_processWithdrawalRequest {electra : .pectra ≤ f}
     (registryLifecycle_processWithdrawalRequest ok)
     (fun _ => SamePendingQueue.withdrawalRequest ok)
 
+private theorem appendStep_processVoluntaryExitRequest {pq : .pq ≤ f}
+    {request : VoluntaryExitRequest}
+    (ok : processVoluntaryExitRequest config s pq request = .ok t) : AppendStep s t :=
+  AppendStep.of_same (frame_processVoluntaryExitRequest ok).toFrame
+    (registryLifecycle_processVoluntaryExitRequest ok)
+    (fun _ => SamePendingQueue.voluntaryExitRequest ok)
+
 end AppendSteps
 
 section RiseQueue
@@ -2245,7 +2290,8 @@ theorem appendStep_processBlock {engine : ExecutionEngine preset f}
         (fun queue frame validators =>
           AppendStep.of_data frame.toFrame (congrArg (·.data) validators) fun _ => queue.queue)
         (fun ok => appendStep_processWithdrawalRequest ok)
-        (fun ok => appendStep_processConsolidationRequest delay ok) paid)
+        (fun ok => appendStep_processConsolidationRequest delay ok)
+        (fun ok => appendStep_processVoluntaryExitRequest ok) paid)
       (fun headed => by
         have frame := (frame_processBlockHeader headed).toFrame
         obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed

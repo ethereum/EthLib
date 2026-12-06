@@ -34,22 +34,46 @@ theorem checkExecutionRequestsLimits_eq_accept {requests : ExecutionRequests pre
           preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ∧
         (requests.builderExits gloas).data.size ≤
           preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD.toNat ∧
-        ∀ heze : .hegota ≤ fork,
+        (∀ heze : .hegota ≤ fork,
           (requests.validatorPqRegistrations heze).data.size ≤
             preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat ∧
           (requests.builderPqRegistrations heze).data.size ≤
-            preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat := by
+            preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat) ∧
+        ∀ pq : .pq ≤ fork,
+          (requests.validatorPreregistrations pq).data.size ≤
+            preset.MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD.toNat ∧
+          (requests.builderPreregistrations pq).data.size ≤
+            preset.MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD.toNat ∧
+          (requests.voluntaryExits pq).data.size ≤
+            preset.MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD.toNat := by
   unfold checkExecutionRequestsLimits
   by_cases heze : Fork.hegota ≤ fork
-  · simp only [heze, ↓reduceDIte, andThen_eq_accept, rejectUnless_eq_accept, decide_eq_true_eq]
-    constructor
-    · rintro ⟨withdrawals, consolidations, deposits, exits, validators, builders⟩
-      exact ⟨withdrawals, consolidations, deposits, exits, fun _ => ⟨validators, builders⟩⟩
-    · rintro ⟨withdrawals, consolidations, deposits, exits, registrations⟩
-      exact ⟨withdrawals, consolidations, deposits, exits, registrations trivial⟩
-  · simp only [heze, ↓reduceDIte, andThen_eq_accept, rejectUnless_eq_accept, decide_eq_true_eq]
+  · by_cases pq : Fork.pq ≤ fork
+    · simp only [heze, pq, ↓reduceDIte, andThen_eq_accept, rejectUnless_eq_accept,
+        decide_eq_true_eq]
+      constructor
+      · rintro ⟨withdrawals, consolidations, deposits, exits, validators, builders,
+          validatorPre, builderPre, voluntary⟩
+        exact ⟨withdrawals, consolidations, deposits, exits, fun _ => ⟨validators, builders⟩,
+          fun _ => ⟨validatorPre, builderPre, voluntary⟩⟩
+      · rintro ⟨withdrawals, consolidations, deposits, exits, registrations, others⟩
+        exact ⟨withdrawals, consolidations, deposits, exits, (registrations trivial).1,
+          (registrations trivial).2, (others trivial).1, (others trivial).2.1,
+          (others trivial).2.2⟩
+    · simp only [heze, pq, ↓reduceDIte, andThen_eq_accept, rejectUnless_eq_accept,
+        decide_eq_true_eq]
+      constructor
+      · rintro ⟨withdrawals, consolidations, deposits, exits, validators, builders, -⟩
+        exact ⟨withdrawals, consolidations, deposits, exits, fun _ => ⟨validators, builders⟩,
+          fun later => later.elim⟩
+      · rintro ⟨withdrawals, consolidations, deposits, exits, registrations, -⟩
+        exact ⟨withdrawals, consolidations, deposits, exits, (registrations trivial).1,
+          (registrations trivial).2, trivial⟩
+  · have pq : ¬Fork.pq ≤ fork := fun pq => heze (Nat.le_trans (by decide) pq)
+    simp only [heze, ↓reduceDIte, andThen_eq_accept, rejectUnless_eq_accept, decide_eq_true_eq]
     exact ⟨fun ⟨withdrawals, consolidations, deposits, exits, _⟩ =>
-        ⟨withdrawals, consolidations, deposits, exits, fun later => later.elim⟩,
+        ⟨withdrawals, consolidations, deposits, exits, fun later => later.elim,
+          fun later => absurd later pq⟩,
       fun ⟨withdrawals, consolidations, deposits, exits, _⟩ =>
         ⟨withdrawals, consolidations, deposits, exits, trivial⟩⟩
 
@@ -57,8 +81,8 @@ theorem checkExecutionRequestsLimits_eq_accept {requests : ExecutionRequests pre
 theorem checkExecutionRequestsLimits_ne_ignore {requests : ExecutionRequests preset fork}
     {reason : String} : checkExecutionRequestsLimits gloas requests ≠ .ignore reason := by
   unfold checkExecutionRequestsLimits
-  by_cases heze : Fork.hegota ≤ fork <;>
-    simp only [heze, ↓reduceDIte, ne_eq, andThen_eq_ignore, rejectUnless_ne_ignore, false_or,
+  by_cases heze : Fork.hegota ≤ fork <;> by_cases pq : Fork.pq ≤ fork <;>
+    simp only [heze, pq, ↓reduceDIte, ne_eq, andThen_eq_ignore, rejectUnless_ne_ignore, false_or,
       and_false, not_false_eq_true, reduceCtorEq]
 
 /-! ## Envelopes -/

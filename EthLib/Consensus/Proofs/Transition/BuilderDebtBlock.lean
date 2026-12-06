@@ -96,9 +96,9 @@ private theorem builders_size_processParentExecutionPayload {gloas : .glamsterda
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     (state.builders gloas).data.size ≤ (after.builders gloas).data.size := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, _, _,
-      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, -, rfl⟩
+    ⟨-, _, _, _, _, _, _, _, _, _, _, _, _,
+      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+      exitsOk, -, requestedOk, -, rfl⟩
   · exact Nat.le_refl _
   have paid := settleParentPayment_builders settledOk
   -- The requests of validators keep the builder fields.
@@ -107,10 +107,15 @@ private theorem builders_size_processParentExecutionPayload {gloas : .glamsterda
     (fun s => (state.builders gloas).data.size ≤ (s.builders gloas).data.size)
     (fun _ _ _ before ok => Nat.le_trans before (processBuilderDepositRequest_buildersGrow ok))
     (Nat.le_of_eq (by rw [frame.builders, paid])) buildersOk
-  exact foldlM_ok_invariant
+  have exited := foldlM_ok_invariant
     (fun s => (state.builders gloas).data.size ≤ (s.builders gloas).data.size)
     (fun _ _ _ before ok => Nat.le_trans before (processBuilderExitRequest_buildersGrow ok))
     deposited exitsOk
+  -- From PQ the voluntary exits of validators keep the builder fields too.
+  have voluntary := processParentVoluntaryExits_rel BuilderFrame BuilderFrame.refl
+    (fun one two => one.trans two) builderFrame_processVoluntaryExitRequest requestedOk
+  exact Nat.le_trans exited (Nat.le_of_eq
+    (congrArg (fun b => (b gloas).data.size) voluntary.builders.symm))
 
 /-- The sync aggregate keeps the builder fields, the slot and the slot of the latest block. -/
 private theorem builderFrame_processSyncAggregate {altair : .altair ≤ fork ∧ fork < .pq}

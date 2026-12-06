@@ -68,9 +68,23 @@ def checkExecutionRequestsLimits (gloas : .glamsterdam ≤ fork)
       preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat)
       "too many validator PQ registration requests").andThen fun _ =>
     -- REJECT past the limit of builder PQ registration requests.
-    rejectUnless ((requests.builderPqRegistrations heze).data.size ≤
+    (rejectUnless ((requests.builderPqRegistrations heze).data.size ≤
       preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat)
-      "too many builder PQ registration requests"
+      "too many builder PQ registration requests").andThen fun _ =>
+    if pq : .pq ≤ fork then
+      -- From PQ, REJECT past the limit of validator preregistration requests.
+      (rejectUnless ((requests.validatorPreregistrations pq).data.size ≤
+        preset.MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD.toNat)
+        "too many validator preregistration requests").andThen fun _ =>
+      -- REJECT past the limit of builder preregistration requests.
+      (rejectUnless ((requests.builderPreregistrations pq).data.size ≤
+        preset.MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD.toNat)
+        "too many builder preregistration requests").andThen fun _ =>
+      -- REJECT past the limit of voluntary exit requests.
+      rejectUnless ((requests.voluntaryExits pq).data.size ≤
+        preset.MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD.toNat)
+        "too many voluntary exit requests"
+    else .accept
   else .accept
 
 /-- From Gloas: the highest gas limit that the payload of a block may have. -/

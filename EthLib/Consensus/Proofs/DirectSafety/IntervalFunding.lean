@@ -1857,9 +1857,10 @@ private theorem parent_switch_bounds {fork : Fork} {s t : BeaconState preset for
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
   refine ⟨_, rfl, ?_⟩
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited,
-      validatorRegistrations, builderRegistrations, bits, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, validatorRecords, builderRecords, deposited, withdrawn, consolidated,
+      builderDeposited, exited, validatorRegistrations, builderRegistrations, requested, bits,
+      settledOk, -, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -,
+      requestedOk, -, rfl⟩
   · simp [balanceCredits, balanceDebits]
   -- Before the consolidations, the payload keeps the balances and the keys.
   let Kept (a b : BeaconState preset fork) : Prop :=
@@ -1872,40 +1873,53 @@ private theorem parent_switch_bounds {fork : Fork} {s t : BeaconState preset for
     refine ⟨congrArg (·.balances) same, ?_⟩
     unfold validatorKeys
     rw [same]
-  have depositedKept : Kept settled deposited := foldlM_ok_rel Kept refl trans
+  -- The preregistrations change only their records.
+  have recordsKept : Kept settled { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } := ⟨rfl, rfl⟩
+  have depositedKept : Kept { settled with
+      validatorPreregistrations := validatorRecords
+      builderPreregistrations := builderRecords } deposited := foldlM_ok_rel Kept refl trans
     (fun _ _ _ ok => ⟨(processDepositRequest_ok ok).2.2.1, by
       simp only [validatorKeys, (processDepositRequest_ok ok).2.1]⟩) depositsOk
   have withdrawnKept : Kept deposited withdrawn := foldlM_ok_rel Kept refl trans
     (fun _ _ _ ok => ⟨coverage_withdrawal_request ok,
       validatorKeys_eq_of_prefix_size (frame_processWithdrawalRequest ok).pubkeysPrefix
         (sameSizes_processWithdrawalRequest ok).1⟩) withdrawalsOk
-  have before := trans settledKept (trans depositedKept withdrawnKept)
+  have before := trans settledKept (trans recordsKept (trans depositedKept withdrawnKept))
   obtain ⟨zero, debits, -⟩ := switch_fold_bounds electra _ consolidationsOk before.2
     (fun i => by simp [actualBalanceAt, before.1])
   -- After the consolidations, the payload keeps the balances.
+  let Same (a b : BeaconState preset fork) : Prop := b.balances = a.balances
   have builders : builderDeposited.balances = consolidated.balances :=
-    foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances) (fun _ => rfl)
-      (fun one two => two.trans one)
+    foldlM_ok_rel Same (fun _ => rfl) (fun one two => two.trans one)
       (fun _ _ _ ok => by obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)
       buildersOk
   have exitsKept : exited.balances = builderDeposited.balances :=
-    foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances) (fun _ => rfl)
-      (fun one two => two.trans one)
+    foldlM_ok_rel Same (fun _ => rfl) (fun one two => two.trans one)
       (fun _ _ _ ok => by obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok; rfl)
       exitsOk
-  have after : exited.balances = consolidated.balances := exitsKept.trans builders
+  -- A voluntary exit request keeps the balances.
+  have requestedKept : requested.balances = exited.balances :=
+    processParentVoluntaryExits_rel (state := { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations }) Same (fun _ => rfl)
+      (fun one two => two.trans one)
+      (fun ok => by
+        rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exitOk⟩
+        · rfl
+        · exact (initiateValidatorExit_balances_eq_and_pendingConsolidations_eq exitOk).1)
+      requestedOk
+  have after : requested.balances = consolidated.balances :=
+    requestedKept.trans (exitsKept.trans builders)
   constructor
-  · have same : balanceCredits s { exited with
-        validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations
+  · have same : balanceCredits s { requested with
         executionPayloadAvailability := fun _ => ⟨bits⟩
         latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } =
         balanceCredits withdrawn consolidated := by
       simp only [balanceCredits, actualBalanceAt, after, before.1]
     omega
-  · have same : balanceDebits s { exited with
-        validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations
+  · have same : balanceDebits s { requested with
         executionPayloadAvailability := fun _ => ⟨bits⟩
         latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } =
         balanceDebits withdrawn consolidated := by

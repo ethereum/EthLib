@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Proofs.Transition.BuilderRequests
+public import EthLib.Consensus.Proofs.Transition.Preregistrations
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
 public import EthLib.Consensus.Transition.Operations
 import EthLib.Consensus.Proofs.PayloadTimeliness
@@ -1697,15 +1698,18 @@ theorem recordDepositRequestsStart_of_fusaka (fulu : .fusaka ≤ fork) {index : 
   unfold recordDepositRequestsStart
   rw [dite_eq_right fun electra => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le electra.2 fulu)]
 
-/-- From Fulu, a deposit request only joins its deposit to the pending deposits.
+/-- From Fulu, a deposit request only meets the preregistration of its key, then joins the queue.
 
-The deposit takes the current slot. -/
+The deposit takes the current slot; a deposit that a preregistration rejects changes nothing. -/
 theorem processDepositRequest_of_fusaka {electra : .pectra ≤ fork} (fulu : .fusaka ≤ fork)
     {request : DepositRequest} :
     processDepositRequest state electra request =
-      liftAccessor (addPendingDeposit state electra ⟨request.pubkey,
-        request.withdrawalCredentials, request.amount, request.signature, state.slot⟩) := by
+      match usePreregistration state request with
+      | none => .ok state
+      | some used => liftAccessor (addPendingDeposit used electra ⟨request.pubkey,
+          request.withdrawalCredentials, request.amount, request.signature, used.slot⟩) := by
   rw [processDepositRequest, recordDepositRequestsStart_of_fusaka fulu]
+  rfl
 
 /-- From Fulu, a deposit request keeps the start index of the deposit requests.
 
@@ -1714,30 +1718,67 @@ theorem depositRequestsStartIndex_processDepositRequest_of_fusaka {electra : .pe
     (fulu : .fusaka ≤ fork) {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     after.depositRequestsStartIndex = state.depositRequestsStartIndex := by
-  simp only [processDepositRequest_of_fusaka fulu, liftAccessor_ok, addPendingDeposit,
-    bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, rfl⟩ := computed
-  rfl
+  rw [processDepositRequest_of_fusaka fulu] at computed
+  split at computed
+  · cases computed
+    rfl
+  · rename_i used
+    obtain ⟨records, rfl⟩ := usePreregistration_eq used
+    simp only [liftAccessor_ok, addPendingDeposit, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at computed
+    obtain ⟨_, _, rfl⟩ := computed
+    rfl
 
 /-- From Electra, a deposit request joins the end of the pending deposits, at the current slot.
 
+From PQ a deposit that its preregistration rejects keeps the pending deposits instead.
+
 The registry and the balances stay.
 
-Every other field stays too, except the start index of the deposit requests. -/
+Every other field stays too, except the start index of the deposit requests and the
+preregistrations of validators. -/
 theorem processDepositRequest_ok {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
-    (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
+    ((after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
         ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
-          state.slot⟩ ∧
+          state.slot⟩ ∨
+      .pq ≤ fork ∧ after.pendingDeposits = state.pendingDeposits) ∧
       after.validators = state.validators ∧ after.balances = state.balances ∧
-      ∃ start pending,
-        after = { state with depositRequestsStartIndex := start, pendingDeposits := pending } := by
+      ∃ start records pending, after = { state with
+        depositRequestsStartIndex := start
+        validatorPreregistrations := records
+        pendingDeposits := pending } := by
   obtain ⟨start, recorded⟩ :=
     recordDepositRequestsStart_eq (state := state) (index := request.index)
-  simp only [processDepositRequest, recorded, liftAccessor_ok, addPendingDeposit, bind_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨pending, appended, rfl⟩ := computed
-  exact ⟨appendWithinLimit_data appended, rfl, rfl, start, fun _ => pending, rfl⟩
+  simp only [processDepositRequest, recorded] at computed
+  split at computed
+  · rename_i rejected
+    cases computed
+    -- Before PQ every deposit meets no record, so only PQ rejects one.
+    have pq : .pq ≤ fork := by
+      refine Classical.byContradiction fun notPq => ?_
+      rw [usePreregistration_of_lt_pq (Nat.lt_of_not_le notPq)] at rejected
+      cases rejected
+    exact ⟨.inr ⟨pq, rfl⟩, rfl, rfl, start, state.validatorPreregistrations,
+      state.pendingDeposits, rfl⟩
+  · rename_i used
+    obtain ⟨records, rfl⟩ := usePreregistration_eq used
+    simp only [liftAccessor_ok, addPendingDeposit, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at computed
+    obtain ⟨pending, appended, rfl⟩ := computed
+    exact ⟨.inl (appendWithinLimit_data appended), rfl, rfl, start, records, fun _ => pending,
+      rfl⟩
+
+/-- Before PQ, a deposit request joins the end of the pending deposits, at the current slot. -/
+theorem processDepositRequest_pendingDeposits_of_lt_pq (early : fork < .pq)
+    {electra : .pectra ≤ fork} {request : DepositRequest}
+    (computed : processDepositRequest state electra request = .ok after) :
+    (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
+      ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
+        state.slot⟩ := by
+  rcases (processDepositRequest_ok computed).1 with pushed | ⟨pq, -⟩
+  · exact pushed
+  · exact absurd pq (Nat.not_le_of_lt early)
 
 /-- A valid deposit lies in the deposit tree, at the next deposit index.
 

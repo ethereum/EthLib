@@ -176,7 +176,7 @@ theorem builderFrame_processDepositRequest {electra : .pectra ≤ fork}
     {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     BuilderFrame state after := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok computed
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem builderFrame_requestPartialWithdrawal {electra : .pectra ≤ fork}
@@ -204,6 +204,15 @@ theorem builderFrame_processWithdrawalRequest {electra : .pectra ≤ fork}
   · exact BuilderFrame.refl _
   · exact builderFrame_initiateValidatorExit exited
   · exact builderFrame_requestPartialWithdrawal withdrawn
+
+/-- From PQ, a voluntary exit request keeps the builder fields and the two slots. -/
+theorem builderFrame_processVoluntaryExitRequest {pq : .pq ≤ fork}
+    {request : VoluntaryExitRequest}
+    (computed : processVoluntaryExitRequest config state pq request = .ok after) :
+    BuilderFrame state after := by
+  rcases voluntaryExitRequest_cases computed with rfl | ⟨_, _, _, exited⟩
+  · exact BuilderFrame.refl _
+  · exact builderFrame_initiateValidatorExit exited
 
 private theorem builderFrame_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
@@ -515,8 +524,8 @@ theorem BuilderDebtCovered.processParentExecutionPayload {gloas : .glamsterdam �
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     BuilderDebtSettled after gloas := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, requested, _, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, builderExited, _, _, _, _, settledOk, -, depositsOk,
+      withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · -- An empty parent leaves the state as it is.
     --
     -- Its payload never pays.
@@ -534,7 +543,11 @@ theorem BuilderDebtCovered.processParentExecutionPayload {gloas : .glamsterdam �
     (fun _ _ _ before ok => before.processBuilderDepositRequest ok) validators buildersOk
   have exited := foldlM_ok_invariant (fun s => BuilderDebtSettled s gloas)
     (fun _ _ _ before ok => before.processBuilderExitRequest ok) deposited exitsOk
-  exact BuilderDebtSettled.of_eq (state := requested) rfl rfl rfl rfl exited
+  -- From PQ the voluntary exits of validators keep the builder fields too.
+  have voluntary := processParentVoluntaryExits_rel BuilderFrame BuilderFrame.refl
+    (fun one two => one.trans two) builderFrame_processVoluntaryExitRequest requestedOk
+  exact BuilderDebtSettled.of_eq (state := builderExited) voluntary.slot voluntary.builders
+    voluntary.payments voluntary.withdrawals exited
 
 /-! ## The header -/
 

@@ -1712,7 +1712,11 @@ private theorem intervalLoss_parent_step {fork : Fork} {s t : BeaconState preset
     (fun ok => ⟨⟨.of_frame (registryLifecycle_processConsolidationRequest ok)
       (frame_processConsolidationRequest ok).toFrame, effectiveKept_consolidationRequest ok,
       fun compounding => processConsolidationRequest_validatorCap_mono compounding ok⟩,
-      (sameSizes_processConsolidationRequest ok).1⟩) ok
+      (sameSizes_processConsolidationRequest ok).1⟩)
+    (fun ok => ⟨⟨.of_frame (registryLifecycle_processVoluntaryExitRequest ok)
+      (frame_processVoluntaryExitRequest ok).toFrame, effectiveKept_voluntaryExitRequest ok,
+      fun _ => processVoluntaryExitRequest_validatorCap_mono ok⟩,
+      (sameSizes_processVoluntaryExitRequest ok).1⟩) ok
 
 private theorem intervalLoss_sites_block_gloas {fork : Fork} {s : BeaconState preset fork}
     (gloas : .glamsterdam ≤ fork) (early : fork < .hegota) (engine : ExecutionEngine preset fork)

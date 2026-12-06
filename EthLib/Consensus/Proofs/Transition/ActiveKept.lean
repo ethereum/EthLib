@@ -391,7 +391,7 @@ private theorem blockKeeps_processDepositRequest {electra : .pectra ≤ fork}
     {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨-, -, -, start, pending, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨-, -, -, start, _, pending, rfl⟩ := processDepositRequest_ok computed
   exact BlockKeeps.of_validators
 
 private theorem blockKeeps_requestPartialWithdrawal {electra : .pectra ≤ fork}
@@ -423,6 +423,18 @@ private theorem blockKeeps_processWithdrawalRequest {electra : .pectra ≤ fork}
     -- The request is accepted only for a validator that is active.
     exact activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)
   · exact blockKeeps_requestPartialWithdrawal withdrawn
+
+private theorem blockKeeps_processVoluntaryExitRequest {pq : .pq ≤ fork}
+    {request : VoluntaryExitRequest}
+    (computed : processVoluntaryExitRequest config state pq request = .ok after) :
+    BlockKeeps state after := by
+  rcases voluntaryExitRequest_cases computed with rfl | ⟨_, _, accepted, exited⟩
+  · exact BlockKeeps.refl _
+  · refine blockKeeps_initiateValidatorExit (fun v read _ => ?_) exited
+    rw [getValidator_eq_ok_iff.mpr accepted.found] at read
+    obtain rfl := Except.ok.inj read
+    -- The request is accepted only for a validator that is active.
+    exact activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)
 
 private theorem blockKeeps_queueExcessActiveBalance {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
@@ -561,13 +573,13 @@ private theorem blockKeeps_processParentExecutionPayload {gloas : .glamsterdam �
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     BlockKeeps state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, _, _, _, settledOk, -, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact BlockKeeps.refl _
   · have settledStep : BlockKeeps state settled := by
       rw [settleParentPayment_eq settledOk]
       exact BlockKeeps.of_validators
-    exact settledStep.trans <|
+    exact settledStep.trans <| (BlockKeeps.of_validators).trans <|
       (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processDepositRequest ok) depositsOk).trans <|
       (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processWithdrawalRequest ok)
         withdrawalsOk).trans <|
@@ -575,7 +587,10 @@ private theorem blockKeeps_processParentExecutionPayload {gloas : .glamsterdam �
         consolidationsOk).trans <|
       (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processBuilderDepositRequest ok)
         buildersOk).trans <|
-      (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processBuilderExitRequest ok) exitsOk).trans
+      (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processBuilderExitRequest ok) exitsOk).trans <|
+      (BlockKeeps.of_validators).trans <|
+      (processParentVoluntaryExits_rel BlockKeeps BlockKeeps.refl (fun one two => one.trans two)
+        blockKeeps_processVoluntaryExitRequest requestedOk).trans
         BlockKeeps.of_validators
 
 private theorem blockKeeps_processBlockExecution {body : BeaconBlockBody preset fork}
@@ -956,6 +971,8 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
       obtain ⟨_, _, rfl⟩ := edge
       exact BlockKeeps.of_validators
     · exact edge ▸ BlockKeeps.refl _
+  · obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
+    exact BlockKeeps.of_validators
 
 /-- The epoch step keeps activity up to the current epoch plus `MAX_SEED_LOOKAHEAD`.
 
@@ -1551,6 +1568,13 @@ theorem activeStep_processWithdrawalRequest {electra : .pectra ≤ fork}
     (computed : processWithdrawalRequest config state electra request = .ok after) :
     ActiveStep state after :=
   (blockKeeps_processWithdrawalRequest computed).1.2
+
+/-- From PQ, a voluntary exit request keeps the slot and activity. -/
+theorem activeStep_processVoluntaryExitRequest {pq : .pq ≤ fork}
+    {request : VoluntaryExitRequest}
+    (computed : processVoluntaryExitRequest config state pq request = .ok after) :
+    ActiveStep state after :=
+  (blockKeeps_processVoluntaryExitRequest computed).1.2
 
 /-- A consolidation request keeps the slot and activity. -/
 theorem activeStep_processConsolidationRequest {electra : .pectra ≤ fork}

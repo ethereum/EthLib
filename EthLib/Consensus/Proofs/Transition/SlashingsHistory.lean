@@ -115,5 +115,8 @@ theorem EpochStage.Edge.slashingsHistory {stage : EpochStage} {s t : BeaconState
       exact ⟨rfl, rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl, rfl⟩
+  case preregistrationExpiry =>
+    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
+    exact ⟨rfl, rfl, rfl⟩
 
 end EthLib.Consensus

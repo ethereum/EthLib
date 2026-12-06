@@ -632,6 +632,7 @@ private theorem laws {fork : Fork} :
   proposerLookahead _ _ := of_validators
   ptcWindow _ _ := of_validators
   aggregationWindow _ _ := of_validators
+  preregistrations _ _ _ := of_validators
 
 /-- A block with no proposer slashing and no attester slashing sets no slashed flag. -/
 private theorem of_processBlock {fork : Fork} {state after : BeaconState preset fork}
@@ -647,7 +648,8 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
   have first : FlagsBack state input := by
     refine started.step_of (fun s t => FlagsBack s t) refl (fun one two => one.trans two)
       (fun _ ok => processParentExecutionPayload_step_of _ refl (fun one two => one.trans two)
-        keep (laws.processWithdrawalRequest keep) (laws.processConsolidationRequest keep) ok)
+        keep (laws.processWithdrawalRequest keep) (laws.processConsolidationRequest keep)
+        laws.processVoluntaryExitRequest ok)
       (fun ok => ?_)
       (fun _ ok => processBlockExecution_step_of _ refl (fun one two => one.trans two) keep
         (fun ok => laws.processWithdrawals keep ok) ok)

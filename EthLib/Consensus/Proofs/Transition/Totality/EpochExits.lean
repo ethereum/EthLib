@@ -126,6 +126,7 @@ private theorem consolidationLaws : EpochFrameLaws (fork := fork) (preset := pre
   proposerLookahead _ _ := rfl
   ptcWindow _ _ := rfl
   aggregationWindow _ _ := rfl
+  preregistrations _ _ _ := rfl
 
 /-- No step of an epoch moves the end of the consolidation queue. -/
 theorem processEpoch_earliestConsolidationEpoch {config : Config} {checks : SignatureChecks}

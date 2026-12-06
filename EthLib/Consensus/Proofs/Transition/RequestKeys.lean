@@ -1,0 +1,202 @@
+module
+
+public import EthLib.Consensus.Proofs.DepositPubkey
+public import EthLib.Consensus.Proofs.Transition.Requests
+
+/-!
+# Proofs: the keys that requests name from PQ
+
+From PQ the registry holds each key in its request form: 16 zero bytes, then the leanXMSS key.
+
+A request then finds a validator by its 48 bytes, with no step for a legacy key.
+
+These proofs show that this lookup is the one of the PQ rules.
+
+A legacy key, whose first 16 bytes are not all zero, finds no validator.
+
+Any other key finds the first validator whose leanXMSS key is its last 32 bytes.
+
+A key in request form finds the first validator with that leanXMSS key.
+
+A withdrawal request with a legacy key therefore changes nothing, as the early return of the rules
+says.
+
+So does a consolidation request with a legacy key, when it succeeds: EthLib reads the consolidation
+churn before the keys, so an error there comes first.
+
+For builders the rules differ: the exit of a builder reads only the last 32 bytes of its key.
+
+EthLib compares all 48 bytes, so a legacy key exits no builder, when each builder key is in request
+form.
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus
+
+open Base Cryptography.Bls
+
+variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
+
+/-- The request form of a leanXMSS key is not a legacy key. -/
+theorem isLegacyPubkey_requestPubkey (key : XMSSPubkey) :
+    isLegacyPubkey (requestPubkey key).bytes = false := by
+  have prefixed : (requestPubkey key).bytes.extract 0 16 = XMSS_DEPOSIT_PREFIX := by
+    ext i lt
+    have low : i < 16 := by simp at lt; omega
+    simp only [requestPubkey, Vector.getElem_extract, Nat.zero_add]
+    rw [Vector.getElem_append]
+    simp only [low, ↓reduceDIte]
+  simp [isLegacyPubkey, prefixed]
+
+/-- A key that is not legacy is the request form of the leanXMSS key that it names. -/
+theorem requestPubkey_computeDepositPubkey {key : BLSPubkey}
+    (fresh : isLegacyPubkey key.bytes = false) :
+    requestPubkey (computeDepositPubkey key.bytes) = key := by
+  have prefixed : key.bytes.extract 0 16 = XMSS_DEPOSIT_PREFIX := by
+    simpa [isLegacyPubkey] using fresh
+  obtain ⟨bytes⟩ := key
+  simp only [computeDepositPubkey, fresh, Bool.false_eq_true, ↓reduceIte, requestPubkey,
+    BLSPubkey.mk.injEq]
+  ext i lt
+  rw [Vector.getElem_append]
+  by_cases low : i < 16
+  · have same := congrArg (·[i]'low) prefixed
+    simp only [Vector.getElem_extract, Nat.zero_add] at same
+    simp only [low, ↓reduceDIte, ← same]
+  · simp only [low, ↓reduceDIte, Vector.getElem_extract]
+    congr 1
+    omega
+
+/-- Two predicates that agree on the members of an array find the same first position. -/
+private theorem findFinIdx?_congr_mem {α : Type} {xs : Array α} {p q : α → Bool}
+    (agree : ∀ x ∈ xs, p x = q x) : xs.findFinIdx? p = xs.findFinIdx? q := by
+  cases found : xs.findFinIdx? q with
+  | none =>
+    rw [Array.findFinIdx?_eq_none_iff] at found ⊢
+    intro x member
+    rw [agree x member]
+    exact found x member
+  | some i =>
+    rw [Array.findFinIdx?_eq_some_iff] at found ⊢
+    refine ⟨by rw [agree xs[i] (Array.getElem_mem _)]; exact found.1, fun j before => ?_⟩
+    rw [agree xs[j] (Array.getElem_mem _)]
+    exact found.2 j before
+
+/-- The leanXMSS key that a key which is not legacy names: its last 32 bytes. -/
+theorem computeDepositPubkey_of_not_legacy {key : Vector UInt8 48}
+    (fresh : isLegacyPubkey key = false) : computeDepositPubkey key = ⟨key.extract 16 48⟩ := by
+  simp [computeDepositPubkey, fresh]
+
+/-- A request key matches a key of request form exactly when it names that leanXMSS key.
+
+A legacy request key matches none. -/
+theorem requestPubkey_beq_iff (key : XMSSPubkey) (request : BLSPubkey) :
+    (requestPubkey key == request) =
+      (!isLegacyPubkey request.bytes && key == computeDepositPubkey request.bytes) := by
+  cases legacy : isLegacyPubkey request.bytes
+  · simp only [Bool.not_false, Bool.true_and]
+    by_cases same : key = computeDepositPubkey request.bytes
+    · subst same
+      simp [requestPubkey_computeDepositPubkey legacy]
+    · have differ : requestPubkey key ≠ request := fun hit =>
+        same (requestPubkey_injective (hit.trans (requestPubkey_computeDepositPubkey legacy).symm))
+      rw [beq_eq_false_iff_ne.mpr differ, beq_eq_false_iff_ne.mpr same]
+  · have differ : requestPubkey key ≠ request := fun hit => by
+      have := isLegacyPubkey_requestPubkey key
+      rw [hit, legacy] at this
+      exact Bool.noConfusion this
+    simp [differ]
+
+/-- From PQ, a legacy key is the key of no validator, when every key is in request form. -/
+theorem findValidatorByPubkey_of_legacy (pq : .pq ≤ fork)
+    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) {key : BLSPubkey}
+    (legacy : isLegacyPubkey key.bytes = true) : findValidatorByPubkey state key = none := by
+  rw [findValidatorByPubkey, Array.findFinIdx?_eq_none_iff]
+  intro validator member
+  have form : validator.pubkey = requestPubkey validator.xmssPubkey := by
+    simpa [Validator.KeysAt, pq] using keys validator member
+  rw [form, requestPubkey_beq_iff, legacy]
+  simp
+
+/-- From PQ, any other key finds the first validator whose leanXMSS key is its last 32 bytes. -/
+theorem findValidatorByPubkey_of_not_legacy (pq : .pq ≤ fork)
+    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) {key : BLSPubkey}
+    (fresh : isLegacyPubkey key.bytes = false) :
+    findValidatorByPubkey state key =
+      state.validators.data.findFinIdx? (·.xmssPubkey == ⟨key.bytes.extract 16 48⟩) := by
+  unfold findValidatorByPubkey
+  refine findFinIdx?_congr_mem fun validator member => ?_
+  have form : validator.pubkey = requestPubkey validator.xmssPubkey := by
+    simpa [Validator.KeysAt, pq] using keys validator member
+  rw [form, requestPubkey_beq_iff, fresh, computeDepositPubkey_of_not_legacy fresh]
+  rfl
+
+/-- From PQ, a key in request form finds the first validator with that leanXMSS key. -/
+theorem findValidatorByPubkey_requestPubkey (pq : .pq ≤ fork)
+    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) (key : XMSSPubkey) :
+    findValidatorByPubkey state (requestPubkey key) =
+      state.validators.data.findFinIdx? (·.xmssPubkey == key) := by
+  unfold findValidatorByPubkey
+  refine findFinIdx?_congr_mem fun validator member => ?_
+  have form : validator.pubkey = requestPubkey validator.xmssPubkey := by
+    simpa [Validator.KeysAt, pq] using keys validator member
+  rw [form, requestPubkey_beq_iff, isLegacyPubkey_requestPubkey]
+  simp only [Bool.not_false, Bool.true_and]
+  exact congrArg (validator.xmssPubkey == ·) (computeDepositPubkey_prefixed key)
+
+/-- A legacy key is the key of no builder, when every builder key is in request form.
+
+The PQ rules read only the last 32 bytes of the key of a builder exit, so they differ here. -/
+theorem findBuilderByPubkey_of_legacy {gloas : .glamsterdam ≤ fork}
+    (keys : ∀ builder ∈ (state.builders gloas).data, ∃ key, builder.pubkey = requestPubkey key)
+    {key : BLSPubkey} (legacy : isLegacyPubkey key.bytes = true) :
+    findBuilderByPubkey state gloas key = none := by
+  rw [findBuilderByPubkey, Array.findFinIdx?_eq_none_iff]
+  intro builder member
+  obtain ⟨xmss, form⟩ := keys builder member
+  rw [form, requestPubkey_beq_iff, legacy]
+  simp
+
+/-- From PQ, a withdrawal request with a legacy key changes nothing.
+
+Every key of the registry is in request form. -/
+theorem processWithdrawalRequest_of_legacy (pq : .pq ≤ fork)
+    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) {config : Config}
+    {electra : .pectra ≤ fork} {request : WithdrawalRequest}
+    (legacy : isLegacyPubkey request.validatorPubkey.bytes = true) :
+    processWithdrawalRequest config state electra request = .ok state := by
+  unfold processWithdrawalRequest
+  simp only [findValidatorByPubkey_of_legacy pq keys legacy]
+  split <;> rfl
+
+/-- From PQ, a consolidation request with a legacy key changes nothing, when it succeeds.
+
+Every key of the registry is in request form; one legacy key of the two is enough. -/
+theorem processConsolidationRequest_of_legacy (pq : .pq ≤ fork)
+    (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) {config : Config}
+    {electra : .pectra ≤ fork} {request : ConsolidationRequest} {after : BeaconState preset fork}
+    (legacy : isLegacyPubkey request.sourcePubkey.bytes = true ∨
+      isLegacyPubkey request.targetPubkey.bytes = true)
+    (computed : processConsolidationRequest config state electra request = .ok after) :
+    after = state := by
+  unfold processConsolidationRequest at computed
+  split at computed
+  -- With one key for both, the source key is legacy too.
+  · rename_i same
+    have source : isLegacyPubkey request.sourcePubkey.bytes = true := by
+      rcases legacy with legacy | legacy
+      · exact legacy
+      · rwa [beq_iff_eq.mp same]
+    simp only [findValidatorByPubkey_of_legacy pq keys source] at computed
+    cases computed
+    rfl
+  · simp only [bind, Except.bind, pure, Except.pure] at computed
+    rcases legacy with legacy | legacy
+    all_goals simp only [findValidatorByPubkey_of_legacy pq keys legacy] at computed
+    all_goals repeat' split at computed
+    all_goals first
+      | (cases computed; rfl)
+      | (cases computed; done)
+
+end EthLib.Consensus

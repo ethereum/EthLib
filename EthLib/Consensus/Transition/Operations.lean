@@ -4,6 +4,7 @@ public import EthLib.Consensus.Participation
 public import EthLib.Consensus.PayloadTimeliness
 public import EthLib.Consensus.Transition.Block
 public import EthLib.Consensus.Transition.BuilderRequests
+public import EthLib.Consensus.Transition.Preregistrations
 public import EthLib.Consensus.Transition.Requests
 public import EthLib.Consensus.Transition.Withdrawals
 public import EthLib.Serialization.Ssz.Merkle.Branch
@@ -633,7 +634,10 @@ def recordDepositRequestsStart (state : BeaconState preset fork) (index : UInt64
 
 /-- From Electra: the state after a deposit that the execution layer requests, as [EIP-6110] adds.
 
+From PQ the deposit first meets the preregistration of its key, as [EIP-8205] adds.
+
 [EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#consensus-layer
+[EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
 -/
 def processDepositRequest (state : BeaconState preset fork) (electra : .pectra ≤ fork)
     (request : DepositRequest) : Except TransitionError (BeaconState preset fork) :=
@@ -641,9 +645,16 @@ def processDepositRequest (state : BeaconState preset fork) (electra : .pectra �
   --
   -- From Fulu nothing is recorded.
   let state := recordDepositRequestsStart state request.index
-  -- The deposit joins the pending deposits, at the current slot.
-  liftAccessor (addPendingDeposit state electra
-    ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature, state.slot⟩)
+  -- From PQ a preregistration of the key binds its credentials and VRF root.
+  --
+  -- A request that does not match changes nothing, and else it uses the preregistration up.
+  match usePreregistration state request with
+  | none => return state
+  | some state =>
+    -- The deposit joins the pending deposits, at the current slot.
+    liftAccessor (addPendingDeposit state electra
+      ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
+        state.slot⟩)
 
 /-! ## Voluntary exits -/
 

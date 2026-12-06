@@ -5089,7 +5089,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The consensus value of a signed block, in Wei.\n\nThe arguments are the name, the fork, and the SSZ bytes of the state and of the signed block.\n\nThe state is the one at the slot of the block, before the block.\n\nThen come the replacements of the configuration, or None.\n\nThe block was imported, so no signature is checked, and the execution layer accepts its payload."},
@@ -5787,7 +5788,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "Whether a builder serves a request for a bid.\n\nThe arguments are the name of the preset, the fork, the state and the signed registrations kept.\n\nThen come the slot, the parent hash and the key of the request.\n\nThe state is the builder's state, transitioned to the slot.\n\nBytes that do not decode have code 0, and a state with no proposer keeps the code of its error."},
@@ -7734,7 +7736,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The state after a block operation of a handler of the vectors, as SSZ bytes.\n\nThe preset, the configuration and the fork are named by `str`, and the handler too.\n\nThe signature checks run unless the verify flag is false.\n\nThe last argument is the answer of the execution layer to a payload."},
@@ -7832,7 +7835,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The state after one step of the epoch transition of a handler of the vectors, as SSZ bytes.\n\nThe preset, the configuration and the fork are named by `str`, and the handler too.\n\nThe signature of a pending deposit to a new key is always checked."},
@@ -7930,7 +7934,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The rewards and the penalties of each validator for one kind of vote, as SSZ bytes.\n\nThe preset, the configuration, the fork and the kind of vote are named by `str`.\n\nThe kinds are the file names of the vectors without their extension, such as source deltas.\n\nA list longer than the registry limit has code 0."},
@@ -8028,7 +8033,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The deltas of several kinds of vote for one state, as SSZ bytes, in the order of the kinds.\n\nThe state is decoded once for all the kinds.\n\nEach kind gives the same bytes as the export for one kind.\n\nThe first kind that fails gives the error."},
@@ -8125,7 +8131,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The state some slots later, as SSZ bytes.\n\nThe preset, the configuration and the fork are named by `str`.\n\nFrom Electra the pending deposits check the signatures of new keys with BLS, as the vectors expect.\n\nA target slot that reaches `2^64` is an error."},
@@ -8223,7 +8230,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The state after a signed block, as SSZ bytes, with the signature and the state root checked.\n\nThe preset, the configuration and the fork are named by `str`.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
@@ -8321,7 +8329,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The state after a signed block of a fork, from a state of that fork or an earlier one.\n\nThe state advances to the slot of the block and upgrades at each fork epoch on the way.\n\nThe fork epochs are those of the configuration, with its replacements.\n\nThe block must be of the fork that the state then has.\n\nThe preset, the configuration and both forks are named by `str`, each fork up to Heze.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
@@ -8419,7 +8428,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The state after signed blocks in order, as SSZ bytes, with each state root checked.\n\nThe preset, the configuration and the fork are named by `str`, and every block is of that fork.\n\nThe first block that fails stops the call with its error.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
@@ -8517,7 +8527,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The state after signed blocks in order, as SSZ bytes, across the fork epochs on the way.\n\nThe state may be of the fork of the first block or of an earlier one.\n\nBefore each block, the state advances to the slot of the block and upgrades at each fork epoch.\n\nEach block names its fork, which must be the fork that the state then has.\n\nThe preset, the configuration and every fork are named by `str`, each fork up to Heze.\n\nThe first block that fails stops the call with its error, as does a count of forks that differs.\n\nThe signature checks run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
@@ -8615,7 +8626,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The candidate genesis state of a block of the proof-of-work chain, as SSZ bytes.\n\nThe preset, the configuration and the fork are named by `str`.\n\nEach deposit comes as its SSZ bytes, in a list.\n\nThe signature checks of the deposits run unless the last argument is false."},
@@ -10370,7 +10382,8 @@
       {"constructor": "wrongPayloadRequestsRoot", "code": 88},
       {"constructor": "wrongPayloadSlot", "code": 89},
       {"constructor": "preForkParentPqRegistrations", "code": 90},
-      {"constructor": "invalidStarkProof", "code": 91}]}],
+      {"constructor": "invalidStarkProof", "code": 91},
+      {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
    "The state that the upgrade to a fork makes of a state of the fork before, as SSZ bytes.\n\nThe preset, the configuration and the target fork are named by `str`.\n\nThe upgrades are those from Altair to Heze, each from the consensus fork before it.\n\nThe signature checks of the deposits at the upgrade to Gloas run unless the last argument is false."},

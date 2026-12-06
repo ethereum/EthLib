@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.Block
+public import EthLib.Consensus.Proofs.Transition.Preregistrations
 public import EthLib.Consensus.Transition.StateTransition
 
 /-!
@@ -26,7 +27,7 @@ inductive EpochStage where
   | justification | inactivity | rewards | registry | slashings | eth1Reset
   | pendingDeposits | pendingConsolidations | payments | effectiveBalances
   | slashingsReset | randaoReset | history | participation | syncCommittees
-  | proposerLookahead | ptcWindow | aggregationWindow
+  | proposerLookahead | ptcWindow | aggregationWindow | preregistrationExpiry
   deriving DecidableEq
 
 namespace EpochStage
@@ -40,9 +41,10 @@ def prefixStages : List EpochStage :=
 def middleStages : List EpochStage :=
   [.payments, .effectiveBalances, .slashingsReset, .randaoReset, .history]
 
-/-- Participation rotation and the committee updates. -/
+/-- Participation rotation, the committee updates and the expiry of preregistrations. -/
 def tailStages : List EpochStage :=
-  [.participation, .syncCommittees, .proposerLookahead, .ptcWindow, .aggregationWindow]
+  [.participation, .syncCommittees, .proposerLookahead, .ptcWindow, .aggregationWindow,
+    .preregistrationExpiry]
 
 /-- The complete fixed epoch schedule. -/
 def epochStages : List EpochStage := prefixStages ++ middleStages ++ tailStages
@@ -112,6 +114,8 @@ def action (config : Config) (checks : SignatureChecks) (stage : EpochStage)
   | .aggregationWindow =>
     if pq : .pq ≤ fork then liftAccessor (processAggregationCommitteeWindow config state pq)
     else pure state
+  | .preregistrationExpiry =>
+    if .pq ≤ fork then pure (processPreregistrationExpiry state) else pure state
 
 /-- A stage equation in the operation's native error type, or an identity when disabled. -/
 def Edge (config : Config) (checks : SignatureChecks) (stage : EpochStage)
@@ -148,6 +152,7 @@ def Edge (config : Config) (checks : SignatureChecks) (stage : EpochStage)
     if h : .glamsterdam ≤ fork then processPtcWindow config s h = .ok t else s = t
   | .aggregationWindow =>
     if h : .pq ≤ fork then processAggregationCommitteeWindow config s h = .ok t else s = t
+  | .preregistrationExpiry => if .pq ≤ fork then processPreregistrationExpiry s = t else s = t
 
 /-- The lower fork bound of a stage, before which the stage keeps the state.
 
@@ -163,7 +168,7 @@ def startsAt : EpochStage → Fork
   | .pendingDeposits | .pendingConsolidations => .pectra
   | .proposerLookahead => .fusaka
   | .payments | .ptcWindow => .glamsterdam
-  | .aggregationWindow => .pq
+  | .aggregationWindow | .preregistrationExpiry => .pq
 
 /-- Before the fork at which it starts, a stage keeps the state. -/
 theorem action_of_lt_startsAt {config : Config} {checks : SignatureChecks} {stage : EpochStage}
@@ -173,7 +178,7 @@ theorem action_of_lt_startsAt {config : Config} {checks : SignatureChecks} {stag
   cases stage <;> simp only [startsAt] at early off
   all_goals first
     | exact absurd early (Nat.not_lt_zero _)
-    | simp only [action, off, false_and, ↓reduceDIte, pure, Except.pure]
+    | simp only [action, off, false_and, ↓reduceDIte, ↓reduceIte, pure, Except.pure]
 
 /-- Remove accessor lifting and resolve each stage's fork guard. -/
 theorem action_cases {config : Config} {checks : SignatureChecks} {stage : EpochStage}
@@ -183,6 +188,18 @@ theorem action_cases {config : Config} {checks : SignatureChecks} {stage : Epoch
   all_goals first
     | rfl
     | split <;> simp only [liftAccessor_ok, pure, Except.pure, Except.ok.injEq]
+
+/-- The expiry of the preregistrations writes only their two lists of records. -/
+theorem edge_preregistrationExpiry {s t : BeaconState preset fork}
+    (edge : if .pq ≤ fork then processPreregistrationExpiry s = t else s = t) :
+    ∃ validators builders, t = { s with
+      validatorPreregistrations := validators
+      builderPreregistrations := builders } := by
+  split at edge
+  · subst edge
+    exact processPreregistrationExpiry_eq s
+  · subst edge
+    exact ⟨s.validatorPreregistrations, s.builderPreregistrations, rfl⟩
 
 end EpochStage
 
@@ -323,7 +340,7 @@ theorem processEpochAltair_eq_run (config : Config) (checks : SignatureChecks)
     by_cases electra : Fork.pectra ≤ fork <;> by_cases capella : Fork.shapella ≤ fork <;>
       simp [processEpochAltair, processPendingBalances, run, epochStages, prefixStages,
         middleStages, tailStages, List.foldlM_cons, action, altair, electra, capella, pq, early,
-        bind_assoc]
+        bind_assoc, processPreregistrationExpiry_of_lt_pq early]
 
 /-- From Altair, the epoch transition is the one of Altair and later forks. -/
 theorem processEpoch_of_altair {config : Config} {checks : SignatureChecks}
@@ -486,7 +503,7 @@ theorem EpochPrefix.of_trace {config : Config} {checks : SignatureChecks}
 
 It names the state after each of the first ten stages, with the equation of each stage.
 
-The trace of the seven later stages follows. -/
+The trace of the nine later stages follows. -/
 theorem EpochTrace.through_effectiveBalances {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
     (trace : EpochTrace (action config checks) epochStages state after) :
@@ -503,11 +520,13 @@ theorem EpochTrace.through_effectiveBalances {config : Config} {checks : Signatu
       action config checks .effectiveBalances settled = .ok updated ∧
       EpochTrace (action config checks)
         [.slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-          .proposerLookahead, .ptcWindow, .aggregationWindow] updated after := by
+          .proposerLookahead, .ptcWindow, .aggregationWindow, .preregistrationExpiry] updated
+        after := by
   change EpochTrace _ (.justification :: .inactivity :: .rewards :: .registry :: .slashings ::
     .eth1Reset :: .pendingDeposits :: .pendingConsolidations :: .payments ::
     .effectiveBalances :: [.slashingsReset, .randaoReset, .history, .participation,
-      .syncCommittees, .proposerLookahead, .ptcWindow, .aggregationWindow]) _ _ at trace
+      .syncCommittees, .proposerLookahead, .ptcWindow, .aggregationWindow,
+      .preregistrationExpiry]) _ _ at trace
   obtain _ | ⟨justifiedOk, trace⟩ := trace
   obtain _ | ⟨scoredOk, trace⟩ := trace
   obtain _ | ⟨rewardedOk, trace⟩ := trace
@@ -624,11 +643,13 @@ theorem processEpoch_registryCut {config : Config} {checks : SignatureChecks}
 
 /-- The RANDAO reset separates the balance updates from history and rotation.
 
-After the reset, the equations of history, rotation and the four committee stages follow. -/
+After the reset, the equations of history, rotation and the four committee stages follow.
+
+The expiry of the preregistrations comes last. -/
 theorem processEpoch_randaoCut {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
     (computed : processEpoch config checks state = .ok after) :
-    ∃ cleared mixed rooted rotated synced looked windowed,
+    ∃ cleared mixed rooted rotated synced looked windowed aggregated,
       EpochTrace (action config checks)
         (prefixStages ++ [.payments, .effectiveBalances, .slashingsReset]) state cleared ∧
       processRandaoMixesReset cleared = .ok mixed ∧
@@ -637,7 +658,8 @@ theorem processEpoch_randaoCut {config : Config} {checks : SignatureChecks}
       Edge config checks .syncCommittees rotated synced ∧
       Edge config checks .proposerLookahead synced looked ∧
       Edge config checks .ptcWindow looked windowed ∧
-      Edge config checks .aggregationWindow windowed after := by
+      Edge config checks .aggregationWindow windowed aggregated ∧
+      Edge config checks .preregistrationExpiry aggregated after := by
   have trace := processEpoch_trace computed
   change EpochTrace _ ((prefixStages ++ [.payments, .effectiveBalances, .slashingsReset]) ++
     (.randaoReset :: .history :: tailStages)) _ _ at trace
@@ -649,10 +671,11 @@ theorem processEpoch_randaoCut {config : Config} {checks : SignatureChecks}
   cases tail; rename_i lookahead tail
   cases tail; rename_i window tail
   cases tail; rename_i aggregation tail
+  cases tail; rename_i expiry tail
   cases tail
-  exact ⟨cleared, _, _, _, _, _, _, head, reset, action_cases.mp history,
+  exact ⟨cleared, _, _, _, _, _, _, _, head, reset, action_cases.mp history,
     action_cases.mp rotation, action_cases.mp sync, action_cases.mp lookahead,
-    action_cases.mp window, action_cases.mp aggregation⟩
+    action_cases.mp window, action_cases.mp aggregation, action_cases.mp expiry⟩
 
 /-- From Altair, the epoch transition first runs the steps that come before the payments.
 
@@ -680,8 +703,10 @@ theorem processEpochAltair_eq_epochBeforePayments_bind (config : Config) (checks
       let state ← if gloas : .glamsterdam ≤ fork then
           liftAccessor (processPtcWindow config state gloas)
         else pure state
-      if pq : .pq ≤ fork then liftAccessor (processAggregationCommitteeWindow config state pq)
-      else pure state) := by
+      let state ← if pq : .pq ≤ fork then
+          liftAccessor (processAggregationCommitteeWindow config state pq)
+        else pure state
+      return processPreregistrationExpiry state) := by
   rw [processEpochAltair_eq_run, epochBeforePayments_eq_run]
   by_cases pq : Fork.pq ≤ fork
   · have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) pq
@@ -693,6 +718,7 @@ theorem processEpochAltair_eq_epochBeforePayments_bind (config : Config) (checks
   · have early : fork < Fork.pq := Nat.lt_of_not_le pq
     by_cases capella : Fork.shapella ≤ fork <;>
       simp [epochStages, run, List.foldlM_append, middleStages, tailStages,
-        List.foldlM_cons, action, altair, capella, pq, early]
+        List.foldlM_cons, action, altair, capella, pq, early,
+        processPreregistrationExpiry_of_lt_pq early]
 
 end EthLib.Consensus
