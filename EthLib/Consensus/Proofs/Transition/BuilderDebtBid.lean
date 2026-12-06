@@ -279,7 +279,7 @@ theorem builderRequests_paymentFields {gloas : .glamsterdam ≤ fork}
       s.builderPendingWithdrawals = state.builderPendingWithdrawals ∧
       s.latestExecutionPayloadBid = state.latestExecutionPayloadBid)
     (fun _ _ _ before ok => by
-      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_eq ok
+      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact before) kept exitsOk
 
 /-- A step that only changes the builders keeps the form, if each builder keeps its bounds.
@@ -452,7 +452,7 @@ theorem BuilderDebtCovered.processParentExecutionPayload {gloas : .glamsterdam �
     BuilderDebtSettled after gloas := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, requested, _, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
   · -- An empty parent leaves the state as it is.
     --
     -- Its payload never pays.

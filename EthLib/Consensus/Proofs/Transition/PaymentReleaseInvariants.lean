@@ -102,7 +102,7 @@ private theorem paymentAt_processParentExecutionPayload {gloas : .glamsterdam �
       paymentAt after gloas position = .empty := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, exited, _, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
   · exact .inl rfl
   -- The requests keep the payments, and the payment of the parent empties at most one.
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk

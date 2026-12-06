@@ -314,7 +314,7 @@ theorem payloadInputs_applyParentExecutionPayload {requests : ExecutionRequests 
     PayloadInputs state { after with latestBlockHash := state.latestBlockHash } := by
   obtain ⟨_, _, _, _, _, _, _, _, _,
     settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-    exitsOk, -, rfl⟩ := applyParentExecutionPayload_ok computed
+    exitsOk, -, -, rfl⟩ := applyParentExecutionPayload_ok computed
   exact payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk buildersOk
     exitsOk
 
@@ -334,7 +334,7 @@ theorem payloadInputs_processParentExecutionPayload {body : BeaconBlockBody pres
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, _, _, _, _, _, _, _, _, bits,
       settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, rfl⟩
+      exitsOk, -, -, rfl⟩
   · exact PayloadInputs.refl _
   · exact payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk buildersOk
       exitsOk

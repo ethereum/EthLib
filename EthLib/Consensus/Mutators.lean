@@ -174,7 +174,7 @@ def initiateValidatorExit (config : Config) (state : BeaconState preset fork)
   -- An exit epoch other than `FAR_FUTURE_EPOCH` means it has started, and nothing changes.
   if validator.exitEpoch != FAR_FUTURE_EPOCH then return state
   else
-    -- From Heze its PQ registration goes, as EIP-8483 asks.
+    -- From Heze its PQ registration goes.
     --
     -- The rule removes it last, but no later step reads or writes the registrations.
     let state := removeValidatorPqRegistration state index

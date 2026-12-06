@@ -1868,7 +1868,7 @@ private theorem parent_switch_bounds {fork : Fork} {s t : BeaconState preset for
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
     ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited,
       validatorRegistrations, builderRegistrations, bits, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
   · simp [balanceCredits, balanceDebits]
   -- Before the consolidations, the payload keeps the balances and the keys.
   let Kept (a b : BeaconState preset fork) : Prop :=

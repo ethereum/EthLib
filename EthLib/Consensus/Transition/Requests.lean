@@ -140,7 +140,7 @@ def queueConsolidation (config : Config) (state : BeaconState preset fork)
   -- The consolidation then waits in the queue.
   let pending ← liftAccessor (appendWithinLimit (state.pendingConsolidations electra)
     ⟨sourceIndex, targetIndex⟩)
-  -- From Heze the PQ registration of the source goes, as EIP-8483 asks.
+  -- From Heze the PQ registration of the source goes.
   return removeValidatorPqRegistration { state with pendingConsolidations := fun _ => pending }
     sourceIndex
 

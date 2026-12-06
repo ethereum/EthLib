@@ -576,7 +576,7 @@ theorem lives_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     Lives s t := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, consolidated, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
   · exact Lives.refl _
   -- Settling the payment and the requests of builders keeps the registry of validators.
   have builders := foldlM_ok_invariant
@@ -1528,7 +1528,7 @@ theorem ledger_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
   have bound := (processParentExecutionPayload_counts computed).2.1
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact ⟨∅, Ledger.refl _, Nat.zero_le _⟩
   -- Settling the payment and the requests of builders keeps the balances and the validators.
   have settledEq := settleParentPayment_eq settledOk

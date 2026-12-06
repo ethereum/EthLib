@@ -157,7 +157,7 @@ def initiateBuilderExit (config : Config) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) (index : BuilderIndex) :
     Except AccessorError (BeaconState preset fork) := do
   let builder ← getBuilder state gloas index
-  -- From Heze the PQ registration of its key goes, as EIP-8483 asks.
+  -- From Heze the PQ registration of its key goes.
   --
   -- The rule removes it last, but the write of the builder does not touch the registrations.
   let state := removeBuilderPqRegistration state builder.pubkey

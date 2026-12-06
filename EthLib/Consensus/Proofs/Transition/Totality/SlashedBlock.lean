@@ -175,7 +175,7 @@ private theorem same_parentPayload {s t : BeaconState preset fork}
     t.slashings = s.slashings := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+      buildersOk, exitsOk, -, -, rfl⟩
   · rfl
   have settledSame : settled.slashings = s.slashings := by
     rw [settleParentPayment_eq settledOk]
@@ -183,7 +183,7 @@ private theorem same_parentPayload {s t : BeaconState preset fork}
     obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
     rfl) buildersOk
   have exits := same_foldlM (fun _ _ _ ok => by
-    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_eq ok
+    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     rfl) exitsOk
   exact exits.trans <| builders.trans <|
     (same_foldlM (fun _ _ _ => same_consolidationRequest) consolidationsOk).trans <|

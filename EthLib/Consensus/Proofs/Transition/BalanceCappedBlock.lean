@@ -587,7 +587,7 @@ private theorem still_processParentExecutionPayload {gloas : .glamsterdam ≤ fo
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, settledState, _, _, _, _, _, _, _, _,
       settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact Still.refl _ _
   have settled := settleParentPayment_eq settledOk
   have one : Still index state settledState := by

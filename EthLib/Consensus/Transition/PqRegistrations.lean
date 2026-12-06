@@ -7,9 +7,9 @@ public import EthLib.Consensus.Transition.Requests
 
 From Heze: the PQ registrations of validators and builders that the execution layer requests.
 
-A request that fails one of its conditions changes nothing, and a 64-bit overflow is an error.
+A request that fails one of its conditions changes nothing, and a 64-bit index overflow is an error.
 
-[EIP-8483] adds the two requests.
+[EIP-8483] defines the two requests.
 
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
 -/
@@ -69,6 +69,7 @@ def processBuilderPqRegistrationRequest (state : BeaconState preset fork)
   have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) heze
   -- The key is that of a builder.
   let some position := findBuilderByPubkey state gloas request.builderPubkey | return state
+  -- The position fits a builder index, as for the other requests of builders.
   let _ ← liftAccessor (liftArith (ofNatChecked position.val))
   let builder := (state.builders gloas).data[position]
   -- The builder has not started to exit.

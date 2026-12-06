@@ -7,7 +7,7 @@ import Mathlib.Data.List.Nodup
 /-!
 # Proofs: the PQ registration requests
 
-A PQ registration request writes only the registrations of its kind, or fails on an overflow.
+A PQ registration request that succeeds writes only the registrations of its kind.
 
 So the PQ registration requests of a payload write only the two lists of registrations.
 -/
@@ -103,7 +103,7 @@ private theorem nodup_map_push {α β : Type} [BEq β] [LawfulBEq β] {keys : α
 
 /-- A validator PQ registration request keeps the first 32 bytes of the registered data distinct.
 
-So no two validators hold the same PQ key. -/
+So, from registrations with distinct keys, no two validators come to hold the same PQ key. -/
 theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ fork}
     {request : ValidatorPQRegistrationRequest}
     (computed : processValidatorPqRegistrationRequest state heze request = .ok after)
@@ -138,5 +138,125 @@ theorem processBuilderPqRegistrationRequest_data_nodup {heze : .hegota ≤ fork}
        assumption)
     | (refine nodup_map_push (keys := fun r : BuilderPQRegistration => r.pqData) distinct ?_
        assumption)
+
+/-- Writing an entry over the entry of its owner keeps the owners distinct. -/
+private theorem nodup_map_set_found {α β : Type} [BEq β] [LawfulBEq β] {keys : α → β}
+    {list : Array α} {found : Fin list.size} {item : α} (distinct : (list.toList.map keys).Nodup)
+    (hit : list.findFinIdx? (fun x => keys x == keys item) = some found) :
+    ((list.set found item found.isLt).toList.map keys).Nodup := by
+  have same : keys list[found] = keys item := by
+    simpa using (Array.findFinIdx?_eq_some_iff.mp hit).1
+  have kept : (list.toList.map keys).set found (keys item) = list.toList.map keys := by
+    apply List.ext_getElem (by simp)
+    intro n _ _
+    rw [List.getElem_set]
+    split
+    · rename_i equal
+      subst equal
+      simpa using same.symm
+    · rfl
+  rw [Array.toList_set, List.map_set, kept]
+  exact distinct
+
+/-- Appending an entry whose owner has no entry keeps the owners distinct. -/
+private theorem nodup_map_push_missing {α β : Type} [BEq β] [LawfulBEq β] {keys : α → β}
+    {list : Array α} {item : α} (distinct : (list.toList.map keys).Nodup)
+    (miss : list.findFinIdx? (fun x => keys x == keys item) = none) :
+    ((list.push item).toList.map keys).Nodup := by
+  refine nodup_map_push distinct fun hit => ?_
+  rw [Array.findFinIdx?_eq_none_iff] at miss
+  obtain ⟨index, inside⟩ := Array.any_iff_exists.mp hit
+  exact miss list[index] (Array.getElem_mem inside.2.2.1) inside.2.2.2
+
+/-- A validator PQ registration request keeps at most one registration for each validator. -/
+theorem processValidatorPqRegistrationRequest_indices_nodup {heze : .hegota ≤ fork}
+    {request : ValidatorPQRegistrationRequest}
+    (computed : processValidatorPqRegistrationRequest state heze request = .ok after)
+    (distinct : ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup) :
+    ((after.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup := by
+  unfold processValidatorPqRegistrationRequest at computed
+  simp only [bind, Except.bind, pure, Except.pure] at computed
+  repeat' split at computed
+  all_goals cases computed
+  all_goals try dsimp only
+  all_goals first
+    | with_reducible exact distinct
+    | (refine nodup_map_set_found (keys := fun r : ValidatorPQRegistration => r.validatorIndex)
+         distinct ?_
+       assumption)
+    | (refine nodup_map_push_missing (keys := fun r : ValidatorPQRegistration => r.validatorIndex)
+         distinct ?_
+       assumption)
+
+/-- A builder PQ registration request keeps at most one registration for each builder key. -/
+theorem processBuilderPqRegistrationRequest_pubkeys_nodup {heze : .hegota ≤ fork}
+    {request : BuilderPQRegistrationRequest}
+    (computed : processBuilderPqRegistrationRequest state heze request = .ok after)
+    (distinct : ((state.builderPqRegistrations heze).data.toList.map (·.builderPubkey)).Nodup) :
+    ((after.builderPqRegistrations heze).data.toList.map (·.builderPubkey)).Nodup := by
+  unfold processBuilderPqRegistrationRequest at computed
+  simp only [bind, Except.bind, pure, Except.pure] at computed
+  repeat' split at computed
+  all_goals cases computed
+  all_goals try dsimp only
+  all_goals first
+    | with_reducible exact distinct
+    | (refine nodup_map_set_found (keys := fun r : BuilderPQRegistration => r.builderPubkey)
+         distinct ?_
+       assumption)
+    | (refine nodup_map_push_missing (keys := fun r : BuilderPQRegistration => r.builderPubkey)
+         distinct ?_
+       assumption)
+
+/-- Removing the registration of a validator keeps the keys and the owners distinct. -/
+theorem removeValidatorPqRegistration_nodup {heze : .hegota ≤ fork} {index : ValidatorIndex}
+    {β : Type} {keys : ValidatorPQRegistration → β}
+    (distinct : ((state.validatorPqRegistrations heze).data.toList.map keys).Nodup) :
+    (((removeValidatorPqRegistration state index).validatorPqRegistrations heze).data.toList.map
+      keys).Nodup := by
+  simp only [Array.toList_filter]
+  exact distinct.sublist (List.filter_sublist.map keys)
+
+/-- Removing the registration of a builder key keeps the data and the owners distinct. -/
+theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork}
+    {pubkey : Cryptography.Bls.BLSPubkey} {β : Type} {keys : BuilderPQRegistration → β}
+    (distinct : ((state.builderPqRegistrations heze).data.toList.map keys).Nodup) :
+    (((removeBuilderPqRegistration state pubkey).builderPqRegistrations heze).data.toList.map
+      keys).Nodup := by
+  simp only [Array.toList_filter]
+  exact distinct.sublist (List.filter_sublist.map keys)
+
+/-- The registrations from Heze hold distinct keys and distinct owners.
+
+For validators the key is the first 32 bytes of the data, and for builders it is all of it. -/
+def PqRegistrationsDistinct (state : BeaconState preset fork) (heze : .hegota ≤ fork) : Prop :=
+  ((state.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup ∧
+    ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup ∧
+    ((state.builderPqRegistrations heze).data.toList.map (·.pqData)).Nodup ∧
+    ((state.builderPqRegistrations heze).data.toList.map (·.builderPubkey)).Nodup
+
+/-- The PQ registration requests of a payload keep the keys and the owners distinct. -/
+theorem processParentPqRegistrations_distinct {requests : ExecutionRequests preset fork}
+    {heze : .hegota ≤ fork} (computed : processParentPqRegistrations state requests = .ok after)
+    (distinct : PqRegistrationsDistinct state heze) : PqRegistrationsDistinct after heze := by
+  let Keeps : BeaconState preset fork → BeaconState preset fork → Prop := fun s t =>
+    PqRegistrationsDistinct s heze → PqRegistrationsDistinct t heze
+  have refl : ∀ s, Keeps s s := fun _ => id
+  have trans : ∀ {s t u}, Keeps s t → Keeps t u → Keeps s u := fun one two => two ∘ one
+  unfold processParentPqRegistrations at computed
+  simp only [heze, ↓reduceDIte] at computed
+  obtain ⟨middle, validators, builders⟩ := bind_ok_iff.mp computed
+  rw [← Array.foldlM_toList] at validators builders
+  have first : Keeps state middle := foldlM_ok_rel Keeps refl trans (fun s _ t step held => by
+    obtain ⟨keys, indices, data, pubkeys⟩ := held
+    obtain ⟨_, rfl⟩ := processValidatorPqRegistrationRequest_eq step
+    exact ⟨processValidatorPqRegistrationRequest_keys_nodup step keys,
+      processValidatorPqRegistrationRequest_indices_nodup step indices, data, pubkeys⟩) validators
+  have second : Keeps middle after := foldlM_ok_rel Keeps refl trans (fun s _ t step held => by
+    obtain ⟨keys, indices, data, pubkeys⟩ := held
+    obtain ⟨_, rfl⟩ := processBuilderPqRegistrationRequest_eq step
+    exact ⟨keys, indices, processBuilderPqRegistrationRequest_data_nodup step data,
+      processBuilderPqRegistrationRequest_pubkeys_nodup step pubkeys⟩) builders
+  exact second (first distinct)
 
 end EthLib.Consensus

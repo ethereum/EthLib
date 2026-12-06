@@ -474,7 +474,7 @@ private theorem rise_parentPayload {s t : BeaconState preset fork}
       (·.amount.toNat)).sum) s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact (Rise.refl _).mono (Nat.zero_le _)
   have settle : Fixed s settled := by
     rw [settleParentPayment_eq settledOk]
@@ -489,7 +489,7 @@ private theorem rise_parentPayload {s t : BeaconState preset fork}
     obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
     exact Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩) buildersOk
   have exits := Rise.foldlM_zero (fun _ _ _ ok => by
-    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_eq ok
+    obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩) exitsOk
   have whole := (settle.rise.trans deposits).trans <| withdrawals.trans <| consolidations.trans <|
     builders.trans <| exits.trans (Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩)
@@ -770,7 +770,7 @@ private theorem flags_parentPayload {s t : BeaconState preset fork}
     ParticipationKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact ParticipationKept.refl _
   have settle : ParticipationKept s settled := by
     rw [settleParentPayment_eq settledOk]
@@ -785,7 +785,7 @@ private theorem flags_parentPayload {s t : BeaconState preset fork}
       obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
       exact ⟨rfl, rfl⟩) buildersOk).trans <|
     (ParticipationKept.foldlM (fun _ _ _ ok => by
-      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_eq ok
+      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact ⟨rfl, rfl⟩) exitsOk).trans ⟨rfl, rfl⟩
 
 /-- From Electra to Fulu, the requests of a block keep both lists of flags. -/

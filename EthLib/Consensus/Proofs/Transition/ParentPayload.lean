@@ -81,6 +81,27 @@ theorem processParentExecutionPayload_counts {body : BeaconBlockBody preset fork
     obtain ⟨_, validators, builders⟩ := registrations
     exact ⟨validators, builders⟩
 
+/-- From Heze, the requests for a full parent of a slot before the fork take the Gloas root.
+
+They must hold no PQ registration, or the step fails with their number. -/
+theorem parentRequestsRoot_of_before {parentBid : ExecutionPayloadBid preset fork}
+    {requests : ExecutionRequests preset fork} (heze : .hegota ≤ fork)
+    (before : computeEpochAtSlot preset parentBid.slot < config.HEZE_FORK_EPOCH) :
+    parentRequestsRoot config parentBid gloas requests =
+      if requests.pqCount = 0 then
+        liftSsz (Serialization.Ssz.SszType.hashTreeRoot (requests.toGloas gloas))
+      else .error (.preForkParentPqRegistrations requests.pqCount) := by
+  by_cases none : requests.pqCount = 0 <;>
+    simp [parentRequestsRoot, heze, before, none, ensure, bind, Except.bind]
+
+/-- The requests for any other full parent take their own root. -/
+theorem parentRequestsRoot_of_not_before {parentBid : ExecutionPayloadBid preset fork}
+    {requests : ExecutionRequests preset fork}
+    (late : ¬(.hegota ≤ fork ∧ computeEpochAtSlot preset parentBid.slot < config.HEZE_FORK_EPOCH)) :
+    parentRequestsRoot config parentBid gloas requests =
+      liftSsz (Serialization.Ssz.SszType.hashTreeRoot requests) := by
+  simp only [parentRequestsRoot, late, ↓reduceIte]
+
 /-- A full parent settles the payment of its builder, then runs each list of its requests in order.
 
 The checks of the counts of the requests come before, and are left out here. -/
@@ -104,11 +125,13 @@ theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork
         .ok builderDeposited ∧
       (requests.builderExits gloas).data.toList.foldlM
         (processBuilderExitRequest config · gloas ·) builderDeposited = .ok exited ∧
+      -- From Heze the PQ registrations of validators, then those of builders, run.
+      processParentPqRegistrations exited requests = .ok { exited with
+        validatorPqRegistrations := validatorRegistrations
+        builderPqRegistrations := builderRegistrations } ∧
       -- It then marks the slot of the parent as having a payload.
       writeCircular (exited.executionPayloadAvailability gloas).bits
         state.latestBlockHeader.slot true = .ok bits ∧
-      -- From Heze the PQ registrations change too.
-      --
       -- The hash of the parent bid becomes the latest block hash.
       after = { exited with
         validatorPqRegistrations := validatorRegistrations
@@ -124,7 +147,7 @@ theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork
     processParentPqRegistrations_eq registered
   exact ⟨settled, deposited, withdrawn, consolidated, builderDeposited, exited,
     validatorRegistrations, builderRegistrations, bits, settledOk, depositsOk, withdrawalsOk,
-    consolidationsOk, buildersOk, exitsOk, liftAccessor_ok.mp written, rfl⟩
+    consolidationsOk, buildersOk, exitsOk, registered, liftAccessor_ok.mp written, rfl⟩
 
 /-- A parent payload step that succeeds finds the parent empty or full.
 
@@ -158,11 +181,13 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
           .ok builderDeposited ∧
         ((body.parentExecutionRequests gloas).builderExits gloas).data.toList.foldlM
           (processBuilderExitRequest config · gloas ·) builderDeposited = .ok exited ∧
+        -- From Heze the PQ registrations of validators, then those of builders, run.
+        processParentPqRegistrations exited (body.parentExecutionRequests gloas) = .ok { exited with
+          validatorPqRegistrations := validatorRegistrations
+          builderPqRegistrations := builderRegistrations } ∧
         -- It then marks the slot of the parent as having a payload.
         writeCircular (exited.executionPayloadAvailability gloas).bits
           state.latestBlockHeader.slot true = .ok bits ∧
-        -- From Heze the PQ registrations change too.
-        --
         -- The hash of the parent bid becomes the latest block hash.
         after = { exited with
           validatorPqRegistrations := validatorRegistrations
@@ -185,7 +210,7 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
 theorem applyParentExecutionPayload_latestBlockHash {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     after.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).blockHash := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
     applyParentExecutionPayload_ok computed
   rfl
 
@@ -196,7 +221,7 @@ theorem applyParentExecutionPayload_available {requests : ExecutionRequests pres
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     (after.executionPayloadAvailability gloas).bits[
       (state.latestBlockHeader.slot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat]? = some true := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, written, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, written, rfl⟩ :=
     applyParentExecutionPayload_ok computed
   exact getElem?_writeCircular written
 

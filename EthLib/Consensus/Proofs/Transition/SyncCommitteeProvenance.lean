@@ -135,7 +135,7 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     SameSyncCommittees state after := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact .refl _
   · have first : SameSyncCommittees state settled := by
       rw [settleParentPayment_eq settledOk]

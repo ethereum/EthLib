@@ -396,7 +396,7 @@ private theorem processParentExecutionPayload_registryLoad_le {gloas : .glamster
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, exited, _, _, _,
       settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, final⟩
+      buildersOk, exitsOk, -, -, final⟩
   · omega
   have zero : LoadKept state settled := by
     rw [settleParentPayment_eq settledOk]

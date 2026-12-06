@@ -289,11 +289,4 @@ theorem processBuilderDepositRequest_eq {request : BuilderDepositRequest}
     | (cases computed; done)
     | (cases computed; exact ⟨_, rfl⟩)
 
-/-- A builder exit request changes only the registry and the PQ registrations of builders. -/
-theorem processBuilderExitRequest_eq {request : BuilderExitRequest}
-    (computed : processBuilderExitRequest config state gloas request = .ok after) :
-    ∃ builders registrations,
-      after = { state with builders := builders, builderPqRegistrations := registrations } :=
-  processBuilderExitRequest_builders computed
-
 end EthLib.Consensus

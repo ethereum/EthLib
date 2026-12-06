@@ -919,7 +919,7 @@ private theorem moves_parentPayload (rates : Rates preset config)
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, exited, _, _, _,
       settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, recorded⟩
+      buildersOk, exitsOk, -, -, recorded⟩
   · exact (Moves.refl _).mono (Nat.zero_le _)
   have cost : partialExitCost preset cap body =
       ((body.parentExecutionRequests gloas).withdrawals.data.toList.map fun request =>
@@ -936,7 +936,7 @@ private theorem moves_parentPayload (rates : Rates preset config)
       obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
       exact Plain.of_validators) buildersOk
   have exits := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
-      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_eq ok
+      obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact Plain.of_validators) exitsOk
   have last : Plain exited b := by
     rw [recorded]
