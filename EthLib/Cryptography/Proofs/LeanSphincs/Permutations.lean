@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Cryptography.Proofs.HashSignatures
-public import EthLib.Cryptography.Proofs.LeanSphincs.Codec
 
 /-!
 # leanSPHINCS: the Keccak-f[1600] permutations of a verification
@@ -29,7 +28,7 @@ The verifier of the definition runs over any permutation in any monad.
 
 So the count runs it over a monad that counts the calls of the permutation.
 
-[doc]: https://github.com/leanEthereum/leanVM/blob/a40855fdad6122155d200b776e59119016c0d8a8/doc/lean_sphincs/main.tex#L284-L306
+[doc]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/doc/lean_sphincs/main.tex#L284-L306
 -/
 
 @[expose] public section
@@ -204,6 +203,36 @@ theorem count_foldPath (node : Nat → Nat → HashInput → Counted Digest)
     simp only [foldPath, Counted.count_bind, ih]
     split <;> rw [hnode]
 
+/-- The little-endian bytes of an `8 n`-bit vector are `n` bytes. -/
+theorem length_littleEndianBytes (n : Nat) (value : BitVec (8 * n)) :
+    (littleEndianBytes n value).length = n := by
+  simp [littleEndianBytes]
+
+/-- A digest has 16 little-endian bytes. -/
+theorem length_littleEndianBytes_digest (digest : Digest) :
+    (littleEndianBytes 16 digest).length = 16 :=
+  length_littleEndianBytes 16 digest
+
+/-- The big-endian bytes of an `8 n`-bit vector are `n` bytes. -/
+theorem length_bigEndianBytes (n : Nat) (value : BitVec (8 * n)) :
+    (bigEndianBytes n value).length = n := by
+  simp [bigEndianBytes]
+
+/-- A counter has 4 big-endian bytes. -/
+theorem length_bigEndianBytes_counter (counter : EncodingCounter) :
+    (bigEndianBytes 4 counter).length = 4 :=
+  length_bigEndianBytes 4 counter
+
+/-- The payload of `n` digests has `16 n` bytes. -/
+theorem length_digestsPayload {n : Nat} (digests : Fin n → Digest) :
+    (digestsPayload digests).length = 16 * n := by
+  have flat : digestsPayload digests =
+      (List.ofFn fun i => littleEndianBytes 16 (digests i)).flatten :=
+    congrArg List.flatten List.map_ofFn
+  rw [flat, List.length_flatten, List.map_ofFn]
+  simp only [Function.comp_def, length_littleEndianBytes_digest, List.ofFn_const,
+    List.sum_replicate_nat, Nat.mul_comm]
+
 /-- An address is 32 bytes. -/
 theorem length_address_toBytes (address : Address) : address.toBytes.length = 32 := by
   simp [Address.toBytes, length_bigEndianBytes]
@@ -277,7 +306,7 @@ theorem value_forsRecover (π : KeccakState → Counted KeccakState) (publicSeed
   rfl
 
 /-- The message digest over a counted permutation gives the digest over its values. -/
-theorem value_messageDigest (π : KeccakState → Counted KeccakState) (publicKey : PublicKey)
+theorem value_messageDigest (π : KeccakState → Counted KeccakState) (publicKey : PublicKeyFields)
     (randomizer : Randomizer) (message : Message) :
     (messageDigest π publicKey randomizer message).value =
       messageDigest (m := Id) (fun s => (π s).value) publicKey randomizer message := by
@@ -287,7 +316,7 @@ theorem value_messageDigest (π : KeccakState → Counted KeccakState) (publicKe
 
 /-- The walk up the layers over a counted permutation gives the walk over its values. -/
 theorem value_verifyLayers (π : KeccakState → Counted KeccakState) (publicSeed : PublicParameter)
-    (index : Index) (signature : Signature) (layersLeft : Nat) (message : Digest) :
+    (index : Index) (signature : SignatureFields) (layersLeft : Nat) (message : Digest) :
     (verifyLayers π publicSeed index signature layersLeft message).value =
       Id.run (verifyLayers (m := Id) (fun s => (π s).value) publicSeed index signature layersLeft
         message) := by
@@ -314,12 +343,11 @@ theorem value_verifyLayers (π : KeccakState → Counted KeccakState) (publicSee
       rfl
 
 /-- The verification over a counted permutation gives the verification over its values. -/
-theorem value_verify (π : KeccakState → Counted KeccakState) (publicKey : PublicKey)
-    (message : Message) (signature : Signature) :
-    (_root_.Sphincs.Verification.verify π publicKey message signature).value =
-      Id.run (_root_.Sphincs.Verification.verify (m := Id) (fun s => (π s).value) publicKey
-        message signature) := by
-  simp only [_root_.Sphincs.Verification.verify, Counted.value_bind, Id.run_bind,
+theorem value_verifyFields (π : KeccakState → Counted KeccakState) (publicKey : PublicKeyFields)
+    (message : Message) (signature : SignatureFields) :
+    (verifyFields π publicKey message signature).value =
+      Id.run (verifyFields (m := Id) (fun s => (π s).value) publicKey message signature) := by
+  simp only [verifyFields, Counted.value_bind, Id.run_bind,
     value_messageDigest, value_forsRecover, value_verifyLayers]
   simp only [Id.run]
   cases verifyLayers (m := Id) (fun s => (π s).value) publicKey.publicSeed
@@ -332,6 +360,14 @@ theorem value_verify (π : KeccakState → Counted KeccakState) (publicKey : Pub
         (digestForsLeaves (messageDigest (m := Id) (fun s => (π s).value) publicKey
           signature.randomizer message))
         signature.forsOpening) <;> rfl
+
+/-- The verification over a counted permutation gives the verification over its values. -/
+theorem value_verify (π : KeccakState → Counted KeccakState) (publicKey : PublicKey)
+    (message : Message) (signature : Signature) :
+    (_root_.Sphincs.Verification.verify π publicKey message signature).value =
+      Id.run (_root_.Sphincs.Verification.verify (m := Id) (fun s => (π s).value) publicKey
+        message signature) :=
+  value_verifyFields π publicKey.fields message signature.fields
 
 /-- An addressed hash of one digest calls one permutation. -/
 theorem count_addressedHash_digest (π : KeccakState → Counted KeccakState)
@@ -463,19 +499,20 @@ theorem count_forsRecover (π : KeccakState → Counted KeccakState)
 
 /-- The message digest calls two permutations, one per call. -/
 theorem count_messageDigest (π : KeccakState → Counted KeccakState)
-    (hπ : ∀ state, (π state).count = 1) (publicKey : PublicKey) (randomizer : Randomizer)
+    (hπ : ∀ state, (π state).count = 1) (publicKey : PublicKeyFields) (randomizer : Randomizer)
     (message : Message) :
     (messageDigest π publicKey randomizer message).count = 2 := by
   simp only [messageDigest, messageDigestCall, Counted.count_bind, Counted.count_pure,
     count_sequenceFin, count_keccakHash π hπ, List.length_append, length_littleEndianBytes_digest,
-    length_littleEndianBytes, length_bigEndianBytes, Finset.sum_const, Finset.card_univ,
+    length_littleEndianBytes, length_bigEndianBytes, Vector.length_toList, Finset.sum_const,
+    Finset.card_univ,
     Fintype.card_fin, smul_eq_mul]
   rfl
 
 /-- A walk up the layers calls at most their cost, and exactly their cost when it ends. -/
 theorem count_verifyLayers (π : KeccakState → Counted KeccakState)
     (hπ : ∀ state, (π state).count = 1) (publicSeed : PublicParameter) (index : Index)
-    (signature : Signature)
+    (signature : SignatureFields)
     (layersLeft : Nat) (hleft : layersLeft ≤ layerCount) (message : Digest) :
     (verifyLayers π publicSeed index signature layersLeft message).count ≤
         ∑ j ∈ Finset.range layersLeft, (73 + if j = 0 then 10 else 8) ∧
@@ -526,16 +563,16 @@ theorem layers_cost : ∑ j ∈ Finset.range layerCount, (73 + if j = 0 then 10 
   simp [Finset.sum_range_succ, layerCount]
 
 /-- A verification calls at most 515 permutations, and exactly 515 when it accepts. -/
-theorem count_verify (π : KeccakState → Counted KeccakState)
-    (hπ : ∀ state, (π state).count = 1) (publicKey : PublicKey) (message : Message)
-    (signature : Signature) :
-    (_root_.Sphincs.Verification.verify π publicKey message signature).count ≤
+theorem count_verifyFields (π : KeccakState → Counted KeccakState)
+    (hπ : ∀ state, (π state).count = 1) (publicKey : PublicKeyFields) (message : Message)
+    (signature : SignatureFields) :
+    (verifyFields π publicKey message signature).count ≤
         515 ∧
-      ((_root_.Sphincs.Verification.verify π publicKey message signature).value =
+      ((verifyFields π publicKey message signature).value =
           true →
-        (_root_.Sphincs.Verification.verify π publicKey message signature).count =
+        (verifyFields π publicKey message signature).count =
           515) := by
-  simp only [_root_.Sphincs.Verification.verify, Counted.count_bind, Counted.value_bind,
+  simp only [verifyFields, Counted.count_bind, Counted.value_bind,
     count_messageDigest π hπ, count_forsRecover π hπ]
   generalize (messageDigest π publicKey signature.randomizer message).value =
     digest
@@ -557,6 +594,15 @@ theorem count_verify (π : KeccakState → Counted KeccakState)
     have exact : count = 245 := layers.2 rfl
     simp only [Counted.count_pure, Counted.value_pure]
     omega
+
+/-- A verification calls at most 515 permutations, and exactly 515 when it accepts. -/
+theorem count_verify (π : KeccakState → Counted KeccakState)
+    (hπ : ∀ state, (π state).count = 1) (publicKey : PublicKey) (message : Message)
+    (signature : Signature) :
+    (_root_.Sphincs.Verification.verify π publicKey message signature).count ≤ 515 ∧
+      ((_root_.Sphincs.Verification.verify π publicKey message signature).value = true →
+        (_root_.Sphincs.Verification.verify π publicKey message signature).count = 515) :=
+  count_verifyFields π hπ publicKey.fields message signature.fields
 
 end Helpers
 

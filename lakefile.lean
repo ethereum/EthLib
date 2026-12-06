@@ -39,11 +39,9 @@ require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @
 
 -- VCVio's own PolyFun, at the commit that this VCVio pins.
 --
--- The leanVM statement package below pins older VCVio and PolyFun commits.
+-- The leanVM statement package below pins the same VCVio and PolyFun commits.
 --
--- The root's pins win, so leanVM's sources build against these newer ones.
---
--- Without this line, Lake would resolve PolyFun to leanVM's older pin.
+-- Bump the three together, so that leanVM's sources build against the commits that they pin.
 require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
   "7f64d8b21a0e52d5f84b1a9477e9e65e44edf429"
 
@@ -55,7 +53,7 @@ require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
 --
 -- So a VCVio bump must also build its modules that EthLib imports.
 require statement from git "https://github.com/leanEthereum/leanVM" @
-  "a40855fdad6122155d200b776e59119016c0d8a8" / "formal/Statement"
+  "7784c66c30b7dd8e06423058190a7cb4f73511ef" / "formal/Statement"
 
 @[default_target]
 lean_lib «EthLib» where

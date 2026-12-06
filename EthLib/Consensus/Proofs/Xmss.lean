@@ -1,17 +1,18 @@
 module
 
-public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Consensus.Xmss
 public import EthLib.Cryptography.Proofs.HashSignatures
 
 /-!
-# Proofs: the leanXMSS checks of the beacon chain, read through leanVM
+# Proofs: the leanXMSS checks of the beacon chain, through leanVM
 
-A key, a message and a signature of the beacon chain read as leanVM's values, little-endian.
+A key, a message and a signature of the beacon chain hold the same bytes as leanVM's values.
 
-Written back with leanVM's encoding, a decoded key gives its own 32 bytes.
+leanVM's scheme reads the fields of a key and of a signature from those bytes.
 
-The signature check with leanVM's verification runs leanVM's verification on the decoded values.
+So the layout of the fields in the bytes is leanVM's, by definition.
+
+The signature check with leanVM's verification runs leanVM's verification on the bytes.
 
 leanVM gives no check of proof bytes yet, so the check of proofs stays an argument.
 
@@ -26,96 +27,53 @@ namespace EthLib.Consensus
 
 open Base Cryptography.HashSignatures
 
-/-! ## Reading bytes as leanVM's values -/
+/-! ## The bytes as leanVM's values -/
 
-/-- The 16 bytes from an offset as a digest of leanVM, little-endian.
-
-A byte past the end reads as zero, and no reader below goes past the end. -/
-def xmssDigestAt {n : Nat} (bytes : Vector UInt8 n) (offset : Nat) : HashSig.Digest :=
-  BitVec.ofNat 128
-    (ByteOrder.ofLE (Vector.ofFn fun i : Fin 16 => bytes.toArray.getD (offset + i) 0))
-
-/-- A message of the beacon chain as leanVM's message: its 32 bytes, little-endian. -/
+/-- A message of the beacon chain as leanVM's message: the same 32 bytes. -/
 def xmssMessageOf (message : Bytes32) : Message :=
-  BitVec.ofNat 256 (ByteOrder.ofLE message)
+  ⟨message⟩
 
-/-- A key as leanVM's key: the root from the first 16 bytes, the parameter from the last 16. -/
-def XMSSPubkey.toLeanVM (key : XMSSPubkey) : Xmss.PublicKey where
-  root := xmssDigestAt key.bytes 0
-  parameter := xmssDigestAt key.bytes 16
+/-- A key as leanVM's key: the same 32 bytes. -/
+def XMSSPubkey.toLeanVM (key : XMSSPubkey) : Xmss.PublicKey :=
+  ⟨key.bytes⟩
 
-/-- A signature as leanVM's signature, field by field in the order of its bytes. -/
-def XMSSSignature.toLeanVM (signature : XMSSSignature) : Xmss.Signature where
-  -- Bytes 0 to 3: the leaf index, little-endian, below `256^4 = 2^32`.
-  leafIndex :=
-    ⟨ByteOrder.ofLE (Vector.ofFn fun i : Fin 4 => signature.toArray.getD i 0),
-      by simpa [LeanXmss.lifetime, LeanXmss.logLifetime] using ByteOrder.ofLE_lt _⟩
-  -- Bytes 4 to 19: the randomizer.
-  randomizer := xmssDigestAt signature 4
-  -- From byte `4 + 16`: the 64 chain values, 16 bytes each.
-  chainValues i := xmssDigestAt signature (4 + 16 + 16 * i.val)
-  -- From byte `4 + 16 + 64 * 16`: the 32 path nodes from the leaf up, 16 bytes each.
-  authenticationPath i := xmssDigestAt signature (4 + 16 + 64 * 16 + 16 * i.val)
+/-- A signature of the beacon chain has as many bytes as a signature of leanVM. -/
+theorem XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount :
+    XMSS_SIGNATURE_SIZE.toNat = LeanXmss.signatureByteCount := by
+  decide
 
-/-! ## The decoding reads back leanVM's encoding -/
+/-- A signature as leanVM's signature: the same 1556 bytes. -/
+def XMSSSignature.toLeanVM (signature : XMSSSignature) : Xmss.Signature :=
+  ⟨signature.cast XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount⟩
 
-/-- Below `k` bytes, reducing modulo `256^k` keeps byte `i`. -/
-private theorem byte_mod_pow (x : Nat) {i k : Nat} (hi : i < k) :
-    x % 256 ^ k / 256 ^ i % 256 = x / 256 ^ i % 256 := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_lt hi
-  rw [show i + d + 1 = i + (d + 1) by omega, Nat.pow_add, Nat.mod_mul_right_div_self,
-    Nat.mod_mod_of_dvd _ (dvd_pow_self 256 (Nat.succ_ne_zero d))]
+/-- leanVM's message holds the bytes of the message. -/
+@[simp] theorem xmssMessageOf_bytes (message : Bytes32) :
+    (xmssMessageOf message).bytes = message :=
+  rfl
 
-/-- Reading `k` bytes as a little-endian number and writing it back with leanVM gives them. -/
-theorem littleEndianBytes_ofLE {k : Nat} (v : Vector UInt8 k) :
-    HashSig.littleEndianBytes k (BitVec.ofNat (8 * k) (ByteOrder.ofLE v)) = v.toList := by
-  have h := ByteOrder.toLE_ofLE v
-  apply List.ext_getElem (by simp [HashSig.littleEndianBytes])
-  intro i h1 h2
-  have hi : i < k := by simpa using h2
-  have hv : v[i] = (ByteOrder.toLE k (ByteOrder.ofLE v))[i] := by rw [h]
-  rw [Vector.getElem_toList, hv, ByteOrder.toLE_eq_div, Vector.getElem_ofFn]
-  simp only [HashSig.littleEndianBytes, List.getElem_ofFn]
-  apply UInt8.toBitVec_inj.mp
-  apply BitVec.eq_of_toNat_eq
-  simp [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow, Nat.pow_mul]
-  exact byte_mod_pow _ hi
+/-- leanVM's key holds the bytes of the key. -/
+@[simp] theorem XMSSPubkey.toLeanVM_bytes (key : XMSSPubkey) : key.toLeanVM.bytes = key.bytes :=
+  rfl
 
-/-- A digest read at an offset encodes back as the 16 bytes from that offset. -/
-theorem littleEndianBytes_xmssDigestAt {n : Nat} (bytes : Vector UInt8 n) (offset : Nat) :
-    HashSig.littleEndianBytes 16 (xmssDigestAt bytes offset) =
-      List.ofFn fun i : Fin 16 => bytes.toArray.getD (offset + i) 0 := by
-  have h := littleEndianBytes_ofLE
-    (Vector.ofFn fun i : Fin 16 => bytes.toArray.getD (offset + i) 0)
-  rw [Vector.toList_ofFn] at h
-  exact h
+/-- leanVM's signature holds the bytes of the signature, in order. -/
+@[simp] theorem XMSSSignature.toLeanVM_bytes (signature : XMSSSignature) :
+    signature.toLeanVM.bytes.toList = signature.toList :=
+  rfl
 
-/-- A key, read as leanVM's key, encodes back under leanVM's encoding as its own bytes. -/
-theorem XMSSPubkey.toLeanVM_toBytes (key : XMSSPubkey) :
-    key.toLeanVM.toBytes = key.bytes.toList := by
-  unfold XMSSPubkey.toLeanVM HashSig.PublicKey.toBytes
-  simp only [littleEndianBytes_xmssDigestAt]
-  apply List.ext_getElem (by simp)
-  intro i h1 h2
-  have h32 : i < 32 := by simpa using h2
-  rw [List.getElem_append]
-  split_ifs with hlt
-  · rw [List.getElem_ofFn, Vector.getElem_toList]
-    simp [Array.getD_eq_getD_getElem?]
-    rw [getElem?_pos key.bytes i h32]
-    rfl
-  · rw [List.getElem_ofFn, Vector.getElem_toList]
-    simp only [List.length_ofFn] at hlt ⊢
-    simp [Array.getD_eq_getD_getElem?]
-    rw [show 16 + (i - 16) = i by omega, getElem?_pos key.bytes i h32]
-    rfl
+/-- Two messages that read as the same leanVM message are the same message. -/
+theorem xmssMessageOf_injective : Function.Injective xmssMessageOf :=
+  fun _ _ same => congrArg HashSig.Message.bytes same
 
 /-- Two keys that read as the same leanVM key are the same key. -/
 theorem XMSSPubkey.toLeanVM_injective : Function.Injective XMSSPubkey.toLeanVM := by
   intro a b same
-  have bytes := congrArg HashSig.PublicKey.toBytes same
-  rw [XMSSPubkey.toLeanVM_toBytes, XMSSPubkey.toLeanVM_toBytes] at bytes
   cases a; cases b
+  exact congrArg XMSSPubkey.mk (congrArg LeanXmss.PublicKey.bytes same)
+
+/-- Two signatures that read as the same leanVM signature are the same signature. -/
+theorem XMSSSignature.toLeanVM_injective : Function.Injective XMSSSignature.toLeanVM := by
+  intro a b same
+  have bytes := congrArg (fun signature : Xmss.Signature => signature.bytes.toList) same
   simpa [Vector.toList_inj] using bytes
 
 /-! ## The checks with leanVM's verification -/
@@ -127,8 +85,7 @@ def XMSSChecks.leanVM (verifyAggregates : Array XMSSAggregateStatement → ByteA
     Xmss.verify key.toLeanVM (xmssMessageOf message) signature.toLeanVM
   verifyAggregates := verifyAggregates
 
-/-- The signature check with leanVM's verification is leanVM's verification of the decoded values.
--/
+/-- The signature check with leanVM's verification is leanVM's verification of the same bytes. -/
 theorem XMSSChecks.leanVM_verify
     (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool) (key : XMSSPubkey)
     (message : Bytes32) (signature : XMSSSignature) :

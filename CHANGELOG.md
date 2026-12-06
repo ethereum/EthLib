@@ -31,10 +31,9 @@ Not yet released.
   `computeBalanceWeightedSelection_cutPtc` applies it to the payload committee: cut to its size at PQ, a committee is the selection that the same draw makes at that size, from the same state, fork, candidates and seed.
   So each committee that the upgrade cuts keeps the members that the draw of its Heze state selects at the PQ size; the draw on the PQ state is not compared.
 
-- In Lean, `Cryptography/Proofs/LeanSphincs/Codec.lean` gives the bytes of a leanSPHINCS public key (32) and signature (7740), in the layout of leanVM's scheme document: `decodePublicKey`, `decodeSignature`, `decodeMessage` and `verifyBytes`, which decodes the three inputs and verifies, failing on any wrong length.
-  Each decoder inverts its encoder both ways (`decodeSignature_eq_some_iff` and the others) and fails exactly on another length, so each key and signature has one encoding; `verifyBytes_eq_true_iff` states the verifier on bytes.
-  `Cryptography/Proofs/LeanSphincs/Permutations.lean` runs leanVM's verifier over a permutation that counts its calls: `verifyPermutations_le` bounds a verification at 515 Keccak-f[1600] permutations on every input, `verifyPermutations_of_verify` makes it exactly 515 when it accepts, and `value_verify_countedPermutation` shows the counted run gives the deployed verdict.
-  These decoders mirror leanVM's, which are not yet in its statement package; EthLib switches to leanVM's once its pin carries them.
+- In Lean, `Cryptography/Proofs/LeanSphincs/Permutations.lean` runs leanVM's leanSPHINCS verifier over a permutation that counts its calls.
+  `verifyPermutations_le` bounds a verification at 515 Keccak-f[1600] permutations on every input, `verifyPermutations_of_verify` makes it exactly 515 when it accepts, and `value_verify_countedPermutation` shows the counted run gives the deployed verdict.
+  `value_verifyFields` and `count_verifyFields` state the same on the fields that leanVM reads from the bytes.
 
 - In Lean, `PqUncrossed first last` (`Consensus/Proofs/Transition/ForkBoundary.lean`) names a span of forks that does not cross into PQ: it ends before PQ, or it starts at PQ.
   `PqUncrossed.of_lt_pq`, `PqUncrossed.of_pq_le` and `PqUncrossed.refl` give it, `PqUncrossed.suffix` and `PqUncrossed.prefix` keep it on the end and the start of a span, and `Run.pqUncrossed_suffix` and `Run.pqUncrossed_prefix` do so for runs.
@@ -2169,6 +2168,13 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the leanVM pin moves to `7784c66c`, whose leanXMSS and leanSPHINCS take keys, messages and signatures as their bytes ([#5591](https://github.com/ethereum/EthLib/issues/5591)).
+  `XMSSPubkey.toLeanVM`, `XMSSSignature.toLeanVM` and `xmssMessageOf` (`Consensus/Proofs/Xmss.lean`) pass the same bytes to leanVM, which reads the fields itself.
+  `xmssDigestAt`, `littleEndianBytes_ofLE`, `littleEndianBytes_xmssDigestAt` and `XMSSPubkey.toLeanVM_toBytes` are removed; `XMSSPubkey.toLeanVM_bytes`, `XMSSSignature.toLeanVM_bytes` and `xmssMessageOf_bytes` give the bytes, and `XMSSSignature.toLeanVM_injective` and `xmssMessageOf_injective` join `XMSSPubkey.toLeanVM_injective`.
+  `XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount` shows that the size of a signature is leanVM's.
+  The decoders of `Cryptography/Proofs/LeanSphincs/Codec.lean` are removed, with the module: leanVM's `Sphincs.PublicKey.fields` and `Sphincs.Signature.fields` read the same layout; leanVM's `lean_sphincs` package proves them inverse to the encoders, outside the statement package that EthLib requires.
+  The length lemmas that `Permutations.lean` uses move there, into the namespace `EthLib.Cryptography.HashSignatures.Sphincs`.
 
 - In Lean, the unsigned forms of accountable safety counted by index hold at every fork (`DirectSafety/IndexSafety.lean`, [#5609](https://github.com/ethereum/EthLib/issues/5609)).
   `accountable_safety_indices` and `accountable_safety_third_indices` take `upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x` in place of `earlyA` and `earlyB`, and add the alternative `LegacyKeyCollision shared.legacyKeys` as their last disjunct, as their forms keyed by BLS key do.

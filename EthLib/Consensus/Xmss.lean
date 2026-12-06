@@ -31,7 +31,7 @@ open Base Serialization.Ssz
 
 leanVM's [leanXMSS][xmss] fixes this size.
 
-[xmss]: https://github.com/leanEthereum/leanVM/blob/a40855fdad6122155d200b776e59119016c0d8a8/formal/Statement/LeanXmss.lean -/
+[xmss]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanXmss.lean -/
 def XMSS_SIGNATURE_SIZE : UInt64 := 1556
 
 /-- A leanXMSS public key: the 16-byte Merkle root, then the 16-byte public parameter.
