@@ -56,6 +56,10 @@ public import EthLib.Execution.Proofs.Evm.Call.SimulatedLogs
 public import EthLib.Execution.Proofs.Evm.Call.SimulatedLogsErase
 public import EthLib.Execution.Proofs.Evm.Call.StateAborts
 public import EthLib.Execution.Proofs.Evm.Call.StateErrors
+public import EthLib.Execution.Proofs.Evm.Call.StatePaid
+public import EthLib.Execution.Proofs.Evm.Call.StatePaidCalls
+public import EthLib.Execution.Proofs.Evm.Call.StatePaidParts
+public import EthLib.Execution.Proofs.Evm.Call.StatePaidSteps
 public import EthLib.Execution.Proofs.Evm.Call.StaticMessage
 public import EthLib.Execution.Proofs.Evm.Call.StaticStep
 public import EthLib.Execution.Proofs.Evm.Call.StepRules

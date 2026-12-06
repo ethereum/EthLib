@@ -5,8 +5,9 @@ public import EthLib.Execution.Proofs.Evm.Call.SlotSurplusParts
 /-!
 # Proofs: each instruction that gives the next frame pays for the slots it counts
 
-From Glamsterdam, an instruction that gives the next frame changes the counted slots only by
-SSTORE or APPROVE.
+From Glamsterdam, take an instruction that gives the next frame.
+
+Only SSTORE and APPROVE change the counted slots.
 
 The counted slots are the fresh slots of the accounts with a nonce or code.
 
@@ -267,26 +268,6 @@ def SenderStorageReady (txEnv : TransactionEnvironment fork) (state : State.Tran
   ∀ view, txEnv.frame = some view → view.env.tx.nonceKeys = [] →
     HasNonceOrCode state view.env.tx.sender ∨ ∀ key, state.getStorage view.env.tx.sender key = 0
 
-/-- An approval keeps the state and the pool, or pays its nonce state gas from the pool.
-
-It then consumes the nonce domain and lowers one balance. -/
-private theorem attemptApproval_pool {state state' : State.TransactionState} {view : FrameView}
-    {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
-    (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
-    (state' = state ∧ pool' = pool) ∨ ∃ mid target value,
-      nonceStateGas state view.env.tx ≤ pool ∧ pool' = pool - nonceStateGas state view.env.tx ∧
-        FrameTransactions.consumeNonceSet fork state view.env.tx = .ok mid ∧
-        mid.setAccountBalance fork target value = .ok state' := by
-  unfold attemptApproval at h
-  simp only [Id.run] at h
-  repeat' split at h
-  all_goals first
-    | (simp only [pure, reduceCtorEq] at h; done)
-    | (left; simp only [pure, ApprovalOutcome.approved.injEq] at h; exact ⟨h.1.symm, h.2.1.symm⟩)
-    | (right; simp only [pure, ApprovalOutcome.approved.injEq] at h
-       obtain ⟨rfl, rfl, -⟩ := h
-       exact ⟨_, _, _, by omega, rfl, by assumption, by assumption⟩)
-
 /-- A write of storage adds at most one counted slot, and none over a nonzero word. -/
 private theorem card_setStorage_le {tx tx' : State.TransactionState} {address : Base.Address}
     {key : Base.Bytes32} {value : U256}
@@ -391,7 +372,7 @@ private theorem card_approved_le {state state' : State.TransactionState} {view :
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     pool' ≤ pool ∧ STORAGE_SET_STATE_GAS * (((nonceOrCodeFreshSlots state').card : Int) -
       (nonceOrCodeFreshSlots state).card) ≤ ((pool - pool' : Nat) : Int) := by
-  rcases attemptApproval_pool h with ⟨rfl, rfl⟩ | ⟨mid, target, value, hle, rfl, hc, hb⟩
+  rcases attemptApproval_pool h with ⟨rfl, rfl, -⟩ | ⟨mid, target, value, hle, rfl, hc, hb, -, -⟩
   · simp
   refine ⟨Nat.sub_le _ _, ?_⟩
   -- The new balance keeps every nonce and every code.
@@ -576,8 +557,9 @@ theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : PaysSlots evm after := by
   unfold instruction at hrun
-  -- Every instruction but SSTORE, SELFDESTRUCT, SETCODEFROM and APPROVE charges only execution gas,
-  -- or halts.
+  -- Take an instruction other than SSTORE, SELFDESTRUCT, SETCODEFROM and APPROVE.
+  --
+  -- It charges only execution gas, or halts.
   --
   -- It keeps the state up to its reads, its transient storage and its logs.
   rcases orElse_eq_some hrun with hf | hrun

@@ -43,6 +43,18 @@ def StepResult.Keeps (R : Evm fork Meter → Evm fork Meter → Prop)
       -- This needs `C` to hold of the caller, the message and the frame that ends the message.
       ∀ child after, resume child = .ok after → C caller message child → R evm after
 
+/-- What a step from `evm` reaches, for a relation `R` of frames and a relation `C` of messages.
+
+A step that sends a message reaches the frame that resumes, which `C` of the message gives.
+
+It asks no relation between `evm` and the caller frame. -/
+def StepResult.Reaches (R : Evm fork Meter → Evm fork Meter → Prop)
+    (C : Evm fork Meter → Message fork → Evm fork Meter → Prop) (evm : Evm fork Meter) :
+    StepResult fork Meter → Prop
+  | .next after => R evm after
+  | .child caller message resume =>
+    ∀ child after, resume child = .ok after → C caller message child → R evm after
+
 omit [GasMeter Meter] in
 /-- A result related to a frame is related to each frame before it. -/
 theorem StepResult.Keeps.lift {R : Evm fork Meter → Evm fork Meter → Prop}
@@ -88,19 +100,20 @@ variable {R : Evm fork Meter → Evm fork Meter → Prop}
 
 /-- A successful run of a frame is related to the frame it starts from.
 
-The relation must be reflexive and transitive, and each step must keep it. -/
-theorem rel_runFrame [LawfulGasMeter Meter] (refl : ∀ evm, R evm evm)
+The relation must be reflexive and transitive, and each step must reach it.
+
+It asks nothing of the relation between a frame and its caller. -/
+theorem rel_runFrame_of_reaches [LawfulGasMeter Meter] (refl : ∀ evm, R evm evm)
     (trans : ∀ {a b c}, R a b → R b c → R a c)
     -- The relation keeps the invariant.
     (keeps : ∀ {a b}, Inv a → R a b → Inv b)
     -- The relation holds of each exceptional halt, from a frame with the invariant.
     (halt : ∀ evm error, Inv evm → R evm (exceptionalHalt evm error))
-    -- Each step starts from a running frame with the invariant, and must keep the relation.
+    -- Each step starts from a running frame with the invariant, and must reach the relation.
     (steps : ∀ {evm result}, Inv evm → evm.running = true → step evm = .ok result →
-      StepResult.Keeps R C evm result)
-    -- From a caller with the invariant, each message must end in a frame that `C` relates.
-    (runs : ∀ caller message lt ended, Inv caller → runChild caller message lt = .ok ended →
-      C caller message ended.val)
+      StepResult.Reaches R C evm result)
+    -- Each message must end in a frame that `C` relates.
+    (runs : RunnerEnsures C runChild)
     -- The run must start from a frame with the invariant.
     {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound} (start : Inv evm)
     (h : runFrame step decreases bound runChild evm within = .ok after) : R evm after := by
@@ -120,10 +133,38 @@ theorem rel_runFrame [LawfulGasMeter Meter] (refl : ∀ evm, R evm evm)
   case case6 => cases h; exact halt _ _ start
   case case7 =>
     rename_i running _ _ _ hchild _ _ _ hran _ resumed _ ih
-    obtain ⟨c, hres⟩ := steps start running hchild
-    have r := hres _ _ resumed (runs _ _ _ _ (keeps start c) hran)
+    have r := steps start running hchild _ _ resumed (runs _ _ _ _ hran)
     exact trans r (ih (keeps start r) h)
   case case8 => cases h; exact refl _
+
+/-- A successful run of a frame is related to the frame it starts from.
+
+The relation must be reflexive and transitive, and each step must keep it. -/
+theorem rel_runFrame [LawfulGasMeter Meter] (refl : ∀ evm, R evm evm)
+    (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- The relation keeps the invariant.
+    (keeps : ∀ {a b}, Inv a → R a b → Inv b)
+    -- The relation holds of each exceptional halt, from a frame with the invariant.
+    (halt : ∀ evm error, Inv evm → R evm (exceptionalHalt evm error))
+    -- Each step starts from a running frame with the invariant, and must keep the relation.
+    (steps : ∀ {evm result}, Inv evm → evm.running = true → step evm = .ok result →
+      StepResult.Keeps R C evm result)
+    -- From a caller with the invariant, each message must end in a frame that `C` relates.
+    (runs : ∀ caller message lt ended, Inv caller → runChild caller message lt = .ok ended →
+      C caller message ended.val)
+    -- The run must start from a frame with the invariant.
+    {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound} (start : Inv evm)
+    (h : runFrame step decreases bound runChild evm within = .ok after) : R evm after :=
+  -- A message ends in a frame related to a caller that has the invariant.
+  rel_runFrame_of_reaches (C := fun caller message ended => Inv caller → C caller message ended)
+    refl trans keeps halt
+    (fun {evm result} inv running hs => by
+      have k := steps inv running hs
+      cases result with
+      | next after => exact k
+      | child caller message resume =>
+        exact fun child after hres p => k.2 child after hres (p (keeps inv k.1)))
+    (fun caller message lt ended hran inv => runs caller message lt ended inv hran) start h
 
 end Frame
 

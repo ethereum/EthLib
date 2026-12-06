@@ -2744,17 +2744,18 @@ From Glamsterdam it counts as execution gas at least the gas that the sender pay
 So each receipt records at most the execution gas plus the state gas of the body (`applyTransactions_cumulativeGasUsed_le_add`).
 The gas limit bounds each of the two (`applyTransactions_gas_le`), so a receipt records at most twice the gas limit.
 
-From Fusaka both bounds hold for a parent of any gas limit, for a block with no frame transaction from Hegotá.
+From Fusaka both bounds hold for a parent of any gas limit.
 `processTransaction_gasUsed_le_gas` proves that a transaction uses at most its gas limit, when that limit covers its least gas.
 The inclusion check runs the validity check (`checkInclusion_eq_ok_iff`, `Execution/Proofs/Transactions/Inclusion.lean`), which rejects a transaction whose gas limit does not cover its least gas (`validateTransaction_ok`, `Execution/Proofs/Transactions/Validity.lean`).
 So each receipt records at most the sum of the gas limits of the transactions of the body (`applyTransactions_cumulativeGasUsed_le_sum`).
 From Fusaka the inclusion check also keeps each gas limit at most `2^32 - 1`, and at most `2^24` up to BPO5 (`validateTransaction_gas_le_of_fusaka`, `applyTransactions_txGas_le_of_fusaka`).
 A block from Fusaka that passes its checks holds fewer than `2^32 - 1` transactions (`length_transactions_lt_of_checkBlock`, `Execution/Proofs/Blocks/Transition.lean`).
 So a receipt of a block with `n` transactions records at most `n * (2^32 - 1)`, below `2^64`.
-`stateTransition_gas_lt_of_fusaka` derives both bounds for a block that passes its transition, at every fork from Fusaka that the transition runs.
 A frame transaction of EIP-8141 has no gas limit of its own, and the cap of `2^32 - 1` does not apply to it: EIP-8141 holds only its execution gas to the cap of `2^24` of EIP-7825.
-So from Hegotá, for a block with a frame transaction, `stateTransition_gas_lt_of_fusaka` asks for a gas limit of the block below `2^63`.
-No counterexample is known: the proof lacks a bound on the state gas that a frame uses in terms of its execution gas.
+Each message of a frame draws from its pool at most 8160 state gas per unit of execution gas it spends, plus the allowance of one approval (`messagesStatePaid`, `Execution/Proofs/Transactions/FrameStateGas.lean`).
+So each frame records state gas within a ratio of its execution gas (`frameStatePaid_of_messages`), and a frame transaction settles below `2^37`.
+A block from Fusaka that passes its checks holds at most `MAX_RLP_BLOCK_SIZE` transactions (`length_transactions_le_of_checkBlock`), so these weights sum below `2^64` (`applyTransactions_cumulativeGasUsed_le_weights`).
+`stateTransition_gas_lt_of_fusaka` derives both bounds for a block that passes its transition, at every fork from Fusaka that the transition runs, frame transactions included.
 `stateTransition_gas_lt_of_gasLimit` derives both bounds at every fork, frame transactions included, for a block whose gas limit is below `2^63`: each receipt records at most twice the gas limit.
 `stateTransition_gas_lt` derives both bounds at every fork, for a parent below `2^62` as the rule reads it.
 The gas limit rule then keeps the gas limit of the block below `2^63`, and it reads them from `stateTransition_gas_lt_of_gasLimit`.

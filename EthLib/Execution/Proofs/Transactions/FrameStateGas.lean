@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Transactions.FrameProcess
 import EthLib.Execution.Proofs.Transactions.FrameGasBound
 import EthLib.Execution.Proofs.Transactions.FirstFrame
+import EthLib.Execution.Proofs.Evm.Call.StatePaid
 
 /-!
 # Proofs: the state gas of a frame transaction against its execution gas
@@ -15,9 +16,7 @@ When each frame records at most that, a transaction holds its state gas below `2
 
 A frame records at most that when each of its messages draws its pool within the ratio.
 
-That each message draws its pool within the ratio is not proved yet.
-
-The theorems that need it take it as a hypothesis.
+Each message does, at every fork, for a transaction of at most 16 nonce keys.
 
 Source: [EIP-8141][eip-8141].
 
@@ -68,9 +67,7 @@ def frameGasBound : Nat :=
 
 /-- Each run of a frame at `fork` records at most the bound of the frame in state gas.
 
-Its transaction has at most 16 nonce keys, which bounds the state gas of a nonce consumption.
-
-It is not proved yet: the theorems that need it take it as a hypothesis. -/
+Its transaction has at most 16 nonce keys, which bounds the state gas of a nonce consumption. -/
 def FrameStatePaid (fork : Fork) : Prop :=
   ∀ (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)
     (precompiles : Address → Option Address) (index : Nat) (frame : Frame) (run : FrameRun)
@@ -216,9 +213,7 @@ theorem prepareFirstFrame_frameMeter {chainId : Nat} {message : Message fork}
 
 The pool counts up to the baseline of its meter, and an approval may draw its allowance on top.
 
-Its transaction has at most 16 nonce keys.
-
-It is not proved yet: the theorems that need it take it as a hypothesis. -/
+Its transaction has at most 16 nonce keys. -/
 def MessagesStatePaid (fork : Fork) : Prop :=
   ∀ (message : Message fork) (state : TransactionState) (substate : Substate)
     (meter : FrameGasMeter) (held : GasMeter.gasHeld meter ≤ message.gas)
@@ -296,5 +291,29 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
       omega
     · cases h
       exact Nat.zero_le _
+
+/-- Each message of a frame draws from its pool at most a ratio of its execution gas, at any fork.
+
+Its pool, up to its baseline, drops by at most 8160 per unit of execution gas it spends.
+
+An approval may draw its allowance on top, once. -/
+theorem messagesStatePaid : MessagesStatePaid fork := by
+  intro message state substate meter held ended hKeys h
+  obtain ⟨-, -, -, hp⟩ :=
+    processMessage_messageStatePaid (allowance := frameApprovalAllowance) h
+      (fun view hv _ => nonceStateGas_le (hKeys view hv))
+  rw [frameStateRatio_eq]
+  -- The payer that the message passes on counts at most one allowance.
+  have h1 : endedPayer substate ended.val ≤ 1 := by
+    unfold endedPayer payerSet substatePayer
+    split <;> split <;> omega
+  have := Nat.mul_le_mul_left frameApprovalAllowance h1
+  generalize frameApprovalAllowance * substatePayer substate = x at *
+  generalize frameApprovalAllowance * endedPayer substate ended.val = y at *
+  omega
+
+/-- Each run of a frame at `fork` records at most the bound of the frame in state gas. -/
+theorem frameStatePaid : FrameStatePaid fork :=
+  frameStatePaid_of_messages messagesStatePaid
 
 end EthLib.Execution.Transactions

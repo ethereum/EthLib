@@ -2195,6 +2195,12 @@ Not yet released.
   `PqInSharedPrefix`, `PqInSharedPrefix.le_fork` and `pqInSharedPrefix_of_lt_pq` move there from `Indices.lean` and `SignedSafety.lean`.
   `vote_key_of_uncrossed` (`DirectSafety/Identity.lean`) and `EpochCall.pubkeysDistinct_of_keys` (`DirectSafety/Fields.lean`) are new.
 
+- In Lean, `stateTransition_gas_lt_of_fusaka` drops its hypothesis `framed`, which asked from Hegotá for a gas limit of the block below `2^63` when the block holds a frame transaction.
+  `messagesStatePaid` (`Execution/Proofs/Transactions/FrameStateGas.lean`) proves that each message of a frame draws from its pool at most 8160 state gas per unit of execution gas it spends, plus one approval allowance, for a transaction of at most 16 nonce keys.
+  So each frame records at most its bound in state gas (`frameStatePaid`), and the gas of every Fusaka block, frame transactions included, fits in 64 bits with no hypothesis (`stateTransition_gas_lt_of_fusaka`).
+  New: `frameStatePaid`, `substatePayer`, `NoncesPaid`, `StepResult.Reaches`, `rel_runFrame_of_reaches` and `attemptApproval_pool`; `applyFrameTransaction_gasUsed_le` and `applyTransactions_cumulativeGasUsed_le_weights` take no hypothesis on the frames.
+  `processMessage_messageStatePaid` and `processCreateMessage_messageStatePaid` (`Execution/Proofs/Evm/Call/StatePaid.lean`) give that bound for every call and every creation under the meter of a frame transaction, at every fork, when each nonce consumption of the transaction takes at most the allowance.
+
 - In Lean, `RunBounded.of_upgradeNext` and `RunBounded.of_processUpgrades` hold across the upgrade to PQ, and drop their arguments `early` and `within`.
   The upgrade to PQ sets the exit epoch of a validator without a PQ registration to the fork epoch at the latest, which the exit ceiling covers by the condition on the current epoch that the upgrade to Electra already needs.
 

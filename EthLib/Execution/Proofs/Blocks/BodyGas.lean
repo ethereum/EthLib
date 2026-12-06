@@ -19,8 +19,6 @@ A block that passes its transition records its gas in 64 bits.
 
 Before Fusaka the proof assumes a bound on the gas limit of the parent, and from Fusaka none.
 
-From Hegotá, a block with a frame transaction needs a gas limit below `2^63`.
-
 [EIP-4844][e4844] asks for the bound on the blob gas.
 
 [EIP-8037][e8037] counts the execution gas and the state gas apart.
@@ -339,12 +337,10 @@ theorem applyTransactions_cumulativeGasUsed_le_sum {env : BlockEnvironment fork}
   intro p hp
   exact Nat.le_trans ((applyTransactions_receipts h).2.2 p hp) hSum
 
-/-- A frame transaction that enters a body settles at most the gas bound of a frame transaction.
-
-It needs each run of a frame at the fork to record at most the bound of the frame. -/
+/-- A frame transaction that enters a body settles at most the gas bound of a frame transaction. -/
 theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
-    {overrides : BodyOverrides} (paid : FrameStatePaid fork)
+    {overrides : BodyOverrides}
     (h : applyFrameTransaction (N := Except BlockError) env index before tx overrides =
       .ok after) :
     after.cumulativeGasUsed ≤ before.cumulativeGasUsed + frameGasBound := by
@@ -357,7 +353,7 @@ theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : 
   dsimp only [FrameIncluded.env] at hExec
   -- The state gas is within the ratio of each frame and its allowance.
   have hState := processFrameTransaction_stateGas_le_ratio hCheck
-    (fun index frame run outcome => paid _ _ _ _ index frame run outcome hKeys) hOut
+    (fun index frame run outcome => frameStatePaid _ _ _ _ index frame run outcome hKeys) hOut
   rw [← processFrameTransaction_stateGas hOut] at hState
   have hUsed := processFrameTransaction_gasUsed_le hOut
   rw [hCumulative]
@@ -366,12 +362,10 @@ theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : 
 
 /-- A body that runs records in each receipt at most the sum of the weights of its transactions.
 
-A frame transaction weighs the gas bound of a frame transaction, and any other its gas limit.
-
-It needs each run of a frame at the fork to record at most the bound of the frame. -/
+A frame transaction weighs the gas bound of a frame transaction, and any other its gas limit. -/
 theorem applyTransactions_cumulativeGasUsed_le_weights {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
-    (paid : FrameStatePaid fork) (h : applyTransactions env body transactions = .ok output) :
+    (h : applyTransactions env body transactions = .ok output) :
     ∀ p ∈ output.receipts, p.2.cumulativeGasUsed ≤
       (transactions.map fun tx => if tx.isFrame then frameGasBound else tx.gas.toNat).sum := by
   -- Each transaction adds to the cumulative gas at most its weight.
@@ -387,7 +381,7 @@ theorem applyTransactions_cumulativeGasUsed_le_weights {env : BlockEnvironment f
         simp only [hRegular, Bool.false_eq_true, ↓reduceIte]
         omega
       · rw [hFrame]
-        exact applyFrameTransaction_gasUsed_le paid hStep) h
+        exact applyFrameTransaction_gasUsed_le hStep) h
   -- The fold pairs each transaction with its index, which the sum ignores.
   have hSum : output.cumulativeGasUsed ≤
       (transactions.map fun tx => if tx.isFrame then frameGasBound else tx.gas.toNat).sum := by
@@ -472,65 +466,10 @@ theorem stateTransition_gas_lt_of_gasLimit {chain : BlockChain} {block : Block f
 
 /-- From Fusaka, a block that passes its transition records its gas in 64 bits.
 
-It holds for a parent of any gas limit.
-
-From Hegotá, a block with a frame transaction needs a gas limit below `2^63`. -/
-theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} {post : State.State} (hFork : .fusaka ≤ fork)
-    -- The other blocks bound each gas limit of a transaction by `2^32 - 1`.
-    --
-    -- A frame transaction has no gas limit of its own, and that cap does not apply to it.
-    --
-    -- EIP-8141 holds only its execution gas to the cap of `2^24` of EIP-7825.
-    --
-    -- No counterexample is known.
-    --
-    -- The proof lacks a bound on the state gas that a frame uses in terms of its execution gas.
-    (framed : .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions) →
-      block.header.gasLimit < 2 ^ 63)
-    (h : stateTransition chain block checkSeal = .ok post) :
-    -- Each of its transactions has a gas limit below `2^64`.
-    (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
-      ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
-        applyBody chain.config (blockEnvironment chain.config hashes block.header
-            chain.parentFork) block
-          ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-        -- Each receipt that its body gives has a cumulative gas below `2^64`.
-        ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
-  -- A block with a frame transaction from Hegotá reads the gas limit of the block.
-  by_cases hFramed : .hegota ≤ fork ∧ ∃ frame, .frame frame ∈ block.transactions
-  · exact stateTransition_gas_lt_of_gasLimit (framed hFramed.1 hFramed.2) h
-  have regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false := by
-    by_cases hf : .hegota ≤ fork
-    · refine .inr fun tx htx => ?_
-      cases tx with
-      | frame frame => exact absurd ⟨hf, frame, htx⟩ hFramed
-      | _ => rfl
-    · exact .inl (Nat.lt_of_not_le hf)
-  obtain ⟨-, hCheck, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
-  obtain ⟨state, body, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
-  have hCap := applyTransactions_txGas_le_of_fusaka hFork hTxs
-  simp only [GasCosts.TX_MAX_TOTAL_GAS_LIMIT] at hCap
-  -- Fewer than `2^32 - 1` transactions of at most `2^32 - 1` gas each sum below `2^64`.
-  have hCount := length_transactions_lt_of_checkBlock hFork hCheck
-  have hSum := sum_map_le (f := fun tx : Transaction => tx.gas.toNat) hCap
-  refine ⟨fun tx htx => ?_, hashes, output, hHashes, hApply, fun p hp => ?_⟩
-  · have hTx := hCap tx htx
-    omega
-  · rw [hReceipts] at hp
-    have hReceipt := applyTransactions_cumulativeGasUsed_le_sum regular hTxs p hp
-    omega
-
-/-- From Fusaka, a block that passes its transition records its gas in 64 bits.
-
-It needs its frames to be paid.
-
-It holds for a parent of any gas limit.
-
-It needs each run of a frame at the fork to record at most the bound of the frame. -/
-theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
+It holds for a parent of any gas limit. -/
+private theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
-    (hFork : .fusaka ≤ fork) (paid : FrameStatePaid fork)
+    (hFork : .fusaka ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post) :
     -- Each of its transactions has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
@@ -572,8 +511,27 @@ theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
   · have hTx := hCap tx htx
     omega
   · rw [hReceipts] at hp
-    have hReceipt := applyTransactions_cumulativeGasUsed_le_weights paid hTxs p hp
+    have hReceipt := applyTransactions_cumulativeGasUsed_le_weights hTxs p hp
     omega
+
+/-- From Fusaka, a block that passes its transition records its gas in 64 bits.
+
+It holds for a parent of any gas limit, frame transactions included. -/
+theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State.State} (hFork : .fusaka ≤ fork)
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- Each of its transactions has a gas limit below `2^64`.
+    (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
+      ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
+        applyBody chain.config (blockEnvironment chain.config hashes block.header
+            chain.parentFork) block
+          ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+        -- Each receipt that its body gives has a cumulative gas below `2^64`.
+        ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 :=
+  -- A frame transaction has no gas limit of its own, and the cap of `2^32 - 1` does not apply.
+  --
+  -- Each of its frames records state gas within a ratio of its execution gas, which EIP-7825 caps.
+  stateTransition_gas_lt_of_framesPaid hFork h
 
 /-- A block that passes its transition records its gas in 64 bits, at every fork.
 

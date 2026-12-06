@@ -315,6 +315,33 @@ theorem attemptApproval_approved {state state' : TransactionState} {view : Frame
          simp_all)
 
 omit [GasMeter Meter] in
+/-- An approval keeps the state, the pool and the payer, or sets the payer and pays its nonce.
+
+It pays the nonce state gas from the pool, consumes the nonce domain and lowers one balance. -/
+theorem attemptApproval_pool {state state' : TransactionState} {view : FrameView}
+    {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
+    (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
+    (state' = state ∧ pool' = pool ∧ st'.payer = st.payer) ∨ ∃ mid target value,
+      nonceStateGas state view.env.tx ≤ pool ∧ pool' = pool - nonceStateGas state view.env.tx ∧
+        FrameTransactions.consumeNonceSet fork state view.env.tx = .ok mid ∧
+        mid.setAccountBalance fork target value = .ok state' ∧
+        st.payer = none ∧ st'.payer.isSome := by
+  unfold attemptApproval at h
+  simp only [Id.run] at h
+  repeat' split at h
+  all_goals first
+    | (simp only [pure, reduceCtorEq] at h; done)
+    | (left; simp only [pure, ApprovalOutcome.approved.injEq] at h
+       obtain ⟨rfl, rfl, rfl⟩ := h
+       first
+         | exact ⟨rfl, rfl, rfl⟩
+         | (refine ⟨rfl, rfl, ?_⟩; split <;> rfl))
+    | (right; simp only [pure, ApprovalOutcome.approved.injEq] at h
+       obtain ⟨rfl, rfl, rfl⟩ := h
+       refine ⟨_, _, _, by omega, rfl, by assumption, by assumption, ?_, rfl⟩
+       simp_all)
+
+omit [GasMeter Meter] in
 /-- A consumption of the nonce domain relates the states.
 
 The relations are those that every nonce rise and slot write satisfies. -/
