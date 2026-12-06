@@ -16,7 +16,7 @@ The execution gas of the state gas meter must initially cover the counter.
 
 The execution gas that it holds must fit a word.
 
-The supported instructions are all but the creations, and GAS only right before a call.
+The supported instructions are all but the creations and TXPARAM, and GAS only right before a call.
 
 A call that sends a message ends such a run.
 
@@ -42,8 +42,10 @@ def meterSupported : Op → Bool
   --
   -- A call is supported: in a run of steps without a message, it sends none or halts.
   | .create | .create2 => false
-  -- TXPARAM and APPROVE read or charge the state gas pool of EIP-8141, which the counter lacks.
-  | .txparam | .approve => false
+  -- TXPARAM 0x0C pushes the state gas pool of EIP-8141, which is zero under one counter.
+  --
+  -- The state gas meter pushes its reservoir there, so a later JUMPI can branch apart.
+  | .txparam => false
   | _ => true
 
 /-- The kind of a call opcode, or none for any other opcode. -/
@@ -336,6 +338,77 @@ private theorem setcodefromStep_bridge :
         refine (t.pushWord _).bind fun _ _ t => ?_
         exact Sim.pure (t.advance 1)
 
+/-- An approval from an empty pool halts, or ends alike from any pool, which it then keeps. -/
+private theorem attemptApproval_of_empty (state : State.TransactionState) (view : FrameView)
+    (st : FrameTxState) (scope pool : Nat) :
+    attemptApproval fork state view 0 st scope = .halted ∨
+      attemptApproval fork state view pool st scope =
+        match attemptApproval fork state view 0 st scope with
+        | .approved state _ st => .approved state pool st
+        | outcome => outcome := by
+  unfold attemptApproval
+  simp only [Id.run]
+  split
+  · repeat' split
+    all_goals simp_all [pure]
+    -- Equal approvals have equal states and equal contexts.
+    all_goals
+      obtain ⟨rfl, -, rfl⟩ := ApprovalOutcome.approved.inj ‹ApprovalOutcome.approved _ _ _ = _›
+      exact ⟨rfl, rfl⟩
+  · exact .inr rfl
+
+/-- APPROVE runs alike under the state gas meter.
+
+Under one counter its pool is empty, so it charges no state gas, or halts. -/
+private theorem approveStep_bridge : Bridge (fork := fork) 1 approveStep approveStep :=
+  .of_sim fun start startMeter below => by
+  unfold approveStep
+  refine (Tracks.init below).popWord.bind ?_
+  rintro ⟨x, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨y, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨scope, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine (t.chargeGasAndMemory _ _).bind fun low _ t => ?_
+  split_tracks t
+  simp only [message_withStateGas]
+  refine (available_sim _).bind ?_
+  rintro view _ rfl
+  refine (available_sim _).bind ?_
+  rintro frame _ rfl
+  -- A revert keeps the meter of each frame and halts.
+  have reverted : Lands start startMeter (start.pc + 1)
+      { low with running := false, error := some .revert }
+      { withStateGas low meter with running := false, error := some .revert } :=
+    ⟨⟨meter, below, rfl⟩, keeps, hc, hf, fun h => by simp at h, fun h => by simp at h,
+      fun h => by simp at h⟩
+  refine Sim.ite (fun _ => Sim.throw) fun _ => ?_
+  refine Sim.ite (fun _ => Sim.pure reverted) fun _ => ?_
+  refine Sim.ite (fun _ => Sim.pure reverted) fun _ => ?_
+  simp only [state_withStateGas, substate_withStateGas, gas_withStateGas]
+  rw [show GasMeter.reservoir low.gas = 0 from rfl,
+    show GasMeter.reservoir meter = meter.reservoir from rfl]
+  rcases attemptApproval_of_empty low.state view low.substate.frame scope.toNat meter.reservoir
+    with h | h
+  · -- The empty pool cannot pay, so the frame halts out of gas.
+    rw [h]
+    exact Sim.throw
+  rw [h]
+  generalize attemptApproval fork low.state view 0 low.substate.frame scope.toNat = outcome
+  cases outcome with
+  | refused => exact Sim.pure reverted
+  | halted => exact Sim.throw
+  | aborted e => exact Sim.throw
+  | approved state pool st =>
+    -- Neither pool pays state gas, so neither frame is charged.
+    dsimp only
+    rw [Nat.zero_sub, Nat.sub_self]
+    refine (Tracks.chargeStateGas (low := { low with state })
+      ⟨⟨meter, below, rfl⟩, keeps, hc, hf, hp, he⟩ 0).bind fun _ _ t => ?_
+    split_tracks t
+    exact Sim.pure ⟨⟨meter, below, rfl⟩, keeps, hc, hf, fun h => by simp at h, fun h => he ▸ h,
+      fun h => by simp at h⟩
+
 /-- Two optional instructions that are both absent, or both present and a bridge. -/
 def Bridges (width : Nat) :
     Option (Evm fork Nat → Except EvmError (Evm fork Nat)) →
@@ -479,6 +552,7 @@ private theorem frameStep_bridges {op : Op} (supported : meterSupported op = tru
     | with_reducible exact txtraceStep_bridge
     | with_reducible exact eventdatacopyStep_bridge
     | with_reducible exact frameCopy_bridge _ _
+    | with_reducible exact approveStep_bridge
 
 /-- A supported instruction under one counter is the same instruction under the state gas meter. -/
 theorem instruction_bridge {op : Op} {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
