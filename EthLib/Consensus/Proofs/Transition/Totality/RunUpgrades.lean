@@ -426,7 +426,9 @@ private theorem RunBounded.of_early {fork post : Fork} {state : BeaconState pres
 
 /-- An upgrade from Electra keeps the bounds when it carries what they read.
 
-It may lower the supply. -/
+It may lower the supply.
+
+Its exit epochs must stay within the exit ceiling. -/
 private theorem RunBounded.of_carried {fork post : Fork} {state : BeaconState preset fork}
     {after : BeaconState preset post} (holds : RunBounded config start budget elapsed state)
     (electra : .pectra ≤ fork)
@@ -573,11 +575,12 @@ private theorem RunBounded.of_upgradeToGloas {pre : BeaconState preset .fusaka}
     (fun _ _ => rfl) rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
     (fun _ _ => rfl) rfl
 
-/-- The upgrade to PQ keeps the bounds, when the exit ceiling covers the fork epoch.
+/-- The upgrade to PQ keeps the bounds, when the exit ceiling covers the current epoch.
 
 It carries what they read, except the exit epochs and the pending deposits.
 
-A validator without a PQ registration exits by the fork epoch, and the others keep their exit. -/
+A validator without a PQ registration exits by the current epoch, and the others keep their exit.
+-/
 private theorem RunBounded.of_upgradeToPq {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (holds : RunBounded config start budget elapsed pre)
     (supply : balanceSum after + pendingDepositSum after ≤ balanceSum pre + pendingDepositSum pre)

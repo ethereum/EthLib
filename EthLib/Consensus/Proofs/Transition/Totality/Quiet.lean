@@ -191,7 +191,7 @@ private theorem kept_of_eq {xs ys : Array ParticipationFlags} (same : ys = xs) :
   fun _ _ found => .inl (same ▸ found)
 
 /-- Each upgrade keeps the absence of signers, and of signers in the current epoch. -/
-private theorem upgradeNext_quiet {pre : ForkedBeaconState preset}
+theorem upgradeNext_quiet {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post) :
     (QuietCurrent pre.state → QuietCurrent post.val.state) ∧

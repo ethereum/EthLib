@@ -2162,8 +2162,15 @@ Not yet released.
 - In Lean, `RunBounded.of_upgradeNext` and `RunBounded.of_processUpgrades` hold across the upgrade to PQ, and drop their arguments `early` and `within`.
   The upgrade to PQ sets the exit epoch of a validator without a PQ registration to the fork epoch at the latest, which the exit ceiling covers by the condition on the current epoch that the upgrade to Electra already needs.
 
-- In Lean, the lemmas that a run never raises an exit epoch hold at every fork, through `Run.exitStep`.
-  `inactive_from_exit`, `inactive_of_exited`, `Stop.selected_prefix_exit_gt` and `prefix_exit_gt_of_endpoint` take `caps : CapOrder preset` in place of their argument `within`, and `retained_local_replay` takes it in place of `early`.
+- In Lean, the lemmas that read an exit epoch along a run hold at every fork, through `Run.exitStep`.
+  `Internal.inactive_from_exit`, `Internal.inactive_of_exited`, `Internal.Stop.selected_prefix_exit_gt` and `Internal.prefix_exit_gt_of_endpoint` take `caps : CapOrder preset` in place of their argument `within`, and `Internal.retained_local_replay` takes it in place of `early`.
+  They now need `CapOrder preset`, which mainnet and minimal satisfy; `Run.registryLifecycle` still gives the facts before PQ without it.
+
+- In Lean, `FlagsActive.of_upgradeNext`, `FlagsActive.of_processUpgrades`, `ChainStep.flagsActive` and `flagsActive_of_chainSteps` hold across the upgrade to PQ.
+  The upgrade to PQ exits each validator without a PQ registration by the current epoch, so a flag of the previous epoch stays at a validator active then.
+  It runs at the first slot of an epoch, where no flag of the current epoch is set.
+  So the two upgrade lemmas take, in place of `early` and `within`, that no current flag is set and the epoch is not the first when the upgrades reach PQ; the step and run lemmas drop `within`.
+  `upgradeNext_quiet` is public.
 
 - In Lean, the run lemmas on slashed and retired validators hold at every fork, through `Run.exitStep`.
   `run_slashed_exit_assigned` drops its argument `early`, and `Run.newly_slashed_initial_exited_unwithdrawable`, `Run.newly_slashed_withdrawableEpoch`, `Run.slashed_withdrawableEpoch_mono_epoch`, `Run.slashed_withdrawable_eq`, `Run.compounding_of_exit_assigned`, `Run.retired_validator`, `epochPrefix_slashedSpan` and `newly_slashed_unwithdrawable` drop their argument `within`.
