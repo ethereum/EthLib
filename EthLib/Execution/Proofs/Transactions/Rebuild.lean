@@ -125,15 +125,21 @@ private theorem isValidDelegation_delegationCode {auth : Authorization}
 
 /-- No code that a state returns at the hash of an indicator in `auths` collides with it.
 
-Before a transaction, those codes are the codes of the state before the block and those that the
-block wrote, so they are finitely many.
+Before a transaction, those codes are the union of two sets.
+
+One is the codes of the state before the block.
+
+The other is the codes that the block wrote.
+
+So they are finitely many.
 
 SETCODEFROM, by [EIP-8298][eip8298], makes this needed from Hegotá.
 
 It is an assumption on Keccak-256: it fails only for an explicit collision.
 
-It can give an account with nonce 0 such a code, and an authorization would then store the
-indicator under the hash of that account.
+It can give an account with nonce 0 such a code.
+
+An authorization would then store the indicator under the hash of that account.
 
 [eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#setcodefrom
 -/

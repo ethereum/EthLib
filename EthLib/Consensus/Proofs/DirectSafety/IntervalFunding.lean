@@ -4183,7 +4183,8 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
       have ih := funding_pass_potential queue indices early (deposits := rest) passed
         (frame.balancesMatch matched) (frame.exitsOrdered ordered)
         (ActivationExitOrder.applyPendingDeposit early activation credited) (epoch ▸ nextEq)
-        (fun i outside pending => funding_deposit_selection early credited i (selected i outside pending))
+        (fun i outside pending =>
+          funding_deposit_selection early credited i (selected i outside pending))
       have one := funding_withdrawn_selected queue indices (exited := status.1) early
         (by
           have equal : status = (status.1, true) := by cases status; simp_all
@@ -4225,7 +4226,8 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
     have ih := funding_pass_potential queue indices early (deposits := rest) passed
       (frame.balancesMatch matched) (frame.exitsOrdered ordered)
       (ActivationExitOrder.applyPendingDeposit early activation credited) (epoch ▸ nextEq)
-      (fun i outside pending => funding_deposit_selection early credited i (selected i outside pending))
+      (fun i outside pending =>
+        funding_deposit_selection early credited i (selected i outside pending))
     have one := funding_pending_deposit queue matched credited
     have spent := (Uint64.addChecked_ok_iff.mp
       (mapError_ok_iff.mp (liftAccessor_ok.mp totalOk))).2

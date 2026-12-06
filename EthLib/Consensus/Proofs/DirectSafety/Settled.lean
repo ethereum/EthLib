@@ -146,8 +146,9 @@ The upgrade writes the leanXMSS key of each validator from its registration on i
 
 If the branches split before PQ, each writes these keys from its own registrations.
 
-One index can then hold a different leanXMSS key on each branch, so its identity depends on the
-branch.
+One index can then hold a different leanXMSS key on each branch.
+
+So its identity depends on the branch.
 
 This is a hypothesis about the two branches, not a fact that is proved. -/
 def PqInSharedPrefix (x : ForkedBeaconState preset) : Prop :=
@@ -225,8 +226,9 @@ theorem _root_.EthLib.Consensus.Run.not_legacyKeyCollision_append
 
 /-- The keys of the registry at the end of a run from genesis are distinct.
 
-It assumes that no two different keys of the run derive one legacy key at the upgrade to PQ,
-which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run derive one legacy key at the upgrade to PQ.
+
+Such a pair would be a collision of Keccak-256. -/
 theorem _root_.EthLib.Consensus.Run.pubkeysDistinct_of_keys {g a : ForkedBeaconState preset}
     (run : Run config checks g a) (genesis : Genesis config checks g)
     (keys : ¬ LegacyKeyCollision run.legacyKeys) : PubkeysDistinct a.state :=

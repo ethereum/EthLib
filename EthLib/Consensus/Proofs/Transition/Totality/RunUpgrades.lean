@@ -713,8 +713,9 @@ The current epoch plus one plus the seed lookahead must be at most the exit ceil
 
 The upgrade to Electra needs both, to bound the exit churn and the end of the exit queue.
 
-The upgrade to PQ needs the second, since it sets the exit of each unregistered validator to the
-current epoch at the latest. -/
+The upgrade to PQ needs the second.
+
+It sets the exit of each unregistered validator to the current epoch at the latest. -/
 theorem RunBounded.of_upgradeNext {start : RunStart} {budget elapsed : Nat}
     {pre : ForkedBeaconState preset}
     {next : {post : ForkedBeaconState preset // pre.fork < post.fork}}

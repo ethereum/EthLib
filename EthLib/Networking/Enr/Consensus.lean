@@ -19,8 +19,9 @@ The entries that a consensus-layer node adds to its node record.
 
 A node reads only the entries of its fork, and it ignores the others.
 
-[EIP-8530][eip-8530] removes the sync committees, so a node of PQ or later neither writes nor reads
-`syncnets`.
+[EIP-8530][eip-8530] removes the sync committees.
+
+So a node of PQ or later neither writes nor reads `syncnets`.
 
 [EIP-7892][eip-7892] adds the next fork digest, in its section ENR.
 

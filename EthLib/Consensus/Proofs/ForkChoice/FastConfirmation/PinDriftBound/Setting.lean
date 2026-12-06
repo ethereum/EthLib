@@ -2186,8 +2186,9 @@ private theorem listed_positions_card (state : BeaconState preset fork)
 
 /-- The positions that hold a key of a committee are at most the size of the committee.
 
-It assumes that no two different keys of the run derive one legacy key at the upgrade to PQ,
-which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 private theorem seat_positions {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) {x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (r : Run config checks x y)

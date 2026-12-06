@@ -233,7 +233,8 @@ theorem RunBounded.of_processEpoch {config : Config} {checks : SignatureChecks}
         omega
       have carriedLe := holds.exitChurn electra
       obtain ⟨bounded, churned⟩ := processEpoch_exits_of_electra electra early
-        computed within summed increment minimum maximum (ceiling := start.ceilingAt preset budget elapsed + 1)
+        computed within summed increment minimum maximum
+        (ceiling := start.ceilingAt preset budget elapsed + 1)
         (by omega)
         ⟨holds.queue electra, fun validator member set => (holds.exits validator member set).trans
           (Nat.le_succ _)⟩ (by omega) (by omega)

@@ -102,8 +102,11 @@ Heze drops a step, as [EIP-8015] specifies.
 
 Fulu and Gloas add steps, as [EIP-7917] and [EIP-7732] specify.
 
-PQ replaces the update of the sync committees by that of the aggregation committees, as [EIP-8530]
-specifies, and adds the expiry of preregistrations last, as [EIP-8205] specifies.
+PQ replaces the update of the sync committees by that of the aggregation committees.
+
+[EIP-8530] specifies that.
+
+PQ adds the expiry of preregistrations last, as [EIP-8205] specifies.
 
 [EIP-7917]: https://eips.ethereum.org/EIPS/eip-7917#specification
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition

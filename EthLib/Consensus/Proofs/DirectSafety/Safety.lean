@@ -15,8 +15,9 @@ Two thirds of the larger drift of the two tails are subtracted from that third.
 
 Otherwise the hashes of the two runs show a collision or a zero root.
 
-It assumes that a run that reaches PQ reaches it in the shared prefix, since the upgrade rewrites
-every key.
+It assumes that a run that reaches PQ reaches it in the shared prefix.
+
+The upgrade rewrites every key.
 
 Otherwise two keys of the prefix derive one legacy key at the upgrade, a collision of Keccak-256.
 
@@ -475,8 +476,9 @@ private theorem either_call_drift_le {g x a b : ForkedBeaconState preset}
 
 A tail's drift is the largest over its states up to one epoch past the right finalized epoch.
 
-It assumes that a run that reaches PQ reaches it in the shared prefix, since the upgrade rewrites
-every key.
+It assumes that a run that reaches PQ reaches it in the shared prefix.
+
+The upgrade rewrites every key.
 
 Otherwise two keys of the prefix derive one legacy key at that upgrade: Keccak-256 collides. -/
 theorem accountable_safety {g x a b : ForkedBeaconState preset}
@@ -557,8 +559,9 @@ Otherwise SHA-256 collides in the root of a header of the runs, or a header or s
 
 Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
 
-It assumes that a run that reaches PQ reaches it in the shared prefix, as direct accountable safety
-does. -/
+It assumes that a run that reaches PQ reaches it in the shared prefix.
+
+Direct accountable safety assumes the same. -/
 theorem accountable_safety_third {g x a b : ForkedBeaconState preset}
     -- The hypotheses are those of direct accountable safety.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)

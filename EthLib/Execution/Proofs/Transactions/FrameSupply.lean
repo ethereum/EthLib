@@ -166,8 +166,7 @@ private theorem LoopEscrow.step {loop : FrameLoop} (valid : LoopEscrow cost v lo
   ⟨vrun, fun point hp => ⟨(valid.2.1 point hp).1, (valid.2.1 point hp).2.trans hpar.symm⟩,
     fun point hp => ⟨(valid.2.2 point hp).1, (valid.2.2 point hp).2.trans hpar.symm⟩⟩
 
-/-- A rollback to a point with the sum and the block of the loop state keeps the sum and the
-block. -/
+/-- A rollback to a point with the sum and the block of the loop state keeps them. -/
 private theorem rollback_escrow {run : FrameRun} {point : FrameCheckpoint}
     (vpoint : point.run.state.supply + escrowOf cost point.run.st = v ∧
       point.run.state.parent = run.state.parent) :
@@ -178,8 +177,9 @@ private theorem rollback_escrow {run : FrameRun} {point : FrameCheckpoint}
   rw [TransactionState.supply_restoreTxState vpoint.2.symm]
   exact vpoint.1
 
-/-- The loop after a frame, whose run has the sum and the block of the loop state, keeps the sum
-of the loop. -/
+/-- The loop after a frame keeps the sum of the loop.
+
+This holds when the run of the frame has the sum and the block of the loop state. -/
 private theorem LoopEscrow.after {loop : FrameLoop} (valid : LoopEscrow cost v loop)
     {run : FrameRun} (vrun : run.state.supply + escrowOf cost run.st = v)
     (hpar : run.state.parent = loop.run.state.parent) (index : Nat) (failed ends : Prop)

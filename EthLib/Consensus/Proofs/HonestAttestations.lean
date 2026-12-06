@@ -53,8 +53,9 @@ def honestAttestation (config : Config) (state : BeaconState preset fork)
     --
     -- Each member sends a single attestation that names its committee.
     --
-    -- The model signs with BLS keys: from PQ its leanXMSS signatures are those of no prover, at
-    -- leaf 0.
+    -- The model signs with BLS keys.
+    --
+    -- From PQ its leanXMSS signatures are those of no prover, at leaf 0.
     let singles ← (honestSigners honest committee).mapM fun index =>
       constructSingleAttestation config state .zero data committeeIndex index (fun _ => key index)
         (fun _ => default) fun _ => 0
@@ -198,8 +199,7 @@ The committee has a value, and before Gloas it fits the bits of an attestation.
 
 From Electra its index is below the largest number of committees of a slot.
 
-Before PQ the signatures of the data by the honest members do not aggregate to the point at
-infinity.
+Before PQ the honest members' signatures of the data do not aggregate to the point at infinity.
 
 From PQ each honest member signs the data, at leaf 0, which the model gives every member. -/
 theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
@@ -534,8 +534,9 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
     have valid := (isValidIndexedAttestation_constructAggregateOfSingleAttestations
       (aggregator := .zero) (checks := .rejectAll) (proof := .absent beforePq) electra
       (by rw [kept]; exact made) (fun _ => List.nodup_dedup _) (fun _ => registered)
-      (fun _ => sum) (fun _ gloas => absurd beforeGloas (Nat.not_lt_of_le gloas)) (fun pq => (never pq).elim)
-      (fun pq => (never pq).elim) built (fun pq => (never pq).elim)).1 beforePq
+      (fun _ => sum) (fun _ gloas => absurd beforeGloas (Nat.not_lt_of_le gloas))
+      (fun pq => (never pq).elim) (fun pq => (never pq).elim) built
+      (fun pq => (never pq).elim)).1 beforePq
     -- The bits of the committee mark an honest signer, so the committee has an attester.
     obtain ⟨attesters, attestersOk⟩ := committeeAttesters_ok
       (bits := attestation.aggregationBits.bits) (committee := committee) (by simp [bits])

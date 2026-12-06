@@ -62,7 +62,8 @@ theorem addValidatorToRegistry_exists_ok {state : BeaconState preset fork}
       simpa using small
     obtain ⟨validators, validatorsOk⟩ : ∃ validators, setOrAppendRooted state.validators
         state.validators.data.size.toUInt64
-        (getValidatorFromDeposit preset fork pubkey credentials amount extras) = .ok validators := by
+        (getValidatorFromDeposit preset fork pubkey credentials amount extras) =
+          .ok validators := by
       simp [setOrAppendRooted, atEnd, Nat.succ_le_of_lt room]
     obtain ⟨balances, balancesOk⟩ := setOrAppendList_exists_ok state.balances amount
       (atEnd.trans matched.symm) (by unfold BalancesMatch at matched; omega)
@@ -238,8 +239,8 @@ private theorem passPendingDeposits_exists_ok (config : Config) (checks : Signat
       have raised := balanceSum_applyPendingDeposit_le nextOk
       have kept := applyPendingDeposit_matches nextOk sized scored
       exact ⟨next, nextOk, passPendingDeposits_exists_ok config checks stop nextEpoch available
-        early rest next processed' (count + 1) postponed ((applyPendingDeposit_kept nextOk).1 matched)
-        kept.1 kept.2 (by omega) (by omega) fits⟩
+        early rest next processed' (count + 1) postponed
+        ((applyPendingDeposit_kept nextOk).1 matched) kept.1 kept.2 (by omega) (by omega) fits⟩
     cases withdrawn
     · cases exited
       · have summed : liftAccessor (liftArith (addChecked processed deposit.amount)) =
@@ -255,8 +256,8 @@ private theorem passPendingDeposits_exists_ok (config : Config) (checks : Signat
           simp only [nextOk, passOk]
           exact ⟨_, rfl⟩
       · obtain ⟨pass, passOk⟩ := passPendingDeposits_exists_ok config checks stop nextEpoch
-          available early rest state processed (count + 1) (postponed.push deposit) matched sized scored
-          (by omega) (by omega) (by omega)
+          available early rest state processed (count + 1) (postponed.push deposit) matched sized
+          scored (by omega) (by omega) (by omega)
         simp only [Bool.false_eq_true, ↓reduceIte, passOk]
         exact ⟨_, rfl⟩
     · obtain ⟨next, nextOk, pass, passOk⟩ := credit processed (by omega)

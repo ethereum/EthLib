@@ -9,11 +9,13 @@ import EthLib.Consensus.Proofs.Transition.ChainRoots
 /-!
 # The check of the proof of a block at PQ
 
-From PQ the attestations of a block carry no signature, and one STARK proof shows the signatures of
-all of them.
+From PQ the attestations of a block carry no signature.
 
-A vote that a block of a run casts at PQ is then a leanXMSS signature by its validator, under the
-assumption on the proof checks that the blocks of the run made.
+One STARK proof shows the signatures of all of them.
+
+A vote that a block of a run casts at PQ is then a leanXMSS signature by its validator.
+
+This holds under the assumption on the proof checks that the blocks of the run made.
 
 [EIP-8530] describes the proofs.
 

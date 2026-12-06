@@ -263,8 +263,9 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
 
 /-! ## Frame transactions -/
 
-/-- A frame transaction that passes its checks on a block whose nonces fit aborts only with an
-error of the state.
+/-- A frame transaction aborts only with an error of the state.
+
+This holds when it passes its checks on a block whose nonces fit.
 
 The numbers that the block pushes as words must fit them. -/
 theorem processFrameTransaction_eq_error {blockEnv : BlockEnvironment fork} {chainId : UInt64}

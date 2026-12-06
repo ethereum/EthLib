@@ -292,8 +292,9 @@ private theorem blockExecution {body : BeaconBlockBody preset fork} {bellatrix :
 
 Its other parts are block frames that keep the queue and the validators.
 
-So the relation must hold across those, and across the withdrawal, consolidation and voluntary exit
-requests. -/
+So the relation must hold across those.
+
+It must also hold across the withdrawal, consolidation and voluntary exit requests. -/
 private theorem parentPayload_of (step : BeaconState preset fork → BeaconState preset fork → Prop)
     (refl : ∀ s, step s s)
     (trans : ∀ {a b c}, step a b → step b c → step a c)
@@ -1258,11 +1259,13 @@ The upgrade to PQ can break the third fact.
 
 It lowers to the fork epoch the exit of each unregistered source that exits later.
 
-Its withdrawable epoch falls only to the fork epoch plus the unregistered withdrawal delay, if
-that is sooner.
+Its withdrawable epoch falls only to the fork epoch plus the unregistered withdrawal delay.
 
-So when that delay is longer than the minimum one, the withdrawable epoch can exceed the new exit
-plus the minimum withdrawal delay. -/
+That happens only if that is sooner.
+
+So when that delay is longer than the minimum one, the withdrawable epoch can exceed a bound.
+
+The bound is the new exit plus the minimum withdrawal delay. -/
 def PendingConsolidationsOrdered (config : Config) (bound : Nat) {fork : Fork}
     (s : BeaconState preset fork) : Prop :=
   PendingConsolidationInvariant config s ∧ ∀ electra : .pectra ≤ fork,
@@ -2027,8 +2030,9 @@ The run must end before PQ.
 
 The proof goes through the order of the queue, which can fail at PQ.
 
-The upgrade to PQ keeps this invariant only when the unregistered withdrawal delay is at least the
-minimum withdrawal delay. -/
+The upgrade to PQ keeps this invariant only under one condition.
+
+The unregistered withdrawal delay must be at least the minimum withdrawal delay. -/
 theorem Run.pendingConsolidation_invariant {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)

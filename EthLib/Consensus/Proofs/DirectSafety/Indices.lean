@@ -9,14 +9,19 @@ import EthLib.Consensus.Proofs.Transition.ChainRoots
 
 Two runs share a prefix that ends at their last common state.
 
-Each branch appends its own validators after that state, so an index past its registry can name a
-different validator on each branch.
+Each branch appends its own validators after that state.
 
-An index inside that registry names one validator on both branches when the PQ upgrade lies in
-the shared prefix, since no other step rewrites the keys of an earlier entry.
+So an index past its registry can name a different validator on each branch.
 
-The PQ upgrade rewrites the key of each validator from the registrations of its own chain, so from
-PQ a key is no stable name across the branches, and an index of that registry is.
+Suppose the PQ upgrade lies in the shared prefix.
+
+Then an index inside that registry names one validator on both branches.
+
+This holds since no other step rewrites the keys of an earlier entry.
+
+The PQ upgrade rewrites the key of each validator from the registrations of its own chain.
+
+So from PQ a key is no stable name across the branches, and an index of that registry is.
 
 With distinct BLS keys, the accountable keys are the keys of the accountable indices.
 -/
@@ -80,11 +85,13 @@ def SlashableAt {g a b : ForkedBeaconState preset} (left : Run config checks g a
 
 The runs cast two of its votes that a slashing punishes, or a block of a tail slashes it.
 
-An index past the registry of `x` is never accountable, since it can name a different validator
-on each branch.
+An index past the registry of `x` is never accountable.
 
-This follows the standard argument of Casper FFG, which measures one third of the stake against
-the validators of the common ancestor. -/
+It can name a different validator on each branch.
+
+This follows the standard argument of Casper FFG.
+
+That argument measures one third of the stake against the validators of the common ancestor. -/
 def AccountableAt {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
     (left : Run config checks x a) (right : Run config checks x b) (i : ValidatorIndex) : Prop :=
   i.toNat < x.state.validators.data.size ∧
@@ -249,8 +256,9 @@ theorem slashingEvidenceAt_of_keyAt {x a : ForkedBeaconState preset}
 
 The keys of `x` are distinct.
 
-Neither run from the start of the shared prefix may cross into PQ, whose upgrade rewrites the
-key under which a vote was accepted. -/
+Neither run from the start of the shared prefix may cross into PQ.
+
+The upgrade to PQ rewrites the key under which a vote was accepted. -/
 theorem accountableAt_iff {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
     (left : Run config checks x a) (right : Run config checks x b)
     (withinA : PqUncrossed g.fork a.fork) (withinB : PqUncrossed g.fork b.fork)
@@ -307,8 +315,9 @@ theorem unslashedKeys_eq_image {fork : Fork} {s : BeaconState preset fork}
 
 Each accountable index of `x` gives its key at `x`, and each accountable key comes from one.
 
-Neither run from the start of the shared prefix may cross into PQ, whose upgrade rewrites the
-key under which a vote was accepted. -/
+Neither run from the start of the shared prefix may cross into PQ.
+
+The upgrade to PQ rewrites the key under which a vote was accepted. -/
 theorem accountableKeys_eq_image {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (withinA : PqUncrossed g.fork a.fork) (withinB : PqUncrossed g.fork b.fork)
@@ -356,8 +365,9 @@ theorem stake_image_keyAt {fork : Fork} {s : BeaconState preset fork}
 
 /-- With distinct keys at `x`, the accountable keys weigh what their indices weigh there.
 
-Neither run from the start of the shared prefix may cross into PQ, whose upgrade rewrites the
-key under which a vote was accepted. -/
+Neither run from the start of the shared prefix may cross into PQ.
+
+The upgrade to PQ rewrites the key under which a vote was accepted. -/
 theorem stake_accountableKeys {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (withinA : PqUncrossed g.fork a.fork) (withinB : PqUncrossed g.fork b.fork)

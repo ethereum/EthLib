@@ -480,8 +480,9 @@ def depositSignatureAccepted (config : Config) (checks : SignatureChecks) (fork 
 
 /-- From PQ: whether a legacy deposit to a known key is refused, since its credentials differ.
 
-Anyone can make a regular deposit for the leanXMSS key derived from a BLS key, so a legacy deposit
-tops up only a validator with the same withdrawal credentials.
+Anyone can make a regular deposit for the leanXMSS key derived from a BLS key.
+
+So a legacy deposit tops up only a validator with the same withdrawal credentials.
 
 A change to EIP-8530 proposes this rule ([ethereum/EIPs#12817][pr]); the pinned EIP lacks it.
 
@@ -493,8 +494,11 @@ def topUpRefused (state : BeaconState preset fork) (index : ValidatorIndex)
     return validator.withdrawalCredentials != deposit.withdrawalCredentials
   else pure false
 
-/-- The extras of the validator that a deposit creates: from PQ its VRF root, and for a legacy
-deposit an exit now and a withdrawal after the least delay, without churn.
+/-- The extras of the validator that a deposit creates.
+
+From PQ they hold its VRF root.
+
+For a legacy deposit they hold an exit now and a withdrawal after the least delay, without churn.
 
 A withdrawable epoch past `2^64` never occurs, since the deposit checks it first. -/
 def depositExtras (config : Config) (state : BeaconState preset fork) (deposit : PendingDeposit) :

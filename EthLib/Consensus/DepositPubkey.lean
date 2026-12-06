@@ -35,7 +35,8 @@ def LEGACY_XMSS_PUBKEY_DOMAIN : UInt8 := 0
 def LEGACY_VRF_ROOT_DOMAIN : UInt8 := 1
 
 /-- The 48-byte form of a leanXMSS key that requests name, 16 zero bytes then the key. -/
-def requestPubkey (key : XMSSPubkey) : Cryptography.Bls.BLSPubkey := ⟨XMSS_DEPOSIT_PREFIX ++ key.bytes⟩
+def requestPubkey (key : XMSSPubkey) : Cryptography.Bls.BLSPubkey :=
+  ⟨XMSS_DEPOSIT_PREFIX ++ key.bytes⟩
 
 /-- A request key is legacy when its first 16 bytes are not all zero. -/
 def isLegacyPubkey (key : Vector UInt8 48) : Bool :=

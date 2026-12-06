@@ -11,8 +11,9 @@ Each step of a frame transaction keeps a nonce or code wherever the state holds 
 
 APPROVE writes the slots of the nonce manager for keyed nonces, by EIP-8250.
 
-So a frame transaction with keyed nonces never fails for no account when the nonce manager holds a
-nonce or code before it.
+So a frame transaction with keyed nonces never fails for no account.
+
+This holds when the nonce manager holds a nonce or code before it.
 
 Sources: [EIP-8141][eip-8141], [EIP-8250][eip-8250].
 

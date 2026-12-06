@@ -372,7 +372,8 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
   obtain ⟨fresh, freshOk⟩ : ∃ fresh, (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM
       (fun offset => (do
         computePtc config state
-          (← committeeWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset) :
+          (← committeeWindowSlot preset
+            (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset) :
         Except AccessorError (PayloadTimelinessCommittee preset fork))) = .ok fresh := by
     have each : ∀ offset ∈ (Vector.range preset.SLOTS_PER_EPOCH.toNat).toList, ∃ y,
         (do

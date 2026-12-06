@@ -816,8 +816,9 @@ theorem initial_active_exit_cutoff {x y : ForkedBeaconState preset}
   rcases inactive with before | after
   · exact False.elim (before activation)
   · exact UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp after)
-/-- The charge selected at a stop for a key active at the start and inactive at the end is due
-by the final epoch.
+/-- The charge selected at a stop for such a key is due by the final epoch.
+
+The key is active at the start and inactive at the end.
 
 The run must not cross into PQ.
 

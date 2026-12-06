@@ -73,8 +73,9 @@ theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
 
 /-- A reachable store serves the bootstrap of a root whose block and post state it holds.
 
-It needs the state type to be a lawful projection, and the sizes of the preset in the block
-to be nonzero.
+It needs the state type to be a lawful projection.
+
+It needs the sizes of the preset in the block to be nonzero.
 
 It holds for a store of any fork from Altair to Heze, since PQ has no sync committee.
 
@@ -134,8 +135,9 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
 
 That case is a block whose fork is not the fork that the schedule gives at its slot.
 
-It needs the state type to be a lawful projection, and the sizes of the preset in the block
-to be nonzero. -/
+It needs the state type to be a lawful projection.
+
+It needs the sizes of the preset in the block to be nonzero. -/
 theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]

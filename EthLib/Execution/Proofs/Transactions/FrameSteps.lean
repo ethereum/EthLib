@@ -14,8 +14,9 @@ The checks of a frame transaction only read.
 
 Its frames then change the state by a few kinds of step.
 
-It records reads, empties the transient storage, approves, runs the call of a frame, and rolls
-back to an earlier state.
+It records reads and empties the transient storage.
+
+It approves, runs the call of a frame, and rolls back to an earlier state.
 
 A property that each of these steps keeps holds at the end of the frames.
 
@@ -280,7 +281,9 @@ theorem readsLe (base : TransactionState) :
     (fun hab hbc => hab.trans hbc) (fun h => readsLe_modifyState h)
     (fun h => readsLe_modifyState h) (fun h => readsLe_setStorage h) h)
   call valid hprep hrun := valid.trans ((framePrepare_rel TransactionState.ReadsLe.refl
-    (fun hab hbc => hab.trans hbc) (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans (readsLe_processMessage hrun))
+    (fun hab hbc => hab.trans hbc)
+    (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans
+    (readsLe_processMessage hrun))
   restore valid _ _ := ⟨valid.accountReads, valid.storageReads⟩
 
 /-- One frame holds every read of the loop state before it. -/
@@ -404,8 +407,9 @@ def LoopHas (P : TransactionState → Prop) (loop : FrameLoop) : Prop :=
     (∀ point, loop.prefixEnd = some point → P point.run.state ∧
       point.run.state.ReadsLe loop.run.state)
 
-/-- A frame with the atomic batch flag may open a batch at the loop state, which keeps the
-property. -/
+/-- A frame with the atomic batch flag may open a batch at the loop state.
+
+This keeps the property. -/
 theorem LoopHas.openBatch {loop : FrameLoop} (valid : LoopHas P loop) (index : Nat)
     (frame : Frame) :
     LoopHas P (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
@@ -598,8 +602,9 @@ theorem processFrameTransaction (steps : FrameSteps fork blockEnv env fees.gasPr
 
 /-- An abort of a frame transaction is an abort of a frame, or of a credit of its fees.
 
-The first credit starts from a state with the property, and the second from one credit after such
-a state. -/
+The first credit starts from a state with the property.
+
+The second starts from one credit after such a state. -/
 theorem processFrameTransaction_error
     (steps : FrameSteps fork blockEnv env fees.gasPrice precompiles P) {e : EvmError}
     (h : Transactions.processFrameTransaction fork blockEnv validation env fees baseFee

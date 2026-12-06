@@ -19,11 +19,13 @@ Any other key finds the first validator whose leanXMSS key is its last 32 bytes.
 
 A key in request form finds the first validator with that leanXMSS key.
 
-A withdrawal request with a legacy key therefore changes nothing, as the early return of the rules
-says.
+A withdrawal request with a legacy key therefore changes nothing.
 
-So does a consolidation request with a legacy key, when it succeeds: EthLib reads the consolidation
-churn before the keys, so an error there comes first.
+The early return of the rules says so.
+
+So does a consolidation request with a legacy key, when it succeeds.
+
+EthLib reads the consolidation churn before the keys, so an error there comes first.
 
 A builder exit reads only the last 32 bytes of its key, legacy or not.
 

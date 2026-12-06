@@ -68,8 +68,9 @@ private theorem exists_mem_of_array_mapM_ok {α β ε : Type} {f : α → Except
 
 The key is the leanXMSS key of the validator at its index.
 
-The message of the statement is the signing root of the data, under the domain of attesters at
-its target epoch. -/
+The message of the statement is the signing root of the data.
+
+The domain is that of attesters at its target epoch. -/
 theorem exists_statement_of_attestingIndicesOf {state : BeaconState preset fork} (pq : .pq ≤ fork)
     {attestation : Attestation preset fork} {perSlot : UInt64} {active : Array ValidatorIndex}
     {shuffled : Array UInt64} {statements : Array XMSSAggregateStatement}
@@ -108,8 +109,9 @@ theorem exists_statement_of_attestingIndicesOf {state : BeaconState preset fork}
 
 /-- From PQ, each attester of an attestation has its leanXMSS key in a statement of it.
 
-The message of the statement is the signing root of the data, under the domain of attesters at
-its target epoch. -/
+The message of the statement is the signing root of the data.
+
+The domain is that of attesters at its target epoch. -/
 theorem exists_statement_of_attester {state : BeaconState preset fork} (pq : .pq ≤ fork)
     {attestation : Attestation preset fork} {statements : Array XMSSAggregateStatement}
     (stated : getAttestationStatements config state pq attestation = .ok statements)
@@ -168,11 +170,15 @@ theorem getAttestationStatements_subset_getBlockStatements {state : BeaconState 
 
 /-! ## What the attestations of a block keep
 
-The attesters and the domain that the proof reads come from the registry, the RANDAO mixes, the
-fork versions and the genesis validators root, which the attestations keep. -/
+The attesters and the domain that the proof reads come from some parts of the state.
 
-/-- An attestation keeps the registry, the RANDAO mixes, the fork versions and the genesis
-validators root. -/
+They are the registry, the RANDAO mixes, the fork versions and the genesis validators root.
+
+The attestations keep them. -/
+
+/-- An attestation keeps the registry and the RANDAO mixes.
+
+It keeps the fork versions and the genesis validators root too. -/
 theorem processAttestation_signingInputsKept {state after : BeaconState preset fork}
     {parentSlot : Slot} {attestation : Attestation preset fork}
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
@@ -183,8 +189,9 @@ theorem processAttestation_signingInputsKept {state after : BeaconState preset f
   have frame := frame_processAttestation computed
   exact ⟨validators, mixes, frame.forkVersions, frame.genesisValidatorsRoot⟩
 
-/-- The attestations of a block keep the registry, the RANDAO mixes, the fork versions and the
-genesis validators root. -/
+/-- The attestations of a block keep the registry and the RANDAO mixes.
+
+They keep the fork versions and the genesis validators root too. -/
 theorem foldAttestations_signingInputsKept {state after : BeaconState preset fork}
     {parentSlot : Slot} {attestations : List (Attestation preset fork)}
     (computed : attestations.foldlM (processAttestation config checks · parentSlot ·) state =
@@ -201,8 +208,9 @@ theorem foldAttestations_signingInputsKept {state after : BeaconState preset for
       two.2.2.2.trans one.2.2.2⟩)
     (fun _ _ _ ok => processAttestation_signingInputsKept ok) computed
 
-/-- Two states with the same fork versions and genesis validators root agree on the domain of an
-epoch. -/
+/-- Two states with the same fork versions and genesis validators root agree on the domain.
+
+The domain is that of an epoch. -/
 theorem getDomain_eq_of_eq {state other : BeaconState preset fork}
     (versions : other.forkVersions = state.forkVersions)
     (root : other.genesisValidatorsRoot = state.genesisValidatorsRoot) (domainType : DomainType)

@@ -107,8 +107,9 @@ This holds at every fork.
 
 The upgrade to PQ can lower the exit after the charge, but it never raises or unsets it.
 
-So the charge bounds the exit from above only: across PQ it does not bound how early the stake
-leaves. -/
+So the charge bounds the exit from above only.
+
+Across PQ it does not bound how early the stake leaves. -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_exit_le
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (charge : DepartureCharge) (member : charge ∈ tail.departureCharges) :

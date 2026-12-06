@@ -90,8 +90,9 @@ def MerkleLayout.nesting (values : List (Option (Desc × Value))) (limit : Optio
 
 /-- The option selector a compatible union mixes in, as one little-endian node. -/
 def selectorWord (selector : Nat) : Except Err Bytes := do
-  -- EIP-8016 mixes in the selector `s` in its uint256 little-endian serialization: the root is
-  -- `H(r || s)`.
+  -- EIP-8016 mixes in the selector `s` in its uint256 little-endian serialization.
+  --
+  -- The root is `H(r || s)`.
   checkSelector selector
   return lengthWord selector
 

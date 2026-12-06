@@ -497,8 +497,9 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
   exact Carried.join (body := before.body.beginIndex (index + 1)) carried
     (keeps_processTransaction (Transactions.checkInclusion_fork_le hincluded) hout) hjoin
 
-/-- A change that adds reads and keeps the block, the written codes and the written accounts keeps
-the origin and the rules. -/
+/-- Take a change that adds reads and keeps the block, the written codes and the written accounts.
+
+It keeps the origin and the rules. -/
 private theorem keeps_of_reads {tx tx' : TransactionState} (hr : tx.ReadsLe tx')
     (hp : tx'.parent = tx.parent) (hw : tx'.codeWrites = tx.codeWrites)
     (ha : tx'.accountWrites = tx.accountWrites) : Keeps fork tx tx' := by
@@ -507,8 +508,9 @@ private theorem keeps_of_reads {tx tx' : TransactionState} (hr : tx.ReadsLe tx')
   refine ⟨⟨hr, hp, fun _ h => hw ▸ h, fun x => .inr (.inr (.inl (by rw [hacc]))),
     .of_same fun x => by rw [hacc]⟩, .of_codeWrites hw⟩
 
-/-- Each step of a frame transaction keeps the origin of the code hashes of its block and the rules
-of its codes. -/
+/-- Each step of a frame transaction keeps the origin of the code hashes of its block.
+
+It also keeps the rules of its codes. -/
 private theorem frameSteps_keeps (block : BlockState) {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
     Transactions.FrameSteps fork blockEnv env gasPrice precompiles

@@ -13,8 +13,9 @@ An approval of payment moves the escrow out of the balance of the payer.
 
 At the end, the payer gets back part of the escrow and the coinbase gets the tip.
 
-Those two credits together are at most the escrow, so they bring the supply back to at most its
-value before the transaction.
+Those two credits together are at most the escrow.
+
+So they bring the supply back to at most its value before the transaction.
 
 Source: [EIP-8141][eip-8141].
 

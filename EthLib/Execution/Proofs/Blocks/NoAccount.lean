@@ -128,8 +128,11 @@ From Hegotá, a block with a keyed frame transaction needs a nonce or code at th
 
 EIP-8250 asks that the state hold the nonce manager from its activation.
 
-Without it the theorem is false: an approval with nonce keys writes the slots of the nonce manager,
-and fails for no account when it has none. -/
+Without it the theorem is false.
+
+An approval with nonce keys writes the slots of the nonce manager.
+
+It fails for no account when the nonce manager has none. -/
 theorem applyBody_ne_noAccount (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction) (start : BlockState)
     -- From Hegotá, a keyed frame transaction needs a nonce or code at the nonce manager.
@@ -152,8 +155,11 @@ From Hegotá, a block with a keyed frame transaction needs a nonce or code at th
 
 EIP-8250 asks that the state hold the nonce manager from its activation.
 
-Without it the theorem is false: an approval with nonce keys writes the slots of the nonce manager,
-and fails for no account when it has none. -/
+Without it the theorem is false.
+
+An approval with nonce keys writes the slots of the nonce manager.
+
+It fails for no account when the nonce manager has none. -/
 theorem stateTransition_ne_noAccount (chain : BlockChain) (block : Block fork Transaction)
     -- From Hegotá, a keyed frame transaction needs a nonce or code at the nonce manager.
     (nonceManager : .hegota ≤ fork →

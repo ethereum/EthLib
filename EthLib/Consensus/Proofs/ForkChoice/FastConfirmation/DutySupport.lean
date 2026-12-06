@@ -1223,8 +1223,9 @@ private theorem duty_prefix_bounds {anchor : Store preset fork} {time : ℕ} {ho
 
 The evidence is relative to the anchor.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ : ℕ} (sync : e.Synchronous Δ)
     (slots : 0 < config.SLOT_DURATION_MS)
     {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)
@@ -1341,8 +1342,9 @@ open scoped Classical in
 
 The evidence is relative to the anchor.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ : ℕ} (sync : e.Synchronous Δ)
     (slots : 0 < config.SLOT_DURATION_MS)
     {first time : ℕ} (admitted : BlocksAdmitted e 0 Δ time)

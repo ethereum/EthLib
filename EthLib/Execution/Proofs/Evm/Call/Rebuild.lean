@@ -80,8 +80,9 @@ def DelegationCodesHaveNonce (tx : TransactionState) : Prop :=
 
 Before Hegotá, an authorization stores an indicator under its hash, so the hash must rule it out.
 
-From Hegotá, SETCODEFROM gives the running account the code hash of a source, by
-[EIP-8298][eip8298].
+SETCODEFROM, by [EIP-8298][eip8298], gives the running account the code hash of a source.
+
+It does so from Hegotá.
 
 That account may have nonce 0, as a contract from before Spurious Dragon does.
 
@@ -103,7 +104,8 @@ theorem getCode_empty_hash (tx : TransactionState) :
 theorem DelegationHashesHaveNonce.codes {tx : TransactionState} (h : DelegationHashesHaveNonce tx)
     (code : ∀ hash bytes, tx.getCode hash = .ok bytes → keccak256 bytes = hash) :
     ∀ address bytes, (tx.getAccount address).nonce = 0 →
-      tx.getCode (tx.getAccount address).codeHash = .ok bytes → isValidDelegation bytes = false := by
+      tx.getCode (tx.getAccount address).codeHash = .ok bytes →
+        isValidDelegation bytes = false := by
   intro address bytes hn hread
   cases hv : isValidDelegation bytes with
   | false => rfl
@@ -129,7 +131,8 @@ theorem DelegationCodesHaveNonce.of_hashes {tx : TransactionState}
 theorem DelegationsHaveNonce.codes {tx : TransactionState} (h : DelegationsHaveNonce fork tx)
     (code : ∀ hash bytes, tx.getCode hash = .ok bytes → keccak256 bytes = hash) :
     ∀ address bytes, (tx.getAccount address).nonce = 0 →
-      tx.getCode (tx.getAccount address).codeHash = .ok bytes → isValidDelegation bytes = false := by
+      tx.getCode (tx.getAccount address).codeHash = .ok bytes →
+        isValidDelegation bytes = false := by
   by_cases hf : fork < .hegota
   · exact (h.1 hf).codes code
   · intro address bytes hn hread
@@ -137,8 +140,9 @@ theorem DelegationsHaveNonce.codes {tx : TransactionState} (h : DelegationsHaveN
     rw [hstored, Except.ok.injEq] at hread
     exact hread ▸ hv
 
-/-- The property passes to a state with the same codes, whose accounts with nonce 0 and code are
-unchanged. -/
+/-- The property passes to a state with the same codes.
+
+The accounts of that state with nonce 0 and code are unchanged. -/
 private theorem DelegationsHaveNonce.of_unchanged {tx tx' : TransactionState}
     (h : DelegationsHaveNonce fork tx)
     (hacc : ∀ address, (tx'.getAccount address).nonce = 0 →

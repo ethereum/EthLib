@@ -310,8 +310,9 @@ Otherwise two honest stores collide, or held-state or cross-store evidence holds
 
 From Gloas, the anchor's registry must leave room up to the horizon.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
     {anchor : Store preset fork} {Δ time : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
@@ -435,8 +436,9 @@ The caller's head read at each rollover is derived, not assumed.
 
 From Gloas, the anchor's registry must leave room up to the horizon.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· ∈ J)]
     {anchor : Store preset fork} {Δ time : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
@@ -522,8 +524,9 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
 
 The alternatives are a block collision of honest stores and historical direct-safety evidence.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)] {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
@@ -1316,8 +1319,9 @@ The viability at a time `T` reads the root's coverage before `T`.
 
 A store with the root in its filtered tree is justified at most at the call's epoch.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
@@ -1505,8 +1509,9 @@ Otherwise two honest stores collide, or historical, cross-store or held-state ev
 
 The checks of the call replace the consistency and the leaf premises.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
@@ -1678,8 +1683,9 @@ Otherwise two honest stores collide, or historical, cross-store or held-state ev
 
 The checks of the call replace the consistency and the leaf premises.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)

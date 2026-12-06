@@ -2381,7 +2381,8 @@ theorem exit_charged (h : Setting config checks g split fin pulled anc counted V
     have sameU : uC = u := Option.some.inj (foundUC.symm.trans foundU)
     rw [sameU] at keptC
     obtain ⟨w, foundW, keptP⟩ :=
-      (toPulled.registryLifecycle (.inl (Internal.Setting.beforePq h))).validators v.toNat old oldFound
+      (toPulled.registryLifecycle (.inl (Internal.Setting.beforePq h))).validators
+        v.toNat old oldFound
     have exitU : u.exitEpoch = old.exitEpoch := keptC.exitEpoch oldAssigned
     have exitW : w.exitEpoch = old.exitEpoch := keptP.exitEpoch oldAssigned
     have exitWU : w.exitEpoch = u.exitEpoch := exitW.trans exitU.symm

@@ -706,8 +706,9 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
 
 Otherwise two honest stores collide, or cross-store direct-safety or justified evidence holds.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 theorem Execution.observedRestart_covers_or_evidence
     {Δ limit : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩)

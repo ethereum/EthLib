@@ -3441,8 +3441,9 @@ theorem slashR_le (config : Config)
 
 /-- A key that exited by the epoch of a run's start is inactive at the end of the run.
 
-The run never raises an assigned exit epoch, and the epoch of its end is not before that of its
-start. -/
+The run never raises an assigned exit epoch.
+
+The epoch of its end is not before that of its start. -/
 theorem inactive_of_exited (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (caps : CapOrder preset) {i : ℕ} {v : Validator}

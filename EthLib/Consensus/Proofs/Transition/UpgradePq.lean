@@ -299,8 +299,9 @@ theorem upgradeToPq_exit_of_unregistered {pre : BeaconState preset .hegota}
 
 /-- After the upgrade to PQ, a position is active in an epoch exactly as the rule below says.
 
-It is active when it was active before, and either the epoch is before the fork epoch or a PQ
-registration names the position.
+It is active when it was active before.
+
+Either the epoch is before the fork epoch or a PQ registration names the position.
 
 A registration of a legacy key does not count. -/
 theorem upgradeToPq_isActiveAt {pre : BeaconState preset .hegota}

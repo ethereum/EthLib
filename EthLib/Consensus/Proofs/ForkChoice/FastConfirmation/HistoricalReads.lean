@@ -58,8 +58,9 @@ That evidence is relative to the anchor, and its drift counts from the anchor.
 
 With enough churn since the anchor, it holds with no accountable key.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.finalizedFamily_or_historical_evidence {anchor : Store preset fork}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
@@ -91,8 +92,9 @@ public theorem Execution.finalizedFamily_or_historical_evidence {anchor : Store 
 
 /-- Honest justified checkpoints agree at each epoch up to the horizon, or evidence holds.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.selectedCheckpointsAgree_or_evidence {anchor : Store preset fork}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
@@ -133,8 +135,9 @@ public theorem Execution.selectedCheckpointsAgree_or_evidence {anchor : Store pr
 
 /-- A held state's justified checkpoint reads every honest finalized checkpoint up to its epoch.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.heldFinality_or_evidence {anchor : Store preset fork}
     {horizon : Epoch} {last : Nat} {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
@@ -210,8 +213,9 @@ public theorem Execution.heldFinality_or_evidence {anchor : Store preset fork}
 
 That chain is of the realized or the unrealized justified checkpoint.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.crossStoreFinality_or_evidence {anchor : Store preset fork}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
@@ -563,8 +567,9 @@ Otherwise two honest stores collide, or cross-store direct-safety evidence holds
 
 That evidence counts drift from the anchor, so enough churn since then makes it hold.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 public theorem Execution.finalized_ancestor_of_heads_or_evidence
     {Δ last : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
     -- The anchor state is reached by a run from genesis.

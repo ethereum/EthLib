@@ -18,8 +18,9 @@ They say that none of those checks accepted a forgery.
 
 Before PQ a vote or a header is a BLS signature by the key.
 
-From PQ it is a leanXMSS signature by the validator that holds the key at `x`, with its leanXMSS
-key.
+From PQ it is a leanXMSS signature by the validator that holds the key at `x`.
+
+It is under the leanXMSS key of that validator.
 
 When a run reaches PQ, the theorems take that the upgrade lies in the shared prefix.
 
@@ -69,8 +70,11 @@ def SigningEvidence {g a b : ForkedBeaconState preset} (one : Run config checks 
 
 It is a BLS signature by `key`.
 
-Or the reference state is at PQ or later, and it is a leanXMSS signature by a validator with `key`
-there, with the leanXMSS key that it holds there. -/
+Or the reference state is at PQ or later.
+
+Then it is a leanXMSS signature by a validator with `key` there.
+
+It is under the leanXMSS key that the validator holds there. -/
 def VoteSignedIn (config : Config) (genesisRoot : Root) (reference : ForkedBeaconState preset)
     (signed : BLSPubkey → ByteArray → Prop) (xmssSigned : XMSSPubkey → Bytes32 → Prop)
     (key : BLSPubkey) (version : Version) (data : AttestationData) (root : Root) : Prop :=
@@ -89,8 +93,9 @@ From PQ the BLS key field holds the request form of the leanXMSS key, not a BLS 
 
 So each leanXMSS key here is that of a validator with `key` in the reference state, at PQ or later.
 
-A vote before PQ counts only under `key` itself, so a pair across the PQ fork needs a BLS key
-equal to the key at the reference state. -/
+A vote before PQ counts only under `key` itself.
+
+So a pair across the PQ fork needs a BLS key equal to the key at the reference state. -/
 def SignedConflict (config : Config) (genesisRoot : Root) (reference : ForkedBeaconState preset)
     (signed : BLSPubkey → ByteArray → Prop) (xmssSigned : XMSSPubkey → Bytes32 → Prop)
     (key : BLSPubkey) : Prop :=
@@ -130,14 +135,17 @@ def SignedConflict (config : Config) (genesisRoot : Root) (reference : ForkedBea
 
 Before PQ it is a BLS signature by `key`.
 
-From PQ it is a leanXMSS signature by a validator with `key` in a reference state, with its key
-there.
+From PQ it is a leanXMSS signature by a validator with `key` in a reference state.
 
-The reference state holds the keys of its fork, has a validator with `key`, and is at PQ or later
-when the run ends at PQ or later.
+It is under the key that the validator holds there.
 
-This needs the assumptions on the aggregate and proof calls of the run, and a genesis built from
-deposits. -/
+The reference state holds the keys of its fork and has a validator with `key`.
+
+It is at PQ or later when the run ends at PQ or later.
+
+This needs the assumptions on the aggregate and proof calls of the run.
+
+It also needs a genesis built from deposits. -/
 theorem AttestationCheck.voteSignedIn {g e : ForkedBeaconState preset}
     {run : Run config checks g e} {key : BLSPubkey} (c : AttestationCheck run key)
     (genesis : Genesis config checks g) {signed : BLSPubkey → ByteArray → Prop}
@@ -178,14 +186,19 @@ theorem AttestationCheck.voteSignedIn {g e : ForkedBeaconState preset}
 
 Before PQ it is a BLS signature by `key`.
 
-From PQ it is a leanXMSS signature by a validator with `key` in a reference state, with its key
-there.
+From PQ it is a leanXMSS signature by a validator with `key` in a reference state.
 
-The reference state holds the keys of its fork, has a validator with `key`, and is at PQ or later
-when the run ends at PQ or later.
+It is under the key that the validator holds there.
 
-This needs the assumptions on the aggregate and proof calls of the run, a genesis built from
-deposits, and more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+The reference state holds the keys of its fork and has a validator with `key`.
+
+It is at PQ or later when the run ends at PQ or later.
+
+This needs the assumptions on the aggregate and proof calls of the run.
+
+It also needs a genesis built from deposits.
+
+It further needs more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
 theorem _root_.EthLib.Consensus.Run.voteSignedIn_of_accepted {g e : ForkedBeaconState preset}
     {run : Run config checks g e} (genesis : Genesis config checks g)
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
@@ -621,8 +634,9 @@ Otherwise SHA-256 collides in the root of a header or in a signing root, or a ro
 
 Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
 
-It assumes that a run that reaches PQ reaches it in the shared prefix, as direct accountable safety
-does. -/
+It assumes that a run that reaches PQ reaches it in the shared prefix.
+
+Direct accountable safety assumes the same. -/
 theorem accountable_safety_signed {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)
@@ -693,8 +707,9 @@ Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256
 
 When the unslashed active keys stay those of `x` on both tails, the drift is zero.
 
-It assumes that a run that reaches PQ reaches it in the shared prefix, as direct accountable safety
-does. -/
+It assumes that a run that reaches PQ reaches it in the shared prefix.
+
+Direct accountable safety assumes the same. -/
 theorem accountable_safety_signed_third {g x a b : ForkedBeaconState preset}
     -- The hypotheses are those of the signed form, with stable unslashed active keys on both tails.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
@@ -787,8 +802,9 @@ theorem accountable_safety_signed_of_lt_pq {g x a b : ForkedBeaconState preset}
       (shared.not_legacyKeyCollision_of_lt_pq
         (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) beforeA))
 
-/-- Direct accountable safety, for the keys that signed conflicting objects, one-third form, before
-PQ.
+/-- One-third form of direct accountable safety, before PQ.
+
+It is for the keys that signed conflicting objects.
 
 Both runs end before PQ, so each signature is a BLS signature.
 

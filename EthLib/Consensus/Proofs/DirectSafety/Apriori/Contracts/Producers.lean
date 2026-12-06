@@ -660,8 +660,11 @@ def CachedAbsenceProducer : Prop := ∀ {g x a b : ForkedBeaconState preset}
   exitedBefore x (min one.targetEpoch two.targetEpoch) ∩ recentKeys one.state.state = ∅ ∧
     exitedBefore x (min one.targetEpoch two.targetEpoch) ∩ recentKeys two.state.state = ∅
 
-/-- Two conflicting finalized checkpoints transfer the reduced unslashed stake to accountable keys,
-or yield hash evidence.
+/-- Two conflicting finalized checkpoints give accountable stake or hash evidence.
+
+They transfer the reduced unslashed stake to accountable keys.
+
+Or they yield hash evidence.
 
 Both runs must end before PQ, whose upgrade rewrites the key of every validator. -/
 def ReducedTransferProducer : Prop := ∀ {g x a b : ForkedBeaconState preset}

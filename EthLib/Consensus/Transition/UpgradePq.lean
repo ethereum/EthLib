@@ -68,8 +68,11 @@ def computeValidators (config : Config) (pre : BeaconState preset .hegota) :
     | none =>
       -- Another one takes the legacy keys of its BLS key, and exits now, unless sooner.
       --
-      -- It becomes withdrawable after `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY` epochs, unless
-      -- sooner; a slashed one keeps its withdrawable epoch, so its slashing penalty still applies.
+      -- Unless sooner, it becomes withdrawable after a delay of epochs.
+      --
+      -- That delay is `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY`.
+      --
+      -- A slashed one keeps its withdrawable epoch, so its slashing penalty still applies.
       --
       -- The sum is computed only for a validator that is not slashed.
       let withdrawableEpoch ← if validator.slashed then pure validator.withdrawableEpoch
@@ -104,8 +107,9 @@ def computePendingDeposits (pre : BeaconState preset .hegota) (validators : Arra
 
 Each builder takes its leanXMSS key, and its 48-byte key becomes the request form of that key.
 
-A builder that did not register takes the key derived from its BLS key, and becomes withdrawable
-at the current epoch, unless sooner. -/
+A builder that did not register takes the key derived from its BLS key.
+
+It becomes withdrawable at the current epoch, unless sooner. -/
 def computeBuilders (pre : BeaconState preset .hegota) : Builders .pq :=
   let epoch := getCurrentEpoch pre
   let registrations := getBuilderPqRegistrations pre

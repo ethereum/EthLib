@@ -142,10 +142,13 @@ def useBuilderPreregistration (state : BeaconState preset fork) (request : Build
 
 /-- The state after a builder deposit with the builder prefix, once its preregistration is met.
 
-[EIP-8282] states the registration and the top-up; [EIP-8530] states the changes from PQ.
+[EIP-8282] states the registration and the top-up.
 
-A change to EIP-8530 proposes the check of the address on a legacy top-up
-([ethereum/EIPs#12817][pr]).
+[EIP-8530] states the changes from PQ.
+
+A change to EIP-8530 proposes the check of the address on a legacy top-up.
+
+That change is [ethereum/EIPs#12817][pr].
 
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests

@@ -364,11 +364,11 @@ The store imported each block with the signature checks of a run from a genesis 
 
 No upgrade is due at a held slot, so the chain of a held state extends that run to the state.
 
-Such a run gives one key to two validators only through a collision of legacy keys at the
-upgrade to PQ.
+Such a run gives one key to two validators only through a legacy key collision at the upgrade to PQ.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 theorem Store.ForwardReachableWith.pubkeysDistinct_of_blockState {config : Config}
     {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
@@ -406,8 +406,9 @@ theorem stake_activeKeys_eq {fork : Fork} {state : BeaconState preset fork}
 
 /-- The active indices of a state counted at an epoch boundary carry enough stake.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
     {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
@@ -578,8 +579,9 @@ private theorem Store.Reachable.terminalView_of_after {config : Config}
 
 Otherwise two runs bound the accountable stake, or show hash evidence.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -718,8 +720,9 @@ Otherwise runs to held states of the two stores bound accountable stake, or show
 
 The bound's drift counts from the anchor, up to one epoch past the justified epoch.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 private theorem Store.Reachable.finalized_ancestor_or_accountable_between {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -796,8 +799,9 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_between {confi
 
 Otherwise two runs to held states bound the accountable stake, or show hash evidence.
 
-Or two different keys of the run to the anchor derive one legacy key at the upgrade to PQ:
-Keccak-256 collides. -/
+Or two different keys of the run to the anchor derive one legacy key.
+
+That is a collision of Keccak-256 at the upgrade to PQ. -/
 theorem Store.Reachable.finalized_ancestor_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -943,8 +947,9 @@ theorem Store.Reachable.getCheckpointBlock_anchor {config : Config}
 
 Otherwise runs to held states of the two stores give accountable stake or hash evidence.
 
-It assumes that no two different keys of the run to the anchor derive one legacy key at the
-upgrade to PQ, which would be a collision of Keccak-256. -/
+It assumes that no two different keys of the run to the anchor derive one legacy key.
+
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 private theorem Store.Reachable.held_finalized_read_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -1048,8 +1053,9 @@ Both stores start at the same epoch-boundary anchor with a nonzero state root.
 
 The evidence is accountable stake relative to the anchor, or hash evidence of the two runs.
 
-Or two different keys of the run to the anchor derive one legacy key at the upgrade to PQ:
-Keccak-256 collides. -/
+Or two different keys of the run to the anchor derive one legacy key.
+
+That is a collision of Keccak-256 at the upgrade to PQ. -/
 theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -1137,8 +1143,9 @@ Each checkpoint is the justified or unrealized justified checkpoint of its store
 
 The evidence is runs to held states that bound accountable stake, or hash evidence.
 
-Or two different keys of the run to the anchor derive one legacy key at the upgrade to PQ:
-Keccak-256 collides. -/
+Or two different keys of the run to the anchor derive one legacy key.
+
+That is a collision of Keccak-256 at the upgrade to PQ. -/
 theorem Store.Reachable.justified_eq_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -1346,8 +1353,9 @@ private theorem Execution.held_floors {ν κ : Type*} [DecidableEq ν]
 
 That chain is of the realized or the unrealized justified checkpoint.
 
-Or two different keys of the run to the anchor derive one legacy key at the upgrade to PQ:
-Keccak-256 collides. -/
+Or two different keys of the run to the anchor derive one legacy key.
+
+That is a collision of Keccak-256 at the upgrade to PQ. -/
 theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
@@ -1443,8 +1451,9 @@ theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
 
 Otherwise a bounded pair of events gives accountable stake or hash evidence from held states.
 
-Or two different keys of the run to the anchor derive one legacy key at the upgrade to PQ:
-Keccak-256 collides. -/
+Or two different keys of the run to the anchor derive one legacy key.
+
+That is a collision of Keccak-256 at the upgrade to PQ. -/
 theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
@@ -1537,8 +1546,9 @@ theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq �
 
 /-- Justified checkpoints of one epoch agree at honest nodes, or two held states give evidence.
 
-Or two different keys of the run to the anchor derive one legacy key at the upgrade to PQ:
-Keccak-256 collides. -/
+Or two different keys of the run to the anchor derive one legacy key.
+
+That is a collision of Keccak-256 at the upgrade to PQ. -/
 theorem Execution.justified_eq_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
@@ -1615,8 +1625,9 @@ theorem Execution.justified_eq_or_accountable {ν κ : Type*} [DecidableEq ν]
 
 Otherwise runs from the anchor to held states of the two stores give evidence.
 
-Or two different keys of the run to the anchor derive one legacy key at the upgrade to PQ:
-Keccak-256 collides. -/
+Or two different keys of the run to the anchor derive one legacy key.
+
+That is a collision of Keccak-256 at the upgrade to PQ. -/
 theorem Execution.held_finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}

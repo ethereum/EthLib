@@ -226,7 +226,8 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
           fun evs hevs => no_crossing_of_regime shared pre' genesis caps step bEarly
             (.inl electraA) hevs⟩
         · obtain ⟨w', found', life⟩ :=
-            (post'.registryLifecycle (.inl (Nat.lt_trans hn (by decide)))).validators iv.toNat w found
+            (post'.registryLifecycle (.inl (Nat.lt_trans hn (by decide)))).validators
+              iv.toNat w found
           have kept := hexit w' found'
           have small := w'.exitEpoch.toNat_lt
           by_cases assigned : w.exitEpoch = FAR_FUTURE_EPOCH

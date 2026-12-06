@@ -734,7 +734,8 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
   obtain ⟨indexed, indexedOf, signature⟩ :=
     (isValidIndexedAttestation_constructAggregateOfSingleAttestations (aggregator := .zero)
       (checks := .rejectAll) (proof := .absent bls) electra honest (fun _ => distinct)
-      (fun _ => registered) (fun _ => sum) (fun _ => bounded) (fun pq => (never pq).elim) (fun pq => (never pq).elim) built
+      (fun _ => registered) (fun _ => sum) (fun _ => bounded) (fun pq => (never pq).elim)
+      (fun pq => (never pq).elim) built
       (fun pq => (never pq).elim)).1 bls
   simpa using validateAggregateInCommittee_eq_accept bls rootOf head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf

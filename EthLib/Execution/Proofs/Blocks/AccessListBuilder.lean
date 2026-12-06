@@ -441,8 +441,7 @@ From Hegotá, code that SETCODEFROM adopted in the transaction is recorded by it
 
 A write that leaves it as the position found it leaves no change there.
 
-A write that leaves it as the call found it, after an earlier call at the position changed it,
-keeps the change of that earlier call.
+A write that leaves it as the call found it keeps the change of an earlier call at the position.
 
 Every other position keeps its change. -/
 theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.TransactionState}
@@ -495,8 +494,7 @@ theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.Transa
 
 From Hegotá, that is the hash of code set last by SETCODEFROM in the transaction.
 
-A write that leaves it as the call found it, after an earlier call at the position changed it,
-keeps the change of that earlier call.
+A write that leaves it as the call found it keeps the change of an earlier call at the position.
 
 Every other position keeps its change. -/
 theorem recordAccountWrite_adopted_at {b b' : AccessListBuilder} {tx : State.TransactionState}

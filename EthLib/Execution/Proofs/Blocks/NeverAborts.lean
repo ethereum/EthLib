@@ -16,8 +16,9 @@ An error of the state is a missing account, a missing code, a short balance or a
 
 Four hypotheses exclude every abort and every error of the state.
 
-From Hegotá, a fifth one asks for the nonce manager of EIP-8250 when a frame transaction has nonce
-keys.
+From Hegotá, a fifth one asks for the nonce manager of EIP-8250.
+
+It applies when a frame transaction has nonce keys.
 
 One of them bounds every nonce by `2^64 - 1`, as [EIP-2681][e2681] does.
 

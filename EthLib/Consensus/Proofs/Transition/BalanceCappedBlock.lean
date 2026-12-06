@@ -76,8 +76,9 @@ theorem CappedNotLowered.of_balances (same : after.balances = state.balances) (i
   intro earlier found
   exact ⟨earlier, by rw [same]; exact found, UInt64.le_refl _⟩
 
-/-- No withdrawal, consolidation or voluntary exit request among the execution requests comes from
-a key.
+/-- No withdrawal, consolidation or voluntary exit request comes from a key.
+
+Here the requests are those among the execution requests.
 
 A consolidation request comes from the key of its source.
 

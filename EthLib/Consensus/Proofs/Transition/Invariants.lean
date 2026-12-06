@@ -1947,8 +1947,9 @@ theorem processParentExecutionPayload_step_of
     --
     -- The other steps of the payload are such steps.
     --
-    -- They pay the builder, record the preregistrations, queue the deposits, serve the builders,
-    -- record the PQ registrations and record the payload.
+    -- They pay the builder, record the preregistrations and queue the deposits.
+    --
+    -- They serve the builders, record the PQ registrations and record the payload.
     (keep : ∀ {state after}, BlockFrame state after → after.validators = state.validators →
       step state after)
     (withdrawal : ∀ {state after} {electra : .pectra ≤ fork} {request : WithdrawalRequest},

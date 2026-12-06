@@ -101,8 +101,9 @@ def FixesParam (code : ByteArray) (pc : Nat) (op : Op) : Bool :=
     | .push n => pushData code pc n != 12
     | _ => false
 
-/-- Every opcode position contains a supported instruction, GAS right before a call, TXPARAM, or no
-opcode.
+/-- Every opcode position contains a supported instruction, GAS right before a call, or TXPARAM.
+
+A position with no opcode is also allowed.
 
 TXPARAM follows only a PUSH of a parameter other than 0x0C, and the code does not start with it. -/
 def SupportedCode (code : ByteArray) : Bool :=
@@ -474,7 +475,8 @@ private theorem txparamStep_sim {evm : Evm fork Nat} {startMeter : StateGasMeter
   exact Sim.pure (t.advance 1)
 
 /-- The instruction of TXPARAM, from Hegotá. -/
-private theorem instruction_txparam {Meter : Type} [GasMeter Meter] (since : Op.txparam.since ≤ fork) :
+private theorem instruction_txparam {Meter : Type} [GasMeter Meter]
+    (since : Op.txparam.since ≤ fork) :
     instruction (Meter := Meter) fork .txparam = some txparamStep := by
   simp only [Op.since] at since
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
@@ -1045,7 +1047,8 @@ theorem step_meterReady {low after : Evm fork Nat} (h : Step fork low after)
             obtain ⟨code, sameFlags, pc, normal, keeps⟩ := fields after ok
             refine ⟨⟨by simpa only [code] using supported,
               by simpa only [code, sameFlags] using flags, ?_,
-              poolUnread_next supported flags boundary hdecode (landing boundary hdecode dispatch ok)
+              poolUnread_next supported flags boundary hdecode
+                (landing boundary hdecode dispatch ok)
                 (fields after ok) fun n hn => by
                 subst hn
                 rw [run_of_push dispatch] at ok
@@ -1266,8 +1269,9 @@ theorem decode_ne_txparam {code : ByteArray} {pc : Nat} {byte : UInt8} (inside :
     Op.decode (byteAtOrZero code pc) ≠ some .txparam := by
   simpa only [byteAtOrZero, inside, dite_true, hbyte] using other
 
-/-- A frame of checked code at an opcode position other than TXPARAM is ready for the state gas
-meter. -/
+/-- A frame of checked code is ready for the state gas meter.
+
+It is at an opcode position other than TXPARAM. -/
 theorem At.ready {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
     {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
     {returnData : ByteArray} {low : Evm fork Nat}

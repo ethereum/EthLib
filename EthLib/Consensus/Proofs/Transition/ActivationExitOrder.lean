@@ -1069,8 +1069,9 @@ private theorem Run.activationExitDelay {first last : ForkedBeaconState preset}
 
 /-- Every validator in a run from genesis to a state before PQ activates no later than it exits.
 
-The upgrade to PQ exits each validator without a PQ registration by the fork epoch, even one
-not yet activated. -/
+The upgrade to PQ exits each validator without a PQ registration by the fork epoch.
+
+That holds even for one not yet activated. -/
 theorem Run.activationExitOrder {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (genesis : Genesis (config := config) (checks := checks) first) (early : last.fork < .pq) :
@@ -1083,8 +1084,11 @@ The gap is one epoch and the seed lookahead.
 
 The upgrade to PQ exits each validator without a PQ registration by the fork epoch.
 
-One whose exit falls to the fork epoch loses the gap if it activated fewer than
-`1 + MAX_SEED_LOOKAHEAD` epochs before that epoch, or has not activated. -/
+One whose exit falls to the fork epoch loses the gap.
+
+That is so if it activated fewer than `1 + MAX_SEED_LOOKAHEAD` epochs before that epoch.
+
+That is also so if it has not activated. -/
 theorem Run.exit_activation_gap {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (genesis : Genesis (config := config) (checks := checks) first) (early : last.fork < .pq) :
@@ -1098,8 +1102,9 @@ theorem Run.exit_activation_gap {first last : ForkedBeaconState preset}
 
 The upgrade to PQ lowers to the fork epoch the exit of an unregistered validator that exits later.
 
-Unless it is slashed, it caps its withdrawable epoch at the fork epoch plus
-`UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY`.
+Unless it is slashed, it caps its withdrawable epoch.
+
+The cap is the fork epoch plus `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY`.
 
 The bound fails when the config sets that delay below `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
 
@@ -1118,8 +1123,9 @@ theorem Run.exit_withdrawable_delay {first last : ForkedBeaconState preset}
 
 Before its exit is assigned it has no withdrawable epoch either.
 
-The upgrade to PQ makes an unregistered validator that is not slashed withdrawable by the fork
-epoch plus `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY`.
+The upgrade to PQ makes an unregistered validator that is not slashed withdrawable.
+
+It is withdrawable by the fork epoch plus `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY`.
 
 That differs from the delay after its lowered exit unless the two delays are equal. -/
 theorem Run.withdrawable_eq_exit_delay {first last : ForkedBeaconState preset}
@@ -1148,8 +1154,9 @@ theorem Run.exitWithdrawableOrder {first last : ForkedBeaconState preset}
 
 /-- Before PQ, from genesis, a validator with an assigned exit has reached its activation.
 
-The upgrade to PQ exits each validator without a PQ registration by the fork epoch, even one
-not yet activated. -/
+The upgrade to PQ exits each validator without a PQ registration by the fork epoch.
+
+That holds even for one not yet activated. -/
 theorem Run.exit_activated {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (genesis : Genesis (config := config) (checks := checks) first) (early : last.fork < .pq) :

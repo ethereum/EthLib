@@ -116,8 +116,9 @@ The fork of the block chooses the scheme: BLS before PQ, leanXMSS from PQ.
 
 The key is the one that the anchor state holds.
 
-An anchor state at PQ holds in the BLS key field of each validator the request form of its
-leanXMSS key, not a BLS key.
+At PQ, the BLS key field of each validator of an anchor state holds no BLS key.
+
+It holds the request form of the leanXMSS key of that validator.
 
 Its first byte is zero, so it is no compressed BLS key.
 

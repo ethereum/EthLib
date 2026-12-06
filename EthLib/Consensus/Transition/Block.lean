@@ -79,8 +79,9 @@ def BeaconBlockBody.mixReveal (body : BeaconBlockBody preset fork) (mix : Bytes3
   if before : fork < .pq then
     Vector.zipWith (· ^^^ ·) mix
       (Cryptography.Hash.Sha256.hash32 (packBytes (body.randaoReveal before)))
-  -- From PQ: `SHA-256(mix || secret || DOMAIN_RANDAO)`, with the secret of the slot that the
-  -- reveal opens.
+  -- From PQ: `SHA-256(mix || secret || DOMAIN_RANDAO)`.
+  --
+  -- The secret is that of the slot that the reveal opens.
   else
     let secret := (body.vrfReveal (Nat.le_of_not_lt before))[0]
     Cryptography.Hash.Sha256.hash32 (packBytes mix ++ packBytes secret ++ packBytes DOMAIN_RANDAO)

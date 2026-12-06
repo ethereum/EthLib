@@ -24,8 +24,8 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState State TransactionState)
-open EthLib.Execution.Transactions (Transaction baseFeeOf blobGasPriceOf checkInclusion checkFrameInclusion
-  processTransaction processFrameTransaction)
+open EthLib.Execution.Transactions (Transaction baseFeeOf blobGasPriceOf checkInclusion
+  checkFrameInclusion processTransaction processFrameTransaction)
 
 variable {fork : Fork}
 

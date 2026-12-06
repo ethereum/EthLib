@@ -694,8 +694,11 @@ The upgrade to Altair sets flags only at the attesters of the previous-epoch pen
 
 The pending attestations must be well formed, which puts their slots in the previous epoch.
 
-When the upgrade reaches PQ, which exits each unregistered validator by the current epoch, no flag
-of the current epoch may be set, and the current epoch must not be the first. -/
+The upgrade to PQ exits each unregistered validator by the current epoch.
+
+When the upgrade reaches PQ, no flag of the current epoch may be set.
+
+Then the current epoch must not be the first. -/
 theorem FlagsActive.of_upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (holds : FlagsActive pre.state) (wellFormed : PendingWellFormed pre.state)
@@ -795,8 +798,9 @@ theorem FlagsActive.of_upgradeNext {pre : ForkedBeaconState preset}
 
 The pending attestations before them must be well formed.
 
-When they cross into PQ, no flag of the current epoch may be set, and the current epoch must not be
-the first. -/
+When they cross into PQ, no flag of the current epoch may be set.
+
+Then the current epoch must not be the first. -/
 theorem FlagsActive.of_processUpgrades {forked after : ForkedBeaconState preset}
     (holds : FlagsActive forked.state) (wellFormed : PendingWellFormed forked.state)
     (computed : processUpgrades config checks forked = .ok after)

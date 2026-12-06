@@ -16,8 +16,11 @@ A valid source gives its code hash to the current account, and 1 is pushed.
 
 Any other source pushes 0, and the state changes only by the read of the source.
 
-The gas: an access to the source and a warm access for its code, then a warm access to the
-current account for a valid source, then a write when the code hash changes.
+The gas starts with an access to the source and a warm access for its code.
+
+A valid source then adds a warm access to the current account.
+
+A write follows when the code hash changes.
 
 [EIP-8298][eip8298] adds the instruction at Hegotá.
 
@@ -193,6 +196,7 @@ theorem setcodefromStep_of_valid {evm after : Evm fork Meter} {word : U256} {res
   · simp [exceptionalHalt] at hok
   obtain ⟨valid, hv, h⟩ := Base.bind_ok_iff.mp h
   -- The read of the source keeps it valid.
+  --
   -- The check reads only the state, which the read of the source extends.
   have hvs : validSource e2 (toAddressMasked word) = validSource evm (toAddressMasked word) := by
     unfold validSource
@@ -284,8 +288,9 @@ theorem setcodefromStep_of_invalid {evm after : Evm fork Meter} {word : U256}
 
 It pays for the access to the source and a warm access to its code.
 
-A valid source adds a warm access to the current account, and a write when the code hash
-changes. -/
+A valid source adds a warm access to the current account.
+
+A write is added when the code hash changes. -/
 theorem setcodefromStep_charges {evm after : Evm fork Meter} {word : U256} {rest : List U256}
     (hstack : evm.stack.val = word :: rest) (h : setcodefromStep fork evm = .ok after)
     (hok : after.error = none) :

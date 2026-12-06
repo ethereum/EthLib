@@ -83,8 +83,11 @@ def CandidateBid.ofBid (state : BeaconState preset fork) (gloas : .glamsterdam �
   let builder ← getBuilder state gloas signed.message.builderIndex
   -- Its key is the signer of the bid: before PQ its BLS key.
   --
-  -- From PQ the 48-byte form of its leanXMSS key, 16 zero bytes then the key, which the registry
-  -- holds and requests name it by, as the terms hold keys of 48 bytes.
+  -- From PQ the 48-byte form of its leanXMSS key, 16 zero bytes then the key.
+  --
+  -- The registry holds that form, and requests name the key by it.
+  --
+  -- The terms hold keys of 48 bytes.
   return ⟨builder.pubkey, signed.message.value, signed.message.executionPayment, terms⟩
 
 /-- The value of a bid, in Gwei: its value plus its execution payment, counted up to its cap. -/

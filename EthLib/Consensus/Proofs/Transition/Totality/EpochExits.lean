@@ -247,8 +247,8 @@ private theorem ExitsKept.of_edge {config : Config} {checks : SignatureChecks}
     split at edge
     · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
       have kept := foldlM_ok_rel (g := applyPendingDeposit config checks) ExitEpochsKept
-        ExitEpochsKept.refl ExitEpochsKept.trans (fun _ _ _ step => .of_applyPendingDeposit early step)
-        run.applies
+        ExitEpochsKept.refl ExitEpochsKept.trans
+        (fun _ _ _ step => .of_applyPendingDeposit early step) run.applies
       exact kept
     · subst edge
       exact .refl _
@@ -267,7 +267,8 @@ That sum is the ceiling plus the cost of the exits not yet started before the ep
 To apply this again at the next epoch, the ceiling must grow by one more epoch. -/
 theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureChecks}
     -- The epoch must succeed, before PQ.
-    (electra : .pectra ≤ fork) (early : fork < .pq) (computed : processEpoch config checks state = .ok after)
+    (electra : .pectra ≤ fork) (early : fork < .pq)
+    (computed : processEpoch config checks state = .ok after)
     -- The registry stays within its limit, and its effective balances sum below 2^64.
     (within : state.RegistryWithinLimit) (summed : effectiveBalanceSum state < 2 ^ 64)
     -- The increment must be positive.

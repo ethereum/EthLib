@@ -829,8 +829,9 @@ Before Gloas, the committee has more members than the limit of an attestation.
 
 Before PQ, aggregating their signatures fails, or gives the point at infinity.
 
-The fault of the aggregate reads the BLS signatures, so it comes with a proof that the fork is
-before PQ. -/
+The fault of the aggregate reads the BLS signatures.
+
+So it comes with a proof that the fork is before PQ. -/
 theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
     {singles : List (SingleAttestation fork)} :

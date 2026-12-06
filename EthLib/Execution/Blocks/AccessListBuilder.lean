@@ -156,8 +156,9 @@ def recordAccountWrite (b : AccessListBuilder) (tx : TransactionState) (address 
   --
   -- A cleared delegation is recorded as empty code.
   let codeChanged := before.codeHash ≠ after.codeHash
-  -- A code hash that this call left as it found it was changed by an earlier call at this
-  -- position, whose entry already records it in the right form, so that entry stays.
+  -- An earlier call at this position changed a code hash that this call left as it found it.
+  --
+  -- Its entry already records the hash in the right form, so that entry stays.
   if codeChanged ∧ ((TransactionState.ofBlock tx.parent).getAccount address).codeHash =
       after.codeHash then
     return b

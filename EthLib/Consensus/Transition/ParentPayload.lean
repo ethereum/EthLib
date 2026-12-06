@@ -38,8 +38,9 @@ Likewise the first block of PQ may build on a full parent of Heze.
 
 [EIP-8205] adds the preregistrations from PQ.
 
-EthLib runs them before the deposits, so a deposit meets a preregistration of its key from the same
-payload.
+EthLib runs them before the deposits.
+
+So a deposit meets a preregistration of its key from the same payload.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing

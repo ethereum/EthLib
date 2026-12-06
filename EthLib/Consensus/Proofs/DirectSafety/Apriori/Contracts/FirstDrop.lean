@@ -1254,7 +1254,8 @@ theorem FloorTrace.run_potential_floor_once
         obtain ⟨retained, short, quotient_le, noCrossing⟩ := guards pre step post split w found
         exact ⟨retained, ⟨fun _ => short, fun h => absurd h (by simp [unslashed])⟩,
           quotient_le, noCrossing⟩) replayed
-  obtain ⟨w, found, -⟩ := (tail.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i.toNat v initial
+  obtain ⟨w, found, -⟩ :=
+    (tail.registryLifecycle (.inl (Nat.lt_trans early (by decide)))).validators i.toNat v initial
   obtain ⟨-, closed⟩ := (potential ρn ρd slack route bands unslashed start pass w found).1
     (clean w found)
   refine ⟨nonPassDebt i events, ?_, ?_⟩

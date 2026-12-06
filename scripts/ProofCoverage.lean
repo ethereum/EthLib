@@ -151,8 +151,9 @@ A statement with fork variables holds where some variable may be, as its bounds 
 
 A statement with no fork variable holds at the forks it names, or at every fork if it names none.
 
-A hypothesis on the forks alone that is no such bound, nor a conjunction of them, makes the window
-unreadable, `none`. -/
+A hypothesis on the forks alone is unreadable when it is no such bound, nor a conjunction of them.
+
+Then the window is `none`. -/
 def window (env : Environment) (cols : List Nat) (type : Expr) : MetaM (Option (List Nat)) :=
   forallTelescope type fun xs _ => do
     let mut vars : Array FVarId := #[]

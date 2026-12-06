@@ -55,8 +55,9 @@ inductive FramesVisit (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fr
   | here {frame : Frame} {rest : List Frame} {index : Nat} {loop : FrameLoop} :
     FramesVisit fork blockEnv env gasPrice precompiles (frame :: rest) index loop index frame
       { loop.run with state := { loop.run.state with transientStorage := ∅ } }
-  /-- After the first frame, the loop goes on from `next`, which gives the same result for any
-  later frames. -/
+  /-- After the first frame, the loop goes on from `next`.
+
+  The loop from `next` gives the same result for any later frames. -/
   | tail {frame : Frame} {rest : List Frame} {index : Nat} {loop next : FrameLoop} {pos : Nat}
       {visited : Frame} {run : FrameRun} :
     (∀ more, runFrames fork blockEnv env gasPrice precompiles (frame :: more) index loop =

@@ -14,8 +14,9 @@ The upgrade to PQ does not: a validator without a PQ registration exits by the f
 
 It only lowers an exit epoch, and keeps a set one set.
 
-It keeps the slashed flag, the credentials, the withdrawable epoch of a slashed validator, and both
-epochs of a validator that has exited and become withdrawable.
+It keeps the slashed flag, the credentials and the withdrawable epoch of a slashed validator.
+
+It keeps both epochs of a validator that has exited and become withdrawable.
 
 These facts hold along every run, across the upgrade to PQ.
 -/
@@ -32,8 +33,9 @@ namespace Internal
 
 /-- The facts about exits, withdrawals and slashings that every step keeps, at every fork.
 
-They are the exit, withdrawal and slashing facts of a cap step, except that a set exit epoch may
-fall. -/
+They are the exit, withdrawal and slashing facts of a cap step.
+
+The exception is that a set exit epoch may fall. -/
 structure ExitStep (config : Config) {f h : Fork} (s : BeaconState preset f)
     (t : BeaconState preset h) : Prop where
   forward : getCurrentEpoch s ≤ getCurrentEpoch t

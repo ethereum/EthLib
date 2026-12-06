@@ -117,7 +117,7 @@ theorem processFrameTransaction_rebuildState (hfork : .spuriousDragon ≤ fork)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
     RebuildState fork block out.state :=
-  (frameSteps_rebuildState hfork nm).processFrameTransaction (fun valid h => (valid.createEther h).1)
-    h valid
+  (frameSteps_rebuildState hfork nm).processFrameTransaction
+    (fun valid h => (valid.createEther h).1) h valid
 
 end EthLib.Execution.Transactions

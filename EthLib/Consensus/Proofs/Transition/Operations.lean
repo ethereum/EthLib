@@ -1036,8 +1036,9 @@ theorem getIndexForNewValidator_ok_iff {index : ValidatorIndex} :
 theorem addValidatorToRegistryAltair_eth1 {altair : .altair ≤ fork} {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     {extras : DepositExtras}
-    (computed : addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount extras =
-      .ok after) :
+    (computed :
+      addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount extras =
+        .ok after) :
     after.eth1DepositIndex = state.eth1DepositIndex ∧ after.eth1Data = state.eth1Data := by
   unfold addValidatorToRegistryAltair at computed
   simp only [liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
@@ -1048,8 +1049,10 @@ theorem addValidatorToRegistryAltair_eth1 {altair : .altair ≤ fork} {pubkey : 
 theorem balancesMatch_addValidatorToRegistryAltair {altair : .altair ≤ fork} {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     {extras : DepositExtras}
-    (computed : addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount extras =
-      .ok after) (holds : BalancesMatch state) : BalancesMatch after := by
+    (computed :
+      addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount extras =
+        .ok after)
+    (holds : BalancesMatch state) : BalancesMatch after := by
   unfold addValidatorToRegistryAltair at computed
   simp only [liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
   obtain ⟨_, _, validators, validatorsOk, balances, balancesOk, _, _, _, _, _, _, rfl⟩ := computed
@@ -1276,7 +1279,8 @@ theorem addValidatorToRegistry_validator {pubkey : BLSPubkey} {withdrawalCredent
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after)
     {i : Nat} {validator : Validator} (found : after.validators.data[i]? = some validator) :
     state.validators.data[i]? = some validator ∨
-      validator = getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras := by
+      validator =
+        getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras := by
   unfold addValidatorToRegistry at computed
   split at computed
   · unfold addValidatorToRegistryAltair at computed
@@ -1416,8 +1420,11 @@ private theorem DepositDroppable.of_kept {earlier : BeaconState preset fork}
     exact Array.findIdx?_eq_none_iff.mpr fun validator member => unknown validator (kept _ member)
   · exact .inr legacy
 
-/-- Applying a deposit to a new key that is not accepted, or that has BLS credentials from Heze,
-changes nothing. -/
+/-- Applying a deposit to a new key changes nothing in two cases.
+
+One is a key that is not accepted.
+
+The other is a key that has BLS credentials from Heze. -/
 theorem applyPendingDeposit_of_droppable {deposit : PendingDeposit}
     (new : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) =
       none)
@@ -1735,8 +1742,11 @@ From PQ a deposit that its preregistration rejects keeps the pending deposits in
 
 The registry and the balances stay.
 
-Every other field stays too, except the start index of the deposit requests and the
-preregistrations of validators. -/
+Every other field stays too.
+
+The exceptions are the start index of the deposit requests.
+
+The preregistrations of validators change too. -/
 theorem processDepositRequest_ok {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     ((after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push

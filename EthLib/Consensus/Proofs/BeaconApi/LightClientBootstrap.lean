@@ -241,8 +241,9 @@ theorem blockToLightClientHeader_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
 
 /-- A state gives the bootstrap of a block when it passes the checks of the bootstrap on that block.
 
-It needs the state type to be a lawful projection, and the sizes of the preset in the block
-to be nonzero. -/
+It needs the state type to be a lawful projection.
+
+It needs the sizes of the preset in the block to be nonzero. -/
 theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
@@ -298,8 +299,9 @@ The store holds the block under its root, and the post state under the same root
 
 The block gives the root of that state, as the store checks when it takes the block.
 
-The state type is a lawful projection, and the sizes of the preset in the block and state are
-nonzero. -/
+The state type is a lawful projection.
+
+The sizes of the preset in the block and state are nonzero. -/
 theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]

@@ -6,8 +6,11 @@ public import EthLib.Consensus.Proofs.DirectSafety.SignedSafety
 /-!
 # Accountable safety counted by index
 
-The headline bounds of direct accountable safety, with validators named by their index in the
-registry of the shared prefix and weighed by their own effective balance.
+The headline bounds of direct accountable safety.
+
+Validators are named by their index in the registry of the shared prefix.
+
+They are weighed by their own effective balance.
 
 Each follows from its form keyed by BLS key, since the keys of a run from genesis are distinct.
 -/
@@ -20,8 +23,9 @@ open Base Cryptography.Bls
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- The unslashed active indices of `x` whose key at `x` signed two different roots of conflicting
-objects.
+/-- The unslashed active indices of `x` whose key at `x` signed two roots of conflicting objects.
+
+The two roots are different.
 
 They are the indices whose key at `x` is among the signers of conflicting objects. -/
 noncomputable def signedConflictIndices (config : Config) (genesisRoot : Root)
@@ -58,8 +62,11 @@ theorem stake_signedConflictKeys {x : ForkedBeaconState preset} {genesisRoot : R
 
 /-- Direct accountable safety, counted by index.
 
-The unslashed active stake at `x` is at most three times the stake of the accountable indices,
-plus twice the larger drift of the two tails.
+The unslashed active stake at `x` is at most the sum of two terms.
+
+The first is three times the stake of the accountable indices.
+
+The second is twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header of the runs, or a header or state has root zero.
 
@@ -122,8 +129,11 @@ theorem accountable_safety_third_indices {g x a b : ForkedBeaconState preset}
 
 /-- Direct accountable safety for the signers of conflicting objects, counted by index.
 
-The unslashed active stake at `x` is at most three times the stake of the signing indices, plus
-twice the larger drift of the two tails.
+The unslashed active stake at `x` is at most the sum of two terms.
+
+The first is three times the stake of the signing indices.
+
+The second is twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
@@ -172,8 +182,11 @@ theorem accountable_safety_signed_indices {g x a b : ForkedBeaconState preset}
 
 /-- Direct accountable safety for the signers of conflicting objects, counted by index, before PQ.
 
-The unslashed active stake at `x` is at most three times the stake of the signing indices, plus
-twice the larger drift of the two tails.
+The unslashed active stake at `x` is at most the sum of two terms.
+
+The first is three times the stake of the signing indices.
+
+The second is twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
@@ -265,8 +278,9 @@ theorem accountable_safety_signed_third_indices {g x a b : ForkedBeaconState pre
   exact accountable_safety_signed_third shared left right parameters genesis enoughA enoughB
     ordered conflict upgraded aggregate single stark proofs xmssSingle stableA stableB
 
-/-- Direct accountable safety for the signers of conflicting objects, one-third form, by index,
-before PQ.
+/-- One-third form of direct accountable safety by index, before PQ.
+
+It is for the signers of conflicting objects.
 
 The signing indices hold at least a third of the unslashed active stake at `x`.
 

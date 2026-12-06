@@ -347,8 +347,11 @@ def validateElided (w : NetworkBlobTransaction) : Except NetworkError Unit := do
   let hashes := w.tx.blobVersionedHashes
   -- EIP-8141: only a frame transaction with versioned hashes comes in a network form.
   --
-  -- EthLib's reading: EIP-8070 names blob transactions only, and EIP-8141 sends a frame
-  -- transaction with blobs exactly as a blob transaction, so its blobs are elided too.
+  -- EthLib's reading: EIP-8070 names blob transactions only.
+  --
+  -- EIP-8141 sends a frame transaction with blobs exactly as a blob transaction.
+  --
+  -- So its blobs are elided too.
   checkCarriesBlobs w
   -- EIP-8070: PooledTransactions of eth/72 writes the blobs of a blob transaction as `[]`.
   unless w.blobs.isEmpty do throw (.blobsNotElided w.blobs.length)

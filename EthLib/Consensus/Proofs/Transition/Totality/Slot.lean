@@ -61,8 +61,9 @@ Before Gloas the step succeeds without a next slot.
 
 The hypothesis is kept at every fork, so that a run of slots can supply it.
 
-The SSZ type of the state is assumed a lawful projection, which holds when its fixed lengths
-are positive. -/
+The SSZ type of the state is assumed a lawful projection.
+
+That holds when its fixed lengths are positive. -/
 theorem processSlot_total [LawfulSszProjection (BeaconState preset fork)]
     -- The circular buffers of roots must have a positive length.
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat] (fits : state.slot.toNat + 1 < 2 ^ 64) :
@@ -181,8 +182,9 @@ theorem processHistoricalSummariesUpdate_total (capella : .shapella ≤ fork)
 
 The epoch transition runs on the state with the roots of the slot cached.
 
-The SSZ type of the state is assumed a lawful projection, and the buffers of roots have a
-positive length. -/
+The SSZ type of the state is assumed a lawful projection.
+
+The buffers of roots have a positive length. -/
 theorem advanceSlot_exists_ok {config : Config} {checks : SignatureChecks}
     [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
     (fits : state.slot.toNat + 1 < 2 ^ 64)

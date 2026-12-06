@@ -45,7 +45,9 @@ theorem computeDepositPubkey_legacy (tag : Vector UInt8 16) (payload : Base.Byte
   intro legacy
   simp [computeDepositPubkey, (isLegacyPubkey_append_iff tag payload).2 legacy]
 
-/-- The request form of a leanXMSS key reads back as that key, so distinct keys have distinct forms. -/
+/-- The request form of a leanXMSS key reads back as that key.
+
+So distinct keys have distinct forms. -/
 theorem requestPubkey_injective : Function.Injective requestPubkey := fun one two same => by
   have back :=
     congrArg (fun key : Cryptography.Bls.BLSPubkey => computeDepositPubkey key.bytes) same

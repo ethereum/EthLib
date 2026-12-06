@@ -9,15 +9,17 @@ import EthLib.Consensus.Proofs.Transition.ChainRoots
 /-!
 # Proofs: distinct validator keys across the upgrade to PQ
 
-The upgrade to PQ rewrites the key field of each validator, so the keys before it are no prefix
-of the keys after it.
+The upgrade to PQ rewrites the key field of each validator.
+
+So the keys before it are no prefix of the keys after it.
 
 The keys stay distinct along a run from genesis at every fork.
 
 The only exception is two BLS keys that derive one legacy leanXMSS key, a collision of Keccak-256.
 
-Heze keeps the PQ registrations free of two equal keys, and the upgrade drops a registration of
-the legacy key of a validator.
+Heze keeps the PQ registrations free of two equal keys.
+
+The upgrade drops a registration of the legacy key of a validator.
 -/
 
 @[expose] public section

@@ -8,8 +8,9 @@ public import EthLib.Consensus.Proofs.HonestProposer
 
 A STARK proof of leanVM proves a set of claims: each claim says that a key signed a message.
 
-By default a node publishes the sorted union of the claims it covers, once each, as leanVM's
-[recursive aggregation][leanvm] says.
+By default a node publishes the sorted union of the claims it covers, once each.
+
+That is what leanVM's [recursive aggregation][leanvm] says.
 
 Checks of this kind accept a proof for statements when it proves exactly their claims.
 

@@ -130,8 +130,9 @@ The 48-byte key field reads back as the request form of the leanXMSS key.
 /--
 The fields that the layout at a fork omits are the ones its decoding gives back.
 
-From PQ the 48-byte key is the request form of the leanXMSS key; before PQ, the leanXMSS key and
-the VRF root are zero.
+From PQ the 48-byte key is the request form of the leanXMSS key.
+
+Before PQ, the leanXMSS key and the VRF root are zero.
 -/
 def KeysAt (fork : Fork) (validator : Validator) : Prop :=
   if .pq ≤ fork then validator.pubkey = requestPubkey validator.xmssPubkey
