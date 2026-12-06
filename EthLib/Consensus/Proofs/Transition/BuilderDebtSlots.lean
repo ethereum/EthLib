@@ -111,6 +111,7 @@ private theorem builderEpochFrameLaws : EpochFrameLaws (@BuilderFrame preset for
   syncCommittees _ _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   proposerLookahead _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   ptcWindow _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  aggregationWindow _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Applying a pending deposit keeps the builder fields and the two slots. -/
 theorem builderFrame_applyPendingDeposit {deposit : PendingDeposit}

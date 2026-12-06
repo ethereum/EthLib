@@ -965,7 +965,7 @@ theorem effectiveRise_le
     let flagWeight := (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum
     let seatReward := if .altair ≤ P.fork then ((syncParticipantReward state).toOption.getD 0).toNat
       else 0
-    let seats (i : ℕ) := if altair : .altair ≤ P.fork then
+    let seats (i : ℕ) := if altair : .altair ≤ P.fork ∧ P.fork < .pq then
         ((state.currentSyncCommittee altair).value.pubkeys.toList.filter fun key =>
           (validator i).any (·.pubkey == key)).length
       else 0
@@ -1504,9 +1504,10 @@ theorem effectiveRise_le
     simp only [syncZ, sync, seatRewardZeq]
     congr 1
     simp only [seatsZ, seats]
-    rw [dite_eq_left_of_eq_true (eq_true altair), dite_eq_left_of_eq_true (eq_true altair)]
-    refine seats_eq altair altair ?_ (pubkeyZP i inside)
-    rw [committeeZ altair altair, committeeP altair altair]
+    have during : .altair ≤ F ∧ F < .pq := ⟨altair, invP.beforePq⟩
+    rw [dite_eq_left_of_eq_true (eq_true during), dite_eq_left_of_eq_true (eq_true during)]
+    refine seats_eq during during ?_ (pubkeyZP i inside)
+    rw [committeeZ altair altair during.2, committeeP altair altair during.2]
   have baseZeq : ∀ i < r.validators.data.size, baseZ i = base i := by
     intro i inside
     have small : (UInt64.ofNat i).toNat = i := by

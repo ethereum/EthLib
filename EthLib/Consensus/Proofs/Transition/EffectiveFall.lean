@@ -754,11 +754,11 @@ private theorem syncFold_floor {j : Nat} {reward proposerReward : Nat} {chosen :
       | (rw [Nat.add_mul, Nat.one_mul]; omega)
       | omega
 
-/-- From Altair, the sync aggregate lowers the balance of a validator by a bounded amount.
+/-- From Altair to Heze, the sync aggregate lowers the balance of a validator by a bounded amount.
 
 That amount is at most the participant reward for each of its seats in the current committee. -/
 private theorem syncAggregate_floor {f : Fork} {s t : BeaconState preset f}
-    {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
+    {altair : .altair ≤ f ∧ f < .pq} {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks s altair aggregate = .ok t)
     {index : Nat} {validator : Validator} (found : s.validators.data[index]? = some validator) :
     ∃ reward : Gwei, syncParticipantReward s = .ok reward ∧
@@ -995,10 +995,10 @@ private theorem block_floor {f : Fork}
     (unslashed : ∀ w, t.validators.data[v.toNat]? = some w → w.slashed = false) :
     min (actualBalanceAt ⟨f, s⟩ v.toNat) val.effectiveBalance.toNat ≤
       actualBalanceAt ⟨f, t⟩ v.toNat +
-        -- From Altair, the first amount is its seats times the sync participant reward.
+        -- From Altair to Heze, the first amount is its seats times the sync participant reward.
         --
         -- That reward is read after the block.
-        (if altair : .altair ≤ f then syncSeats t altair v.toNat *
+        (if altair : .altair ≤ f ∧ f < .pq then syncSeats t altair v.toNat *
           ((syncParticipantReward t).toOption.getD 0).toNat else 0) +
         -- The second is what the queued partial withdrawals pay it.
         min (blockQueuePaid (config := config) (checks := checks) s block v)
@@ -1107,11 +1107,10 @@ private theorem block_floor {f : Fork}
         (Nat.lt_of_not_le electra) operatedOk (Array.getElem?_eq_some_iff.mp inputFound).1
         lastClear)
   have syncFloor : actualBalanceAt ⟨f, last⟩ v.toNat ≤ actualBalanceAt ⟨f, t⟩ v.toNat +
-      (if altair : .altair ≤ f then syncSeats t altair v.toNat *
+      (if altair : .altair ≤ f ∧ f < .pq then syncSeats t altair v.toNat *
         ((syncParticipantReward t).toOption.getD 0).toNat else 0) := by
     split at synced
-    · rename_i during
-      have altair := during.1
+    · rename_i altair
       obtain ⟨_, syncedEq⟩ := processSyncAggregate_eq synced
       obtain ⟨w, lastFound, samePubkey⟩ := validators_getElem?_of_validatorKeys_prefix
         (frame_processOperations operatedOk).pubkeysPrefix inputFound
@@ -1126,7 +1125,7 @@ private theorem block_floor {f : Fork}
           rw [syncedEq]
           rfl
         simp only [same, rewardOk, Except.toOption, Option.getD_some]
-      simp only [altair, ↓reduceDIte, seats, ← rewardValue]
+      simp only [altair, seats, ← rewardValue]
       exact floor
     · simp only [pure, Except.pure, Except.ok.injEq] at synced
       subst synced
@@ -1203,6 +1202,7 @@ private theorem partialsEpochFrameLaws : EpochFrameLaws (@PartialsSame preset fo
   syncCommittees _ _ _ := fun _ => rfl
   proposerLookahead _ _ := fun _ => rfl
   ptcWindow _ _ := fun _ => rfl
+  aggregationWindow _ _ := fun _ => rfl
 
 /-- From Altair, the epoch transition keeps the queue. -/
 private theorem partialsSame_processEpoch (altair : .altair ≤ fork)
@@ -2288,7 +2288,7 @@ theorem effectiveFall_le
     let base (i : ℕ) := ((getBaseReward state totalGwei (UInt64.ofNat i)).toOption.getD 0).toNat
     let seatReward := if .altair ≤ P.fork then ((syncParticipantReward state).toOption.getD 0).toNat
       else 0
-    let seats (i : ℕ) := if altair : .altair ≤ P.fork then
+    let seats (i : ℕ) := if altair : .altair ≤ P.fork ∧ P.fork < .pq then
         ((state.currentSyncCommittee altair).value.pubkeys.toList.filter fun key =>
           (validator i).any (·.pubkey == key)).length
       else 0
@@ -2371,7 +2371,7 @@ theorem effectiveFall_le
   have readsAt : ∀ {w : ForkedBeaconState preset} (run : Run config checks R w),
       getCurrentEpoch w.state = getCurrentEpoch R.state →
       (w.fork = R.fork ∧ validatorKeys R.state <+: validatorKeys w.state ∧
-        ∀ (altair : .altair ≤ w.fork) (altair' : .altair ≤ R.fork),
+        ∀ (altair : .altair ≤ w.fork ∧ w.fork < .pq) (altair' : .altair ≤ R.fork ∧ R.fork < .pq),
           (w.state.currentSyncCommittee altair).value.pubkeys.toList =
             (R.state.currentSyncCommittee altair').value.pubkeys.toList) ∧
       EffectiveKept R.state w.state ∧
@@ -2380,8 +2380,8 @@ theorem effectiveFall_le
         isActiveAt R.state (getCurrentEpoch R.state) i :=
     fun run same => ⟨⟨Run.fork_eq_of_same_epoch run same,
         (validatorKeys_prefix_and_distinct_of_chainSteps run.chainSteps).1,
-        fun altair altair' => Run.currentSyncCommittee_eq_of_same_epoch run same altair
-          altair'⟩,
+        fun altair altair' => Run.currentSyncCommittee_eq_of_same_epoch run same altair.1
+          altair'.1 altair.2⟩,
       run.effectiveKept_of_same_epoch same, run.registryLifecycle.size_le,
       fun i => activeKept_of_chainSteps run.chainSteps _
         (getCurrentEpoch_le_activityFixedEpoch _) i⟩
@@ -2467,15 +2467,15 @@ theorem effectiveFall_le
     -- The sync amount of the validator, read at any state of the epoch.
     have syncAt : ∀ {w : ForkedBeaconState preset} (toW : Run config checks R w)
         (wEpoch : getCurrentEpoch w.state = getCurrentEpoch R.state)
-        (altairW : .altair ≤ w.fork),
+        (altairW : .altair ≤ w.fork ∧ w.fork < .pq),
         syncSeats w.state altairW v.toNat *
           ((syncParticipantReward w.state).toOption.getD 0).toNat = sync v.toNat := by
       intro w toW wEpoch altairW
       obtain ⟨⟨fEq, keysW, committeeW⟩, keptW, growsW, activeW⟩ := readsAt toW wEpoch
-      have altairR : .altair ≤ R.fork := fEq ▸ altairW
-      have altairP : .altair ≤ P.fork := by rw [PT, RT]; exact altairR
+      have altairR : .altair ≤ R.fork ∧ R.fork < .pq := fEq ▸ altairW
+      have altairP : .altair ≤ P.fork ∧ P.fork < .pq := by rw [PT, RT]; exact altairR
       have seatsSame : syncSeats w.state altairW v.toNat = seats v.toNat := by
-        simp only [seats, altairP, dite_true, syncSeats]
+        simp only [seats, altairP, syncSeats]
         refine seats_eq altairW altairP ?_ ?_
         · rw [committeeW altairW altairR, committeeP altairP altairR]
         · obtain ⟨u, readW, keyW⟩ := validators_getElem?_of_validatorKeys_prefix keysW foundR

@@ -107,5 +107,13 @@ theorem EpochStage.Edge.slashingsHistory {stage : EpochStage} {s t : BeaconState
       exact ⟨rfl, rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl, rfl⟩
+  case aggregationWindow =>
+    split at edge
+    · simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+        Except.ok.injEq] at edge
+      obtain ⟨_, _, rfl⟩ := edge
+      exact ⟨rfl, rfl, rfl⟩
+    · subst edge
+      exact ⟨rfl, rfl, rfl⟩
 
 end EthLib.Consensus

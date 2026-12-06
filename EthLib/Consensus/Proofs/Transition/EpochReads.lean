@@ -105,7 +105,7 @@ theorem syncParticipantReward_toNat {fork : Fork} {state : BeaconState preset fo
   rfl
 
 /-- The seats of a validator in the current sync committee: the members that hold its key. -/
-def syncSeats {fork : Fork} (state : BeaconState preset fork) (altair : .altair ≤ fork)
+def syncSeats {fork : Fork} (state : BeaconState preset fork) (altair : .altair ≤ fork ∧ fork < .pq)
     (i : ℕ) : ℕ :=
   ((state.currentSyncCommittee altair).value.pubkeys.toList.filter fun key =>
     (state.validators.data[i]?).any (·.pubkey == key)).length
@@ -125,7 +125,7 @@ private theorem length_filter_zipIdx {α : Type} [BEq α] [LawfulBEq α] (l : Li
 
 /-- The seats of a validator are as many as the seats that the duties of the beacon API list. -/
 theorem syncSeats_eq_length {fork : Fork} (state : BeaconState preset fork)
-    (altair : .altair ≤ fork) {i : ℕ} {validator : Validator}
+    (altair : .altair ≤ fork ∧ fork < .pq) {i : ℕ} {validator : Validator}
     (found : state.validators.data[i]? = some validator) :
     syncSeats state altair i =
       (BeaconApi.syncSeats (state.currentSyncCommittee altair).value validator.pubkey).length := by
@@ -534,15 +534,17 @@ theorem Run.fork_eq_of_same_epoch {x y : ForkedBeaconState preset}
       obtain ⟨cached, next, -, rfl⟩ := advanceSlotAcross_of_same_epoch ok (same.trans midEpoch.symm)
       exact prior
 
-/-- Inside one epoch, from Altair, the keys of the current sync committee stay.
+/-- Inside one epoch, from Altair to Heze, the keys of the current sync committee stay.
 
 Blocks keep the committee, and slots inside the epoch only cache the slot. -/
 theorem Run.currentSyncCommittee_eq_of_same_epoch {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
-    (altair : .altair ≤ y.fork) (altair' : .altair ≤ x.fork) :
-    (y.state.currentSyncCommittee altair).value.pubkeys.toList =
-      (x.state.currentSyncCommittee altair').value.pubkeys.toList :=
-  tail.currentSyncCommittee_eq_of_same_period (by rw [same]) altair altair'
+    (altair : .altair ≤ y.fork) (altair' : .altair ≤ x.fork) (early : y.fork < .pq) :
+    (y.state.currentSyncCommittee ⟨altair, early⟩).value.pubkeys.toList =
+      (x.state.currentSyncCommittee
+        ⟨altair', Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early⟩
+        ).value.pubkeys.toList :=
+  tail.currentSyncCommittee_eq_of_same_period (by rw [same]) altair altair' early
 
 /-- The positions active in an epoch are the same in two registries when activity stays.
 
@@ -583,7 +585,7 @@ They also hold the same key at the position of a validator.
 
 Then the seats of that validator read the same from both states. -/
 theorem seats_eq {f h : Fork} {a : BeaconState preset f} {b : BeaconState preset h}
-    (altairA : .altair ≤ f) (altairB : .altair ≤ h) {i : ℕ}
+    (altairA : .altair ≤ f ∧ f < .pq) (altairB : .altair ≤ h ∧ h < .pq) {i : ℕ}
     (keys : (a.currentSyncCommittee altairA).value.pubkeys.toList =
       (b.currentSyncCommittee altairB).value.pubkeys.toList)
     (pub : (a.validators.data[i]?).map (·.pubkey) = (b.validators.data[i]?).map (·.pubkey)) :

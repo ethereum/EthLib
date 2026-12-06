@@ -5,7 +5,7 @@ public import EthLib.Consensus.Transition.Requests
 /-!
 # `Consensus.Transition.PqRegistrations`
 
-From Heze: the PQ registrations of validators and builders that the execution layer requests.
+At Heze: the PQ registrations of validators and builders that the execution layer requests.
 
 A request that fails one of its conditions changes nothing, and a 64-bit index overflow is an error.
 
@@ -27,13 +27,13 @@ def pqKey (pqData : Vector UInt8 64) : Bytes32 :=
   -- Byte `i` of the key is byte `i` of the data.
   Vector.ofFn fun i => pqData[i.val]
 
-/-- From Heze: the state after a validator PQ registration request.
+/-- At Heze: the state after a validator PQ registration request.
 
 The validator must not have started to exit, and must have compounding credentials.
 
 The request comes from the address of those credentials, and its key is not yet registered. -/
 def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
-    (heze : .hegota ≤ fork) (request : ValidatorPQRegistrationRequest) :
+    (heze : .hegota ≤ fork ∧ fork < .pq) (request : ValidatorPQRegistrationRequest) :
     Except TransitionError (BeaconState preset fork) := do
   -- The key is that of a validator.
   let some position := findValidatorByPubkey state request.validatorPubkey | return state
@@ -57,16 +57,16 @@ def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
     | none => registrations.push registration
   return { state with validatorPqRegistrations := fun _ => ⟨registrations⟩ }
 
-/-- From Heze: the state after a builder PQ registration request.
+/-- At Heze: the state after a builder PQ registration request.
 
 The builder must not have started to exit.
 
 The request comes from the execution address of the builder, and its data is not yet registered.
 -/
 def processBuilderPqRegistrationRequest (state : BeaconState preset fork)
-    (heze : .hegota ≤ fork) (request : BuilderPQRegistrationRequest) :
+    (heze : .hegota ≤ fork ∧ fork < .pq) (request : BuilderPQRegistrationRequest) :
     Except TransitionError (BeaconState preset fork) := do
-  have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) heze
+  have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) heze.1
   -- The key is that of a builder.
   let some position := findBuilderByPubkey state gloas request.builderPubkey | return state
   -- The position fits a builder index, as for the other requests of builders.

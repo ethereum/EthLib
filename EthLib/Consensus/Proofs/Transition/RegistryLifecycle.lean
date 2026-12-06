@@ -277,6 +277,13 @@ theorem EpochStage.Edge.records {stage : EpochStage} {s t : BeaconState preset f
       obtain ⟨_, _, _, _, rfl⟩ := edge
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
+  case aggregationWindow =>
+    split at edge
+    · simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+        Except.ok.injEq] at edge
+      obtain ⟨_, _, rfl⟩ := edge
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
   all_goals simp at other
 
 /-- A stage of a list that holds none of six stages is none of them.
@@ -415,6 +422,9 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
         | (simp only [processProposerLookahead, processPtcWindow, bind_ok_iff, pure,
             Except.pure, Except.ok.injEq] at edge
            obtain ⟨_, _, _, _, rfl⟩ := edge)
+        | (simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+            Except.ok.injEq] at edge
+           obtain ⟨_, _, rfl⟩ := edge)
       exact ⟨rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl⟩

@@ -730,9 +730,9 @@ theorem dutiesResponse_attester_unknown {config : Config} {state : BeaconState p
   simp [dutiesResponse, attesterDuties, checkDutyEpoch_ok near seeded, mapped, failed, bind,
     Except.bind]
 
-/-- The sync committee of the current or the next period of the state is found. -/
+/-- Before PQ, the sync committee of the current or the next period of the state is found. -/
 private theorem syncCommitteeOf_exists {state : BeaconState preset fork}
-    (altair : .altair ≤ fork) {epoch : Epoch}
+    (altair : .altair ≤ fork) (early : fork < .pq) {epoch : Epoch}
     (period : (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat ≤
         (computeSyncCommitteePeriod preset epoch).toNat ∧
       (computeSyncCommitteePeriod preset epoch).toNat ≤
@@ -741,12 +741,12 @@ private theorem syncCommitteeOf_exists {state : BeaconState preset fork}
   unfold syncCommitteeOf syncCommitteeOfPeriod
   by_cases same : computeSyncCommitteePeriod preset epoch =
       computeSyncCommitteePeriod preset (getCurrentEpoch state)
-  · simp [same]
+  · simp [early, same]
   · have next : (computeSyncCommitteePeriod preset epoch).toNat =
         (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1 := by
       have := mt UInt64.toNat_inj.mp same
       omega
-    simp [same, next]
+    simp [early, same, next]
 
 /-- The sync duty lookup of a validator of the state succeeds. -/
 private theorem syncDuty_exists {state : BeaconState preset fork}
@@ -759,12 +759,12 @@ private theorem syncDuty_exists {state : BeaconState preset fork}
 
 /-- A sync index that names no validator gets the error of an invalid index, code 400.
 
-It needs a fork from Altair, and an epoch in the current or the next period of the state.
+It needs a fork from Altair to Heze, and an epoch in the current or the next period of the state.
 
 It needs each earlier index to name a validator. -/
 theorem dutiesResponse_sync_unknown {config : Config} {state : BeaconState preset fork}
     {epoch : Epoch} {before after : List ValidatorIndex} {index : ValidatorIndex}
-    {genesisRoot : Root} (altair : .altair ≤ fork)
+    {genesisRoot : Root} (altair : .altair ≤ fork) (early : fork < .pq)
     (period : (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat ≤
         (computeSyncCommitteePeriod preset epoch).toNat ∧
       (computeSyncCommitteePeriod preset epoch).toNat ≤
@@ -773,7 +773,7 @@ theorem dutiesResponse_sync_unknown {config : Config} {state : BeaconState prese
     (unknown : state.validators.data.size ≤ index.toNat) :
     dutiesResponse config state .sync epoch (before ++ index :: after) genesisRoot =
       .error (invalidIndex index) := by
-  obtain ⟨committee, committeeOk⟩ := syncCommitteeOf_exists altair period
+  obtain ⟨committee, committeeOk⟩ := syncCommitteeOf_exists altair early period
   obtain ⟨found, mapped⟩ := mapM_exists_ok (f := syncDuty state committee)
     fun member inside => syncDuty_exists (known member inside)
   have failed : syncDuty state committee index = .error (invalidIndex index) := by
@@ -832,14 +832,18 @@ theorem dutiesResponse_sync_error {config : Config} {state : BeaconState preset 
     exact .inr (.inl refused.symm)
   simp only [empty, Bool.false_eq_true, ↓reduceIte] at refused
   rcases bind_eq_error refused with outside | ⟨committee, -, refused⟩
-  · -- The committee of a period fails only outside the current and next periods.
+  · -- The committee of a period fails only outside the current and next periods, or from PQ.
+    by_cases early : fork < .pq
+    case neg =>
+      simp [syncCommitteeOf, syncCommitteeOfPeriod, early] at outside
+      exact .inr (.inr (.inl outside.symm))
     by_cases same : computeSyncCommitteePeriod preset epoch =
         computeSyncCommitteePeriod preset (getCurrentEpoch state)
-    · simp [syncCommitteeOf, syncCommitteeOfPeriod, same] at outside
+    · simp [syncCommitteeOf, syncCommitteeOfPeriod, early, same] at outside
     by_cases next : (computeSyncCommitteePeriod preset epoch).toNat =
         (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1
-    · simp [syncCommitteeOf, syncCommitteeOfPeriod, same, next] at outside
-    simp [syncCommitteeOf, syncCommitteeOfPeriod, same, next] at outside
+    · simp [syncCommitteeOf, syncCommitteeOfPeriod, early, same, next] at outside
+    simp [syncCommitteeOf, syncCommitteeOfPeriod, early, same, next] at outside
     exact .inr (.inr (.inl outside.symm))
   rcases bind_eq_error refused with unknown | ⟨_, -, refused⟩
   · -- Each duty fails only by an index that names no validator.

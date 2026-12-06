@@ -694,11 +694,13 @@ theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
     subst edge
     exact ⟨rfl, rfl, rfl⟩
   case syncCommittees =>
-    simp only [altair, ↓reduceDIte] at edge
-    unfold processSyncCommitteeUpdates at edge
-    simp only [bind, Except.bind, pure, Except.pure] at edge
-    repeat' (split at edge <;> try cases edge)
-    all_goals exact ⟨rfl, rfl, rfl⟩
+    split at edge
+    · unfold processSyncCommitteeUpdates at edge
+      simp only [bind, Except.bind, pure, Except.pure] at edge
+      repeat' (split at edge <;> try cases edge)
+      all_goals exact ⟨rfl, rfl, rfl⟩
+    · subst edge
+      exact ⟨rfl, rfl, rfl⟩
   case proposerLookahead =>
     split at edge
     · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
@@ -711,6 +713,14 @@ theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
     split at edge
     · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
       obtain ⟨_, _, _, _, rfl⟩ := edge
+      exact ⟨rfl, rfl, rfl⟩
+    · subst edge
+      exact ⟨rfl, rfl, rfl⟩
+  case aggregationWindow =>
+    split at edge
+    · simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+        Except.ok.injEq] at edge
+      obtain ⟨_, _, rfl⟩ := edge
       exact ⟨rfl, rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl, rfl⟩

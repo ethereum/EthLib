@@ -726,7 +726,7 @@ private theorem syncRewards_ge {reward proposerReward index : Nat} {chosen : Val
 /-- The sync aggregate keeps a balance from falling.
 
 Each member with the key of the validator must have its bit set. -/
-private theorem rise_processSyncAggregate {altair : .altair ≤ fork}
+private theorem rise_processSyncAggregate {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after)
     {index : Nat} {validator : Validator} (found : state.validators.data[index]? = some validator)
@@ -776,7 +776,7 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
     --
     -- So each member of the sync committee with its key has its bit set.
     (signed : ∀ altair : .altair ≤ fork ∧ fork < .pq,
-      ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
+      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.1 = validator.pubkey → member.2 = true)
     -- From Electra a withdrawal request queues a partial withdrawal.
@@ -905,7 +905,7 @@ inductive VoterStep (config : Config) (checks : SignatureChecks) (index : Nat)
         ∀ slashed ∈ slashingIndices slashing, slashed.toNat ≠ index)
       -- From Altair to Heze each member of the current sync committee with the key has its bit set.
       (signed : ∀ altair : .altair ≤ fork ∧ fork < .pq,
-        ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
+        ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
           (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
           member.1 = key → member.2 = true)
       -- From Electra until Gloas, no withdrawal or consolidation request of it comes from the key.

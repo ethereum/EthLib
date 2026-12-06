@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.AggregationCommittee
 public import EthLib.Consensus.Proposers
 public import EthLib.Consensus.Transition.BuilderPayments
 public import EthLib.Consensus.Transition.EpochParticipation
@@ -131,14 +132,19 @@ def processEpochAltair (config : Config) (checks : SignatureChecks)
   -- The history: from Capella a summary of each span, before it a root of each span.
   let state ← if capella : .shapella ≤ fork then processHistoricalSummariesUpdate state capella
     else processHistoricalRootsUpdate state (Nat.lt_of_not_le capella)
-  -- Then the rotation of the participation flags and the update of the sync committees.
+  -- Then the rotation of the participation flags, and before PQ the update of the sync committees.
   let state := processParticipationFlagUpdates state altair
-  let state ← processSyncCommitteeUpdates state altair
+  let state ← if during : .altair ≤ fork ∧ fork < .pq then
+      processSyncCommitteeUpdates state during
+    else pure state
   -- From Fulu, the lookahead of proposers moves on, as EIP-7917 specifies.
   let state ← (if fulu : .fusaka ≤ fork then liftAccessor (processProposerLookahead state fulu)
     else pure state)
   -- From Gloas, the window of payload committees moves on, as EIP-7732 specifies; it comes last.
-  if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow config state gloas)
+  let state ← if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow config state gloas)
+    else pure state
+  -- From PQ, the window of aggregation committees moves on, as EIP-8530 specifies.
+  if pq : .pq ≤ fork then liftAccessor (processAggregationCommitteeWindow config state pq)
   else pure state
 
 /-- The state after the epoch transition.
@@ -268,7 +274,7 @@ def processBlockAltair (config : Config) (checks : SignatureChecks)
   -- Then the operations.
   let state ← processOperations config checks state block.body parentSlot
   -- The sync aggregate comes last.
-  processSyncAggregate config checks state altair.1 (block.body.syncAggregate altair)
+  processSyncAggregate config checks state altair (block.body.syncAggregate altair)
 
 /-- The state after a block.
 

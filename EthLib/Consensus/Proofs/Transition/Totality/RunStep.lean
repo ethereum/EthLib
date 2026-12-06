@@ -438,7 +438,8 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
           (lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
         Nat.mul_le_mul_right _ (by omega)
       have loadRoom := conditions.loadRoom
-      exact processEpoch_total_of_electra conditions.valid electra conditions.positive
+      exact processEpoch_total_of_electra conditions.valid electra invariant.beforePq
+        conditions.positive
         conditions.configPositive conditions.roots conditions.bands fitted conditions.half
         conditions.lookahead conditions.members last room (by omega) (by omega)
         (loadLe.trans load.1) shaped.balancesMatch shaped.participationMatches

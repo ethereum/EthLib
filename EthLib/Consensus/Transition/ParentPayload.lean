@@ -121,18 +121,18 @@ def settleParentPayment (state : BeaconState preset fork) (gloas : .glamsterdam 
       .ok { state with builderPendingWithdrawals := fun _ => ⟨withdrawals⟩ }
     else .ok state
 
-/-- From Heze: the state after the PQ registration requests of a payload.
+/-- At Heze: the state after the PQ registration requests of a payload.
 
 The registrations of validators run first, then those of builders.
 
-Before Heze nothing changes. -/
+At other forks nothing changes. -/
 def processParentPqRegistrations (state : BeaconState preset fork)
     (requests : ExecutionRequests preset fork) :
     Except TransitionError (BeaconState preset fork) :=
-  if heze : .hegota ≤ fork then do
-    let state ← (requests.validatorPqRegistrations heze).data.foldlM
+  if heze : .hegota ≤ fork ∧ fork < .pq then do
+    let state ← (requests.validatorPqRegistrations heze.1).data.foldlM
       (processValidatorPqRegistrationRequest · heze ·) state
-    (requests.builderPqRegistrations heze).data.foldlM
+    (requests.builderPqRegistrations heze.1).data.foldlM
       (processBuilderPqRegistrationRequest · heze ·) state
   else return state
 

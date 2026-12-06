@@ -174,6 +174,7 @@ private theorem growsLaws : EpochFrameLaws (@FlagKeeps preset fork) where
   syncCommittees _ _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
   proposerLookahead _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
   ptcWindow _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
+  aggregationWindow _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
 
 /-- From Altair an attestation credits the proposer of the slot its reward, and nothing else.
 
@@ -1101,7 +1102,7 @@ private theorem steady_processBlockExecution {engine : ExecutionEngine preset fo
   refine ⟨stepKeeps_processBlockExecution computed, ?_⟩
   exact effectiveKept_data (congrArg (·.data) (processBlockExecution_validators computed))
 
-private theorem kept_processSyncAggregate {altair : .altair ≤ fork}
+private theorem kept_processSyncAggregate {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks s altair aggregate = .ok t) : Kept s t :=
   ⟨(frame_processSyncAggregate computed).toFrame, payloadInputsLaws.processSyncAggregate computed,
@@ -1166,7 +1167,8 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       -- The sync committee pays and charges each member a bounded amount.
       --
       -- That amount is at most its seats times the participant reward.
-      (∀ altair : .altair ≤ fork, (∀ v, sync v ≤ syncSeats t altair v.toNat * syncRewardAt s) ∧
+      (∀ altair : .altair ≤ fork ∧ fork < .pq,
+        (∀ v, sync v ≤ syncSeats t altair v.toNat * syncRewardAt s) ∧
         share ≤ preset.SYNC_COMMITTEE_SIZE.toNat * (syncRewardAt s * PROPOSER_WEIGHT.toNat /
           (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat))) ∧
       -- Before Altair no sync committee moves a balance, and no attestation credits the proposer.
@@ -1273,7 +1275,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       (0 < share → getBeaconProposerIndex operated = .ok proposer') ∧
       Ledger operated t ∅ ∅ sync (fun v => if v = proposer' then share else 0) 0 ∧
       Kept operated t ∧ FlagKeeps operated t ∧ IndexKept operated t ∧
-      (∀ altair : .altair ≤ fork,
+      (∀ altair : .altair ≤ fork ∧ fork < .pq,
         (∀ v, sync v ≤ syncSeats t altair v.toNat * syncRewardAt s) ∧
         share ≤ preset.SYNC_COMMITTEE_SIZE.toNat * (syncRewardAt s * PROPOSER_WEIGHT.toNat /
           (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat)) ∧
@@ -1301,7 +1303,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       refine ⟨0, 0, 0, fun positive => absurd positive (Nat.lt_irrefl 0), ?_, Kept.refl _,
         FlagKeeps.refl _, IndexKept.refl _,
         fun altair => ⟨fun _ => Nat.zero_le _, Nat.zero_le _,
-          fun before => absurd ⟨altair, before⟩ outside⟩,
+          fun _ => absurd altair outside⟩,
         fun _ => ⟨rfl, rfl⟩⟩
       rw [show (fun v : ValidatorIndex => if v = 0 then (0 : ℕ) else 0) = 0 from
         funext fun v => by simp]
@@ -1330,7 +1332,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
     0 + other + fun v => if v = proposer' then share else 0, 0 + slash + 0, deposit,
     if 0 < share then proposer' else proposer, credit, share,
     whole, by simpa using paidCount, ?_, ?_, ops.deposited, keysCount, ?_, ?_, ?_, ?_, ?_,
-    fun during => (syncBound during.1).2.2 during.2, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    fun during => (syncBound during).2.2 during.2, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- Before Gloas the conversions come from the operations.
     -- From Gloas they come from the payload of the parent, which runs first.
     have union := Finset.card_union_le convPre conv

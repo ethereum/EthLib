@@ -341,23 +341,29 @@ theorem epochSyncCommittees_aggregates {state : BeaconState preset fork}
   simp only [syncAggregates, ← List.flatMap_def]
   exact slices
 
-/-- The period lookup selects the committee of the current period or the one of the next. -/
+/-- The period lookup selects the committee of the current period or the one of the next.
+
+It selects one only before PQ, which has no sync committee. -/
 theorem syncCommitteeOf_ok {state : BeaconState preset fork} {altair : .altair ≤ fork}
     {epoch : Epoch} {committee : SyncCommittee preset}
     (committeeOk : syncCommitteeOf state altair epoch = .ok committee) :
-    committee = (state.currentSyncCommittee altair).value ∨
-      committee = (state.nextSyncCommittee altair).value := by
+    ∃ early : fork < .pq, committee = (state.currentSyncCommittee ⟨altair, early⟩).value ∨
+      committee = (state.nextSyncCommittee ⟨altair, early⟩).value := by
   unfold syncCommitteeOf at committeeOk
   split at committeeOk
   · rename_i found
     cases committeeOk
     unfold syncCommitteeOfPeriod at found
-    dsimp only at found
     split at found
-    · exact .inl (Option.some.inj found).symm
-    split at found
-    · exact .inr (Option.some.inj found).symm
-    cases found
+    · rename_i early
+      refine ⟨early, ?_⟩
+      dsimp only at found
+      split at found
+      · exact .inl (Option.some.inj found).symm
+      split at found
+      · exact .inr (Option.some.inj found).symm
+      cases found
+    · cases found
   · cases committeeOk
 
 /-- Every error of the period lookup has code 400. -/
@@ -391,11 +397,12 @@ theorem epochSyncCommittees_ok_of_keys {state : BeaconState preset fork}
 
 /-- Every error of the sync committees answer has code 400 when validators hold the keys.
 
-From Altair, a validator of the registry must hold each key of the current and the next committee.
+From Altair to Heze, a validator of the registry must hold each key of the current and the next
+committee.
 
 The lookup names the first validator that holds a key, so a key may appear twice in the registry. -/
 theorem syncCommitteesResponse_error_code_of_keys {state : BeaconState preset fork}
-    (held : ∀ altair : .altair ≤ fork,
+    (held : ∀ altair : .altair ≤ fork ∧ fork < .pq,
       (∀ key ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
         ∃ validator ∈ state.validators.data, validator.pubkey = key) ∧
       (∀ key ∈ (state.nextSyncCommittee altair).value.pubkeys.toList,
@@ -417,9 +424,10 @@ theorem syncCommitteesResponse_error_code_of_keys {state : BeaconState preset fo
       -- The selected committee is one of the two, so the answer has a value.
       have keys : ∀ key ∈ committee.pubkeys.toList,
           ∃ validator ∈ state.validators.data, validator.pubkey = key := by
-        rcases syncCommitteeOf_ok committeeOk with rfl | rfl
-        · exact (held altair).1
-        · exact (held altair).2
+        obtain ⟨early, chosen⟩ := syncCommitteeOf_ok committeeOk
+        rcases chosen with rfl | rfl
+        · exact (held ⟨altair, early⟩).1
+        · exact (held ⟨altair, early⟩).2
       obtain ⟨answer, answerOk⟩ := epochSyncCommittees_ok_of_keys committeeOk keys
       rw [answerOk] at refused
       cases refused

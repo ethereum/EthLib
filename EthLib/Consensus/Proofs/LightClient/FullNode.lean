@@ -86,7 +86,7 @@ theorem createLightClientBootstrap_stateAtBlock {config : Config} {state : Beaco
     state.slot = state.latestBlockHeader.slot := by
   unfold createLightClientBootstrap at created
   simp only [bind_ok_iff] at created
-  obtain ⟨_, -, _, -, _, atBlock, -⟩ := created
+  obtain ⟨_, -, _, -, _, -, _, atBlock, -⟩ := created
   exact Base.ensure_ok_iff.mp atBlock
 
 /-- An update has the slot of its block as its signature slot.
@@ -103,7 +103,8 @@ theorem createLightClientUpdate_signature {config : Config} {signatureFork final
       preset.MIN_SYNC_COMMITTEE_PARTICIPANTS.toNat ≤ update.syncAggregate.participants := by
   unfold createLightClientUpdate at created
   simp only [bind_ok_iff] at created
-  obtain ⟨_, -, ⟨signatureAltair⟩, -, ⟨signatureBeforePq⟩, -, _, -, _, few, _, -, _, -, _, -, _, -,
+  obtain ⟨_, -, ⟨signatureAltair⟩, -, ⟨signatureBeforePq⟩, -, _, -, _, -, _, few, _, -, _, -, _, -,
+    _, -,
     _, -, _, -, _, -, _, -,
     _, -, _, -, _, -, tail⟩ := created
   have enough := Base.ensure_ok_iff.mp few

@@ -102,6 +102,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
     (electra : .pectra ≤ fork)
+    -- The fork is before PQ, whose window of aggregation committees this theorem does not cover.
+    (early : fork < .pq)
     -- The divisors of the preset and the configuration are positive.
     (positive : preset.DivisorsPositive) (configPositive : config.DivisorsPositive)
     -- The block roots reach the previous epoch, and the hysteresis bands fit.
@@ -592,7 +594,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
         .nil)))))))))))))
   -- The sync committee is drawn at the end of a period, from the state the steps reach.
   have validatorsFlagged : flagged.validators = updated.validators := validators13
-  obtain ⟨synced, syncedOk⟩ := processSyncCommitteeUpdates_ok altair
+  have during : .altair ≤ fork ∧ fork < .pq := ⟨altair, early⟩
+  obtain ⟨synced, syncedOk⟩ := processSyncCommitteeUpdates_ok during
     (by rw [currentEpochFlagged]; omega) lookahead members
     (fun boundary => by
       have boundary : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 :=
@@ -616,7 +619,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
   have syncedTrace : EpochTrace (action config checks) (readyStages ++ [.syncCommittees])
       state synced :=
     append_iff.mpr ⟨flagged, readyTrace,
-      .cons (action_cases.mpr (by simp only [Edge, altair, ↓reduceDIte]; exact syncedOk)) .nil⟩
+      .cons (action_cases.mpr (by simp only [Edge, during, and_self, ↓reduceDIte]; exact syncedOk))
+        .nil⟩
   have currentEpochSynced : getCurrentEpoch synced = getCurrentEpoch state := by
     simp only [getCurrentEpoch, (frame_processSyncCommitteeUpdates syncedOk).slot]
     exact currentEpochFlagged
@@ -672,14 +676,19 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
       exact ⟨windowed, action_cases.mpr (by simp only [Edge, gloas, ↓reduceDIte]; exact ok)⟩
     · exact ⟨moved, action_cases.mpr (by simp only [Edge, gloas, ↓reduceDIte])⟩
   refine ⟨windowed, ?_⟩
-  have whole : epochStages = readyStages ++ [.syncCommittees, .proposerLookahead, .ptcWindow] :=
+  have whole : epochStages =
+      readyStages ++ [.syncCommittees, .proposerLookahead, .ptcWindow, .aggregationWindow] :=
     rfl
   rw [processEpoch_eq_run, whole]
   obtain ⟨middle, ready, last⟩ := append_iff.mp movedTrace
   obtain _ | ⟨first, rest⟩ := last
   obtain _ | ⟨second, rest⟩ := rest
   cases rest
+  -- Before PQ the window of aggregation committees keeps the state.
+  have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt early
+  have aggregated : action config checks .aggregationWindow windowed = .ok windowed := by
+    simp only [action, notPq, ↓reduceDIte, pure, Except.pure]
   exact run_ok_iff.mpr (append_iff.mpr ⟨middle, ready,
-    .cons first (.cons second (.cons windowedOk .nil))⟩)
+    .cons first (.cons second (.cons windowedOk (.cons aggregated .nil)))⟩)
 
 end EthLib.Consensus

@@ -88,6 +88,7 @@ private theorem slashFlags_epochLaws :
   syncCommittees _ _ _ := slashFlags_of_validators
   proposerLookahead _ _ := slashFlags_of_validators
   ptcWindow _ _ := slashFlags_of_validators
+  aggregationWindow _ _ := slashFlags_of_validators
 
 /-- Every stage in the shared epoch schedule preserves the default-false slashing flag. -/
 private theorem slashFlags_processEpoch {config : Config} {checks : SignatureChecks}

@@ -883,6 +883,8 @@ structure EpochBaseLaws (R : BeaconState preset fork → BeaconState preset fork
   syncCommittees : ∀ state current next,
     R state { state with currentSyncCommittee := current, nextSyncCommittee := next }
   ptcWindow : ∀ state window, R state { state with ptcWindow := window }
+  aggregationWindow : ∀ state window,
+    R state { state with aggregationCommitteeWindow := window }
 
 /-- The base laws, plus a write of the RANDAO mixes and a write of the lookahead of proposers. -/
 structure EpochStepLaws (R : BeaconState preset fork → BeaconState preset fork → Prop) : Prop
@@ -935,6 +937,7 @@ theorem mutatorEpochFrameLaws : EpochFrameLaws (@MutatorFrame preset fork) where
   syncCommittees _ _ _ := ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
   proposerLookahead _ _ := ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
   ptcWindow _ _ := ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
+  aggregationWindow _ _ := ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
 
 /-- The block frame satisfies the frame laws of the epoch steps, since each mutator frame is one. -/
 theorem blockEpochFrameLaws : EpochFrameLaws (@BlockFrame preset fork) where
@@ -964,6 +967,8 @@ theorem blockEpochFrameLaws : EpochFrameLaws (@BlockFrame preset fork) where
   proposerLookahead state lookahead :=
     (mutatorEpochFrameLaws.proposerLookahead state lookahead).toBlockFrame
   ptcWindow state window := (mutatorEpochFrameLaws.ptcWindow state window).toBlockFrame
+  aggregationWindow state window :=
+    (mutatorEpochFrameLaws.aggregationWindow state window).toBlockFrame
 
 /-- Two relations that satisfy the laws of the steps satisfy them together. -/
 theorem EpochStepLaws.and {R S : BeaconState preset fork → BeaconState preset fork → Prop}
@@ -992,6 +997,8 @@ theorem EpochStepLaws.and {R S : BeaconState preset fork → BeaconState preset 
   syncCommittees state current next :=
     ⟨one.syncCommittees state current next, two.syncCommittees state current next⟩
   ptcWindow state window := ⟨one.ptcWindow state window, two.ptcWindow state window⟩
+  aggregationWindow state window :=
+    ⟨one.aggregationWindow state window, two.aggregationWindow state window⟩
   randaoMixes state mixes := ⟨one.randaoMixes state mixes, two.randaoMixes state mixes⟩
   proposerLookahead state lookahead :=
     ⟨one.proposerLookahead state lookahead, two.proposerLookahead state lookahead⟩
@@ -1079,7 +1086,8 @@ theorem applySyncReward {reward proposerReward : Gwei}
   · obtain ⟨run, rfl⟩ := applySyncReward_ok_of_signed signed computed
     exact laws.trans (laws.increaseBalance run.raisedOk) (laws.increaseBalance run.paidOk)
 
-theorem processSyncAggregate {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
+theorem processSyncAggregate {altair : .altair ≤ fork ∧ fork < .pq}
+    {aggregate : SyncAggregate preset}
     (computed : Consensus.processSyncAggregate config checks state altair aggregate = .ok after) :
     R state after := by
   obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
@@ -1875,7 +1883,8 @@ theorem frame_applySyncReward {reward proposerReward : Gwei}
     BlockFrame state after :=
   blockEpochFrameLaws.applySyncReward computed
 
-theorem frame_processSyncAggregate {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
+theorem frame_processSyncAggregate {altair : .altair ≤ fork ∧ fork < .pq}
+    {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
     BlockFrame state after :=
   blockEpochFrameLaws.processSyncAggregate computed
@@ -2257,7 +2266,7 @@ theorem processBlock_operationsInput {block : BeaconBlock preset fork}
       processOperations config checks input block.body state.latestBlockHeader.slot = .ok last ∧
       BlockFrame last after ∧
       (if altair : .altair ≤ fork ∧ fork < .pq then
-          processSyncAggregate config checks last altair.1 (block.body.syncAggregate altair)
+          processSyncAggregate config checks last altair (block.body.syncAggregate altair)
         else pure last) = .ok after := by
   unfold processBlock at computed
   split at computed
@@ -2582,7 +2591,7 @@ theorem processParticipationRecordUpdates {before : fork < .altair}
   cases computed
   exact (laws.participationRecords _)
 
-theorem processSyncCommitteeUpdates {altair : .altair ≤ fork}
+theorem processSyncCommitteeUpdates {altair : .altair ≤ fork ∧ fork < .pq}
     (computed : Consensus.processSyncCommitteeUpdates state altair = .ok after) :
     R state after := by
   unfold Consensus.processSyncCommitteeUpdates at computed
@@ -2598,6 +2607,14 @@ theorem processPtcWindow {gloas : .glamsterdam ≤ fork}
     Except.ok.injEq] at computed
   obtain ⟨_, _, _, _, rfl⟩ := computed
   exact (laws.ptcWindow _ _)
+
+theorem processAggregationCommitteeWindow {pq : .pq ≤ fork}
+    (computed : Consensus.processAggregationCommitteeWindow config state pq = .ok after) :
+    R state after := by
+  simp only [Consensus.processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+    Except.ok.injEq] at computed
+  obtain ⟨_, _, rfl⟩ := computed
+  exact (laws.aggregationWindow _ _)
 
 end EpochBaseLaws
 
@@ -2646,6 +2663,7 @@ theorem epochEdge {stage : EpochStage}
          | exact laws.processSyncCommitteeUpdates edge
          | exact laws.processProposerLookahead edge
          | exact laws.processPtcWindow edge
+         | exact laws.processAggregationCommitteeWindow edge
        · first
          | exact laws.processHistoricalRootsUpdate edge
          | exact edge ▸ laws.refl _)
@@ -2920,7 +2938,7 @@ theorem frame_processHistoricalSummariesUpdate {capella : .shapella ≤ fork}
     MutatorFrame state after :=
   mutatorEpochFrameLaws.processHistoricalSummariesUpdate computed
 
-theorem frame_processSyncCommitteeUpdates {altair : .altair ≤ fork}
+theorem frame_processSyncCommitteeUpdates {altair : .altair ≤ fork ∧ fork < .pq}
     (computed : processSyncCommitteeUpdates state altair = .ok after) :
     MutatorFrame state after :=
   mutatorEpochFrameLaws.processSyncCommitteeUpdates computed
@@ -3030,6 +3048,8 @@ structure Invariant (state : BeaconState preset fork) : Prop where
   partialWithdrawalsInside : PartialWithdrawalsInside state
   -- Each position of the registry fits a 64-bit validator index.
   registryIndexable : state.RegistryIndexable
+  -- The fork is before PQ: the upgrade to PQ is not specified yet, so no state reaches it.
+  beforePq : fork < .pq
 
 theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
     Invariant after where
@@ -3050,6 +3070,7 @@ theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
   builderSweepStartInside := frame.builderSweepStartInside holds.builderSweepStartInside
   partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
   registryIndexable := frame.registryIndexable holds.registryIndexable
+  beforePq := holds.beforePq
 
 /-- Justification and finalization keep the checkpoints in order, and the finalized epoch rises.
 
@@ -3206,7 +3227,7 @@ theorem advanceSlot_invariant (holds : Invariant state)
       processEpoch_partialWithdrawalsInside cachedHolds.partialWithdrawalsInside epochedOk
     have indexable := processEpoch_registryIndexable cachedHolds.registryIndexable epochedOk
     refine ⟨⟨balancesMatch, exitsOrdered, ordered, ?_, whole, inside, builderInside,
-      partialsInside, indexable⟩, ?_⟩
+      partialsInside, indexable, holds.beforePq⟩, ?_⟩
     · have current' := UInt64.le_iff_toNat_le.mp current
       rw [getCurrentEpoch_toNat, cachedFrame.slot] at current'
       unfold JustifiedSettled
@@ -3218,7 +3239,7 @@ theorem advanceSlot_invariant (holds : Invariant state)
   · have step := nextSlot_epoch_of_inside sum notBoundary
     refine ⟨⟨cachedHolds.balancesMatch, cachedHolds.exitsOrdered, cachedHolds.ordered, ?_,
       cachedHolds.aligned, cachedHolds.sweepStartInside, cachedHolds.builderSweepStartInside,
-      cachedHolds.partialWithdrawalsInside, cachedHolds.registryIndexable⟩, ?_⟩
+      cachedHolds.partialWithdrawalsInside, cachedHolds.registryIndexable, holds.beforePq⟩, ?_⟩
     · have settled := UInt64.le_iff_toNat_le.mp holds.settled
       rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat] at settled
       unfold JustifiedSettled

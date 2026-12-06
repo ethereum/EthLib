@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Containers.State
 public import EthLib.Consensus.Proofs.Containers.Block
+public import EthLib.Consensus.Proofs.Containers.Preregistration
 public import EthLib.Serialization.Proofs.Ssz.Typed.RootedList
 public import EthLib.Serialization.Proofs.Ssz.Typed.RootedValue
 
@@ -46,16 +47,17 @@ theorem BeaconState.names_nodup : (BeaconState.names fork).Nodup := by
       "builders", "next_withdrawal_builder_index", "execution_payload_availability",
       "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
       "payload_expected_withdrawals", "ptc_window", "validator_pq_registrations",
-      "builder_pq_registrations"] :
-      List String).Nodup := by decide
+      "builder_pq_registrations", "validator_preregistrations", "builder_preregistrations",
+      "aggregation_committee_window"] :
+      List String).Nodup := by decide +kernel
   refine all.sublist ?_
   unfold BeaconState.names
-  exact (((((((((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
+  exact (((((((((((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
     (List.Sublist.refl _)).append (untilNames_sublist _)).append (sinceNames_sublist _)).append
     (List.Sublist.refl _)).append (sinceNames_sublist _)).append (duringNames_sublist _)).append
-    (sinceNames_sublist _)).append (sinceNames_sublist _)).append (duringNames_sublist _)).append
-    (sinceNames_sublist _)).append (sinceNames_sublist _)).append (sinceNames_sublist _)).append
-    (sinceNames_sublist _))
+    (duringNames_sublist _)).append (sinceNames_sublist _)).append (sinceNames_sublist _)).append
+    (duringNames_sublist _)).append (sinceNames_sublist _)).append (sinceNames_sublist _)).append
+    (sinceNames_sublist _)).append (duringNames_sublist _)).append (sinceNames_sublist _))
 
 /-- At Fulu, the fields of a state are those of Electra and the proposer lookahead. -/
 theorem BeaconState.names_fusaka :
@@ -205,7 +207,7 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero preset.PTC_SIZE.toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
 
--- The fields of every fork make a tuple of forty-nine, beyond the default size of the search.
+-- The fields of every fork make a tuple of fifty-four, beyond the default size of the search.
 -- Each layout of the registry omits some fields of a validator, so the state is only a projection.
 set_option synthInstance.maxSize 512 in
 instance : LawfulSszProjection (BeaconState preset fork) :=
@@ -215,22 +217,29 @@ instance : LawfulSszProjection (BeaconState preset fork) :=
       have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) gloas
       have electra : Fork.pectra ≤ fork := Nat.le_trans (by decide) gloas
       have fulu : Fork.fusaka ≤ fork := Nat.le_trans (by decide) gloas
+      by_cases pq : Fork.pq ≤ fork
+      · have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
+        exact ⟨by simp [BeaconState.activeFields, pq],
+          by simp [BeaconState.activeFields, pq, maxActiveFields], by
+          simp [BeaconState.activeFields, SszFields.descs, altair, capella, electra, fulu, gloas,
+            heze, pq, not_lt_of_switch gloas, not_lt_of_switch altair, not_lt_of_switch heze,
+            not_lt_of_switch pq]⟩
       by_cases heze : Fork.hegota ≤ fork
-      · exact ⟨by simp [BeaconState.activeFields, heze],
-          by simp [BeaconState.activeFields, heze, maxActiveFields], by
+      · exact ⟨by simp [BeaconState.activeFields, heze, pq],
+          by simp [BeaconState.activeFields, heze, pq, maxActiveFields], by
           simp [BeaconState.activeFields, SszFields.descs, altair, capella, electra, fulu, gloas,
-            heze, not_lt_of_switch gloas, not_lt_of_switch altair, not_lt_of_switch heze]⟩
-      · exact ⟨by simp [BeaconState.activeFields, heze],
-          by simp [BeaconState.activeFields, heze, maxActiveFields], by
+            heze, pq, not_lt_of_switch gloas, not_lt_of_switch altair, not_lt_of_switch heze,
+            lt_of_not_switch pq]⟩
+      · exact ⟨by simp [BeaconState.activeFields, heze, pq],
+          by simp [BeaconState.activeFields, heze, pq, maxActiveFields], by
           simp [BeaconState.activeFields, SszFields.descs, altair, capella, electra, fulu, gloas,
-            heze, not_lt_of_switch gloas, not_lt_of_switch altair, lt_of_not_switch heze]⟩)
+            heze, pq, not_lt_of_switch gloas, not_lt_of_switch altair, lt_of_not_switch heze,
+            lt_of_not_switch pq]⟩)
     ⟨by
-      by_cases altair : Fork.altair ≤ fork <;> by_cases bellatrix : Fork.bellatrix ≤ fork <;>
-        by_cases capella : Fork.shapella ≤ fork <;> by_cases electra : Fork.pectra ≤ fork <;>
-        by_cases fulu : Fork.fusaka ≤ fork <;> by_cases gloas : Fork.glamsterdam ≤ fork <;>
-        by_cases heze : Fork.hegota ≤ fork <;>
-        simp [BeaconState.names, sinceNames, untilNames, duringNames, SszFields.descs, altair,
-          bellatrix, capella, electra, fulu, gloas, heze, not_lt_of_switch, lt_of_not_switch],
+      -- One fork at a time, each presence condition is a closed fact.
+      cases fork <;>
+        simp (config := { decide := true }) [BeaconState.names, sinceNames, untilNames,
+          duringNames, SszFields.descs],
      by simp [BeaconState.names],
      BeaconState.names_nodup⟩
     (fun _ => rfl)

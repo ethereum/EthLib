@@ -64,14 +64,15 @@ theorem lightClientGindices_eq_of_lt (altair : .altair ≤ fork) (beforeGloas : 
       currentSyncCommitteeGindex, nextSyncCommitteeGindex]
     simp [gindexConcat, gindexDepth, depthFor, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
-/-- From Gloas, the state type gives the three light client indices, at every preset.
+/-- From Gloas to Heze, the state type gives the three light client indices, at every preset.
 
 The state is a progressive container, so a field sits at its place in the layout.
 
 From Heze the three eth1 fields before them are gone, so the ordinals drop by three.
 
 The places, and so the indices, stay those of Gloas. -/
-theorem lightClientGindices_eq_of_glamsterdam_le (gloas : .glamsterdam ≤ fork) :
+theorem lightClientGindices_eq_of_glamsterdam_le (gloas : .glamsterdam ≤ fork)
+    (early : fork < .pq) :
     getGeneralizedIndex (SszType.desc (BeaconState preset fork))
         [.field "finalized_checkpoint", .field "root"] = .ok (finalizedRootGindex fork) ∧
       getGeneralizedIndex (SszType.desc (BeaconState preset fork))
@@ -80,6 +81,7 @@ theorem lightClientGindices_eq_of_glamsterdam_le (gloas : .glamsterdam ≤ fork)
         [.field "next_sync_committee"] = .ok (nextSyncCommitteeGindex fork) := by
   cases fork
   all_goals try exact absurd gloas (by decide)
+  all_goals try exact absurd early (by decide)
   all_goals
     unfold SszType.desc
     simp +decide [BeaconState.instSszType, SszType.forkContainer, SszType.progressiveContainer,
@@ -93,10 +95,10 @@ theorem lightClientGindices_eq_of_glamsterdam_le (gloas : .glamsterdam ≤ fork)
 
 /-- The finalized root and the sync committees sit at the indices that the state type gives.
 
-This holds at every fork from Altair and at every preset.
+This holds at every fork from Altair to Heze and at every preset.
 
 The root is the second field of the finalized checkpoint. -/
-theorem lightClientGindices_eq (altair : .altair ≤ fork) :
+theorem lightClientGindices_eq (altair : .altair ≤ fork ∧ fork < .pq) :
     stateGindex preset fork "finalized_checkpoint" [.field "root"]
         = .ok (finalizedRootGindex fork) ∧
       stateGindex preset fork "current_sync_committee" [] =
@@ -105,19 +107,20 @@ theorem lightClientGindices_eq (altair : .altair ≤ fork) :
   -- At each fork the names of the fields are those that the two forms above read.
   unfold stateGindex SszType.getGeneralizedIndex
   cases fork
-  all_goals try exact absurd altair (by decide)
+  all_goals try exact absurd altair.1 (by decide)
+  all_goals try exact absurd altair.2 (by decide)
   all_goals first
     | exact lightClientGindices_eq_of_lt (by decide) (by decide)
-    | exact lightClientGindices_eq_of_glamsterdam_le (by decide)
+    | exact lightClientGindices_eq_of_glamsterdam_le (by decide) (by decide)
 
-/-- At every fork from Altair, the next committee node is the root of the state's next committee.
+/-- From Altair to Heze, the next committee node is the root of the state's next committee.
 
 The next committee branch of an update opens this node against the attested state root.
 
 It holds for every state whose type is a lawful projection, with a nonempty committee. -/
 theorem BeaconState.nodeRoot_nextSyncCommittee
     [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    (altair : .altair ≤ fork) (state : BeaconState preset fork) {root : Bytes32}
+    (altair : .altair ≤ fork ∧ fork < .pq) (state : BeaconState preset fork) {root : Bytes32}
     (rooted : SszType.hashTreeRoot (state.nextSyncCommittee altair) = .ok root) :
     nodeRoot (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
       (nextSyncCommitteeGindex fork) = .ok ⟨root.toArray⟩ := by
@@ -127,7 +130,8 @@ theorem BeaconState.nodeRoot_nextSyncCommittee
     have inner := PathSelects.root
       ((SszType.hashTreeRoot_ok_iff (α := Rooted (SyncCommittee preset))).mp rooted)
     cases fork
-    all_goals try exact absurd altair (by decide)
+    all_goals try exact absurd altair.1 (by decide)
+    all_goals try exact absurd altair.2 (by decide)
     -- The kind of the container is read off its shape first, so no legality check is evaluated.
     all_goals first
       | show PathSelects (.container _ _) _ _ _
@@ -138,14 +142,14 @@ theorem BeaconState.nodeRoot_nextSyncCommittee
           (LawfulSszProjection.fits state) rfl rfl rfl inner
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).2.2
 
-/-- At every fork from Altair, the current committee node is the root of the current committee.
+/-- From Altair to Heze, the current committee node is the root of the current committee.
 
 The branch of a bootstrap opens this node against the state root of its beacon header.
 
 It holds for every state whose type is a lawful projection, with a nonempty committee. -/
 theorem BeaconState.nodeRoot_currentSyncCommittee
     [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    (altair : .altair ≤ fork) (state : BeaconState preset fork) {root : Bytes32}
+    (altair : .altair ≤ fork ∧ fork < .pq) (state : BeaconState preset fork) {root : Bytes32}
     (rooted : SszType.hashTreeRoot (state.currentSyncCommittee altair) = .ok root) :
     nodeRoot (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
       (currentSyncCommitteeGindex fork) = .ok ⟨root.toArray⟩ := by
@@ -155,7 +159,8 @@ theorem BeaconState.nodeRoot_currentSyncCommittee
     have inner := PathSelects.root
       ((SszType.hashTreeRoot_ok_iff (α := Rooted (SyncCommittee preset))).mp rooted)
     cases fork
-    all_goals try exact absurd altair (by decide)
+    all_goals try exact absurd altair.1 (by decide)
+    all_goals try exact absurd altair.2 (by decide)
     -- The kind of the container is read off its shape first, so no legality check is evaluated.
     all_goals first
       | show PathSelects (.container _ _) _ _ _
@@ -166,14 +171,14 @@ theorem BeaconState.nodeRoot_currentSyncCommittee
           (LawfulSszProjection.fits state) rfl rfl rfl inner
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).2.1
 
-/-- At every fork from Altair, the finality node is the finalized root of the state.
+/-- From Altair to Heze, the finality node is the finalized root of the state.
 
 The finality branch of an update opens this node against the attested state root.
 
 It holds for every state whose type is a lawful projection. -/
 theorem BeaconState.nodeRoot_finalizedCheckpoint_root
     [LawfulSszProjection (BeaconState preset fork)]
-    (altair : .altair ≤ fork) (state : BeaconState preset fork) :
+    (altair : .altair ≤ fork ∧ fork < .pq) (state : BeaconState preset fork) :
     nodeRoot (SszType.desc (BeaconState preset fork)) (SszType.toValue state)
       (finalizedRootGindex fork) = .ok ⟨state.finalizedCheckpoint.root.toArray⟩ := by
   -- Finality descends through the checkpoint field, then its root at ordinal 1.
@@ -188,7 +193,8 @@ theorem BeaconState.nodeRoot_finalizedCheckpoint_root
       [.field "finalized_checkpoint", .field "root"]
       ⟨state.finalizedCheckpoint.root.toArray⟩ := by
     cases fork
-    all_goals try exact absurd altair (by decide)
+    all_goals try exact absurd altair.1 (by decide)
+    all_goals try exact absurd altair.2 (by decide)
     -- The kind of the container is read off its shape first, so no legality check is evaluated.
     all_goals first
       | show PathSelects (.container _ _) _ _ _

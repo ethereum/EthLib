@@ -270,25 +270,29 @@ def getUpcomingProposalSlots (state : BeaconState preset fork) (gloas : .glamste
 
 /-- From Altair: whether a validator serves on the sync committee of the period of an epoch.
 
-It fails for a period other than the current one or the next. -/
+It fails for a period other than the current one or the next.
+
+From PQ there is no sync committee, so no validator serves on one. -/
 def isAssignedToSyncCommittee (state : BeaconState preset fork) (altair : .altair ≤ fork)
     (epoch : Epoch) (validatorIndex : ValidatorIndex) : Except ValidatorDutyError Bool := do
-  -- The period `p = floor(e / EPOCHS_PER_SYNC_COMMITTEE_PERIOD)` of the epoch `e`.
-  let period := computeSyncCommitteePeriod preset epoch
-  -- The period `q` of the current epoch.
-  let currentPeriod := computeSyncCommitteePeriod preset (getCurrentEpoch state)
-  -- `p` is `q` or `q + 1`, since the state holds only those two committees.
-  let nextPeriod ← (addChecked currentPeriod 1).mapError .arith
-  unless period = currentPeriod ∨ period = nextPeriod do
-    throw (.periodOutOfRange period currentPeriod)
-  -- The key of the validator.
-  let pubkey := (← (getValidator state validatorIndex).mapError .accessor).pubkey
-  -- In period `q` the key is in the current committee.
-  if period = currentPeriod then
-    return (state.currentSyncCommittee altair).value.pubkeys.contains pubkey
-  -- In period `q + 1` the key is in the next committee.
-  else
-    return (state.nextSyncCommittee altair).value.pubkeys.contains pubkey
+  if early : fork < .pq then
+    -- The period `p = floor(e / EPOCHS_PER_SYNC_COMMITTEE_PERIOD)` of the epoch `e`.
+    let period := computeSyncCommitteePeriod preset epoch
+    -- The period `q` of the current epoch.
+    let currentPeriod := computeSyncCommitteePeriod preset (getCurrentEpoch state)
+    -- `p` is `q` or `q + 1`, since the state holds only those two committees.
+    let nextPeriod ← (addChecked currentPeriod 1).mapError .arith
+    unless period = currentPeriod ∨ period = nextPeriod do
+      throw (.periodOutOfRange period currentPeriod)
+    -- The key of the validator.
+    let pubkey := (← (getValidator state validatorIndex).mapError .accessor).pubkey
+    -- In period `q` the key is in the current committee.
+    if period = currentPeriod then
+      return (state.currentSyncCommittee ⟨altair, early⟩).value.pubkeys.contains pubkey
+    -- In period `q + 1` the key is in the next committee.
+    else
+      return (state.nextSyncCommittee ⟨altair, early⟩).value.pubkeys.contains pubkey
+  else return false
 
 /-- From Altair: the sync committee subnets of a validator for its messages of a slot.
 

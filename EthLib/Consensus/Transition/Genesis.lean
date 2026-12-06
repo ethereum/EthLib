@@ -109,8 +109,9 @@ def emptyGenesisState (config : Config) (before : fork < .altair) (genesisTime :
   currentJustifiedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
   finalizedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
   inactivityScores := fun since => (not_since_of_before_altair before (by decide) since).elim
-  currentSyncCommittee := fun since => (not_since_of_before_altair before (by decide) since).elim
-  nextSyncCommittee := fun since => (not_since_of_before_altair before (by decide) since).elim
+  currentSyncCommittee := fun during =>
+    (not_since_of_before_altair before (by decide) during.1).elim
+  nextSyncCommittee := fun during => (not_since_of_before_altair before (by decide) during.1).elim
   latestExecutionPayloadHeader := fun during =>
     (not_since_of_before_altair before (by decide) during.1).elim
   latestBlockHash := fun since => (not_since_of_before_altair before (by decide) since).elim
@@ -148,9 +149,15 @@ def emptyGenesisState (config : Config) (before : fork < .altair) (genesisTime :
   payloadExpectedWithdrawals := fun since =>
     (not_since_of_before_altair before (by decide) since).elim
   ptcWindow := fun since => (not_since_of_before_altair before (by decide) since).elim
-  validatorPqRegistrations := fun since =>
+  validatorPqRegistrations := fun during =>
+    (not_since_of_before_altair before (by decide) during.1).elim
+  builderPqRegistrations := fun during =>
+    (not_since_of_before_altair before (by decide) during.1).elim
+  validatorPreregistrations := fun since =>
     (not_since_of_before_altair before (by decide) since).elim
-  builderPqRegistrations := fun since => (not_since_of_before_altair before (by decide) since).elim
+  builderPreregistrations := fun since => (not_since_of_before_altair before (by decide) since).elim
+  aggregationCommitteeWindow := fun since =>
+    (not_since_of_before_altair before (by decide) since).elim
 
 /-- The largest number of deposits that the deposit contract holds: two to the depth of its tree.
 -/

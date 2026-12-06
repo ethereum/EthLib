@@ -223,7 +223,7 @@ def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
   -- From Altair the sync aggregate comes last, as in the block, which runs it before PQ only.
   if altair : .altair ≤ fork ∧ fork < .pq then
     recordBalance .sync syncAggregateLimits
-      (processSyncAggregate config checks · altair.1 (block.body.syncAggregate altair)) pre
+      (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) pre
   else pure pre
 
 /-- From Gloas: the limits of the payload of a parent, read at its input state.
@@ -294,7 +294,7 @@ def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork) (early
   have altair : .altair ≤ fork ∧ fork < .pq :=
     ⟨Nat.le_trans (by decide) gloas, Nat.lt_trans early (by decide)⟩
   recordBalance .sync syncAggregateLimits
-    (processSyncAggregate config checks · altair.1 (block.body.syncAggregate altair)) pre
+    (processSyncAggregate config checks · altair (block.body.syncAggregate altair)) pre
 
 private theorem replay_fold_result {α : Type} {fork : Fork}
     (action : BeaconState preset fork → α → Except TransitionError (BeaconState preset fork))
@@ -743,7 +743,8 @@ private theorem attestationCredit_result {fork : Fork} {s t : BeaconState preset
     exact ⟨0, rfl⟩
 
 private theorem syncAggregateLimits_result {fork : Fork} {s t : BeaconState preset fork}
-    {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
+    {altair : .altair ≤ fork ∧ fork < .pq}
+    {aggregate : SyncAggregate preset}
     (ok : processSyncAggregate config checks s altair aggregate = .ok t) :
     ∃ limit, syncAggregateLimits s = .ok limit := by
   obtain ⟨run, -⟩ := processSyncAggregate_ok ok
@@ -905,7 +906,7 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
   obtain ⟨requestEvents, requestsReplay⟩ := requestReplay
   have syncedReplay : ∃ events, (if altair : Fork.altair ≤ fork ∧ fork < .pq then
       recordBalance .sync syncAggregateLimits
-        (processSyncAggregate config checks · altair.1 (block.body.syncAggregate altair))
+        (processSyncAggregate config checks · altair (block.body.syncAggregate altair))
         (operated, requestEvents)
       else pure (operated, requestEvents)) =
         (Except.ok (t, events) : Except TransitionError _) := by
@@ -1072,7 +1073,7 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
       (processPayloadAttestation config checks · gloas ·) site)
     (by simpa only [← Array.foldlM_toList] using payloadOk) attestedEvents
   obtain ⟨events, synced⟩ := recordBalance_result
-    (action := (processSyncAggregate config checks · altair.1 (block.body.syncAggregate altair)))
+    (action := (processSyncAggregate config checks · altair (block.body.syncAggregate altair)))
     syncOk (syncAggregateLimits_result syncOk)
     .sync attestedEvents
   refine ⟨events, ?_⟩
@@ -1443,7 +1444,7 @@ private theorem deposit_bounds {fork : Fork} {s t : BeaconState preset fork}
 
 /-- A sync aggregate credits and debits at most the committee size times a reward and its share. -/
 theorem sync_bounds_combined {fork : Fork} {s t : BeaconState preset fork}
-    (altair : .altair ≤ fork) (aggregate : SyncAggregate preset)
+    (altair : .altair ≤ fork ∧ fork < .pq) (aggregate : SyncAggregate preset)
     (ok : processSyncAggregate config checks s altair aggregate = .ok t) :
     ∃ reward proposer,
       syncParticipantReward s = .ok reward ∧
@@ -2023,7 +2024,8 @@ private theorem replayBounded_attestation {fork : Fork} {pre post : BalanceRepla
 
 /-- A recorded sync aggregate keeps a bounded replay bounded. -/
 private theorem replayBounded_sync {fork : Fork} {pre post : BalanceReplay preset fork}
-    {altair : .altair ≤ fork} {aggregate : SyncAggregate preset} (initial : ReplayBounded pre)
+    {altair : .altair ≤ fork ∧ fork < .pq}
+    {aggregate : SyncAggregate preset} (initial : ReplayBounded pre)
     (ok : recordBalance .sync syncAggregateLimits
       (processSyncAggregate config checks · altair aggregate) pre = .ok post) :
     ReplayBounded post := by

@@ -631,6 +631,7 @@ private theorem laws {fork : Fork} :
   syncCommittees _ _ _ := of_validators
   proposerLookahead _ _ := of_validators
   ptcWindow _ _ := of_validators
+  aggregationWindow _ _ := of_validators
 
 /-- A block with no proposer slashing and no attester slashing sets no slashed flag. -/
 private theorem of_processBlock {fork : Fork} {state after : BeaconState preset fork}

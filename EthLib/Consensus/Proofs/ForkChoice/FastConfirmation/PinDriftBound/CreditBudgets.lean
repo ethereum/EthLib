@@ -1243,7 +1243,8 @@ theorem debit_keys_le (h : Setting config checks g split fin pulled anc counted 
   have inj : Function.Injective fun v : ValidatorIndex => v.toNat := fun a b same =>
     UInt64.toNat_inj.mp same
   have union := Internal.seat_union_card h fromFin tail tailC high high replayed replayedF replayedC
-    (Nat.le_trans (by decide) h.electra) (A.image fun v => v.toNat) (B.image fun v => v.toNat)
+    ⟨Nat.le_trans (by decide) h.electra, Nat.lt_trans h.early (by decide)⟩
+    (A.image fun v => v.toNat) (B.image fun v => v.toNat)
     (fun i hi => by
       obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hi
       have := debitsF v hv
@@ -1898,7 +1899,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     exact Bool.false_ne_true isActive
   · have run := shared.snoc (Step.block engine signed due ok)
     obtain ⟨j, w', found', keyed, assigned, late⟩ :=
-      (run.syncCommittee_activation_bounded genesis altair).1 w.pubkey seat
+      (run.syncCommittee_activation_bounded genesis altair.1).1 w.pubkey seat
     obtain rfl := (run.pubkeysDistinct genesis).index_eq found found' keyed.symm
     obtain rfl := Option.some.inj (found.symm.trans found')
     rcases notSeated w found with far | later
@@ -3640,7 +3641,8 @@ private theorem pre_credit_seat (genesis : Genesis config checks g)
     ∃ B : Finset ℕ, B.card ≤ preset.SLOTS_PER_EPOCH.toNat ∧
       ∀ i, 0 < Internal.grossScan i highC pre → i ∈ B ∨ ∃ w, split.validators.data[i]? = some w ∧
         w.pubkey ∈
-          (split.currentSyncCommittee (Nat.le_trans (by decide) electra)).value.pubkeys.toList := by
+          (split.currentSyncCommittee ⟨Nat.le_trans (by decide) electra,
+            Nat.lt_trans early (by decide)⟩).value.pubkeys.toList := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   have samePeriod : (getCurrentEpoch split).toNat /
       max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
@@ -3661,7 +3663,8 @@ private theorem pre_credit_seat (genesis : Genesis config checks g)
   · rcases gross i pos with inB | ⟨w, found, mem⟩
     · exact .inl inB
     · refine .inr ⟨w, found, ?_⟩
-      rw [pre.currentSyncCommittee_eq_of_same_period samePeriod altair altair]
+      rw [pre.currentSyncCommittee_eq_of_same_period samePeriod altair altair
+        (Nat.lt_trans early (by decide))]
       exact mem
 
 /-- Three roundings of an increment's reward are below the increment, from quotient thirty. -/
@@ -3798,7 +3801,8 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
   obtain ⟨B, cardB, creditB⟩ := pre_credit_seat h.genesis h.parameters.lookahead h.electra h.early
     (Internal.Setting.delay h) (by have := h.twoSlots; omega) toB pre sameEpoch highC
   have electra : .pectra ≤ fork := h.electra
-  have altairF : .altair ≤ fork := Nat.le_trans (by decide) electra
+  have altairF : .altair ≤ fork ∧ fork < .pq :=
+    ⟨Nat.le_trans (by decide) electra, Nat.lt_trans h.early (by decide)⟩
   have whistleblower := h.facts.whistleblower fork
   -- the charged newly slashed keys that were credited on `pre`
   set fP := (chargedNewlySlashed pulled counted split tailC).filter fun v =>

@@ -1236,7 +1236,7 @@ theorem signers_elsewhere_of_unseated {n : Nat}
   exact (List.of_mem_zip onCommittee).1
 
 /-- The sync aggregate raises no balance other than the proposer's, whose key never signs. -/
-private theorem down_processSyncAggregate {altair : .altair ≤ fork}
+private theorem down_processSyncAggregate {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset} {proposer : ValidatorIndex} {index : Nat}
     {validator : Validator}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after)
@@ -1275,7 +1275,7 @@ private theorem down_processBlock
     {validator : Validator} (found : state.validators.data[index]? = some validator)
     (notProposer : block.proposerIndex.toNat ≠ index)
     (unsigned : ∀ altair : .altair ≤ fork ∧ fork < .pq,
-      ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
+      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
@@ -1359,7 +1359,7 @@ theorem balanceNotRaised_processBlock
     --
     -- So no member that signs the sync aggregate has its key.
     (unsigned : ∀ altair : .altair ≤ fork ∧ fork < .pq,
-      ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
+      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
     -- Before Electra a deposit adds its amount to the validator with its key at once.
@@ -1384,7 +1384,7 @@ theorem balance_lt_size_processBlock
     (held : index < state.balances.data.size)
     (notProposer : block.proposerIndex.toNat ≠ index)
     (unsigned : ∀ altair : .altair ≤ fork ∧ fork < .pq,
-      ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
+      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,

@@ -333,8 +333,9 @@ theorem validateLightClientUpdate_finalizedCheckpoint {config : Config}
     (accepted : validateLightClientUpdate config checks store update currentSlot
       genesisValidatorsRoot = .ok ())
     (finality : update.isFinalityUpdate = true) {stateFork : Fork}
-    -- Take a beacon state of a fork from Altair whose root is the attested state root.
-    [LawfulSszProjection (BeaconState preset stateFork)] (altair : .altair ≤ stateFork)
+    -- Take a beacon state of a fork from Altair to Heze whose root is the attested state root.
+    [LawfulSszProjection (BeaconState preset stateFork)]
+    (altair : .altair ≤ stateFork ∧ stateFork < .pq)
     (state : BeaconState preset stateFork)
     (rooted : SszType.hashTreeRoot state = .ok update.attestedHeader.beacon.stateRoot)
     -- At the attested slot, the client must read the finalized root at the index of that fork.
@@ -376,8 +377,8 @@ theorem validateLightClientUpdate_nextSyncCommittee_state {config : Config}
     -- This holds for an update that carries a committee branch.
     (committee : update.isSyncCommitteeUpdate = true) {stateFork : Fork}
     [LawfulSszProjection (BeaconState preset stateFork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    -- Take a beacon state of a fork from Altair whose root is the attested state root.
-    (altair : .altair ≤ stateFork) (state : BeaconState preset stateFork)
+    -- Take a beacon state of a fork from Altair to Heze whose root is the attested state root.
+    (altair : .altair ≤ stateFork ∧ stateFork < .pq) (state : BeaconState preset stateFork)
     (rooted : SszType.hashTreeRoot state = .ok update.attestedHeader.beacon.stateRoot)
     -- At the attested slot, the client must read the committee at the index of that fork.
     (layout : nextSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
@@ -411,8 +412,8 @@ theorem initializeLightClientStore_currentSyncCommittee {config : Config}
     {store : LightClientStore preset fork}
     (computed : initializeLightClientStore config trustedBlockRoot bootstrap = .ok store)
     {stateFork : Fork} [LawfulSszProjection (BeaconState preset stateFork)]
-    -- Take a beacon state of a fork from Altair whose root is the bootstrap header's state root.
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (altair : .altair ≤ stateFork)
+    -- Take a beacon state of a fork from Altair to Heze whose root is the state root of the header.
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (altair : .altair ≤ stateFork ∧ stateFork < .pq)
     (state : BeaconState preset stateFork)
     (rooted : SszType.hashTreeRoot state = .ok bootstrap.header.beacon.stateRoot)
     -- At the slot of that header, the client must read the committee at the index of that fork.

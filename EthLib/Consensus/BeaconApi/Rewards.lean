@@ -370,8 +370,8 @@ def SyncCommitteeReward.fits (entry : SyncCommitteeReward) : Bool :=
 def SyncCommitteeReward.toJson (entry : SyncCommitteeReward) : Json :=
   .mkObj [("validator_index", uintJson entry.validatorIndex), ("reward", intJson entry.reward)]
 
-/-- From Altair: the seats of the sync committee, in committee order. -/
-def syncRewardSeats (state : BeaconState preset fork) (altair : .altair ≤ fork)
+/-- From Altair to Heze: the seats of the sync committee, in committee order. -/
+def syncRewardSeats (state : BeaconState preset fork) (altair : .altair ≤ fork ∧ fork < .pq)
     (aggregate : SyncAggregate preset) :
     Except TransitionError (List (ValidatorIndex × Bool)) := do
   -- The first validator that holds the key of each seat of the current committee.
@@ -391,10 +391,10 @@ def seatsReward (reward : Gwei) (seats : List (ValidatorIndex × Bool)) (index :
     Int :=
   ((seats.filter (·.1 == index)).map fun seat => seatReward reward seat.2).sum
 
-/-- From Altair: what each named member of the sync committee earned or paid in a block.
+/-- From Altair to Heze: what each named member of the sync committee earned or paid in a block.
 
 The state is the one that the sync aggregate step of the block reads. -/
-def syncCommitteeRewards (state : BeaconState preset fork) (altair : .altair ≤ fork)
+def syncCommitteeRewards (state : BeaconState preset fork) (altair : .altair ≤ fork ∧ fork < .pq)
     (aggregate : SyncAggregate preset) (ids : List ValidatorId) :
     Except TransitionError (List SyncCommitteeReward) := do
   let seats ← syncRewardSeats state altair aggregate
@@ -426,7 +426,8 @@ The rewards do not check the signature of the aggregate, which the block passed.
 def syncCommitteeRewardsResponse (state : BeaconState preset fork)
     (aggregate : SyncAggregate preset) (ids : List ValidatorId) :
     Except ErrorMessage ApiEnvelope := do
-  if altair : .altair ≤ fork then
+  -- From PQ there is no sync committee.
+  if altair : .altair ≤ fork ∧ fork < .pq then
     -- A failure of the rewards computation gives code 500.
     let entries ← (syncCommitteeRewards state altair aggregate ids).mapError
       fun _ => internalError "no sync committee rewards"

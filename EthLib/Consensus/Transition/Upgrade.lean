@@ -103,6 +103,7 @@ def carryFields (config : Config) (post : Fork) {fork : Fork} (pre : BeaconState
     (upgrade : fork < post) (before : post < .glamsterdam) : BeaconState preset post :=
   have early : fork < .glamsterdam := Nat.lt_trans upgrade before
   have beforeHeze : fork < .hegota := Nat.lt_trans early (by decide)
+  have beforePq : fork < .pq := Nat.lt_trans early (by decide)
   -- The new values are built here, once, so that a read of a field does not build them again.
   let previousEpochParticipation : EpochParticipation preset post :=
     if altair : .altair ≤ fork then carryList upgrade (pre.previousEpochParticipation altair)
@@ -114,10 +115,10 @@ def carryFields (config : Config) (post : Fork) {fork : Fork} (pre : BeaconState
     if altair : .altair ≤ fork then carryList upgrade (pre.inactivityScores altair)
     else zeroPerValidator upgrade pre.validators
   let currentSyncCommittee :=
-    if altair : .altair ≤ fork then pre.currentSyncCommittee altair
+    if altair : .altair ≤ fork then pre.currentSyncCommittee ⟨altair, beforePq⟩
     else .of (SyncCommittee.empty preset)
   let nextSyncCommittee :=
-    if altair : .altair ≤ fork then pre.nextSyncCommittee altair
+    if altair : .altair ≤ fork then pre.nextSyncCommittee ⟨altair, beforePq⟩
     else .of (SyncCommittee.empty preset)
   let latestExecutionPayloadHeader :=
     if bellatrix : .bellatrix ≤ fork then
@@ -200,9 +201,15 @@ def carryFields (config : Config) (post : Fork) {fork : Fork} (pre : BeaconState
     payloadExpectedWithdrawals := fun gloas => absurd gloas (Nat.not_le_of_lt before)
     ptcWindow := fun gloas => absurd gloas (Nat.not_le_of_lt before)
     validatorPqRegistrations := fun heze =>
-      absurd (Nat.le_trans (by decide) heze) (Nat.not_le_of_lt before)
+      absurd (Nat.le_trans (by decide) heze.1) (Nat.not_le_of_lt before)
     builderPqRegistrations := fun heze =>
-      absurd (Nat.le_trans (by decide) heze) (Nat.not_le_of_lt before) }
+      absurd (Nat.le_trans (by decide) heze.1) (Nat.not_le_of_lt before)
+    validatorPreregistrations := fun pq =>
+      absurd (Nat.le_trans (by decide) pq) (Nat.not_le_of_lt before)
+    builderPreregistrations := fun pq =>
+      absurd (Nat.le_trans (by decide) pq) (Nat.not_le_of_lt before)
+    aggregationCommitteeWindow := fun pq =>
+      absurd (Nat.le_trans (by decide) pq) (Nat.not_le_of_lt before) }
 
 /-- From Altair: the state with the flags that one pending attestation of Phase 0 earned.
 
@@ -497,8 +504,11 @@ def upgradeFields (config : Config) (pre : BeaconState preset .fusaka) (requests
     latestExecutionPayloadBid := fun _ => upgradeBid pre requestsRoot
     payloadExpectedWithdrawals := fun _ => ⟨#[], fun before => absurd before (by decide)⟩
     ptcWindow := fun _ => .ofVector (Vector.replicate _ (Vector.replicate _ 0))
-    validatorPqRegistrations := fun heze => absurd heze (by decide)
-    builderPqRegistrations := fun heze => absurd heze (by decide) }
+    validatorPqRegistrations := fun heze => absurd heze.1 (by decide)
+    builderPqRegistrations := fun heze => absurd heze.1 (by decide)
+    validatorPreregistrations := fun pq => absurd pq (by decide)
+    builderPreregistrations := fun pq => absurd pq (by decide)
+    aggregationCommitteeWindow := fun pq => absurd pq (by decide) }
 
 /-- The Gloas state of a Fulu state, at the first slot of the fork epoch. -/
 def upgradeToGloas (config : Config) (checks : SignatureChecks) (pre : BeaconState preset .fusaka) :
@@ -591,7 +601,10 @@ def upgradeHezeFields (config : Config) (pre : BeaconState preset .glamsterdam) 
     payloadExpectedWithdrawals := fun _ => toHezeList (pre.payloadExpectedWithdrawals (by decide))
     ptcWindow := fun _ => pre.ptcWindow (by decide)
     validatorPqRegistrations := fun _ => ⟨#[]⟩
-    builderPqRegistrations := fun _ => ⟨#[]⟩ }
+    builderPqRegistrations := fun _ => ⟨#[]⟩
+    validatorPreregistrations := fun pq => absurd pq (by decide)
+    builderPreregistrations := fun pq => absurd pq (by decide)
+    aggregationCommitteeWindow := fun pq => absurd pq (by decide) }
 
 /-- The Heze state of a Gloas state, at the first slot of the fork epoch, which never fails. -/
 def upgradeToHeze (config : Config) (pre : BeaconState preset .glamsterdam) :

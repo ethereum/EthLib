@@ -424,6 +424,13 @@ private theorem epochStage_departureQueues {fork : Fork} {stage : EpochStage}
       obtain ⟨_, _, _, _, rfl⟩ := edge
       rfl
     · exact edge ▸ rfl
+  case aggregationWindow =>
+    split at edge
+    · simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+        Except.ok.injEq] at edge
+      obtain ⟨_, _, rfl⟩ := edge
+      rfl
+    · exact edge ▸ rfl
   all_goals exact edge ▸ rfl
 
 /-- Every epoch stage except registry updates assigns no exit and keeps the registry entries. -/

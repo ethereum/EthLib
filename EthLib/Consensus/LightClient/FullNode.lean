@@ -98,8 +98,9 @@ def BeaconState.blockHeader (state : BeaconState preset fork) :
 def createLightClientBootstrap (config : Config) (state : BeaconState preset fork)
     (block : SignedBeaconBlock preset fork) :
     Except LightClientError (LightClientBootstrap preset fork) := do
-  -- The fork is from Altair.
+  -- The fork is from Altair, and before PQ, which has no sync committee.
   let ⟨altair⟩ ← specifiedFork fork
+  let ⟨early⟩ ← beforePq fork
   -- The epoch of the slot of the state is at least `ALTAIR_FORK_EPOCH`.
   ensure (computeEpochAtSlot preset state.slot ≥ config.ALTAIR_FORK_EPOCH)
     (.beforeAltair (computeEpochAtSlot preset state.slot) config.ALTAIR_FORK_EPOCH)
@@ -116,7 +117,7 @@ def createLightClientBootstrap (config : Config) (state : BeaconState preset for
   -- The header of the block, and the current sync committee of the state with its branch.
   return {
     header := ← blockToLightClientHeader config block
-    currentSyncCommittee := (state.currentSyncCommittee altair).value
+    currentSyncCommittee := (state.currentSyncCommittee ⟨altair, early⟩).value
     currentSyncCommitteeBranch := ← branchVector _ (← liftRoot (computeMerkleProof state gindex)) }
 
 /-- The update that a block gives, from the block, its parent and their post states.
@@ -134,6 +135,8 @@ def createLightClientUpdate (config : Config) {signatureFork finalizedFork : For
   let ⟨signatureAltair⟩ ← specifiedFork signatureFork
   -- The block is before PQ, which removes the sync aggregate.
   let ⟨signatureBeforePq⟩ ← beforePq signatureFork
+  -- So is the attested block, whose state holds the next sync committee.
+  let ⟨attestedEarly⟩ ← beforePq fork
   -- The epoch of the slot of the attested state is at least `ALTAIR_FORK_EPOCH`.
   ensure (computeEpochAtSlot preset attestedState.slot ≥ config.ALTAIR_FORK_EPOCH)
     (.beforeAltair (computeEpochAtSlot preset attestedState.slot) config.ALTAIR_FORK_EPOCH)
@@ -173,7 +176,7 @@ def createLightClientUpdate (config : Config) {signatureFork finalizedFork : For
       -- The index of the next sync committee, at the fork of the slot of the state.
       let gindex ← nextSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
         attestedState.slot
-      pure ((attestedState.nextSyncCommittee altair).value,
+      pure ((attestedState.nextSyncCommittee ⟨altair, attestedEarly⟩).value,
         ← branchVector _ (← liftRoot (computeMerkleProof attestedState gindex)))
     else pure (SyncCommittee.empty preset, Vector.replicate _ ZERO_HASH)
   -- Without the finalized block, the empty header and a branch of zeros.

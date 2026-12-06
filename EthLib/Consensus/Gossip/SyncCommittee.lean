@@ -33,18 +33,23 @@ variable {preset : Preset} {fork : Fork}
 
 /-! ## Subcommittees -/
 
-/-- From Altair: the sync committee of a period, when the state holds it.
+/-- From Altair to Heze: the sync committee of a period, when the state holds it.
 
-A state holds the committee of the period of its epoch, and the committee of the next period. -/
+A state holds the committee of the period of its epoch, and the committee of the next period.
+
+From PQ a state holds no sync committee. -/
 def syncCommitteeOfPeriod (state : BeaconState preset fork) (altair : .altair ≤ fork)
     (period : UInt64) : Option (SyncCommittee preset) :=
-  -- Let `q` be the period of the current epoch.
-  let currentPeriod := computeSyncCommitteePeriod preset (getCurrentEpoch state)
-  -- The current committee in period `q`.
-  if period = currentPeriod then some (state.currentSyncCommittee altair).value
-  -- The next committee in period `q + 1`.
-  else if period.toNat = currentPeriod.toNat + 1 then some (state.nextSyncCommittee altair).value
-  -- The state holds no committee of any other period.
+  if early : fork < .pq then
+    -- Let `q` be the period of the current epoch.
+    let currentPeriod := computeSyncCommitteePeriod preset (getCurrentEpoch state)
+    -- The current committee in period `q`.
+    if period = currentPeriod then some (state.currentSyncCommittee ⟨altair, early⟩).value
+    -- The next committee in period `q + 1`.
+    else if period.toNat = currentPeriod.toNat + 1 then
+      some (state.nextSyncCommittee ⟨altair, early⟩).value
+    -- The state holds no committee of any other period.
+    else none
   else none
 
 /-- From Altair: the sync committee that signs in a slot, when the state holds it.

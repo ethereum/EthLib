@@ -55,8 +55,8 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
   /-- Before Heze, the votes on the deposit contract leave room for one more. -/
   votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
     preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat
-  /-- From Altair, each key of the current sync committee is in the registry. -/
-  syncKeys : ∀ altair : .altair ≤ fork,
+  /-- From Altair to Heze, each key of the current sync committee is in the registry. -/
+  syncKeys : ∀ altair : .altair ≤ fork ∧ fork < .pq,
     ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey
   /-- The slot plus the length of the buffer of roots fits in 64 bits. -/
@@ -665,7 +665,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock (votes := votes)
       altair beforeGloas apart honestBlock' (by rw [proposerIs]; exact registered)
       (by rw [proposerIs]; exact conditions.unslashed) fresh conditions.votesRoom periodFits proven
-      registryRoom pendingRoom conditions.scores executes (conditions.syncKeys altair) roots
+      registryRoom pendingRoom conditions.scores executes
+      (conditions.syncKeys ⟨altair, Nat.lt_trans beforeGloas (by decide)⟩) roots
       conditions.slotRoom increment scaled incrementLe conditions.holds conditions.participation
       (by omega)
       (fun lt before => by have := depositRoom lt before; omega)

@@ -1026,6 +1026,7 @@ private theorem earliestLaws : EpochFrameLaws (preset := preset) (fork := fork)
   syncCommittees _ _ _ := rfl
   proposerLookahead _ _ := rfl
   ptcWindow _ _ := rfl
+  aggregationWindow _ _ := rfl
   pendingDeposits _ _ _ := rfl
 
 /-- Every epoch stage keeps the earliest consolidation epoch.

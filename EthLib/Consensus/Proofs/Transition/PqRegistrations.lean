@@ -21,7 +21,7 @@ open Base
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
 
 /-- A validator PQ registration request writes only the registrations of validators. -/
-theorem processValidatorPqRegistrationRequest_eq {heze : .hegota ≤ fork}
+theorem processValidatorPqRegistrationRequest_eq {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : ValidatorPQRegistrationRequest}
     (computed : processValidatorPqRegistrationRequest state heze request = .ok after) :
     ∃ registrations, after = { state with validatorPqRegistrations := registrations } := by
@@ -32,7 +32,7 @@ theorem processValidatorPqRegistrationRequest_eq {heze : .hegota ≤ fork}
   all_goals first | (cases computed; exact ⟨_, rfl⟩) | cases computed
 
 /-- A builder PQ registration request writes only the registrations of builders. -/
-theorem processBuilderPqRegistrationRequest_eq {heze : .hegota ≤ fork}
+theorem processBuilderPqRegistrationRequest_eq {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : BuilderPQRegistrationRequest}
     (computed : processBuilderPqRegistrationRequest state heze request = .ok after) :
     ∃ registrations, after = { state with builderPqRegistrations := registrations } := by
@@ -104,7 +104,7 @@ private theorem nodup_map_push {α β : Type} [BEq β] [LawfulBEq β] {keys : α
 /-- A validator PQ registration request keeps the first 32 bytes of the registered data distinct.
 
 So, from registrations with distinct keys, no two validators come to hold the same PQ key. -/
-theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ fork}
+theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : ValidatorPQRegistrationRequest}
     (computed : processValidatorPqRegistrationRequest state heze request = .ok after)
     (distinct : ((state.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup) :
@@ -122,7 +122,7 @@ theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ for
        assumption)
 
 /-- A builder PQ registration request keeps the registered data of builders distinct. -/
-theorem processBuilderPqRegistrationRequest_data_nodup {heze : .hegota ≤ fork}
+theorem processBuilderPqRegistrationRequest_data_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : BuilderPQRegistrationRequest}
     (computed : processBuilderPqRegistrationRequest state heze request = .ok after)
     (distinct : ((state.builderPqRegistrations heze).data.toList.map (·.pqData)).Nodup) :
@@ -169,7 +169,7 @@ private theorem nodup_map_push_missing {α β : Type} [BEq β] [LawfulBEq β] {k
   exact miss list[index] (Array.getElem_mem inside.2.2.1) inside.2.2.2
 
 /-- A validator PQ registration request keeps at most one registration for each validator. -/
-theorem processValidatorPqRegistrationRequest_indices_nodup {heze : .hegota ≤ fork}
+theorem processValidatorPqRegistrationRequest_indices_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : ValidatorPQRegistrationRequest}
     (computed : processValidatorPqRegistrationRequest state heze request = .ok after)
     (distinct : ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup) :
@@ -189,7 +189,7 @@ theorem processValidatorPqRegistrationRequest_indices_nodup {heze : .hegota ≤ 
        assumption)
 
 /-- A builder PQ registration request keeps at most one registration for each builder key. -/
-theorem processBuilderPqRegistrationRequest_pubkeys_nodup {heze : .hegota ≤ fork}
+theorem processBuilderPqRegistrationRequest_pubkeys_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : BuilderPQRegistrationRequest}
     (computed : processBuilderPqRegistrationRequest state heze request = .ok after)
     (distinct : ((state.builderPqRegistrations heze).data.toList.map (·.builderPubkey)).Nodup) :
@@ -209,7 +209,8 @@ theorem processBuilderPqRegistrationRequest_pubkeys_nodup {heze : .hegota ≤ fo
        assumption)
 
 /-- Removing the registration of a validator keeps the keys and the owners distinct. -/
-theorem removeValidatorPqRegistration_nodup {heze : .hegota ≤ fork} {index : ValidatorIndex}
+theorem removeValidatorPqRegistration_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
+    {index : ValidatorIndex}
     {β : Type} {keys : ValidatorPQRegistration → β}
     (distinct : ((state.validatorPqRegistrations heze).data.toList.map keys).Nodup) :
     (((removeValidatorPqRegistration state index).validatorPqRegistrations heze).data.toList.map
@@ -218,7 +219,7 @@ theorem removeValidatorPqRegistration_nodup {heze : .hegota ≤ fork} {index : V
   exact distinct.sublist (List.filter_sublist.map keys)
 
 /-- Removing the registration of a builder key keeps the data and the owners distinct. -/
-theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork}
+theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
     {pubkey : Cryptography.Bls.BLSPubkey} {β : Type} {keys : BuilderPQRegistration → β}
     (distinct : ((state.builderPqRegistrations heze).data.toList.map keys).Nodup) :
     (((removeBuilderPqRegistration state pubkey).builderPqRegistrations heze).data.toList.map
@@ -229,7 +230,8 @@ theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork}
 /-- The registrations from Heze hold distinct keys and distinct owners.
 
 For validators the key is the first 32 bytes of the data, and for builders it is all of it. -/
-def PqRegistrationsDistinct (state : BeaconState preset fork) (heze : .hegota ≤ fork) : Prop :=
+def PqRegistrationsDistinct (state : BeaconState preset fork)
+    (heze : .hegota ≤ fork ∧ fork < .pq) : Prop :=
   ((state.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup ∧
     ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup ∧
     ((state.builderPqRegistrations heze).data.toList.map (·.pqData)).Nodup ∧
@@ -237,14 +239,15 @@ def PqRegistrationsDistinct (state : BeaconState preset fork) (heze : .hegota �
 
 /-- The PQ registration requests of a payload keep the keys and the owners distinct. -/
 theorem processParentPqRegistrations_distinct {requests : ExecutionRequests preset fork}
-    {heze : .hegota ≤ fork} (computed : processParentPqRegistrations state requests = .ok after)
+    {heze : .hegota ≤ fork ∧ fork < .pq}
+    (computed : processParentPqRegistrations state requests = .ok after)
     (distinct : PqRegistrationsDistinct state heze) : PqRegistrationsDistinct after heze := by
   let Keeps : BeaconState preset fork → BeaconState preset fork → Prop := fun s t =>
     PqRegistrationsDistinct s heze → PqRegistrationsDistinct t heze
   have refl : ∀ s, Keeps s s := fun _ => id
   have trans : ∀ {s t u}, Keeps s t → Keeps t u → Keeps s u := fun one two => two ∘ one
   unfold processParentPqRegistrations at computed
-  simp only [heze, ↓reduceDIte] at computed
+  simp only [heze, and_self, ↓reduceDIte] at computed
   obtain ⟨middle, validators, builders⟩ := bind_ok_iff.mp computed
   rw [← Array.foldlM_toList] at validators builders
   have first : Keeps state middle := foldlM_ok_rel Keeps refl trans (fun s _ t step held => by

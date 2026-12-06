@@ -125,7 +125,7 @@ def validatorIndexOfPubkey (state : BeaconState preset fork) (pubkey : BLSPubkey
   | some position => liftAccessor (liftArith (ofNatChecked position))
   | none => .error (.unknownSyncCommitteeMember pubkey)
 
-/-- From Altair: the state after the sync aggregate of a block.
+/-- From Altair to Heze: the state after the sync aggregate of a block.
 
 The members whose bit is set must sign the root of the block at the slot before the state's.
 
@@ -133,10 +133,10 @@ At slot 0 there is no earlier block root to read, so the step fails.
 
 A member key that no validator holds is an error. -/
 def processSyncAggregate (config : Config) (checks : SignatureChecks)
-    (state : BeaconState preset fork) (altair : .altair ≤ fork)
+    (state : BeaconState preset fork) (during : .altair ≤ fork ∧ fork < .pq)
     (aggregate : SyncAggregate preset) : Except TransitionError (BeaconState preset fork) := do
   -- The members of the current sync committee whose bit is set are the participants.
-  let committee := (state.currentSyncCommittee altair).value
+  let committee := (state.currentSyncCommittee during).value
   let bits := aggregate.syncCommitteeBits
   let pubkeys ← syncParticipantPubkeys committee bits
   -- The slot before, `max(s, 1) - 1` for the slot `s` of the state.

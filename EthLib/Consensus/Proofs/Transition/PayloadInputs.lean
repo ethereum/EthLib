@@ -131,6 +131,7 @@ theorem payloadInputsLaws : EpochFrameBaseLaws (@PayloadInputs preset fork) wher
   pendingConsolidations _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   syncCommittees _ _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   ptcWindow _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  aggregationWindow _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   addValidatorToRegistry added _ := payloadInputs_addValidatorToRegistry added
   pendingDeposits _ _ _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -181,6 +182,7 @@ theorem EpochStage.Edge.payloadInputs {config : Config} {checks : SignatureCheck
         | exact payloadInputsLaws.processPendingConsolidations edge
         | exact payloadInputsLaws.processSyncCommitteeUpdates edge
         | exact payloadInputsLaws.processPtcWindow edge
+        | exact payloadInputsLaws.processAggregationCommitteeWindow edge
     · exact edge ▸ PayloadInputs.refl _
 
 /-- The stages of an epoch before the RANDAO reset keep the inputs of a payload. -/
@@ -284,8 +286,8 @@ private theorem payloadInputs_parentSteps {requests : ExecutionRequests preset f
       (processBuilderDepositRequest config checks · gloas ·) consolidated = .ok builderDeposited)
     (exitsOk : (requests.builderExits gloas).data.toList.foldlM
       (processBuilderExitRequest config · gloas ·) builderDeposited = .ok exited)
-    {validatorRegistrations : Since .hegota fork ValidatorPQRegistrations}
-    {builderRegistrations : Since .hegota fork BuilderPQRegistrations}
+    {validatorRegistrations : During .hegota .pq fork ValidatorPQRegistrations}
+    {builderRegistrations : During .hegota .pq fork BuilderPQRegistrations}
     {bits : Vector Bool preset.SLOTS_PER_HISTORICAL_ROOT.toNat} {hash : Hash32} :
     PayloadInputs state { { exited with
       validatorPqRegistrations := validatorRegistrations
@@ -578,7 +580,7 @@ theorem processBlock_gloas_ok (gloas : .glamsterdam ≤ fork) {block : BeaconBlo
       processOperations config checks voted block.body state.latestBlockHeader.slot =
         .ok operated ∧
       (if altair : .altair ≤ fork ∧ fork < .pq then
-          processSyncAggregate config checks operated altair.1 (block.body.syncAggregate altair)
+          processSyncAggregate config checks operated altair (block.body.syncAggregate altair)
         else pure operated) = .ok after := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
   obtain ⟨voted, operated, ⟨parented, headed, executed, revealed, parentOk, headedOk, executedOk,

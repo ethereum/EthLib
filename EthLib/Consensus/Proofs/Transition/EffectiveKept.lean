@@ -1803,7 +1803,7 @@ private theorem balanceDrift_old_key {f h : Fork} {s : BeaconState preset f}
     exact ⟨j, by simpa [validatorKeys] using inside, v, found, by simpa [found] using later⟩
 
 private theorem admissionFunded_sync {f : Fork} {s t : BeaconState preset f}
-    {n : Nat} {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
+    {n : Nat} {altair : .altair ≤ f ∧ f < .pq} {aggregate : SyncAggregate preset}
     (holds : AdmissionFunded n s)
     (old : ∀ key ∈ (s.currentSyncCommittee altair).value.pubkeys.toArray,
       ∀ index, validatorIndexOfPubkey s key = .ok index → index.toNat < n)
@@ -2070,12 +2070,12 @@ The sync aggregate then pays only validators whose keys were in the registry bef
 private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
     {engine : ExecutionEngine preset f} {block : BeaconBlock preset f}
     (early : f < .glamsterdam) (matched : BalancesMatch s)
-    (keys : ∀ altair : .altair ≤ f,
+    (keys : ∀ altair : .altair ≤ f ∧ f < .pq,
       ∀ key ∈ (s.currentSyncCommittee altair).value.pubkeys.toList, key ∈ validatorKeys s)
     (ok : processBlock config checks engine s block = .ok t) :
     AdmissionFunded s.validators.data.size t := by
   obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head (altair : .altair ≤ f) :
+  have head (altair : .altair ≤ f ∧ f < .pq) :
       input.currentSyncCommittee altair = s.currentSyncCommittee altair :=
     OperationsInput.step_of (fun a b : BeaconState preset f =>
         b.currentSyncCommittee altair = a.currentSyncCommittee altair) (fun _ => rfl)
@@ -2092,8 +2092,7 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
   have funded := admissionFunded_operations (frame.balancesMatch matched) operated
   rw [OperationsInput.validators_eq early started] at funded
   split at synced
-  · rename_i during
-    have altair := during.1
+  · rename_i altair
     apply admissionFunded_sync funded ?_ synced
     intro key member index indexed
     apply balanceDrift_indexOfPubkey_lt ?_ indexed
@@ -2312,7 +2311,7 @@ private theorem balanceDrift_admission_step {g x y : ForkedBeaconState preset}
   cases step with
   | block engine signed due ok =>
     have funded := admissionFunded_block early matched
-      (fun altair => (run.syncCommittee_keys genesis altair).1)
+      (fun altair => (run.syncCommittee_keys genesis altair.1).1)
       (applySignedBlock_ok ok).2.1 i absent
     simp only [Step.balancePath, pathCredits, zero, Nat.sub_zero, Nat.add_zero]
     exact max_le funded (Nat.le_refl _)

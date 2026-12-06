@@ -75,7 +75,8 @@ def quorumReserve (config : Config) (state ancestor : BeaconState preset fork) :
   let flagWeight := (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum
   let seatReward := if .altair ≤ fork then ((syncParticipantReward state).toOption.getD 0).toNat
     else 0
-  let seats (i : ℕ) := if altair : .altair ≤ fork then
+  -- From PQ there is no sync committee, so no seat.
+  let seats (i : ℕ) := if altair : .altair ≤ fork ∧ fork < .pq then
       ((state.currentSyncCommittee altair).value.pubkeys.toList.filter fun key =>
         (validator i).any (·.pubkey == key)).length
     else 0

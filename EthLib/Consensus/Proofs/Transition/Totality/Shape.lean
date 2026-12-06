@@ -275,6 +275,14 @@ private theorem Sized.of_action {stage : EpochStage} {s t : BeaconState preset f
       exact shaped.of_eq
     · subst edge
       exact shaped
+  case aggregationWindow =>
+    split at edge
+    · simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+        Except.ok.injEq] at edge
+      obtain ⟨_, _, rfl⟩ := edge
+      exact shaped.of_eq
+    · subst edge
+      exact shaped
 
 /-- One epoch keeps the facts of the shape other than the caps. -/
 private theorem processEpoch_sized (computed : processEpoch config checks state = .ok after)

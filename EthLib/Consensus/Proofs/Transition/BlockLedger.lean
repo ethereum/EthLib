@@ -1544,7 +1544,7 @@ theorem ledger_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     omega
 
 /-- The sync aggregate step keeps the registry and the current sync committee. -/
-theorem processSyncAggregate_kept {altair : .altair ≤ fork}
+theorem processSyncAggregate_kept {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks s altair aggregate = .ok t) :
     t.validators = s.validators ∧ t.currentSyncCommittee = s.currentSyncCommittee := by
@@ -1633,7 +1633,7 @@ It charges each member for each seat it did not sign.
 
 The proposer of the slot earns its share for each signed seat, which no participant amount counts.
 -/
-theorem ledger_processSyncAggregate {altair : .altair ≤ fork}
+theorem ledger_processSyncAggregate {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks s altair aggregate = .ok t) :
     ∃ (proposer : ValidatorIndex) (reward : Gwei) (share : ℕ) (sync : ValidatorIndex → ℕ),
@@ -1823,6 +1823,7 @@ theorem indexKeptLaws : EpochFrameLaws (@IndexKept preset fork) where
   syncCommittees _ _ _ := rfl
   proposerLookahead _ _ := rfl
   ptcWindow _ _ := rfl
+  aggregationWindow _ _ := rfl
 
 private theorem indexKept_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}

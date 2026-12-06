@@ -421,7 +421,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
   have synced {requested : BalanceReplay preset fork} (initial : FundingReplay extra s requested)
       (ok : (if altair : .altair ≤ fork ∧ fork < .pq then
         recordBalance .sync syncAggregateLimits
-          (processSyncAggregate config checks · altair.1 (block.body.syncAggregate altair))
+          (processSyncAggregate config checks · altair (block.body.syncAggregate altair))
           requested
         else pure requested) = .ok post) : FundingReplay extra s post := by
     split at ok

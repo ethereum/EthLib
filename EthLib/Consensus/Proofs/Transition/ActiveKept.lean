@@ -601,14 +601,14 @@ theorem stepKeeps_processBlockExecution {body : BeaconBlockBody preset fork}
     StepKeeps state after :=
   (blockKeeps_processBlockExecution computed).1
 
-private theorem blockKeeps_processSyncAggregate {altair : .altair ≤ fork}
+private theorem blockKeeps_processSyncAggregate {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
     BlockKeeps state after := by
   obtain ⟨_, rfl⟩ := processSyncAggregate_eq computed
   exact BlockKeeps.of_validators
 
-theorem stepKeeps_processSyncAggregate {altair : .altair ≤ fork}
+theorem stepKeeps_processSyncAggregate {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
     StepKeeps state after :=
@@ -943,10 +943,12 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
         fun electra => absurd (Nat.le_trans (by decide) electra) early⟩
   · subst b
     exact BlockKeeps.of_validators
-  · unfold processSyncCommitteeUpdates at edge
-    simp only [bind, Except.bind, pure, Except.pure] at edge
-    repeat' (split at edge <;> try cases edge)
-    all_goals exact BlockKeeps.refl _
+  · split at edge
+    · unfold processSyncCommitteeUpdates at edge
+      simp only [bind, Except.bind, pure, Except.pure] at edge
+      repeat' (split at edge <;> try cases edge)
+      all_goals exact BlockKeeps.refl _
+    · exact edge ▸ BlockKeeps.refl _
   · split at edge
     · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
         Except.ok.injEq] at edge
@@ -956,6 +958,12 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
   · split at edge
     · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
       obtain ⟨_, _, _, _, rfl⟩ := edge
+      exact BlockKeeps.of_validators
+    · exact edge ▸ BlockKeeps.refl _
+  · split at edge
+    · simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+        Except.ok.injEq] at edge
+      obtain ⟨_, _, rfl⟩ := edge
       exact BlockKeeps.of_validators
     · exact edge ▸ BlockKeeps.refl _
 

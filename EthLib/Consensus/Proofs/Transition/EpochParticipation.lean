@@ -51,7 +51,7 @@ theorem sameSizes_processParticipationFlagUpdates (altair : .altair ≤ fork) :
   SameSizes.refl state
 
 /-- Outside the last epoch of a period, the sync committee update changes nothing. -/
-theorem processSyncCommitteeUpdates_inside {altair : .altair ≤ fork} {next : Epoch}
+theorem processSyncCommitteeUpdates_inside {altair : .altair ≤ fork ∧ fork < .pq} {next : Epoch}
     (nextOk : addChecked (getCurrentEpoch state) 1 = .ok next)
     (inside : next % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0) :
     processSyncCommitteeUpdates state altair = .ok state := by
@@ -59,7 +59,7 @@ theorem processSyncCommitteeUpdates_inside {altair : .altair ≤ fork} {next : E
     Except.mapError, pure, Except.pure]
 
 /-- After a successful sync committee update at a period's end, the next committee is current. -/
-theorem processSyncCommitteeUpdates_current {altair : .altair ≤ fork} {next : Epoch}
+theorem processSyncCommitteeUpdates_current {altair : .altair ≤ fork ∧ fork < .pq} {next : Epoch}
     (nextOk : addChecked (getCurrentEpoch state) 1 = .ok next)
     (boundary : next % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0)
     (computed : processSyncCommitteeUpdates state altair = .ok after) :
@@ -74,7 +74,7 @@ theorem processSyncCommitteeUpdates_current {altair : .altair ≤ fork} {next : 
 /-- After a successful sync committee update at a period's end, the next committee is a new draw.
 
 The draw reads the state whose current committee is already the old next committee. -/
-theorem processSyncCommitteeUpdates_next {altair : .altair ≤ fork}
+theorem processSyncCommitteeUpdates_next {altair : .altair ≤ fork ∧ fork < .pq}
     (boundary : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0)
     (computed : processSyncCommitteeUpdates state altair = .ok after) :
     getNextSyncCommittee
@@ -95,7 +95,7 @@ theorem processSyncCommitteeUpdates_next {altair : .altair ≤ fork}
   exact drawnOk
 
 /-- The sync committee update keeps the sizes of the registry and the balances. -/
-theorem sameSizes_processSyncCommitteeUpdates {altair : .altair ≤ fork}
+theorem sameSizes_processSyncCommitteeUpdates {altair : .altair ≤ fork ∧ fork < .pq}
     (computed : processSyncCommitteeUpdates state altair = .ok after) : SameSizes state after := by
   unfold processSyncCommitteeUpdates at computed
   simp only [bind_ok_iff, liftAccessor_ok] at computed

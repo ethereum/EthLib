@@ -138,7 +138,8 @@ theorem blockReplay_sync_split {fork : Fork} {a t : BeaconState preset fork}
       events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
       (∀ i, (rest.map (PinDrift.Internal.syncDebit i)).sum = 0) ∧
       (∀ i, (rest.map (PinDrift.Internal.syncCredit i)).sum = 0) ∧
-      processSyncAggregate config checks c altair aggregate = .ok t := by
+      processSyncAggregate config checks c ⟨altair, Nat.lt_trans early (by decide)⟩ aggregate =
+        .ok t := by
   have normalized := replay
   unfold blockBalanceReplay at normalized
   -- Before Gloas the block holds its sync aggregate.
@@ -243,7 +244,7 @@ private theorem applySyncReward_moved_le {fork : Fork} {s t : BeaconState preset
 
 The proposer must not be in the second set. -/
 private theorem processSyncAggregate_moved_le {fork : Fork} {s t : BeaconState preset fork}
-    (altair : .altair ≤ fork) (aggregate : SyncAggregate preset)
+    (altair : .altair ≤ fork ∧ fork < .pq) (aggregate : SyncAggregate preset)
     (ok : processSyncAggregate config checks s altair aggregate = .ok t)
     {debited moving : Finset ℕ} (apartSets : Disjoint debited moving)
     (apart : ∀ p, getBeaconProposerIndex s = .ok p → p.toNat ∉ moving) :
@@ -319,7 +320,7 @@ private theorem block_syncDebits_le {fork : Fork} {a t : BeaconState preset fork
   obtain ⟨c, rest, aggregate, credit, debit, rfl, silent, silentCredit, synced⟩ :=
     PinDrift.Internal.blockReplay_sync_split early altair replay
   obtain ⟨reward, proposer, rewardOk, proposerOk, -, debits, moves⟩ :=
-    sync_bounds_combined altair _ synced
+    sync_bounds_combined ⟨altair, Nat.lt_trans early (by decide)⟩ _ synced
   have bound := (DirectSafety.Apriori.Internal.keys_debits_le keys
     ⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, 0, 0⟩).trans debits
   have movesBound : ∑ i ∈ keys,
@@ -353,7 +354,8 @@ private theorem block_syncDebits_le {fork : Fork} {a t : BeaconState preset fork
     have same : getBeaconProposerIndex ({ c with balances } : BeaconState preset fork) =
         getBeaconProposerIndex c := by
       rfl
-    obtain ⟨reward', rewardOk', moves'⟩ := processSyncAggregate_moved_le altair _ synced
+    obtain ⟨reward', rewardOk', moves'⟩ :=
+      processSyncAggregate_moved_le ⟨altair, Nat.lt_trans early (by decide)⟩ _ synced
       apartSets fun p found => apart p (same.trans found)
     obtain rfl : reward' = reward := Except.ok.inj (rewardOk'.symm.trans rewardOk)
     unfold PinDrift.Internal.syncSeatMoves

@@ -112,6 +112,7 @@ public import EthLib.Consensus.Proofs.Containers.BuilderApi
 public import EthLib.Consensus.Proofs.Containers.Builder
 public import EthLib.Consensus.Proofs.Containers.Execution
 public import EthLib.Consensus.Proofs.Containers.Misc
+public import EthLib.Consensus.Proofs.Containers.Preregistration
 public import EthLib.Consensus.Proofs.Containers.ProposerPreferences
 public import EthLib.Consensus.Proofs.Containers.RelayApi
 public import EthLib.Consensus.Proofs.Containers.Requests

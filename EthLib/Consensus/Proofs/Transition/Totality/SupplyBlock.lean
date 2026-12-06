@@ -1593,7 +1593,8 @@ private def participantReward (preset : Preset) (total perIncrement : Gwei) : Na
       preset.SYNC_COMMITTEE_SIZE.toNat
 
 /-- The sync aggregate pays each seat at most the participant reward and the proposer share. -/
-private theorem rise_syncAggregate {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
+private theorem rise_syncAggregate {altair : .altair ≤ fork ∧ fork < .pq}
+    {aggregate : SyncAggregate preset}
     {last after : BeaconState preset fork}
     (computed : processSyncAggregate config checks last altair aggregate = .ok after) :
     ∃ total perIncrement, getTotalActiveBalance last = .ok total ∧
@@ -1700,7 +1701,7 @@ theorem syncStart_same {engine : ExecutionEngine preset fork}
     {state last after : BeaconState preset fork} {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after)
     (synced : (if altair : .altair ≤ fork ∧ fork < .pq then
-        processSyncAggregate config checks last altair.1 (block.body.syncAggregate altair)
+        processSyncAggregate config checks last altair (block.body.syncAggregate altair)
       else pure last) = .ok after) :
     getTotalActiveBalance last = getTotalActiveBalance state := by
   have whole := total_congr ⟨(frame_processBlock computed).slot, activeKept_processBlock computed⟩
@@ -1878,7 +1879,7 @@ private theorem syncStep_rise {engine : ExecutionEngine preset fork}
     {state last after : BeaconState preset fork} {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after)
     (synced : (if altair : .altair ≤ fork ∧ fork < .pq then
-        processSyncAggregate config checks last altair.1 (block.body.syncAggregate altair)
+        processSyncAggregate config checks last altair (block.body.syncAggregate altair)
       else pure last) = .ok after) :
     Rise (syncRewardCap preset state) last after ∧ Tail last after := by
   have start := syncStart_same computed synced

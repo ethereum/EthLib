@@ -707,20 +707,25 @@ theorem isProposer_eq_error_iff {state : BeaconState preset fork}
 
 The next period must not overflow, and the validator must exist.
 
-The answer says whether its key is in the current committee, or in the next one. -/
+The answer says whether its key is in the current committee, or in the next one.
+
+The fork is before PQ, which has no sync committee. -/
 theorem isAssignedToSyncCommittee_ok_iff {state : BeaconState preset fork}
-    {altair : .altair ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex} {b : Bool} :
+    {altair : .altair ≤ fork} (early : fork < .pq) {epoch : Epoch} {validatorIndex : ValidatorIndex}
+    {b : Bool} :
     isAssignedToSyncCommittee state altair epoch validatorIndex = .ok b ↔
       (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1 < 2 ^ 64 ∧
       ∃ validator, getValidator state validatorIndex = .ok validator ∧
         ((computeSyncCommitteePeriod preset epoch =
             computeSyncCommitteePeriod preset (getCurrentEpoch state) ∧
-          (state.currentSyncCommittee altair).value.pubkeys.contains validator.pubkey = b) ∨
+          (state.currentSyncCommittee ⟨altair, early⟩).value.pubkeys.contains validator.pubkey =
+            b) ∨
         (computeSyncCommitteePeriod preset epoch =
             computeSyncCommitteePeriod preset (getCurrentEpoch state) + 1 ∧
-          (state.nextSyncCommittee altair).value.pubkeys.contains validator.pubkey = b)) := by
+          (state.nextSyncCommittee ⟨altair, early⟩).value.pubkeys.contains validator.pubkey =
+            b)) := by
   unfold isAssignedToSyncCommittee
-  simp only [bind_ok_iff, mapError_ok_iff]
+  simp only [early, ↓reduceDIte, bind_ok_iff, mapError_ok_iff]
   generalize computeSyncCommitteePeriod preset epoch = p
   generalize computeSyncCommitteePeriod preset (getCurrentEpoch state) = c
   -- The next period of `c`, when it exists, is `c + 1`.
@@ -767,9 +772,9 @@ theorem isAssignedToSyncCommittee_ok_iff {state : BeaconState preset fork}
 
 /-- A period other than the current one and the next is out of range.
 
-The next period must not overflow. -/
+The next period must not overflow, and the fork is before PQ. -/
 theorem isAssignedToSyncCommittee_eq_error_of_ne {state : BeaconState preset fork}
-    {altair : .altair ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex}
+    {altair : .altair ≤ fork} (early : fork < .pq) {epoch : Epoch} {validatorIndex : ValidatorIndex}
     (fits : (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1 < 2 ^ 64)
     (notCurrent : computeSyncCommitteePeriod preset epoch ≠
       computeSyncCommitteePeriod preset (getCurrentEpoch state))
@@ -779,6 +784,7 @@ theorem isAssignedToSyncCommittee_eq_error_of_ne {state : BeaconState preset for
       .error (.periodOutOfRange (computeSyncCommitteePeriod preset epoch)
         (computeSyncCommitteePeriod preset (getCurrentEpoch state))) := by
   unfold isAssignedToSyncCommittee
+  simp only [early, ↓reduceDIte]
   have : ¬(computeSyncCommitteePeriod preset epoch =
       computeSyncCommitteePeriod preset (getCurrentEpoch state) ∨
     computeSyncCommitteePeriod preset epoch =

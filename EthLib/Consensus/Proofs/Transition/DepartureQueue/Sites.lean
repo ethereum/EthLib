@@ -1536,7 +1536,7 @@ theorem consolidationQueue_dispatch {fork : Fork} (electra : .pectra ≤ fork)
     ((∃ change, processBlsToExecutionChange config checks s change = .ok t) → Kept) ∧
     ((∃ request, processDepositRequest s electra request = .ok t) → Kept) ∧
     ((∃ request, processWithdrawalRequest config s electra request = .ok t) → Kept) ∧
-    ((∃ (altair : .altair ≤ fork) (aggregate : SyncAggregate preset),
+    ((∃ (altair : .altair ≤ fork ∧ fork < .pq) (aggregate : SyncAggregate preset),
         processSyncAggregate config checks s altair aggregate = .ok t) → Kept) ∧
     -- A request returns its state, switches credentials, or schedules its source.
     (∀ request, processConsolidationRequest config s electra request = .ok t →

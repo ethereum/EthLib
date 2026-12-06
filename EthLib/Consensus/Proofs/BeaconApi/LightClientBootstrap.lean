@@ -250,8 +250,8 @@ theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.to
     [LawfulSszProjection (BeaconState preset fork)] {config : Config}
     {state : BeaconState preset fork}
     {block : SignedBeaconBlock preset fork} {header : BeaconBlockHeader}
-    -- It needs the fork to be from Altair.
-    (altair : .altair ≤ fork)
+    -- It needs the fork to be from Altair to Heze, since PQ has no sync committee.
+    (altair : .altair ≤ fork) (early : fork < .pq)
     -- It needs the state to be from the Altair fork epoch on.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
     -- It needs the state to sit at the slot of its latest block header.
@@ -266,14 +266,16 @@ theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.to
   obtain ⟨blockRoot, blockRooted⟩ := SszType.hashTreeRoot_total block.message
   obtain ⟨lightHeader, madeHeader⟩ :=
     blockToLightClientHeader_exists (config := config) altair block
-  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total (state.currentSyncCommittee altair)
+  obtain ⟨node, nodeRooted⟩ :=
+    SszType.hashTreeRoot_total (state.currentSyncCommittee ⟨altair, early⟩)
   have named := currentSyncCommitteeGindexAtSlot_named layout
   obtain ⟨-, proof, -, proved, -⟩ := computeMerkleProof_isValidNormalizedMerkleBranch state named
-    (BeaconState.nodeRoot_currentSyncCommittee altair state nodeRooted)
+    (BeaconState.nodeRoot_currentSyncCommittee ⟨altair, early⟩ state nodeRooted)
   have long := computeMerkleProof_length state named proved
   have headerRooted : SszType.hashTreeRoot header = .ok blockRoot := ofBlock.trans blockRooted
   unfold createLightClientBootstrap
-  simp [LightClientError.specifiedFork, altair, Base.ensure, eq_true fromAltair,
+  simp [LightClientError.specifiedFork, LightClientError.beforePq, altair, early, Base.ensure,
+    eq_true fromAltair,
     eq_true atBlock, headed, headerRooted, blockRooted, layout, madeHeader, proved, branchVector,
     Base.exactArray, Base.exactArray?, long, LightClientError.liftRoot, Except.mapError, bind,
     Except.bind, pure, Except.pure]
@@ -333,7 +335,8 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   clear served
   unfold createLightClientBootstrap at created
   simp only [bind_ok_iff] at created
-  obtain ⟨⟨altair⟩, -, -, -, -, -, -, -, -, -, -, -, -, -, gindex, indexed, header, madeHeader,
+  obtain ⟨⟨altair⟩, -, ⟨early⟩, -, -, -, -, -, -, -, -, -, -, -, -, -, gindex, indexed, header,
+    madeHeader,
     proof, proved, branch, fits, built⟩ := created
   cases built
   replace proved := LightClientError.liftRoot_ok.mp proved
@@ -362,11 +365,12 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
       subst indexed
       exact currentSyncCommitteeGindex_eq_of_log2 long.symm
   subst sameIndex
-  obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total (state.currentSyncCommittee altair)
+  obtain ⟨node, nodeRooted⟩ :=
+    SszType.hashTreeRoot_total (state.currentSyncCommittee ⟨altair, early⟩)
   obtain ⟨stateRoot, proof', stateRooted, proved', climbs⟩ :=
     computeMerkleProof_isValidNormalizedMerkleBranch state
       (currentSyncCommitteeGindexAtSlot_named layout)
-      (BeaconState.nodeRoot_currentSyncCommittee altair state nodeRooted)
+      (BeaconState.nodeRoot_currentSyncCommittee ⟨altair, early⟩ state nodeRooted)
   rw [stated, Except.ok.injEq] at stateRooted
   rw [proved, Except.ok.injEq] at proved'
   subst stateRooted proved'
@@ -456,9 +460,13 @@ theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset fork}
       UInt64.not_le.mpr early
     by_cases scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork
     · by_cases altair : .altair ≤ fork
-      · simp [bootstrapFor, held, heldState, scheduled, createLightClientBootstrap,
-          LightClientError.specifiedFork, altair, Base.ensure, notStarted, bind,
-          Except.bind, Except.mapError]
+      · by_cases early : fork < .pq
+        · simp [bootstrapFor, held, heldState, scheduled, createLightClientBootstrap,
+            LightClientError.specifiedFork, LightClientError.beforePq, altair, early,
+            Base.ensure, notStarted, bind, Except.bind, Except.mapError]
+        · simp [bootstrapFor, held, heldState, scheduled, createLightClientBootstrap,
+            LightClientError.specifiedFork, LightClientError.beforePq, altair, early, bind,
+            Except.bind, Except.mapError]
       · simp [bootstrapFor, held, heldState, scheduled, createLightClientBootstrap,
           LightClientError.specifiedFork, altair, bind, Except.bind, Except.mapError]
     · simp [bootstrapFor, held, heldState, scheduled]

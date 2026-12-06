@@ -142,4 +142,17 @@ def shiftAggregationCommitteeWindow (config : Config) (state : BeaconState prese
   shiftCommitteeWindow state window (aggregationInputs config state)
     (aggregationCommitteesAt config state)
 
+/-- From PQ: the aggregation committee of the beacon committee of a slot with a given index.
+
+The slot is in the previous epoch, the current epoch or the lookahead; the state window holds it. -/
+def getAggregationCommittee (state : BeaconState preset fork) (pq : .pq ≤ fork) (slot : Slot)
+    (index : CommitteeIndex) : Except AccessorError AggregationCommittee :=
+  windowAggregationCommittee (state.aggregationCommitteeWindow pq) state slot index
+
+/-- From PQ: the state with its window of aggregation committees moved on by one epoch. -/
+def processAggregationCommitteeWindow (config : Config) (state : BeaconState preset fork)
+    (pq : .pq ≤ fork) : Except AccessorError (BeaconState preset fork) := do
+  let window ← shiftAggregationCommitteeWindow config state (state.aggregationCommitteeWindow pq)
+  return { state with aggregationCommitteeWindow := fun _ => window }
+
 end EthLib.Consensus

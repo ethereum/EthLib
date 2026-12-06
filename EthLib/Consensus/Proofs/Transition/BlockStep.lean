@@ -200,14 +200,14 @@ theorem processBlock_parts_of
     (operations : ∀ {s t} {parentSlot : Slot},
       processOperations config checks s block.body parentSlot = .ok t → Operations s t)
     (tailRefl : ∀ s, Tail s s)
-    (sync : ∀ {s t} {altair : .altair ≤ fork} {aggregate : SyncAggregate preset},
+    (sync : ∀ {s t} {altair : .altair ≤ fork ∧ fork < .pq} {aggregate : SyncAggregate preset},
       processSyncAggregate config checks s altair aggregate = .ok t → Tail s t)
     (computed : processBlock config checks engine state block = .ok after) :
     ∃ first last,
       OperationsInput config checks engine state block first ∧
       processOperations config checks first block.body state.latestBlockHeader.slot = .ok last ∧
       (if altair : .altair ≤ fork ∧ fork < .pq then
-        processSyncAggregate config checks last altair.1 (block.body.syncAggregate altair)
+        processSyncAggregate config checks last altair (block.body.syncAggregate altair)
       else pure last) = .ok after ∧
       Head state first ∧ Operations first last ∧ Tail last after := by
   obtain ⟨first, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
@@ -223,7 +223,7 @@ theorem BlockOperationLaws.processBlock
     (laws : BlockOperationLaws config checks R)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     (input : ∀ {s t}, OperationsInput config checks engine s block t → R s t)
-    (sync : ∀ {s t} {altair : .altair ≤ fork} {aggregate : SyncAggregate preset},
+    (sync : ∀ {s t} {altair : .altair ≤ fork ∧ fork < .pq} {aggregate : SyncAggregate preset},
       processSyncAggregate config checks s altair aggregate = .ok t → R s t)
     (computed : processBlock config checks engine state block = .ok after) :
     R state after := by

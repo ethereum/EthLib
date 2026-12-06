@@ -227,7 +227,7 @@ Each key of the sync committee must be the key of a validator of the registry.
 
 The registry must be within its limit, with one balance for each validator. -/
 private theorem processSyncAggregate_none [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    {config : Config} {state : BeaconState preset fork} (altair : .altair ≤ fork)
+    {config : Config} {state : BeaconState preset fork} (altair : .altair ≤ fork ∧ fork < .pq)
     {aggregate : SyncAggregate preset}
     (none : ∀ bit ∈ aggregate.syncCommitteeBits.bits.toList, bit = false)
     (infinity : aggregate.syncCommitteeSignature = Signatures.G2_POINT_AT_INFINITY)
@@ -397,7 +397,9 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
     (executes : ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
-    (syncKeys : ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
+    (syncKeys : ∀ pubkey ∈
+        (state.currentSyncCommittee
+          ⟨altair, Nat.lt_trans beforeGloas (by decide)⟩).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
     (roots : preset.RootsReachPreviousEpoch)
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
@@ -498,9 +500,10 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
   -- The deposits keep the slot, the roots and the sync committee.
   have slotD : deposited.slot = state.slot := frameD.slot.trans slotA
   have rootsD : deposited.blockRoots = state.blockRoots := frameD.blockRoots.trans rootsA
-  have syncD : deposited.currentSyncCommittee altair = state.currentSyncCommittee altair :=
-    (processOperations_currentSyncCommittee altair operated).trans
-      (congrFun kept.syncCommittee altair)
+  have during : .altair ≤ fork ∧ fork < .pq := ⟨altair, Nat.lt_trans beforeGloas (by decide)⟩
+  have syncD : deposited.currentSyncCommittee during = state.currentSyncCommittee during :=
+    (processOperations_currentSyncCommittee during operated).trans
+      (congrFun kept.syncCommittee during)
   -- The state is past its latest block, so the root of the slot before has a value.
   have rootedD : ∃ root,
       getBlockRootAtSlot deposited (Uint64.saturatingSub deposited.slot 1) = .ok root := by
@@ -526,7 +529,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
     exact syncParticipantReward_exists holds increment scaled incrementLe slots
       Uint64.ne_zero_of_neZero_toNat (by omega) (by omega)
   -- Each key of the sync committee stays the key of a validator, since the registry only grows.
-  have keysD : ∀ pubkey ∈ (deposited.currentSyncCommittee altair).value.pubkeys.toList,
+  have keysD : ∀ pubkey ∈ (deposited.currentSyncCommittee during).value.pubkeys.toList,
       ∃ validator ∈ deposited.validators.data.toList, validator.pubkey = pubkey := by
     intro pubkey member
     rw [syncD] at member
@@ -537,8 +540,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       exact List.mem_map.mpr ⟨validator, inside, keyed⟩
     exact List.mem_map.mp (frameD.pubkeysPrefix.subset listed)
   -- Before Gloas the block holds its sync aggregate.
-  have during : .altair ≤ fork ∧ fork < .pq := ⟨altair, Nat.lt_trans beforeGloas (by decide)⟩
-  obtain ⟨after, synced⟩ := processSyncAggregate_none (config := config) altair
+  obtain ⟨after, synced⟩ := processSyncAggregate_none (config := config) during
     (honestBlock.syncBits during) (honestBlock.syncSignature during) rootedD rewardedD keysD
     (by
       unfold BeaconState.RegistryWithinLimit
@@ -634,7 +636,9 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     (executes : ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
-    (syncKeys : ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
+    (syncKeys : ∀ pubkey ∈
+        (state.currentSyncCommittee
+          ⟨altair, Nat.lt_trans beforeGloas (by decide)⟩).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
     (roots : preset.RootsReachPreviousEpoch)
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
@@ -821,7 +825,9 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
     (syncKeys : ∀ pubkey ∈
-        (state.currentSyncCommittee (Nat.le_trans (by decide) electra)).value.pubkeys.toList,
+        (state.currentSyncCommittee
+          ⟨Nat.le_trans (by decide) electra,
+            Nat.lt_trans beforeGloas (by decide)⟩).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
     (roots : preset.RootsReachPreviousEpoch)
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)

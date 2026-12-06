@@ -4,6 +4,7 @@ import EthLib.Consensus.Proofs.Transition.InactivityLeakBound
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.QuorumDriftBound
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
 import EthLib.Consensus.Proofs.Transition.LookaheadActive
+public import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 import Mathlib.Data.Nat.ModEq
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
 import Mathlib.Algebra.Order.Floor.Div
@@ -1223,7 +1224,8 @@ private theorem key_persists {x y : ForkedBeaconState preset} (run : Run config 
 The position is then the one of a validator that holds a seat, which the committee keeps.
 
 Otherwise the position is the proposer's, and its balance rises. -/
-private theorem sync_moved_seat {f : Fork} {c t : BeaconState preset f} (altair : .altair ≤ f)
+private theorem sync_moved_seat {f : Fork} {c t : BeaconState preset f}
+    (altair : .altair ≤ f ∧ f < .pq)
     {aggregate : SyncAggregate preset}
     (synced : processSyncAggregate config checks c altair aggregate = .ok t)
     (matched : BalancesMatch t) {i : ℕ}
@@ -1288,7 +1290,8 @@ private theorem sync_moved_seat {f : Fork} {c t : BeaconState preset f} (altair 
 /-- A sync aggregate lowers the balance of a position only if its key is in the committee.
 
 The position is then the one of a validator that holds a seat, which the committee keeps. -/
-private theorem sync_debit_seat {f : Fork} {c t : BeaconState preset f} (altair : .altair ≤ f)
+private theorem sync_debit_seat {f : Fork} {c t : BeaconState preset f}
+    (altair : .altair ≤ f ∧ f < .pq)
     {aggregate : SyncAggregate preset}
     (synced : processSyncAggregate config checks c altair aggregate = .ok t)
     (matched : BalancesMatch t) {i : ℕ}
@@ -1371,7 +1374,8 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
     {events : List (BalanceEvent preset)}
     (replay : blockBalanceReplay (config := config) (checks := checks) early engine a block =
       .ok (t, events)) :
-    ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset)) (altair : .altair ≤ fork)
+    ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset))
+      (altair : .altair ≤ fork ∧ fork < .pq)
       (aggregate : SyncAggregate preset) (credit debit : ℕ),
       events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
       getBeaconProposerIndex c = .ok block.proposerIndex ∧
@@ -1485,7 +1489,7 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
     (fun _ _ _ held ok => held.record ok (by decide) (by decide) fun h => absurd h (by decide))
     requestedC consolidatedOk
   obtain ⟨credit, debit, _, synced, events⟩ := recordBalance_single syncOk
-  exact ⟨consolidated.1, consolidated.2, altair, _, credit, debit, events, link, synced,
+  exact ⟨consolidated.1, consolidated.2, during, _, credit, debit, events, link, synced,
     consolidatedC, processBlockHeader_proposer headerOk⟩
 
 /-- Each positive key credit in the replay is for the input proposer or is a sync credit.
@@ -1508,7 +1512,7 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     ∃ K : Finset ℕ, K.card ≤ 1 ∧ (∀ k ∈ K, ∃ p, getBeaconProposerIndex s = .ok p ∧ p.toNat = k) ∧
       ∀ e ∈ events, ∀ i, 0 < Internal.keyCredit i e →
-      i ∈ K ∨ (e.source = .sync ∧ ∃ altair : .altair ≤ f, ∃ w, t.validators.data[i]? = some w ∧
+      i ∈ K ∨ (e.source = .sync ∧ ∃ altair : .altair ≤ f ∧ f < .pq, ∃ w, t.validators.data[i]? = some w ∧
         w.pubkey ∈ (t.currentSyncCommittee altair).value.pubkeys.toList) := by
   obtain ⟨c, rest, altair, aggregate, credit, debit, split, read, synced, passes, header⟩ :=
     blockReplay_proposer_credits apart electra early (Step.balanceEvents_block early replayed)
@@ -1559,7 +1563,7 @@ theorem block_step_gross_keys {g : ForkedBeaconState preset}
       ∀ i, 0 < Internal.stepCredit
         (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ => false) i
         (Step.block engine signed due ok) →
-      i ∈ K ∨ ∃ altair : .altair ≤ f, ∃ w, t.validators.data[i]? = some w ∧
+      i ∈ K ∨ ∃ altair : .altair ≤ f ∧ f < .pq, ∃ w, t.validators.data[i]? = some w ∧
         w.pubkey ∈ (t.currentSyncCommittee altair).value.pubkeys.toList := by
   cases replayed : (Step.block engine signed due ok).balanceEvents with
   | error _ =>
@@ -1997,19 +2001,20 @@ theorem credited_piece {g : ForkedBeaconState preset}
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) ∧
       (∀ i, 0 < Internal.grossScan i high r →
       i ∈ B ∨ ∃ w, y.state.validators.data[i]? = some w ∧
-        w.pubkey ∈ (x.state.currentSyncCommittee
-          (Nat.le_trans (by decide : Fork.altair ≤ Fork.pectra) electra)).value.pubkeys.toList) ∧
+        w.pubkey ∈ (x.state.currentSyncCommittee ⟨Nat.le_trans (by decide : Fork.altair ≤
+            Fork.pectra) electra, shared.beforePq genesis⟩).value.pubkeys.toList) ∧
       (∀ i, 0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i high r) →
         i ∈ D) ∧
       (∀ events, r.balanceEvents high = .ok events → ∀ i, 0 < (events.map (Internal.syncDebit
         i)).sum →
         ∃ w, y.state.validators.data[i]? = some w ∧
-          w.pubkey ∈ (x.state.currentSyncCommittee
-          (Nat.le_trans (by decide : Fork.altair ≤ Fork.pectra) electra)).value.pubkeys.toList) ∧
+          w.pubkey ∈ (x.state.currentSyncCommittee ⟨Nat.le_trans (by decide : Fork.altair ≤
+            Fork.pectra) electra, shared.beforePq genesis⟩).value.pubkeys.toList) ∧
       ∀ i ∈ B, ∃ (u : ForkedBeaconState preset) (_ : Run config checks x u) (p : ValidatorIndex),
         u.fork < .glamsterdam ∧ getBeaconProposerIndex u.state = .ok p ∧ p.toNat = i := by
   classical
-  have altair : .altair ≤ x.fork := Nat.le_trans (by decide : Fork.altair ≤ Fork.pectra) electra
+  have altair : .altair ≤ x.fork ∧ x.fork < .pq :=
+    ⟨Nat.le_trans (by decide : Fork.altair ≤ Fork.pectra) electra, shared.beforePq genesis⟩
   induction r with
   | nil =>
     refine ⟨∅, ∅, by simp, by simp, fun i pos => (Nat.lt_irrefl 0 pos).elim,
@@ -2093,7 +2098,7 @@ theorem credited_piece {g : ForkedBeaconState preset}
         · rcases hK i (by split at pos <;> omega) with member | ⟨altair', w, hv, mem⟩
           · exact .inl (Finset.mem_union_right _ member)
           · have committee := (Run.snoc pre (Step.block engine signed due ok)
-                ).currentSyncCommittee_eq_of_same_period same altair' altair
+                ).currentSyncCommittee_eq_of_same_period same altair'.1 altair.1 altair'.2
             exact .inr ⟨w, hv, by rw [← committee]; exact mem⟩
         · rcases hB i prior with member | ⟨w, found, mem⟩
           · exact .inl (Finset.mem_union_left _ member)
@@ -2119,9 +2124,11 @@ theorem credited_piece {g : ForkedBeaconState preset}
             have matchedT : BalancesMatch t :=
               (frame_processBlock (applySignedBlock_ok ok).2.1).balancesMatch
                 (run_justified_separated (shared.append pre) genesis).1.balancesMatch
-            obtain ⟨w, hv, mem⟩ := sync_debit_seat (i := i) altair' synced matchedT (by omega)
+            have before : f < .pq := Nat.lt_trans uEarly (by decide)
+            obtain ⟨w, hv, mem⟩ :=
+              sync_debit_seat (i := i) ⟨altair', before⟩ synced matchedT (by omega)
             have committee := (Run.snoc pre (Step.block engine signed due ok)
-                ).currentSyncCommittee_eq_of_same_period same altair' altair
+                ).currentSyncCommittee_eq_of_same_period same altair' altair.1 before
             refine ⟨w, hv, ?_⟩
             rw [← committee]
             exact mem
@@ -2169,7 +2176,8 @@ private theorem listed_positions_card (state : BeaconState preset fork)
 /-- The positions that hold a key of a committee are at most the size of the committee. -/
 private theorem seat_positions {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) {x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (r : Run config checks x y) (altair : .altair ≤ x.fork) :
+    (shared : Run config checks g x) (r : Run config checks x y)
+    (altair : .altair ≤ x.fork ∧ x.fork < .pq) :
     ∃ S : Finset ℕ, S.card ≤ preset.SYNC_COMMITTEE_SIZE.toNat ∧ ∀ (i : ℕ) (w : Validator),
       y.state.validators.data[i]? = some w →
         w.pubkey ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList → i ∈ S := by
@@ -2229,7 +2237,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
         i)).sum →
         i ∈ S ∧ ∃ w j, y.state.validators.data[i]? = some w ∧ j ≤ n ∧ w.pubkey ∈ Ls j) ∧
       ∀ j ≤ n, ∃ (z : ForkedBeaconState preset) (r1 : Run config checks x z)
-        (r2 : Run config checks z y) (alt : .altair ≤ z.fork), r1.append r2 = r ∧
+        (r2 : Run config checks z y) (alt : .altair ≤ z.fork ∧ z.fork < .pq), r1.append r2 = r ∧
         (getCurrentEpoch z.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
           (getCurrentEpoch x.state).toNat /
             max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + j ∧
@@ -2239,7 +2247,8 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
   induction n with
   | zero =>
     intro x shared r electra count
-    have altair : .altair ≤ x.fork := Nat.le_trans (by decide) electra
+    have altair : .altair ≤ x.fork ∧ x.fork < .pq :=
+      ⟨Nat.le_trans (by decide) electra, shared.beforePq genesis⟩
     obtain ⟨B, D, cardB, cardD, hB, hDep, hD, hP⟩ := Internal.credited_piece genesis apart shared r
       electra early delay high (by simpa using count)
     obtain ⟨S, cardS, hS⟩ := seat_positions genesis shared r altair
@@ -2258,7 +2267,8 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
       exact ⟨x, Run.nil, r, altair, Run.nil_append r, (Nat.add_zero _).symm, rfl⟩
   | succ n ih =>
     intro x shared r electra count
-    have altair : .altair ≤ x.fork := Nat.le_trans (by decide) electra
+    have altair : .altair ≤ x.fork ∧ x.fork < .pq :=
+      ⟨Nat.le_trans (by decide) electra, shared.beforePq genesis⟩
     obtain ⟨m, v, pre, step, post, split, hm, hv⟩ := Run.split_at_flip r
       (fun z => (getCurrentEpoch x.state).toNat /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat <
@@ -2493,7 +2503,7 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
     (replayed : tail.balanceEvents high = .ok events)
     (replayedF : fromFin.balanceEvents highC = .ok eventsF)
     (replayedC : tailC.balanceEvents highC = .ok eventsC)
-    (altairF : .altair ≤ fork) (AV AK : Finset ℕ)
+    (altairF : .altair ≤ fork ∧ fork < .pq) (AV AK : Finset ℕ)
     (debitsC : ∀ i ∈ AV, 0 < ((eventsF ++ eventsC).map (Internal.syncDebit i)).sum ∨
       (0 < Internal.grossScan i highC (fromFin.append tailC) ∧
         ∀ (u : ForkedBeaconState preset) (_ : Run config checks ⟨fork, fin⟩ u) (p : ValidatorIndex),
@@ -2589,23 +2599,23 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
   generalize hnC : (getCurrentEpoch counted).toNat / P - (getCurrentEpoch fin).toNat / P = nC
     at *
   -- the current and next committees at the split
-  have keysSplit := (toFin.append fromFin).syncCommittee_keys h.genesis altairF
+  have keysSplit := (toFin.append fromFin).syncCommittee_keys h.genesis altairF.1
   generalize hLcur : (split.currentSyncCommittee altairF).value.pubkeys.toList = Lcur at *
   generalize hLnext : (split.nextSyncCommittee altairF).value.pubkeys.toList = Lnext at *
-  have sizeOf : ∀ {f : Fork} (alt : .altair ≤ f) (b : BeaconState preset f),
+  have sizeOf : ∀ {f : Fork} (alt : .altair ≤ f ∧ f < .pq) (b : BeaconState preset f),
       (b.currentSyncCommittee alt).value.pubkeys.toList.length =
         preset.SYNC_COMMITTEE_SIZE.toNat := fun _ _ => Vector.length_toList
   -- R's first two committees are the current and next ones at the split
   have firstR : LsR 0 = Lcur := by
     obtain ⟨z, r1, -, alt, -, per, hL⟩ := familyR 0 (Nat.zero_le _)
     rw [hL, ← hLcur]
-    exact r1.currentSyncCommittee_eq_of_same_period (by rw [hP]; simpa using per) alt
-      altairF
+    exact r1.currentSyncCommittee_eq_of_same_period (by rw [hP]; simpa using per) alt.1
+      altairF.1 alt.2
   have secondR : 1 ≤ nR → LsR 1 = Lnext := fun one => by
     obtain ⟨z, r1, -, alt, -, per, hL⟩ := familyR 1 one
     rw [hL, ← hLnext]
     exact r1.currentSyncCommittee_eq_nextSyncCommittee_of_next_period
-      h.facts.syncPeriod (by rw [hP]; simpa using per) alt altairF
+      h.facts.syncPeriod (by rw [hP]; simpa using per) alt.1 altairF.1 alt.2
   -- C's committees hold them too
   have firstC : ∃ j ≤ nC, LsC j = Lcur := by
     refine ⟨(getCurrentEpoch split).toNat / P - (getCurrentEpoch fin).toNat / P, by omega, ?_⟩
@@ -2614,9 +2624,9 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
     rw [hL, ← hLcur]
     rcases Run.prefix_total r1 r2 fromFin tailC cut rfl with ⟨r, -⟩ | ⟨r, -⟩
     · exact (r.currentSyncCommittee_eq_of_same_period
-        (by rw [hP]; simp only; omega) altairF alt).symm
+        (by rw [hP]; simp only; omega) altairF.1 alt.1 altairF.2).symm
     · exact r.currentSyncCommittee_eq_of_same_period
-        (by rw [hP]; simp only; omega) alt altairF
+        (by rw [hP]; simp only; omega) alt.1 altairF.1 alt.2
   have secondC : 1 ≤ nR → ∃ j ≤ nC, LsC j = Lnext := fun one => by
     refine ⟨(getCurrentEpoch split).toNat / P - (getCurrentEpoch fin).toNat / P + 1,
       by omega, ?_⟩
@@ -2630,7 +2640,7 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
       have := Nat.div_le_div_right (c := P) order
       omega
     · exact r.currentSyncCommittee_eq_nextSyncCommittee_of_next_period
-        h.facts.syncPeriod (by rw [hP]; simp only; omega) alt altairF
+        h.facts.syncPeriod (by rw [hP]; simp only; omega) alt.1 altairF.1 alt.2
   -- the positions that hold a key of the committees of each run
   have distinctR : PubkeysDistinct pulled :=
     ((toFin.append fromFin).append tail).pubkeysDistinct h.genesis

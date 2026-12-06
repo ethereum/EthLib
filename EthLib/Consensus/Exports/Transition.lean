@@ -97,7 +97,7 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
   | "sync_aggregate" =>
     -- From PQ a block holds no sync aggregate.
     if altair : .altair ≤ fork ∧ fork < .pq then do
-      toResult none (processSyncAggregate config checks state altair.1
+      toResult none (processSyncAggregate config checks state altair
         (← decodeInput (SyncAggregate preset) operation))
     else rejectArgument none s!"no operation sync_aggregate at {fork.name}"
   | "voluntary_exit" | "voluntary_exit_churn" => do
@@ -160,12 +160,12 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
         (← decodeInput BuilderExitRequest operation))
     else rejectArgument none s!"no operation builder_exit_request at {fork.name}"
   | "validator_pq_registration_request" =>
-    if heze : .hegota ≤ fork then do
+    if heze : .hegota ≤ fork ∧ fork < .pq then do
       toResult none (processValidatorPqRegistrationRequest state heze
         (← decodeInput ValidatorPQRegistrationRequest operation))
     else rejectArgument none s!"no operation validator_pq_registration_request at {fork.name}"
   | "builder_pq_registration_request" =>
-    if heze : .hegota ≤ fork then do
+    if heze : .hegota ≤ fork ∧ fork < .pq then do
       toResult none (processBuilderPqRegistrationRequest state heze
         (← decodeInput BuilderPQRegistrationRequest operation))
     else rejectArgument none s!"no operation builder_pq_registration_request at {fork.name}"
@@ -225,8 +225,14 @@ def runEpochStep {preset : Preset} {fork : Fork} (config : Config) (handler : St
     if altair : .altair ≤ fork then pure (processParticipationFlagUpdates state altair)
     else rejectArgument none s!"no epoch step participation_flag_updates at {fork.name}"
   | "sync_committee_updates" =>
-    if altair : .altair ≤ fork then toResult none (processSyncCommitteeUpdates state altair)
+    -- From PQ the state holds no sync committee.
+    if during : .altair ≤ fork ∧ fork < .pq then
+      toResult none (processSyncCommitteeUpdates state during)
     else rejectArgument none s!"no epoch step sync_committee_updates at {fork.name}"
+  | "aggregation_committee_window" =>
+    if pq : .pq ≤ fork then
+      toResult none (liftAccessor (processAggregationCommitteeWindow config state pq))
+    else rejectArgument none s!"no epoch step aggregation_committee_window at {fork.name}"
   | "ptc_window" =>
     if gloas : .glamsterdam ≤ fork then
       toResult none (liftAccessor (processPtcWindow config state gloas))

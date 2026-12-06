@@ -63,7 +63,7 @@ inductive QuietStep (config : Config) (checks : SignatureChecks) (index : Nat)
       (notProposer : block.proposerIndex.toNat ≠ index)
       -- From Altair to Heze no member that signs its sync aggregate has the key.
       (unsigned : ∀ altair : .altair ≤ fork ∧ fork < .pq,
-        ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
+        ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
           (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
           member.2 = true → member.1 ≠ key)
       -- No deposit of the block carries the key.

@@ -69,7 +69,7 @@ theorem consensusBlockValue_balance {config : Config} {checks : SignatureChecks}
     (unswitched : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
       ∀ request ∈ (block.body.executionRequests electra).consolidations.data,
         request.sourcePubkey ≠ validator.pubkey)
-    (unseated : ∀ altair : .altair ≤ fork,
+    (unseated : ∀ altair : .altair ≤ fork ∧ fork < .pq,
       validator.pubkey ∉ (state.currentSyncCommittee altair).value.pubkeys.toList) :
     ∃ start balance final, stateBeforeOperations config checks engine state block = .ok start ∧
       start.balances.data[block.proposerIndex.toNat]? = some balance ∧

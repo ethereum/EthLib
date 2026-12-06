@@ -479,7 +479,8 @@ structure SyncDrawable (state : BeaconState preset fork) : Prop where
 /-- From Altair, the sync committee update succeeds under bounds on the state.
 
 The state must allow the draw only when the next epoch starts a period, the only time it draws. -/
-theorem processSyncCommitteeUpdates_ok (altair : .altair ≤ fork) {state : BeaconState preset fork}
+theorem processSyncCommitteeUpdates_ok
+    (altair : .altair ≤ fork ∧ fork < .pq) {state : BeaconState preset fork}
     -- The epoch after the current one, plus the length of the history of mixes, stays below `2^64`.
     --
     -- That room is asked at every epoch, though only a draw reads the history.

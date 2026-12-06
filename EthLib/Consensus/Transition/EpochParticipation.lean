@@ -89,15 +89,16 @@ def processParticipationFlagUpdates (state : BeaconState preset fork) (altair : 
     previousEpochParticipation := fun _ => current
     currentEpochParticipation := fun _ => fresh }
 
-/-- From Altair: the state after the sync committee update. -/
-def processSyncCommitteeUpdates (state : BeaconState preset fork) (altair : .altair ≤ fork) :
+/-- From Altair to Heze: the state after the sync committee update. -/
+def processSyncCommitteeUpdates (state : BeaconState preset fork)
+    (during : .altair ≤ fork ∧ fork < .pq) :
     Except TransitionError (BeaconState preset fork) := do
   -- The next epoch `e + 1`, an error for `e = 2^64 - 1` as for any 64-bit overflow.
   let nextEpoch ← liftAccessor (liftArith (addChecked (getCurrentEpoch state) 1))
   -- When `(e + 1) mod EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0`, a new period starts.
   if nextEpoch % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 then
     -- The next committee becomes the current one.
-    let next := state.nextSyncCommittee altair
+    let next := state.nextSyncCommittee during
     let state := { state with currentSyncCommittee := fun _ => next }
     -- Then a new next committee is drawn, from the state with that current committee.
     --

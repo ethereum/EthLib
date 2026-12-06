@@ -349,7 +349,7 @@ private theorem syncRewards_proposer {reward proposerReward index : Nat}
 That share is the participant reward times the proposer weight, over the denominator less it.
 
 It rounds down. -/
-theorem processSyncAggregate_proposer {altair : .altair ≤ fork}
+theorem processSyncAggregate_proposer {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset} {proposer : ValidatorIndex} {validator : Validator}
     {balance : Gwei}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after)

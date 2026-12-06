@@ -76,7 +76,7 @@ theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
 It needs the state type to be a lawful projection, and the sizes of the preset in the block
 to be nonzero.
 
-It holds for a store of any fork from Altair.
+It holds for a store of any fork from Altair to Heze, since PQ has no sync committee.
 
 It holds under any schedule that puts Electra at or before Fulu, and Gloas at or before Heze. -/
 theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
@@ -101,8 +101,9 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (held : store.blocks[root]? = some block) (heldState : store.blockStates[root]? = some state)
     -- That state is from the Altair fork epoch on.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
-    -- The schedule gives the fork of the store at the slot of the block.
-    (scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork) :
+    -- The schedule gives the fork of the store at the slot of the block, a fork before PQ.
+    (scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork)
+    (early : fork < .pq) :
     ∃ bootstrap, bootstrapFor config store root = .ok bootstrap := by
   obtain ⟨atBlock, slotHeld, proposerHeld, parentHeld, bodyHeld⟩ :=
     reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
@@ -124,7 +125,7 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     rw [← slotHeld, ← proposerHeld, ← parentHeld]
   obtain ⟨bootstrap, created⟩ := createLightClientBootstrap_exists
     (block := ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩)
-    altair fromAltair (atBlock.trans slotHeld.symm)
+    altair early fromAltair (atBlock.trans slotHeld.symm)
     headed (same ▸ BeaconBlock.hashTreeRoot_header bodyHeld) layout
   refine ⟨bootstrap, ?_⟩
   simp [bootstrapFor, held, heldState, scheduled, created, Except.mapError]
@@ -157,13 +158,15 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
     -- The store holds the block and the post state of the root.
     (held : store.blocks[root]? = some block) (heldState : store.blockStates[root]? = some state)
     -- That state is from the Altair fork epoch on.
-    (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot) :
+    (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
+    -- The store is of a fork before PQ, which has no sync committee.
+    (early : fork < .pq) :
     bootstrapFor config store root = .error (noBootstrap root) ↔
       config.forkAtEpoch (computeEpochAtSlot preset block.slot) ≠ fork := by
   constructor
   · intro refused scheduled
     obtain ⟨bootstrap, served⟩ := bootstrapFor_ok_of_reachable reachable anchorSlot
-      anchorHeader electraFulu gloasHeze hezePq held heldState fromAltair scheduled
+      anchorHeader electraFulu gloasHeze hezePq held heldState fromAltair scheduled early
     rw [served] at refused
     cases refused
   · intro other
