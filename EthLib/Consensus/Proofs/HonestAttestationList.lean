@@ -172,23 +172,20 @@ private theorem processAttestation_raise {budget scoreBound : Nat} {checks : Sig
       updated.data.size = state.validators.data.size ∧
       reward.toNat ≤ state.validators.data.size * (64 * preset.baseRewardCeiling) / 448 := by
   rw [processAttestation_of_altair altair] at computed
-  -- The proposer reward comes last but for the payments.
-  obtain ⟨-, earned, indexed, total, attesters, updated, numerator, proposer, raised, -, indexedOk,
-    validOk, totalOk, attestersOk, folded, -, raisedOk, written⟩ :=
-    processAttestationAltair_reads computed
-  obtain ⟨named, namedOk, indices⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
-  rw [attestersOk, Except.ok.injEq] at namedOk
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  obtain ⟨named, namedOk, indices⟩ := getAttestingIndices_of_getIndexedAttestation run.indexedOk
+  rw [run.attestersOk, Except.ok.injEq] at namedOk
   subst namedOk
   -- The attesters are distinct validators of the registry, so there are at most that many.
-  have inside : ∀ attester ∈ attesters, attester.toNat < state.validators.data.size :=
+  have inside : ∀ attester ∈ run.attesters, attester.toNat < state.validators.data.size :=
     fun attester member =>
-      isValidIndexedAttestation_lt_size validOk attester (by rw [indices]; simpa using member)
+      isValidIndexedAttestation_lt_size run.validOk attester (by rw [indices]; simpa using member)
   have counted := Nat.mul_le_mul_right (64 * preset.baseRewardCeiling)
-    (length_le_of_toNat_nodup (getAttestingIndices_nodup attestersOk) inside)
+    (length_le_of_toNat_nodup (getAttestingIndices_nodup run.attestersOk) inside)
   -- The total active balance is the one that the budget bounds, so each base reward is small.
   obtain ⟨other, otherOk, low, -⟩ := getTotalActiveBalance_exists_ok holds.within
     (Nat.lt_of_le_of_lt holds.effectiveBalanceSum_le (by omega))
-  rw [totalOk, Except.ok.injEq] at otherOk
+  rw [run.totalOk, Except.ok.injEq] at otherOk
   subst otherOk
   have baseOk := getBaseReward_exists_le altair holds increment scaled fits low
   obtain ⟨previousSize, currentSize⟩ := participation altair
@@ -197,12 +194,13 @@ private theorem processAttestation_raise {budget scoreBound : Nat} {checks : Sig
     else state.previousEpochParticipation altair).data.size = state.validators.data.size := by
     split <;> assumption
   obtain ⟨updated', numerator', folded', numeratorLe⟩ :=
-    foldlM_addAttesterFlags_exists_ok (earned := earned) baseOk attesters _ 0 sized inside
+    foldlM_addAttesterFlags_exists_ok (earned := run.earned) baseOk run.attesters _ 0 sized
+      inside
       (by simp only [UInt64.toNat_zero]; omega)
-  rw [folded, Except.ok.injEq, Prod.mk.injEq] at folded'
+  rw [run.foldedOk, Except.ok.injEq, Prod.mk.injEq] at folded'
   obtain ⟨rfl, rfl⟩ := folded'
-  refine ⟨_, updated, proposer, _, raised, raisedOk, written, ?_, ?_⟩
-  · exact (foldlM_addAttesterFlags_zero folded).1.trans sized
+  refine ⟨_, run.updated, run.proposer, _, run.raised, run.raisedOk, run.result_writes, ?_, ?_⟩
+  · exact (foldlM_addAttesterFlags_zero run.foldedOk).1.trans sized
   · -- The reward is the numerator over 448, and the numerator is at most the bound.
     have denominator : ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
         PROPOSER_WEIGHT).toNat = 448 := by decide

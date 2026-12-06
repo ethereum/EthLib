@@ -253,27 +253,29 @@ private theorem voteStep_processAttestation {attestation : Attestation preset fo
   refine ⟨(processAttestation_registry computed).1, (frame_processAttestation computed).slot,
     fun altair j value nonzero => ?_⟩
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨⟨recent, slotEpoch, -⟩, _, _, _, attesters, updated, _, _, raised, -, -, -, -,
-    attestersOk, fold, -, raisedOk, written⟩ := processAttestationAltair_reads computed
-  have kept : after.previousEpochParticipation altair = raised.previousEpochParticipation altair ∧
-      after.currentEpochParticipation altair = raised.currentEpochParticipation altair := by
-    rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  have kept : run.result.previousEpochParticipation altair =
+        run.raised.previousEpochParticipation altair ∧
+      run.result.currentEpochParticipation altair =
+        run.raised.currentEpochParticipation altair := by
+    rw [run.result_writes]
     exact ⟨rfl, rfl⟩
-  obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
-  obtain ⟨_, rfl⟩ := setBalance_ok set
-  have active : ∀ attester ∈ attesters,
+  -- The state after the proposer reward is the state with the new flags and one balance set.
+  obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
+  obtain ⟨_, raised⟩ := setBalance_ok set
+  have active : ∀ attester ∈ run.attesters,
       isActiveAt state attestation.data.target.epoch attester.toNat = true := fun _ mem => by
-    rw [slotEpoch]
-    exact isActiveAt_of_getAttestingIndices attestersOk mem
-  have positions := foldlM_addAttesterFlags_positions fold j value
-  rw [kept.1, kept.2]
+    rw [run.slotEpochOk]
+    exact isActiveAt_of_getAttestingIndices run.attestersOk mem
+  have positions := foldlM_addAttesterFlags_positions run.foldedOk j value
+  rw [kept.1, kept.2, raised]
   simp only [BeaconState.putBalance]
-  clear kept written set raisedOk
+  clear kept set raised
   generalize chosen : (attestation.data.target.epoch == getCurrentEpoch state) = same
-    at fold positions
+    at positions
   cases same
   · have previous : attestation.data.target.epoch = getPreviousEpoch state :=
-      recent.resolve_right fun same => by simp [same] at chosen
+      run.recentOk.resolve_right fun same => by simp [same] at chosen
     refine ⟨fun found => ?_, fun found => .inl found⟩
     rcases positions found with old | ⟨attester, mem, rfl⟩
     · exact .inl (by simpa using old)

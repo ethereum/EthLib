@@ -843,11 +843,11 @@ theorem processAttestation_registry {parentSlot : Slot} {attestation : Attestati
     after.validators = state.validators ∧ after.randaoMixes = state.randaoMixes := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
     -- The flags and the proposer reward leave the registry alone, and so does a payment.
-    obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    rw [written]
+    obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
+    obtain ⟨_, raised⟩ := setBalance_ok set
+    rw [run.result_writes, raised]
     unfold setEpochParticipation
     split <;> exact ⟨rfl, rfl⟩
   · obtain ⟨_, -, -, -, -, recorded, -⟩ :=
@@ -866,9 +866,9 @@ theorem processAttestation_slotEpoch {parentSlot : Slot} {attestation : Attestat
     computeEpochAtSlot preset attestation.data.slot = getPreviousEpoch state ∨
       computeEpochAtSlot preset attestation.data.slot = getCurrentEpoch state := by
   by_cases altair : Fork.altair ≤ fork
-  · rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
-    obtain ⟨⟨recent, slotEpoch, -⟩, -⟩ := computed
-    exact slotEpoch ▸ recent
+  · rw [processAttestation_of_altair altair] at computed
+    obtain ⟨run, -⟩ := processAttestationAltair_steps computed
+    exact run.slotEpochOk ▸ run.recentOk
   · obtain ⟨recent, slotEpoch, -⟩ := processAttestation_checks (Nat.lt_of_not_le altair) computed
     exact slotEpoch ▸ recent
 

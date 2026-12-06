@@ -1241,27 +1241,27 @@ private theorem rise_attestation (altair : .altair ≤ fork) {first s t : Beacon
       Rise ((potential altair first perIncrement.toNat t -
         potential altair first perIncrement.toNat s) / 448) s t := by
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨-, earned, _, read, attesters, updated, numerator, proposer, raised, -, -, -, readOk, -,
-    folded, -, raisedOk, written⟩ := processAttestationAltair_reads computed
-  rw [totalOk] at readOk
-  cases Except.ok.inj readOk
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  -- The total active balance that the run reads is the one given.
+  obtain rfl : total = run.total := Except.ok.inj (totalOk.symm.trans run.totalOk)
   have flags := flagSum_foldlM_addAttesterFlags
-    (fun _ _ ok => baseAt_of_getBaseReward altair validators perIncrementOk ok) folded
+    (fun _ _ ok => baseAt_of_getBaseReward altair validators perIncrementOk ok) run.foldedOk
   dsimp only at flags
-  have raisedFacts := increase_facts raisedOk
+  have raisedFacts := increase_facts run.raisedOk
   -- Weighing a payment from Gloas changes only the pending payments of builders.
-  have tail : t.previousEpochParticipation = raised.previousEpochParticipation ∧
-      t.currentEpochParticipation = raised.currentEpochParticipation ∧
-      t.slashings = raised.slashings ∧ supply t = supply raised := by
-    rw [written]
+  have tail : run.result.previousEpochParticipation = run.raised.previousEpochParticipation ∧
+      run.result.currentEpochParticipation = run.raised.currentEpochParticipation ∧
+      run.result.slashings = run.raised.slashings ∧ supply run.result = supply run.raised := by
+    rw [run.result_writes]
     exact ⟨rfl, rfl, rfl, rfl⟩
   -- Raising the balance of the proposer keeps the flags.
-  have kept : raised.previousEpochParticipation = (setEpochParticipation s
-        (attestation.data.target.epoch == getCurrentEpoch s) updated).previousEpochParticipation ∧
-      raised.currentEpochParticipation = (setEpochParticipation s
+  have kept : run.raised.previousEpochParticipation = (setEpochParticipation s
         (attestation.data.target.epoch == getCurrentEpoch s)
-          updated).currentEpochParticipation := by
-    obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
+          run.updated).previousEpochParticipation ∧
+      run.raised.currentEpochParticipation = (setEpochParticipation s
+        (attestation.data.target.epoch == getCurrentEpoch s)
+          run.updated).currentEpochParticipation := by
+    obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
     obtain ⟨_, same⟩ := setBalance_ok set
     rw [same]
     exact ⟨rfl, rfl⟩
@@ -1270,13 +1270,13 @@ private theorem rise_attestation (altair : .altair ≤ fork) {first s t : Beacon
   rw [UInt64.toNat_div, denominator] at raisedFacts
   -- Writing the flags keeps the supply and the slashed balances.
   have written : supply (setEpochParticipation s
-      (attestation.data.target.epoch == getCurrentEpoch s) updated) = supply s ∧
+      (attestation.data.target.epoch == getCurrentEpoch s) run.updated) = supply s ∧
       (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
-        updated).slashings = s.slashings := by
+        run.updated).slashings = s.slashings := by
     unfold setEpochParticipation
     split <;> exact ⟨rfl, rfl⟩
-  have moved : numerator.toNat + potential altair first perIncrement.toNat s ≤
-      potential altair first perIncrement.toNat t := by
+  have moved : run.numerator.toNat + potential altair first perIncrement.toNat s ≤
+      potential altair first perIncrement.toNat run.result := by
     simp only [potential_eq]
     rw [tail.1, tail.2.1, kept.1, kept.2]
     by_cases current : (attestation.data.target.epoch == getCurrentEpoch s) = true
@@ -1288,8 +1288,8 @@ private theorem rise_attestation (altair : .altair ≤ fork) {first s t : Beacon
       omega
   refine ⟨by omega, Rise.of_le (tail.2.2.1.trans (raisedFacts.1.trans written.2)) ?_⟩
   rw [tail.2.2.2, raisedFacts.2, written.1]
-  have := Nat.div_le_div_right (c := 448) (show numerator.toNat ≤
-    potential altair first perIncrement.toNat t -
+  have := Nat.div_le_div_right (c := 448) (show run.numerator.toNat ≤
+    potential altair first perIncrement.toNat run.result -
       potential altair first perIncrement.toNat s by omega)
   omega
 
@@ -1836,12 +1836,11 @@ private theorem attestation_slashings {s t : BeaconState preset fork} {parentSlo
     t.slashings = s.slashings := by
   by_cases altair : .altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨-, _, _, _, _, updated, _, _, raised, -, -, -, -, -, -, -, raisedOk, written⟩ :=
-      processAttestationAltair_reads ok
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     -- Weighing a payment from Gloas changes only the pending payments of builders.
-    have last : t.slashings = raised.slashings := by
-      rw [written]
-    rw [last, (increase_facts raisedOk).1]
+    have last : run.result.slashings = run.raised.slashings := by
+      rw [run.result_writes]
+    rw [last, (increase_facts run.raisedOk).1]
     -- Writing the flags keeps the slashings.
     unfold setEpochParticipation
     split <;> rfl

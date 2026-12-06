@@ -599,35 +599,37 @@ theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
   intro gloas position inside
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨-, earned, indexed, total, attesters, updated, numerator, proposer, raised, -,
-    indexedOk, validOk, -, attestersOk, folded, -, raisedOk, final⟩ :=
-    processAttestationAltair_eq_ok_iff.mp computed
-  rw [dite_eq_left gloas] at final
+  obtain ⟨run, result⟩ := processAttestationAltair_steps computed
+  -- The proof generalizes over the epoch of the flags, so it names the facts that read it.
+  have final : _ = Except.ok run.result := run.weighedOk gloas
+  rw [← result] at final
+  have folded := run.foldedOk
+  have raisedOk := run.raisedOk
   generalize (attestation.data.target.epoch == getCurrentEpoch state) = current
     at final folded raisedOk
-  obtain ⟨named, namedOk, indices⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
-  rw [attestersOk, Except.ok.injEq] at namedOk
+  obtain ⟨named, namedOk, indices⟩ := getAttestingIndices_of_getIndexedAttestation run.indexedOk
+  rw [run.attestersOk, Except.ok.injEq] at namedOk
   subst namedOk
   -- The attesters are distinct validators of the registry, and no byte loses a flag.
-  have registered : ∀ attester ∈ attesters, attester.toNat < state.validators.data.size :=
+  have registered : ∀ attester ∈ run.attesters, attester.toNat < state.validators.data.size :=
     fun attester member =>
-      isValidIndexedAttestation_lt_size validOk attester (by rw [indices]; simpa using member)
-  have distinct := getAttestingIndices_nodup attestersOk
+      isValidIndexedAttestation_lt_size run.validOk attester (by rw [indices]; simpa using member)
+  have distinct := getAttestingIndices_nodup run.attestersOk
   obtain ⟨-, kept⟩ := foldlM_addAttesterFlags_zero folded
   obtain ⟨raisedInside, -, raisedEq⟩ := increaseBalance_eq_ok_iff.mp raisedOk
   have shaped := recordPaymentWeight_eq final
   -- The step keeps the registry and the payments up to the weight, and writes one list of flags.
-  have raisedValidators : raised.validators = state.validators := by
+  have raisedValidators : run.raised.validators = state.validators := by
     rw [raisedEq]
     cases current <;> rfl
-  have raisedPayments : raised.builderPendingPayments = state.builderPendingPayments := by
+  have raisedPayments : run.raised.builderPendingPayments = state.builderPendingPayments := by
     rw [raisedEq]
     cases current <;> rfl
   have validators : after.validators = state.validators := by
     rw [shaped]
     exact raisedValidators
   have flags : ∀ epoch, recentParticipation after altair epoch =
-      if epoch = current then updated else recentParticipation state altair epoch := by
+      if epoch = current then run.updated else recentParticipation state altair epoch := by
     intro epoch
     rw [shaped, raisedEq]
     cases current <;> cases epoch <;> rfl
@@ -647,7 +649,7 @@ theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
     rw [side] at earlier
     -- The payment gains at most the balances of the new attesters.
     obtain ⟨sameSlot, sameOk⟩ := recordPaymentWeight_sameSlot final
-    have found : (raised.builderPendingPayments gloas)[
+    have found : (run.raised.builderPendingPayments gloas)[
         attestationPaymentPosition preset current attestation.data.slot]? =
         some (state.builderPendingPayments gloas)[
           attestationPaymentPosition preset current attestation.data.slot] := by
@@ -662,9 +664,9 @@ theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
       rw [Serialization.Ssz.RootedVector.getElem?_eq, Vector.getElem?_eq_getElem inside] at weighed
       exact Option.some.inj weighed
     rw [read]
-    have bound := paymentWeight_add_unflagged_le (state := raised) kept distinct
+    have bound := paymentWeight_add_unflagged_le (state := run.raised) kept distinct
       (by rw [raisedValidators]; exact registered)
-    rw [unflagged raised raisedValidators, unflagged raised raisedValidators] at bound
+    rw [unflagged run.raised raisedValidators, unflagged run.raised raisedValidators] at bound
     have recent : recentParticipation state altair current = (if current = true then
         state.currentEpochParticipation altair else state.previousEpochParticipation altair) := rfl
     rw [recent] at earlier
@@ -933,10 +935,19 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
     · exact ⟨raised, by rw [dite_eq_right gloas], fun _ => rfl⟩
   refine ⟨after, ?_, ?_⟩
   -- The rest of the step reads the state and adds rewards with checked arithmetic.
-  · exact processAttestationAltair_eq_ok_iff.mpr
-      ⟨⟨recent, slotEpoch, early, deadlineOk, committees⟩, earned, indexed, total, attesters,
-        updated, numerator, proposerIndex, raised, earnedOk, indexedOk, validOk, totalOk,
-        attestersOk, folded, proposerOk, raisedOk, final⟩
+  --
+  -- From Gloas the weight of the payment gives the state after it, and before Gloas none runs.
+  · exact processAttestationAltair_eq_result
+      { recentOk := recent, slotEpochOk := slotEpoch, delayOk := early, deadlineOk,
+        committeesOk := committees, earned, earnedOk, indexed, indexedOk, validOk, total,
+        totalOk, attesters, attestersOk, updated, numerator, foldedOk := folded,
+        proposer := proposerIndex, proposerOk, raised, raisedOk, weighed := after,
+        weighedOk := fun gloas => by simpa only [gloas, ↓reduceDIte] using final,
+        weighedBefore := fun beforeGloas => by
+          -- Forks compare by their numbers, so a fork before Gloas is not Gloas or later.
+          have notGloas : ¬Fork.glamsterdam ≤ fork := Nat.not_le_of_lt beforeGloas
+          simp only [notGloas, ↓reduceDIte] at final
+          exact final.symm }
   intro named namedOk matching attester member
   rw [attestersOk, Except.ok.injEq] at namedOk
   subst namedOk

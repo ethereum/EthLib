@@ -690,12 +690,12 @@ theorem frame_processAttestationAltair {attestation : Attestation preset fork}
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
     Frame state after := by
-  obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-  have last : Frame raised after := by
-    rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  have last : Frame run.raised run.result := by
+    rw [run.result_writes]
     exact Frame.of_validators ⟨rfl, rfl⟩
   exact (frame_setEpochParticipation _ _).trans
-    ((frame_increaseBalance raisedOk).toFrame.trans last)
+    ((frame_increaseBalance run.raisedOk).toFrame.trans last)
 
 theorem frame_processAttestation {attestation : Attestation preset fork}
     {parentSlot : Slot}

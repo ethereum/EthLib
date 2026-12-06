@@ -273,19 +273,18 @@ private theorem listed_attestation {attestation : Attestation preset fork} {pare
     (listed : Listed s) : Listed t := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨-, _, _, _, _, updated, _, _, _, -, -, -, -, -, folded, -, raisedOk, written⟩ :=
-      processAttestationAltair_reads ok
-    have sized := (foldlM_addAttesterFlags_target folded).1
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
+    have sized := (foldlM_addAttesterFlags_target run.foldedOk).1
     obtain ⟨flags, scored, inside⟩ := listed
     -- The new flags have the length of the flags that they replace.
     have flagged : Listed (setEpochParticipation s
-        (attestation.data.target.epoch == getCurrentEpoch s) updated) := by
+        (attestation.data.target.epoch == getCurrentEpoch s) run.updated) := by
       cases current : (attestation.data.target.epoch == getCurrentEpoch s) <;>
         simp only [current, setEpochParticipation, Bool.false_eq_true, ↓reduceIte] at sized ⊢
       · exact ⟨fun altair => ⟨sized.trans (flags altair).1, (flags altair).2⟩, scored, inside⟩
       · exact ⟨fun altair => ⟨(flags altair).1, sized.trans (flags altair).2⟩, scored, inside⟩
-    have raised := (Kept.increase raisedOk).listed flagged
-    rw [written]
+    have raised := (Kept.increase run.raisedOk).listed flagged
+    rw [run.result_writes]
     exact raised
   · obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
     have kept := recordPendingAttestation_ok recorded
@@ -493,13 +492,13 @@ private theorem kept_attestation {attestation : Attestation preset fork} {parent
     (ok : processAttestation config checks s parentSlot attestation = .ok t) : BlockKept s t := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨updated, _, _, _, raisedOk, written⟩ := processAttestationAltair_writes ok
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flagged : BlockKept s (setEpochParticipation s
-        (attestation.data.target.epoch == getCurrentEpoch s) updated) := by
+        (attestation.data.target.epoch == getCurrentEpoch s) run.updated) := by
       unfold setEpochParticipation
       split <;> exact BlockKept.of_eq
-    have raised := flagged.trans (Kept.increase raisedOk).kept
-    rw [written]
+    have raised := flagged.trans (Kept.increase run.raisedOk).kept
+    rw [run.result_writes]
     exact raised.trans BlockKept.of_eq
   · obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
     have kept := recordPendingAttestation_ok recorded

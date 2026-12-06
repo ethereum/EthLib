@@ -487,16 +487,16 @@ private theorem fixed_processAttestation {attestation : Attestation preset fork}
     FixedZ state after := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-    have last : FixedZ raised after := by
-      rw [written]
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+    have last : FixedZ run.raised run.result := by
+      rw [run.result_writes]
       exact FixedZ.of_eq
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         FixedZ state (setEpochParticipation state current participation) := by
       intro current participation
       unfold setEpochParticipation
       split <;> exact FixedZ.of_eq
-    exact (flags _ _).trans ((fixed_increaseBalance raisedOk).trans last)
+    exact (flags _ _).trans ((fixed_increaseBalance run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed
   have kept := recordPendingAttestation_ok recorded

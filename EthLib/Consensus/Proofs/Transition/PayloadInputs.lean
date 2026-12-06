@@ -403,16 +403,16 @@ theorem payloadInputs_processAttestation {attestation : Attestation preset fork}
     PayloadInputs state after := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-    have last : PayloadInputs raised after := by
-      rw [written]
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+    have last : PayloadInputs run.raised run.result := by
+      rw [run.result_writes]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         PayloadInputs state (setEpochParticipation state current participation) := by
       intro current participation
       unfold setEpochParticipation
       split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    exact (flags _ _).trans ((payloadInputs_increaseBalance raisedOk).trans last)
+    exact (flags _ _).trans ((payloadInputs_increaseBalance run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed
   have kept := recordPendingAttestation_ok recorded

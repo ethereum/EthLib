@@ -213,11 +213,11 @@ theorem attestation_departureQueues {fork : Fork} {s t : BeaconState preset fork
     departureQueues electra t = departureQueues electra s := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   rw [processAttestation_of_altair altair] at ok
-  obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes ok
-  have last : departureQueues electra t = departureQueues electra raised := by
-    rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
+  have last : departureQueues electra run.result = departureQueues electra run.raised := by
+    rw [run.result_writes]
     rfl
-  rw [last, departureQueues_increase electra raisedOk]
+  rw [last, departureQueues_increase electra run.raisedOk]
   unfold setEpochParticipation
   split <;> rfl
 

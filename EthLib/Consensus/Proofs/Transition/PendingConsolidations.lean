@@ -253,16 +253,16 @@ private theorem attestation {attestation : Attestation preset fork} {parentSlot 
     QueueKept state after := by
   rw [processAttestation_of_altair (show .altair ≤ fork from Nat.le_trans (by decide) electra)]
     at ok
-  obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes ok
-  have last : QueueKept raised after := by
-    rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
+  have last : QueueKept run.raised run.result := by
+    rw [run.result_writes]
     rfl
   have flagged : ∀ (current : Bool) (participation : EpochParticipation preset fork),
       QueueKept state (setEpochParticipation state current participation) := by
     intro current participation
     unfold setEpochParticipation
     split <;> rfl
-  exact (flagged _ _).trans ((increase raisedOk).trans last)
+  exact (flagged _ _).trans ((increase run.raisedOk).trans last)
 
 private theorem withdrawals {capella : .shapella ≤ fork}
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}

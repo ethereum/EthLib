@@ -89,17 +89,20 @@ private theorem processAttestationAltair_keepsFlag {attestation : Attestation pr
       kept.val.toUInt64 = true) :
     hasFlag (((recentParticipation after altair current).data[position]?).getD 0)
       kept.val.toUInt64 = true := by
-  obtain ⟨-, _, _, _, _, updated, _, _, raised, -, -, -, -, -, fold, -, raisedOk, written⟩ :=
-    processAttestationAltair_reads computed
-  have same :
-      recentParticipation after altair current = recentParticipation raised altair current := by
-    rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  have same : recentParticipation run.result altair current =
+      recentParticipation run.raised altair current := by
+    rw [run.result_writes]
     rfl
-  obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
-  obtain ⟨_, rfl⟩ := setBalance_ok set
+  -- The state after the proposer reward is the state with the new flags and one balance set.
+  obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
+  obtain ⟨_, raised⟩ := setBalance_ok set
+  rw [raised] at same
   simp only [BeaconState.putBalance, recentParticipation] at same
   unfold recentParticipation at flagged ⊢
   rw [same]
+  -- The fold is generalized over the epoch of its flags, so it is named here.
+  have fold := run.foldedOk
   generalize (attestation.data.target.epoch == getCurrentEpoch state) = target at fold ⊢
   have moved : hasFlag (((_ : EpochParticipation preset fork).data[position]?).getD 0)
       kept.val.toUInt64 = true →

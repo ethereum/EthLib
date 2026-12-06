@@ -2428,6 +2428,26 @@ Not yet released.
   A Heze step after the block step and before the state root check, as its own function that can fail and returns the state with its historical roots written, breaks 141 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 152 before.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
+- In Lean, `AttestationAltairRun` (`Consensus/Proofs/Transition/Operations.lean`) names the values of a successful attestation from Altair, each with the step that gives it ([#5794](https://github.com/ethereum/EthLib/issues/5794)).
+  It holds the facts of the five checks, `recentOk`, `slotEpochOk`, `delayOk`, `deadlineOk` and `committeesOk`.
+  It holds the earned flags `earned`, the indexed form `indexed`, the total active balance `total`, the attesters `attesters`, the new flags `updated` with the numerator `numerator`, the proposer `proposer`, and the state after the proposer reward `raised`.
+  Each comes with the fact of the step that gives it, `earnedOk`, `indexedOk`, `totalOk`, `attestersOk`, `foldedOk`, `proposerOk` and `raisedOk`, and `validOk` states that the signature check of the indexed form is true.
+  From Gloas, `weighedOk` states that the weighing of the builder payment gives the state `weighed`, and before Gloas, `weighedBefore` states that `weighed` is `raised`.
+  `AttestationAltairRun.result` is `weighed`.
+  `AttestationAltairRun.result_writes` states that the result is `raised` with only the pending payments of the builders written.
+  `processAttestationAltair_steps` gives a run, and `processAttestationAltair_eq_result` takes a given run and states that the attestation succeeds and returns `run.result`.
+  `processAttestationAltair_eq_ok_iff`, `processAttestationAltair_reads`, `processAttestationAltair_writes`, `processAttestationAltair_reads_of_lt_gloas` and `sameSizes_processAttestationAltair` keep their statements, and are now proved from the run.
+  37 proofs in 31 files outside `Consensus/Proofs/Transition/Operations.lean` took the first three apart by position, at 37 call sites.
+  They now cite `processAttestationAltair_steps` or `processAttestationAltair_eq_result`.
+  The experiments below ran on commit `bda72f9f`, where 32 of these proofs existed.
+  In an experiment, a fork adds a Heze read between the attesters and their flags, as its own function.
+  It reads the validator of each attester, so it can fail, and it writes nothing.
+  The equivalence, the reads and the run gain the fact of the read.
+  The read then breaks 1 proof outside `Consensus/Proofs/Transition/Operations.lean`, against 15 before.
+  That proof builds a run, so it must also show that the read succeeds.
+  A Heze step after the weighing of the payment, as its own function that writes the next builder index of the withdrawals, breaks 5 proofs outside `Consensus/Proofs/Transition/Operations.lean`, as many as before.
+  2 of them read the weighing of the payment as the last step, 2 state a frame that keeps that index, and 1 builds a run.
+  No existing statement changes.
 
 ### Changes that break callers
 

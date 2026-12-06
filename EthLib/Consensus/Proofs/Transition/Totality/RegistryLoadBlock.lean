@@ -126,10 +126,10 @@ theorem loadKept_processAttestation {attestation : Attestation preset fork}
   refine ⟨(sameSizes_processAttestation computed).1, ?_⟩
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-    have last : after.pendingDeposits = raised.pendingDeposits := by
-      rw [written]
-    refine last.trans ((loadKeptLaws.increaseBalance raisedOk).2.trans ?_)
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+    have last : run.result.pendingDeposits = run.raised.pendingDeposits := by
+      rw [run.result_writes]
+    refine last.trans ((loadKeptLaws.increaseBalance run.raisedOk).2.trans ?_)
     unfold setEpochParticipation
     split <;> rfl
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=

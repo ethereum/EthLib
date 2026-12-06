@@ -353,18 +353,17 @@ theorem attestation_proposer_bound {fork : Fork} (s t : BeaconState preset fork)
   by_cases altair : .altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
     -- The proposer reward is the last write to the balances; from Gloas a payment follows.
-    obtain ⟨-, earned, _, total, attesters, updated, numerator, _, after, earnedOk, -, -,
-      totalOk, attestersOk, flagsOk, -, raised, written⟩ := processAttestationAltair_reads ok
-    have same : t.balances = after.balances := congrArg (·.balances) written
-    refine ⟨(numerator /
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
+    have same : run.result.balances = run.raised.balances := congrArg (·.balances) run.result_writes
+    refine ⟨(run.numerator /
       ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR / PROPOSER_WEIGHT)).toNat,
       ?_, ?_⟩
-    · simp only [attestationCredit, altair, ↓reduceDIte, liftAccessor, earnedOk, totalOk,
-        attestersOk, Except.mapError, bind, Except.bind, flagsOk]
+    · simp only [attestationCredit, altair, ↓reduceDIte, liftAccessor, run.earnedOk, run.totalOk,
+        run.attestersOk, Except.mapError, bind, Except.bind, run.foldedOk]
       rfl
-    · have bounds := credits_increase raised
+    · have bounds := credits_increase run.raisedOk
       have kept : (setEpochParticipation s
-          (att.data.target.epoch == getCurrentEpoch s) updated).balances = s.balances := by
+          (att.data.target.epoch == getCurrentEpoch s) run.updated).balances = s.balances := by
         unfold setEpochParticipation
         split <;> rfl
       simpa only [balanceCredits, balanceDebits, actualBalanceAt, kept, same]
