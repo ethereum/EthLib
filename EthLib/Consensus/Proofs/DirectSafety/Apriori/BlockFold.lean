@@ -607,10 +607,12 @@ theorem blockReplay_proved :
   have bellatrix : Fork.bellatrix ≤ fork := Nat.le_trans (by decide) electra
   have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) electra
   have before : fork < .hegota := Nat.lt_trans early (by decide)
+  have beforePq : fork < .pq := Nat.lt_trans early (by decide)
   have notGloas : ¬ Fork.glamsterdam ≤ fork := Nat.not_le_of_lt early
   have whole := Step.balanceEvents_block (config := config) (checks := checks) early replayed
   have replay := whole
-  simp only [blockBalanceReplay, altair, bellatrix, electra, capella, ↓reduceDIte, bind_ok_iff,
+  simp only [blockBalanceReplay, altair, bellatrix, electra, capella, beforePq, and_self,
+    ↓reduceDIte, bind_ok_iff,
     carryBalance, pure, Except.pure, ensure_ok_iff, Except.ok.injEq] at replay
   obtain ⟨_, ⟨headed, headerOk, rfl⟩, ⟨executed, execEvents⟩, executionRec, _,
     ⟨revealed, randaoOk, rfl⟩, _, ⟨voted, eth1Ok, rfl⟩, expected, expectedOk, _, countOk,
@@ -656,9 +658,9 @@ theorem blockReplay_proved :
     have k9 := keptFold (fun _ _ _ one => ⟨registryLifecycle_processVoluntaryExit one,
       effectiveKept_voluntaryExit one⟩) (by simpa only [← Array.foldlM_toList] using exitedOk)
     have k10 : RegistryLifecycle exited changed ∧ EffectiveKept exited changed := by
-      simp only [processBlsToExecutionChanges, capella, ↓reduceDIte] at changedOk
+      rw [processBlsToExecutionChanges_eq_foldlM] at changedOk
       exact keptFold (fun _ _ _ one => ⟨registryLifecycle_processBlsToExecutionChange one,
-        effectiveKept_blsChange one⟩) (by simpa only [← Array.foldlM_toList] using changedOk)
+        effectiveKept_blsChange one⟩) changedOk
     have k11 := keptFold (fun _ _ _ one => ⟨registryLifecycle_processDepositRequest one,
       effectiveKept_depositRequest one⟩) (by simpa only [← Array.foldlM_toList] using requestedOk)
     have k12 := keptFold (fun _ _ _ one => ⟨registryLifecycle_processWithdrawalRequest one,

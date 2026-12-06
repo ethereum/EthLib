@@ -95,8 +95,9 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
       toResult none (processDeposit config checks before state (← decodeInput Deposit operation))
     else rejectArgument none s!"no operation deposit at {fork.name}"
   | "sync_aggregate" =>
-    if altair : .altair ≤ fork then do
-      toResult none (processSyncAggregate config checks state altair
+    -- From PQ a block holds no sync aggregate.
+    if altair : .altair ≤ fork ∧ fork < .pq then do
+      toResult none (processSyncAggregate config checks state altair.1
         (← decodeInput (SyncAggregate preset) operation))
     else rejectArgument none s!"no operation sync_aggregate at {fork.name}"
   | "voluntary_exit" | "voluntary_exit_churn" => do
@@ -118,7 +119,8 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
         toResult none (processWithdrawals state capella fun _ => payload)
     else rejectArgument none s!"no operation withdrawals at {fork.name}"
   | "bls_to_execution_change" =>
-    if .shapella ≤ fork then do
+    -- From PQ a block holds no change of credentials.
+    if .shapella ≤ fork ∧ fork < .pq then do
       toResult none (processBlsToExecutionChange config checks state
         (← decodeInput SignedBLSToExecutionChange operation))
     else rejectArgument none s!"no operation bls_to_execution_change at {fork.name}"
@@ -137,8 +139,9 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
         (← decodeInput ConsolidationRequest operation))
     else rejectArgument none s!"no operation consolidation_request at {fork.name}"
   | "payload_attestation" =>
-    if gloas : .glamsterdam ≤ fork then do
-      toResult none (processPayloadAttestation config checks state gloas
+    -- From PQ a block holds no payload vote.
+    if gloas : .glamsterdam ≤ fork ∧ fork < .pq then do
+      toResult none (processPayloadAttestation config checks state gloas.1
         (← decodeInput (PayloadAttestation preset) operation))
     else rejectArgument none s!"no operation payload_attestation at {fork.name}"
   | "execution_payload_bid" =>

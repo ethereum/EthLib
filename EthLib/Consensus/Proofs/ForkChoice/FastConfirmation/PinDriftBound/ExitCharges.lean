@@ -1609,7 +1609,9 @@ private theorem block_flip_balance {engine : ExecutionEngine preset fork}
   obtain ⟨⟨u11, E11⟩, h11, replayed⟩ := bind_ok_iff.mp replayed
   obtain ⟨⟨u12, E12⟩, h12, replayed⟩ := bind_ok_iff.mp replayed
   obtain ⟨⟨rN, E13⟩, hfold, replayed⟩ := bind_ok_iff.mp replayed
-  rw [dite_eq_left_of_eq_true (eq_true altair)] at replayed
+  -- Before Gloas the block holds its sync aggregate.
+  have during : .altair ≤ fork ∧ fork < .pq := ⟨altair, Nat.lt_trans early (by decide)⟩
+  rw [dite_eq_left_of_eq_true (eq_true during)] at replayed
   -- The states before the consolidation requests.
   obtain ⟨hu1, -⟩ := Internal.carryBalance_cases h1
   obtain ⟨_, _, -, hu2, -⟩ := DirectSafety.Apriori.Internal.recordBalance_single h2

@@ -85,10 +85,13 @@ Heze removes the vote on the deposit contract and the deposits, as [EIP-8015] as
 
 On 2026-11-03 EIP-8015 was a Draft that EIP-8081 only considers for Hegotá.
 
+PQ removes the sync aggregate, the changes of credentials and the payload votes, as [EIP-8530] asks.
+
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844#consensus-layer-validation
 [EIP-7685]: https://eips.ethereum.org/EIPS/eip-7685#consensus-layer
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#modified-containers
 [EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#beaconblockbody-modifications
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features
 -/
 structure BeaconBlockBody (preset : Preset) (fork : Fork) where
   /-- The proposer's signature of the epoch, which feeds the RANDAO mix. -/
@@ -107,20 +110,20 @@ structure BeaconBlockBody (preset : Preset) (fork : Fork) where
   deposits : Until .hegota fork (Deposits preset fork)
   /-- The voluntary exits. -/
   voluntaryExits : VoluntaryExits preset fork
-  /-- From Altair: the signature of the sync committee on the parent block. -/
-  syncAggregate : Since .altair fork (SyncAggregate preset)
+  /-- From Altair to Heze: the signature of the sync committee on the parent block. -/
+  syncAggregate : During .altair .pq fork (SyncAggregate preset)
   /-- From Bellatrix to Fulu: the execution payload. -/
   executionPayload : During .bellatrix .glamsterdam fork (ExecutionPayload preset fork)
-  /-- From Capella: the changes of withdrawal credentials. -/
-  blsToExecutionChanges : Since .shapella fork (BLSToExecutionChanges preset fork)
+  /-- From Capella to Heze: the changes of withdrawal credentials. -/
+  blsToExecutionChanges : During .shapella .pq fork (BLSToExecutionChanges preset fork)
   /-- From Deneb to Fulu: the commitments to the blobs of the block. -/
   blobKzgCommitments : During .dencun .glamsterdam fork (BlobKZGCommitments preset fork)
   /-- From Electra to Fulu: the requests of the execution payload. -/
   executionRequests : During .pectra .glamsterdam fork (ExecutionRequests preset fork)
   /-- From Gloas: the bid of the builder whose payload the block takes. -/
   signedExecutionPayloadBid : Since .glamsterdam fork (SignedExecutionPayloadBid preset fork)
-  /-- From Gloas: the payload votes on the parent block. -/
-  payloadAttestations : Since .glamsterdam fork (PayloadAttestations preset)
+  /-- From Gloas to Heze: the payload votes on the parent block. -/
+  payloadAttestations : During .glamsterdam .pq fork (PayloadAttestations preset)
   /-- From Gloas: the requests of the payload of the parent block. -/
   parentExecutionRequests : Since .glamsterdam fork (ExecutionRequests preset fork)
 
@@ -131,19 +134,24 @@ def names (fork : Fork) : List String :=
   ["randao_reveal"] ++ untilNames .hegota fork ["eth1_data"] ++
   ["graffiti", "proposer_slashings", "attester_slashings", "attestations"] ++
   untilNames .hegota fork ["deposits"] ++ ["voluntary_exits"] ++
-  sinceNames .altair fork ["sync_aggregate"] ++
+  duringNames .altair .pq fork ["sync_aggregate"] ++
   duringNames .bellatrix .glamsterdam fork ["execution_payload"] ++
-  sinceNames .shapella fork ["bls_to_execution_changes"] ++
+  duringNames .shapella .pq fork ["bls_to_execution_changes"] ++
   duringNames .dencun .glamsterdam fork ["blob_kzg_commitments"] ++
   duringNames .pectra .glamsterdam fork ["execution_requests"] ++
-  sinceNames .glamsterdam fork
-    ["signed_execution_payload_bid", "payload_attestations", "parent_execution_requests"]
+  sinceNames .glamsterdam fork ["signed_execution_payload_bid"] ++
+  duringNames .glamsterdam .pq fork ["payload_attestations"] ++
+  sinceNames .glamsterdam fork ["parent_execution_requests"]
 
 /-- From Gloas: the layout of a body, thirteen places in their order.
 
-From Heze the places of the vote on the deposit contract and of the deposits stay empty. -/
+From Heze the places of the vote on the deposit contract and of the deposits stay empty.
+
+From PQ so do those of the sync aggregate, the changes of credentials and the payload votes. -/
 def activeFields (fork : Fork) : List Bool :=
-  if .hegota ≤ fork then
+  if .pq ≤ fork then
+    [true, false, true, true, true, true, false, true, false, false, true, false, true]
+  else if .hegota ≤ fork then
     [true, false, true, true, true, true, false, true, true, true, true, true, true]
   else List.replicate 13 true
 
@@ -161,6 +169,18 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconBlockBody preset fork)
         deposits, voluntaryExits, syncAggregate, executionPayload, blsToExecutionChanges,
         blobKzgCommitments, executionRequests, signedExecutionPayloadBid, payloadAttestations,
         parentExecutionRequests⟩)
+
+/-- The changes of withdrawal credentials of a body, and none at a fork without them. -/
+def credentialChanges (body : BeaconBlockBody preset fork) : Array SignedBLSToExecutionChange :=
+  -- From Capella to Heze the body holds them.
+  if during : .shapella ≤ fork ∧ fork < .pq then (body.blsToExecutionChanges during).data
+  else #[]
+
+/-- The payload votes of a body, and none at a fork without them. -/
+def payloadVotes (body : BeaconBlockBody preset fork) : Array (PayloadAttestation preset) :=
+  -- From Gloas to Heze the body holds them.
+  if during : .glamsterdam ≤ fork ∧ fork < .pq then (body.payloadAttestations during).data
+  else #[]
 
 end BeaconBlockBody
 

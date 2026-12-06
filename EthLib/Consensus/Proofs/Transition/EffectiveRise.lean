@@ -61,7 +61,7 @@ private theorem run_queueFrom {x y : ForkedBeaconState preset} (tail : Run confi
     (fun _ _ h => h)
     (fun _ _ _ ok pre prior altair => ?_)
     (fun _ _ lastEq cachedOk _ prior altair => ?_) tail same
-  · have step := riseStep_processBlock altair delay (applySignedBlock_ok ok).2.1
+  · have step := riseStep_processBlock delay (applySignedBlock_ok ok).2.1
     have le := currentEpoch_le_of_chainSteps pre.chainSteps
     intro L start electra
     -- An entry queued before the block keeps its source exit, which the invariant assigns.

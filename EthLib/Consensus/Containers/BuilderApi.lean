@@ -52,6 +52,10 @@ variable {preset : Preset} {fork : Fork}
 /-- Whether a fork has the Builder API of registrations and bids: from Bellatrix to Fulu. -/
 abbrev HasBuilderApi (fork : Fork) : Prop := .bellatrix ≤ fork ∧ fork < .glamsterdam
 
+/-- A fork with the builder API is before PQ. -/
+theorem HasBuilderApi.lt_pq {fork : Fork} (range : HasBuilderApi fork) : fork < .pq :=
+  Nat.lt_trans range.2 (by decide)
+
 /-- The largest authentication data of a Gloas builder request, in bytes. -/
 def MAX_BUILDER_AUTH_DATA_SIZE : Nat := 4096
 

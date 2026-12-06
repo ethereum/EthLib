@@ -206,8 +206,8 @@ theorem processBlock_parts_of
     ∃ first last,
       OperationsInput config checks engine state block first ∧
       processOperations config checks first block.body state.latestBlockHeader.slot = .ok last ∧
-      (if altair : .altair ≤ fork then
-        processSyncAggregate config checks last altair (block.body.syncAggregate altair)
+      (if altair : .altair ≤ fork ∧ fork < .pq then
+        processSyncAggregate config checks last altair.1 (block.body.syncAggregate altair)
       else pure last) = .ok after ∧
       Head state first ∧ Operations first last ∧ Tail last after := by
   obtain ⟨first, last, started, operated, -, synced⟩ := processBlock_operationsInput computed

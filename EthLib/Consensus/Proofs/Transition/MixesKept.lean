@@ -153,43 +153,26 @@ theorem mixesKeptBut_processBlock {block : BeaconBlock preset fork}
   have randao : ∀ {state after : BeaconState preset fork},
       processRandao config checks state block.body = .ok after → Writes state after := fun ok =>
     ⟨mixesKeptBut_processRandao ok, (frame_processRandao ok).slot⟩
-  unfold processBlock at computed
-  split at computed
-  · unfold processBlockAltair at computed
-    simp only [stateBeforeOperations, bind_assoc, bind_ok_iff] at computed
-    obtain ⟨paid, paidOk, headed, headedOk, executed, executedOk, revealed, revealedOk, voted,
-      votedOk, _, operatedOk, synced⟩ := computed
-    have paidStep : Writes state paid := by
-      split at paidOk
-      · exact Writes.of_kept ⟨(payloadInputs_processParentExecutionPayload paidOk).randaoMixes,
-          (payloadInputs_processParentExecutionPayload paidOk).slot⟩
-      · cases paidOk
-        exact Writes.refl _
-    have executedStep : Writes headed executed := by
-      split at executedOk
-      · exact Writes.of_kept ⟨randaoMixes_processBlockExecution executedOk,
-          (frame_processBlockExecution executedOk).slot⟩
-      · cases executedOk
-        exact Writes.refl _
-    have votedStep : Writes revealed voted := by
-      split at votedOk
-      · exact Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processEth1Data votedOk))
-      · cases votedOk
-        exact Writes.refl _
-    exact paidStep.trans <| (header headedOk).trans <| executedStep.trans <|
-      (randao revealedOk).trans <| votedStep.trans <|
-      (Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processOperations operatedOk))).trans
-      (Writes.of_kept (Kept.of_payloadInputs (payloadInputsLaws.processSyncAggregate synced)))
-  rename_i notAltair
-  have notGloas' : ¬ Fork.glamsterdam ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
-  have notBellatrix' : ¬ Fork.bellatrix ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
-  have early' : fork < .hegota := Nat.lt_trans (Nat.lt_of_not_le notAltair) (by decide)
-  simp only [stateBeforeOperations, notGloas', notBellatrix', early', ↓reduceDIte, pure_bind,
-    bind_assoc, bind_ok_iff] at computed
-  obtain ⟨_, headerOk, _, randaoOk, _, eth1Ok, operationsOk⟩ := computed
-  exact (header headerOk).trans <| (randao randaoOk).trans <|
-    (Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processEth1Data eth1Ok))).trans
-    (Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processOperations operationsOk)))
+  obtain ⟨input, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  -- The steps before the operations write at most the mix, each at the forks where it runs.
+  have head : Writes state input :=
+    started.step_of Writes Writes.refl (fun one two => one.trans two)
+      (fun _ ok => Writes.of_kept ⟨(payloadInputs_processParentExecutionPayload ok).randaoMixes,
+        (payloadInputs_processParentExecutionPayload ok).slot⟩)
+      header
+      (fun _ ok => Writes.of_kept ⟨randaoMixes_processBlockExecution ok,
+        (frame_processBlockExecution ok).slot⟩)
+      randao
+      (fun _ ok => Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processEth1Data ok)))
+  -- From Altair to Heze the sync aggregate comes last, and at the other forks nothing.
+  have tail : Writes last after := by
+    split at synced
+    · exact Writes.of_kept (Kept.of_payloadInputs (payloadInputsLaws.processSyncAggregate synced))
+    · cases synced
+      exact Writes.refl _
+  exact head.trans <|
+    (Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processOperations operatedOk))).trans
+      tail
 
 /-! ## Committees -/
 

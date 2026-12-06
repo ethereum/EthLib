@@ -55,19 +55,19 @@ def emptyBody (before : fork < .altair) : BeaconBlockBody preset fork where
   attestations := ⟨#[], fun _ => by simp⟩
   deposits := fun _ => ⟨#[], fun _ => by simp⟩
   voluntaryExits := ⟨#[], fun _ => by simp⟩
-  syncAggregate := fun since => (not_since_of_before_altair before (by decide) since).elim
+  syncAggregate := fun during => (not_since_of_before_altair before (by decide) during.1).elim
   executionPayload := fun during =>
     (not_since_of_before_altair before (by decide) during.1).elim
-  blsToExecutionChanges := fun since =>
-    (not_since_of_before_altair before (by decide) since).elim
+  blsToExecutionChanges := fun during =>
+    (not_since_of_before_altair before (by decide) during.1).elim
   blobKzgCommitments := fun during =>
     (not_since_of_before_altair before (by decide) during.1).elim
   executionRequests := fun during =>
     (not_since_of_before_altair before (by decide) during.1).elim
   signedExecutionPayloadBid := fun since =>
     (not_since_of_before_altair before (by decide) since).elim
-  payloadAttestations := fun since =>
-    (not_since_of_before_altair before (by decide) since).elim
+  payloadAttestations := fun during =>
+    (not_since_of_before_altair before (by decide) during.1).elim
   parentExecutionRequests := fun since =>
     (not_since_of_before_altair before (by decide) since).elim
 

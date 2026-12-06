@@ -1772,6 +1772,17 @@ theorem expectedDepositCount_of_fusaka (fulu : .fusaka ≤ fork) {before : fork 
   simp only [expectedDepositCount, fulu, ↓reduceIte]
   rfl
 
+/-- The changes of credentials of a block run in order, at every fork.
+
+Outside Capella to Heze the block holds none, and the state stays the same. -/
+theorem processBlsToExecutionChanges_eq_foldlM {body : BeaconBlockBody preset fork} :
+    processBlsToExecutionChanges config checks state body =
+      body.credentialChanges.toList.foldlM (processBlsToExecutionChange config checks) state := by
+  unfold processBlsToExecutionChanges BeaconBlockBody.credentialChanges
+  split
+  · exact (Array.foldlM_toList ..).symm
+  · rfl
+
 /-- The values that the operations of a block compute from Gloas, with the checks and the steps.
 
 The values are the states after each kind of operation, in order. -/
@@ -1804,11 +1815,9 @@ structure OperationsGloasRun (config : Config) (checks : SignatureChecks)
   voluntaryExitsBounded : body.voluntaryExits.data.size ≤ preset.MAX_VOLUNTARY_EXITS.toNat
   /-- The block holds at most the limit of changes of BLS credentials. -/
   blsToExecutionChangesBounded :
-    (body.blsToExecutionChanges (Nat.le_trans (by decide) gloas)).data.size ≤
-      preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat
+    body.credentialChanges.size ≤ preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat
   /-- The block holds at most the limit of payload attestations. -/
-  payloadAttestationsBounded :
-    (body.payloadAttestations gloas).data.size ≤ preset.MAX_PAYLOAD_ATTESTATIONS.toNat
+  payloadAttestationsBounded : body.payloadVotes.size ≤ preset.MAX_PAYLOAD_ATTESTATIONS.toNat
   /-- The proposer slashings run in order. -/
   proposerSlashedOk : body.proposerSlashings.data.toList.foldlM
     (processProposerSlashing config checks) state = .ok proposerSlashed
@@ -1822,10 +1831,10 @@ structure OperationsGloasRun (config : Config) (checks : SignatureChecks)
   exitedOk : body.voluntaryExits.data.toList.foldlM
     (processVoluntaryExit config checks) attested = .ok exited
   /-- The changes of BLS credentials run in order. -/
-  changedOk : (body.blsToExecutionChanges (Nat.le_trans (by decide) gloas)).data.toList.foldlM
+  changedOk : body.credentialChanges.toList.foldlM
     (processBlsToExecutionChange config checks) exited = .ok changed
   /-- The payload attestations run in order. -/
-  payloadAttestedOk : (body.payloadAttestations gloas).data.toList.foldlM
+  payloadAttestedOk : body.payloadVotes.toList.foldlM
     (processPayloadAttestation config checks · gloas ·) changed = .ok payloadAttested
 
 /-- The state after the operations of a block from Gloas. -/

@@ -21,7 +21,7 @@ Every other step of a block lowers a balance or keeps it, at every fork.
 
 So the balance of a validator that is not the proposer does not rise in the block.
 
-From Altair this also needs the validator to sign no sync aggregate.
+From Altair to Heze this also needs the validator to sign no sync aggregate.
 
 Before Heze it also needs no deposit of the block to carry its key.
 
@@ -1276,8 +1276,8 @@ private theorem down_processBlock
     (computed : processBlock config checks engine state block = .ok after) {index : Nat}
     {validator : Validator} (found : state.validators.data[index]? = some validator)
     (notProposer : block.proposerIndex.toNat ≠ index)
-    (unsigned : ∀ altair : .altair ≤ fork,
-      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
+    (unsigned : ∀ altair : .altair ≤ fork ∧ fork < .pq,
+      ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
@@ -1314,9 +1314,9 @@ private theorem down_processBlock
     ((Steady.proposer apart before.2.1).trans read) notProposer atNow
     (by rw [sameKey]; exact undeposited))
   refine paid.1.trans (kept.1.trans ?_)
-  -- From Altair the sync aggregate reads the committee and the proposer of the state before.
+  -- From Altair to Heze the sync aggregate reads the committee and proposer of the state before.
   split at synced
-  · rename_i altair
+  · rename_i during
     obtain ⟨final, atFinal, finalKey⟩ :=
       validators_getElem?_of_validatorKeys_prefix (paid.2.2.trans kept.2.2) found
     have committee : last.currentSyncCommittee = state.currentSyncCommittee :=
@@ -1324,7 +1324,7 @@ private theorem down_processBlock
     refine down_processSyncAggregate synced ((Steady.proposer apart kept.2.1).trans read)
       notProposer atFinal ?_
     rw [committee, finalKey]
-    exact unsigned altair
+    exact unsigned during
   · cases synced
     exact BalanceDown.refl _ _
 
@@ -1335,7 +1335,7 @@ This holds when the block succeeds, at every fork.
 The conditions are these:
 
 - The validator has a balance, and it is not the proposer of the block.
-- From Altair, no member that signs the sync aggregate has its key.
+- From Altair to Heze, no member that signs the sync aggregate has its key.
 - No deposit of the block carries its key.
 
 A block has no deposits from Heze.
@@ -1357,11 +1357,11 @@ theorem balanceNotRaised_processBlock
     --
     -- So the validator is not the proposer of the block.
     (notProposer : block.proposerIndex.toNat ≠ index)
-    -- From Altair, each member of the sync committee that signs earns a reward.
+    -- From Altair to Heze, each member of the sync committee that signs earns a reward.
     --
     -- So no member that signs the sync aggregate has its key.
-    (unsigned : ∀ altair : .altair ≤ fork,
-      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
+    (unsigned : ∀ altair : .altair ≤ fork ∧ fork < .pq,
+      ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
     -- Before Electra a deposit adds its amount to the validator with its key at once.
@@ -1385,8 +1385,8 @@ theorem balance_lt_size_processBlock
     {validator : Validator} (found : state.validators.data[index]? = some validator)
     (held : index < state.balances.data.size)
     (notProposer : block.proposerIndex.toNat ≠ index)
-    (unsigned : ∀ altair : .altair ≤ fork,
-      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
+    (unsigned : ∀ altair : .altair ≤ fork ∧ fork < .pq,
+      ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
@@ -1481,7 +1481,7 @@ theorem scoresKept_processBlock {block : BeaconBlock preset fork}
         rw [← rest]
         exact ⟨BlockScored.of_eq rfl rfl, ScoreZero.of_scores rfl⟩)
   refine ⟨fun index inside => ?_, fun later i v found => ?_⟩
-  · -- From Altair the sync aggregate changes only the balances.
+  · -- From Altair to Heze the sync aggregate changes only the balances.
     have synced : BlockScored last after := by
       split at synced
       · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
@@ -1491,9 +1491,11 @@ theorem scoresKept_processBlock {block : BeaconBlock preset fork}
     exact ((before.1.trans (fixed_processOperations operated).2.2.2.2).trans synced).2 index inside
   · -- A new validator takes the score zero, and no other step writes a score.
     have synced : ScoreZero last after := by
-      simp only [later, ↓reduceDIte] at synced
-      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact ScoreZero.of_scores rfl
+      split at synced
+      · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+        exact ScoreZero.of_scores rfl
+      · cases synced
+        exact ScoreZero.of_scores rfl
     exact (before.2.trans ((fixedZ_processOperations operated).2.trans synced)) later i v found
 
 /-- A block keeps the inactivity score at each position of the registry before it.

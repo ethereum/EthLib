@@ -1384,7 +1384,9 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   have normalized := replay
   unfold blockBalanceReplay at normalized
-  simp only [altair, bellatrix, electra, ↓reduceDIte] at normalized
+  -- Before Gloas the block holds its sync aggregate.
+  have during : .altair ≤ fork ∧ fork < .pq := ⟨altair, Nat.lt_trans early (by decide)⟩
+  simp only [during, and_self, bellatrix, electra, ↓reduceDIte] at normalized
   simp only [← bind_assoc] at normalized
   simp only [bind_assoc] at normalized
   simp only [bind_ok_iff, ensure_ok_iff] at normalized

@@ -2092,7 +2092,8 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
   have funded := admissionFunded_operations (frame.balancesMatch matched) operated
   rw [OperationsInput.validators_eq early started] at funded
   split at synced
-  · rename_i altair
+  · rename_i during
+    have altair := during.1
     apply admissionFunded_sync funded ?_ synced
     intro key member index indexed
     apply balanceDrift_indexOfPubkey_lt ?_ indexed

@@ -352,7 +352,7 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
     (fun _ _ _ ok => SlashedKept.of_validators (by rw [(processAttestation_registry ok).1]))
     attestations
   have operatedBacked := (attestedKept.trans tail) evidence slashedBacked
-  -- From Altair the sync aggregate follows, and it keeps the slashed flags.
+  -- From Altair to Heze the sync aggregate follows, and it keeps the slashed flags.
   split at synced
   · exact SlashedKept.slashedKeptLaws.processSyncAggregate synced evidence operatedBacked
   · cases synced

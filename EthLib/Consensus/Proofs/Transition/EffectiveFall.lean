@@ -1110,7 +1110,8 @@ private theorem block_floor {f : Fork}
       (if altair : .altair ≤ f then syncSeats t altair v.toNat *
         ((syncParticipantReward t).toOption.getD 0).toNat else 0) := by
     split at synced
-    · rename_i altair
+    · rename_i during
+      have altair := during.1
       obtain ⟨_, syncedEq⟩ := processSyncAggregate_eq synced
       obtain ⟨w, lastFound, samePubkey⟩ := validators_getElem?_of_validatorKeys_prefix
         (frame_processOperations operatedOk).pubkeysPrefix inputFound
@@ -1127,10 +1128,9 @@ private theorem block_floor {f : Fork}
         simp only [same, rewardOk, Except.toOption, Option.getD_some]
       simp only [altair, ↓reduceDIte, seats, ← rewardValue]
       exact floor
-    · rename_i altair
-      simp only [pure, Except.pure, Except.ok.injEq] at synced
+    · simp only [pure, Except.pure, Except.ok.injEq] at synced
       subst synced
-      simp only [altair, ↓reduceDIte, Nat.add_zero, Nat.le_refl]
+      exact Nat.le_add_right _ _
   rw [queue]
   have inputBalance : actualBalanceAt ⟨f, input⟩ v.toNat =
       actualBalanceAt ⟨f, executed⟩ v.toNat := by
@@ -1622,10 +1622,17 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
     · simp only [pure, Except.pure, Except.ok.injEq] at votedOk
       rw [← votedOk, revealedEq]
   obtain ⟨new, queue, late⟩ := operations_queueAppend operatedOk electra
-  obtain ⟨_, syncedEq⟩ := processSyncAggregate_eq synced
+  -- Before PQ the sync aggregate keeps the queue, and from PQ nothing runs in its place.
+  have syncedQueue : t.pendingPartialWithdrawals electra =
+      operated.pendingPartialWithdrawals electra := by
+    split at synced
+    · obtain ⟨_, syncedEq⟩ := processSyncAggregate_eq synced
+      rw [syncedEq]
+    · cases synced
+      rfl
   refine ⟨headed, partials, count, parentNew, new, stateOk, headedEpoch, headedQueue,
     parentLate, readOk, ?_, ?_⟩
-  · rw [syncedEq, ← executedQueue, ← votedQueue]
+  · rw [syncedQueue, ← executedQueue, ← votedQueue]
     exact queue
   · simpa only [getCurrentEpoch, slot] using late
 

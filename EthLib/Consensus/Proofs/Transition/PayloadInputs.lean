@@ -468,7 +468,9 @@ theorem processBlock_header_of_lt_gloas (before : fork < .glamsterdam)
       bind_assoc, bind_ok_iff] at computed
     obtain ⟨headed, headedOk, -⟩ := computed
     exact ⟨headed, headedOk⟩
-  · rename_i notAltair
+  · rename_i notDuring
+    -- Outside Altair to Heze, a fork before Gloas precedes Altair.
+    have notAltair : ¬ Fork.altair ≤ fork := fun h => notDuring ⟨h, Nat.lt_trans before (by decide)⟩
     have notGloas' : ¬ Fork.glamsterdam ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
     have notBellatrix' : ¬ Fork.bellatrix ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
     have early' : fork < .hegota := Nat.lt_trans (Nat.lt_of_not_le notAltair) (by decide)
@@ -552,7 +554,7 @@ theorem randaoMixes_processBlockExecution {body : BeaconBlockBody preset fork}
 
 The parent payload runs first, then the header, the withdrawals, the bid and the RANDAO reveal.
 
-The operations and the sync aggregate come last. -/
+The operations come last, then the sync aggregate before PQ. -/
 theorem processBlock_gloas_ok (gloas : .glamsterdam ≤ fork) {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     ∃ parented headed withdrawn bidded revealed voted operated, ∃ payload,
@@ -569,14 +571,14 @@ theorem processBlock_gloas_ok (gloas : .glamsterdam ≤ fork) {block : BeaconBlo
       -- The operations read the slot of the parent from the latest block header before the block.
       processOperations config checks voted block.body state.latestBlockHeader.slot =
         .ok operated ∧
-      processSyncAggregate config checks operated (Nat.le_trans (by decide) gloas)
-        (block.body.syncAggregate (Nat.le_trans (by decide) gloas)) = .ok after := by
-  have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
+      (if altair : .altair ≤ fork ∧ fork < .pq then
+          processSyncAggregate config checks operated altair.1 (block.body.syncAggregate altair)
+        else pure operated) = .ok after := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
   obtain ⟨voted, operated, ⟨parented, headed, executed, revealed, parentOk, headedOk, executedOk,
     revealedOk, votedOk⟩, operatedOk, -, synced⟩ := processBlock_operationsInput computed
-  -- From Gloas the parent payload, the execution part and the sync aggregate run.
-  simp only [gloas, bellatrix, altair, ↓reduceDIte] at parentOk executedOk synced
+  -- From Gloas the parent payload and the execution part run.
+  simp only [gloas, bellatrix, ↓reduceDIte] at parentOk executedOk
   -- The execution part runs the withdrawals, then the bid step, which gives its result.
   obtain ⟨run, rfl⟩ := processBlockExecution_ok executedOk
   refine ⟨parented, headed, run.withdrawn, run.result, revealed, voted, operated, _, parentOk,
@@ -601,7 +603,7 @@ theorem processBlock_steps (gloas : .glamsterdam ≤ fork) {block : BeaconBlock 
       after.slot = bidded.slot ∧ after.latestBlockHeader = bidded.latestBlockHeader ∧
       after.latestBlockHash = bidded.latestBlockHash ∧
       after.latestExecutionPayloadBid = bidded.latestExecutionPayloadBid := by
-  obtain ⟨parented, headed, withdrawn, bidded, revealed, voted, _, _, parentOk, headedOk,
+  obtain ⟨parented, headed, withdrawn, bidded, revealed, voted, operated, _, parentOk, headedOk,
     withdrawnOk, biddedOk, revealedOk, votedOk, kept, operatedOk, synced⟩ :=
     processBlock_gloas_ok gloas computed
   have randao := payloadInputs_processRandao revealedOk
@@ -610,9 +612,13 @@ theorem processBlock_steps (gloas : .glamsterdam ≤ fork) {block : BeaconBlock 
     · exact payloadInputs_processEth1Data (votedOk before)
     · rw [kept (Nat.le_of_not_lt before)]
       exact PayloadInputs.refl _
-  have rest := voting.trans <| (payloadInputs_processOperations operatedOk).trans <|
-    -- The sync aggregate from Altair keeps the inputs too.
-    payloadInputsLaws.processSyncAggregate synced
+  -- The sync aggregate before PQ keeps the inputs too.
+  have syncKept : PayloadInputs operated after := by
+    split at synced
+    · exact payloadInputsLaws.processSyncAggregate synced
+    · cases synced
+      exact PayloadInputs.refl _
+  have rest := voting.trans <| (payloadInputs_processOperations operatedOk).trans syncKept
   exact ⟨parented, headed, withdrawn, bidded, _, parentOk, headedOk, withdrawnOk, biddedOk,
     rest.slot.trans randao.slot, rest.latestBlockHeader.trans randao.latestBlockHeader,
     rest.latestBlockHash.trans randao.latestBlockHash,
@@ -699,7 +705,10 @@ private theorem processBlock_header_split {block : BeaconBlock preset fork}
         (payloadInputsLaws.processSyncAggregate synced).latestBlockHeader.trans <|
           (payloadInputs_processOperations operatedOk).latestBlockHeader.trans <| votedKept.trans <|
           (payloadInputs_processRandao revealedOk).latestBlockHeader.trans executedKept⟩
-    · rename_i notAltair
+    · rename_i notDuring
+      -- Outside Altair to Heze, a fork before Gloas precedes Altair.
+      have notAltair : ¬ Fork.altair ≤ fork :=
+        fun h => notDuring ⟨h, Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide)⟩
       have notGloas' : ¬ Fork.glamsterdam ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
       have notBellatrix' : ¬ Fork.bellatrix ≤ fork :=
         fun h => notAltair (Nat.le_trans (by decide) h)

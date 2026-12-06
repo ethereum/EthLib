@@ -61,18 +61,19 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
     expectedDepositCount state before = .ok (block.body.deposits before).data.size
   /-- It carries no voluntary exit. -/
   voluntaryExits : block.body.voluntaryExits.data = #[]
-  /-- From Capella it carries no change of withdrawal credentials. -/
-  changes : ∀ capella : .shapella ≤ fork, (block.body.blsToExecutionChanges capella).data = #[]
+  /-- From Capella to Heze it carries no change of withdrawal credentials. -/
+  changes : ∀ capella : .shapella ≤ fork ∧ fork < .pq,
+    (block.body.blsToExecutionChanges capella).data = #[]
   /-- From Electra to Fulu it carries no request of the execution layer. -/
   requests : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
     (block.body.executionRequests electra).deposits.data = #[] ∧
       (block.body.executionRequests electra).withdrawals.data = #[] ∧
       (block.body.executionRequests electra).consolidations.data = #[]
-  /-- From Altair its sync aggregate sets no bit. -/
-  syncBits : ∀ altair : .altair ≤ fork,
+  /-- From Altair to Heze its sync aggregate sets no bit. -/
+  syncBits : ∀ altair : .altair ≤ fork ∧ fork < .pq,
     ∀ bit ∈ (block.body.syncAggregate altair).syncCommitteeBits.bits.toList, bit = false
-  /-- From Altair its sync aggregate carries the signature of the point at infinity. -/
-  syncSignature : ∀ altair : .altair ≤ fork,
+  /-- From Altair to Heze its sync aggregate carries the signature of the point at infinity. -/
+  syncSignature : ∀ altair : .altair ≤ fork ∧ fork < .pq,
     (block.body.syncAggregate altair).syncCommitteeSignature = Signatures.G2_POINT_AT_INFINITY
 
 /-- Two states agree on what the attestations of a block read from Altair, and on its deposits.

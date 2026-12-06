@@ -38,7 +38,7 @@ namespace EthLib.Consensus
 
 open Base Serialization.Ssz
 
-open LightClientError (liftRoot specifiedFork)
+open LightClientError (beforePq liftRoot specifiedFork)
 
 variable {preset : Preset} {fork : Fork}
 
@@ -132,11 +132,13 @@ def createLightClientUpdate (config : Config) {signatureFork finalizedFork : For
   -- The forks of the attested block and of the block are from Altair.
   let ⟨altair⟩ ← specifiedFork fork
   let ⟨signatureAltair⟩ ← specifiedFork signatureFork
+  -- The block is before PQ, which removes the sync aggregate.
+  let ⟨signatureBeforePq⟩ ← beforePq signatureFork
   -- The epoch of the slot of the attested state is at least `ALTAIR_FORK_EPOCH`.
   ensure (computeEpochAtSlot preset attestedState.slot ≥ config.ALTAIR_FORK_EPOCH)
     (.beforeAltair (computeEpochAtSlot preset attestedState.slot) config.ALTAIR_FORK_EPOCH)
   -- The sync aggregate of the block has at least `MIN_SYNC_COMMITTEE_PARTICIPANTS` participants.
-  let aggregate := block.message.body.syncAggregate signatureAltair
+  let aggregate := block.message.body.syncAggregate ⟨signatureAltair, signatureBeforePq⟩
   ensure (aggregate.participants ≥ preset.MIN_SYNC_COMMITTEE_PARTICIPANTS.toNat)
     (.tooFewParticipants aggregate.participants preset.MIN_SYNC_COMMITTEE_PARTICIPANTS.toNat)
   -- The state is at the slot of its latest block header.

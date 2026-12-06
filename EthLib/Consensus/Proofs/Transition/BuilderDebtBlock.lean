@@ -162,16 +162,22 @@ theorem processBlock_gloas_steps (gloas : .glamsterdam ≤ fork)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [kept (Nat.le_of_not_lt before)]
       exact ⟨BuilderFrame.refl _, BlockFrame.refl _⟩
-  have syncedFrame := builderFrame_processSyncAggregate synced
+  -- The sync aggregate before PQ keeps the builder fields and lets the registry only grow.
+  have syncedFrame : BuilderFrame operated after ∧
+      operated.validators.data.size ≤ after.validators.data.size := by
+    split at synced
+    · exact ⟨builderFrame_processSyncAggregate synced,
+        (frame_processSyncAggregate synced).registryGrows⟩
+    · cases synced
+      exact ⟨BuilderFrame.refl _, Nat.le_refl _⟩
   have grows := Nat.le_trans (frame_processWithdrawals withdrawnOk).registryGrows <|
     Nat.le_trans (frame_processExecutionPayloadBid biddedOk).registryGrows <|
     Nat.le_trans (frame_processRandao revealedOk).registryGrows <|
     Nat.le_trans votedFrame.2.registryGrows <|
-    Nat.le_trans (frame_processOperations operatedOk).registryGrows
-      (frame_processSyncAggregate synced).registryGrows
+    Nat.le_trans (frame_processOperations operatedOk).registryGrows syncedFrame.2
   refine ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk,
-    withdrawnOk, biddedOk, revealedFrame.trans votedFrame.1, operatedOk, syncedFrame, grows, ?_⟩
-  rw [← processWithdrawals_builders_size (gloas := gloas) withdrawnOk, syncedFrame.builders,
+    withdrawnOk, biddedOk, revealedFrame.trans votedFrame.1, operatedOk, syncedFrame.1, grows, ?_⟩
+  rw [← processWithdrawals_builders_size (gloas := gloas) withdrawnOk, syncedFrame.1.builders,
     processOperations_builders gloas operatedOk, votedFrame.1.builders, revealedFrame.builders,
     processExecutionPayloadBid_builders gloas biddedOk]
 

@@ -669,7 +669,7 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
   have attestedBack : FlagsBack input attested := laws.foldlM
     (fun _ _ _ ok => of_validators (by rw [(processAttestation_registry ok).1])) attestations
   have operatedBack := first.trans (attestedBack.trans tail)
-  -- From Altair the sync aggregate follows, and it sets no slashed flag.
+  -- From Altair to Heze the sync aggregate follows, and it sets no slashed flag.
   split at synced
   · exact operatedBack.trans (laws.processSyncAggregate synced)
   · cases synced

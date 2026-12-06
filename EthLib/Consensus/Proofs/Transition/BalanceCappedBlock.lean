@@ -17,7 +17,7 @@ The capped balance of a validator is the lesser of its balance and its largest e
 A block lowers a balance in a few ways:
 
 - A proposer or attester slashing charges the validator it slashes.
-- From Altair, the sync aggregate charges each member of the committee whose bit is not set.
+- From Altair to Heze, the sync aggregate charges each member of the committee whose bit is not set.
 - From Capella, a withdrawal lowers the balance that it names.
 - From Electra, a withdrawal request queues a partial withdrawal.
 - From Electra, a request to switch to compounding moves the balance above the activation balance.
@@ -759,7 +759,7 @@ The cap is the largest effective balance of the validator before the block.
 The conditions are these:
 
 - No proposer or attester slashing of the block names the validator.
-- From Altair, each member of the sync committee with its key has its bit set.
+- From Altair to Heze, each member of the sync committee with its key has its bit set.
 - From Electra, no withdrawal or consolidation request that the block applies comes from its key.
 - The validator may not yet withdraw in the epoch of the state.
 - From Electra, no queued partial withdrawal names it.
@@ -774,11 +774,11 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
     -- An attester slashing charges the validators it slashes, so none names it.
     (unattested : ∀ slashing ∈ block.body.attesterSlashings.data,
       ∀ slashed ∈ slashingIndices slashing, slashed.toNat ≠ index)
-    -- From Altair the sync aggregate charges each member of the committee whose bit is not set.
+    -- From Altair to Heze the sync aggregate charges each committee member whose bit is not set.
     --
     -- So each member of the sync committee with its key has its bit set.
-    (signed : ∀ altair : .altair ≤ fork,
-      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
+    (signed : ∀ altair : .altair ≤ fork ∧ fork < .pq,
+      ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.1 = validator.pubkey → member.2 = true)
     -- From Electra a withdrawal request queues a partial withdrawal.
@@ -853,17 +853,17 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
     rw [late.2.1]
     exact atExecuted
   have operations := rise_processOperations operated atInput unproposed unattested unrequested
-  -- From Altair the sync aggregate reads the committee of the state before the block.
+  -- From Altair to Heze the sync aggregate reads the committee of the state before the block.
   have sync : Rise index last after := by
     split at synced
-    · rename_i altair
+    · rename_i during
       obtain ⟨now, atNow, key⟩ := operations.keyed atInput
       have committee : last.currentSyncCommittee = state.currentSyncCommittee :=
         (fixed_processOperations operated).2.2.1.trans <| late.2.2.trans <|
           execution.2.2.trans <| header.2.2.trans paid.2.2.2.1
       refine rise_processSyncAggregate synced atNow ?_
       rw [committee, key]
-      exact signed altair
+      exact signed during
     · cases synced
       exact Rise.refl _ _
   -- Every other step of a block raises a balance or keeps it.
@@ -883,7 +883,7 @@ The validator is named by its position and by its key, given separately.
 - A slot step is one slot that does not end an epoch, so it runs no epoch transition.
 - A block step is a successful block that meets these conditions:
   - Its slashings name another validator.
-  - From Altair, each member of the current sync committee with the key has its bit set.
+  - From Altair to Heze, each member of the current sync committee with the key has its bit set.
   - From Electra, no withdrawal or consolidation request that it applies comes from the key.
   - The validator at the position may not yet withdraw in the epoch of the state before.
   - From Electra, no queued partial withdrawal of that state names the position. -/
@@ -905,9 +905,9 @@ inductive VoterStep (config : Config) (checks : SignatureChecks) (index : Nat)
         slashing.signedHeader1.message.proposerIndex.toNat ≠ index)
       (unattested : ∀ slashing ∈ block.body.attesterSlashings.data,
         ∀ slashed ∈ slashingIndices slashing, slashed.toNat ≠ index)
-      -- From Altair each member of the current sync committee with the key has its bit set.
-      (signed : ∀ altair : .altair ≤ fork,
-        ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
+      -- From Altair to Heze each member of the current sync committee with the key has its bit set.
+      (signed : ∀ altair : .altair ≤ fork ∧ fork < .pq,
+        ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
           (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
           member.1 = key → member.2 = true)
       -- From Electra until Gloas, no withdrawal or consolidation request of it comes from the key.
@@ -937,7 +937,7 @@ theorem VoterStep.of_plain {block : BeaconBlock preset fork}
     {key : Cryptography.Bls.BLSPubkey}
     (noProposerSlashing : block.body.proposerSlashings.data = #[])
     (noAttesterSlashing : block.body.attesterSlashings.data = #[])
-    (full : ∀ altair : .altair ≤ fork,
+    (full : ∀ altair : .altair ≤ fork ∧ fork < .pq,
       ∀ bit ∈ (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray, bit = true)
     (noRequest : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
       (block.body.executionRequests electra).withdrawals.data = #[] ∧

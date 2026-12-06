@@ -125,7 +125,7 @@ structure Preset where
   BYTES_PER_LOGS_BLOOM : UInt64
   /-- From Bellatrix: the most bytes of extra data in an execution payload. -/
   MAX_EXTRA_DATA_BYTES : UInt64
-  /-- From Capella: the most changes of withdrawal credentials in one block. -/
+  /-- From Capella to Heze: the most changes of withdrawal credentials in one block. -/
   MAX_BLS_TO_EXECUTION_CHANGES : UInt64
   /-- From Capella: the most withdrawals in one execution payload. -/
   MAX_WITHDRAWALS_PER_PAYLOAD : UInt64
@@ -183,7 +183,7 @@ structure Preset where
 
   [EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#misc-1) defines it. -/
   PTC_SIZE : UInt64
-  /-- From Gloas: the most payload attestations in one block. -/
+  /-- From Gloas to Heze: the most payload attestations in one block. -/
   MAX_PAYLOAD_ATTESTATIONS : UInt64
   /-- From Gloas: the most builder deposit requests in one execution payload. -/
   MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD : UInt64

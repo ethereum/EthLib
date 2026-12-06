@@ -737,40 +737,21 @@ private theorem blockKeeps_processOperations {body : BeaconBlockBody preset fork
 private theorem blockKeeps_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     BlockKeeps state after := by
-  unfold processBlock at computed
-  split at computed
-  · unfold processBlockAltair at computed
-    simp only [stateBeforeOperations, bind_assoc, bind_ok_iff] at computed
-    obtain ⟨paid, paidOk, headed, headedOk, executed, executedOk, revealed, revealedOk, voted,
-      votedOk, _, operatedOk, synced⟩ := computed
-    have paidStep : BlockKeeps state paid := by
-      split at paidOk
-      · exact blockKeeps_processParentExecutionPayload paidOk
-      · cases paidOk
-        exact BlockKeeps.refl _
-    have executedStep : BlockKeeps headed executed := by
-      split at executedOk
-      · exact blockKeeps_processBlockExecution executedOk
-      · cases executedOk
-        exact BlockKeeps.refl _
-    have votedStep : BlockKeeps revealed voted := by
-      split at votedOk
-      · exact blockKeeps_processEth1Data votedOk
-      · cases votedOk
-        exact BlockKeeps.refl _
-    exact paidStep.trans <| (blockKeeps_processBlockHeader headedOk).trans <|
-      executedStep.trans <| (blockKeeps_processRandao revealedOk).trans <| votedStep.trans <|
-      (blockKeeps_processOperations operatedOk).trans (blockKeeps_processSyncAggregate synced)
-  rename_i notAltair
-  have notGloas' : ¬ Fork.glamsterdam ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
-  have notBellatrix' : ¬ Fork.bellatrix ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
-  have early' : fork < .hegota := Nat.lt_trans (Nat.lt_of_not_le notAltair) (by decide)
-  simp only [stateBeforeOperations, notGloas', notBellatrix', early', ↓reduceDIte, pure_bind,
-    bind_assoc, bind_ok_iff] at computed
-  obtain ⟨_, headerOk, _, randaoOk, _, eth1Ok, operationsOk⟩ := computed
-  exact (blockKeeps_processBlockHeader headerOk).trans <|
-    (blockKeeps_processRandao randaoOk).trans <|
-    (blockKeeps_processEth1Data eth1Ok).trans (blockKeeps_processOperations operationsOk)
+  obtain ⟨input, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  -- The steps before the operations keep the relation, each at the forks where it runs.
+  have head : BlockKeeps state input :=
+    started.step_of BlockKeeps BlockKeeps.refl (fun one two => one.trans two)
+      (fun _ ok => blockKeeps_processParentExecutionPayload ok)
+      (fun ok => blockKeeps_processBlockHeader ok)
+      (fun _ ok => blockKeeps_processBlockExecution ok) (fun ok => blockKeeps_processRandao ok)
+      (fun _ ok => blockKeeps_processEth1Data ok)
+  -- From Altair to Heze the sync aggregate comes last, and at the other forks nothing.
+  have tail : BlockKeeps last after := by
+    split at synced
+    · exact blockKeeps_processSyncAggregate synced
+    · cases synced
+      exact BlockKeeps.refl _
+  exact head.trans ((blockKeeps_processOperations operatedOk).trans tail)
 
 
 

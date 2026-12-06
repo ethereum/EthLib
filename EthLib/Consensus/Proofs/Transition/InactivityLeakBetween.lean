@@ -42,7 +42,7 @@ The validator is named by its position and by its key, given separately.
 - A slot step is one slot that does not end an epoch, so it runs no epoch transition.
 - A block step is a successful block that meets these conditions:
   - Its proposer sits at another position.
-  - From Altair, no member that signs its sync aggregate has the key.
+  - From Altair to Heze, no member that signs its sync aggregate has the key.
   - Before Heze, no deposit of the block carries the key.
 
 A block has no deposits from Heze. -/
@@ -61,9 +61,9 @@ inductive QuietStep (config : Config) (checks : SignatureChecks) (index : Nat)
       (block : BeaconBlock preset fork)
       (ok : processBlock config checks engine state block = .ok after)
       (notProposer : block.proposerIndex.toNat ≠ index)
-      -- From Altair no member that signs its sync aggregate has the key.
-      (unsigned : ∀ altair : .altair ≤ fork,
-        ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
+      -- From Altair to Heze no member that signs its sync aggregate has the key.
+      (unsigned : ∀ altair : .altair ≤ fork ∧ fork < .pq,
+        ∀ member ∈ ((state.currentSyncCommittee altair.1).value.pubkeys.toArray.zip
           (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
           member.2 = true → member.1 ≠ key)
       -- No deposit of the block carries the key.

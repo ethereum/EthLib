@@ -679,6 +679,8 @@ def validateOnBlock (checks : SignatureChecks) (sources : BlockSources preset fo
 
 The votes that the block carries name its parent.
 
+From PQ the block carries none.
+
 The state after the block finds their members.
 
 Before Gloas the store is unchanged. -/
@@ -694,8 +696,9 @@ def recordBlockPtcVotes (checks : SignatureChecks) (signed : SignedBeaconBlock p
       payloadTimelinessVote := fun _ => timelinessVotes
       payloadDataAvailabilityVote := fun _ => availabilityVotes }
     -- The votes of the committee that the block carries then go through their handler.
-    store.notifyPtcMessages config checks gloas state
-      (signed.message.body.payloadAttestations gloas).data.toList
+    --
+    -- From PQ the block carries none.
+    store.notifyPtcMessages config checks gloas state signed.message.body.payloadVotes.toList
   else pure store
 
 /-- The store with a new block, the state after it, and the updates that the block brings. -/

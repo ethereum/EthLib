@@ -133,7 +133,7 @@ def expectedProposer (config : Config) (checks : SignatureChecks)
 /-- From Gloas: the checks of the counts of the operations of a block, each against its limit.
 
 The types of the lists bound none of them from Gloas, so gossip checks each count. -/
-def checkBlockBodyLimits (gloas : .glamsterdam ≤ fork) (body : BeaconBlockBody preset fork) :
+def checkBlockBodyLimits (_gloas : .glamsterdam ≤ fork) (body : BeaconBlockBody preset fork) :
     ValidationResult :=
   -- REJECT unless the block holds at most `MAX_PROPOSER_SLASHINGS` proposer slashings.
   (rejectUnless (body.proposerSlashings.data.size ≤ preset.MAX_PROPOSER_SLASHINGS.toNat)
@@ -154,10 +154,14 @@ def checkBlockBodyLimits (gloas : .glamsterdam ≤ fork) (body : BeaconBlockBody
   (rejectUnless (body.voluntaryExits.data.size ≤ preset.MAX_VOLUNTARY_EXITS.toNat)
     "too many voluntary exits").andThen fun _ =>
   -- REJECT unless it holds at most `MAX_BLS_TO_EXECUTION_CHANGES` changes of credentials.
-  (rejectUnless ((body.blsToExecutionChanges (Nat.le_trans (by decide) gloas)).data.size ≤
+  --
+  -- From PQ the block holds none, so the check passes.
+  (rejectUnless (body.credentialChanges.size ≤
     preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat) "too many bls to execution changes").andThen fun _ =>
   -- REJECT unless it holds at most `MAX_PAYLOAD_ATTESTATIONS` payload attestations.
-  rejectUnless ((body.payloadAttestations gloas).data.size ≤ preset.MAX_PAYLOAD_ATTESTATIONS.toNat)
+  --
+  -- From PQ the block holds none, so the check passes.
+  rejectUnless (body.payloadVotes.size ≤ preset.MAX_PAYLOAD_ATTESTATIONS.toNat)
     "too many payload attestations"
 
 /-- From Gloas: the checks of a signed block on its topic, at a time in milliseconds. -/

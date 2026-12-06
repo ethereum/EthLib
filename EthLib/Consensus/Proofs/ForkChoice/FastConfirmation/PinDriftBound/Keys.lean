@@ -1622,7 +1622,9 @@ private theorem blockReplay_invariant {f : Fork} (electra : .pectra ≤ f) (earl
   have requestedQuiet := foldlM_ok_invariant (fun p => P p.2)
     (fun _ _ _ h ok => record (by decide : BalanceSource.excess ≠ .deposits) (by decide) h ok)
     withdrawalsQuiet consolidations
-  simp only [altair, ↓reduceDIte] at rest
+  -- Before Gloas the block holds its sync aggregate.
+  have during : .altair ≤ f ∧ f < .pq := ⟨altair, Nat.lt_trans early (by decide)⟩
+  simp only [during, and_self, ↓reduceDIte] at rest
   exact record (by decide : BalanceSource.sync ≠ .deposits) (by decide) requestedQuiet rest
 
 /-- From Electra, the deposit events of a block replay raise no balance. -/
@@ -2398,8 +2400,7 @@ private theorem block_step {f : Fork} {e0 : Epoch} {L : List PendingConsolidatio
     {s t : BeaconState preset f}
     (ok : applySignedBlock config checks engine s signed true = .ok t)
     (started : e0 ≤ getCurrentEpoch s) (shape : Shape L e0 n s) : Shape L e0 n t := by
-  have grown := ConsolidationQueueRise.appendStep_processBlock (Nat.le_trans (by decide) electra)
-    delay (applySignedBlock_ok ok).2.1
+  have grown := ConsolidationQueueRise.appendStep_processBlock delay (applySignedBlock_ok ok).2.1
   exact shape.grow electra grown.2.2 grown.2.1 started
 
 /-- The consolidation credits of a run from X to the targets in `T` are within the caps.

@@ -2203,11 +2203,11 @@ private theorem appendStep_processOperations {body : BeaconBlockBody preset f} {
     (AppendStep.fold (fun _ _ _ ok => appendStep_processAttesterSlashing ok) attesters).trans <|
     (AppendStep.fold (fun _ _ _ ok => appendStep_processAttestation ok) attested).trans rest
 
-/-- A block from Altair keeps the frame and the lifecycle.
+/-- A block keeps the frame and the lifecycle, at every fork.
 
 It appends to the queue of pending consolidations. -/
 theorem appendStep_processBlock {engine : ExecutionEngine preset f}
-    {block : BeaconBlock preset f} (altair : .altair ≤ f)
+    {block : BeaconBlock preset f}
     (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : processBlock config checks engine s block = .ok t) :
     Frame s t ∧ RegistryLifecycle s t ∧ Appends s t := by
@@ -2235,19 +2235,22 @@ theorem appendStep_processBlock {engine : ExecutionEngine preset f}
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         exact AppendStep.of_data (frame_processEth1Data voted).toFrame (by rw [← rest])
           (fun _ => by unfold SamePendingQueue; rw [← rest]))
+  -- From Altair to Heze the sync aggregate comes last, and at the other forks nothing.
   have sync : AppendStep operated t := by
-    simp only [altair, ↓reduceDIte] at synced
-    have frame := (frame_processSyncAggregate synced).toFrame
-    obtain ⟨balances, rfl⟩ := processSyncAggregate_eq synced
-    exact AppendStep.of_data frame rfl fun _ => rfl
+    split at synced
+    · have frame := (frame_processSyncAggregate synced).toFrame
+      obtain ⟨balances, rfl⟩ := processSyncAggregate_eq synced
+      exact AppendStep.of_data frame rfl fun _ => rfl
+    · cases synced
+      exact AppendStep.refl _
   exact head.trans <| (appendStep_processOperations delay operatedOk).trans sync
 
-/-- A block from Altair keeps the frame and the lifecycle, and its queue only grows. -/
+/-- A block keeps the frame and the lifecycle, and its queue only grows, at every fork. -/
 theorem riseStep_processBlock {engine : ExecutionEngine preset f}
-    {block : BeaconBlock preset f} (altair : .altair ≤ f)
+    {block : BeaconBlock preset f}
     (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : processBlock config checks engine s block = .ok t) : RiseStep s t :=
-  let ⟨frame, life, appends⟩ := appendStep_processBlock altair delay ok
+  let ⟨frame, life, appends⟩ := appendStep_processBlock delay ok
   ⟨frame, life, appends.grows⟩
 
 end RiseBlock

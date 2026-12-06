@@ -107,7 +107,7 @@ inductive LightClientError where
 
   The error gives the finalized slot of the store and the timeout added to it. -/
   | slotOverflow (finalizedSlot timeout : Slot)
-  /-- The fork has no light client: it comes before Altair. -/
+  /-- The fork has no light client: it comes before Altair, or its block has no sync aggregate. -/
   | forkNotSpecified (fork : Fork)
   /-- A full node derives data from a state before Altair.
 
@@ -224,6 +224,12 @@ def LightClientError.requireFork (fork : Fork) : Except LightClientError Unit :=
 def LightClientError.specifiedFork (fork : Fork) :
     Except LightClientError (PLift (.altair ≤ fork)) :=
   if h : .altair ≤ fork then .ok ⟨h⟩ else .error (.forkNotSpecified fork)
+
+/-- The proof that a fork is before PQ, or the error that its block has no sync aggregate.
+
+From PQ a block holds no sync aggregate, so a full node builds no update from it. -/
+def LightClientError.beforePq (fork : Fork) : Except LightClientError (PLift (fork < .pq)) :=
+  if h : fork < .pq then .ok ⟨h⟩ else .error (.forkNotSpecified fork)
 
 open Base (ensure)
 open LightClientError (liftRoot requireFork)

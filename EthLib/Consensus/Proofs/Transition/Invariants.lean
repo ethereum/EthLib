@@ -2250,14 +2250,14 @@ theorem OperationsInput.validators_size_eq {engine : ExecutionEngine preset fork
 
 The operations read the parent slot from the latest block header before the block.
 
-The block frame is the sync aggregate from Altair, and before Altair nothing. -/
+The block frame is the sync aggregate from Altair to Heze, and at the other forks nothing. -/
 theorem processBlock_operationsInput {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     ∃ input last, OperationsInput config checks engine state block input ∧
       processOperations config checks input block.body state.latestBlockHeader.slot = .ok last ∧
       BlockFrame last after ∧
-      (if altair : .altair ≤ fork then
-          processSyncAggregate config checks last altair (block.body.syncAggregate altair)
+      (if altair : .altair ≤ fork ∧ fork < .pq then
+          processSyncAggregate config checks last altair.1 (block.body.syncAggregate altair)
         else pure last) = .ok after := by
   unfold processBlock at computed
   split at computed
@@ -2269,7 +2269,7 @@ theorem processBlock_operationsInput {block : BeaconBlock preset fork}
     obtain ⟨_, paidOk, _, headedOk, _, executedOk, _, revealedOk, votedOk⟩ := startedOk
     refine ⟨_, _, ⟨_, _, _, _, paidOk, headedOk, executedOk, revealedOk, votedOk⟩, operatedOk,
       frame_processSyncAggregate synced, ?_⟩
-    simp only [altair, ↓reduceDIte]
+    simp only [altair]
     exact synced
   · rename_i altair
     simp only [bind_ok_iff] at computed

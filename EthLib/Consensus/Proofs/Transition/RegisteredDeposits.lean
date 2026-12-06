@@ -409,7 +409,7 @@ private theorem Kept.processBlock {engine : ExecutionEngine preset fork}
       · simp only [pure, Except.pure, Except.ok.injEq] at requestsOk
         exact requestsOk ▸ .refl _
     exact (Kept.of_frame before).trans (deposits.trans ((Kept.of_frame changes).trans requests))
-  -- From Altair the sync aggregate changes only balances.
+  -- From Altair to Heze the sync aggregate changes only balances.
   have sync : Kept config checks inputs last after := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced

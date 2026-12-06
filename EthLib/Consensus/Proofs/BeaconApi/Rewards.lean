@@ -1787,8 +1787,8 @@ theorem processBlock_stateBeforeOperations {config : Config} {checks : Signature
     ∃ start operated, stateBeforeOperations config checks engine state block = .ok start ∧
       processOperations config checks start block.body state.latestBlockHeader.slot =
         .ok operated ∧
-      (if altair : .altair ≤ fork then
-          processSyncAggregate config checks operated altair (block.body.syncAggregate altair)
+      (if altair : .altair ≤ fork ∧ fork < .pq then
+          processSyncAggregate config checks operated altair.1 (block.body.syncAggregate altair)
         else pure operated) = .ok after := by
   obtain ⟨start, operated, started, operatedOk, -, synced⟩ :=
     processBlock_operationsInput applied
@@ -1808,7 +1808,7 @@ private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}
       block.body.attestations.data.foldlM
         (processAttestation config checks · state.latestBlockHeader.slot ·) caught =
         .ok attested ∧
-      (if altair : .altair ≤ fork then do
+      (if altair : .altair ≤ fork ∧ fork < .pq then do
           let operated ← processOperations config checks start block.body
             state.latestBlockHeader.slot
           let share ← syncProposerReward (← syncParticipantReward operated)
@@ -1826,9 +1826,9 @@ private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}
   obtain ⟨start, startOk, slashed, slashedOk, caught, caughtOk, attested, attestedOk, rest⟩ :=
     answered
   refine ⟨start, slashed, caught, attested, ?_⟩
-  by_cases altair : Fork.altair ≤ fork
-  · simp only [altair, ↓reduceDIte, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-      pure, Except.pure, Except.ok.injEq] at rest ⊢
+  by_cases altair : Fork.altair ≤ fork ∧ fork < .pq
+  · simp only [altair, and_self, ↓reduceDIte, bind_ok_iff, liftAccessor_ok, liftArith,
+      mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at rest ⊢
     obtain ⟨operated, operatedOk, reward, rewardOk, share, shareOk, sync, syncOk, total,
       ⟨first, firstOk, second, secondOk, totalOk⟩, rfl⟩ := rest
     exact ⟨sync, total, startOk, slashedOk, caughtOk, attestedOk,
@@ -1855,12 +1855,12 @@ theorem blockRewards_total {config : Config} {checks : SignatureChecks}
   dsimp only
   omega
 
-/-- From Altair the sync part is the share of the sync aggregate step, once per signature.
+/-- From Altair to Heze the sync part is the share of the sync aggregate step, once per signature.
 
 The step reads the state after the operations, and computes the share from its reward. -/
 theorem blockRewards_syncAggregate {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
-    {rewards : BlockRewards} (altair : .altair ≤ fork)
+    {rewards : BlockRewards} (altair : .altair ≤ fork ∧ fork < .pq)
     (answered : blockRewards config checks engine state block = .ok rewards) :
     ∃ start operated reward share,
       stateBeforeOperations config checks engine state block = .ok start ∧
@@ -1870,7 +1870,7 @@ theorem blockRewards_syncAggregate {config : Config} {checks : SignatureChecks}
       rewards.syncAggregate.toNat = share.toNat *
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray.countP id := by
   obtain ⟨start, _, _, _, sync, _, startOk, -, -, -, syncOk, -, rfl⟩ := blockRewards_ok answered
-  simp only [altair, ↓reduceDIte, bind_ok_iff, liftAccessor_ok, liftArith,
+  simp only [altair, and_self, ↓reduceDIte, bind_ok_iff, liftAccessor_ok, liftArith,
     mapError_ok_iff] at syncOk
   obtain ⟨operated, operatedOk, reward, rewardOk, share, shareOk, syncOk⟩ := syncOk
   rw [Uint64.mulChecked_ok_iff] at syncOk
@@ -1883,6 +1883,16 @@ theorem blockRewards_syncAggregate {config : Config} {checks : SignatureChecks}
   rw [syncOk.2]
   simp only [Nat.toUInt64, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt small fits)]
 
+/-- Outside Altair to Heze a block has no sync aggregate, and its sync part is zero. -/
+theorem blockRewards_syncAggregate_of_not {config : Config} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {rewards : BlockRewards} (outside : ¬(.altair ≤ fork ∧ fork < .pq))
+    (answered : blockRewards config checks engine state block = .ok rewards) :
+    rewards.syncAggregate = 0 := by
+  obtain ⟨_, _, _, _, sync, _, -, -, -, -, syncOk, -, rfl⟩ := blockRewards_ok answered
+  simp only [outside, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at syncOk
+  exact syncOk.symm
+
 /-- Before Altair a block has no sync aggregate, and its attestations pay the proposer nothing. -/
 theorem blockRewards_of_lt_altair {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
@@ -1892,7 +1902,7 @@ theorem blockRewards_of_lt_altair {config : Config} {checks : SignatureChecks}
   have not : ¬.altair ≤ fork := Nat.not_le_of_lt before
   obtain ⟨_, _, caught, attested, sync, _, -, -, -, attestedOk, syncOk, -, rfl⟩ :=
     blockRewards_ok answered
-  simp only [not, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at syncOk
+  simp only [not, false_and, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at syncOk
   refine ⟨syncOk.symm, ?_⟩
   -- Before Altair an attestation only records itself, so no balance moves.
   have same : attested.balances = caught.balances := by
@@ -2004,15 +2014,15 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
   rw [UInt64.le_iff_toNat_le] at lowOne lowTwo lowThree
   rw [Uint64.addChecked_ok_iff] at firstOk secondOk totalOk
   refine ⟨start, balance, ?_⟩
-  by_cases altair : Fork.altair ≤ fork
-  · simp only [altair, ↓reduceDIte] at synced
+  by_cases altair : Fork.altair ≤ fork ∧ fork < .pq
+  · simp only [altair, and_self, ↓reduceDIte] at synced
     -- The sync aggregate reads the proposer of the block, which holds no seat.
     obtain ⟨proposerSame, committeeSame⟩ := processOperations_proposer apart operatedOk
     obtain ⟨later, atLater, laterKey⟩ := validators_getElem?_of_validatorKeys_prefix
       (frame_processOperations operatedOk).pubkeysPrefix atNow
     obtain ⟨reward, proposerReward, final, rewardOk, proposerRewardValue, atFinal, finalValue⟩ :=
       processSyncAggregate_proposer synced (proposerSame.trans readStart) atLater
-        (by rw [committeeSame, committeeStart, laterKey, sameKey]; exact unseated altair)
+        (by rw [committeeSame, committeeStart, laterKey, sameKey]; exact unseated altair.1)
         atOperated
     obtain ⟨start', operated', reward', share, startOk', operatedOk', rewardOk', shareOk,
       syncValue⟩ := blockRewards_syncAggregate altair answered
@@ -2030,7 +2040,7 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
     omega
   · simp only [altair, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at synced
     subst synced
-    have none := (blockRewards_of_lt_altair (Nat.lt_of_not_le altair) answered).1
+    have none := blockRewards_syncAggregate_of_not altair answered
     refine ⟨three, startOk, atBalance, atOperated, ?_⟩
     dsimp only at none riseOne riseTwo riseThree ⊢
     rw [totalOk.2, secondOk.2, firstOk.2, none, riseOne, riseTwo, riseThree]
@@ -2088,7 +2098,7 @@ theorem blockRewards_error_of_processBlock {config : Config} {checks : Signature
   -- What is left is the sync part from Altair, then the sums.
   split at failed
   · rename_i altair
-    simp only [altair, ↓reduceDIte] at synced
+    simp only [altair, and_self, ↓reduceDIte] at synced
     -- The sync aggregate step computed the reward of a participant and the share of the proposer.
     obtain ⟨run, -⟩ := processSyncAggregate_ok synced
     rw [operatedOk, ok_bind, run.rewardOk, ok_bind, run.proposerRewardOk, ok_bind] at failed

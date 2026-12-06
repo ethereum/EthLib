@@ -659,15 +659,15 @@ def processExecutionRequests (config : Config) (state : BeaconState preset fork)
   let state ← requests.withdrawals.data.foldlM (processWithdrawalRequest config · electra.1 ·) state
   requests.consolidations.data.foldlM (processConsolidationRequest config · electra.1 ·) state
 
-/-- From Capella: the state after the changes of BLS credentials of a block.
+/-- From Capella to Heze: the state after the changes of BLS credentials of a block.
 
-Before Capella the state stays the same. -/
+At the other forks the block holds none, and the state stays the same. -/
 def processBlsToExecutionChanges (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (body : BeaconBlockBody preset fork) :
     Except TransitionError (BeaconState preset fork) :=
-  -- From Capella each change of the block, in order.
-  if capella : .shapella ≤ fork then
-    (body.blsToExecutionChanges capella).data.foldlM (processBlsToExecutionChange config checks)
+  -- From Capella to Heze each change of the block, in order.
+  if during : .shapella ≤ fork ∧ fork < .pq then
+    (body.blsToExecutionChanges during).data.foldlM (processBlsToExecutionChange config checks)
       state
   else pure state
 
@@ -686,9 +686,11 @@ def processOperationsGloas (config : Config) (checks : SignatureChecks)
       ensure ((body.deposits before).data.size = 0)
         (.wrongDepositCount (body.deposits before).data.size 0)
     else pure ())
-  have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
-  let changes := (body.blsToExecutionChanges capella).data
-  let payloadAttestations := (body.payloadAttestations gloas).data
+  -- From PQ the block holds no change of credentials and no payload vote.
+  --
+  -- Their limits and their steps then have nothing to check.
+  let changes := body.credentialChanges
+  let payloadAttestations := body.payloadVotes
   -- Each list holds at most its limit per block, a check that EIP-7688 asks of a progressive list.
   checkCount body.proposerSlashings.data.size preset.MAX_PROPOSER_SLASHINGS
   checkCount body.attesterSlashings.data.size preset.MAX_ATTESTER_SLASHINGS_ELECTRA

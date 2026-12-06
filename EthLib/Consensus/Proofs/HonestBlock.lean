@@ -539,8 +539,10 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       rw [validatorsA]
       exact List.mem_map.mpr ⟨validator, inside, keyed⟩
     exact List.mem_map.mp (frameD.pubkeysPrefix.subset listed)
+  -- Before Gloas the block holds its sync aggregate.
+  have during : .altair ≤ fork ∧ fork < .pq := ⟨altair, Nat.lt_trans beforeGloas (by decide)⟩
   obtain ⟨after, synced⟩ := processSyncAggregate_none (config := config) altair
-    (honestBlock.syncBits altair) (honestBlock.syncSignature altair) rootedD rewardedD keysD
+    (honestBlock.syncBits during) (honestBlock.syncSignature during) rootedD rewardedD keysD
     (by
       unfold BeaconState.RegistryWithinLimit
       have := registryRoom before
@@ -549,8 +551,8 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       omega)
     (frameD.balancesMatch matchedA)
   refine ⟨after, attested, marked, ?_, ?_⟩
-  · simp only [processBlock, altair, ↓reduceDIte, processBlockAltair, computed, operated, synced,
-      bind, Except.bind]
+  · simp only [processBlock, during, and_self, ↓reduceDIte, processBlockAltair, computed, operated,
+      synced, bind, Except.bind]
   -- The deposits keep the flags of the registry before them, and the sync aggregate every flag.
   · intro current position flag
     obtain ⟨flags, found, set⟩ := flag

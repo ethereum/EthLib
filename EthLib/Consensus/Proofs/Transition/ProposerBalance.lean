@@ -12,7 +12,7 @@ The slashings and the attestations of a block never lower the balance of a valid
 
 The later operations keep that balance exactly, unless they pay it a deposit or switch it.
 
-From Altair the sync aggregate pays the proposer one share for each member that signs.
+From Altair to Heze the sync aggregate pays the proposer one share for each member that signs.
 
 That holds when the proposer has no seat in the committee.
 -/

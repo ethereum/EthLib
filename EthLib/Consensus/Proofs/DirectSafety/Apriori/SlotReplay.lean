@@ -70,18 +70,12 @@ theorem operationReplay_blsChanges (x : ForkedBeaconState preset) (high : Nat)
     {s t : BeaconState preset fork} (body : BeaconBlockBody preset fork)
     (ok : processBlsToExecutionChanges config checks s body = .ok t) :
     OperationReplay (config := config) (checks := checks) x high rounding electra s t [] [] := by
-  unfold processBlsToExecutionChanges at ok
-  split at ok
-  · rename_i capella
-    have folded : (body.blsToExecutionChanges capella).data.toList.foldlM
-        (processBlsToExecutionChange config checks) s = .ok t := by
-      simpa only [Array.foldlM_toList] using ok
-    exact operationReplay_quiet
-      (foldlM_framePath _ _ folded fun _ _ _ _ eq => .credentials eq)
-      (foldlM_step (QuietStep electra) (fun _ => .refl) .trans (·.1.2.2.2.2.2.2) (·.1.2.2.2.1) _
-        (fun _ _ _ step ordered _ => QuietStep.blsChange step ordered) _ folded)
-  · rename_i before
-    exact absurd (Nat.le_trans (by decide) electra) before
+  -- The changes of the block run in order, and from PQ the block holds none.
+  rw [processBlsToExecutionChanges_eq_foldlM] at ok
+  exact operationReplay_quiet
+    (foldlM_framePath _ _ ok fun _ _ _ _ eq => .credentials eq)
+    (foldlM_step (QuietStep electra) (fun _ => .refl) .trans (·.1.2.2.2.2.2.2) (·.1.2.2.2.1) _
+      (fun _ _ _ step ordered _ => QuietStep.blsChange step ordered) _ ok)
 
 /-- The run facts of one block step.
 

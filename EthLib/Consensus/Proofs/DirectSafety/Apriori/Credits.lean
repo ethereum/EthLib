@@ -450,7 +450,9 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
       0 < preset.SLOTS_PER_EPOCH.toNat := by
   have normalized := replay
   unfold blockBalanceReplay at normalized
-  simp only [altair, ↓reduceDIte] at normalized
+  -- Before Gloas the block holds its sync aggregate.
+  have during : .altair ≤ f ∧ f < .pq := ⟨altair, Nat.lt_trans early (by decide)⟩
+  simp only [during, and_self, ↓reduceDIte] at normalized
   simp only [← bind_assoc, except_dite_bind] at normalized
   simp only [bind_assoc] at normalized
   simp only [bind_ok_iff, ensure_ok_iff] at normalized

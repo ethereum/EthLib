@@ -7,7 +7,9 @@ import EthLib.Consensus.Proofs.Participation
 /-!
 # Proofs: the rewards paid inside a block
 
-From Altair, a block pays its proposer for slashings, attestations and the sync aggregate.
+From Altair, a block pays its proposer for slashings and attestations.
+
+From Altair to Heze, it also pays for the sync aggregate.
 
 This module covers the attestations and the sync aggregate.
 

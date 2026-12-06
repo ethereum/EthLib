@@ -827,15 +827,15 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
     Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.bellatrix))
   have early : fork < .hegota := Nat.lt_trans before (by decide)
   unfold processBlock at computed
-  simp only [notAltair, ↓reduceDIte, stateBeforeOperations, notGloas, notBellatrix, early,
-    pure_bind, bind_assoc, bind_ok_iff] at computed
+  simp only [notAltair, false_and, ↓reduceDIte, stateBeforeOperations, notGloas, notBellatrix,
+    early, pure_bind, bind_assoc, bind_ok_iff] at computed
   obtain ⟨headed, headerOk, revealed, randaoOk, voted, eth1Ok, operationsOk⟩ := computed
   unfold processOperations at operationsOk
   simp only [notGloas, notElectra, ↓reduceDIte, bind_ok_iff, ensure_ok_iff,
     ← Array.foldlM_toList] at operationsOk
   obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, attested, attestedOk, _, depositedOk, _,
     exitsOk, changed, changesOk, requestsOk⟩ := operationsOk
-  simp only [processBlsToExecutionChanges, notCapella, ↓reduceDIte, pure, Except.pure,
+  simp only [processBlsToExecutionChanges, notCapella, false_and, ↓reduceDIte, pure, Except.pure,
     Except.ok.injEq] at changesOk requestsOk
   subst changesOk requestsOk
   have proposers := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans

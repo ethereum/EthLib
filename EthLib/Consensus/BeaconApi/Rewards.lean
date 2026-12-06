@@ -489,14 +489,16 @@ def blockRewards (config : Config) (checks : SignatureChecks)
   let caught ← body.attesterSlashings.data.foldlM (processAttesterSlashing config checks) slashed
   let attested ←
     body.attestations.data.foldlM (processAttestation config checks · parentSlot ·) caught
-  -- From Altair: the proposer's share of the participant reward times the number of signatures.
+  -- From Altair to Heze: the proposer's share of the participant reward times the signatures.
   --
   -- The share is the one that the sync aggregate step computes after all the operations.
   --
   -- The step itself never runs here.
   --
   -- Before Altair the other operations never run either, and this part is zero.
-  let syncAggregate ← if altair : .altair ≤ fork then do
+  --
+  -- From PQ the block holds no sync aggregate, and this part is zero too.
+  let syncAggregate ← if altair : .altair ≤ fork ∧ fork < .pq then do
       let operated ← processOperations config checks start body parentSlot
       let share ← syncProposerReward (← syncParticipantReward operated)
       let signed := (body.syncAggregate altair).syncCommitteeBits.bits.toArray.countP id

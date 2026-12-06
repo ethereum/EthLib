@@ -254,10 +254,10 @@ def stateBeforeOperations (config : Config) (checks : SignatureChecks)
   -- Then the vote on the deposit contract, which Heze drops, as EIP-8015 specifies.
   if before : fork < .hegota then processEth1Data before state block.body else pure state
 
-/-- From Altair: the state after a block. -/
+/-- From Altair to Heze: the state after a block. -/
 def processBlockAltair (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
-    (block : BeaconBlock preset fork) (altair : .altair ≤ fork) :
+    (block : BeaconBlock preset fork) (altair : .altair ≤ fork ∧ fork < .pq) :
     Except TransitionError (BeaconState preset fork) := do
   -- The slot of the parent block, read before the header replaces it.
   --
@@ -268,7 +268,7 @@ def processBlockAltair (config : Config) (checks : SignatureChecks)
   -- Then the operations.
   let state ← processOperations config checks state block.body parentSlot
   -- The sync aggregate comes last.
-  processSyncAggregate config checks state altair (block.body.syncAggregate altair)
+  processSyncAggregate config checks state altair.1 (block.body.syncAggregate altair)
 
 /-- The state after a block.
 
@@ -276,12 +276,17 @@ The execution layer checks the payloads, as an argument like the signature check
 def processBlock (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) : Except TransitionError (BeaconState preset fork) :=
-  -- From Altair the sync aggregate follows the operations.
-  if altair : .altair ≤ fork then processBlockAltair config checks engine state block altair
+  -- From Altair to Heze the sync aggregate follows the operations.
+  if altair : .altair ≤ fork ∧ fork < .pq then
+    processBlockAltair config checks engine state block altair
   else do
-    -- In Phase 0 the operations ignore the slot of the parent block, which only Gloas reads.
+    -- In Phase 0 and from PQ, nothing follows the operations.
+    --
+    -- The operations read the slot of the parent block only from Gloas.
     let parentSlot := state.latestBlockHeader.slot
-    -- The header, the RANDAO reveal and the deposit vote, then the operations.
+    -- The steps before the operations run first, each at the forks where it runs.
+    --
+    -- Then the operations.
     let state ← stateBeforeOperations config checks engine state block
     processOperations config checks state block.body parentSlot
 

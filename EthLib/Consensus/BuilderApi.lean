@@ -67,8 +67,9 @@ def BeaconBlockBody.blind (body : BeaconBlockBody preset fork) (range : HasBuild
   -- The fields of the body in their order, with that header in place of the payload.
   return ⟨body.randaoReveal, body.eth1Data, body.graffiti, body.proposerSlashings,
     body.attesterSlashings, body.attestations, body.deposits, body.voluntaryExits,
-    body.syncAggregate, fun _ => header, body.blsToExecutionChanges, body.blobKzgCommitments,
-    body.executionRequests⟩
+    fun altair => body.syncAggregate ⟨altair, HasBuilderApi.lt_pq range⟩, fun _ => header,
+    fun capella => body.blsToExecutionChanges ⟨capella, HasBuilderApi.lt_pq range⟩,
+    body.blobKzgCommitments, body.executionRequests⟩
 
 /-- From Bellatrix to Fulu: the block with the header of its payload in place of the payload.
 
@@ -104,11 +105,12 @@ def BlindedBeaconBlockBody.unblind (body : BlindedBeaconBlockBody preset fork)
       -- The payload takes the place of that header, and every other field is copied as it is.
       .ok ⟨body.randaoReveal, body.eth1Data, body.graffiti, body.proposerSlashings,
         body.attesterSlashings, body.attestations, body.deposits, body.voluntaryExits,
-        body.syncAggregate, fun _ => payload, body.blsToExecutionChanges,
+        fun during => body.syncAggregate during.1, fun _ => payload,
+        fun during => body.blsToExecutionChanges during.1,
         body.blobKzgCommitments, body.executionRequests,
         -- The three fields from Gloas do not exist, since the range ends at Fulu.
         fun gloas => absurd gloas (Nat.not_le_of_lt range.2),
-        fun gloas => absurd gloas (Nat.not_le_of_lt range.2),
+        fun gloas => absurd gloas.1 (Nat.not_le_of_lt range.2),
         fun gloas => absurd gloas (Nat.not_le_of_lt range.2)⟩
     else .error (.headerMismatch (body.executionPayloadHeader range).blockHash payload.blockHash)
 
