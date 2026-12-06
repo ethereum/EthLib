@@ -68,8 +68,10 @@ def getSelfBuiltExecutionPayloadBid (state : BeaconState preset fork)
   -- Its builder index is `BUILDER_INDEX_SELF_BUILD` and its value 0, as EIP-7732 specifies.
   let bid ← getExecutionPayloadBid state payload requests blobKzgCommitments state.slot
     feeRecipient BUILDER_INDEX_SELF_BUILD 0
-  -- Its signature is the point at infinity, as EIP-7732 specifies.
-  return ⟨bid, Signatures.G2_POINT_AT_INFINITY⟩
+  -- Its signature is empty: before PQ the point at infinity, as EIP-7732 specifies.
+  --
+  -- From PQ the leanXMSS signature of zero bytes only.
+  return ⟨bid, fun _ => Signatures.G2_POINT_AT_INFINITY, fun _ => Vector.replicate _ 0⟩
 
 /-- From Gloas: the envelope that reveals a payload and its requests, after the block of its bid.
 
@@ -105,7 +107,9 @@ def executionPayloadBidSigningRoot {stateFork : Base.Fork} (config : Config)
   -- The signing root of the bid under that domain.
   computeSigningRoot bid domain
 
-/-- The signature of a bid by a builder with a secret key, on the chain of a state of any fork. -/
+/-- Before PQ: the signature of a bid by a builder with a BLS secret key, on the chain of a state.
+
+From PQ the bid carries a leanXMSS signature, which a BLS key does not make. -/
 def getExecutionPayloadBidSignature {stateFork : Base.Fork} (config : Config)
     (state : BeaconState preset stateFork) (bid : ExecutionPayloadBid preset fork)
     (key : Signatures.SecretKey) : Except BuilderSigningError BLSSignature := do
@@ -114,7 +118,9 @@ def getExecutionPayloadBidSignature {stateFork : Base.Fork} (config : Config)
   -- The BLS signature of that root with the key.
   (Signatures.sign key (packBytes root)).mapError .bls
 
-/-- The signature of an envelope by a builder with a secret key. -/
+/-- Before PQ: the signature of an envelope by a builder with a BLS secret key.
+
+From PQ the envelope carries a leanXMSS signature, which a BLS key does not make. -/
 def getExecutionPayloadEnvelopeSignature (config : Config) (state : BeaconState preset fork)
     (envelope : ExecutionPayloadEnvelope preset fork) (key : Signatures.SecretKey) :
     Except BuilderSigningError BLSSignature := do

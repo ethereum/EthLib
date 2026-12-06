@@ -57,26 +57,31 @@ def verifyExecutionPayloadBidSignature (config : Config) (checks : SignatureChec
   -- The signature verifies under the key of the builder of the bid.
   let builder ← liftAccessor (getBuilder state gloas signed.message.builderIndex)
   let signingRoot ← builderSigningRoot config state signed.message
-  return checks.verify builder.pubkey (packBytes signingRoot)
-    signed.signature
+  -- Before PQ its BLS key, from PQ its leanXMSS key.
+  return checks.verifyAt builder.pubkey builder.xmssPubkey signingRoot signed.signature
+    signed.xmssSignature
 
-/-- The key that signs an envelope. -/
+/-- The keys that sign an envelope: the BLS key, then the leanXMSS key. -/
 def envelopeSignerKey (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
-    (builderIndex : BuilderIndex) : Except TransitionError BLSPubkey :=
-  -- For a self-build, the key of the proposer of the latest block.
-  if builderIndex = BUILDER_INDEX_SELF_BUILD then
-    return (← liftAccessor (getValidator state state.latestBlockHeader.proposerIndex)).pubkey
-  -- Else the key of the builder.
-  else return (← liftAccessor (getBuilder state gloas builderIndex)).pubkey
+    (builderIndex : BuilderIndex) : Except TransitionError (BLSPubkey × XMSSPubkey) :=
+  -- For a self-build, the keys of the proposer of the latest block.
+  if builderIndex = BUILDER_INDEX_SELF_BUILD then do
+    let proposer ← liftAccessor (getValidator state state.latestBlockHeader.proposerIndex)
+    return (proposer.pubkey, proposer.xmssPubkey)
+  -- Else the keys of the builder.
+  else do
+    let builder ← liftAccessor (getBuilder state gloas builderIndex)
+    return (builder.pubkey, builder.xmssPubkey)
 
 /-- Whether a signed envelope carries the signature of its signer, in the current epoch. -/
 def verifyExecutionPayloadEnvelopeSignature (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadEnvelope preset fork) : Except TransitionError Bool := do
   -- The signature verifies under the key of the signer, in the current epoch.
-  let pubkey ← envelopeSignerKey state gloas signed.message.builderIndex
+  let (pubkey, xmssPubkey) ← envelopeSignerKey state gloas signed.message.builderIndex
   let signingRoot ← builderSigningRoot config state signed.message
-  return checks.verify pubkey (packBytes signingRoot) signed.signature
+  -- Before PQ its BLS key, from PQ its leanXMSS key.
+  return checks.verifyAt pubkey xmssPubkey signingRoot signed.signature signed.xmssSignature
 
 /-- From Gloas: the payload request of an envelope, for the execution layer.
 
@@ -166,17 +171,27 @@ def bidPaymentPosition (preset : Preset) (slot : Slot) :
     return ⟨preset.SLOTS_PER_EPOCH.toNat + (slot % preset.SLOTS_PER_EPOCH).toNat, by
       have := toNat_mod_lt (i := slot) nonzero; omega⟩
 
+/-- Whether a bid carries the empty signature of a self-build.
+
+Before PQ it is the point at infinity, from PQ the leanXMSS signature of zero bytes only. -/
+def SignedExecutionPayloadBid.signatureEmpty (signed : SignedExecutionPayloadBid preset fork) :
+    Bool :=
+  -- Before PQ: the BLS point at infinity, as EIP-7732 specifies.
+  if before : fork < .pq then signed.signature before == Signatures.G2_POINT_AT_INFINITY
+  -- From PQ: the leanXMSS signature of zero bytes only.
+  else signed.xmssSignature (Nat.le_of_not_lt before) == Vector.replicate _ 0
+
 /-- The checks of the builder of a bid. -/
 def checkBidBuilder (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadBid preset fork) : Except TransitionError Unit := do
   let bid := signed.message
   let builder := bid.builderIndex
-  -- A self-built bid has a value of 0 and the point at infinity as its signature.
+  -- A self-built bid has a value of 0 and the empty signature.
   --
   -- EIP-7732 specifies it.
   if builder = BUILDER_INDEX_SELF_BUILD then
-    ensure (bid.value = 0 ∧ signed.signature = Signatures.G2_POINT_AT_INFINITY)
+    ensure (bid.value = 0 ∧ signed.signatureEmpty = true)
       (.selfBuildBidPaid bid.value)
   else
     -- Otherwise the builder is active.

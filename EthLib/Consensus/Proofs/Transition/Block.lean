@@ -185,10 +185,6 @@ structure RandaoRun (config : Config) (checks : SignatureChecks) (state : Beacon
   index : ValidatorIndex
   /-- The record of the proposer. -/
   proposer : Validator
-  /-- The RANDAO domain of the current epoch. -/
-  domain : Domain
-  /-- The signing root of the current epoch in that domain. -/
-  signingRoot : Root
   /-- The mix of the current epoch before the step. -/
   mix : Bytes32
   /-- The mixes with the new mix of the current epoch written. -/
@@ -197,18 +193,14 @@ structure RandaoRun (config : Config) (checks : SignatureChecks) (state : Beacon
   indexOk : getBeaconProposerIndex state = .ok index
   /-- The record of the proposer is read. -/
   proposerOk : getValidator state index = .ok proposer
-  /-- The domain is computed. -/
-  domainOk : getDomain config state DOMAIN_RANDAO = .ok domain
-  /-- The signing root is computed. -/
-  signingRootOk : computeSigningRoot (getCurrentEpoch state) domain = .ok signingRoot
-  /-- The reveal is the proposer's signature of that root. -/
-  verified : checks.verify proposer.pubkey (packBytes signingRoot) body.randaoReveal = true
+  /-- The reveal is valid for the proposer. -/
+  revealOk : randaoRevealValid config checks state body proposer = .ok true
   /-- The mix of the current epoch is read. -/
   mixOk : getRandaoMix state (getCurrentEpoch state) = .ok mix
-  /-- The hash of the reveal is mixed into it, and the result is written back. -/
-  randaoMixesOk : writeCircularRooted state.randaoMixes (getCurrentEpoch state)
-    (Vector.zipWith (· ^^^ ·) mix
-      (Cryptography.Hash.Sha256.hash32 (packBytes body.randaoReveal))) = .ok randaoMixes
+  /-- The reveal is mixed into it, and the result is written back. -/
+  randaoMixesOk :
+    writeCircularRooted state.randaoMixes (getCurrentEpoch state) (body.mixReveal mix) =
+      .ok randaoMixes
 
 /-- The result of a successful RANDAO step: the state with the new mixes. -/
 abbrev RandaoRun.result {config : Config} {checks : SignatureChecks}
@@ -216,19 +208,49 @@ abbrev RandaoRun.result {config : Config} {checks : SignatureChecks}
     (run : RandaoRun config checks state body) : BeaconState preset fork :=
   { state with randaoMixes := run.randaoMixes }
 
-/-- The RANDAO step checks that the reveal is the proposer's signature of the current epoch.
+/-- The RANDAO step checks that the reveal is valid for the proposer.
 
-It then mixes the hash of the reveal into the mix of the epoch, and changes nothing else. -/
+It then mixes the reveal into the mix of the epoch, and changes nothing else. -/
 theorem processRandao_eq {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     (computed : processRandao config checks state body = .ok after) :
     ∃ run : RandaoRun config checks state body, after = run.result := by
-  simp only [processRandao, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok, pure,
+  simp only [processRandao, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, pure,
     Except.pure, Except.ok.injEq] at computed
-  obtain ⟨index, indexOk, proposer, found, domain, domainOk, signingRoot, rootOk, _, verified, mix,
-    mixOk, randaoMixes, written, stored⟩ := computed
-  exact ⟨⟨index, proposer, domain, signingRoot, mix, randaoMixes, indexOk, found, domainOk, rootOk,
-    verified, mixOk, written⟩, stored.symm⟩
+  obtain ⟨index, indexOk, proposer, found, valid, validOk, _, checked, mix, mixOk, randaoMixes,
+    written, stored⟩ := computed
+  subst checked
+  exact ⟨⟨index, proposer, mix, randaoMixes, indexOk, found, validOk, mixOk, written⟩,
+    stored.symm⟩
+
+/-- Before PQ the reveal is the proposer's signature of the current epoch, under the RANDAO domain.
+-/
+theorem randaoRevealValid_of_lt_pq {config : Config} {checks : SignatureChecks}
+    (before : fork < .pq) (state : BeaconState preset fork) (body : BeaconBlockBody preset fork)
+    (proposer : Validator) :
+    randaoRevealValid config checks state body proposer = (do
+      let domain ← liftAccessor (getDomain config state DOMAIN_RANDAO)
+      let signingRoot ← liftSsz (computeSigningRoot (getCurrentEpoch state) domain)
+      return checks.verify proposer.pubkey (packBytes signingRoot) (body.randaoReveal before)) := by
+  simp only [randaoRevealValid, before, ↓reduceDIte]
+
+/-- From PQ the reveal opens the leaf of the slot of the state under the proposer's VRF root. -/
+theorem randaoRevealValid_of_pq_le {config : Config} {checks : SignatureChecks}
+    (pq : .pq ≤ fork) (state : BeaconState preset fork) (body : BeaconBlockBody preset fork)
+    (proposer : Validator) :
+    randaoRevealValid config checks state body proposer =
+      .ok (isValidVrfProof proposer.vrfRoot state.slot (body.vrfReveal pq)) := by
+  have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
+  simp only [randaoRevealValid, notBefore, ↓reduceDIte]
+  rfl
+
+/-- From PQ the new mix is the SHA-256 hash of the mix, the revealed secret and the RANDAO domain.
+-/
+theorem mixReveal_of_pq_le (pq : .pq ≤ fork) (body : BeaconBlockBody preset fork) (mix : Bytes32) :
+    body.mixReveal mix = Cryptography.Hash.Sha256.hash32
+      (packBytes mix ++ packBytes (body.vrfReveal pq)[0] ++ packBytes DOMAIN_RANDAO) := by
+  have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
+  simp only [BeaconBlockBody.mixReveal, notBefore, ↓reduceDIte]
 
 theorem sameSizes_processRandao {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}

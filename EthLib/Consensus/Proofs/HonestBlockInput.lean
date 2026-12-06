@@ -48,8 +48,9 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
   proposer : getBeaconProposerIndex state = .ok block.proposerIndex
   /-- Its parent is the latest block header of the state. -/
   parent : hashTreeRoot state.latestBlockHeader = .ok block.parentRoot
-  /-- Its RANDAO reveal is the signature of the epoch of its slot by the key. -/
-  reveal : getEpochSignature config state block key = .ok block.body.randaoReveal
+  /-- Before PQ its RANDAO reveal is the signature of the epoch of its slot by the key. -/
+  reveal : ∀ before : fork < .pq,
+    getEpochSignature config state block key = .ok (block.body.randaoReveal before)
   /-- Before Heze it repeats the vote on the deposit contract that the state already holds. -/
   eth1 : ∀ before : fork < .hegota, block.body.eth1Data before = state.eth1Data before
   /-- It carries no proposer slashing. -/
@@ -159,7 +160,7 @@ private theorem processBlockHeader_honest [LawfulSszType (BeaconBlockBody preset
 /-- The RANDAO reveal of the proposer passes, when the ring of mixes is not empty.
 
 The block must be for a slot of the current epoch, and the proposer must have the public key. -/
-private theorem processRandao_honest {state : BeaconState preset fork}
+private theorem processRandao_honest (before : fork < .pq) {state : BeaconState preset fork}
     {block : BeaconBlock preset fork} {key : Signatures.SecretKey}
     {proposerIndex : ValidatorIndex} {proposer : Validator}
     (nonzero : preset.EPOCHS_PER_HISTORICAL_VECTOR ≠ 0)
@@ -167,17 +168,18 @@ private theorem processRandao_honest {state : BeaconState preset fork}
     (registered : getValidator state proposerIndex = .ok proposer)
     (owned : proposer.pubkey = Signatures.skToPk key)
     (current : computeEpochAtSlot preset block.slot = getCurrentEpoch state)
-    (signedBy : getEpochSignature config state block key = .ok block.body.randaoReveal) :
+    (signedBy :
+      getEpochSignature config state block key = .ok (block.body.randaoReveal before)) :
     ∃ after, processRandao config .bls state block.body = .ok after := by
   unfold getEpochSignature at signedBy
   simp only [current] at signedBy
   -- Split the signature with its lemma, so the kernel never evaluates it.
   obtain ⟨domain, root, domained, rooted, verifies⟩ := signAtEpoch_verifies signedBy
   have domainDefault : getDomain config state DOMAIN_RANDAO = .ok domain := domained
-  unfold processRandao getRandaoMix readCircular writeCircularRooted
-  simp only [liftAccessor, liftSsz, proposes, registered, domainDefault, rooted, Except.mapError,
-    bind, Except.bind, pure, Except.pure, owned, SignatureChecks.bls, verifies, ensure,
-    ↓reduceIte, nonzero, ↓reduceDIte]
+  unfold processRandao randaoRevealValid getRandaoMix readCircular writeCircularRooted
+  simp only [before, liftAccessor, liftSsz, proposes, registered, domainDefault, rooted,
+    Except.mapError, bind, Except.bind, pure, Except.pure, owned, SignatureChecks.bls, verifies,
+    ensure, ↓reduceIte, nonzero, ↓reduceDIte]
   exact ⟨_, rfl⟩
 
 /-- The vote on the deposit contract passes when the votes leave room for one more. -/
@@ -348,12 +350,14 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
   have current : computeEpochAtSlot preset block.slot = getCurrentEpoch executed := by
     rw [epochE, honest.slot]
     rfl
-  have signed : getEpochSignature config executed block key = .ok block.body.randaoReveal := by
-    rw [← honest.reveal]
+  have beforePq : fork < .pq := Nat.lt_trans beforeGloas (by decide)
+  have signed : getEpochSignature config executed block key =
+      .ok (block.body.randaoReveal beforePq) := by
+    rw [← honest.reveal beforePq]
     unfold getEpochSignature signAtEpoch getDomain
     rw [versionsE, rootE, epochE]
   obtain ⟨revealed, randaoOk⟩ :=
-    processRandao_honest nonzero proposes registered pubkey current signed
+    processRandao_honest beforePq nonzero proposes registered pubkey current signed
   have written := mixesKeptBut_processRandao randaoOk
   obtain ⟨_, revealedEq⟩ := processRandao_eq randaoOk
   -- Before Heze the vote passes, since the earlier steps keep the votes.

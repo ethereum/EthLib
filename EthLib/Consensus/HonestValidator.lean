@@ -386,7 +386,9 @@ def xmssSignAtEpoch {α : Type} [SszType α] (config : Config) (state : BeaconSt
   let signingRoot ← (computeSigningRoot object domain).mapError .ssz
   return prover.sign key leafIndex signingRoot
 
-/-- The RANDAO reveal of a block: the signature of the epoch of its slot. -/
+/-- Before PQ: the RANDAO reveal of a block, the signature of the epoch of its slot.
+
+From PQ the reveal is the VRF reveal of the slot, which a BLS key does not make. -/
 def getEpochSignature (config : Config) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) (key : Signatures.SecretKey) :
     Except ValidatorDutyError BLSSignature :=

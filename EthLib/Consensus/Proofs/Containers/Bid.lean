@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Containers.Bid
+public import EthLib.Consensus.Proofs.Containers.Misc
 public import EthLib.Consensus.Proofs.Containers.Requests
 
 /-!
@@ -26,7 +27,8 @@ instance : LawfulSszType (ExecutionPayloadBid preset fork) :=
     (fun _ => rfl) (fun _ => rfl)
 
 instance : LawfulSszType (SignedExecutionPayloadBid preset fork) :=
-  .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
+  .container ⟨by rw [SszFields.descs_signed_length]; rfl, by simp, by decide⟩ (fun _ => rfl)
+    (fun _ => rfl)
 
 instance [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] :
     LawfulSszType (ExecutionPayloadEnvelope preset fork) :=
@@ -35,6 +37,7 @@ instance [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] :
 
 instance [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] :
     LawfulSszType (SignedExecutionPayloadEnvelope preset fork) :=
-  .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
+  .container ⟨by rw [SszFields.descs_signed_length]; rfl, by simp, by decide⟩ (fun _ => rfl)
+    (fun _ => rfl)
 
 end EthLib.Consensus

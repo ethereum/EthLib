@@ -293,6 +293,10 @@ def resolveBuilderId (state : BeaconState preset fork) (gloas : .glamsterdam ≤
   | .index index => if index.toNat < (state.builders gloas).data.size then some index else none
   -- A public key names the first builder of the registry that holds it, EthLib's choice.
   --
+  -- From PQ the registry holds the 48-byte form of a leanXMSS key, 16 zero bytes then the key.
+  --
+  -- So a key in that form, the form that requests name a builder by, names its builder.
+  --
   -- The source does not say which builder a key held twice names.
   | .pubkey pubkey => ((state.builders gloas).data.findIdx? (·.pubkey == pubkey)).map UInt64.ofNat
 

@@ -2162,6 +2162,18 @@ Not yet released.
   `signedConflict_of_accountable` and `accountableKeys_subset_signedConflictKeys` take the hypothesis that the PQ upgrade lies in the shared prefix and the three leanXMSS soundness assumptions, and may return `LegacyKeyCollision`; the forms for runs that end before PQ are renamed with the suffix `_of_lt_pq`.
   `justifiedPinned_of_setting` drops its argument `beforePq`, which follows from `preGloas`.
 
+- In Lean, from PQ a block body carries a VRF reveal of the slot in place of the BLS RANDAO reveal, as EIP-8530 specifies.
+  `BeaconBlockBody.randaoReveal` becomes `Until .pq`, and the new field `vrfReveal : Since .pq fork VRFProof` takes the same SSZ place, named `randao_reveal`.
+  `processRandao` checks the reveal with the new `randaoRevealValid` (from PQ, `isValidVrfProof` under the proposer's VRF root at the slot of the state) and mixes it in with the new `BeaconBlockBody.mixReveal` (from PQ, `SHA-256(mix || secret || DOMAIN_RANDAO)`).
+  `RandaoRun` holds `revealOk` in place of the domain, signing root and signature fields, and `randaoMixesOk` writes `body.mixReveal mix`; `randaoRevealValid_of_lt_pq`, `randaoRevealValid_of_pq_le` and `mixReveal_of_pq_le` state the two forms.
+  `HonestBlock.reveal` and `processRandao_ne_invalidRandaoReveal` take `fork < .pq`; the new `randaoRevealValid_computeVrfProof` and `processRandao_ne_invalidRandaoReveal_of_vrf` show that, from PQ, the reveal of the slot from the seed of the proposer's VRF root passes, for a slot below `2^31`.
+
+- In Lean, from PQ a signed bid and a signed envelope carry a leanXMSS signature, checked under the leanXMSS key of the builder, or of the proposer for a self-build, as EIP-8530 specifies.
+  `SignedExecutionPayloadBid` and `SignedExecutionPayloadEnvelope` have `signature : Until .pq` and the new `xmssSignature : Since .pq`; `verifyExecutionPayloadBidSignature` and `verifyExecutionPayloadEnvelopeSignature` check with `SignatureChecks.verifyAt`, and `envelopeSignerKey` gives both keys of the signer.
+  A self-built bid carries the empty signature, `SignedExecutionPayloadBid.signatureEmpty`: zero bytes only from PQ; `getSelfBuiltExecutionPayloadBid` builds it, and `getSelfBuiltExecutionPayloadBid_eq_ok_iff` states both parts.
+  `verifyExecutionPayloadBidSignature_of_sign` and `verifyExecutionPayloadEnvelopeSignature_of_sign` take `fork < .pq`, and the second one's signer key is a pair.
+  `envelopeSignerKey_selfBuild` and `envelopeSignerKey_builder` give the pair of keys.
+
 - In Lean, PQ stops serving the four light client protocols and drops the sync committee subnets from the metadata and the node record, since EIP-8530 removes the sync committees and the light client protocol built on them.
   `ReqRespProtocol.removedAt?` names the fork that removes a protocol, and `ReqRespProtocol.versions` lists the light client protocols from Altair until PQ; `mem_protocolIds_of_le` takes the hypothesis that the later fork keeps the protocol, and `not_mem_protocolIds_of_removed` shows that no fork from the removal has an ID of it.
   PQ adds version 4 of the metadata protocol (`metadataFork 4 = some .pq`), and the `syncnets` field of `MetaData` becomes `During .altair .pq`.

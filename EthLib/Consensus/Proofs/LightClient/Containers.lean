@@ -384,14 +384,23 @@ theorem executionBlockHashGindexGloas_eq_of_le (gloas : .glamsterdam ≤ fork) :
   have signed : (SszType.desc (SignedExecutionPayloadBid preset fork)).resolveStep
       (.field "message") =
       .ok (2, some (SszType.desc (ExecutionPayloadBid preset fork))) := by
+    -- The signature is BLS before PQ and leanXMSS from PQ: two fields either way.
     have desc : SszType.desc (SignedExecutionPayloadBid preset fork) =
         .container ["message", "signature"]
-          [SszType.desc (ExecutionPayloadBid preset fork),
-            SszType.desc Cryptography.Bls.BLSSignature] := rfl
+          (SszFields.descs (ExecutionPayloadBid preset fork ×
+            Until .pq fork Cryptography.Bls.BLSSignature × Since .pq fork XMSSSignature)) := rfl
+    have first : (SszFields.descs (ExecutionPayloadBid preset fork ×
+        Until .pq fork Cryptography.Bls.BLSSignature × Since .pq fork XMSSSignature))[0]? =
+        some (SszType.desc (ExecutionPayloadBid preset fork)) := by
+      by_cases before : fork < .pq
+      · have absent : ¬Fork.pq ≤ fork := Nat.not_le.mpr before
+        simp [SszFields.descs, before, absent]
+      · have present : Fork.pq ≤ fork := Nat.le_of_not_lt before
+        simp [SszFields.descs, before, present]
     rw [desc]
-    simpa [nextPow2, depthFor] using resolveStep_container ["message", "signature"]
-      [SszType.desc (ExecutionPayloadBid preset fork), SszType.desc Cryptography.Bls.BLSSignature]
-      "message" 0 _ rfl rfl
+    have stepped := resolveStep_container ["message", "signature"] _ "message" 0 _ rfl first
+    rw [SszFields.descs_signed_length] at stepped
+    simpa [nextPow2, depthFor] using stepped
   exact getGeneralizedIndex_step (BeaconBlockBody.resolveStep_signedBid gloas)
     (getGeneralizedIndex_step signed
       (getGeneralizedIndex_step ExecutionPayloadBid.resolveStep_parentBlockHash

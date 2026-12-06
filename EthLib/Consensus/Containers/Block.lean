@@ -7,6 +7,7 @@ public import EthLib.Consensus.Containers.Operations
 public import EthLib.Consensus.Containers.PayloadAttestation
 public import EthLib.Consensus.Containers.Requests
 public import EthLib.Consensus.Containers.SyncCommittee
+public import EthLib.Consensus.Vrf
 public import EthLib.Cryptography.Kzg.Core
 public import EthLib.Serialization.Ssz.Type.Default
 
@@ -91,15 +92,20 @@ It also removes the voluntary exits, which become requests of the execution laye
 
 It adds one STARK proof of the signatures of all the attestations of the block, which carry none.
 
+Its RANDAO reveal becomes a VRF reveal of the slot, not a BLS signature, as [EIP-8530][vrf] asks.
+
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844#consensus-layer-validation
 [EIP-7685]: https://eips.ethereum.org/EIPS/eip-7685#consensus-layer
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#modified-containers
 [EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#beaconblockbody-modifications
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features
+[vrf]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#randao-reveals
 -/
 structure BeaconBlockBody (preset : Preset) (fork : Fork) where
-  /-- The proposer's signature of the epoch, which feeds the RANDAO mix. -/
-  randaoReveal : BLSSignature
+  /-- Before PQ: the proposer's signature of the epoch, which feeds the RANDAO mix. -/
+  randaoReveal : Until .pq fork BLSSignature
+  /-- From PQ: the proposer's VRF reveal of the slot, which feeds the RANDAO mix. -/
+  vrfReveal : Since .pq fork VRFProof
   /-- Before Heze: the proposer's vote on the deposit contract of the execution layer. -/
   eth1Data : Until .hegota fork Eth1Data
   /-- Free bytes that the proposer chooses. -/
@@ -167,18 +173,18 @@ def activeFields (fork : Fork) : List Bool :=
 
 instance {preset : Preset} {fork : Fork} : SszType (BeaconBlockBody preset fork) :=
   .forkContainer .glamsterdam fork (activeFields fork) (names fork)
-    (fun b => (b.randaoReveal, b.eth1Data, b.graffiti, b.proposerSlashings, b.attesterSlashings,
-      b.attestations, b.deposits, b.voluntaryExits, b.syncAggregate, b.executionPayload,
-      b.blsToExecutionChanges, b.blobKzgCommitments, b.executionRequests,
+    (fun b => (b.randaoReveal, b.vrfReveal, b.eth1Data, b.graffiti, b.proposerSlashings,
+      b.attesterSlashings, b.attestations, b.deposits, b.voluntaryExits, b.syncAggregate,
+      b.executionPayload, b.blsToExecutionChanges, b.blobKzgCommitments, b.executionRequests,
       b.signedExecutionPayloadBid, b.payloadAttestations, b.parentExecutionRequests, b.proof))
-    (fun (randaoReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings, attestations,
-        deposits, voluntaryExits, syncAggregate, executionPayload, blsToExecutionChanges,
-        blobKzgCommitments, executionRequests, signedExecutionPayloadBid, payloadAttestations,
-        parentExecutionRequests, proof) =>
-      ⟨randaoReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings, attestations,
-        deposits, voluntaryExits, syncAggregate, executionPayload, blsToExecutionChanges,
-        blobKzgCommitments, executionRequests, signedExecutionPayloadBid, payloadAttestations,
-        parentExecutionRequests, proof⟩)
+    (fun (randaoReveal, vrfReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings,
+        attestations, deposits, voluntaryExits, syncAggregate, executionPayload,
+        blsToExecutionChanges, blobKzgCommitments, executionRequests, signedExecutionPayloadBid,
+        payloadAttestations, parentExecutionRequests, proof) =>
+      ⟨randaoReveal, vrfReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings,
+        attestations, deposits, voluntaryExits, syncAggregate, executionPayload,
+        blsToExecutionChanges, blobKzgCommitments, executionRequests, signedExecutionPayloadBid,
+        payloadAttestations, parentExecutionRequests, proof⟩)
 
 /-- The voluntary exits of a body, and none at a fork without them. -/
 def exits (body : BeaconBlockBody preset fork) : Array SignedVoluntaryExit :=

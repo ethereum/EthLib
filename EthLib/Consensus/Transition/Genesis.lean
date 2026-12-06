@@ -47,7 +47,8 @@ theorem not_since_of_before_altair {added : Base.Fork} (before : fork < .altair)
 
 /-- The empty body of a block before Altair, whose root the empty genesis header holds. -/
 def emptyBody (before : fork < .altair) : BeaconBlockBody preset fork where
-  randaoReveal := Vector.replicate 96 0
+  randaoReveal := fun _ => Vector.replicate 96 0
+  vrfReveal := fun since => (not_since_of_before_altair before (by decide) since).elim
   eth1Data := fun _ => ⟨Vector.replicate 32 0, 0, Vector.replicate 32 0⟩
   graffiti := Vector.replicate 32 0
   proposerSlashings := ⟨#[], fun _ => by simp⟩

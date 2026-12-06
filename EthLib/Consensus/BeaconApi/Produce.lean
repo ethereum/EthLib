@@ -59,7 +59,7 @@ def preferLocalV3 (localValue builderValue : Nat) (boost : UInt64) : Bool :=
 
 /-- From Gloas: a bid that competes with the local payload, with the terms that apply to it. -/
 structure CandidateBid where
-  /-- The key of the builder that signed the bid. -/
+  /-- The key of the builder that signed the bid, from PQ in the 48-byte form of requests. -/
   signer : BLSPubkey
   /-- What the builder pays the proposer on the beacon chain, in Gwei. -/
   value : Gwei
@@ -81,7 +81,10 @@ def CandidateBid.ofBid (state : BeaconState preset fork) (gloas : .glamsterdam �
     Except AccessorError CandidateBid := do
   -- The builder that the bid names, from the registry of the state.
   let builder ← getBuilder state gloas signed.message.builderIndex
-  -- Its key is the signer of the bid.
+  -- Its key is the signer of the bid: before PQ its BLS key.
+  --
+  -- From PQ the 48-byte form of its leanXMSS key, 16 zero bytes then the key, which the registry
+  -- holds and requests name it by, as the terms hold keys of 48 bytes.
   return ⟨builder.pubkey, signed.message.value, signed.message.executionPayment, terms⟩
 
 /-- The value of a bid, in Gwei: its value plus its execution payment, counted up to its cap. -/

@@ -8,6 +8,7 @@ public import EthLib.Consensus.ForkChoice.Handlers
 public import EthLib.Consensus.HonestValidator
 public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.Gossip.SyncCommittee
+public import EthLib.Consensus.Proofs.HonestVrf
 public import EthLib.Consensus.Proofs.SignatureChecks
 public import EthLib.Consensus.Proofs.Time
 public import EthLib.Consensus.Transition.Block
@@ -163,19 +164,20 @@ theorem verifyBlockSignature_of_getBlockXmssSignature {state : BeaconState prese
   rw [checks.verifyAt_of_pq_le pq, signs]
   exact congrArg Except.ok (keyPair root)
 
-/-- The RANDAO reveal of the proposer passes the RANDAO check of its block.
+/-- Before PQ the RANDAO reveal of the proposer passes the RANDAO check of its block.
 
 The block must be for a slot of the current epoch, and the proposer must have the public key.
 
 The processing of the reveal may still fail for another reason, never for an invalid reveal. -/
-theorem processRandao_ne_invalidRandaoReveal {config : Config}
+theorem processRandao_ne_invalidRandaoReveal {config : Config} (before : fork < .pq)
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
     {key : Signatures.SecretKey} {proposerIndex : ValidatorIndex} {proposer : Validator}
     (proposes : getBeaconProposerIndex state = .ok proposerIndex)
     (registered : getValidator state proposerIndex = .ok proposer)
     (owned : proposer.pubkey = Signatures.skToPk key)
     (current : computeEpochAtSlot preset block.slot = getCurrentEpoch state)
-    (signedBy : getEpochSignature config state block key = .ok block.body.randaoReveal) :
+    (signedBy :
+      getEpochSignature config state block key = .ok (block.body.randaoReveal before)) :
     ∀ index epoch,
       processRandao config .bls state block.body ≠ .error (.invalidRandaoReveal index epoch) := by
   intro index epoch
@@ -183,10 +185,56 @@ theorem processRandao_ne_invalidRandaoReveal {config : Config}
   simp only [current] at signedBy
   obtain ⟨domain, root, domained, rooted, verifies⟩ := signAtEpoch_verifies signedBy
   have domainDefault : getDomain config state DOMAIN_RANDAO = .ok domain := domained
+  unfold processRandao randaoRevealValid
+  simp only [before, liftAccessor, liftSsz, proposes, registered, domainDefault, rooted,
+    Except.mapError, bind, Except.bind, pure, Except.pure, owned, SignatureChecks.bls, verifies,
+    ensure, ↓reduceIte, ↓reduceDIte]
+  -- What is left reads and writes the mix of the epoch, whose errors are accessor errors.
+  cases getRandaoMix state (getCurrentEpoch state) with
+  | error => simp
+  | ok mix =>
+    simp only
+    cases writeCircularRooted state.randaoMixes (getCurrentEpoch state) _ <;> simp
+
+/-- From PQ the VRF reveal of the slot, from the seed of the proposer's VRF root, is valid.
+
+The slot of the state must be below `2^31`, the number of leaves of the tree. -/
+theorem randaoRevealValid_computeVrfProof {config : Config} {checks : SignatureChecks}
+    (pq : .pq ≤ fork) {state : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    {proposer : Validator} {vrfSeed : Bytes32}
+    (committed : proposer.vrfRoot = computeVrfRoot vrfSeed)
+    (revealed : body.vrfReveal pq = computeVrfProof vrfSeed state.slot)
+    (inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat) :
+    randaoRevealValid config checks state body proposer = .ok true := by
+  have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
+  unfold randaoRevealValid
+  simp only [notBefore, ↓reduceDIte]
+  rw [revealed, committed, isValidVrfProof_computeVrfProof vrfSeed inTree]
+  rfl
+
+/-- From PQ an honest VRF reveal never fails the RANDAO step as an invalid reveal.
+
+The reveal is that of the slot of the state, from the seed of the proposer's VRF root.
+
+The slot must be below `2^31`, the number of leaves of the tree.
+
+The processing of the reveal may still fail for another reason, never for an invalid reveal. -/
+theorem processRandao_ne_invalidRandaoReveal_of_vrf {config : Config} {checks : SignatureChecks}
+    (pq : .pq ≤ fork) {state : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    {proposerIndex : ValidatorIndex} {proposer : Validator} {vrfSeed : Bytes32}
+    (proposes : getBeaconProposerIndex state = .ok proposerIndex)
+    (registered : getValidator state proposerIndex = .ok proposer)
+    (committed : proposer.vrfRoot = computeVrfRoot vrfSeed)
+    (revealed : body.vrfReveal pq = computeVrfProof vrfSeed state.slot)
+    (inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat) :
+    ∀ index epoch,
+      processRandao config checks state body ≠ .error (.invalidRandaoReveal index epoch) := by
+  intro index epoch
+  have valid := randaoRevealValid_computeVrfProof (config := config) (checks := checks) pq
+    committed revealed inTree
   unfold processRandao
-  simp only [liftAccessor, liftSsz, proposes, registered, domainDefault, rooted, Except.mapError,
-    bind, Except.bind, pure, Except.pure, owned, SignatureChecks.bls, verifies, ensure,
-    ↓reduceIte]
+  simp only [liftAccessor, proposes, registered, valid, Except.mapError, bind, Except.bind, pure,
+    Except.pure, ensure, ↓reduceIte]
   -- What is left reads and writes the mix of the epoch, whose errors are accessor errors.
   cases getRandaoMix state (getCurrentEpoch state) with
   | error => simp
