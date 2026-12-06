@@ -346,6 +346,22 @@ theorem committeeAttesters_ok {bits : Array Bool} {committee : Array ValidatorIn
   rw [ite_eq_right_iff.mpr (fun h => absurd h (by omega))]
   exact ⟨_, rfl⟩
 
+/-- Bits that test the member at each seat give the members that pass the test, in order. -/
+theorem committeeAttesters_ofFn (committee : Array ValidatorIndex)
+    (attests : ValidatorIndex → Bool) :
+    committeeAttesters (Array.ofFn fun seat : Fin committee.size => attests committee[seat]) 0
+      committee = .ok (committee.toList.filter attests) := by
+  unfold committeeAttesters
+  rw [ite_eq_right (by simp)]
+  congr 1
+  rw [List.filterMap_congr (g := (fun member => if attests member then some member else none) ∘
+      Prod.fst) fun pair listed => by
+    obtain ⟨inside, read⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp listed)
+    simp only [Array.length_toList] at inside
+    simp [Array.getD_eq_getD_getElem?, inside, ← read]]
+  rw [← List.filterMap_map, List.zipIdx_map_fst, ← List.filterMap_eq_filter]
+  rfl
+
 /-- A strictly increasing list whose only member is an index is that index alone. -/
 theorem eq_singleton_of_pairwise_lt {indices : List ValidatorIndex} {only : ValidatorIndex}
     (increasing : indices.Pairwise (· < ·)) (members : ∀ index, index ∈ indices ↔ index = only) :
@@ -683,9 +699,9 @@ The committee holds the attester of each single attestation with the data and th
 
 A bit of the aggregate is set at each seat whose member is the attester of one of them.
 
-The committee bits mark the index alone, and the aggregate holds the data and their signature.
+The committee bits mark the index alone, and the aggregate holds the data.
 
-The fork is before PQ, where the single attestations carry BLS signatures. -/
+Before PQ its signature is the aggregate of their BLS signatures; from PQ it has no signature. -/
 theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset fork}
     {data : AttestationData} {committeeIndex : CommitteeIndex}
     {singles : List (SingleAttestation fork)}
@@ -705,7 +721,7 @@ theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset 
       (∀ electra, aggregate.committeeBits electra =
         ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
           index.val.toUInt64 == committeeIndex⟩) ∧
-      ∃ before : fork < .pq, Signatures.aggregate ((singles.filter (fun single =>
+      ∀ before : fork < .pq, Signatures.aggregate ((singles.filter (fun single =>
           single.data = data ∧ single.committeeIndex = committeeIndex)).map
             (·.signature before)).toArray =
         .ok (aggregate.signature before) := by
@@ -720,9 +736,18 @@ theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset 
     split at built
     · simp [throw, throwThe, MonadExceptOf.throw] at built
     rename_i found
+    have seated : ∀ single ∈ singles.filter (fun single =>
+        single.data = data ∧ single.committeeIndex = committeeIndex),
+        single.attesterIndex ∈ committee := fun single member => by
+      simpa using List.find?_eq_none.mp found single member
     split at built
     · split at built
-      · simp [throw, throwThe, MonadExceptOf.throw] at built
+      · -- From PQ the aggregate has no signature.
+        rename_i later
+        simp only [pure, Except.pure, Except.ok.injEq] at built
+        subst built
+        exact ⟨inside, committee, committeeOk, seated, rfl, rfl, fun _ => rfl,
+          fun before => absurd later (Nat.not_le_of_lt before)⟩
       rename_i later
       obtain ⟨signature, signed, built⟩ := bind_ok_iff.mp built
       -- At the point at infinity there is no aggregate.
@@ -732,24 +757,9 @@ theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset 
       simp only [pure, Except.pure, Except.ok.injEq] at built
       subst built
       rw [mapError_ok_iff, blsAggregateSignatures_eq_ok_some_iff] at signed
-      refine ⟨inside, committee, committeeOk, fun single member => ?_, rfl, rfl, fun _ => rfl,
-        Nat.lt_of_not_le later, signed.1⟩
-      have seated := List.find?_eq_none.mp found single member
-      simpa using seated
+      exact ⟨inside, committee, committeeOk, seated, rfl, rfl, fun _ => rfl, fun _ => signed.1⟩
     · simp [throw, throwThe, MonadExceptOf.throw] at built
   · simp [throw, throwThe, MonadExceptOf.throw] at built
-
-/-- From Electra, an aggregate of single attestations is built only before PQ.
-
-From PQ the single attestations carry no BLS signature to aggregate. -/
-theorem lt_pq_of_constructAggregateOfSingleAttestations {state : BeaconState preset fork}
-    {data : AttestationData} {committeeIndex : CommitteeIndex}
-    {singles : List (SingleAttestation fork)} {aggregate : Attestation preset fork}
-    (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
-      .ok aggregate) :
-    fork < .pq := by
-  obtain ⟨-, -, -, -, -, -, -, before, -⟩ := constructAggregateOfSingleAttestations_spec built
-  exact before
 
 /-- From Electra, the committee bits of the aggregate of single attestations name its committee. -/
 theorem getCommitteeIndices_constructAggregateOfSingleAttestations
@@ -809,19 +819,15 @@ theorem mem_getAttestingIndices_constructAggregateOfSingleAttestations
 
 The committee index is not below the most committees a slot can have.
 
+No single attestation of the committee has the data.
+
 The committee has no value.
 
 A single attestation of the committee with the data has an attester outside the committee.
 
 Before Gloas, the committee has more members than the limit of an attestation.
 
-The fork is PQ or later, where the single attestations carry no BLS signature.
-
-Aggregating the signatures of those single attestations fails, or gives the point at infinity.
-
-When no such single attestation exists, the last fault occurs before PQ.
-
-An empty list has no aggregate.
+Before PQ, aggregating their signatures fails, or gives the point at infinity.
 
 The fault of the aggregate reads the BLS signatures, so it comes with a proof that the fork is
 before PQ. -/
@@ -831,13 +837,14 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
     (∃ fault, constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .error fault) ↔
       maxCommitteesPerSlot preset fork ≤ committeeIndex ∨
+        singles.filter (fun single =>
+          single.data = data ∧ single.committeeIndex = committeeIndex) = [] ∨
         (∃ error, getBeaconCommittee config state data.slot committeeIndex = .error error) ∨
         ∃ committee, getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
           ((∃ single ∈ singles.filter (fun single =>
               single.data = data ∧ single.committeeIndex = committeeIndex),
               single.attesterIndex ∉ committee) ∨
             (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) ∨
-            Fork.pq ≤ fork ∨
             (∃ before : fork < .pq, ∃ error, Signatures.aggregate ((singles.filter (fun single =>
               single.data = data ∧ single.committeeIndex = committeeIndex)).map
                 (·.signature before)).toArray = .error error) ∨
@@ -853,54 +860,56 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
   simp only [UInt64.not_le.mpr inside, false_or]
   generalize singles.filter (fun single =>
     single.data = data ∧ single.committeeIndex = committeeIndex) = same
+  by_cases empty : same = []
+  · subst empty
+    exact iff_of_true ⟨_, rfl⟩ (.inl rfl)
+  simp only [empty, false_or]
+  have notEmpty : same.isEmpty = false := by simpa using empty
+  simp only [notEmpty, Bool.false_eq_true, ↓reduceIte]
   cases committeeOk : getBeaconCommittee config state data.slot committeeIndex with
   | error error =>
-    refine iff_of_true ?_ (.inl ⟨error, rfl⟩)
-    split <;> exact ⟨_, rfl⟩
+    exact iff_of_true ⟨_, rfl⟩ (.inl ⟨error, rfl⟩)
   | ok committee =>
     simp only [reduceCtorEq, exists_false, Except.ok.injEq, exists_eq_left', false_or]
+    dsimp only [Except.mapError, bind, Except.bind]
     split
-    · rename_i empty
-      have nil : same = [] := List.isEmpty_iff.mp empty
-      subst nil
-      by_cases later : Fork.pq ≤ fork
-      · exact iff_of_true ⟨_, rfl⟩ (.inr (.inr (.inl later)))
-      · exact iff_of_true ⟨_, rfl⟩
-          (.inr (.inr (.inr (.inl ⟨Nat.lt_of_not_le later, _, rfl⟩))))
-    · dsimp only [Except.mapError, bind, Except.bind]
+    · rename_i other found
+      exact iff_of_true ⟨_, rfl⟩ (.inl ⟨other, List.mem_of_find?_eq_some found,
+        by simpa using List.find?_some found⟩)
+    · rename_i found
+      have seated : ¬ ∃ single ∈ same, single.attesterIndex ∉ committee :=
+        fun ⟨single, member, outside⟩ => by
+          simpa [outside] using List.find?_eq_none.mp found single member
+      simp only [seated, false_or]
       split
-      · rename_i other found
-        exact iff_of_true ⟨_, rfl⟩ (.inl ⟨other, List.mem_of_find?_eq_some found,
-          by simpa using List.find?_some found⟩)
-      · rename_i found
-        have seated : ¬ ∃ single ∈ same, single.attesterIndex ∉ committee :=
-          fun ⟨single, member, outside⟩ => by
-            simpa [outside] using List.find?_eq_none.mp found single member
-        simp only [seated, false_or]
-        split
-        · rename_i bound
-          have fits : ¬ (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) :=
-            fun ⟨earlier, above⟩ => Nat.not_le_of_lt above (by simpa using bound earlier)
-          simp only [fits, false_or]
-          by_cases later : Fork.pq ≤ fork
-          · rw [dite_eq_left later]
-            exact iff_of_true ⟨_, rfl⟩ (.inl later)
-          have before : fork < .pq := Nat.lt_of_not_le later
-          rw [dite_eq_right later]
-          simp only [later, false_or, exists_prop_of_true before]
-          unfold blsAggregateSignatures
-          cases Signatures.aggregate (same.map (·.signature before)).toArray with
-          | error error => simp [bind, Except.bind]
-          | ok joint =>
-            by_cases infinity : joint = Signatures.G2_POINT_AT_INFINITY <;>
-              simp [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw,
-                infinity]
-        · rename_i unbounded
-          have earlier : fork < .glamsterdam := Classical.byContradiction fun later =>
-            unbounded fun earlier => absurd earlier later
-          have above : maxAttesters preset fork < committee.size :=
-            Nat.lt_of_not_le fun within => unbounded fun _ => by simpa using within
-          exact iff_of_true ⟨_, rfl⟩ (.inl ⟨earlier, above⟩)
+      · rename_i bound
+        have fits : ¬ (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) :=
+          fun ⟨earlier, above⟩ => Nat.not_le_of_lt above (by simpa using bound earlier)
+        simp only [fits, false_or]
+        by_cases later : Fork.pq ≤ fork
+        · -- From PQ the aggregate is built.
+          rw [dite_eq_left later]
+          have never : ∀ before : fork < .pq, False := fun before =>
+            Nat.not_le_of_lt before later
+          simp only [pure, Except.pure, reduceCtorEq, exists_false, false_iff, not_or,
+            not_exists]
+          exact ⟨fun before => (never before).elim, fun before => (never before).elim⟩
+        have before : fork < .pq := Nat.lt_of_not_le later
+        rw [dite_eq_right later]
+        simp only [exists_prop_of_true before]
+        unfold blsAggregateSignatures
+        cases Signatures.aggregate (same.map (·.signature before)).toArray with
+        | error error => simp [bind, Except.bind]
+        | ok joint =>
+          by_cases infinity : joint = Signatures.G2_POINT_AT_INFINITY <;>
+            simp [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw,
+              infinity]
+      · rename_i unbounded
+        have earlier : fork < .glamsterdam := Classical.byContradiction fun later =>
+          unbounded fun earlier => absurd earlier later
+        have above : maxAttesters preset fork < committee.size :=
+          Nat.lt_of_not_le fun within => unbounded fun _ => by simpa using within
+        exact iff_of_true ⟨_, rfl⟩ (.inl ⟨earlier, above⟩)
 
 /-! ## Sync committee contributions -/
 

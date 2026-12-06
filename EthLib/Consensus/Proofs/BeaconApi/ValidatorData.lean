@@ -548,18 +548,27 @@ theorem aggregateAttestation_valid_of_lt_electra {config : Config}
   exact isValidIndexedAttestation_constructAggregate honest distinct registered sum
     (aggregateAttestation_construct_of_lt_electra before built).2
 
-/-- From Electra, an aggregate of distinct honest single attesters passes its indexed check.
+/-- From Electra, an aggregate of distinct honest single attesters passes the check of its fork.
 
-The registry must hold each signer's public key, and their secret keys must not sum to zero.
+Before PQ its indexed form passes the BLS check of the indexed attestation.
 
-From Gloas, the number of signers must fit the bound of the check. -/
+There the registry must hold each signer's public key, and their secret keys must not sum to zero.
+
+From Gloas, the number of signers must fit the bound of the check.
+
+From PQ its STARK proof passes the check of its statements, which gossip and blocks run.
+
+There each signer's leanXMSS key must accept the signatures of its secret key at the leaf used.
+
+The prover of the aggregator must then prove the signatures it is given. -/
 theorem aggregateAttestation_valid_of_electra {config : Config}
     {state : BeaconState preset fork} {optimistic : OptimisticStore preset fork}
     {attestations : List (Attestation preset fork)} {singles : List (SingleAttestation fork)}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex}
     {aggregate : Attestation preset fork} {signers : List ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} {prover : XMSSProver}
-    {xmssKey : ValidatorIndex → Since .pq fork Bytes32} (electra : .pectra ≤ fork)
+    {key : ValidatorIndex → Signatures.SecretKey} {prover aggregator : XMSSProver}
+    {checks : XMSSChecks} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {proof : Since .pq fork (AttestationProof preset)} (electra : .pectra ≤ fork)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate)
     (honest : List.Forall₂ (fun index single =>
@@ -568,16 +577,27 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
         signers (singles.filter fun single =>
           single.data = aggregate.data ∧ single.committeeIndex = committeeIndex))
     (distinct : signers.Nodup)
-    (registered : ∀ index ∈ signers, ∃ validator,
+    (registered : fork < .pq → ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
-    (sum : ((signers.map key).map (·.val)).sum ≠ 0)
-    (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork) :
-    ∃ indexed, getIndexedAttestation config state aggregate
-        (.absent (lt_pq_of_constructAggregateOfSingleAttestations
-          (aggregateAttestation_construct_of_electra electra built))) = .ok indexed ∧
-      isValidIndexedAttestation config .bls state indexed = .ok true := by
-  exact isValidIndexedAttestation_constructAggregateOfSingleAttestations electra honest distinct
-    registered sum bounded (aggregateAttestation_construct_of_electra electra built)
+    (sum : fork < .pq → ((signers.map key).map (·.val)).sum ≠ 0)
+    (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
+    (keyPairs : ∀ pq : .pq ≤ fork, ∀ index ∈ signers, ∃ validator,
+      getValidator state index = .ok validator ∧
+        ∀ leaf, computeXmssAttestationLeafIndex aggregate.data.target.epoch = .ok leaf → ∀ root,
+          checks.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) = true)
+    (proves : .pq ≤ fork → aggregator.ProveCompleteOn checks)
+    (proved : ∀ pq : .pq ≤ fork, ∃ signatures,
+      getAggregateXmssSignatures config state pq aggregate.data committeeIndex singles =
+        .ok signatures ∧
+        getAggregateStark config state pq aggregator aggregate signatures = .ok (proof pq)) :
+    (∀ _ : fork < .pq, ∃ indexed, getIndexedAttestation config state aggregate proof =
+        .ok indexed ∧ isValidIndexedAttestation config .bls state indexed = .ok true) ∧
+      ∀ pq : .pq ≤ fork, ∃ statements,
+        getAttestationStatements config state pq aggregate = .ok statements ∧
+          checks.verifyAggregates statements ⟨(proof pq).data⟩ = true :=
+  isValidIndexedAttestation_constructAggregateOfSingleAttestations electra honest distinct
+    registered sum bounded keyPairs proves (aggregateAttestation_construct_of_electra electra built)
+    proved
 
 /-- Before Electra, the construction of an aggregate never fails for an index out of range. -/
 private theorem constructAggregate_ne_indexOutOfRange {state : BeaconState preset fork}
@@ -628,7 +648,7 @@ private theorem constructAggregateOfSingleAttestations_indexOutOfRange_iff
   · simp [throw, throwThe, MonadExceptOf.throw] at failed
   split at failed
   · split at failed
-    · simp [throw, throwThe, MonadExceptOf.throw] at failed
+    · simp [pure, Except.pure] at failed
     rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
     · obtain ⟨_, -, mapped⟩ := mapError_eq_error_iff.mp failed
       cases mapped
@@ -841,17 +861,15 @@ theorem aggregateAttestation_internal_iff_faults_of_lt_electra {state : BeaconSt
   rw [Signatures.exists_aggregate_map_eq_error_iff
       (mem_filter_data_of_find?_matchesRequest found)]
 
-/-- From Electra, code 500 of the aggregate answer comes exactly when one of six faults occurs.
+/-- From Electra, code 500 of the aggregate answer comes exactly when one of five faults occurs.
 
 That refusal also needs a verified first match, and an index below the most committees of a slot.
 
 The committee has no value, an attester is outside it, or before Gloas it is too large.
 
-The fourth is that the fork is PQ or later, where the single attestations carry no BLS signature.
+The fourth is that, before PQ, the signature of a joined single attestation does not decode.
 
-The fifth is that the signature of a joined single attestation does not decode.
-
-The sixth is that their signatures aggregate to the point at infinity. -/
+The fifth is that, before PQ, their signatures aggregate to the point at infinity. -/
 theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List (SingleAttestation fork)} {dataRoot : Root} {slot : Slot}
@@ -871,8 +889,6 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
                 single.attesterIndex ∉ committee) ∨
               -- Before Gloas, the committee has more members than the limit of an attestation.
               (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) ∨
-              -- From PQ, the single attestations carry no BLS signature.
-              Fork.pq ≤ fork ∨
               -- The signature of such a single attestation does not decode.
               (∃ before : fork < .pq, ∃ single ∈ singles.filter (fun single =>
                 single.data = first.data ∧ single.committeeIndex = committeeIndex),
@@ -890,8 +906,9 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
   rw [exists_constructAggregateOfSingleAttestations_eq_error_iff, matched.1.2]
   simp only [Signatures.exists_aggregate_map_eq_error_iff
       (mem_filter_data_committee_of_find?_singleMatchesRequest found)]
-  -- An index in range is not a fault.
-  simp only [UInt64.not_le.mpr inside, false_or]
+  -- An index in range is not a fault, and the first match is a single attestation to join.
+  have nonempty := List.ne_nil_of_mem (mem_filter_data_committee_of_find?_singleMatchesRequest found)
+  simp only [UInt64.not_le.mpr inside, nonempty, false_or]
 
 /-! ## Sync committee contributions -/
 

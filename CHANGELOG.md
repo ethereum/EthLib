@@ -14,6 +14,9 @@ Not yet released.
   `XmssDuty.exists_leafIndex_of_inRange` gives each duty a leaf after the reserved leaves and inside the tree of 2^32 leaves, for the first 335,540,224 slots and the first 2^29 target epochs.
   Each duty function signs the signing root of its object, under its domain, at the leaf of its duty (`getBlockXmssSignature_signsAt` and the others).
 - In Lean, `getAggregateStark` proves the signatures of the attesters of an aggregate, and `verifyAggregates_getAggregateStark` (`Consensus/Proofs/HonestAggregation.lean`) shows that the proof passes the check of its one statement when the prover proves what it is given (`XMSSProver.ProveCompleteOn`).
+  From PQ, `verifyAggregates_constructAggregateOfSingleAttestations` (`Consensus/Proofs/HonestAggregateSignatures.lean`) shows that the proof of an aggregate of honest single attestations passes the check of its statements, when each signer's leanXMSS key accepts its signatures at the leaf used.
+  `getAttestationStatements_constructAggregateOfSingleAttestations` gives the one statement of such an aggregate: the leanXMSS keys of the members that attest, in committee order, on the signing root of the data.
+  `getAttestationStatements_of_attesterShuffle` reads the statements from the shuffle of the epoch, as gossip does.
   `Consensus/Proofs/XmssClaimSet.lean` gives checks and a prover of the claim-set kind, from any check and signer of one signature, that meet both `XMSSProver.ProveCompleteOn` and `XMSSProver.MergeSoundOn` (`claimSet_proveCompleteOn`, `claimSet_mergeSoundOn`) and reject a proof with no entry.
 
 - In Lean, `computeAggregationCommitteeOf_first_at_cap` (`Consensus/Proofs/AggregationCommittee.lean`) concerns the aggregation committees of EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
@@ -2077,9 +2080,20 @@ Not yet released.
   `executeFrame` builds the call of a frame with the new `frameCall`, `frameOrigin` and `frameWarm`, and `processFrameTransaction` starts the loop at `FrameLoop.start`; the behaviour is the same.
 
 - In Lean, the honest PQ duties sign with leanXMSS at the leaves of EIP-8530.
-  - `constructSingleAttestation` and `getSignedProposerPreferences` take an `XMSSProver`, the BLS key as `Until .pq fork Signatures.SecretKey` and the leanXMSS key as `Since .pq fork Bytes32`; from PQ they sign with the leanXMSS key in place of failing with `noBlsSignatureFromPq`.
+  - `constructSingleAttestation` and `getSignedProposerPreferences` take an `XMSSProver`, the BLS key as `Until .pq fork Signatures.SecretKey` and the leanXMSS key as `Since .pq fork Bytes32`; from PQ they sign with the leanXMSS key.
   - `XMSSProver` gains the field `proveAggregates`, which `getAggregateStark` calls.
-  - `ValidatorDutyError` gains `transition error`, with code 16, and `proofTooLarge size limit`, with code 17.
+  - `ValidatorDutyError` gains `transition error`, with code 15, and `proofTooLarge size limit`, with code 16.
+  - From PQ `constructAggregateOfSingleAttestations` builds the aggregate, with no signature, and `getAggregateXmssSignatures` gives the leanXMSS signatures of its attesters in committee order, which `getAggregateStark` proves.
+    `lt_pq_of_constructAggregateOfSingleAttestations` is removed, as the aggregate now exists at PQ.
+    `constructAggregateOfSingleAttestations_spec` ends with `∀ before : fork < .pq` before the BLS signature fact.
+    `exists_constructAggregateOfSingleAttestations_eq_error_iff` gains the fault that no single attestation of the committee has the data, and its signature faults carry that the fork is before PQ.
+    `aggregateAttestation_internal_iff_faults_of_electra` has five faults, and its signature faults carry that the fork is before PQ.
+  - `isValidIndexedAttestation_constructAggregateOfSingleAttestations` and `aggregateAttestation_valid_of_electra` hold at every fork with a conclusion split by fork.
+    They take the proof of the aggregate, `proof : Since .pq fork (AttestationProof preset)`.
+    Before PQ they conclude the BLS check of the indexed form, under the BLS hypotheses `registered` and `sum`, which now take `fork < .pq`.
+    From PQ they conclude that the proof passes the check of the statements of the aggregate, which gossip and blocks run.
+    There they take the leanXMSS key pairs of the signers, `XMSSProver.ProveCompleteOn` for the prover of the aggregator, and that the proof is `getAggregateStark` of `getAggregateXmssSignatures`.
+  - `honestAttestation_spec` keeps its statement, and now also holds from PQ, where the honest attestation is built.
   - `lt_pq_of_constructSingleAttestation` is removed, as a single attestation now exists at PQ, and `constructSingleAttestation_spec` gives the signature of each fork.
   - `getSignedProposerPreferences_ok` is now `getSignedProposerPreferences_ok_of_lt_pq`, with `getSignedProposerPreferences_ok_of_pq_le` beside it.
   - `Store.onAttestation_steps` also gives that the attestation passes `validateBlockShuffling`, after `validateOnAttestation`.
@@ -2194,9 +2208,6 @@ Not yet released.
   - Gossip checks the signature of each through `SignatureChecks.verifyAt` with the leanXMSS key of the validator from PQ: `validateSingleAttestation` and `validatePayloadAttestationMessage` through `isValidForkSignatureAtEpoch` and `isValidForkSignatureAtSlot`, and `isValidProposerPreferencesSignature` directly.
     The theorems `validateSingleAttestation_eq`, `_eq_accept`, `_ignored` and `validatePayloadAttestationMessage_eq`, `_ignored`, `_eq_accept` take the result of that fork check in place of the BLS check.
   - The fork choice checks a payload attestation message from the wire as an indexed vote before PQ, and with `SignatureChecks.verifyAt` under the leanXMSS key of the validator from PQ, where blocks carry no payload attestations (`Store.validatePtcMessage`).
-  - `ValidatorDutyError.noBlsSignatureFromPq` (code 15): from PQ, `constructSingleAttestation` and `getSignedProposerPreferences` fail with it, since a BLS key makes no leanXMSS signature, and `constructAggregateOfSingleAttestations` fails with it at its signature step, since the BLS aggregate of an attestation has no source from PQ.
-    `constructSingleAttestation_spec` and `constructAggregateOfSingleAttestations_spec` end with `∃ before : fork < .pq` before the BLS signature fact, and `lt_pq_of_constructSingleAttestation` and `lt_pq_of_constructAggregateOfSingleAttestations` extract it.
-    `exists_constructAggregateOfSingleAttestations_eq_error_iff` and `aggregateAttestation_internal_iff_faults_of_electra` gain the fault `Fork.pq ≤ fork`, and their signature faults carry that the fork is before PQ.
   - `honestAttestation_exists_ok`, `honestSlotAggregate_exists_ok`, `validatePtcMessage_getPayloadAttestationMessageSignature` and `isValidProposerPreferencesSignature_of_sign` take `fork < .pq`: their honest signer is BLS.
 
 - In Lean, from PQ the signed beacon block and the signed block header carry a leanXMSS signature in place of the BLS one, as EIP-8530 specifies.

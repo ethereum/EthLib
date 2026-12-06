@@ -239,13 +239,11 @@ It fails when an attester holds no seat in the committee.
 
 Before Gloas it fails when the committee exceeds the limit of an attestation.
 
-It fails when the aggregate signature is the point at infinity.
+Before PQ it fails when the aggregate signature is the point at infinity.
 
 From PQ the single attestations carry leanXMSS signatures, and an aggregate has no signature.
 
 [EIP-8530][eip-8530] proves their signatures with a STARK proof instead.
-
-This aggregate holds a BLS signature, so from PQ its signature step is an error.
 
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
 -/
@@ -272,24 +270,54 @@ def constructAggregateOfSingleAttestations (config : Config) (state : BeaconStat
           same.any (·.attesterIndex = committee[seat])
         -- Before Gloas, the bits fit the limit of an attestation.
         if bound : fork < .glamsterdam → bits.size ≤ maxAttesters preset fork then
-          -- From PQ, the single attestations have no BLS signature to aggregate.
-          if later : .pq ≤ fork then throw .noBlsSignatureFromPq else
-          -- The signature is the aggregate of the signatures of `S`, in order.
+          -- The committee bits set only bit `i`.
+          let committeeBits : Since .pectra fork _ := fun _ =>
+            ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
+              index.val.toUInt64 == committeeIndex⟩
+          -- From PQ there is no signature: a STARK proof shows the signatures of `S`.
+          if later : .pq ≤ fork then
+            return {
+              aggregationBits := ⟨bits, bound⟩, data, committeeBits
+              signature := fun before => absurd later (Nat.not_le_of_lt before) }
+          else
+          -- Before PQ the signature is the aggregate of the signatures of `S`, in order.
           --
           -- At the point at infinity there is no aggregate.
           let before := Nat.lt_of_not_le later
           let some signature ← (blsAggregateSignatures
             (same.map (·.signature before)).toArray).mapError .bls | throw .aggregateAtInfinity
-          -- The committee bits set only bit `i`.
           return {
-            aggregationBits := ⟨bits, bound⟩, data, signature := fun _ => signature
-            committeeBits := fun _ =>
-              ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
-                index.val.toUInt64 == committeeIndex⟩ }
+            aggregationBits := ⟨bits, bound⟩, data, committeeBits
+            signature := fun _ => signature }
         -- More bits than the limit are an error.
         else throw (.tooManyBits bits.size (maxAttesters preset fork))
   -- An index of that many or more is an error.
   else throw (.indexOutOfRange committeeIndex (maxCommitteesPerSlot preset fork))
+
+/-- From PQ: the leanXMSS signatures of the attesters of an aggregate of single attestations.
+
+They come in the order of the committee, one for each member that attests.
+
+A member's signature is that of its first single attestation of the committee with the data.
+
+It fails when the committee has no value.
+
+[EIP-8530][eip-8530] passes these signatures to the prover of the aggregate.
+
+[eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
+-/
+def getAggregateXmssSignatures (config : Config) (state : BeaconState preset fork)
+    (pq : .pq ≤ fork) (data : AttestationData) (committeeIndex : CommitteeIndex)
+    (singles : List (SingleAttestation fork)) :
+    Except ValidatorDutyError (Array XMSSSignature) := do
+  -- The single attestations `S` of committee `i` with that data.
+  let same := singles.filter fun single =>
+    single.data = data ∧ single.committeeIndex = committeeIndex
+  -- The committee `C` of index `i` at the slot of the data.
+  let committee ← (getBeaconCommittee config state data.slot committeeIndex).mapError .accessor
+  -- For each member of `C` in order, the signature of its first element of `S`, if any.
+  return (committee.toList.filterMap fun member =>
+    (same.find? (·.attesterIndex = member)).map (·.xmssSignature pq)).toArray
 
 /-- From PQ: the STARK proof of the signatures of the attesters of an aggregate.
 

@@ -97,8 +97,6 @@ inductive ValidatorDutyError where
   | pendingPayloadStatus (slot headSlot : Slot)
   /-- The aggregate signature is the point at infinity, so the aggregate is not broadcast. -/
   | aggregateAtInfinity
-  /-- From PQ the message has no BLS signature, so no BLS key or aggregate makes it. -/
-  | noBlsSignatureFromPq
   /-- A step of the state transition fails. -/
   | transition (error : TransitionError)
   /-- From PQ: a STARK proof has more bytes than the limit of a proof. -/
@@ -120,9 +118,8 @@ def ValidatorDutyError.code : ValidatorDutyError → UInt32
   | .indexOutOfRange .. => 12
   | .pendingPayloadStatus .. => 13
   | .aggregateAtInfinity => 14
-  | .noBlsSignatureFromPq => 15
-  | .transition _ => 16
-  | .proofTooLarge .. => 17
+  | .transition _ => 15
+  | .proofTooLarge .. => 16
 
 /-- The message of an error, with the values that its check compared. -/
 instance : ToString ValidatorDutyError where
@@ -149,7 +146,6 @@ instance : ToString ValidatorDutyError where
       s!"the head block at slot {headSlot}, not the slot {slot} of the vote, " ++
         "has a pending payload status"
     | .aggregateAtInfinity => "the aggregate signature is the point at infinity"
-    | .noBlsSignatureFromPq => "from PQ the message has no BLS signature"
     | .transition error => s!"state transition: {error}"
     | .proofTooLarge size limit => s!"the proof of {size} bytes exceeds the limit {limit}"
 
