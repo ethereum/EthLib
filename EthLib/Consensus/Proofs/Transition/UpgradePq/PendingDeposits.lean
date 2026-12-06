@@ -4,9 +4,11 @@ public import EthLib.Consensus.Transition.UpgradePq
 import EthLib.Base.Except
 
 /-!
-# Pending deposits after a successful PQ upgrade
+# Proofs: the pending deposits at the upgrade to PQ
 
-The first matching validator in the old registry determines the key of a migrated deposit.
+The pending deposits of the PQ state that the upgrade of a Heze state returns.
+
+The first validator in the Heze registry with the key of a deposit gives its new key.
 -/
 
 @[expose] public section
@@ -44,8 +46,7 @@ private theorem mapM_migrated_eq_computePendingDeposits {pre : BeaconState prese
       | none => some deposit
       | some i => do
         let validator ← validators[i]?
-        return { deposit with pubkey :=
-          ⟨Vector.replicate 16 (0 : UInt8) ++ validator.xmssPubkey.bytes⟩ }) =
+        return { deposit with pubkey := requestPubkey validator.xmssPubkey }) =
       some (computePendingDeposits pre validators).data := by
   unfold computePendingDeposits
   apply Eq.trans _ (Array.mapM_pure (m := Option))
@@ -69,22 +70,22 @@ private theorem mapM_migrated_eq_computePendingDeposits {pre : BeaconState prese
       getElem?_pos validators i hj, Array.getElem_zip]
     rfl
 
-/-- After a successful PQ upgrade, each pending deposit keeps its position and non-key fields.
+/-- After a successful upgrade to PQ, each pending deposit keeps its position and all fields but
+its key.
 
-A matching old key selects the first validator with that key.
+A deposit whose key a Heze validator holds selects the first such validator.
 
-The deposit then names the corresponding post-state XMSS key after 16 zero bytes.
+The deposit then names, in the request form, the leanXMSS key of that validator after the upgrade.
 
-An unmatched deposit stays unchanged. -/
-theorem upgradeToPq_pendingDeposits (config : Config) (pre : BeaconState preset .hegota)
-    (post : BeaconState preset .pq) (upgraded : upgradeToPq config pre = .ok post) :
+Another deposit stays unchanged. -/
+theorem upgradeToPq_pendingDeposits {config : Config} {pre : BeaconState preset .hegota}
+    {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post) :
     (pre.pendingDeposits (by decide)).data.mapM (m := Option) (fun deposit =>
       match pre.validators.data.findIdx? (fun v => v.pubkey == deposit.pubkey) with
       | none => some deposit
       | some i => do
         let validator ← post.validators.data[i]?
-        return { deposit with pubkey :=
-          ⟨Vector.replicate 16 (0 : UInt8) ++ validator.xmssPubkey.bytes⟩ }) =
+        return { deposit with pubkey := requestPubkey validator.xmssPubkey }) =
       some (post.pendingDeposits (by decide)).data := by
   unfold upgradeToPq at upgraded
   obtain ⟨validators, made, rest⟩ := Base.bind_ok_iff.mp upgraded
