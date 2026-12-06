@@ -174,46 +174,37 @@ theorem RunBurns.ends_byKind {R : Evm fork Meter → Evm fork Meter → Prop}
   | createRollback preparation _ deposit _ _ ih | createKeep preparation _ deposit _ ih =>
     exact create preparation ih deposit
 
+/-- Where a run starts, from Hegotá, it runs code only at an account with code or created.
+
+A creation always does: its preparation records its address as created. -/
+def BurnStart.RunsAtCodeOrCreated : BurnStart fork Meter → Prop
+  | .frame evm | .body evm => CodeAtCodeOrCreated evm
+  | .call message state _ _ => message.code.size ≠ 0 → CodeOrCreated state message.currentTarget
+  | .create _ _ _ _ => True
+
 /-- From Spurious Dragon, a certified run ends with the refund relation of its frames.
 
 A call and a creation pay for their clears.
 
-The start must meet the condition on the sender: APPROVE may raise its nonce, by EIP-8250. -/
+From Hegotá, the start must run code only at an account that holds code or was created. -/
 theorem RunBurns.refund (hfork : .spuriousDragon ≤ fork) {start : BurnStart fork Meter}
     {ended : Evm fork Meter} {log : BurnLog} (h : RunBurns fork Meter start ended log)
-    (hready : SenderClearsReady start.message.txEnv start.state) :
+    (home : .hegota ≤ fork → start.RunsAtCodeOrCreated) :
     start.Ends CodeAtNonceOrCode RefundFrame CallRefund CreateRefund ended := by
-  -- Each frame and message of the run has the transaction of the start.
   have e := h.ends_byKind
-    (Inv := fun e => CodeAtNonceOrCode e ∧ SenderClearsReady e.message.txEnv e.state)
-    (Mcall := fun message state substate meter ended =>
-      SenderClearsReady message.txEnv state → CallRefund message state substate meter ended)
-    (Mcreate := fun message state substate meter ended =>
-      SenderClearsReady message.txEnv state → CreateRefund message state substate meter ended)
+    (Inv := fun e => CodeAtNonceOrCode e ∧ (.hegota ≤ fork → CodeAtCodeOrCreated e))
+    (Mcall := CallRefund) (Mcreate := CreateRefund)
     refundFrame_refl refundFrame_trans
-    (fun ha hab => ⟨ha.1.keeps hab.1, by rw [hab.1.1.2.1]; exact ha.2.of_keepsPlain hab.1⟩)
+    (fun ha hab => ⟨ha.1.keeps hab.1, fun hf => (ha.2 hf).of_refundFrame hf hab⟩)
     (fun evm error _ => refundFrame_of_staticStep (staticStep_exceptionalHalt evm error))
-    (fun {evm result} hinv h => by
-      have r := refundFrame_step hinv.1 hinv.2 h
-      cases result with
-      | next after => exact r
-      | child caller message resume =>
-        refine ⟨r.1, fun child after hres hc => r.2 child after hres ?_⟩
-        -- The message has the transaction of the frame, and starts from its caller.
-        have hm : SenderClearsReady message.txEnv caller.state := by
-          rw [(env_of_step_eq_child h).2]
-          exact hinv.2.of_keepsPlain r.1.1
-        unfold ChildRelByKind ChildRel at hc ⊢
-        rcases ht : message.target with _ | t <;> simp only [ht] at hc ⊢ <;> exact hc hm)
+    (fun hinv h => refundFrame_step hinv.1 hinv.2 h)
     (fun _ _ => refundFrame_of_staticStep (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩))
     (fun hrp _ => refundFrame_of_staticStep (staticStep_runPrecompile hrp))
-    (fun hentry hrun hready => callRefund_rollbackOnError hentry
-      (fun hc => hrun ⟨hc, hready.entered hentry⟩))
-    (fun hp hm hd hready hnc =>
-      createRefund_depositCode hfork hp (hm (hready.prepareCreation hnc hp)) hd hnc)
+    (fun hentry hrun => callRefund_rollbackOnError hentry fun hc ho => hrun ⟨hc, ho⟩)
+    (fun hp hm hd => createRefund_depositCode hfork hp hm hd)
   cases start with
-  | frame evm | body evm => exact fun hinv => e ⟨hinv, hready⟩
-  | call | create => exact e hready
+  | frame evm | body evm => exact fun hinv => e ⟨hinv, home⟩
+  | call | create => exact e
 
 /-- Before Istanbul, a certified run lowers no counter of a frame, nor of a message that succeeds.
 
@@ -265,78 +256,89 @@ theorem runsAtNonceOrCode_child {evm caller : Evm fork Meter} {message : Message
   unfold BurnStart.child
   split <;> rename_i ht <;> simp only [ht] at hk <;> exact hk
 
+/-- A message that a step sends starts where it runs code only at an account with code or created.
+
+The step must run code only at such an account.
+
+The caller must create only fresh accounts from the frame. -/
+theorem runsAtCodeOrCreated_child {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hinv : CodeAtCodeOrCreated evm) (h : step fork evm = .ok (.child caller message resume))
+    (hcaller : CreatesFresh (fun _ => False) evm.state caller.state) :
+    (BurnStart.child caller message).RunsAtCodeOrCreated := by
+  unfold BurnStart.child
+  split
+  · rename_i ht
+    exact codeOrCreated_of_step_child hinv h hcaller (by simp [ht])
+  · trivial
+
 /-- From Spurious Dragon, the stack keeps at least the refund surplus of the start of the run.
 
-The surplus of the stack is the sum of the counters, less the refund of the cleared slots. -/
+The surplus of the stack is the sum of the counters, less the refund that a write can fill.
+
+From Hegotá, the start must run code only at an account that holds code or was created. -/
 theorem RunStack.surplus_le (hfork : .spuriousDragon ≤ fork) {start : BurnStart fork Meter}
     {callers : List (Evm fork Meter)} {reached : Evm fork Meter}
     (h : RunStack fork Meter start callers reached) (hinv : start.RunsAtNonceOrCode)
-    -- The start meets the condition on the sender, which APPROVE needs.
-    (hready : SenderClearsReady start.message.txEnv start.state) :
-    start.substate.refundCounter - clearedRefund fork start.state ≤
+    (home : .hegota ≤ fork → start.RunsAtCodeOrCreated) :
+    start.substate.refundCounter - fillableRefund fork start.message.txEnv start.state ≤
       counterSum callers + refundSurplus reached := by
   induction h with
   | here evm =>
-    simp [counterSum, BurnStart.substate, BurnStart.state, refundSurplus]
+    simp [counterSum, BurnStart.substate, BurnStart.state, BurnStart.message, refundSurplus]
   | next _ hstep _ ih =>
-    have r : RefundFrame _ _ := refundFrame_step hinv hready hstep
+    have r : RefundFrame _ _ := refundFrame_step hinv home hstep
+    have hih := ih (hinv.keeps r.1) fun hf => (home hf).of_refundFrame hf r
+    have := r.2.2 hinv home
     -- The step keeps the message.
-    have := ih (hinv.keeps r.1) (by
-      simp only [BurnStart.message, BurnStart.state]
-      rw [(StepRules.step_keepsMessageCode hstep).1]
-      exact hready.of_keepsPlain r.1)
-    have := r.2 hinv
-    simp only [refundSurplus, BurnStart.substate, BurnStart.state] at *
+    have hm := r.1.1.2.1
+    simp only [refundSurplus, BurnStart.substate, BurnStart.state, BurnStart.message, hm] at *
     omega
   | @childRun evm caller reached message resume callers _ hstep _ ih =>
-    obtain ⟨r, -⟩ := refundFrame_step hinv hready hstep
+    obtain ⟨r, -⟩ := refundFrame_step hinv home hstep
     -- The message has the transaction of the frame, and starts from the caller.
-    have hrun := ih (runsAtNonceOrCode_child hinv hstep r.1.1.1.1) (by
-      rw [BurnStart.message_child, BurnStart.state_child, (env_of_step_eq_child hstep).2]
-      exact hready.of_keepsPlain r.1)
-    have hcaller := r.2 hinv
+    have hrun := ih (runsAtNonceOrCode_child hinv hstep r.1.1.1.1)
+      fun hf => runsAtCodeOrCreated_child (home hf) hstep (r.2.1 hf (home hf))
+    have hcaller := r.2.2 hinv home
     -- The message starts from the state of the caller, with a counter of zero.
     have hsub : (BurnStart.child caller message).substate.refundCounter = 0 := by
       unfold BurnStart.child
       split <;> rfl
-    rw [BurnStart.state_child, hsub] at hrun
+    have henv : message.txEnv = caller.message.txEnv := by
+      rw [(env_of_step_eq_child hstep).2, r.1.1.2.1]
+    rw [BurnStart.state_child, BurnStart.message_child, hsub, henv] at hrun
     simp only [refundSurplus, counterSum, List.map_cons, List.sum_cons] at hrun hcaller ⊢
-    simp only [BurnStart.substate, BurnStart.state] at hcaller ⊢
+    simp only [BurnStart.substate, BurnStart.state, BurnStart.message] at hcaller ⊢
     omega
   | childTail _ hstep run resumed _ ih =>
     -- The caller resumes related to the frame, as the run of its message pays for its clears.
-    have ra : RefundFrame _ _ :=
-      (refundFrame_step hinv hready hstep).2 _ _ resumed
-        (BurnStart.ends_child (run.refund hfork (by
-          rw [BurnStart.message_child, BurnStart.state_child, (env_of_step_eq_child hstep).2]
-          exact hready.of_keepsPlain (refundFrame_step hinv hready hstep).1.1)))
+    obtain ⟨rc, rr⟩ := refundFrame_step hinv home hstep
+    have ra : RefundFrame _ _ := rr _ _ resumed
+      (BurnStart.ends_child (run.refund hfork fun hf =>
+        runsAtCodeOrCreated_child (home hf) hstep (rc.2.1 hf (home hf))))
+    have hih := ih (hinv.keeps ra.1) fun hf => (home hf).of_refundFrame hf ra
+    have := ra.2.2 hinv home
     -- The caller resumes with the message of the frame.
-    have := ih (hinv.keeps ra.1) (by
-      simp only [BurnStart.message, BurnStart.state]
-      rw [(sameContext_of_step_eq_child hstep resumed).message, message_incorporateChild,
-        (StepRules.step_keepsMessageCode hstep).1.1]
-      exact hready.of_keepsPlain ra.1)
-    have := ra.2 hinv
-    simp only [refundSurplus, BurnStart.substate, BurnStart.state] at *
+    have hm := ra.1.1.2.1
+    simp only [refundSurplus, BurnStart.substate, BurnStart.state, BurnStart.message, hm] at *
     omega
-  | body _ _ ih => exact ih hinv hready
+  | body _ _ ih => exact ih hinv home
   | @call message state entry substate entrySubstate meter _ _ entered _ ih =>
-    -- The frame of the call starts with the cleared slots and the counter of the call.
+    -- The frame of the call starts with the counter of the call, and no more fillable refund.
     have kentry := keepsNonceOrCode_entered entered
-    have := ih (fun hs => kentry.2 _ (hinv hs)) (hready.entered entered)
-    obtain ⟨hslots, hsub⟩ := refund_entered entered
-    simp only [BurnStart.substate, BurnStart.state, startFrame, clearedRefund] at *
-    rw [hslots, hsub] at this
-    exact this
+    have := ih (fun hs => kentry.2 _ (hinv hs))
+      fun hf hs => (home hf hs).of_createsFresh (createsFresh_entered entered) id
+    have hsub := (refund_entered entered).2
+    have hfill := fillableRefund_entered_le (txEnv := message.txEnv) entered
+    simp only [BurnStart.substate, BurnStart.state, BurnStart.message, startFrame] at *
+    omega
   | @create message state prepared substate meter _ _ preparation _ ih =>
-    -- The account of a creation gets a nonce, and the preparation keeps the cleared slots.
+    -- The account of a creation gets a nonce, and the preparation adds no fillable refund.
     have := ih (fun _ => .inl (nonce_prepareCreation hfork preparation))
-      (hready.prepareCreation hinv preparation)
-    have hslots : nonceOrCodeClearedSlots prepared = nonceOrCodeClearedSlots state :=
-      nonceOrCodeSlots_prepareCreation slotsOf_clearedSlots (fun h => h.1 rfl) hinv preparation
-    simp only [BurnStart.substate, BurnStart.state, clearedRefund] at *
-    rw [hslots] at this
-    exact this
+      fun _ _ => .inr (mem_createdAccounts_prepareCreation preparation)
+    have hfill := fillableRefund_prepareCreation_le (txEnv := message.txEnv) hinv preparation
+    simp only [BurnStart.substate, BurnStart.state, BurnStart.message] at *
+    omega
 
 /-- Before Istanbul, the counters of the stack sum to at least the counter of the start. -/
 theorem RunStack.counter_le (hfork : fork < .istanbul) {start : BurnStart fork Meter}
@@ -407,9 +409,7 @@ theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
     (hwipe : WipesHideZeros block first.state)
     (reach : RunStack fork Meter
       (if message.target = none then .create first.message first.state first.substate first.meter
-      else .call first.message first.state first.substate first.meter) callers reached)
-    -- The state of the first frame meets the condition on the sender, which APPROVE needs.
-    (hready : SenderClearsReady message.txEnv first.state) :
+      else .call first.message first.state first.substate first.meter) callers reached) :
     0 ≤ counterSum callers + reached.substate.refundCounter := by
   have hsub' : 0 ≤ first.substate.refundCounter := by
     rw [refundCounter_prepareFirstFrame h]
@@ -429,12 +429,9 @@ theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) (Nat.not_lt.mp hfork)
   obtain ⟨vfirst, -, hdep, hcode⟩ :=
     prepareFirstFrame_rebuildState apart valid hcaller htarget h
-  have hzero : clearedRefund fork first.state = 0 := by
-    unfold clearedRefund
-    rw [nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame h)]
-    simp
-  have hclear : 0 ≤ clearedRefund fork reached.state :=
-    Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
+  have hzero : fillableRefund fork first.message.txEnv first.state = 0 :=
+    fillableRefund_eq_zero (nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame h))
+  have hclear := fillableRefund_nonneg reached.message.txEnv reached.state
   have hinv : (if message.target = none then
       BurnStart.create first.message first.state first.substate first.meter
       else .call first.message first.state first.substate first.meter).RunsAtNonceOrCode := by
@@ -449,13 +446,22 @@ theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
       BurnStart.create first.message first.state first.substate first.meter
       else .call first.message first.state first.substate first.meter).state = first.state := by
     split <;> rfl
-  -- The first frame keeps the transaction of the message.
-  have := reach.surplus_le hsd hinv (by
-    split <;>
-    · simp only [BurnStart.message, BurnStart.state]
-      rw [txEnv_prepareFirstFrame h]
-      exact hready)
-  rw [hstart, hstate, hzero] at this
+  have hmessage : (if message.target = none then
+      BurnStart.create first.message first.state first.substate first.meter
+      else .call first.message first.state first.substate first.meter).message = first.message := by
+    split <;> rfl
+  -- A call runs the code of its target, which holds that code, and a creation needs nothing.
+  have home : .hegota ≤ fork → (if message.target = none then
+      BurnStart.create first.message first.state first.substate first.meter
+      else .call first.message first.state first.substate first.meter).RunsAtCodeOrCreated := by
+    intro _
+    split
+    · trivial
+    · rename_i hne
+      obtain ⟨t, ht⟩ := Option.ne_none_iff_exists'.mp hne
+      exact fun hs => .inl (codeHash_prepareFirstFrame (by rw [ht, htarget t ht]) h hs)
+  have := reach.surplus_le hsd hinv home
+  rw [hstart, hstate, hmessage, hzero] at this
   unfold refundSurplus at this
   omega
 
@@ -463,7 +469,7 @@ theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
 
 The hypotheses are those above, with no account of nonce 0 and no code holding storage instead.
 
-That gives the wipes that hide zeros and the condition on the sender.
+That gives the wipes that hide zeros.
 
 Mainnet meets that hypothesis only once a fork applies EIP-8253, for its 28 accounts. -/
 theorem runStack_refundCounter_nonneg [LawfulGasMeter Meter] {block : State.BlockState}
@@ -482,7 +488,7 @@ theorem runStack_refundCounter_nonneg [LawfulGasMeter Meter] {block : State.Bloc
     0 ≤ counterSum callers + reached.substate.refundCounter :=
   have vfirst := (prepareFirstFrame_rebuildState apart valid hcaller htarget h).1
   runStack_refundCounter_nonneg_of_wipesHideZeros apart valid hw hcaller htarget hsub h
-    (vfirst.wipesHideZeros empty) reach (vfirst.senderClearsReady empty _)
+    (vfirst.wipesHideZeros empty) reach
 
 /-- The counters of the live frames sum to at least zero, after each step of a run's message.
 
@@ -514,6 +520,6 @@ theorem TransactionRun.runStack_refundCounter_nonneg [LawfulGasMeter Meter]
   exact runStack_refundCounter_nonneg_of_wipesHideZeros
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
     (fun hf => (apart hf).buyGas h.2.1) vb hw hcaller htarget (Int.le_of_eq hsub.symm) hfirst
-    (h.wipesHideZeros code delegations apart empty hfirst) reach (.of_none (h.plain _) _)
+    (h.wipesHideZeros code delegations apart empty hfirst) reach
 
 end EthLib.Execution.Transactions

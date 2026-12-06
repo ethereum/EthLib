@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.Refund
+public import EthLib.Execution.Proofs.Transactions.NoAccount
 public import EthLib.Execution.Proofs.Transactions.Rebuild
 public import EthLib.Execution.Proofs.Transactions.StorageAt
 
@@ -109,20 +110,6 @@ theorem _root_.EthLib.Execution.Evm.RebuildState.getStorageOriginal_eq_ofBlock
   simp [TransactionState.getStorage, TransactionState.ofBlock, StorageMap.slot]
   rfl
 
-/-- On a rebuildable block state, a state with the rebuild property meets the sender condition.
-
-A sender with no nonce or code had none in the block state, which holds no storage there. -/
-theorem _root_.EthLib.Execution.Evm.RebuildState.senderClearsReady {block : BlockState}
-    {tx : TransactionState} (valid : RebuildState fork block tx) (empty : Rebuildable block)
-    (txEnv : TransactionEnvironment fork) : SenderClearsReady txEnv tx := by
-  refine .inr fun view _ _ =>
-    (em (HasNonceOrCode tx view.env.tx.sender)).imp_right fun hnc key => ?_
-  by_cases hcreated : view.env.tx.sender ∈ tx.createdAccounts
-  · simp [TransactionState.getStorageOriginal, hcreated]
-  have hb := not_hasNonceOrCode_iff.mp (valid.plain _ hnc).1
-  rw [valid.getStorageOriginal_eq_ofBlock hcreated]
-  exact empty.storage _ hb.1 hb.2 key
-
 /-- Under the rebuild property, a state with no write of storage has no cleared slot.
 
 Each of its wipes must have hidden only zero words of the block state.
@@ -178,9 +165,7 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
     -- Each wipe in the state of the first frame hid only zero words of the block state.
     --
     -- For a transaction, those are empty authorities that an authorization to address 0 names.
-    (hwipe : WipesHideZeros block first.state)
-    -- The state of the first frame meets the condition on the sender, which APPROVE needs.
-    (hready : SenderClearsReady message.txEnv first.state) :
+    (hwipe : WipesHideZeros block first.state) :
     (∀ ended, message.target ≠ none →
       processMessage fork first.message first.state first.substate first.meter first.held =
         .ok ended →
@@ -202,33 +187,32 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) (Nat.not_lt.mp hfork)
   obtain ⟨vfirst, -, hdep, hcode⟩ :=
     prepareFirstFrame_rebuildState apart valid hcaller htarget hfirst
-  -- The first frame keeps the transaction of the message.
-  have hready' : SenderClearsReady first.message.txEnv first.state := by
-    rw [txEnv_prepareFirstFrame hfirst]
-    exact hready
-  have hzero : clearedRefund fork first.state = 0 := by
-    unfold clearedRefund
-    rw [nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame hfirst)]
-    simp
-  have hclear : ∀ (s : TransactionState), 0 ≤ clearedRefund fork s := fun s =>
-    Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
+  -- The first frame has no cleared slot, so no refund that a write can fill.
+  have hzero : fillableRefund fork first.message.txEnv first.state = 0 :=
+    fillableRefund_eq_zero
+      (nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame hfirst))
   refine ⟨fun ended hne h hok => ?_, fun ended hnone h hok => ?_⟩
-  · have := processMessage_clearedRefund_le hsd hready' (hcode hne) h hok
-    have := hclear ended.val.state
+  · -- A call runs the code of its target, which holds that code.
+    have home : .hegota ≤ fork → first.message.code.size ≠ 0 →
+        CodeOrCreated first.state first.message.currentTarget := by
+      obtain ⟨t, ht⟩ := Option.ne_none_iff_exists'.mp hne
+      exact fun _ hs => .inl (codeHash_prepareFirstFrame (by rw [ht, htarget t ht]) hfirst hs)
+    have := processMessage_clearedRefund_le hsd (hcode hne) home h hok
+    have := fillableRefund_nonneg first.message.txEnv ended.val.state
     omega
   · -- A creation goes to an address with no nonce or code.
     have hnc : ¬HasNonceOrCode first.state first.message.currentTarget := by
       obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp (hdep hnone)
       exact fun h => h.elim (fun h1 => by omega) (fun h2 => h2 hc)
-    have := processCreateMessage_clearedRefund_le hsd hready' hnc h hok
-    have := hclear ended.val.state
+    have := processCreateMessage_clearedRefund_le hsd hnc h hok
+    have := fillableRefund_nonneg first.message.txEnv ended.val.state
     omega
 
 /-- The frame that ends the message of a transaction, when it succeeds, has a counter of at least 0.
 
 The hypotheses are those above, with no account of nonce 0 and no code holding storage instead.
 
-That gives the wipes that hide zeros and the condition on the sender.
+That gives the wipes that hide zeros.
 
 Mainnet meets that hypothesis only once a fork applies EIP-8253, for its 28 accounts. -/
 theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : BlockState}
@@ -251,7 +235,7 @@ theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : B
       ended.val.error = none → 0 ≤ ended.val.substate.refundCounter) :=
   have vfirst := (prepareFirstFrame_rebuildState apart valid hcaller htarget hfirst).1
   prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros apart valid hw hcaller htarget hsub
-    hfirst (vfirst.wipesHideZeros empty) (vfirst.senderClearsReady empty _)
+    hfirst (vfirst.wipesHideZeros empty)
 
 /-- The message of a transaction that succeeds settles the refund of its frame, with no clamp.
 
@@ -272,9 +256,6 @@ theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMete
     -- Each wipe in the state of the first frame hid only zero words of the block state.
     (hwipe : ∀ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths
       paid = .ok first → WipesHideZeros block first.state)
-    -- The state of the first frame meets the condition on the sender, which APPROVE needs.
-    (hready : ∀ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths
-      paid = .ok first → SenderClearsReady message.txEnv first.state)
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
     (hok : output.error = none) :
@@ -305,7 +286,7 @@ theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMete
   dsimp only at h
   obtain ⟨hcall, hcreate⟩ :=
     prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros apart valid hw hcaller htarget hsub
-      hfirst (hwipe first hfirst) (hready first hfirst)
+      hfirst (hwipe first hfirst)
   -- A frame that succeeds passes on its counter, which is not negative.
   have hframe : ∀ (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address),
       (CallOutput.ofFrame evm refund touched).error = none →
@@ -341,7 +322,7 @@ theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMete
 
 The hypotheses are those above, with no account of nonce 0 and no code holding storage instead.
 
-That gives the wipes that hide zeros and the condition on the sender.
+That gives the wipes that hide zeros.
 
 Mainnet meets that hypothesis only once a fork applies EIP-8253, for its 28 accounts. -/
 theorem processMessageCall_refundCounter_nonneg [LawfulGasMeter Meter] {block : BlockState}
@@ -371,9 +352,6 @@ theorem processMessageCall_refundCounter_nonneg [LawfulGasMeter Meter] {block : 
   processMessageCall_refundCounter_nonneg_of_wipesHideZeros apart valid hw hcaller htarget hsub
     (fun _ hfirst =>
       (prepareFirstFrame_rebuildState apart valid hcaller htarget hfirst).1.wipesHideZeros empty)
-    (fun _ hfirst =>
-      (prepareFirstFrame_rebuildState apart valid hcaller htarget hfirst).1.senderClearsReady
-        empty _)
     h hok
 
 /-- The state of a transaction after it buys its gas is ready for its message.
@@ -526,7 +504,6 @@ theorem TransactionRun.refundCounter_nonneg [LawfulGasMeter Meter] {env : BlockE
   exact processMessageCall_refundCounter_nonneg_of_wipesHideZeros
     (fun hf => (apart hf).buyGas h.2.1) vb hw
     hcaller htarget (Int.le_of_eq hsub.symm)
-    (fun _ hfirst => h.wipesHideZeros code delegations apart empty hfirst)
-    (fun _ _ => .of_none (h.plain _) _) h.2.2.2.1 hok
+    (fun _ hfirst => h.wipesHideZeros code delegations apart empty hfirst) h.2.2.2.1 hok
 
 end EthLib.Execution.Transactions
