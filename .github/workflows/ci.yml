@@ -150,6 +150,15 @@ jobs:
         if: ${{ always() && env.BUILD_TIMING_RESULTS != '' }}
         run: bash scripts/build_timing_report.sh render "$BUILD_TIMING_RESULTS" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: upload build timing
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ethlib-spec-timing
+          path: ${{ runner.temp }}/ethlib-spec-timing
+          if-no-files-found: warn
+          retention-days: 30
+
   # Elaborate proofs in six disjoint shards in parallel, then hand each shard's owned files to `build`.
   proofs:
     name: proofs (${{ matrix.shard }})
@@ -273,6 +282,25 @@ jobs:
           path: ${{ runner.temp }}/ethlib-proofs-stage
           compression-level: 1
           retention-days: 1
+
+      # A failed shard still publishes its log and the times of its command.
+      - name: build timing report
+        if: ${{ always() }}
+        run: |
+          mkdir -p "$BUILD_TIMING_LOG_DIR"
+          bash scripts/build_timing_report.sh render "$BUILD_TIMING_RESULTS" \
+            > "$BUILD_TIMING_LOG_DIR/report.md"
+          cat "$BUILD_TIMING_LOG_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # The name must not match `ethlib-proofs-*`, which `build` merges into its build directory.
+      - name: upload build timing
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ethlib-shard-timing-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ethlib-proofs-timing
+          if-no-files-found: warn
+          retention-days: 30
 
   # Merge the disjoint proof shards, finish the top-level targets and run every verification check.
   # It runs even when a shard fails: its full build then reports that shard's errors itself.
