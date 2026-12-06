@@ -274,6 +274,11 @@ computes = "nothing: the error groups of execution-apis, written by its authors"
 version = "execution-apis 32fae20be73cdecc8881559682f533ec371e17d3"
 source = "https://github.com/ethereum/execution-apis/tree/32fae20be73cdecc8881559682f533ec371e17d3/src/error-groups"
 
+[generators."EIP-8253 asset"]
+computes = "nothing: the accounts that EIP-8253 targets, listed by its authors"
+version = "EIP-8253 at EIPs edba685d"
+source = "bindings/python/tests/chain/eip8253/targeted-accounts.json"
+
 [generators."EIP-779 text"]
 computes = "nothing: the list of accounts in the text of EIP-779, copied by its author"
 version = "EIP-779 at EIPs edba685d"
@@ -702,6 +707,10 @@ cases = ["eip7951_cases.json"]
 subset = "the three cases whose Name has no wycheproof/ prefix: two invalid public keys and the reference point"
 generator = "not established"
 checked = "the Name of each case, and ethereum/EIPs#9833, which adds the asset with no description"
+
+[[directories."bindings/python/tests/chain/eip8253"]]
+cases = ["**"]
+generator = "EIP-8253 asset"
 
 [[directories."bindings/python/tests/state/dao"]]
 cases = ["**"]

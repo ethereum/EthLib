@@ -116,6 +116,7 @@ directories = ["bindings/python/tests/secp256k1/tiny_secp256k1"]
 [repositories."ethereum/EIPs"]
 commit = "edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d"
 directories = [
+  "bindings/python/tests/chain/eip8253",
   "bindings/python/tests/consensus/deposit_tree",
   "bindings/python/tests/precompile/eips",
   "bindings/python/tests/state/dao",
