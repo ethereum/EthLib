@@ -11990,6 +11990,7 @@ touched pectra EthLib.Consensus.phase0PeriodEpochs
 touched fusaka EthLib.Consensus.phase0PeriodEpochs
 touched glamsterdam EthLib.Consensus.phase0PeriodEpochs
 touched hegota EthLib.Consensus.phase0PeriodEpochs
+touched glamsterdam EthLib.Consensus.pqKey
 touched hegota EthLib.Consensus.pqKey
 touched phase0 EthLib.Consensus.preActivationIndices
 touched altair EthLib.Consensus.preActivationIndices

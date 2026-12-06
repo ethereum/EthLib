@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `validatorPqData_getElem?` (`Consensus/Proofs/Transition/UpgradePq/Validators.lean`) gives the PQ data that each validator index takes at the upgrade to PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  It is the data of the last registration for that index whose key is not the legacy key of a validator of the Heze state.
+  With `upgradeToPq_validator`, it gives each validator after a successful upgrade from the registrations alone.
+
 - `Transactions/FrameFees.lean` adds `frameDisbursement_burned_le`, which shows that the escrow of a frame transaction covers its burn once its gas used is at most its maximum gas, and `frameDisbursement_sum_of_burned_le`, which splits such an escrow into the burn, the tip and the refund.
 
 - In Lean, `Consensus/Proofs/DirectSafety/StarkSite.lean` adds the check site of accountable safety at PQ, where one STARK proof shows the signatures of all the attestations of a block.

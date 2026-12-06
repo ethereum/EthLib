@@ -93,7 +93,7 @@ The report itself also prints the number of rules at each fork.
 | dencun | 1500 | 15 |
 | pectra | 1525 | 15 |
 | fusaka | 1530 | 15 |
-| glamsterdam | 1650 | 17 |
+| glamsterdam | 1651 | 17 |
 | hegota | 1644 | 17 |
 <!-- end generated -->
 
