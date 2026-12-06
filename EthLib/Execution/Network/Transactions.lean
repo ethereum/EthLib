@@ -2,7 +2,7 @@ module
 
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Keccak
-public import EthLib.Execution.FrameTransactions.Types
+public import EthLib.Execution.FrameTransactions.Codec
 public import EthLib.Execution.Network.Protocol
 public import EthLib.Serialization.Rlp.Decode
 public import EthLib.Serialization.Rlp.Codec
@@ -93,6 +93,14 @@ def BLOB_TX_TYPE : UInt8 := 0x03
 /-- The transaction type of a frame transaction, `0x06`, from EIP-8141. -/
 def FRAME_TX_TYPE : UInt8 := FrameTransactions.FRAME_TX_TYPE
 
+/-- Whether a typed payload is one RLP list whose first item is a list, as a network form is.
+
+The payload of a blob or a frame transaction in the form of a block starts with the chain ID. -/
+def startsWithList (payload : ByteArray) : Bool :=
+  match Serialization.Rlp.decode payload with
+  | .ok (.list (.list _ :: _)) => true
+  | _ => false
+
 /--
 The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.
 
@@ -104,7 +112,9 @@ That form is the type 3 followed by `rlp([tx_payload_body, ...])`.
 
 Its hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without its blobs.
 
-The payload of a canonical blob transaction starts with the chain ID, a scalar.
+A frame transaction with blobs comes in the same form after its type 6, by [EIP-8141][eip-8141].
+
+The payload of a canonical blob or frame transaction starts with the chain ID, a scalar.
 
 The network form starts with the body, a list.
 
@@ -113,6 +123,7 @@ So the first item tells the two apart.
 Each encoding hashed is a slice of the bytes read, so nothing is encoded again.
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
+[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#networking
 -/
 def wireHash (tx : Encoded) : Hash32 :=
   -- Each encoding hashed is a slice of the bytes read, so nothing is encoded again.
@@ -135,17 +146,17 @@ def wireHash (tx : Encoded) : Hash32 :=
       -- That form is the type 3, then an RLP list: payload body, blobs, commitments, proofs.
       --
       -- So the hash is over the type `0x03` and the RLP of the payload body, without the blobs.
-      if type = BLOB_TX_TYPE then
-        let form : ByteArray := ⟨rest.toArray⟩
+      --
+      -- EIP-8141: a frame transaction with blobs has that form too, after its type 6.
+      let form : ByteArray := ⟨rest.toArray⟩
+      -- A canonical payload starts with the chain ID, a scalar.
+      --
+      -- The network form starts with the body, a list, so the first item tells the two apart.
+      if (type = BLOB_TX_TYPE ∨ type = FRAME_TX_TYPE) ∧ startsWithList form then
         -- The body is the first item of the network form, and its bytes are the first encoding.
-        --
-        -- A canonical payload starts with the chain ID, a scalar.
-        --
-        -- The network form starts with the body, a list, so the first item tells the two apart.
-        match Serialization.Rlp.decode form, listEncodings form with
-        | .ok (.list (.list _ :: _)), .ok (body :: _) =>
-          Cryptography.Hash.Keccak.keccak256 (⟨#[BLOB_TX_TYPE]⟩ ++ body)
-        | _, _ => canonical
+        match listEncodings form with
+        | .ok (body :: _) => Cryptography.Hash.Keccak.keccak256 (⟨#[type]⟩ ++ body)
+        | _ => canonical
       else canonical
     | [] => canonical
 
@@ -159,15 +170,31 @@ They only announce it, and a peer requests it with GetPooledTransactions.
 def mayBroadcastType (type : UInt8) : Bool :=
   type != BLOB_TX_TYPE
 
+/-- Whether a node may send a frame transaction whole, from the payload after its type.
+
+[EIP-8141][eip-8141] says that a frame transaction with blobs is not broadcast whole.
+
+A payload that holds no frame transaction is held back too, a network form among them.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#networking -/
+def mayBroadcastFrame (payload : ByteArray) : Bool :=
+  match FrameTransactions.FrameTransaction.decode payload with
+  | .ok tx => tx.blobVersionedHashes.isEmpty
+  | .error _ => false
+
 /-- Whether a node may send a transaction whole in a Transactions message, from its wire form. -/
 def mayBroadcastWire (tx : Encoded) : Bool :=
   match tx.item with
   -- EIP-2976: a typed transaction is the byte array `TransactionType || TransactionPayload`.
   --
   -- Only the type byte is read, so a malformed payload after the type 3 is also held back.
+  --
+  -- After the type 6, the payload is read for its versioned hashes.
   | .bytes b =>
     match b.data[0]? with
-    | some type => mayBroadcastType type
+    | some type =>
+      if type = FRAME_TX_TYPE then mayBroadcastFrame (b.extract 1 b.size)
+      else mayBroadcastType type
     -- An empty byte array has no type byte, so nothing marks it as a blob transaction.
     | none => true
   -- EIP-2976: a legacy transaction is an RLP list, with no type byte.

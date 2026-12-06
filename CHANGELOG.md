@@ -32,6 +32,9 @@ Not yet released.
   It is the data of the last registration for that index whose key is not the legacy key of a validator of the Heze state.
   With `upgradeToPq_validator`, it gives each validator after a successful upgrade from the registrations alone.
 
+- In Lean, `Execution/Proofs/Network/Pool.lean` adds `blobHashes_of_mayBroadcastWhole`: no transaction that a node may send whole carries blobs.
+  `Execution/Proofs/Transactions/Network.lean` adds the round trips of `BlobCarrier`, `checkCarriesBlobs_eq_ok_iff`, `hasNetworkForm_iff`, `validateNetwork_of_frame_nil` and `validateElided_of_frame_nil`, and `Execution/Proofs/Rpc/Submit.lean` shows that a frame transaction in the form of a block is never read as a network form (`startsWithList_of_decodeTransaction_frame`).
+
 - `Transactions/FrameFees.lean` adds `frameDisbursement_burned_le`, which shows that the escrow of a frame transaction covers its burn once its gas used is at most its maximum gas, and `frameDisbursement_sum_of_burned_le`, which splits such an escrow into the burn, the tip and the refund.
 
 - In Lean, `Consensus/Proofs/DirectSafety/StarkSite.lean` adds the check site of accountable safety at PQ, where one STARK proof shows the signatures of all the attestations of a block.
@@ -2167,6 +2170,14 @@ Not yet released.
   `BuilderKeysOfFork` (`Consensus/Proofs/Builders.lean`) says each builder fits the layout of its fork; `Frame`, `UpgradeFrame` and `Invariant` gain the field `builderKeysOfFork`, `Frame.of_registry` and `UpgradeFrame.of_carried` take it as a last argument, and `frame_setBuilders` and `frame_putBuilder` take a proof that the new builders fit.
   `reachable_builderKeysOfFork` gives the property for each state of a run from genesis, `upgradeToPq_builderKeysOfFork` across the upgrade to PQ, and `BeaconState.ofValue_toValue_of_keys` and `BeaconState.deserialize_serialize_of_keys` take it as a second hypothesis.
   `ProgressiveList.lawfulProjection` and `ProgressiveList.ofValue_toValue_of` give a progressive list of projection elements its laws.
+
+- A frame transaction of EIP-8141 with blobs travels in the network form of EIP-7594 from Hegotá, as a blob transaction does.
+  In Lean, `NetworkBlobTransaction.tx` is now a `BlobCarrier`, a blob transaction or a frame transaction; `NetworkBlobTransaction.ofItem` takes the type byte; `decodeNetwork` reads the type 6 from Hegotá (`hasNetworkForm`); `validateNetwork` and `validateElided` first run `checkCarriesBlobs`, which rejects a frame transaction without versioned hashes (new error `frameWithoutBlobs`, code 107).
+  `eth_sendRawTransaction` reads a frame transaction whose payload starts with a list as its network form, and rejects a frame transaction with blobs in the form of a block (new error `frameWithoutSidecar`, code 108).
+  `wireHash` hashes the network form of a frame transaction as the transaction without its blobs, and `mayBroadcastWhole` and `mayBroadcastWire` hold back a frame transaction with blobs.
+  `decodeNetwork_encodeNetwork` takes `hasNetworkForm fork w.tx.type`, `decodeNetwork_eq_ok_iff` states it, `getElem?_zero_of_decodeNetwork` gives the type of the transaction, `validateNetwork_eq_ok_iff` and `validateElided_eq_ok_iff` add `checkCarriesBlobs`, and the three `validateElided_of_*` lemmas take it; `wireHash_networkForm` takes the type 3 or 6; `decodeRawTransaction_eq_ok_iff` asks a plain transaction to carry no blobs, and `ChainView.sendRawTransaction_keccak` also excludes a first byte 6 followed by a list whose first item is a list (`startsWithList`, now shared with `wireHash`).
+  The Python `network_check` and `elided_check` accept the forks up to Hegotá.
+
 - In Lean, the PQ execution requests carry the validator and builder preregistrations of EIP-8205 and the voluntary exits, with request types `0x07`, `0x08` and `0x09`.
   `ExecutionRequests` has three new fields (`validatorPreregistrations`, `builderPreregistrations`, `voluntaryExits`), ten active SSZ fields from PQ, and the parser of the honest proposer and the gossip limits read them.
   The parent payload checks their counts, runs the preregistrations before the deposits (as consensus-specs#5942 proposes), and the voluntary exits last (`processVoluntaryExitRequest`); the new module `Transition/Preregistrations.lean` holds the preregistration rules, `usePreregistration` and `processPreregistrationExpiry`.

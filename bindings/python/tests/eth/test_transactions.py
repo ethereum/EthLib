@@ -85,6 +85,15 @@ def test_blob_network_form_hash() -> None:
     assert wire_hash(rlp.encode(network)) == keccak.keccak256(canonical)
 
 
+def test_frame_network_form_hash() -> None:
+    # EIP-8141 "Networking": a frame transaction with blobs takes the network form of EIP-7594.
+    body = [_p(1), [], b"", b"\x11" * 20, [], [], [_p(10), _p(1)], [b"\x01" + bytes(31)]]
+    canonical = b"\x06" + rlp.encode(body)
+    network = b"\x06" + rlp.encode([body, _p(1), [], [bytes(48)], [bytes(48)] * 128])
+    assert wire_hash(rlp.encode(canonical)) == keccak.keccak256(canonical)
+    assert wire_hash(rlp.encode(network)) == keccak.keccak256(canonical)
+
+
 TXS = [_item(tx) for _, tx, _ in HASHED[:3]]
 HASHES = [h for _, _, h in HASHED[:3]]
 

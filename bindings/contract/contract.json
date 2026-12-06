@@ -14707,7 +14707,7 @@
    "errors": [],
    "error_class": "EthWireError",
    "docstring":
-   "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.\n\nA legacy transaction hashes its RLP list, and a typed one its bytes `tx-type || tx-data`.\n\nA blob transaction in PooledTransactions can come in its network form, as [EIP-4844][eip-4844] says.\n\nThat form is the type 3 followed by `rlp([tx_payload_body, ...])`.\n\nIts hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without its blobs.\n\nThe payload of a canonical blob transaction starts with the chain ID, a scalar.\n\nThe network form starts with the body, a list.\n\nSo the first item tells the two apart.\n\nEach encoding hashed is a slice of the bytes read, so nothing is encoded again.\n\n[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking"},
+   "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.\n\nA legacy transaction hashes its RLP list, and a typed one its bytes `tx-type || tx-data`.\n\nA blob transaction in PooledTransactions can come in its network form, as [EIP-4844][eip-4844] says.\n\nThat form is the type 3 followed by `rlp([tx_payload_body, ...])`.\n\nIts hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without its blobs.\n\nA frame transaction with blobs comes in the same form after its type 6, by [EIP-8141][eip-8141].\n\nThe payload of a canonical blob or frame transaction starts with the chain ID, a scalar.\n\nThe network form starts with the body, a list.\n\nSo the first item tells the two apart.\n\nEach encoding hashed is a slice of the bytes read, so nothing is encoded again.\n\n[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking\n[eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#networking"},
   {"summary":
    "Whether the receipts of a block, as a version sends them, match the receipts root of its header.",
    "signature":
@@ -16600,7 +16600,8 @@
    "error_class": "TransactionError",
    "docstring":
    "The trace of one transaction in the lines of EIP-3155: one per step, then the summary.\n\nThe arguments are those of the run export.\n\nThey are the name of the fork, the chain ID, the transaction, the state and the block."},
-  {"summary": "Check the network form of a blob transaction at the named fork.",
+  {"summary":
+   "Check the network form of a transaction with blobs at the named fork.",
    "signature": "(fork: str, network: bytes) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Transactions.Exports.networkCheckExport",
@@ -16614,12 +16615,14 @@
       {"constructor": "versionedHashMismatch", "code": 103},
       {"constructor": "kzg", "code": 104},
       {"constructor": "proofRejected", "code": 105},
-      {"constructor": "blobsNotElided", "code": 106}]}],
+      {"constructor": "blobsNotElided", "code": 106},
+      {"constructor": "frameWithoutBlobs", "code": 107},
+      {"constructor": "frameWithoutSidecar", "code": 108}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Check the network form of a blob transaction at the named fork.\n\nIt returns the bytes of the transaction alone, as a block holds it."},
+   "Check the network form of a transaction with blobs at the named fork.\n\nIt returns the bytes of the transaction alone, as a block holds it."},
   {"summary":
-   "Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.",
+   "Check the network form of a transaction with blobs, its blobs elided, as eth/72 sends it.",
    "signature": "(fork: str, network: bytes) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Transactions.Exports.elidedCheckExport",
@@ -16633,10 +16636,12 @@
       {"constructor": "versionedHashMismatch", "code": 103},
       {"constructor": "kzg", "code": 104},
       {"constructor": "proofRejected", "code": 105},
-      {"constructor": "blobsNotElided", "code": 106}]}],
+      {"constructor": "blobsNotElided", "code": 106},
+      {"constructor": "frameWithoutBlobs", "code": 107},
+      {"constructor": "frameWithoutSidecar", "code": 108}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.\n\nIt returns the bytes of the transaction alone, as a block holds it.\n\nNo commitment or proof is read as a KZG point, since that waits for the cells.\n\nThe transaction itself is not checked."},
+   "Check the network form of a transaction with blobs, its blobs elided, as eth/72 sends it.\n\nIt returns the bytes of the transaction alone, as a block holds it.\n\nNo commitment or proof is read as a KZG point, since that waits for the cells.\n\nThe transaction itself is not checked."},
   {"summary":
    "The packet `auth` from the initiator to the recipient's public key.",
    "signature":

@@ -7,7 +7,7 @@ public import EthLib.Execution.Transactions.Validity
 /-!
 # `Transactions.Network`
 
-The network form of a blob transaction, which peers send in answer to a request for it.
+The network form of a transaction that carries blobs, which peers send in answer to a request.
 
 It carries the payload body of the transaction with its blobs, commitments and proofs.
 
@@ -16,10 +16,12 @@ A block holds only the payload body, so the hash of the transaction ignores the 
 - [EIP-4844][eip4844] gives the form from Dencun, with one proof per blob.
 - [EIP-7594][eip7594] gives the form from Fusaka, with one proof per cell of each extended blob.
 - [EIP-8070][eip8070] elides the blobs of that form in PooledTransactions of eth/72.
+- [EIP-8141][eip8141] gives a frame transaction with blobs the same form, from Hegotá.
 
 [eip4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
 [eip7594]: https://eips.ethereum.org/EIPS/eip-7594#networking
 [eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#specification
+[eip8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#networking
 -/
 
 @[expose] public section
@@ -44,10 +46,51 @@ instance : Codec KZGProof := .wrapper KZGProof.mk KZGProof.bytes
 /-- The version of the network form from Fusaka on. -/
 def WRAPPER_VERSION : Nat := 1
 
-/-- A blob transaction with its blobs, their commitments and their proofs. -/
+/-- A transaction that can carry blobs: a blob transaction, or a frame transaction. -/
+inductive BlobCarrier where
+  /-- A blob transaction, of type 3. -/
+  | blob (tx : BlobTransaction)
+  /-- A frame transaction, of type 6, which carries blobs when it has versioned hashes. -/
+  | frame (tx : FrameTransactions.FrameTransaction)
+deriving DecidableEq
+
+namespace BlobCarrier
+
+/-- The transaction as a block holds it. -/
+def toTransaction : BlobCarrier → Transaction
+  | .blob tx => .blob tx
+  | .frame tx => .frame tx
+
+/-- The type byte of the transaction: 3, or 6 for a frame transaction. -/
+def type : BlobCarrier → UInt8
+  | .blob _ => 3
+  | .frame _ => FrameTransactions.FRAME_TX_TYPE
+
+/-- The versioned hashes of the blobs that the transaction carries. -/
+def blobVersionedHashes : BlobCarrier → List VersionedHash
+  | .blob tx => tx.blobVersionedHashes
+  | .frame tx => tx.blobVersionedHashes
+
+/-- The payload body of the transaction, as an RLP list. -/
+def toItem : BlobCarrier → Item
+  | .blob tx => Codec.toItem tx
+  | .frame tx => tx.toItem
+
+/-- The payload body of a transaction of type `type` in the RLP list `item`. -/
+def ofItem (type : UInt8) (item : Item) : Except TransactionError BlobCarrier :=
+  -- EIP-4844: the payload body of type 3 is the blob transaction.
+  if type = 3 then (.blob <$> Codec.ofItem item).mapError .decoding
+  -- EIP-8141: the payload body of type 6 is the frame transaction.
+  else if type = FrameTransactions.FRAME_TX_TYPE then
+    (.frame <$> FrameTransactions.FrameTransaction.ofItem item).mapError .frameDecoding
+  else .error (.unsupportedType type)
+
+end BlobCarrier
+
+/-- A transaction that carries blobs, with its blobs, their commitments and their proofs. -/
 structure NetworkBlobTransaction where
   /-- The transaction that a block holds. -/
-  tx : BlobTransaction
+  tx : BlobCarrier
   /-- The blobs, one for each versioned hash. -/
   blobs : List Blob
   /-- The KZG commitment of each blob. -/
@@ -74,6 +117,12 @@ inductive NetworkError where
   | proofRejected
   /-- The form of eth/72 holds `count` blobs, where it must elide them. -/
   | blobsNotElided (count : Nat)
+  /-- A frame transaction without versioned hashes comes in a network form.
+
+  It must come in the form of a block. -/
+  | frameWithoutBlobs
+  /-- A frame transaction with `count` versioned hashes comes without its network form. -/
+  | frameWithoutSidecar (count : Nat)
 
 /--
 The stable code of an error, for the C exports.
@@ -88,6 +137,8 @@ def NetworkError.code : NetworkError → UInt32
   | .kzg _ => 104
   | .proofRejected => 105
   | .blobsNotElided _ => 106
+  | .frameWithoutBlobs => 107
+  | .frameWithoutSidecar _ => 108
 
 namespace NetworkBlobTransaction
 
@@ -97,61 +148,86 @@ def toItem (fork : Fork) (w : NetworkBlobTransaction) : Item :=
   --
   -- The cell proofs replace the proofs of EIP-4844: one per cell of each extended blob.
   if fork ≥ .fusaka then
-    .list [Codec.toItem w.tx, Codec.toItem WRAPPER_VERSION, Codec.toItem w.blobs,
+    .list [w.tx.toItem, Codec.toItem WRAPPER_VERSION, Codec.toItem w.blobs,
       Codec.toItem w.commitments, Codec.toItem w.proofs]
   -- EIP-4844, from Dencun: four items.
   --
   -- They are the payload body, the blobs, the commitments and the proofs.
   else
-    .list [Codec.toItem w.tx, Codec.toItem w.blobs, Codec.toItem w.commitments,
+    .list [w.tx.toItem, Codec.toItem w.blobs, Codec.toItem w.commitments,
       Codec.toItem w.proofs]
 
-/-- The network form at `fork` in the RLP list `item`. -/
-def ofItem (fork : Fork) (item : Item) : Except NetworkError NetworkBlobTransaction :=
+/-- The blobs, the commitments and the proofs of a network form, in three RLP items. -/
+def sidecarOfItems (b c p : Item) :
+    Except NetworkError (List Blob × List KZGCommitment × List KZGProof) :=
+  (do return (← Codec.ofItem b, ← Codec.ofItem c, ← Codec.ofItem p)
+    : Except RlpError _).mapError (.transaction ∘ .decoding)
+
+/-- The network form at `fork` of a transaction of type `type`, in the RLP list `item`. -/
+def ofItem (fork : Fork) (type : UInt8) (item : Item) :
+    Except NetworkError NetworkBlobTransaction :=
   if fork ≥ .fusaka then
     match item with
     | .list [tx, v, b, c, p] => do
       let version ← (Codec.ofItem v : Except RlpError Nat).mapError (.transaction ∘ .decoding)
       -- EIP-7594 sets the wrapper version to 1, its only version, so any other version is rejected.
       if version ≠ WRAPPER_VERSION then throw (.wrongVersion version)
-      (do return ⟨← Codec.ofItem tx, ← Codec.ofItem b, ← Codec.ofItem c, ← Codec.ofItem p⟩
-        : Except RlpError _).mapError (.transaction ∘ .decoding)
+      let tx ← (BlobCarrier.ofItem type tx).mapError .transaction
+      let (blobs, commitments, proofs) ← sidecarOfItems b c p
+      return ⟨tx, blobs, commitments, proofs⟩
     | .list items => .error (.transaction (.decoding (.wrongFieldCount 5 items.length)))
     | .bytes _ => .error (.transaction (.decoding .bytesAsList))
   else
     match item with
-    | .list [tx, b, c, p] =>
-      (do return ⟨← Codec.ofItem tx, ← Codec.ofItem b, ← Codec.ofItem c, ← Codec.ofItem p⟩
-        : Except RlpError _).mapError (.transaction ∘ .decoding)
+    | .list [tx, b, c, p] => do
+      let tx ← (BlobCarrier.ofItem type tx).mapError .transaction
+      let (blobs, commitments, proofs) ← sidecarOfItems b c p
+      return ⟨tx, blobs, commitments, proofs⟩
     | .list items => .error (.transaction (.decoding (.wrongFieldCount 4 items.length)))
     | .bytes _ => .error (.transaction (.decoding .bytesAsList))
 
 end NetworkBlobTransaction
 
 /--
-The bytes of the network form at `fork`: the type 3, then the RLP list.
+The bytes of the network form at `fork`: the type 3 or 6, then the RLP list.
 
 It fails only when an RLP payload has 2^64 bytes or more.
 -/
 def encodeNetwork (fork : Fork) (w : NetworkBlobTransaction) : Except RlpError ByteArray :=
-  -- EIP-2718: the type byte `0x03`, then the payload that EIP-4844 wraps, the RLP of the list.
-  typedBytes 3 <$> Serialization.Rlp.encode (w.toItem fork)
+  -- EIP-2718: the type byte, then the payload that EIP-4844 wraps, the RLP of the list.
+  typedBytes w.tx.type <$> Serialization.Rlp.encode (w.toItem fork)
+
+/-- Whether the type `type` has a network form at `fork`.
+
+The type 3 of EIP-4844 and the type 6 of EIP-8141 have one from the fork that adds them. -/
+def hasNetworkForm (fork : Fork) (type : UInt8) : Bool :=
+  (type = 3 || type = FrameTransactions.FRAME_TX_TYPE) && (typeFork type).any (· ≤ fork)
 
 /--
-The network form of a blob transaction that `bytes` encodes at `fork`.
+The network form of a transaction with blobs that `bytes` encodes at `fork`.
 
-It fails before Dencun, which has no blob transaction, and on any first byte but 3.
+It fails on a type without a network form at that fork.
 -/
 def decodeNetwork (fork : Fork) (bytes : ByteArray) :
     Except NetworkError NetworkBlobTransaction :=
   match bytes.data.toList with
   | [] => .error (.transaction .emptyTransaction)
   | type :: payload =>
-    -- Only the type `0x03` of EIP-4844 has a network form, from Dencun.
-    if type = 3 ∧ fork ≥ .dencun then do
+    -- The type 3 of EIP-4844 from Dencun, and the type 6 of EIP-8141 from Hegotá.
+    if hasNetworkForm fork type then do
       let item ← (Serialization.Rlp.decode ⟨payload.toArray⟩).mapError (.transaction ∘ .decoding)
-      NetworkBlobTransaction.ofItem fork item
+      NetworkBlobTransaction.ofItem fork type item
     else .error (.transaction (.unsupportedType type))
+
+/-- Check that a network form holds a transaction that carries blobs.
+
+EIP-8141: a frame transaction without versioned hashes uses the form of a block, with no wrapper.
+
+A blob transaction without versioned hashes fails the checks of the transaction itself. -/
+def checkCarriesBlobs (w : NetworkBlobTransaction) : Except NetworkError Unit :=
+  match w.tx with
+  | .frame tx => if tx.blobVersionedHashes.isEmpty then throw .frameWithoutBlobs else pure ()
+  | .blob _ => pure ()
 
 /--
 The position of the first commitment that does not hash to its versioned hash, if any.
@@ -243,18 +319,24 @@ def validateBlobs (setup : TrustedSetup) (fork : Fork) (hashes : List VersionedH
     throw .proofRejected
 
 /--
-Check the blobs of the network form of a blob transaction at `fork`, as EIP-4844 and EIP-7594 ask.
+Check the blobs of a network form at `fork`, as EIP-4844 and EIP-7594 ask.
+
+A frame transaction in the form must have versioned hashes, as EIP-8141 asks.
 
 The counts match, each commitment hashes to its versioned hash, and the proofs verify.
 
 The checks of the transaction itself are separate.
 -/
 def validateNetwork (setup : TrustedSetup) (fork : Fork) (w : NetworkBlobTransaction) :
-    Except NetworkError Unit :=
+    Except NetworkError Unit := do
+  -- EIP-8141: only a frame transaction with versioned hashes comes in a network form.
+  checkCarriesBlobs w
   validateBlobs setup fork w.tx.blobVersionedHashes w.blobs w.commitments w.proofs
 
 /--
-Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.
+Check a network form with its blobs elided, as eth/72 sends it.
+
+A frame transaction in the form must have versioned hashes, as EIP-8141 asks.
 
 The blobs are empty, and each versioned hash has 128 cell proofs and a commitment that hashes to it.
 
@@ -263,6 +345,11 @@ The cell proofs are verified once the cells arrive, and the transaction is check
 def validateElided (w : NetworkBlobTransaction) : Except NetworkError Unit := do
   -- The caller decodes the form at Fusaka or later, where the form of EIP-7594 holds.
   let hashes := w.tx.blobVersionedHashes
+  -- EIP-8141: only a frame transaction with versioned hashes comes in a network form.
+  --
+  -- EthLib's reading: EIP-8070 names blob transactions only, and EIP-8141 sends a frame
+  -- transaction with blobs exactly as a blob transaction, so its blobs are elided too.
+  checkCarriesBlobs w
   -- EIP-8070: PooledTransactions of eth/72 writes the blobs of a blob transaction as `[]`.
   unless w.blobs.isEmpty do throw (.blobsNotElided w.blobs.length)
   -- EIP-8070: the commitments and cell proofs of the EIP-7594 form, from Fusaka, are unchanged.

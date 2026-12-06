@@ -34,47 +34,152 @@ open EthLib.Base
 open EthLib.Execution.Transactions
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
+/-- A frame transaction in the form of a block has no list after its type.
+
+Its payload starts with the chain ID, so a network form is never read in its place. -/
+theorem startsWithList_of_decodeTransaction_frame {fork : Fork} {bytes : ByteArray}
+    {f : FrameTransactions.FrameTransaction} (h : decodeTransaction fork bytes = .ok (.frame f)) :
+    Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ = false := by
+  obtain ⟨he, -⟩ := encodeTransaction_of_decodeTransaction h
+  simp only [encodeTransaction, map_ok_iff] at he
+  obtain ⟨payload, hp, rfl⟩ := he
+  have hx : ((typedBytes FrameTransactions.FRAME_TX_TYPE payload).data.toList.drop 1).toArray =
+      payload.data := by
+    simp [typedBytes]
+  unfold Network.startsWithList
+  rw [hx, show (⟨payload.data⟩ : ByteArray) = payload from rfl,
+    Serialization.Rlp.decode_encode _ _ hp]
+  -- The chain ID comes first, and it is a byte string.
+  rfl
+
+/-- A network form of a frame transaction is a list after its type, whose first item is a list. -/
+theorem startsWithList_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
+    {w : NetworkBlobTransaction} {f : FrameTransactions.FrameTransaction}
+    (h : decodeNetwork fork bytes = .ok w) (hw : w.tx = .frame f) :
+    Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ = true := by
+  obtain ⟨rest, hd⟩ := tx_of_decodeNetwork h
+  unfold Network.startsWithList
+  rw [hd, hw]
+  -- The payload body of a frame transaction is a list.
+  rfl
+
+/-- A transaction decoded in the form of a block with the first byte 6 is a frame transaction. -/
+theorem isFrame_of_decodeTransaction {fork : Fork} {bytes : ByteArray} {tx : Transaction}
+    (h : decodeTransaction fork bytes = .ok tx)
+    (h6 : bytes.data[0]? = some FrameTransactions.FRAME_TX_TYPE) : tx.isFrame = true := by
+  obtain ⟨h0, hLegacy, hTyped⟩ :=
+    encodeTransaction_head (encodeTransaction_of_decodeTransaction h).1
+  have hget : bytes.data[0]? = some bytes[0] := Array.getElem?_eq_getElem (by simpa using h0)
+  rw [hget, Option.some.injEq] at h6
+  -- A legacy transaction starts with a byte of at least `0xc0`, so it is not 6.
+  have hne : tx.type ≠ 0 := fun hz => by
+    have := hLegacy.mp hz
+    rw [h6] at this
+    exact absurd this (by decide)
+  have ht := hTyped hne
+  rw [h6] at ht
+  cases tx <;> simp_all [Transaction.type, Transaction.isFrame, FrameTransactions.FRAME_TX_TYPE]
+
 /-- The raw form decodes to a network form exactly when the decoder of that form reads it.
 
 It decodes to a plain form exactly when the decoder of a block reads a transaction from it.
 
-That transaction is never a blob transaction.
+That transaction is not a blob transaction, and it carries no blobs.
 -/
 theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : RawTransaction) :
     decodeRawTransaction fork bytes = .ok raw ↔
       match raw with
-      | .plain tx => decodeTransaction fork bytes = .ok tx ∧ tx.type ≠ 3
+      | .plain tx => decodeTransaction fork bytes = .ok tx ∧ tx.type ≠ 3 ∧ tx.blobHashes = []
       | .network w => decodeNetwork fork bytes = .ok w := by
   -- A decoded transaction is a blob transaction exactly when its first byte is 3.
   have head {tx : Transaction} (h : decodeTransaction fork bytes = .ok tx) :
       tx.type = 3 ↔ bytes.data[0]? = some 3 :=
     type_eq_three_iff_of_encodeTransaction (encodeTransaction_of_decodeTransaction h).1
-  -- Bytes that decode to a network form start with 3, and the fork is from Dencun.
+  -- Bytes that decode to a network form meet one of the two guards of the network form.
   have net {w : NetworkBlobTransaction} (h : decodeNetwork fork bytes = .ok w) :
-      bytes.data[0]? = some 3 ∧ .dencun ≤ fork :=
-    ⟨getElem?_zero_of_decodeNetwork h, ((decodeNetwork_eq_ok_iff _ _ _).mp h).1⟩
+      (bytes.data[0]? = some 3 ∧ .dencun ≤ fork) ∨
+        (bytes.data[0]? = some FrameTransactions.FRAME_TX_TYPE ∧ .hegota ≤ fork ∧
+          Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ = true) := by
+    have h0 := getElem?_zero_of_decodeNetwork h
+    have hf := ((decodeNetwork_eq_ok_iff _ _ _).mp h).1
+    rw [hasNetworkForm_iff] at hf
+    rcases hf with ⟨h3, hd3⟩ | ⟨h6, hd6⟩
+    · exact .inl ⟨h0.trans (by rw [h3]), hd3⟩
+    · refine .inr ⟨h0.trans (by rw [h6]), hd6, ?_⟩
+      cases hw : w.tx with
+      | blob tx => simp [hw, BlobCarrier.type, FrameTransactions.FRAME_TX_TYPE] at h6
+      | frame tx => exact startsWithList_of_decodeNetwork h hw
+  -- A decoded transaction never meets the guard of a frame transaction's network form.
+  have notFrameNet {tx : Transaction} (h : decodeTransaction fork bytes = .ok tx) :
+      ¬(bytes.data[0]? = some FrameTransactions.FRAME_TX_TYPE ∧ .hegota ≤ fork ∧
+          Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ = true) := by
+    rintro ⟨h6, -, hs⟩
+    have hframe := isFrame_of_decodeTransaction h h6
+    cases tx with
+    | frame f => rw [startsWithList_of_decodeTransaction_frame h] at hs; cases hs
+    | _ => cases hframe
+  -- No network form decodes past both guards.
+  have noNet (hc : ¬(bytes.data[0]? = some 3 ∧ .dencun ≤ fork))
+      (hf : ¬(bytes.data[0]? = some FrameTransactions.FRAME_TX_TYPE ∧ .hegota ≤ fork ∧
+        Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ = true))
+      (w : NetworkBlobTransaction) :
+      decodeNetwork fork bytes ≠ .ok w := fun h => (net h).elim hc hf
+  unfold decodeRawTransaction
   by_cases hc : bytes.data[0]? = some 3 ∧ .dencun ≤ fork
   · -- Under the guard, a decoded block transaction starts with 3, so it is a blob transaction.
-    simp only [decodeRawTransaction, hc, and_self, ↓reduceIte]
+    rw [ite_eq_left hc]
     cases raw with
     | plain tx =>
-      simp only [map_ok_iff, reduceCtorEq, and_false, exists_false, false_iff, not_and,
-        Decidable.not_not]
-      exact fun h => (head h).mpr hc.1
+      simp only [map_ok_iff, reduceCtorEq, and_false, exists_false, false_iff, not_and]
+      exact fun h h3 => absurd ((head h).mpr hc.1) h3
     | network w =>
       simp only [map_ok_iff, RawTransaction.network.injEq, exists_eq_right]
-  · simp only [decodeRawTransaction, hc, ↓reduceIte, mapError_ok_iff]
+  rw [ite_eq_right hc]
+  by_cases hf : bytes.data[0]? = some FrameTransactions.FRAME_TX_TYPE ∧ .hegota ≤ fork ∧
+      Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ = true
+  · rw [ite_eq_left hf]
     cases raw with
     | plain tx =>
-      simp only [map_ok_iff, RawTransaction.plain.injEq, exists_eq_right]
-      refine ⟨fun h => ⟨h, fun h3 => hc ⟨(head h).mp h3, ?_⟩⟩, fun h => h.1⟩
-      -- A blob transaction decodes only from Dencun, so the guard would have held.
-      have hFork := (encodeTransaction_of_decodeTransaction h).2
-      have : tx.fork = .dencun := by simp [Transaction.fork, h3, typeFork]
-      exact this ▸ hFork
+      simp only [map_ok_iff, reduceCtorEq, and_false, exists_false, false_iff, not_and]
+      exact fun h => absurd hf (notFrameNet h)
     | network w =>
-      simp only [map_ok_iff, reduceCtorEq, and_false, exists_false, false_iff]
-      exact fun h => hc (net h)
+      simp only [map_ok_iff, RawTransaction.network.injEq, exists_eq_right]
+  rw [ite_eq_right hf]
+  have hn := noNet hc hf
+  rcases hd : decodeTransaction fork bytes with e | tx
+  · cases raw <;> simp [Except.mapError, bind, Except.bind, hn]
+  · -- The plain form, checked for blobs.
+    have hType : tx.type ≠ 3 := fun h3 => hc ⟨(head hd).mp h3, by
+      have hFork := (encodeTransaction_of_decodeTransaction hd).2
+      have : tx.fork = .dencun := by simp [Transaction.fork, h3, typeFork]
+      exact this ▸ hFork⟩
+    cases raw with
+    | network w =>
+      simp only [hn, iff_false]
+      cases tx <;> simp [Except.mapError, bind, Except.bind, pure, Except.pure, throw, throwThe,
+        MonadExceptOf.throw] <;> split <;> simp
+    | plain t =>
+      simp only [Except.ok.injEq]
+      cases tx with
+      | blob b => exact absurd rfl hType
+      | frame f =>
+        by_cases hb : f.blobVersionedHashes = []
+        · simp [Except.mapError, bind, Except.bind, hb, pure, Except.pure, Transaction.blobHashes,
+            Transaction.type, FrameTransactions.FRAME_TX_TYPE]
+          rintro rfl
+          simp [hb]
+        · have hb' : f.blobVersionedHashes.isEmpty = false := by
+            simpa [List.isEmpty_iff] using hb
+          simp [Except.mapError, bind, Except.bind, hb', throw, throwThe, MonadExceptOf.throw]
+          rintro rfl
+          simp [Transaction.blobHashes, hb]
+      | _ =>
+        simp only [Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
+          RawTransaction.plain.injEq]
+        constructor
+        · rintro rfl
+          exact ⟨rfl, hType, rfl⟩
+        · exact fun h => h.1
 
 /-- The hash of an accepted submission is the hash of the transaction of its raw form.
 
@@ -117,22 +222,32 @@ theorem ChainView.proofsVerify_of_sendRawTransaction {v : ChainView} {bytes : By
     {h : Hash32} {w : NetworkBlobTransaction} (hok : v.sendRawTransaction bytes = .ok h)
     (hd : decodeRawTransaction (v.head.nextFork v.config) bytes = .ok (.network w)) :
     proofsVerify v.setup (v.head.nextFork v.config) w = .ok true :=
-  ((validateNetwork_eq_ok_iff _ _ _).mp (validateNetwork_of_sendRawTransaction hok hd)).2.2
+  ((validateNetwork_eq_ok_iff _ _ _).mp (validateNetwork_of_sendRawTransaction hok hd)).2.2.2
 
-/-- An accepted submission whose first byte is not 3 has the Keccak-256 hash of its bytes.
+/-- An accepted submission that is no network form has the Keccak-256 hash of its bytes.
 
-Only a blob transaction, of type 3, comes in a network form. -/
+Its first byte is not 3, and after a first byte 6 no list starts with a list.
+
+Only a blob transaction, of type 3, and a frame transaction, of type 6, come in a network form. -/
 theorem ChainView.sendRawTransaction_keccak {v : ChainView} {bytes : ByteArray} {h : Hash32}
-    (hok : v.sendRawTransaction bytes = .ok h) (hType : bytes.data[0]? ≠ some 3) :
+    (hok : v.sendRawTransaction bytes = .ok h) (hType : bytes.data[0]? ≠ some 3)
+    (hFrame : bytes.data[0]? = some FrameTransactions.FRAME_TX_TYPE →
+      Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ = false) :
     h = keccak256 bytes := by
   obtain ⟨raw, hd, hh⟩ := ChainView.sendRawTransaction_hash hok
-  unfold decodeRawTransaction at hd
-  simp only [hType, false_and, ite_false] at hd
-  rcases hdt : decodeTransaction (v.head.nextFork v.config) bytes with e | t
-  · rw [hdt] at hd
-    cases hd
-  · rw [hdt] at hd
-    cases hd
+  cases raw with
+  | network w =>
+    have hn := (decodeRawTransaction_eq_ok_iff _ _ _).mp hd
+    have h0 := getElem?_zero_of_decodeNetwork hn
+    cases hw : w.tx with
+    | blob b => simp [hw, BlobCarrier.type] at h0; exact absurd h0 hType
+    | frame f =>
+      simp only [hw, BlobCarrier.type] at h0
+      have hs := hFrame h0
+      rw [startsWithList_of_decodeNetwork hn hw] at hs
+      cases hs
+  | plain t =>
+    have hdt := ((decodeRawTransaction_eq_ok_iff _ _ _).mp hd).1
     have he := (encodeTransaction_of_decodeTransaction hdt).1
     simp only [RawTransaction.tx, transactionHash, he] at hh
     cases hh

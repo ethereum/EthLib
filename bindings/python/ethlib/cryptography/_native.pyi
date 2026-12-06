@@ -2119,11 +2119,11 @@ def tx_trace_eip3155(fork: str, chain_id: int, tx: bytes, state: bytes, env: byt
     ...
 
 def tx_network_check(fork: str, network: bytes, /) -> bytes:
-    """Check the network form of a blob transaction at the named fork."""
+    """Check the network form of a transaction with blobs at the named fork."""
     ...
 
 def tx_elided_check(fork: str, network: bytes, /) -> bytes:
-    """Check the network form of a blob transaction with its blobs elided, as eth/72 sends it."""
+    """Check the network form of a transaction with blobs, its blobs elided, as eth/72 sends it."""
     ...
 
 def rlpx_make_auth(static_key: bytes, ephemeral_key: bytes, nonce: bytes, recipient: bytes, r: bytes, iv: bytes, padding: bytes, /) -> bytes:

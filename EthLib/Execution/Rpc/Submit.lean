@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Network.Transactions
 public import EthLib.Execution.Rpc.Fees
 public import EthLib.Execution.Transactions.Inclusion
 public import EthLib.Execution.Transactions.Network
@@ -26,26 +27,44 @@ open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Transactions
 open EthLib.Serialization.JsonRpc (RpcError)
 
-/-- A transaction in its raw form: a transaction, or the network form of a blob transaction.
+/-- A transaction in its raw form: a transaction, or the network form of one that carries blobs.
 
-The raw form of a blob transaction is its network form, with its blobs, commitments and proofs. -/
+The raw form of a transaction with blobs is its network form: blobs, commitments and proofs.
+
+A blob transaction, and from Hegotá a frame transaction with versioned hashes, carries blobs. -/
 inductive RawTransaction where
-  /-- A transaction that is not a blob transaction, in the form of a block. -/
+  /-- A transaction without blobs, in the form of a block. -/
   | plain (tx : Transaction)
-  /-- A blob transaction with its blobs, commitments and proofs. -/
+  /-- A transaction with its blobs, commitments and proofs. -/
   | network (w : NetworkBlobTransaction)
 
 /-- The transaction of a raw form, without blobs, commitments or proofs. -/
 def RawTransaction.tx : RawTransaction → Transaction
   | .plain tx => tx
-  | .network w => .blob w.tx
+  | .network w => w.tx.toTransaction
 
 /-- The transaction that the raw form `bytes` holds at `fork`.
 
-From Dencun, a blob transaction must come in its network form at that fork. -/
+From Dencun, a blob transaction must come in its network form at that fork.
+
+From Hegotá, a frame transaction with versioned hashes must too.
+
+A network form of one without them is read here, and its check rejects it. -/
 def decodeRawTransaction (fork : Fork) (bytes : ByteArray) : Except NetworkError RawTransaction :=
   if bytes.data[0]? = some 3 ∧ .dencun ≤ fork then .network <$> decodeNetwork fork bytes
-  else (.plain <$> decodeTransaction fork bytes).mapError .transaction
+  -- EIP-8141: a frame transaction with blobs travels as a blob transaction does.
+  --
+  -- Its network form starts with the payload body, a list, and its plain form with the chain ID.
+  else if bytes.data[0]? = some FrameTransactions.FRAME_TX_TYPE ∧ .hegota ≤ fork ∧
+      Network.startsWithList ⟨(bytes.data.toList.drop 1).toArray⟩ then
+    .network <$> decodeNetwork fork bytes
+  else do
+    let tx ← (decodeTransaction fork bytes).mapError .transaction
+    -- EIP-8141: a frame transaction with versioned hashes comes with its blobs.
+    if let .frame frame := tx then
+      unless frame.blobVersionedHashes.isEmpty do
+        throw (.frameWithoutSidecar frame.blobVersionedHashes.length)
+    return .plain tx
 
 /-- The groups of error codes that the method lists in the source. -/
 def submitErrorGroups : List ErrorGroup :=
@@ -134,6 +153,8 @@ def networkErrorText : NetworkError → String
   | .proofRejected => "the proofs do not match the blobs"
   -- A raw transaction carries its blobs, and its check never asks for them elided.
   | .blobsNotElided _ => "the blobs are not elided"
+  | .frameWithoutBlobs => "a frame transaction without blobs comes with a sidecar"
+  | .frameWithoutSidecar _ => "a frame transaction with blobs comes without its sidecar"
 
 /-- A state in which the sender has the nonce of a transaction, when that nonce is the higher.
 

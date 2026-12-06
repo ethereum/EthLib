@@ -427,7 +427,7 @@ They are the name of the fork, the chain ID, the transaction, the state and the 
 def traceEip3155Export (args : PyValue) : Result PyValue :=
   pyExport traceEip3155Of args
 
-/-! ## The network form of blob transactions -/
+/-! ## The network form of transactions with blobs -/
 
 /-- A message for a rejection of the network form, phrased for a Python traceback. -/
 def networkMessage : NetworkError → String
@@ -441,6 +441,9 @@ def networkMessage : NetworkError → String
   | .kzg e => s!"kzg: {e.message}"
   | .proofRejected => "the proofs do not verify"
   | .blobsNotElided n => s!"the form of eth/72 holds {n} blobs, where it must elide them"
+  | .frameWithoutBlobs => "a frame transaction without versioned hashes has no network form"
+  | .frameWithoutSidecar n =>
+    s!"a frame transaction with {n} versioned hashes comes without its network form"
 
 /-- A rejection of the network form reaches Python with its code, and its message names it. -/
 instance : ExportError NetworkError where
@@ -451,21 +454,21 @@ instance : ExportError NetworkError where
   message := networkMessage
 
 /--
-Check the network form of a blob transaction at the named fork.
+Check the network form of a transaction with blobs at the named fork.
 
 It returns the bytes of the transaction alone, as a block holds it.
 -/
 @[export eth_tx_network_check]
 def networkCheckExport (fork bytes : ByteArray) : Result ByteArray := do
-  -- The network form holds up to BPO5.
-  let fork ← forkUpTo .bpo5 fork
+  -- The network form holds up to Hegotá.
+  let fork ← forkUpTo .hegota fork
   let w ← toResult none (decodeNetwork fork bytes)
   let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError NetworkError.kzg)
   toResult none (validateNetwork setup fork w)
-  toResult none ((encodeTransaction (.blob w.tx)).mapError (NetworkError.transaction ∘ .encoding))
+  toResult none ((encodeTransaction w.tx.toTransaction).mapError (NetworkError.transaction ∘ .encoding))
 
 /--
-Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.
+Check the network form of a transaction with blobs, its blobs elided, as eth/72 sends it.
 
 It returns the bytes of the transaction alone, as a block holds it.
 
@@ -475,12 +478,12 @@ The transaction itself is not checked.
 -/
 @[export eth_tx_elided_check]
 def elidedCheckExport (fork bytes : ByteArray) : Result ByteArray := do
-  -- The network form holds up to BPO5.
-  let fork ← forkUpTo .bpo5 fork
+  -- The network form holds up to Hegotá.
+  let fork ← forkUpTo .hegota fork
   -- EIP-8070 sets no fork; it elides the blobs of the form of EIP-7594, which holds from Fusaka.
   unless fork ≥ .fusaka do rejectArgument none s!"no elided blob transaction at {fork.name}"
   let w ← toResult none (decodeNetwork fork bytes)
   toResult none (validateElided w)
-  toResult none ((encodeTransaction (.blob w.tx)).mapError (NetworkError.transaction ∘ .encoding))
+  toResult none ((encodeTransaction w.tx.toTransaction).mapError (NetworkError.transaction ∘ .encoding))
 
 end EthLib.Execution.Transactions.Exports

@@ -1,4 +1,4 @@
-"""The network form of blob transactions, built from blobs and proofs of the KZG bindings."""
+"""The network form of transactions with blobs, built from blobs and proofs of the KZG bindings."""
 
 # No upstream suite holds network forms, so each case is built here.
 # The KZG bindings that make the commitments and the proofs run their own pinned vectors.
@@ -286,8 +286,61 @@ def test_elided_before_fusaka() -> None:
     _elided_check_raises("pectra", network, 0, "no elided blob transaction at pectra")
 
 
-def test_elided_after_bpo5() -> None:
+def test_elided_after_hegota() -> None:
     _, commitments = _blobs()
     body = _body([_versioned_hash(c) for c in commitments])
     network = _fusaka(body, [], commitments, _cell_proofs())
-    _elided_check_raises("glamsterdam", network, 0, "fork glamsterdam not yet specified")
+    _elided_check_raises("pq", network, 0, "fork pq not yet specified")
+
+
+# EIP-8141: a frame transaction with blobs travels in the form of EIP-7594, after its type 6.
+
+
+def _frame_body(hashes: list[rlp.Item]) -> list[rlp.Item]:
+    """The eight fields of a frame transaction, with no frame and no signature entry."""
+    return [_int(1), [], _int(0), b"\x11" * 20, [], [], [_int(10), _int(1)], hashes]
+
+
+def _frame(body: list[rlp.Item], blobs: list[bytes], commitments: list[bytes]) -> bytes:
+    return b"\x06" + rlp.encode([body, _int(1), blobs, commitments, _cell_proofs()])
+
+
+def test_frame() -> None:
+    blobs, commitments = _blobs()
+    body = _frame_body([_versioned_hash(c) for c in commitments])
+    tx = transactions.network_check("hegota", _frame(body, blobs, commitments))
+    # The transaction alone is the type 6, then the eight fields, as a block holds it.
+    assert tx == b"\x06" + rlp.encode(body)
+
+
+def test_frame_elided() -> None:
+    _, commitments = _blobs()
+    body = _frame_body([_versioned_hash(c) for c in commitments])
+    tx = transactions.elided_check("hegota", _frame(body, [], commitments))
+    assert tx == b"\x06" + rlp.encode(body)
+
+
+def test_frame_before_hegota() -> None:
+    blobs, commitments = _blobs()
+    body = _frame_body([_versioned_hash(c) for c in commitments])
+    _check_raises("glamsterdam", _frame(body, blobs, commitments), 2, "unsupportedType (type := 6)")
+
+
+def test_frame_without_blobs() -> None:
+    # A frame transaction without versioned hashes has no network form.
+    network = b"\x06" + rlp.encode([_frame_body([]), _int(1), [], [], []])
+    message = "a frame transaction without versioned hashes has no network form"
+    _check_raises("hegota", network, 107, message)
+    _elided_check_raises("hegota", network, 107, message)
+
+
+def test_frame_versioned_hash_mismatch() -> None:
+    blobs, commitments = _blobs()
+    body = _frame_body([_versioned_hash(c) for c in reversed(commitments)])
+    _check_raises(
+        "hegota",
+        _frame(body, blobs, commitments),
+        103,
+        f"commitment 0 hashes to 0x{_versioned_hash(commitments[0]).hex()}, "
+        f"not to 0x{_versioned_hash(commitments[-1]).hex()}",
+    )

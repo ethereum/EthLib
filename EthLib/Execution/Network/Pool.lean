@@ -99,8 +99,12 @@ def peerAction : InclusionError → PeerAction
   -- Any other invalid transaction: the node keeps the peer.
   | _ => .discard
 
-/-- Whether a node may send a transaction whole to its peers in a Transactions message. -/
+/-- Whether a node may send a transaction whole to its peers in a Transactions message.
+
+No blob transaction is sent whole and, from EIP-8141, no frame transaction with blobs. -/
 def mayBroadcastWhole (tx : Transaction) : Bool :=
-  mayBroadcastType tx.type
+  match tx with
+  | .frame frame => frame.blobVersionedHashes.isEmpty
+  | _ => mayBroadcastType tx.type
 
 end EthLib.Execution.Network
