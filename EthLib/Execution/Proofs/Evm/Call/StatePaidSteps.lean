@@ -396,40 +396,6 @@ theorem stateRel_setcodefromStep {evm after : Evm fork FrameGasMeter} (he : evm.
 
 /-! ## The instructions of a frame transaction -/
 
-/-- Each read of two words spends only execution gas. -/
-theorem gasSpent_twoWordRead {evm after : Evm fork FrameGasMeter}
-    (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after ∨
-      sigparamStep evm = .ok after ∨ txtraceStep evm = .ok after) :
-    GasSpent evm after := by
-  rcases h with h | h | h | h <;>
-  · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact ((gasSpent_popWord h1).trans ((gasSpent_popWord h2).trans
-      ((gasSpent_chargeGas h3).trans (gasSpent_pushWord h4))) :)
-
-/-- A copy to memory of four words of operands spends only execution gas. -/
-theorem gasSpent_fourWordCopy {evm after : Evm fork FrameGasMeter}
-    (h : (∃ base source, frameCopy base source evm = .ok after) ∨
-      eventdatacopyStep evm = .ok after) :
-    GasSpent evm after := by
-  rcases h with ⟨_, _, h⟩ | h <;>
-  · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact ((gasSpent_popWord h1).trans ((gasSpent_popWord h2).trans
-      ((gasSpent_popWord h3).trans ((gasSpent_popWord h4).trans
-        (gasSpent_chargeGasAndMemory h5)))) :)
-
 /-- APPROVE draws at most the allowance, and only when it sets the payer.
 
 That holds when each nonce consumption of the frame transaction takes at most the allowance. -/
@@ -508,26 +474,15 @@ theorem stateRel_frameStep {op : Op}
     {evm after : Evm fork FrameGasMeter} (he : evm.error = none)
     (hA : NoncesPaid allowance evm.message.txEnv)
     (hf : frameStep fork op = some f) (h : f evm = .ok after) : StateRel allowance evm after := by
-  unfold frameStep at hf
-  split at hf
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
-    case approve => exact stateRel_approveStep he hA h
-    case txparam =>
-      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact stateRel_of_gasSpent ((gasSpent_popWord h1).trans
-        ((gasSpent_chargeGas h2).trans (gasSpent_pushWord h3)) :) he
-    case framedataload => exact stateRel_of_gasSpent (gasSpent_twoWordRead (.inl h)) he
-    case frameparam => exact stateRel_of_gasSpent (gasSpent_twoWordRead (.inr (.inl h))) he
-    case sigparam => exact stateRel_of_gasSpent (gasSpent_twoWordRead (.inr (.inr (.inl h)))) he
-    case txtrace => exact stateRel_of_gasSpent (gasSpent_twoWordRead (.inr (.inr (.inr h)))) he
-    case eventdatacopy => exact stateRel_of_gasSpent (gasSpent_fourWordCopy (.inr h)) he
-    all_goals exact stateRel_of_gasSpent (gasSpent_fourWordCopy (.inl ⟨_, _, h⟩)) he
-  · cases hf
+  by_cases hop : op = .approve
+  · subst hop
+    unfold frameStep at hf
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact stateRel_approveStep he hA h
+    · cases hf
+  · exact stateRel_of_gasSpent (gasSpent_chargeRules.frameStep_keeps_of_ne_approve hf hop h) he
 
 /-! ## Each instruction -/
 

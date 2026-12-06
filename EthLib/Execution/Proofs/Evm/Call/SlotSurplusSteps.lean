@@ -504,47 +504,6 @@ theorem approveStep_state {Meter : Type} [GasMeter Meter] {evm after : Evm fork 
     rw [c.state, c.substate] at happ
     exact .inr ⟨view, _, _, _, _, hview, by rw [s5]; exact happ⟩
 
-/-- Each instruction of a frame transaction but APPROVE keeps the surplus. -/
-private theorem surplusKept_frameStep {op : Op}
-    {step : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
-    (hf : frameStep fork op = some step) (hop : op ≠ .approve)
-    {evm after : Evm fork StateGasMeter} (h : step evm = .ok after) : SurplusKept evm after := by
-  unfold frameStep at hf
-  split at hf
-  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
-    case approve => exact absurd rfl hop
-    case txparam =>
-      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (((surplusKept_popWord h1).trans (surplusKept_chargeGas h2)).trans
-        (surplusKept_pushWord h3) :)
-    all_goals first
-      | (obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-         cases h
-         exact ((((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
-           (surplusKept_chargeGas h3)).trans (surplusKept_pushWord h4) :))
-      | (obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-         obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-         cases h
-         exact ((((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
-           (surplusKept_popWord h3)).trans ((surplusKept_popWord h4).trans
-           (surplusKept_chargeGasAndMemory h5)) :))
-  · cases hf
-
 /-- From Glamsterdam, each instruction that gives the next frame pays for its slots.
 
 The frame must run, and its current account must have a nonce or code.
@@ -601,6 +560,7 @@ theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
       subst hf
       exact paysSlots_approveStep running hready h
     · cases hf
-  · exact paysSlots_of_surplusKept running (surplusKept_frameStep hf hop h)
+  · exact paysSlots_of_surplusKept running
+      (surplusKept_chargeRules.frameStep_keeps_of_ne_approve hf hop h)
 
 end EthLib.Execution.Evm
