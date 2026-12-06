@@ -1,13 +1,15 @@
 module
 
-public import EthLib.Consensus.Transition.UpgradePq
+public import EthLib.Consensus.Proofs.Transition.UpgradePq
 
 /-!
-# Proofs: the builder registry after the upgrade to PQ
+# Proofs: the builder registry at the upgrade to PQ
 
 The builders of the PQ state that the upgrade of a Heze state returns, position by position.
 
-[EIP-8530] states the rule: a builder with an eligible registration takes its leanXMSS key.
+[EIP-8530] gives a registered builder its registered leanXMSS key, in the request form.
+
+[EIP-8483] lets a later registration of a builder key replace an earlier one.
 
 A registration is eligible unless its data is the legacy key of a builder of the state.
 
@@ -16,6 +18,7 @@ A builder without an eligible registration takes the key derived from its BLS ke
 Its withdrawable epoch is then capped at the current epoch of the state being upgraded.
 
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
@@ -26,9 +29,9 @@ open Base Cryptography.Bls
 
 variable {preset : Preset}
 
-/-- The registration that the step finds for a key is the last one of the state for that key.
+/-- The registration that the builder step of the upgrade finds for a key is its last eligible one.
 
-A registration counts only if its key is not the legacy key of any builder of the state. -/
+A registration counts only if its data is not the legacy key of any builder of the state. -/
 private theorem findRev?_getBuilderPqRegistrations (pre : BeaconState preset .hegota)
     (key : BLSPubkey) :
     (getBuilderPqRegistrations pre).findRev? (·.builderPubkey == key) =
@@ -74,31 +77,14 @@ private theorem computeBuilders_getElem? (pre : BeaconState preset .hegota) :
 private theorem upgradeToPq_builders_eq {config : Config} {pre : BeaconState preset .hegota}
     {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post) :
     post.builders (by decide) = computeBuilders pre := by
-  unfold upgradeToPq at upgraded
-  simp only [bind, Except.bind] at upgraded
-  repeat (split at upgraded; · cases upgraded)
-  simp only [pure, Except.pure, Except.ok.injEq] at upgraded
-  subst upgraded
+  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
   rfl
 
 /-- After a successful upgrade to PQ, the builder registry has the same length.
 
 Each builder keeps its position, version, execution address, balance and deposit epoch.
 
-A registration for its key is eligible unless its data is the legacy key of a builder of the state.
-
-A builder with an eligible registration takes its last eligible registration's key in request form.
-
-It then keeps its withdrawable epoch.
-
-Without an eligible registration, it takes the request form of the key derived from its BLS key.
-
-Its withdrawable epoch is then capped at the current epoch of the state being upgraded.
-
-[EIP-8530] states the rule.
-
-[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
--/
+Its key and withdrawable epoch follow the rule of the module header. -/
 theorem upgradeToPq_builders {config : Config} {pre : BeaconState preset .hegota}
     {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post) :
     (post.builders (by decide)).data.size = (pre.builders (by decide)).data.size ∧

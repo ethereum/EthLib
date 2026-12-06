@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `upgradeToPq_builders` (`Consensus/Proofs/Transition/UpgradePq/Builders.lean`) states the builder registry after a successful upgrade to PQ under EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
-  The registry keeps its length, and each builder keeps its position and every field but its key and, without an eligible registration, its withdrawable epoch.
+- In Lean, `upgradeToPq_builders` (`Consensus/Proofs/Transition/UpgradePq/Builders.lean`) states the builder registry after a successful upgrade to PQ, by the key migration rule of EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  The registry keeps its length, and each builder keeps its position, version, execution address, balance and deposit epoch.
   A registration is eligible unless its data is the legacy key of a builder of the state.
   A builder with an eligible registration takes the key of its last one.
   A builder without an eligible registration takes the key derived from its BLS key.
