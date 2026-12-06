@@ -493,6 +493,8 @@ structure ChainHolds (config : Config) (start : RunStart) (step : BlockStep)
   started : startEpoch ≤ (getCurrentEpoch state).toNat
   /-- The state keeps the invariant of the state transition. -/
   invariant : Invariant state
+  /-- The state is before PQ, since the chain ends before the PQ fork epoch. -/
+  beforePq : fork < .pq
   /-- The state keeps its shape. -/
   shaped : Shaped state
   -- Before Altair, the pending attestations are as block processing stored and checked them.
@@ -618,9 +620,9 @@ private theorem ChainHolds.of_processSlot {start : RunStart} {step : BlockStep}
   obtain ⟨whistled, raised, charge⟩ := holds.charged
   obtain ⟨_, rfl⟩ := processSlot_ok computed
   have shaped := holds.shaped
-  exact ⟨holds.started, invariant, ⟨shaped.balancesMatch, shaped.participationMatches,
-    shaped.inactivityScoresMatch, shaped.capped, shaped.inside⟩, holds.wellFormed, resolved,
-    early, voted, blocksLe, bounded,
+  exact ⟨holds.started, invariant, holds.beforePq, ⟨shaped.balancesMatch,
+    shaped.participationMatches, shaped.inactivityScoresMatch, shaped.capped, shaped.inside⟩,
+    holds.wellFormed, resolved, early, voted, blocksLe, bounded,
     ⟨whistled, raised, charge.quotient, charge.slashed, charge.supply, charge.potential⟩,
     holds.exiting, holds.queued, holds.flagged⟩
 
@@ -820,7 +822,7 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       rwa [UInt64.toNat_mod, sum] at this
     -- The epoch keeps the bounds at the rewards of the epochs so far, one epoch further on.
     have epochBounded := RunBounded.of_processEpoch_of_run run cachedBounded
-      cachedHolds.invariant cachedHolds.shaped cachedHolds.resolved (by omega)
+      cachedHolds.invariant cachedHolds.beforePq cachedHolds.shaped cachedHolds.resolved (by omega)
       (by rw [cachedEpoch]; exact run.first_le_ceilingAt fits holds.started)
       (signers boundaryNat cached cachedOk) epochedOk
     have elapsed : (getCurrentEpoch { epoched with slot := next }).toNat - startEpoch =
@@ -884,7 +886,8 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       · show sharedPotential epoched _ + raised + _ ≤ _
         rw [elapsed, advancedIs]
         omega
-    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_,
+    refine ⟨⟨started, invariant, holds.beforePq, shaped, wellFormed, resolved, early, voted,
+      counted, ?_,
       ⟨whistled, raised, fresh.charge⟩, exiting, queued, flagged⟩,
       fun _ => ⟨whistled, raised, fresh⟩⟩
     rw [elapsed]
@@ -900,7 +903,8 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       rw [← UInt64.toNat_inj, UInt64.toNat_mod, sum]
       simpa using zero
     obtain ⟨-, epochSame, -, -, -, perIncrement, weight⟩ := advanceSlot_flagsKept computed insideNat
-    refine ⟨⟨started, invariant, shaped, wellFormed, resolved, early, voted, counted, ?_,
+    refine ⟨⟨started, invariant, holds.beforePq, shaped, wellFormed, resolved, early, voted,
+      counted, ?_,
       ⟨whistled, raised, ?_⟩, exiting, queued, flagged⟩,
       fun zero => absurd (by rw [← sum]; exact zero) insideNat⟩
     · rw [elapsed]
@@ -992,7 +996,15 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
   have fresh : FreshCharge start step budget startEpoch blocks after.state whistled raised := by
     refine ⟨charge.quotient, slashedEq.trans_le charge.slashed, ?_, ?_⟩ <;>
       rw [epochEq, departed] <;> omega
-  refine ⟨?_, (processUpgrades_invariant holds.invariant computed).1,
+  -- The upgrades reach PQ only at its fork epoch, after the last epoch of the chain.
+  have beforePq : after.fork < .pq := by
+    refine (processUpgrades_epoch_of_pq (.inl holds.beforePq) computed).resolve_right
+      fun late => ?_
+    have reached : config.PQ_FORK_EPOCH.toNat ≤ (getCurrentEpoch forked.state).toNat := by
+      simpa only [getCurrentEpoch, slotEq] using late
+    have := conditions.run.beforePq
+    omega
+  refine ⟨?_, (processUpgrades_invariant holds.invariant computed).1, beforePq,
     processUpgrades_shaped run.caps computed holds.shaped,
     holds.wellFormed.of_processUpgrades computed, holds.resolved.of_processUpgrades computed,
     holds.early.of_processUpgrades computed, holds.voted.of_processUpgrades computed,
@@ -1091,6 +1103,7 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
         rw [stateEpoch]
         exact Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero boundary)
       exact processEpoch_exists_ok_of_run run cachedBounded cachedHolds.invariant
+        cachedHolds.beforePq
         cachedHolds.shaped cachedHolds.wellFormed cachedHolds.resolved
         (by omega) (by omega) (by rwa [processSlot_slot cachedOk])
         (by rw [cachedEpoch]; exact run.first_le_ceilingAt fits holds.started)

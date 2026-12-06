@@ -1134,13 +1134,13 @@ private theorem retained_epoch {fork : Fork} {s t middle : BeaconState preset fo
 
 private theorem reached_exit_delay {g x z : ForkedBeaconState preset} {high : Nat}
     (shared : Run config checks g x) (pre : Run config checks x z)
-    (genesis : Genesis (config := config) (checks := checks) g)
+    (genesis : Genesis (config := config) (checks := checks) g) (early : z.fork < .pq)
     (guard : aprioriGuardAt config x high) :
     ∀ (i : Nat) (v : Validator), z.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat + 2 ≤ v.withdrawableEpoch.toNat := by
   obtain ⟨-, -, -, -, -, -, -, -, -, delay, -, -, -, -⟩ := guard
   intro i v found assigned
-  have delayed := (shared.append pre).exit_withdrawable_delay genesis i v found assigned
+  have delayed := (shared.append pre).exit_withdrawable_delay genesis early i v found assigned
   omega
 
 private theorem finite_of_earlier {z y : ForkedBeaconState preset}
@@ -1398,7 +1398,7 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
       cases step with
       | slot ok =>
         simpa using retained_slot x aElectra before delay holds.balancesMatch holds.exitsOrdered
-          (reached.activationExitOrder genesis)
+          (reached.activationExitOrder genesis (Nat.lt_trans aEarly (by decide)))
           (fun witness => reached.pendingConsolidation_invariant genesis witness (by omega))
           (registryGrows_of_chainSteps pre.chainSteps) ok added addedOk
       | @block fork s t engine signed due ok =>
@@ -1489,7 +1489,8 @@ private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState prese
   have sizes := registryGrows_of_chainSteps pre.chainSteps
   have finite := finite_of_earlier before
   rw [same] at finite before
-  have ordered := reached_exit_delay shared (pre.append inner) genesis guard
+  have ordered := reached_exit_delay shared (pre.append inner) genesis
+    (Nat.lt_trans zEarly (by decide)) guard
   have effective := run_same_epoch_effective inner same
   have exits := (run_justified_separated (shared.append pre) genesis).1.exitsOrdered
   have slashedBound := retained_slashed_bound pre caps guard (getCurrentEpoch r.state)

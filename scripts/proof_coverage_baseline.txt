@@ -92,6 +92,15 @@ touched pectra EthLib.Consensus.AttestationProof
 touched fusaka EthLib.Consensus.AttestationProof
 touched glamsterdam EthLib.Consensus.AttestationProof
 touched hegota EthLib.Consensus.AttestationProof
+touched phase0 EthLib.Consensus.AttestationSource.isFromBlock
+touched altair EthLib.Consensus.AttestationSource.isFromBlock
+touched bellatrix EthLib.Consensus.AttestationSource.isFromBlock
+touched shapella EthLib.Consensus.AttestationSource.isFromBlock
+touched dencun EthLib.Consensus.AttestationSource.isFromBlock
+touched pectra EthLib.Consensus.AttestationSource.isFromBlock
+touched fusaka EthLib.Consensus.AttestationSource.isFromBlock
+touched glamsterdam EthLib.Consensus.AttestationSource.isFromBlock
+touched hegota EthLib.Consensus.AttestationSource.isFromBlock
 touched fusaka EthLib.Consensus.AttesterSlashing.upgradeToGloas
 touched glamsterdam EthLib.Consensus.AttesterSlashing.upgradeToGloas
 touched phase0 EthLib.Consensus.BASE_REWARDS_PER_EPOCH

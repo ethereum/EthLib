@@ -910,7 +910,8 @@ private theorem previousOnlyKeys_charged_held
     · exact absurd slashed (by simp [previousOnlyKeys_unslashed member x foundU])
     · exact same
   have delayed := (shared.append (fromFin.append
-    ((pre.snoc step).append post))).exit_withdrawable_delay h.genesis v.toNat x foundU
+    ((pre.snoc step).append post))).exit_withdrawable_delay h.genesis
+        (Internal.Setting.beforePq h) v.toNat x foundU
     (by rw [life.exitEpoch set]; exact set)
   rw [← wdSame]
   have := (Internal.Setting.delay h)
@@ -1556,7 +1557,8 @@ private theorem previousOnlyKeys_uncharged_key
   obtain ⟨x, foundX, life⟩ := tailC.registryLifecycle.validators v.toNat v0 found0
   obtain rfl : x = u := Option.some.inj (foundX.symm.trans foundU)
   have exit0 := congrArg UInt64.toNat (life.exitEpoch assigned0)
-  have delayed := (shared.append fromFin).exit_withdrawable_delay h.genesis v.toNat v0 found0
+  have delayed := (shared.append fromFin).exit_withdrawable_delay h.genesis
+      (Internal.Setting.beforePq h) v.toNat v0 found0
     assigned0
   have held : (getCurrentEpoch counted).toNat < v0.withdrawableEpoch.toNat := by
     have := (Internal.Setting.delay h)

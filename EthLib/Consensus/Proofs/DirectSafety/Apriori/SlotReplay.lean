@@ -264,7 +264,7 @@ private theorem epochInput_facts {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x u)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : u.fork < .pq)
     (cached : processSlot u.state = .ok s) :
     BalancesMatch s ∧ ExitsOrdered s ∧
       PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s ∧
@@ -286,8 +286,8 @@ private theorem epochInput_facts {g x u : ForkedBeaconState preset}
   obtain ⟨_, rfl⟩ := processSlot_ok cached
   exact ⟨invariant.balancesMatch, invariant.exitsOrdered,
     run.pendingConsolidationsOrdered genesis delay,
-    run.exit_withdrawable_delay genesis,
-    run.activationExitOrder genesis,
+    run.exit_withdrawable_delay genesis early,
+    run.activationExitOrder genesis early,
     run.effectiveBalance_capped genesis caps,
     run.pendingConsolidations_apart genesis delay,
     pre.registryLifecycle.trans (.of_data rfl), start,
@@ -448,7 +448,8 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) early
   obtain ⟨matched, exits, ordered, delayed, activationOrder, capped, apartAll, startLife,
     startCurrent, finite⟩ :=
-    epochInput_facts (u := ⟨fork, s⟩) shared pre genesis caps delay twoSlots cachedOk
+    epochInput_facts (u := ⟨fork, s⟩) shared pre genesis caps delay twoSlots
+      (Nat.lt_trans early (by decide)) cachedOk
   -- The cache keeps the registry, the balances, the slot and the queue.
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   have sameEpoch : getCurrentEpoch cached = getCurrentEpoch s := by

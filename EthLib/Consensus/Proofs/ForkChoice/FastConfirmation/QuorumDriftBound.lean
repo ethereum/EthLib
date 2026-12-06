@@ -84,10 +84,10 @@ theorem quorumDrift_le_quorumReserve
     --
     -- From Gloas the type of the registry does not give it.
     --
-    -- An assumption on the run: its fork is Altair or later.
+    -- An assumption on the run: its fork is from Altair to Heze.
     --
-    -- The bounds read the epoch transition from Altair on.
-    (within : state.RegistryWithinLimit) (altair : .altair ≤ fork)
+    -- The bounds read the epoch transition from Altair on, and the pending deposits before PQ.
+    (within : state.RegistryWithinLimit) (altair : .altair ≤ fork) (early : fork < .pq)
     (bands : preset.IncrementWithinUpwardBand)
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The seed lookahead covers at least one epoch.
@@ -237,7 +237,7 @@ theorem quorumDrift_le_quorumReserve
       min headroom (crossing + (recipients + debited) * preset.upwardBand + debited * creditMax +
         transfers + depositGain) :=
     effectiveRise_le genesis history (edge.append tailP) (edge.append tailS) caps withdrawDelay
-      bands maxLookahead hysteresis within altair callEpoch next
+      bands maxLookahead hysteresis within altair early callEpoch next
       (n := nP) debitedKeys
       (debitedCard.trans (Nat.mul_le_mul_left _ blocksLe))
       (fun v off => (gainSide v off).trans

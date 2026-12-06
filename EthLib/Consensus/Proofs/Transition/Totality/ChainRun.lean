@@ -536,9 +536,9 @@ theorem RunHolds.toChainHolds_step {start : RunStart} {step : BlockStep} {budget
     intro elapsed
     cases start
     simp [RunStart.afterChain, RunStart.afterBlocks]
-  refine ⟨chain.started, chain.invariant, chain.shaped, chain.wellFormed, chain.resolved,
-    chain.early, chain.voted, chain.counted, ?_, ⟨0, 0, ?_⟩, chain.exiting, chain.queued,
-    chain.flagged⟩
+  refine ⟨chain.started, chain.invariant, chain.beforePq, chain.shaped, chain.wellFormed,
+    chain.resolved, chain.early, chain.voted, chain.counted, ?_, ⟨0, 0, ?_⟩, chain.exiting,
+    chain.queued, chain.flagged⟩
   · rw [raised]
     exact holds.bounded.raise (by omega) (Nat.le_add_right _ _)
   · exact ChainCharge.zero holds.bounded.supply holds.bounded.slashed

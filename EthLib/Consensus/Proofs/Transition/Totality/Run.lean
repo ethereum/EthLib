@@ -31,6 +31,8 @@ structure RunHolds (config : Config) (start : RunStart) (budget startEpoch : Nat
   started : startEpoch ≤ (getCurrentEpoch state).toNat
   /-- The state keeps the invariant of the state transition. -/
   invariant : Invariant state
+  /-- The state is before PQ, since the run ends before the PQ fork epoch. -/
+  beforePq : fork < .pq
   /-- The state keeps its shape. -/
   shaped : Shaped state
   /-- Each pending attestation has its slot in its epoch, a nonzero delay, and a known proposer. -/
@@ -60,9 +62,9 @@ theorem RunHolds.toChainHolds {start : RunStart} {budget startEpoch : Nat} {fork
     -- The effective balances are within the budget.
     (budgeted : effectiveBalanceSum state ≤ budget) :
     ChainHolds config start BlockStep.zero budget startEpoch 0 state := by
-  refine ⟨holds.started, holds.invariant, holds.shaped, holds.wellFormed, holds.resolved,
-    holds.early, holds.voted, Nat.zero_le _, ?_, ⟨0, 0, ?_⟩, holds.exiting, holds.queued,
-    holds.flagged⟩
+  refine ⟨holds.started, holds.invariant, holds.beforePq, holds.shaped, holds.wellFormed,
+    holds.resolved, holds.early, holds.voted, Nat.zero_le _, ?_, ⟨0, 0, ?_⟩, holds.exiting,
+    holds.queued, holds.flagged⟩
   · rw [RunStart.afterChain_zero]
     exact holds.bounded
   · -- Before any block, the chain has charged nothing.
@@ -94,9 +96,9 @@ private theorem RunHolds.of_chainHolds {start : RunStart} {budget startEpoch blo
     RunHolds config start budget startEpoch state := by
   have bounded := holds.bounded
   rw [RunStart.afterChain_zero] at bounded
-  exact ⟨holds.started, holds.invariant, holds.shaped, holds.wellFormed, holds.resolved,
-    holds.early, holds.voted, bounded, quietCurrent, quiet, holds.exiting, holds.queued,
-    holds.flagged⟩
+  exact ⟨holds.started, holds.invariant, holds.beforePq, holds.shaped, holds.wellFormed,
+    holds.resolved, holds.early, holds.voted, bounded, quietCurrent, quiet, holds.exiting,
+    holds.queued, holds.flagged⟩
 
 /-- At the end of each epoch of a run, the signers hold at most the active balance.
 
@@ -417,6 +419,7 @@ theorem runHolds_emptyGenesisState {fork : Fork} (before : fork < .altair) (star
   refine
     { started := Nat.zero_le _
       invariant := emptyGenesisState_invariant before _ _ _ _
+      beforePq := Nat.lt_trans before (by decide)
       shaped := ?_
       wellFormed := ?_
       resolved := ?_

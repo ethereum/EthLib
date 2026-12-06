@@ -2008,7 +2008,8 @@ private theorem joinedKeys_exit_late {g : ForkedBeaconState preset}
   obtain ⟨rf⟩ := h.toFin
   obtain ⟨rs⟩ := h.fromFin
   obtain ⟨rp⟩ := h.toPulled
-  have gap := Run.exit_activation_gap ((rf.append rs).append rp) h.genesis v.toNat w found far
+  have gap := Run.exit_activation_gap ((rf.append rs).append rp) h.genesis
+      (Internal.Setting.beforePq h) v.toNat w found far
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have later := UInt64.le_iff_toNat_le.mp h.later
   have shareA := Internal.activity_shared h (e := w.activationEpoch) (by omega) v.toNat
@@ -2090,7 +2091,8 @@ theorem late_or_pending (h : Setting config checks g split fin pulled anc counte
     · refine .inl ((Internal.lateB_iff config pulled anc fin i).mpr ⟨w, found, by omega, ?_⟩)
       rw [far, farNat]
       omega
-  · have eligible := Run.eligibility_le_finalized ((rf.append rs).append rp) h.genesis i w found far
+  · have eligible := Run.eligibility_le_finalized ((rf.append rs).append rp) h.genesis
+      (Internal.Setting.beforePq h) i w found far
     have eligNat : w.activationEligibilityEpoch.toNat ≤ pulled.finalizedCheckpoint.epoch.toNat :=
       UInt64.le_iff_toNat_le.mp eligible
     have finCur := UInt64.le_iff_toNat_le.mp (Internal.finalized_le_current h)
@@ -2172,14 +2174,16 @@ theorem joinedKeys_class {g : ForkedBeaconState preset}
       refine joins (by omega) ?_
       by_cases far : w.exitEpoch = FAR_FUTURE_EPOCH
       · exact .inl far
-      · exact .inr (Run.exit_activation_gap chain h.genesis v.toNat w found far)
+      · exact .inr (Run.exit_activation_gap chain h.genesis
+          (Internal.Setting.beforePq h) v.toNat w found far)
     · -- Beyond the shared window, the finalized epoch is before R's epoch.
       by_cases first : w.activationEpoch.toNat = (getCurrentEpoch pulled).toNat + 1
       · left
         refine joins first ?_
         by_cases farExit : w.exitEpoch = FAR_FUTURE_EPOCH
         · exact .inl farExit
-        · exact .inr (Run.exit_activation_gap chain h.genesis v.toNat w found farExit)
+        · exact .inr (Run.exit_activation_gap chain h.genesis
+            (Internal.Setting.beforePq h) v.toNat w found farExit)
       · rcases Internal.late_or_pending h found (by omega) (by omega) with late | pending
         · exact .inr (.inl late)
         · exact .inr (.inr (.inr (.inr pending)))
@@ -2189,7 +2193,8 @@ theorem joinedKeys_class {g : ForkedBeaconState preset}
       intro far
       rw [far, farNat] at exited
       omega
-    have gap := Run.exit_activation_gap chain h.genesis v.toNat w found exitNear
+    have gap := Run.exit_activation_gap chain h.genesis
+        (Internal.Setting.beforePq h) v.toNat w found exitNear
     have afterFin : anc.finalizedCheckpoint.epoch.toNat + 1 +
         preset.MAX_SEED_LOOKAHEAD.toNat ≤ w.exitEpoch.toNat := by
       rcases joinedKeys_exit_late h found rActive cActive uExit notActive with far | late
@@ -2455,7 +2460,8 @@ theorem previousOnlyKeys_charged (h : Setting config checks g split fin pulled a
     notFar (UInt64.toNat_inj.mp (by rw [← exitC.2, far]))
   refine Internal.exit_charged h tailC foundU assignedC (Nat.le_of_eq exitC.2) unslashedC
     (fun w foundW sameExit => ?_) flag
-  have gap := ((shared.append fromFin).append toPulled).exit_activation_gap h.genesis v.toNat w
+  have gap := ((shared.append fromFin).append toPulled).exit_activation_gap h.genesis
+      (Internal.Setting.beforePq h) v.toNat w
     foundW (sameExit ▸ assignedC)
   have exitW : w.exitEpoch.toNat = (getCurrentEpoch counted).toNat := by
     rw [sameExit]

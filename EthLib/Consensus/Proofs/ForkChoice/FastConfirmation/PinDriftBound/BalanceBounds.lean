@@ -3408,7 +3408,11 @@ theorem retained_of_exit (h : Setting config checks g split fin pulled anc count
     omega
   · have same := congrArg UInt64.toNat (kept.exitEpoch unset)
     have lastEq : last = wE := Option.some.inj (located.symm.trans foundE)
-    have delayed := (toFin.append before).exit_withdrawable_delay h.genesis i.toNat u foundU unset
+    -- The step from `m` reaches the fork of the setting, which is before PQ.
+    have mEarly : m.fork < .pq := Nat.lt_of_le_of_lt
+      (fork_le_of_chainSteps (after.chainSteps.head step.chainStep)) (Internal.Setting.beforePq h)
+    have delayed := (toFin.append before).exit_withdrawable_delay h.genesis mEarly i.toNat u
+      foundU unset
     subst lastEq
     omega
 
@@ -3745,7 +3749,7 @@ private theorem V_left (h : Setting config checks g split fin pulled anc counted
       rw [far] at activeW
       omega
     have eligible := Run.eligibility_le_finalized ((toFin.append fromFin).append toPulled)
-      h.genesis v.toNat w foundW farAct
+      h.genesis (Internal.Setting.beforePq h) v.toNat w foundW farAct
     have finCur := UInt64.le_iff_toNat_le.mp (Internal.finalized_le_current h)
     have late := (Internal.lateB_iff config pulled anc fin v.toNat).mpr ⟨w, foundW, by
       have := UInt64.le_iff_toNat_le.mp eligible

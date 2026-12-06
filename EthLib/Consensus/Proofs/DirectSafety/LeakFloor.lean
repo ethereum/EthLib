@@ -412,7 +412,8 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
       have far := UInt64.le_iff_toNat_le.mp order
       have bound := getCurrentEpoch_succ_lt_farFuture twoSlots m.state
       omega
-    · have wait := reached.exit_withdrawable_delay genesis i u atM unset
+    · have wait := reached.exit_withdrawable_delay genesis
+        (Nat.lt_of_le_of_lt step.chainStep.fork_le (Nat.lt_trans early (by decide))) i u atM unset
       simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
         UInt64.lt_iff_toNat_lt, getPreviousEpoch_toNat] at recentM
       omega

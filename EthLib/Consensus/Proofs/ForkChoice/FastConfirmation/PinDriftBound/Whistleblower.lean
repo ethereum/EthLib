@@ -593,7 +593,9 @@ private theorem created_active (h : Setting config checks g split fin pulled anc
     obtain ⟨u, found, far, reached⟩ := Step.slashed_activated step
       (Nat.le_trans electra (fork_le_of_chainSteps pre'.chainSteps)) bEarly h.caps
           (Internal.Setting.delay h) finite v.toNat
-      (((shared.append fromFin).append pre').exit_activated h.genesis v.toNat) flag
+      (((shared.append fromFin).append pre').exit_activated h.genesis
+          (Nat.lt_of_le_of_lt step.chainStep.fork_le (Nat.lt_trans bEarly (by decide))) v.toNat)
+      flag
     have := ahead a before u found far
     have := UInt64.le_iff_toNat_le.mp reached
     omega
@@ -1172,7 +1174,8 @@ private theorem newlySlashed_inactive_charged
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   have belowS := getCurrentEpoch_succ_lt_farFuture h.twoSlots split
   have activated : u.activationEpoch.toNat ≤ (getCurrentEpoch split).toNat :=
-    UInt64.le_iff_toNat_le.mp ((toFin.append fromFin).exit_activated h.genesis i u foundS unset)
+    UInt64.le_iff_toNat_le.mp ((toFin.append fromFin).exit_activated h.genesis
+        (Internal.Setting.beforePq h) i u foundS unset)
   have actAssigned : u.activationEpoch ≠ FAR_FUTURE_EPOCH := fun same => by
     rw [same] at activated
     omega
@@ -1184,8 +1187,10 @@ private theorem newlySlashed_inactive_charged
   · by_cases early : u.exitEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1
     · -- R keeps the key unslashed and exits it by its next epoch, so `exitedSlashable` counts it
       apply notES
-      have delayS := (toFin.append fromFin).withdrawable_eq_exit_delay h.genesis i u foundS cleanU
-      have delayP := ((toFin.append fromFin).append tail).withdrawable_eq_exit_delay h.genesis i w
+      have delayS := (toFin.append fromFin).withdrawable_eq_exit_delay h.genesis
+          (Internal.Setting.beforePq h) i u foundS cleanU
+      have delayP := ((toFin.append fromFin).append tail).withdrawable_eq_exit_delay h.genesis
+          (Internal.Setting.beforePq h) i w
         foundP slashedP
       have unassigned : u.exitEpoch.toNat ≠ 2 ^ 64 - 1 := fun same =>
         unset (UInt64.toNat_inj.mp (by rw [same, far]))
@@ -2233,7 +2238,8 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
   have exited := Internal.exitEpoch_toNat_lt_of_ne_far set
   have held : (getCurrentEpoch counted).toNat < w.withdrawableEpoch.toNat := by
     have delay := (((shared.append fromFin).append pre).snoc step).exit_withdrawable_delay
-      h.genesis v.toNat w foundB set
+      h.genesis (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps)
+        (Internal.Setting.beforePq h)) v.toNat w foundB set
     have shallow := h.shallow
     have near := h.near
     have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)

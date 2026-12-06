@@ -1181,6 +1181,7 @@ private theorem voter_not_withdrawn (h : Setting config checks g split fin pulle
     · have cleanP : wP.slashed = false := by simpa using slashedP
       have late := late wP foundP cleanP
       rcases Run.withdrawable_eq_exit_delay (shared.append (fromFin.append tail)) h.genesis
+          (Internal.Setting.beforePq h)
         v.toNat wP foundP cleanP with ⟨-, withdrawFar⟩ | eq
       · have := congrArg UInt64.toNat withdrawFar
         omega

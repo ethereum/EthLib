@@ -324,8 +324,9 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
     {start : RunStart} {budget epochs lastEpoch elapsed : Nat}
     {state : BeaconState preset fork}
     (conditions : RunConditions preset config start budget epochs lastEpoch)
-    -- The state keeps the invariant of the state transition.
+    -- The state keeps the invariant of the state transition, and is before PQ.
     (holds : RunBounded config start budget elapsed state) (invariant : Invariant state)
+    (early : fork < .pq)
     -- It keeps the shape and the facts on pending attestations.
     (shaped : Shaped state) (wellFormed : PendingWellFormed state)
     (resolved : PendingResolved config state)
@@ -438,7 +439,7 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
           (lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
         Nat.mul_le_mul_right _ (by omega)
       have loadRoom := conditions.loadRoom
-      exact processEpoch_total_of_electra conditions.valid electra invariant.beforePq
+      exact processEpoch_total_of_electra conditions.valid electra early
         conditions.positive
         conditions.configPositive conditions.roots conditions.bands fitted conditions.half
         conditions.lookahead conditions.members last room (by omega) (by omega)
@@ -492,6 +493,7 @@ theorem RunBounded.of_processEpoch_of_run {start : RunStart}
     {budget epochs lastEpoch elapsed : Nat} {state after : BeaconState preset fork}
     (conditions : RunConditions preset config start budget epochs lastEpoch)
     (holds : RunBounded config start budget elapsed state) (invariant : Invariant state)
+    (early : fork < .pq)
     (shaped : Shaped state) (resolved : PendingResolved config state)
     (counted : elapsed < epochs)
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
@@ -503,7 +505,7 @@ theorem RunBounded.of_processEpoch_of_run {start : RunStart}
   have budgetLt := conditions.budget_lt
   have stepLe := start.ceilingAt_succ_le (preset := preset) (budget := budget) counted
   have exitRoom := conditions.exitRoom
-  exact holds.of_processEpoch invariant conditions.aligned
+  exact holds.of_processEpoch invariant early conditions.aligned
     (holds.size_le.trans conditions.load.1) (increment_pos conditions.positive)
     conditions.fit.perIncrement (by omega)
     (max_le ((le_max_left _ _).trans conditions.effectiveStart) summedLe)

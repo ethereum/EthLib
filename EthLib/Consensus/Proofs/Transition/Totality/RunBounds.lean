@@ -156,10 +156,11 @@ The conditions of the bound on the supply must hold on the state before it. -/
 theorem RunBounded.of_processEpoch {config : Config} {checks : SignatureChecks}
     {start : RunStart} {budget elapsed : Nat}
     (holds : RunBounded config start budget elapsed state)
-    -- The state before it must keep the invariant of the state transition.
+    -- The state before it must keep the invariant of the state transition, and be before PQ.
     --
     -- The largest effective balances of the preset must be whole numbers of increments.
-    (invariant : Invariant state) (aligned : MaxEffectiveBalancesAligned preset)
+    (invariant : Invariant state) (early : fork < .pq)
+    (aligned : MaxEffectiveBalancesAligned preset)
     (within : state.RegistryWithinLimit)
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (perIncrement :
@@ -231,7 +232,7 @@ theorem RunBounded.of_processEpoch {config : Config} {checks : SignatureChecks}
         unfold exitChurnCeiling exitChurnBound
         omega
       have carriedLe := holds.exitChurn electra
-      obtain ⟨bounded, churned⟩ := processEpoch_exits_of_electra electra invariant.beforePq
+      obtain ⟨bounded, churned⟩ := processEpoch_exits_of_electra electra early
         computed within summed increment minimum maximum (ceiling := start.ceilingAt preset budget elapsed + 1)
         (by omega)
         ⟨holds.queue electra, fun validator member set => (holds.exits validator member set).trans

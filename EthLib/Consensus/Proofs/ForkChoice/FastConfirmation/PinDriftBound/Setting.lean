@@ -200,6 +200,12 @@ theorem Setting.called {g : ForkedBeaconState preset}
   obtain ⟨toPulled⟩ := h.toPulled
   exact currentEpoch_le_of_chainSteps toPulled.chainSteps
 
+/-- The fork of the setting is before PQ, since it is before Gloas. -/
+theorem Setting.beforePq {g : ForkedBeaconState preset}
+    {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
+    (h : Setting config checks g split fin pulled anc counted V) : fork < .pq :=
+  Nat.lt_trans h.early (by decide)
+
 /-- The withdrawal delay is positive, since it is at least the two epochs past the finalized one. -/
 theorem Setting.delay {g : ForkedBeaconState preset}
     {split fin pulled anc counted : BeaconState preset fork} {V : Finset ValidatorIndex}
@@ -2003,19 +2009,19 @@ theorem credited_piece {g : ForkedBeaconState preset}
       (∀ i, 0 < Internal.grossScan i high r →
       i ∈ B ∨ ∃ w, y.state.validators.data[i]? = some w ∧
         w.pubkey ∈ (x.state.currentSyncCommittee ⟨Nat.le_trans (by decide : Fork.altair ≤
-            Fork.pectra) electra, shared.beforePq genesis⟩).value.pubkeys.toList) ∧
+            Fork.pectra) electra, r.fork_lt_pq_of_lt_gloas early⟩).value.pubkeys.toList) ∧
       (∀ i, 0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i high r) →
         i ∈ D) ∧
       (∀ events, r.balanceEvents high = .ok events → ∀ i, 0 < (events.map (Internal.syncDebit
         i)).sum →
         ∃ w, y.state.validators.data[i]? = some w ∧
           w.pubkey ∈ (x.state.currentSyncCommittee ⟨Nat.le_trans (by decide : Fork.altair ≤
-            Fork.pectra) electra, shared.beforePq genesis⟩).value.pubkeys.toList) ∧
+            Fork.pectra) electra, r.fork_lt_pq_of_lt_gloas early⟩).value.pubkeys.toList) ∧
       ∀ i ∈ B, ∃ (u : ForkedBeaconState preset) (_ : Run config checks x u) (p : ValidatorIndex),
         u.fork < .glamsterdam ∧ getBeaconProposerIndex u.state = .ok p ∧ p.toNat = i := by
   classical
   have altair : .altair ≤ x.fork ∧ x.fork < .pq :=
-    ⟨Nat.le_trans (by decide : Fork.altair ≤ Fork.pectra) electra, shared.beforePq genesis⟩
+    ⟨Nat.le_trans (by decide : Fork.altair ≤ Fork.pectra) electra, r.fork_lt_pq_of_lt_gloas early⟩
   induction r with
   | nil =>
     refine ⟨∅, ∅, by simp, by simp, fun i pos => (Nat.lt_irrefl 0 pos).elim,
@@ -2249,7 +2255,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
   | zero =>
     intro x shared r electra count
     have altair : .altair ≤ x.fork ∧ x.fork < .pq :=
-      ⟨Nat.le_trans (by decide) electra, shared.beforePq genesis⟩
+      ⟨Nat.le_trans (by decide) electra, r.fork_lt_pq_of_lt_gloas early⟩
     obtain ⟨B, D, cardB, cardD, hB, hDep, hD, hP⟩ := Internal.credited_piece genesis apart shared r
       electra early delay high (by simpa using count)
     obtain ⟨S, cardS, hS⟩ := seat_positions genesis shared r altair
@@ -2269,7 +2275,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
   | succ n ih =>
     intro x shared r electra count
     have altair : .altair ≤ x.fork ∧ x.fork < .pq :=
-      ⟨Nat.le_trans (by decide) electra, shared.beforePq genesis⟩
+      ⟨Nat.le_trans (by decide) electra, r.fork_lt_pq_of_lt_gloas early⟩
     obtain ⟨m, v, pre, step, post, split, hm, hv⟩ := Run.split_at_flip r
       (fun z => (getCurrentEpoch x.state).toNat /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat <
@@ -2600,7 +2606,7 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
   generalize hnC : (getCurrentEpoch counted).toNat / P - (getCurrentEpoch fin).toNat / P = nC
     at *
   -- the current and next committees at the split
-  have keysSplit := (toFin.append fromFin).syncCommittee_keys h.genesis altairF.1
+  have keysSplit := (toFin.append fromFin).syncCommittee_keys h.genesis altairF
   generalize hLcur : (split.currentSyncCommittee altairF).value.pubkeys.toList = Lcur at *
   generalize hLnext : (split.nextSyncCommittee altairF).value.pubkeys.toList = Lnext at *
   have sizeOf : ∀ {f : Fork} (alt : .altair ≤ f ∧ f < .pq) (b : BeaconState preset f),

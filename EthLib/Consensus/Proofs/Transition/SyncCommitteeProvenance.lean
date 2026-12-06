@@ -1229,20 +1229,21 @@ theorem processAttestation_proposerLookahead {attestation : Attestation preset f
     after.proposerLookahead = state.proposerLookahead :=
   (SameSyncCommittees.processAttestation ok).2.2
 
-/-- Every sync committee key activates by the next epoch of the state that holds it. -/
+/-- From Altair to Heze, every sync committee key activates by the next epoch of its state. -/
 theorem Run.syncCommittee_activation_bounded {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (altair : .altair ≤ x.fork) :
-    (∀ key ∈ (x.state.currentSyncCommittee ⟨altair, run.beforePq genesis⟩).value.pubkeys.toList,
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (during : .altair ≤ x.fork ∧ x.fork < .pq) :
+    (∀ key ∈ (x.state.currentSyncCommittee during).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
         v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
         v.activationEpoch.toNat ≤ (getCurrentEpoch x.state).toNat + 1) ∧
-    (∀ key ∈ (x.state.nextSyncCommittee ⟨altair, run.beforePq genesis⟩).value.pubkeys.toList,
+    (∀ key ∈ (x.state.nextSyncCommittee during).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
         v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
         v.activationEpoch.toNat ≤ (getCurrentEpoch x.state).toNat + 1) := by
   have holds : SyncCommitteeKeys x.state := by
-    clear altair
+    clear during
     induction run with
     | nil => exact SyncCommitteeKeys.genesis genesis
     | snoc _ step ih =>
@@ -1255,19 +1256,20 @@ theorem Run.syncCommittee_activation_bounded {g x : ForkedBeaconState preset}
           (SyncCommitteeKeys.advanceSlot ih slotOk) upgrades
       | block engine signed _ ok =>
         exact SyncCommitteeKeys.processBlock ih (applySignedBlock_ok ok).2.1
-  exact holds ⟨altair, run.beforePq genesis⟩
+  exact holds during
 
-/-- Every sync committee key in a run from genesis has an assigned activation epoch. -/
+/-- From Altair to Heze, every sync committee key in a run from genesis has an activation epoch. -/
 theorem Run.syncCommittee_activation_assigned {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (altair : .altair ≤ x.fork) :
-    (∀ key ∈ (x.state.currentSyncCommittee ⟨altair, run.beforePq genesis⟩).value.pubkeys.toList,
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (during : .altair ≤ x.fork ∧ x.fork < .pq) :
+    (∀ key ∈ (x.state.currentSyncCommittee during).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
         v.activationEpoch ≠ FAR_FUTURE_EPOCH) ∧
-    (∀ key ∈ (x.state.nextSyncCommittee ⟨altair, run.beforePq genesis⟩).value.pubkeys.toList,
+    (∀ key ∈ (x.state.nextSyncCommittee during).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
         v.activationEpoch ≠ FAR_FUTURE_EPOCH) := by
-  obtain ⟨current, next⟩ := run.syncCommittee_activation_bounded genesis altair
+  obtain ⟨current, next⟩ := run.syncCommittee_activation_bounded genesis during
   constructor
   · intro key member
     obtain ⟨i, v, found, keyed, assigned, _⟩ := current key member
@@ -1276,19 +1278,20 @@ theorem Run.syncCommittee_activation_assigned {g x : ForkedBeaconState preset}
     obtain ⟨i, v, found, keyed, assigned, _⟩ := next key member
     exact ⟨i, v, found, keyed, assigned⟩
 
-/-- Every current and next sync committee key in a run from genesis belongs to its registry. -/
+/-- From Altair to Heze, each current and next sync committee key from genesis is registered. -/
 theorem Run.syncCommittee_keys {g x : ForkedBeaconState preset} (run : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (altair : .altair ≤ x.fork) :
-    (∀ key ∈ (x.state.currentSyncCommittee ⟨altair, run.beforePq genesis⟩).value.pubkeys.toList,
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (during : .altair ≤ x.fork ∧ x.fork < .pq) :
+    (∀ key ∈ (x.state.currentSyncCommittee during).value.pubkeys.toList,
       key ∈ validatorKeys x.state) ∧
-    (∀ key ∈ (x.state.nextSyncCommittee ⟨altair, run.beforePq genesis⟩).value.pubkeys.toList,
+    (∀ key ∈ (x.state.nextSyncCommittee during).value.pubkeys.toList,
       key ∈ validatorKeys x.state) := by
   have project (key) (found : ∃ (i : Nat) (v : Validator),
       x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
       v.activationEpoch ≠ FAR_FUTURE_EPOCH) : key ∈ validatorKeys x.state := by
     obtain ⟨i, v, read, rfl, _⟩ := found
     exact List.mem_map.mpr ⟨v, by simpa using Array.mem_of_getElem? read, rfl⟩
-  obtain ⟨current, next⟩ := run.syncCommittee_activation_assigned genesis altair
+  obtain ⟨current, next⟩ := run.syncCommittee_activation_assigned genesis during
   exact ⟨fun key member => project key (current key member),
     fun key member => project key (next key member)⟩
 

@@ -1369,7 +1369,8 @@ private theorem scheduled_reserve_le_pre {g x : ForkedBeaconState preset}
   by_cases selected : p v = true
   · have chosen := selected
     simp only [p, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at chosen
-    have ordered := shared.activationExitOrder genesis v (Array.mem_of_getElem? found)
+    have ordered := shared.activationExitOrder genesis (Nat.lt_trans early (by decide)) v
+      (Array.mem_of_getElem? found)
     have live := UInt64.lt_of_lt_of_le chosen.1 ordered
     have inactive : isActiveValidator v (getCurrentEpoch x.state) = false := by
       simp only [isActiveValidator, Bool.and_eq_false_iff, decide_eq_false_iff_not]

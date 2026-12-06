@@ -815,7 +815,8 @@ theorem ChainHolds.of_stateTransitionAcross {fork : Fork} {engine : ExecutionEng
   have pending := stateTransitionAcross_pending inclusion conditions.run.apart holds.wellFormed
     holds.resolved holds.voted holds.early computed
   refine ⟨by rw [epochEq]; exact started, (stateTransitionAcross_invariant holds.invariant
-    computed).1, shaped, pending.1, pending.2.1, pending.2.2.2, pending.2.2.1, counted, ?_,
+    computed).1, advancedHolds.beforePq, shaped, pending.1, pending.2.1, pending.2.2.2,
+    pending.2.2.1, counted, ?_,
     ⟨_, _, chargeOf budgetedAfter⟩,
     (Internal.CapStep.processBlock conditions.run.caps blockOk).slashed_exit_assigned withdrawable
       advancedHolds.exiting, advancedHolds.queued.processBlock withdrawable blockOk,

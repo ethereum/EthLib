@@ -933,8 +933,8 @@ theorem effectiveRise_le
     --
     -- The registry at `y` is within its limit.
     (hysteresis : Hysteresis R.state) (within : y.state.RegistryWithinLimit)
-    -- The fork at `P` is Altair or later.
-    (altair : .altair ≤ P.fork)
+    -- The fork at `P` is Altair or later, and before PQ.
+    (altair : .altair ≤ P.fork) (early : P.fork < .pq)
     (callEpoch : getCurrentEpoch P.state = getCurrentEpoch R.state)
     (next : (getCurrentEpoch y.state).toNat = (getCurrentEpoch R.state).toNat + 1)
     -- The premises read a block count `n` through the debited set and the sync amounts.
@@ -1310,7 +1310,7 @@ theorem effectiveRise_le
     obtain ⟨deposited, depositedOk, consolidatedOk⟩ := bind_ok_iff.mp pendingOk
     have matchedReset := resetMatch invZ.balancesMatch
     obtain ⟨pd, pdKeys, pdCard, pdOff, pdBound, pdSumFn⟩ :=
-      rise_pendingDeposits invZ.beforePq depositedOk matchedReset
+      rise_pendingDeposits early depositedOk matchedReset
     obtain ⟨result, passed, balances, -⟩ := processPendingConsolidations_pass consolidatedOk
     obtain ⟨-, csBound⟩ := passConsolidations_gain passed
     have depositedSlot : deposited.slot = reset.slot :=
@@ -1505,7 +1505,7 @@ theorem effectiveRise_le
     simp only [syncZ, sync, seatRewardZeq]
     congr 1
     simp only [seatsZ, seats]
-    have during : .altair ≤ F ∧ F < .pq := ⟨altair, invP.beforePq⟩
+    have during : .altair ≤ F ∧ F < .pq := ⟨altair, early⟩
     rw [dite_eq_left_of_eq_true (eq_true during), dite_eq_left_of_eq_true (eq_true during)]
     refine seats_eq during during ?_ (pubkeyZP i inside)
     rw [committeeZ altair altair during.2, committeeP altair altair during.2]

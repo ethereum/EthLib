@@ -4847,12 +4847,13 @@ private theorem CapStep.run_of {g s t : ForkedBeaconState preset}
       cases step with
       | block engine signed due ok =>
         exact (CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1).2.2.1 early
-          ((shared.append pre).activationExitOrder genesis) valid.exitsOrdered assigned
+          ((shared.append pre).activationExitOrder genesis (Nat.lt_trans early (by decide)))
+          valid.exitsOrdered assigned
           finiteBefore capped
           valid.balancesMatch
           (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
             (shared.append pre).chainSteps).2
-          (fun altair => ((shared.append pre).syncCommittee_activation_assigned genesis altair.1).1)
+          (fun altair => ((shared.append pre).syncCommittee_activation_assigned genesis altair).1)
           held
       | slot ok =>
         obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -4909,12 +4910,13 @@ private theorem run_scheduled_walk {g x : ForkedBeaconState preset}
       cases step with
       | block engine signed due ok =>
         exact (CapStepR.block caps.compounding (applySignedBlock_ok ok).2.1).2.2.2.2
-          before (pre.activationExitOrder genesis) valid.exitsOrdered (assigned True partials)
+          before (pre.activationExitOrder genesis (Nat.lt_trans before (by decide)))
+          valid.exitsOrdered (assigned True partials)
           capped valid.balancesMatch
           (by obtain ⟨_, _, _, _, initialized⟩ := genesis
               exact (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
                 pre.chainSteps).2)
-          (fun altair => (pre.syncCommittee_activation_bounded genesis altair.1).1)
+          (fun altair => (pre.syncCommittee_activation_bounded genesis altair).1)
           (held finiteA)
       | slot ok =>
         obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -5071,7 +5073,8 @@ private theorem preKeyCharge_epoch {f : Fork} {s t : BeaconState preset f}
       simpa only [getCurrentEpoch, slot] using finite
     have scheduleStep := epoch_schedule_step edge first
     refine ⟨scheduleStep.1, edge.slot_eq.trans slot,
-      edge.activationExitOrder valid.beforePq activationOrder, ?_, scheduleStep.2 valid checkpoint,
+      edge.activationExitOrder (Nat.lt_trans early (by decide)) activationOrder, ?_,
+      scheduleStep.2 valid checkpoint,
       ?_⟩
     · by_cases justification : k = .justification
       · subst k
@@ -5276,6 +5279,7 @@ theorem preKeyCharge_run {g x u : ForkedBeaconState preset}
       have earlyA := Nat.lt_of_le_of_lt last.forks early
       have reachable := shared.append pre
       have ordered := reachable.activationExitOrder ⟨_, _, _, phase0, initialized⟩
+        (Nat.lt_trans earlyA (by decide))
       have capped := first.capped
         (Genesis.effectiveBalance_capped ⟨_, _, _, phase0, initialized⟩)
       have targets := first.targets earlyA initialTargets
@@ -5286,7 +5290,7 @@ theorem preKeyCharge_run {g x u : ForkedBeaconState preset}
             (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
               reachable.chainSteps).2
             (fun altair => (reachable.syncCommittee_activation_assigned
-              ⟨_, _, _, phase0, initialized⟩ altair.1).1) candidate
+              ⟨_, _, _, phase0, initialized⟩ altair).1) candidate
           have summed := Finset.sum_le_sum (s := Finset.range after.validators.data.size)
             (fun i _ => charge i)
           rw [preKeyCharge_sum_range candidate a.state

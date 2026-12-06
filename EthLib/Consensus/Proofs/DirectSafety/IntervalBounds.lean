@@ -54,10 +54,13 @@ theorem funding_step_of_run {g a b : ForkedBeaconState preset}
         config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
       (added.map fundingCredit).sum := by
   have holds := (run_justified_separated reachable genesis).1
+  -- The step ends before Gloas, so it starts before PQ.
+  have aEarly : a.fork < .pq :=
+    Nat.lt_of_le_of_lt step.chainStep.fork_le (Nat.lt_trans before (by decide))
   cases step with
   | slot ok =>
     exact funding_slot before delay holds.balancesMatch holds.exitsOrdered
-      (reachable.activationExitOrder genesis)
+      (reachable.activationExitOrder genesis aEarly)
       (fun witness => reachable.pendingConsolidation_invariant genesis witness (by omega))
       ok added addedOk
   | block engine signed due ok =>

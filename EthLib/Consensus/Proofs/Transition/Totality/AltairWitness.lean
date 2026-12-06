@@ -162,6 +162,7 @@ theorem runHolds_altairWitnessState :
   refine
     { started := by rw [witness_epoch]
       invariant := ?_
+      beforePq := by decide
       shaped := ?_
       wellFormed := fun before => (altair before).elim
       resolved := fun before => (altair before).elim
@@ -181,7 +182,7 @@ theorem runHolds_altairWitnessState :
       fun validator member => by
         rw [witness_validators, Array.mem_singleton] at member
         subst member
-        exact ⟨rfl, rfl⟩, by decide⟩
+        exact ⟨rfl, rfl⟩⟩
     · unfold BalancesMatch
       rw [witness_balances, witness_validators]
       rfl

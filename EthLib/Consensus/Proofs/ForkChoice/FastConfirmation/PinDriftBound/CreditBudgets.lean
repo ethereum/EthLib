@@ -1899,7 +1899,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     exact Bool.false_ne_true isActive
   · have run := shared.snoc (Step.block engine signed due ok)
     obtain ⟨j, w', found', keyed, assigned, late⟩ :=
-      (run.syncCommittee_activation_bounded genesis altair.1).1 w.pubkey seat
+      (run.syncCommittee_activation_bounded genesis altair).1 w.pubkey seat
     obtain rfl := (run.pubkeysDistinct genesis).index_eq found found' keyed.symm
     obtain rfl := Option.some.inj (found.symm.trans found')
     rcases notSeated w found with far | later
@@ -2039,7 +2039,8 @@ private theorem activated_ordered (h : Setting config checks g split fin pulled 
   by_cases exit : vy.exitEpoch = FAR_FUTURE_EPOCH
   · rw [exit]
     omega
-  · have gap := (toFin.append (fromFin.append tailC)).exit_activation_gap h.genesis v.toNat vy
+  · have gap := (toFin.append (fromFin.append tailC)).exit_activation_gap h.genesis
+      (Internal.Setting.beforePq h) v.toNat vy
       found exit
     omega
 
@@ -2885,7 +2886,8 @@ theorem late_of_withdrawable (h : Setting config checks g split fin pulled anc c
       w.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
   obtain ⟨shared⟩ := h.toFin
   have far := getCurrentEpoch_succ_lt_farFuture h.twoSlots pulled
-  rcases Run.withdrawable_eq_exit_delay (shared.append (fromFin.append tail)) h.genesis i w found
+  rcases Run.withdrawable_eq_exit_delay (shared.append (fromFin.append tail)) h.genesis
+      (Internal.Setting.beforePq h) i w found
     clean with ⟨exitFar, -⟩ | eq
   · have := congrArg UInt64.toNat exitFar
     have farEq : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
@@ -3037,8 +3039,8 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
         omega
       · have clean : u.slashed = false := by simpa using flag
         have farBound := getCurrentEpoch_succ_lt_farFuture h.twoSlots pulled
-        rcases (shared.append (toC.append toM1)).withdrawable_eq_exit_delay h.genesis v.toNat u
-          foundU clean with ⟨-, far⟩ | eqW
+        rcases (shared.append (toC.append toM1)).withdrawable_eq_exit_delay h.genesis
+            (Nat.lt_trans low (by decide)) v.toNat u foundU clean with ⟨-, far⟩ | eqW
         · rw [far]
           omega
         · by_cases assigned : u.exitEpoch = FAR_FUTURE_EPOCH
@@ -3050,12 +3052,13 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
               rw [← mmEq]
               exact life.exitEpoch assigned
             rcases (shared.append (toC.append (pre.append pre'))).withdrawable_eq_exit_delay
-              h.genesis v.toNat valM foundM cleanM with ⟨farM, -⟩ | exactM
+                h.genesis (Internal.Setting.beforePq h) v.toNat valM foundM cleanM with
+              ⟨farM, -⟩ | exactM
             · exact absurd (exM.symm.trans farM) assigned
             · have lower := (shared.append (toC.append toM1)).exit_withdrawable_delay h.genesis
-                v.toNat u foundU assigned
+                (Nat.lt_trans low (by decide)) v.toNat u foundU assigned
               have gap := (shared.append (toC.append toM1)).exit_activation_gap h.genesis
-                v.toNat u foundU assigned
+                (Nat.lt_trans low (by decide)) v.toNat u foundU assigned
               have delayPos := (Internal.Setting.delay h)
               rw [exM] at exactM
               omega

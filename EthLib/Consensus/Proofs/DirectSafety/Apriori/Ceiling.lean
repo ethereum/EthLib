@@ -787,7 +787,7 @@ theorem activeStake_le_ceiling {g x y : ForkedBeaconState preset}
 `PreU` is the pre-active stake of the validators with no assigned activation epoch. -/
 private theorem unassigned_resources_eq_pre {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (finite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH) :
+    (early : x.fork < .pq) (finite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH) :
     (∑ i ∈ Finset.range x.state.validators.data.size,
       if (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
           FAR_FUTURE_EPOCH then
@@ -795,7 +795,7 @@ private theorem unassigned_resources_eq_pre {g x : ForkedBeaconState preset}
           (min (actualBalanceAt x i)
             (withdrawalMaxEffectiveBalance preset x.fork v).toNat)).getD 0
       else 0) = unassignedPreStake x := by
-  have order := shared.activationExitOrder genesis
+  have order := shared.activationExitOrder genesis early
   unfold unassignedPreStake
   rw [funding_sum_zipIdx x.state.validators.data.toList (fun v i =>
     if !isActiveValidator v (getCurrentEpoch x.state) &&
@@ -850,7 +850,8 @@ private theorem unassigned_assignment_budget {g x u : ForkedBeaconState preset}
   have bound := shared.unassigned_assignment_resources genesis head caps aligned electra early
   dsimp only at bound
   change _ ≤ _ at bound
-  have initial := unassigned_resources_eq_pre shared genesis finite
+  have initial := unassigned_resources_eq_pre shared genesis
+    (head.fork_lt_pq_of_lt_gloas early) finite
   dsimp only [actualBalanceAt] at initial
   rw [initial] at bound
   simp only [fundingCarry, electra, ↓reduceDIte, not_not] at bound ⊢

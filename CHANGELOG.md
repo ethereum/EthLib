@@ -2069,6 +2069,18 @@ Not yet released.
   `toConsensus_ofConsensus` states that, from Hegotá, a receipt comes back through eth/69 only when it is a frame receipt exactly when its type is 6.
 - In Python, the blob fee exports take the fork `hegota`.
 
+- In Lean, `Invariant` loses its field `beforePq`, so that the fork boundary can run the upgrade to PQ: each theorem that holds only before PQ takes that bound on its run as a condition.
+  - `fork_lt_pq_of_epoch` states that the steps of a chain from a state before PQ stay before PQ until the PQ fork epoch, from `upgradeNext_epoch_of_pq`, `processUpgrades_epoch_of_pq` and `ChainStep.epoch_of_pq`.
+    `Run.beforePq` takes that the epoch of its last state is before `PQ_FORK_EPOCH`.
+    `Run.fork_lt_pq_of_lt_gloas` gives that the first state of a run is before PQ when its last state is before Gloas.
+  - `RunHolds` and `ChainHolds` gain the field `beforePq`: the upgrades keep it while the run ends before the PQ fork epoch.
+    `RunBounded.of_processEpoch`, `RunBounded.of_processEpoch_of_run` and `processEpoch_exists_ok_of_run` take that the fork is before PQ.
+  - `Run.syncCommittee_activation_bounded`, `Run.syncCommittee_activation_assigned` and `Run.syncCommittee_keys` take that the fork of the last state is from Altair to Heze, in place of from Altair.
+  - `Run.activationExitOrder`, `Run.exit_activation_gap`, `Run.exit_withdrawable_delay`, `Run.withdrawable_eq_exit_delay`, `Run.exit_activated`, `Run.eligibility_le_finalized`, `BeaconApi.validatorStatus_unique_of_run` and `BeaconApi.stateValidators_status_unique_of_run` take that the last state is before PQ, since at the upgrade to PQ a validator without a PQ registration exits.
+    Its withdrawal delay is then the delay for unregistered validators, which a configuration may set below the withdrawal delay.
+    `Run.eligibility_le_finalized` takes it too, since its proof goes through the epoch transition before PQ.
+    `Run.exitWithdrawableOrder` still holds at every fork.
+  - `effectiveRise_le`, `quorumDrift_le_quorumReserve`, `Execution.quorumDriftWithin`, `Execution.callInvariant_of_run` and `Execution.confirmedRoot_covers` take that the fork is before PQ (`PinDrift.Internal.Setting.beforePq` gives it in the setting of the pin).
 - In Lean, from PQ a pending deposit names a leanXMSS key and carries no signature, as EIP-8530 specifies.
   - From PQ the 48-byte key field of a validator holds the request form of its leanXMSS key, 16 zero bytes then the key (`requestPubkey`, `Consensus/DepositPubkey.lean`).
     The layout of PQ reads that field back from the leanXMSS key, and `Validator.KeysAt` asks for it from PQ, in place of a zero key.

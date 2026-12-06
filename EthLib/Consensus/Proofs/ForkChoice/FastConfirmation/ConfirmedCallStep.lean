@@ -871,6 +871,8 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
     (pinned : JustifiedPinned (e := e) anchorEpoch 0 0 limit)
     (signedAll : JustifiedHonestlySigned (e := e) anchorEpoch 0 limit)
     (beforeAltair : fork < .altair → QuorumDriftWithin (e := e) horizon limit)
+    -- The fork is before PQ: the quorum drift bound reads the pending deposits before PQ.
+    (early : fork < .pq)
     (band : preset.IncrementWithinUpwardBand)
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
@@ -946,7 +948,7 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
       have : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := exitWindow
       omega
     exact e.quorumDriftWithin anchored start anchorSlot slots positive genesis pre room altair
-      forkWindow bounded maxLookahead band withdrawDelay caps activation
+      early forkWindow bounded maxLookahead band withdrawDelay caps activation
   have good : Good (e := e) horizon limit := ⟨agree, finality, blocks, quorum⟩
   have anchorFacts := anchor_facts ctx
   have member : n ∈ events := List.mem_of_getElem? calls.1
@@ -1123,6 +1125,8 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 limit)
     -- An assumption on the run: before Altair its quorum drift is within each call's reserve.
     (beforeAltair : fork < .altair → QuorumDriftWithin (e := e) horizon limit)
+    -- The fork is before PQ: the quorum drift bound reads the pending deposits before PQ.
+    (early : fork < .pq)
     (band : preset.IncrementWithinUpwardBand)
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
@@ -1202,8 +1206,8 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
       room weights supply admitted half long maxAligned votes fits prompt windows fit anchored
       anchorSlot anchorBoundary start anchorEpochOk increment bounded roots unslashed ceiling
       scoreFits parameters genesis heldEarly enough terminal absent pinnedRun signedAll
-      beforeAltair band withdrawDelay caps activation forkWindow included stale reference caller
-      confirmationEpoch anchorEpochBefore upToDate atSlots calls bound
+      beforeAltair early band withdrawDelay caps activation forkWindow included stale reference
+      caller confirmationEpoch anchorEpochBefore upToDate atSlots calls bound
       (obligations i n fcr after calls)
       -- The run's calls are ordered in time, so an earlier call is also by the limit.
       (fun i' lt n' fcr' after' prev => earlier i' lt prev
@@ -1295,6 +1299,8 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 limit)
     -- An assumption on the run: before Altair its quorum drift is within each call's reserve.
     (beforeAltair : fork < .altair → QuorumDriftWithin (e := e) horizon limit)
+    -- The fork is before PQ: the quorum drift bound reads the pending deposits before PQ.
+    (early : fork < .pq)
     (band : preset.IncrementWithinUpwardBand)
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
@@ -1364,7 +1370,7 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
       room weights supply admitted half long maxAligned votes fits prompt windows fit anchored
       anchorSlot anchorBoundary start anchorEpochOk increment bounded roots unslashed ceiling
       scoreFits parameters genesis enough terminal absent pinned pinOrGuard anchorHeader
-      anchorZero delay byzantine beforeAltair band withdrawDelay caps activation forkWindow
+      anchorZero delay byzantine beforeAltair early band withdrawDelay caps activation forkWindow
       included stale reference caller confirmationEpoch anchorEpochBefore upToDate atSlots
       obligations calls (timeLe _ _ calls.1) with
       holds | bad

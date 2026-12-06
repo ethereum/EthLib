@@ -158,7 +158,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
       scoreFits parameters genesis enough terminal absent
       (fun window => pinned (Nat.lt_of_not_le fun electra => window ⟨electra, before⟩))
       (fun electra _ => pinOrGuard electra)
-      anchorHeader anchorZero delay byzantine drift band
+      anchorHeader anchorZero delay byzantine drift (Nat.lt_trans before (by decide)) band
       withdrawDelay caps activation forkWindow included stale reference
       caller confirmationEpoch anchorEpochBefore upToDate atSlots obligations calls bound with
       holds | bad

@@ -2314,7 +2314,7 @@ private theorem balanceDrift_admission_step {g x y : ForkedBeaconState preset}
   cases step with
   | block engine signed due ok =>
     have funded := admissionFunded_block early matched
-      (fun altair => (run.syncCommittee_keys genesis altair.1).1)
+      (fun altair => (run.syncCommittee_keys genesis altair).1)
       (applySignedBlock_ok ok).2.1 i absent
     simp only [Step.balancePath, pathCredits, zero, Nat.sub_zero, Nat.add_zero]
     exact max_le funded (Nat.le_refl _)

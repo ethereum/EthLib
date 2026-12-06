@@ -3083,7 +3083,7 @@ theorem processJustificationAndFinalization_keeps
 def JustifiedSettled (state : BeaconState preset fork) : Prop :=
   state.currentJustifiedCheckpoint.epoch ≤ getPreviousEpoch state
 
-/-- The properties that each valid block keeps; they hold only before PQ, which no upgrade reaches.
+/-- The properties that each valid block keeps.
 
 The fifth one says that each effective balance is a whole number of increments.
 
@@ -3110,10 +3110,6 @@ structure Invariant (state : BeaconState preset fork) : Prop where
   registryIndexable : state.RegistryIndexable
   -- Each validator holds zero in the keys that the layout of the fork omits.
   keysOfFork : KeysOfFork state
-  -- The fork is before PQ, since the fork boundary never upgrades to PQ.
-  --
-  -- This field goes when the fork boundary runs the upgrade to PQ.
-  beforePq : fork < .pq
 
 theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
     Invariant after where
@@ -3135,7 +3131,6 @@ theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
   partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
   registryIndexable := frame.registryIndexable holds.registryIndexable
   keysOfFork := frame.keysOfFork holds.keysOfFork
-  beforePq := holds.beforePq
 
 /-- Justification and finalization keep the checkpoints in order, and the finalized epoch rises.
 
@@ -3302,7 +3297,7 @@ theorem advanceSlot_invariant (holds : Invariant state)
     have indexable := processEpoch_registryIndexable cachedHolds.registryIndexable epochedOk
     have keys := processEpoch_keysOfFork cachedHolds.keysOfFork epochedOk
     refine ⟨⟨balancesMatch, exitsOrdered, ordered, ?_, whole, inside, builderInside,
-      partialsInside, indexable, keys, holds.beforePq⟩, ?_⟩
+      partialsInside, indexable, keys⟩, ?_⟩
     · have current' := UInt64.le_iff_toNat_le.mp current
       rw [getCurrentEpoch_toNat, cachedFrame.slot] at current'
       unfold JustifiedSettled
@@ -3314,8 +3309,8 @@ theorem advanceSlot_invariant (holds : Invariant state)
   · have step := nextSlot_epoch_of_inside sum notBoundary
     refine ⟨⟨cachedHolds.balancesMatch, cachedHolds.exitsOrdered, cachedHolds.ordered, ?_,
       cachedHolds.aligned, cachedHolds.sweepStartInside, cachedHolds.builderSweepStartInside,
-      cachedHolds.partialWithdrawalsInside, cachedHolds.registryIndexable, cachedHolds.keysOfFork,
-      holds.beforePq⟩, ?_⟩
+      cachedHolds.partialWithdrawalsInside, cachedHolds.registryIndexable,
+      cachedHolds.keysOfFork⟩, ?_⟩
     · have settled := UInt64.le_iff_toNat_le.mp holds.settled
       rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat] at settled
       unfold JustifiedSettled

@@ -1318,7 +1318,7 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   have funded := funding_epoch zEarly delay
     ((frame_processSlot cachedZOk).balancesMatch holds.balancesMatch)
     ((frame_processSlot cachedZOk).exitsOrdered holds.exitsOrdered)
-    (by rw [cachedZEq]; exact shared.activationExitOrder genesis)
+    (by rw [cachedZEq]; exact shared.activationExitOrder genesis (Nat.lt_trans zEarly (by decide)))
     (by rw [cachedZEq]; exact fun witness =>
       shared.pendingConsolidation_invariant genesis witness (by omega))
     epochOk epochEvents epochReplay

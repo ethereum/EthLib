@@ -245,7 +245,6 @@ theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork
   partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
   registryIndexable := frame.registryIndexable holds.registryIndexable
   keysOfFork := frame.keysOfFork holds.keysOfFork
-  beforePq := frame.beforePq
 
 /-! ## The upgrades -/
 

@@ -142,6 +142,74 @@ theorem ChainStep.slot_or_block {fork : Fork} {state after : BeaconState preset 
     cases second
     exact .inr ⟨engine, signed.message, blockOk⟩
 
+/-- An upgrade that reaches PQ runs at a slot of the PQ fork epoch. -/
+theorem upgradeNext_epoch_of_pq {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (due : upgradeDue config pre = true) (computed : upgradeNext config checks pre = .ok post)
+    (later : .pq ≤ post.val.fork) :
+    computeEpochAtSlot preset pre.state.slot = config.PQ_FORK_EPOCH := by
+  have next := upgradeNext_fork computed
+  obtain ⟨fork, state⟩ := pre
+  -- Only Heze has PQ as its next fork; every other fork has an earlier next fork, or none.
+  cases fork
+  case hegota =>
+    -- At Heze the upgrade is due only at the first slot of the PQ fork epoch.
+    simp only [upgradeDue, Config.nextFork, Option.any_some, Bool.and_eq_true, beq_iff_eq] at due
+    exact due.2
+  all_goals simp only [Config.nextFork, Option.map_some, Option.map_none, Option.some.injEq,
+    reduceCtorEq] at next
+  all_goals exact absurd (next ▸ later) (by decide)
+
+/-- Upgrades reach PQ only at a slot of the PQ fork epoch or later. -/
+theorem processUpgrades_epoch_of_pq {forked after : ForkedBeaconState preset}
+    (holds : forked.fork < .pq ∨
+      config.PQ_FORK_EPOCH.toNat ≤ (computeEpochAtSlot preset forked.state.slot).toNat)
+    (computed : processUpgrades config checks forked = .ok after) :
+    after.fork < .pq ∨
+      config.PQ_FORK_EPOCH.toNat ≤ (computeEpochAtSlot preset after.state.slot).toNat := by
+  refine processUpgrades_induction_due (property := fun state => state.fork < .pq ∨
+      config.PQ_FORK_EPOCH.toNat ≤ (computeEpochAtSlot preset state.state.slot).toNat)
+    (fun {_ post} due held stepOk => ?_) holds computed
+  -- Each upgrade keeps the slot.
+  rw [(upgradeFrame_upgradeNext stepOk).slot]
+  rcases held with - | late
+  · by_cases early : post.val.fork < Fork.pq
+    · exact .inl early
+    · exact .inr (Nat.le_of_eq (congrArg UInt64.toNat
+        (upgradeNext_epoch_of_pq due stepOk (Nat.le_of_not_lt early))).symm)
+  · exact .inr late
+
+/-- A step of a chain reaches PQ only at the PQ fork epoch or later. -/
+theorem ChainStep.epoch_of_pq {x y : ForkedBeaconState preset} (step : ChainStep config checks x y)
+    (holds : x.fork < .pq ∨ config.PQ_FORK_EPOCH.toNat ≤ (getCurrentEpoch x.state).toNat) :
+    y.fork < .pq ∨ config.PQ_FORK_EPOCH.toNat ≤ (getCurrentEpoch y.state).toNat := by
+  cases step with
+  | slot computed =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+    refine processUpgrades_epoch_of_pq (forked := ⟨x.fork, advanced⟩) ?_ upgraded
+    -- One slot moves the slot on by one, so the epoch does not go back.
+    have slot := advanceSlot_slot advancedOk
+    refine holds.imp id fun late => Nat.le_trans late ?_
+    simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div] at late ⊢
+    rw [slot]
+    exact Nat.div_le_div_right (Nat.le_succ _)
+  | block engine signed _ computed =>
+    -- A block keeps the slot and the fork.
+    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+    simp only [getCurrentEpoch, (frame_processBlock blockOk).slot] at holds ⊢
+    exact holds
+
+/-- Steps of a chain from a state before PQ stay before PQ until the PQ fork epoch. -/
+theorem fork_lt_pq_of_epoch {x y : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) x y) (before : x.fork < .pq)
+    (early : (getCurrentEpoch y.state).toNat < config.PQ_FORK_EPOCH.toNat) : y.fork < .pq := by
+  have reach : y.fork < .pq ∨ config.PQ_FORK_EPOCH.toNat ≤ (getCurrentEpoch y.state).toNat := by
+    clear early
+    induction steps with
+    | refl => exact .inl before
+    | tail _ step more => exact step.epoch_of_pq more
+  exact reach.resolve_right (Nat.not_le_of_lt early)
+
 /-- A step of a chain keeps a state before PQ before PQ, since the upgrade to PQ throws. -/
 theorem fork_lt_pq_chainStep {x y : ForkedBeaconState preset} (step : ChainStep config checks x y)
     (before : x.fork < .pq) : y.fork < .pq := by

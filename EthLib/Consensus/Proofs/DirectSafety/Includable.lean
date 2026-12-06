@@ -333,9 +333,9 @@ private theorem slashable_of_active {config : Config} {checks : SignatureChecks}
 
 This holds for the validator at its position in the turn, if it is unslashed there. -/
 private theorem slashable_of_nextEpoch {config : Config} {checks : SignatureChecks}
-    -- The state `x` is reached by a run from a genesis of deposits.
+    -- The state `x` is reached by a run from a genesis of deposits, and is before PQ.
     {g x : ForkedBeaconState preset} (shared : Run config checks g x)
-    (genesis : Genesis config checks g)
+    (genesis : Genesis config checks g) (early : x.fork < .pq)
     -- The withdrawal delay must be positive.
     (withdrawableDelay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The validator at position `i` of `x` is activated by the epoch of `x`.
@@ -411,16 +411,16 @@ private theorem slashable_of_nextEpoch {config : Config} {checks : SignatureChec
       exact slashable_of_active turned ordered epochTurn midFound midActiveNext currentFound
         unslashed
     · -- An exit set by `advanced` is after the epoch of `x`, and the delay follows it.
-      have delay := extended.exit_withdrawable_delay genesis i mid midFound midFar
+      have delay := extended.exit_withdrawable_delay genesis early i mid midFound midFar
       have rises := (stays.withdrawable midFar).1
       have exitAfter := UInt64.lt_iff_toNat_lt.mp midActive.2
       rw [UInt64.le_iff_toNat_le] at rises
       exact ofLate (by omega)
   · -- An exit set at `x` is kept, and its withdrawable epoch is the delay after it.
-    have exact := shared.withdrawable_eq_exit_delay genesis i validator found xUnslashed
+    have exact := shared.withdrawable_eq_exit_delay genesis early i validator found xUnslashed
     have midExit := midLife.exitEpoch far
     have midFar : mid.exitEpoch ≠ FAR_FUTURE_EPOCH := by rw [midExit]; exact far
-    have delay := extended.exit_withdrawable_delay genesis i mid midFound midFar
+    have delay := extended.exit_withdrawable_delay genesis early i mid midFound midFar
     have rises := (stays.withdrawable midFar).1
     rw [UInt64.le_iff_toNat_le] at rises
     rw [midExit] at delay
@@ -500,10 +500,10 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
     (bounded : BlockBounded limits block.body)
     -- Its body contains the slashing of the validator by those votes, at a position.
     (atJ : block.body.attesterSlashings.data.toList[j]? =
-      some (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters (shared.beforePq genesis))) :
+      some (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters holds.beforePq)) :
     ∃ later, turn.validators.data[i]? = some later ∧ later.pubkey = validator.pubkey ∧
       (later.slashed = true ∨ ∃ after, processAttesterSlashing config checks turn
-        (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters (shared.beforePq genesis)) =
+        (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters holds.beforePq) =
           .ok after) := by
   -- The registry of `x` is within its limit, so the position is the index.
   have registry : x.state.RegistryWithinLimit :=
@@ -592,14 +592,14 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
           block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by omega
       obtain ⟨blockWithin, signers, withdrawableNext⟩ := crossing crossed
       refine ⟨blockWithin, signers, fun unslashed => slashable_of_nextEpoch shared genesis
-        withdrawable found lifetime.1 slots (by omega)
+        holds.beforePq withdrawable found lifetime.1 slots (by omega)
         (fun flag => advancedEpoch ▸ withdrawableNext flag) turned ordered epochTurn
         currentFound unslashed⟩
   refine ⟨current, currentFound, currentKey, ?_⟩
   cases slashedFlag : current.slashed
   · right
     have slashable := slashableTurn slashedFlag
-    have bls : x.fork < .pq := shared.beforePq genesis
+    have bls : x.fork < .pq := holds.beforePq
     -- The versions and the genesis root of the turn are those of the signatures.
     obtain ⟨hash, time, deposits, _, initialized⟩ := genesis
     obtain ⟨run1⟩ := pair.run1
@@ -765,12 +765,12 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
         BlockBounded limits block.body →
         -- Its body contains the slashing of that validator by those votes, at a position.
         block.body.attesterSlashings.data.toList[j]? =
-          some (singleAttesterSlashing index d1 d2 s1 s2 attesters (shared.beforePq genesis)) →
+          some (singleAttesterSlashing index d1 d2 s1 s2 attesters holds.beforePq) →
         -- At the state that those steps reach, the validator still has the key.
         ∃ later, getValidator turn index = .ok later ∧ later.pubkey = key ∧
           -- The slashing succeeds there, or else the validator is already slashed there.
           (later.slashed = true ∨ ∃ after slashed, processAttesterSlashing config checks turn
-            (singleAttesterSlashing index d1 d2 s1 s2 attesters (shared.beforePq genesis)) =
+            (singleAttesterSlashing index d1 d2 s1 s2 attesters holds.beforePq) =
               .ok after ∧
               -- Right after that operation, the validator still has the key and is slashed.
               getValidator after index = .ok slashed ∧ slashed.pubkey = key ∧
