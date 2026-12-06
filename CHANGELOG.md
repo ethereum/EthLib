@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Proofs/DirectSafety/IndexSafety.lean` states the four headline bounds of direct accountable safety counted by index: `accountable_safety_indices`, `accountable_safety_third_indices`, `accountable_safety_signed_indices` and `accountable_safety_signed_third_indices`.
+  Each has the hypotheses of its form keyed by BLS key, and weighs the unslashed active indices of the last common state against the accountable indices, or against `signedConflictIndices`, with `indexWeight`.
+  The keys of a run from genesis are distinct, so each follows from its keyed form through the stake equalities; the keyed statements do not change.
+  The BLS key field of a validator holds the request form of its leanXMSS key from PQ, not a BLS key; two docstrings that called every such key zero now say it holds the request form of the leanXMSS key.
+
 - In Lean, `Consensus/Proofs/DirectSafety/Indices.lean` names a validator of accountable safety by its index in the registry of the shared prefix, the first step toward accountable safety at PQ, where the upgrade rewrites each validator key from the registrations of its own chain.
   `AccountableAt` and `accountableIndices` are the index forms of `Accountable` and `accountableKeys`; an index past the registry of the last common state is never accountable, since each branch appends its own validators.
   With distinct BLS keys at the last common state, `accountableKeys_eq_image` gives the accountable keys as the keys of the accountable indices, and `stake_accountableKeys` and `stake_unslashedKeys` give equal stakes, weighed by index with `indexWeight`.

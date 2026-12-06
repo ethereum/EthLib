@@ -114,7 +114,12 @@ The genesis block has no proposer, so its signature is not checked.
 
 The fork of the block chooses the scheme: BLS before PQ, leanXMSS from PQ.
 
-The key is the one that the anchor state holds, so an anchor state at PQ holds zero BLS keys.
+The key is the one that the anchor state holds.
+
+An anchor state at PQ holds in the BLS key field of each validator the request form of its
+leanXMSS key, not a BLS key.
+
+Its first byte is zero, so it is no compressed BLS key.
 
 So with such an anchor a block before PQ fails, and no rule of the specification covers this.
 

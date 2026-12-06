@@ -205,7 +205,9 @@ The two roots differ, so the two signatures are two signatures, not one.
 
 The validator with `key` signs two headers with BLS before PQ, and with a leanXMSS key from PQ.
 
-From PQ every BLS key of the registry is zero, so the BLS key names the validator only before PQ. -/
+From PQ the BLS key field holds the request form of the leanXMSS key, not a BLS key.
+
+So the BLS key of the registry names the signer of a BLS signature only before PQ. -/
 def SignedConflict (config : Config) (genesisRoot : Root) (reference : ForkedBeaconState preset)
     (signed : BLSPubkey → ByteArray → Prop) (xmssSigned : XMSSPubkey → Bytes32 → Prop)
     (key : BLSPubkey) : Prop :=
