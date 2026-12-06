@@ -17,6 +17,7 @@ Not yet released.
   From PQ, `verifyAggregates_constructAggregateOfSingleAttestations` (`Consensus/Proofs/HonestAggregateSignatures.lean`) shows that the proof of an aggregate of honest single attestations passes the check of its statements, when each signer's leanXMSS key accepts its signatures at the leaf used.
   `getAttestationStatements_constructAggregateOfSingleAttestations` gives the one statement of such an aggregate: the leanXMSS keys of the members that attest, in committee order, on the signing root of the data.
   `getAttestationStatements_of_attesterShuffle` reads the statements from the shuffle of the epoch, as gossip does.
+  `aggregateSignaturesOutcome_constructAggregateOfSingleAttestations` closes the loop on gossip: from PQ the topic of aggregates accepts the aggregator and the STARK proof of an honest aggregate, so that the checks after them decide the outcome.
   `Consensus/Proofs/XmssClaimSet.lean` gives checks and a prover of the claim-set kind, from any check and signer of one signature, that meet both `XMSSProver.ProveCompleteOn` and `XMSSProver.MergeSoundOn` (`claimSet_proveCompleteOn`, `claimSet_mergeSoundOn`) and reject a proof with no entry.
 
 - In Lean, `computeAggregationCommitteeOf_first_at_cap` (`Consensus/Proofs/AggregationCommittee.lean`) concerns the aggregation committees of EIP-8530 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).

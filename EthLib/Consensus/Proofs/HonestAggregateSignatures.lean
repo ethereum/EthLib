@@ -746,4 +746,84 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
   simpa using validateAggregateInCommittee_eq_accept bls rootOf head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
 
+/-- From PQ gossip accepts the aggregator and the STARK proof of an honest aggregate.
+
+The aggregate joins single attestations of honest signers, and its proof proves their signatures.
+
+The checks read the state of the construction, with the shuffle of the epoch of the slot.
+
+The aggregator is in the aggregation committee, and signs at the leaf of aggregates of the slot.
+
+Each leanXMSS key must accept the signatures of its secret key at the leaf used.
+
+The prover of the aggregator must prove the signatures it is given.
+
+The checks that follow then decide the outcome. -/
+theorem aggregateSignaturesOutcome_constructAggregateOfSingleAttestations
+    {state : BeaconState preset fork} {checks : SignatureChecks} {data : AttestationData}
+    {committeeIndex : CommitteeIndex} {signers : List ValidatorIndex}
+    {key : ValidatorIndex → Signatures.SecretKey} {prover aggregator : XMSSProver}
+    {xmssKey : ValidatorIndex → Since .pq fork Bytes32} {singles : List (SingleAttestation fork)}
+    {aggregate : Attestation preset fork} {signatures : Array XMSSSignature}
+    {proof : AttestationProof preset} {aggregatorIndex : ValidatorIndex}
+    {aggregatorKey : Signatures.SecretKey} {blsKey : Until .pq fork Signatures.SecretKey}
+    {aggregatorXmssKey : Since .pq fork Bytes32} {message : AggregateAndProof preset fork}
+    {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
+    {committee : Array ValidatorIndex} {participants : List ValidatorIndex}
+    {active : Array ValidatorIndex} {shuffled : Array UInt64} {members : AggregationCommittee}
+    {owner : Validator} {leaf : UInt64} {next : Unit → Except ForkChoiceError ValidationResult}
+    (pq : .pq ≤ fork)
+    (honest : List.Forall₂ (fun index single =>
+      constructSingleAttestation config state prover data committeeIndex index (fun _ => key index)
+        (xmssKey index) = .ok single)
+        signers (singles.filter fun single =>
+          single.data = data ∧ single.committeeIndex = committeeIndex))
+    (keyPairs : ∀ index ∈ signers, ∃ validator, getValidator state index = .ok validator ∧
+      ∀ leaf, computeXmssAttestationLeafIndex data.target.epoch = .ok leaf → ∀ root,
+        checks.xmss.verify validator.xmssPubkey root (prover.sign (xmssKey index pq) leaf root) =
+          true)
+    (proves : aggregator.ProveCompleteOn checks.xmss)
+    (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
+      .ok aggregate)
+    (signaturesOf : getAggregateXmssSignatures config state pq data committeeIndex singles =
+      .ok signatures)
+    (proved : getAggregateStark config state pq aggregator aggregate signatures = .ok proof)
+    (messageOf : getAggregateAndProof config state aggregatorIndex aggregate (fun _ => proof)
+      aggregatorKey = .ok message)
+    (signedOf : getSignedAggregateAndProof config state aggregator message blsKey
+      aggregatorXmssKey = .ok signed)
+    (shuffleOk : attesterShuffle state (computeEpochAtSlot preset data.slot) =
+      .ok (active, shuffled))
+    (membersOk : getAggregationCommittee state pq data.slot index = .ok members)
+    (selected : members.data.contains aggregatorIndex = true)
+    (ownerOk : getValidator state aggregatorIndex = .ok owner)
+    (leafOk : computeXmssLeafIndex data.slot LEAF_OFFSET_AGGREGATE_AND_PROOF = .ok leaf)
+    (ownerPair : ∀ root, checks.xmss.verify owner.xmssPubkey root
+      (aggregator.sign (aggregatorXmssKey pq) leaf root) = true)
+    (sameEpoch : data.target.epoch = computeEpochAtSlot preset data.slot) :
+    aggregateSignaturesOutcome config checks state signed index committee participants
+        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)) active
+        shuffled next =
+      next () := by
+  obtain ⟨-, -, -, -, -, sameData, -, -⟩ := constructAggregateOfSingleAttestations_spec built
+  -- The message holds the aggregator, the aggregate and its proof.
+  have notBefore : ¬fork < .pq := Nat.not_lt_of_le pq
+  simp only [getAggregateAndProof, notBefore, ↓reduceDIte, bind, Except.bind, pure, Except.pure,
+    Except.ok.injEq] at messageOf
+  subst messageOf
+  -- The aggregator signed the message, and the proof passes the check of its statements.
+  obtain ⟨sameMessage, signedByAggregator⟩ :=
+    isValidForkSignatureAtEpoch_getSignedAggregateAndProof_of_pq_le (checks := checks)
+      (pubkey := owner.pubkey) (xmssPubkey := owner.xmssPubkey) pq (by rw [sameData]; exact leafOk)
+      ownerPair (by rw [sameData]; exact sameEpoch) signedOf
+  obtain ⟨statements, stated, verified⟩ :=
+    verifyAggregates_constructAggregateOfSingleAttestations pq honest keyPairs proves built
+      signaturesOf proved
+  rw [getAttestationStatements_of_attesterShuffle pq (by rw [sameData]; exact shuffleOk)] at stated
+  rw [sameData] at stated signedByAggregator
+  unfold aggregateSignaturesOutcome
+  rw [dite_eq_left pq]
+  simp only [sameMessage, sameData, membersOk, selected, ownerOk, signedByAggregator, stated,
+    verified, Except.mapError, rejectUnless_andThenM, bind, Except.bind, ↓reduceIte]
+
 end EthLib.Consensus
