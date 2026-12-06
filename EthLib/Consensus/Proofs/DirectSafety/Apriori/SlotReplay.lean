@@ -290,7 +290,7 @@ private theorem epochInput_facts {g x u : ForkedBeaconState preset}
     run.exit_withdrawable_delay genesis early,
     run.activationExitOrder genesis early,
     run.effectiveBalance_capped genesis caps,
-    run.pendingConsolidations_apart genesis delay early,
+    run.pendingConsolidations_apart genesis,
     (pre.registryLifecycle (.inl early)).trans (.of_data rfl), start,
     UInt64.lt_iff_toNat_lt.mpr (by
       change (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat

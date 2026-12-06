@@ -173,7 +173,7 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
       | true => rfl
       | false =>
         have cutoff := initial_active_exit_cutoff tail
-          (.inl (Nat.lt_trans early (by decide))) before active after activeEnd
+          before active after activeEnd
         rw [life.exitEpoch assigned] at cutoff
         have horizon : high + 1 ≤ horizonEnd x high := by unfold horizonEnd driftHorizon; omega
         omega
@@ -211,7 +211,7 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
     have assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH := by
       intro far
       have cutoff := initial_active_exit_cutoff tail
-        (.inl (Nat.lt_trans early (by decide))) before active after inactive
+        before active after inactive
       rw [far] at cutoff
       have epochBound : (getCurrentEpoch y.state).toNat < FAR_FUTURE_EPOCH.toNat := by
         simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div]
@@ -222,7 +222,7 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
         omega
       omega
     exact (ledger.stops i).charge_of_new_exit
-      (.inl (Nat.lt_trans early (by decide))) before after unset assigned
+      before after unset assigned
   refine ⟨⟨cohort, supported, boundary, departed, rfl, rfl, rfl, rfl, retained,
     fun i => effectiveAt (ledger.stops i).state i, ?_⟩⟩
   intro i member
@@ -1184,7 +1184,7 @@ private theorem LedgerCuts.firstUpdate_regime
       by_contra assigned
       have outside := reference.2.resolve_left assigned
       have cutoff := initial_active_exit_cutoff tail
-        (.inl (Nat.lt_trans supported.2.2.2.2.1 (by decide))) initial reference.1.1 final inactive
+        initial reference.1.1 final inactive
       rw [life.exitEpoch assigned] at cutoff
       have horizon : high + 1 ≤ horizonEnd x high := by unfold horizonEnd driftHorizon; omega
       have endpoint := supported.2.2.2.2.2.1

@@ -2172,6 +2172,16 @@ Not yet released.
   So the two upgrade lemmas take, in place of `early` and `within`, that no current flag is set and the epoch is not the first when the upgrades reach PQ; the step and run lemmas drop `within`.
   `upgradeNext_quiet` is public.
 
+- In Lean, `Run.pendingConsolidations_apart`, `Run.pendingConsolidation_targets` and `Run.pendingConsolidation_sources` hold at every fork, and drop their arguments `delay` and `early`.
+  `PendingApart` now also says that each source is in the registry, and the proof of it no longer runs through `PendingConsolidationsOrdered`.
+  `PendingConsolidationsOrdered` still needs a run that ends before PQ: the upgrade lowers the exit of an unregistered source to the fork epoch, so its withdrawable epoch can exceed that exit plus the minimum withdrawal delay.
+  `joining_growth_from_admission` drops its argument `delay`.
+
+- In Lean, the departure charges of a run hold at every fork through `Run.loweredLifecycle`, a lifecycle of the registry in which a set exit epoch stays set but may fall.
+  `departureCharges_run_indices`, `Run.departure_charge_ne_of_assigned`, `PinDrift.Internal.charge_unique`, `PinDrift.Internal.stop_of_charge`, `PinDrift.Internal.step_charges_of_exits`, `Apriori.Internal.Stop.charge_of_new_exit` and `Apriori.Internal.initial_active_exit_cutoff` drop their argument `within`.
+  New lemmas: `Run.departure_charged_of_assigned`, `Run.departure_charge_assigned` and `PqMigrated.activationEpoch`.
+  The lemmas that equate a charge's epoch with the final exit keep `within`: the upgrade to PQ lowers the exit of an unregistered validator to the fork epoch, below an earlier charge.
+
 - In Lean, the run lemmas on slashed and retired validators hold at every fork, through `Run.exitStep`.
   `run_slashed_exit_assigned` drops its argument `early`, and `Run.newly_slashed_initial_exited_unwithdrawable`, `Run.newly_slashed_withdrawableEpoch`, `Run.slashed_withdrawableEpoch_mono_epoch`, `Run.slashed_withdrawable_eq`, `Run.compounding_of_exit_assigned`, `Run.retired_validator`, `epochPrefix_slashedSpan` and `newly_slashed_unwithdrawable` drop their argument `within`.
 

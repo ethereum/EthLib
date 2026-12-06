@@ -49,26 +49,23 @@ private theorem departureCharges_step_indices {x y : ForkedBeaconState preset}
       exact List.nodup_range' _
     exact List.pairwise_map.mp unique
 
-/-- A run charges each registry index at most once.
+/-- A run charges each registry index at most once, at every fork.
 
-The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
--/
+A charged exit stays set, so no later step charges it again. -/
 theorem departureCharges_run_indices {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (within : PqUncrossed x.fork y.fork) :
+    (tail : Run config checks x y) :
     (tail.departureCharges.map (·.index)).Nodup := by
   induction tail with
   | nil => simp [Run.departureCharges]
   | snoc pre step ih =>
-    obtain ⟨preWithin, stepWithin⟩ :=
-      within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
     rw [Run.departureCharges, List.map_append, List.nodup_append]
-    refine ⟨ih preWithin, departureCharges_step_indices step, ?_⟩
+    refine ⟨ih, departureCharges_step_indices step, ?_⟩
     intro i earlier j latest
     obtain ⟨one, oneMember, rfl⟩ := List.mem_map.mp earlier
     obtain ⟨two, twoMember, rfl⟩ := List.mem_map.mp latest
-    obtain ⟨v, found, assigned, _⟩ := pre.departure_charge_exit one oneMember preWithin
+    obtain ⟨v, found, assigned⟩ := pre.departure_charge_assigned one oneMember
     have single := (Run.nil.snoc step).departure_charge_ne_of_assigned
-      one.index v found assigned two (by simpa [Run.departureCharges] using twoMember) stepWithin
+      one.index v found assigned two (by simpa [Run.departureCharges] using twoMember)
     exact Ne.symm single
 
 /-- The number of validators active at the current epoch of a state. -/
@@ -692,7 +689,11 @@ private theorem pre_electra_charge_bounds {g x y : ForkedBeaconState preset}
 
 A charge names a validator whose exit was unassigned, so it is not in the cohort of `x`.
 
-The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+The run must not cross into PQ.
+
+Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+
+A charge made before then still names the earlier exit.
 -/
 private theorem charge_count_le_cohort {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (epoch : Nat) (finite : epoch ≠ FAR_FUTURE_EPOCH.toNat)
@@ -724,13 +725,13 @@ private theorem charge_count_le_cohort {x y : ForkedBeaconState preset}
       by simpa using same⟩
   have unique : (selected.map (·.index) ++ (cohort x.state).map Prod.snd).Nodup := by
     refine List.nodup_append.mpr ⟨((List.filter_sublist).map DepartureCharge.index).nodup
-      (departureCharges_run_indices tail within), positions x.state, ?_⟩
+      (departureCharges_run_indices tail), positions x.state, ?_⟩
     intro i chosen j old
     obtain ⟨charge, picked, rfl⟩ := List.mem_map.mp chosen
     obtain ⟨v, found, exit⟩ := member old
     have assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far => finite (by rw [← exit, far])
     exact tail.departure_charge_ne_of_assigned j v found assigned charge
-      (List.mem_filter.mp picked).1 within
+      (List.mem_filter.mp picked).1
   have subset : selected.map (·.index) ++ (cohort x.state).map Prod.snd ⊆
       (cohort y.state).map Prod.snd := by
     intro i inside

@@ -413,21 +413,26 @@ The later upgrades carry the slot, the registry, the queue and the earliest cons
 
 The property must cross such a carry.
 
-The upgrade must end before PQ, whose upgrade lowers the exit epochs of unregistered validators.
+The upgrade to PQ carries the queue and the size of the registry, but not the exit epochs.
+
+The property must cross that carry too.
 -/
 private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f → Prop)
     (vacuous : ∀ {f : Fork} (s : BeaconState preset f), f < .pectra → P s)
     (empty : ∀ t : BeaconState preset .pectra,
       (∀ electra, (t.pendingConsolidations electra).data.toList = []) → P t)
     (carried : ∀ {f g : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
-      (electra : .pectra ≤ f) (later : .pectra ≤ g), t.slot = s.slot →
+      (electra : .pectra ≤ f) (later : .pectra ≤ g), f < .pq → g < .pq → t.slot = s.slot →
       t.validators.data = s.validators.data →
       (t.pendingConsolidations later).data = (s.pendingConsolidations electra).data →
       t.earliestConsolidationEpoch later = s.earliestConsolidationEpoch electra → P s → P t)
+    (pq : ∀ {s : BeaconState preset .hegota} {t : BeaconState preset .pq},
+      t.validators.data.size = s.validators.data.size →
+      (t.pendingConsolidations (by decide)).data = (s.pendingConsolidations (by decide)).data →
+      P s → P t)
     {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (holds : P pre.state) (ok : upgradeNext config checks pre = .ok post)
-    (early : post.val.fork < .pq) :
+    (holds : P pre.state) (ok : upgradeNext config checks pre = .ok post) :
     P post.val.state := by
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
@@ -466,20 +471,25 @@ private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f �
     simp only [upgradeToFulu, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at upgraded
     obtain ⟨_, _, rfl⟩ := upgraded
     exact carried (s := state) (show Fork.pectra ≤ .pectra by decide)
-      (show Fork.pectra ≤ .fusaka by decide) rfl rfl rfl rfl holds
+      (show Fork.pectra ≤ .fusaka by decide)
+      (show Fork.pectra < .pq by decide) (show Fork.fusaka < .pq by decide) rfl rfl rfl rfl holds
   · obtain ⟨_, upgraded, rfl⟩ := ok
     unfold upgradeToGloas at upgraded
     obtain ⟨_, -, rest⟩ := bind_ok_iff.mp upgraded
     obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
     obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
     exact carried (s := state) (show Fork.pectra ≤ .fusaka by decide)
-      (show Fork.pectra ≤ .glamsterdam by decide) rfl rfl rfl rfl holds
+      (show Fork.pectra ≤ .glamsterdam by decide)
+      (show Fork.fusaka < .pq by decide) (show Fork.glamsterdam < .pq by decide) rfl rfl rfl rfl holds
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact carried (s := state) (show Fork.pectra ≤ .glamsterdam by decide)
-      (show Fork.pectra ≤ .hegota by decide) rfl rfl rfl rfl holds
-  · obtain ⟨_, -, rfl⟩ := ok
-    exact absurd early (Nat.lt_irrefl _)
+      (show Fork.pectra ≤ .hegota by decide)
+      (show Fork.glamsterdam < .pq by decide) (show Fork.hegota < .pq by decide) rfl rfl rfl rfl holds
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    refine pq (upgradeToPq_validators_size upgraded) ?_ holds
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    simp [upgradePqFields, carryList]
 
 /-- Every pending consolidation names a source inside the registry. -/
 def PendingSources {f : Fork} (s : BeaconState preset f) : Prop :=
@@ -1257,14 +1267,15 @@ def PendingConsolidationsOrdered (config : Config) (bound : Nat) {fork : Fork}
         -- It can withdraw only after the epoch `bound`.
         bound < v.withdrawableEpoch.toNat
 
-/-- Each pending consolidation names two different validators, and its target is in the registry. -/
+/-- Each pending consolidation names two different validators of the registry. -/
 def PendingApart {f : Fork} (s : BeaconState preset f) : Prop :=
   ∀ electra : .pectra ≤ f, ∀ c ∈ (s.pendingConsolidations electra).data.toList,
-    c.sourceIndex ≠ c.targetIndex ∧ c.targetIndex.toNat < s.validators.data.size
+    c.sourceIndex ≠ c.targetIndex ∧ c.sourceIndex.toNat < s.validators.data.size ∧
+      c.targetIndex.toNat < s.validators.data.size
 
 /-- The pending consolidations are ordered at the current epoch.
 
-Each names two different validators, and its target is in the registry.
+Each names two different validators of the registry.
 
 A slot and the upgrades keep it, and so does a block when the withdrawal delay is positive. -/
 def PendingConsolidationsSound (config : Config) {f : Fork} (s : BeaconState preset f) : Prop :=
@@ -1277,7 +1288,8 @@ private theorem PendingApart.kept {f : Fork} {s t : BeaconState preset f}
   intro electra c member
   have same : t.pendingConsolidations = s.pendingConsolidations := queue.queue
   rw [same] at member
-  exact ⟨(holds electra c member).1, Nat.lt_of_lt_of_le (holds electra c member).2 life.size_le⟩
+  obtain ⟨apart, source, target⟩ := holds electra c member
+  exact ⟨apart, Nat.lt_of_lt_of_le source life.size_le, Nat.lt_of_lt_of_le target life.size_le⟩
 
 /-- The pass of an epoch keeps a suffix of the queue and the registry, so it keeps it apart. -/
 private theorem PendingApart.consolidations {electra : .pectra ≤ fork}
@@ -1428,9 +1440,7 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
     (far : source.exitEpoch = FAR_FUTURE_EPOCH)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
-    PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after ∧
-      (PendingApart state → sourceIndex ≠ targetIndex →
-        targetIndex.toNat < state.validators.data.size → PendingApart after) := by
+    PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after := by
   have frame := frame_queueConsolidation found ok
   have sameEpoch : getCurrentEpoch after = getCurrentEpoch state :=
     congrArg (computeEpochAtSlot preset) frame.slot
@@ -1470,8 +1480,7 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
     have same := (getValidator_setValidator_of_ne run.writtenOk distinct).trans
       (getValidator_of_validators_eq churnRegistry c.sourceIndex)
     exact Option.ext fun v => by rw [← getValidator_eq_ok_iff, ← getValidator_eq_ok_iff, same]
-  refine ⟨⟨fun witness => ?_, fun witness => ?_⟩,
-    fun apart distinct inside witness c member => ?_⟩
+  refine ⟨fun witness => ?_, fun witness => ?_⟩
   · obtain ⟨unique, sources⟩ := holds.1 witness
     have absent : sourceIndex ∉ ((state.pendingConsolidations witness).data.toList.map
         (·.sourceIndex)) := by
@@ -1524,39 +1533,79 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
       · rw [List.mem_singleton.mp mem, newRead, Option.some.injEq] at read
         subst read
         refine ⟨UInt64.le_refl _, fun _ => ?_, ?_⟩ <;> simp only <;> omega
-  · -- The queue gains only the new pair.
-    change c ∈ run.pending.data.toList at member
-    rw [data, queueEq, Array.toList_push] at member
-    rcases List.mem_append.mp member with member | member
-    · exact ⟨(apart witness c member).1,
-        Nat.lt_of_lt_of_le (apart witness c member).2 frame.registryGrows⟩
-    · rw [List.mem_singleton.mp member]
-      exact ⟨distinct, Nat.lt_of_lt_of_le inside frame.registryGrows⟩
 
-private theorem request {electra : .pectra ≤ fork} {request : ConsolidationRequest}
-    (holds : PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state ∧
+end PendingConsolidationsOrdered
+
+/-- A queued consolidation keeps the queue apart, when it names two different validators.
+
+The queue gains only the new pair, and the registry only grows. -/
+private theorem PendingApart.queue {electra : .pectra ≤ fork}
+    {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
+    (holds : PendingApart state)
+    (found : state.validators.data[sourceIndex.toNat]? = some source)
+    (distinct : sourceIndex ≠ targetIndex)
+    (inside : targetIndex.toNat < state.validators.data.size)
+    (ok : queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
+    PendingApart after := by
+  have frame := frame_queueConsolidation found ok
+  have sourceInside := (Array.getElem?_eq_some_iff.mp found).1
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  have data := appendWithinLimit_data run.pendingOk
+  have queueEq := (QueueKept.setValidator run.writtenOk).queue
+  change run.written.pendingConsolidations = state.pendingConsolidations at queueEq
+  intro witness c member
+  change c ∈ run.pending.data.toList at member
+  rw [data, queueEq, Array.toList_push] at member
+  rcases List.mem_append.mp member with member | member
+  · obtain ⟨apart, sourceOld, targetOld⟩ := holds witness c member
+    exact ⟨apart, Nat.lt_of_lt_of_le sourceOld frame.registryGrows,
+      Nat.lt_of_lt_of_le targetOld frame.registryGrows⟩
+  · rw [List.mem_singleton.mp member]
+    exact ⟨distinct, Nat.lt_of_lt_of_le sourceInside frame.registryGrows,
+      Nat.lt_of_lt_of_le inside frame.registryGrows⟩
+
+namespace PendingConsolidationsOrdered
+
+variable {bound : Nat}
+
+/-- A step at one slot keeps the order when it is tracked, and keeps the queue apart.
+
+It keeps the queue, the earliest epoch and every withdrawal, and the registry only grows. -/
+private theorem framedApart {track : Prop} {s t : BeaconState preset fork}
+    (queue : QueueKept s t) (life : RegistryLifecycle s t) (withdrawal : WithdrawalKept s t)
+    (slot : t.slot = s.slot)
+    (holds : (track → PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s) ∧
+      PendingApart s) :
+    (track → PendingConsolidationsOrdered config (getCurrentEpoch t).toNat t) ∧
+      PendingApart t :=
+  ⟨fun tracked => (holds.1 tracked).framed queue life withdrawal slot, holds.2.kept queue life⟩
+
+/-- A consolidation request keeps the order when it is tracked, and keeps the queue apart.
+
+The order needs a positive withdrawal delay, and the queue apart does not. -/
+private theorem request {track : Prop} {electra : .pectra ≤ fork} {request : ConsolidationRequest}
+    (holds : (track → PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state) ∧
       PendingApart state)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delay : track → 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : processConsolidationRequest config state electra request = .ok after) :
-    PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after ∧
+    (track → PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after) ∧
       PendingApart after := by
   rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, switched⟩ |
     ⟨_, _, _, _, accepted, queued⟩
   · exact holds
-  · exact ⟨holds.1.framed (QueueKept.compounding switched)
+  · exact framedApart (QueueKept.compounding switched)
       (registryLifecycle_switchToCompoundingValidator switched)
-      (WithdrawalKept.compounding switched) (frame_switchToCompoundingValidator switched).slot,
-      holds.2.kept (QueueKept.compounding switched)
-        (registryLifecycle_switchToCompoundingValidator switched)⟩
+      (WithdrawalKept.compounding switched) (frame_switchToCompoundingValidator switched).slot holds
   · have active := accepted.sourceActive
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
-    have queued := holds.1.queue accepted.sourceAt active.1 accepted.sourceStays delay queued
     -- The target is found in the registry, by its pubkey.
     obtain ⟨found, -, index⟩ := Option.map_eq_some_iff.mp accepted.targetFirst
     have targetInside := found.isLt
     -- The request names two different pubkeys, so two different indices.
-    exact ⟨queued.1, queued.2 holds.2 (consolidationRequest_indices_ne accepted.different
-      accepted.sourceFirst accepted.targetFirst) (by omega)⟩
+    exact ⟨fun tracked => (holds.1 tracked).queue accepted.sourceAt active.1
+        accepted.sourceStays (delay tracked) queued,
+      holds.2.queue accepted.sourceAt (consolidationRequest_indices_ne accepted.different
+        accepted.sourceFirst accepted.targetFirst) (by omega) queued⟩
 
 /-- Every epoch stage keeps the order for a fixed bound. -/
 private theorem stage {stage : EpochStage} {s t : BeaconState preset fork}
@@ -1576,30 +1625,33 @@ private theorem stage {stage : EpochStage} {s t : BeaconState preset fork}
         congrArg (computeEpochAtSlot preset) slot]
       exact UInt64.le_refl _)
 
-/-- An epoch moves the bound from the current epoch to the next one.
 
-The bound holds up to the pass of the pending consolidations, which raises it. -/
-private theorem epoch
-    (holds : PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state ∧
+/-- An epoch moves the bound from the current epoch to the next one, when the order is tracked.
+
+The bound holds up to the pass of the pending consolidations, which raises it.
+
+Every stage keeps the queue apart. -/
+private theorem epoch {track : Prop}
+    (holds : (track → PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state) ∧
       PendingApart state)
     (ok : processEpoch config checks state = .ok after) :
-    PendingConsolidationsOrdered config (getCurrentEpoch state + 1).toNat after ∧
+    (track → PendingConsolidationsOrdered config (getCurrentEpoch state + 1).toNat after) ∧
       PendingApart after := by
   by_cases electra : .pectra ≤ fork
   case neg =>
-    exact ⟨⟨fun witness => absurd witness electra, fun witness => absurd witness electra⟩,
+    exact ⟨fun _ => ⟨fun witness => absurd witness electra, fun witness => absurd witness electra⟩,
       fun witness => absurd witness electra⟩
   -- Before the pass the bound is the current epoch, and after it the next one.
   let Before (rest : List EpochStage) (a : BeaconState preset fork) : Prop :=
     a.slot = state.slot ∧
-      (.pendingConsolidations ∈ rest →
+      (track → .pendingConsolidations ∈ rest →
         PendingConsolidationsOrdered config (getCurrentEpoch state).toNat a) ∧
-      (.pendingConsolidations ∉ rest →
+      (track → .pendingConsolidations ∉ rest →
         PendingConsolidationsOrdered config (getCurrentEpoch state + 1).toNat a) ∧
       PendingApart a
   have done : Before [] after := by
     refine (processEpoch_trace ok).induction_on Before
-      ⟨rfl, fun _ => holds.1, fun absent =>
+      ⟨rfl, fun tracked _ => holds.1 tracked, fun _ absent =>
         absurd (by simp [EpochStage.epochStages, EpochStage.prefixStages]) absent, holds.2⟩ ?_
     intro k rest a b computed ⟨slot, before, after, apart⟩
     have edge := EpochStage.action_cases.mp computed
@@ -1607,61 +1659,60 @@ private theorem epoch
     · subst pass
       simp only [EpochStage.Edge, electra, ↓reduceDIte] at edge
       refine ⟨(frame_processPendingConsolidations edge).slot.trans slot, ?_⟩
-      have raised := (before List.mem_cons_self).consolidations edge
+      have raised := fun tracked => (before tracked List.mem_cons_self).consolidations edge
       rw [show getCurrentEpoch a = getCurrentEpoch state from
         congrArg (computeEpochAtSlot preset) slot] at raised
-      exact ⟨fun _ => raised.mono (Nat.le_max_left _ _),
-        fun _ => raised.mono (Nat.le_max_right _ _), apart.consolidations edge⟩
+      exact ⟨fun tracked _ => (raised tracked).mono (Nat.le_max_left _ _),
+        fun tracked _ => (raised tracked).mono (Nat.le_max_right _ _),
+        apart.consolidations edge⟩
     · have same : (EpochStage.pendingConsolidations ∈ k :: rest) ↔
           .pendingConsolidations ∈ rest := by
         simp only [List.mem_cons, Ne.symm pass, false_or]
       exact ⟨(edge.withdrawalFrame electra pass).2.2.2.trans slot,
-        fun present => (before (same.mpr present)).stage edge,
-        fun absent => (after (mt same.mp absent)).stage edge,
+        fun tracked present => (before tracked (same.mpr present)).stage edge,
+        fun tracked absent => (after tracked (mt same.mp absent)).stage edge,
         apart.kept (edge.withdrawalFrame electra pass).1 (edge.withdrawalFrame electra pass).2.1⟩
-  exact ⟨done.2.2.1 List.not_mem_nil, done.2.2.2⟩
+  exact ⟨fun tracked => done.2.2.1 tracked List.not_mem_nil, done.2.2.2⟩
 
-private theorem executionRequests {body : BeaconBlockBody preset fork}
+private theorem executionRequests {track : Prop} {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
-    (holds : PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state ∧
+    (holds : (track → PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state) ∧
       PendingApart state)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delay : track → 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : processExecutionRequests config state body electra = .ok after) :
-    PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after ∧
+    (track → PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after) ∧
       PendingApart after := by
   simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at ok
   obtain ⟨_, deposits, _, withdrawals, consolidations⟩ := ok
   let Held (a : BeaconState preset fork) : Prop :=
-    PendingConsolidationsOrdered config (getCurrentEpoch a).toNat a ∧ PendingApart a
-  have first := foldlM_ok_invariant Held (fun _ _ _ h ok => ⟨h.1.framed
+    (track → PendingConsolidationsOrdered config (getCurrentEpoch a).toNat a) ∧ PendingApart a
+  have first := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart
     (QueueKept.depositRequest ok) (registryLifecycle_processDepositRequest ok)
-    (WithdrawalKept.depositRequest ok) (frame_processDepositRequest ok).slot,
-    h.2.kept (QueueKept.depositRequest ok) (registryLifecycle_processDepositRequest ok)⟩)
+    (WithdrawalKept.depositRequest ok) (frame_processDepositRequest ok).slot h)
     holds deposits
-  have second := foldlM_ok_invariant Held (fun _ _ _ h ok => ⟨h.1.framed
+  have second := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart
     (QueueKept.withdrawalRequest ok) (registryLifecycle_processWithdrawalRequest ok)
-    (WithdrawalKept.withdrawalRequest ok) (frame_processWithdrawalRequest ok).slot,
-    h.2.kept (QueueKept.withdrawalRequest ok) (registryLifecycle_processWithdrawalRequest ok)⟩)
+    (WithdrawalKept.withdrawalRequest ok) (frame_processWithdrawalRequest ok).slot h)
     first withdrawals
   exact foldlM_ok_invariant Held (fun _ _ _ h ok => request h delay ok) second consolidations
 
-/-- A block keeps the invariant and keeps the queue apart, step by step of the block.
+/-- A block keeps the order when it is tracked, and keeps the queue apart, step by step.
 
 A block frame does not carry the queue, so each step reads its own queue lemma. -/
-private theorem block
-    (holds : PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state ∧
+private theorem block {track : Prop}
+    (holds : (track → PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state) ∧
       PendingApart state)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (delay : track → 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {block : BeaconBlock preset fork}
     (ok : processBlock config checks engine state block = .ok after) :
-    PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after ∧
+    (track → PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after) ∧
       PendingApart after := by
   by_cases electra : .pectra ≤ fork
   case neg =>
-    exact ⟨⟨fun witness => absurd witness electra, fun witness => absurd witness electra⟩,
+    exact ⟨fun _ => ⟨fun witness => absurd witness electra, fun witness => absurd witness electra⟩,
       fun witness => absurd witness electra⟩
   let Held (a : BeaconState preset fork) : Prop :=
-    PendingConsolidationsOrdered config (getCurrentEpoch a).toNat a ∧ PendingApart a
+    (track → PendingConsolidationsOrdered config (getCurrentEpoch a).toNat a) ∧ PendingApart a
   let Kept (a b : BeaconState preset fork) : Prop := Held a → Held b
   have trans {a b c : BeaconState preset fork} (one : Kept a b) (two : Kept b c) : Kept a c :=
     two ∘ one
@@ -1669,28 +1720,22 @@ private theorem block
   have head : Kept state input :=
     OperationsInput.step_of Kept (fun _ => id) trans
       (fun _ paid => QueueKept.parentPayload_of Kept (fun _ => id) trans
-        (fun queue frame validators h =>
-          ⟨h.1.framed queue (.of_data (congrArg (·.data) validators))
-            (WithdrawalKept.of_data (congrArg (·.data) validators)) frame.slot,
-          h.2.kept queue (.of_data (congrArg (·.data) validators))⟩)
-        (fun ok h => ⟨h.1.framed (QueueKept.withdrawalRequest ok)
+        (fun queue frame validators => framedApart queue
+          (.of_data (congrArg (·.data) validators))
+          (WithdrawalKept.of_data (congrArg (·.data) validators)) frame.slot)
+        (fun ok => framedApart (QueueKept.withdrawalRequest ok)
           (registryLifecycle_processWithdrawalRequest ok) (WithdrawalKept.withdrawalRequest ok)
-          (frame_processWithdrawalRequest ok).slot,
-          h.2.kept (QueueKept.withdrawalRequest ok)
-            (registryLifecycle_processWithdrawalRequest ok)⟩)
+          (frame_processWithdrawalRequest ok).slot)
         (fun ok h => request h delay ok)
-        (fun ok h => ⟨h.1.framed (QueueKept.voluntaryExitRequest ok)
+        (fun ok => framedApart (QueueKept.voluntaryExitRequest ok)
           (registryLifecycle_processVoluntaryExitRequest ok)
-          (WithdrawalKept.voluntaryExitRequest ok) (frame_processVoluntaryExitRequest ok).slot,
-          h.2.kept (QueueKept.voluntaryExitRequest ok)
-            (registryLifecycle_processVoluntaryExitRequest ok)⟩) paid)
+          (WithdrawalKept.voluntaryExitRequest ok) (frame_processVoluntaryExitRequest ok).slot)
+        paid)
       (fun headed => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed; exact id)
-      (fun _ executed h => ⟨h.1.framed (QueueKept.blockExecution executed)
+      (fun _ executed => framedApart (QueueKept.blockExecution executed)
         (.of_data (congrArg (·.data) (processBlockExecution_validators executed)))
         (WithdrawalKept.blockExecution executed)
-        (frame_processBlockExecution executed).slot,
-        h.2.kept (QueueKept.blockExecution executed)
-          (.of_data (congrArg (·.data) (processBlockExecution_validators executed)))⟩)
+        (frame_processBlockExecution executed).slot)
       (fun revealed => by
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact id)
@@ -1701,55 +1746,48 @@ private theorem block
       started
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of Kept (fun _ => id) trans
-      (fun deposited h => ⟨h.1.framed (QueueKept.deposit electra deposited)
+      (fun deposited => framedApart (QueueKept.deposit electra deposited)
         (registryLifecycle_processDeposit deposited) (WithdrawalKept.blockDeposit electra deposited)
-        (frame_processDeposit deposited).slot,
-        h.2.kept (QueueKept.deposit electra deposited)
-          (registryLifecycle_processDeposit deposited)⟩)
-      (fun exited h => ⟨h.1.framed (QueueKept.voluntary exited)
+        (frame_processDeposit deposited).slot)
+      (fun exited => framedApart (QueueKept.voluntary exited)
         (registryLifecycle_processVoluntaryExit exited)
         (WithdrawalKept.exit (processVoluntaryExit_initiates exited))
-        (frame_processVoluntaryExit exited).slot,
-        h.2.kept (QueueKept.voluntary exited) (registryLifecycle_processVoluntaryExit exited)⟩)
-      (fun changed h => ⟨h.1.framed (QueueKept.bls changed)
+        (frame_processVoluntaryExit exited).slot)
+      (fun changed => framedApart (QueueKept.bls changed)
         (registryLifecycle_processBlsToExecutionChange changed) (WithdrawalKept.bls changed)
-        (frame_processBlsToExecutionChange changed).slot,
-        h.2.kept (QueueKept.bls changed) (registryLifecycle_processBlsToExecutionChange changed)⟩)
+        (frame_processBlsToExecutionChange changed).slot)
       (fun requested h => executionRequests h delay requested) operated
   have tail : Kept last after := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact fun h => ⟨h.1.framed rfl (.of_data rfl) .of_data rfl, h.2.kept rfl (.of_data rfl)⟩
+      exact framedApart rfl (.of_data rfl) .of_data rfl
     · cases synced
       exact id
-  have p := foldlM_ok_invariant Held (fun _ _ _ h ok => ⟨h.1.framed (QueueKept.proposer ok)
+  have p := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart (QueueKept.proposer ok)
     (registryLifecycle_processProposerSlashing ok) (WithdrawalKept.proposer ok)
-    (frame_processProposerSlashing ok).slot,
-    h.2.kept (QueueKept.proposer ok) (registryLifecycle_processProposerSlashing ok)⟩)
-    (head holds) proposersOk
-  have a := foldlM_ok_invariant Held (fun _ _ _ h ok => ⟨h.1.framed (QueueKept.attester ok)
+    (frame_processProposerSlashing ok).slot h) (head holds) proposersOk
+  have a := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart (QueueKept.attester ok)
     (registryLifecycle_processAttesterSlashing ok) (WithdrawalKept.attester ok)
-    (frame_processAttesterSlashing ok).slot,
-    h.2.kept (QueueKept.attester ok) (registryLifecycle_processAttesterSlashing ok)⟩) p slashingsOk
-  have att := foldlM_ok_invariant Held (fun _ _ _ h ok => ⟨h.1.framed
+    (frame_processAttesterSlashing ok).slot h) p slashingsOk
+  have att := foldlM_ok_invariant Held (fun _ _ _ h ok => framedApart
     (QueueKept.attestation electra ok) (registryLifecycle_processAttestation ok)
-    (WithdrawalKept.attestation ok) (frame_processAttestation ok).slot,
-    h.2.kept (QueueKept.attestation electra ok) (registryLifecycle_processAttestation ok)⟩)
-    a attestedOk
+    (WithdrawalKept.attestation ok) (frame_processAttestation ok).slot h) a attestedOk
   exact tail (rest att)
 
-/-- A slot keeps the order at the current epoch, and an epoch boundary moves the bound.
+/-- A slot keeps the order when it is tracked, and an epoch boundary moves the bound.
 
-The epoch boundary is the only case where the current epoch grows, by exactly one. -/
-private theorem advance
-    (holds : PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state ∧
+The epoch boundary is the only case where the current epoch grows, by exactly one.
+
+A slot keeps the queue apart. -/
+private theorem advance {track : Prop}
+    (holds : (track → PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state) ∧
       PendingApart state)
     (ok : advanceSlot config checks state = .ok after) :
-    PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after ∧
+    (track → PendingConsolidationsOrdered config (getCurrentEpoch after).toNat after) ∧
       PendingApart after := by
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have first : PendingConsolidationsOrdered config (getCurrentEpoch cached).toNat cached ∧
+  have first : (track → PendingConsolidationsOrdered config (getCurrentEpoch cached).toNat cached) ∧
       PendingApart cached := by
     rw [cachedEq]; exact holds
   have cachedEpoch : getCurrentEpoch cached = getCurrentEpoch state := by rw [cachedEq]; rfl
@@ -1758,7 +1796,7 @@ private theorem advance
   have nextEpoch := getCurrentEpoch_toNat { epoched with slot := next }
   simp only at nextEpoch
   have below := Nat.div_le_self state.slot.toNat preset.SLOTS_PER_EPOCH.toNat
-  have second : ∃ bound, PendingConsolidationsOrdered config bound epoched ∧
+  have second : ∃ bound, (track → PendingConsolidationsOrdered config bound epoched) ∧
       epoched.slot = state.slot ∧
       (getCurrentEpoch { epoched with slot := next }).toNat ≤ bound ∧ PendingApart epoched := by
     obtain ⟨last, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
@@ -1772,54 +1810,77 @@ private theorem advance
     · refine ⟨_, first.1, by rw [cachedEq], ?_, first.2⟩
       rw [nextEpoch, nextSlot_epoch_of_inside sum inside, cachedEpoch, slotEpoch]
   obtain ⟨bound, held, slot, le, apart⟩ := second
-  refine ⟨(held.kept (t := { epoched with slot := next }) rfl (.of_data rfl)
-    (WithdrawalKept.of_data rfl) ?_).mono le, apart.kept rfl (.of_data rfl)⟩
-  apply UInt64.le_iff_toNat_le.mpr
-  rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-  simp only [slot, sum]
-  exact Nat.div_le_div_right (Nat.le_succ _)
+  have forward : getCurrentEpoch epoched ≤ getCurrentEpoch { epoched with slot := next } := by
+    apply UInt64.le_iff_toNat_le.mpr
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+    simp only [slot, sum]
+    exact Nat.div_le_div_right (Nat.le_succ _)
+  exact ⟨fun tracked => ((held tracked).kept (t := { epoched with slot := next }) rfl (.of_data rfl)
+    (WithdrawalKept.of_data rfl) forward).mono le, apart.kept rfl (.of_data rfl)⟩
 
-private theorem upgrade {pre : ForkedBeaconState preset}
+/-- An upgrade keeps the queue apart, and keeps the order up to PQ.
+
+The upgrade to PQ lowers the exit of each unregistered source to the fork epoch.
+
+Its withdrawable epoch stays later than that exit plus the minimum withdrawal delay. -/
+private theorem upgrade {track : Prop} {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (holds : PendingConsolidationsOrdered config bound pre.state ∧ PendingApart pre.state)
-    (ok : upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
-    PendingConsolidationsOrdered config bound post.val.state ∧ PendingApart post.val.state :=
-  upgradeNext_pending (P := fun s => PendingConsolidationsOrdered config bound s ∧ PendingApart s)
-    (fun _ before => ⟨⟨fun electra => absurd electra (Nat.not_le_of_lt before),
+    (holds : (pre.fork < .pq → track → PendingConsolidationsOrdered config bound pre.state) ∧
+      PendingApart pre.state)
+    (ok : upgradeNext config checks pre = .ok post) :
+    (post.val.fork < .pq → track → PendingConsolidationsOrdered config bound post.val.state) ∧
+      PendingApart post.val.state :=
+  upgradeNext_pending (P := fun {f} s =>
+      (f < .pq → track → PendingConsolidationsOrdered config bound s) ∧ PendingApart s)
+    (fun _ before => ⟨fun _ _ => ⟨fun electra => absurd electra (Nat.not_le_of_lt before),
       fun electra => absurd electra (Nat.not_le_of_lt before)⟩,
       fun electra => absurd electra (Nat.not_le_of_lt before)⟩)
-    (fun _ empty => ⟨⟨fun electra => by simp [empty electra],
+    (fun _ empty => ⟨fun _ _ => ⟨fun electra => by simp [empty electra],
       fun electra => by simp [empty electra]⟩, fun electra => by simp [empty electra]⟩)
-    (fun {_ _ s t} electra later slot validators queue earliest holds => by
+    (fun {_ _ s t} electra later early _ slot validators queue earliest holds => by
       have epoch : getCurrentEpoch t = getCurrentEpoch s := by
         simp only [getCurrentEpoch, slot]
-      refine ⟨⟨fun _ => ?_, fun _ => ?_⟩, fun _ => ?_⟩
-      · simpa only [queue, validators, epoch] using holds.1.1 electra
-      · simpa only [queue, validators, earliest] using holds.1.2 electra
+      refine ⟨fun _ tracked => ⟨fun _ => ?_, fun _ => ?_⟩, fun _ => ?_⟩
+      · simpa only [queue, validators, epoch] using (holds.1 early tracked).1 electra
+      · simpa only [queue, validators, earliest] using (holds.1 early tracked).2 electra
       · simpa only [queue, validators] using holds.2 electra)
-    holds ok early
+    (fun {s t} size queue holds => ⟨fun late => absurd late (Nat.lt_irrefl _),
+      fun electra c member => by
+        rw [queue] at member
+        rw [size]
+        exact holds.2 (by decide) c member⟩)
+    holds ok
 
-private theorem step {x y : ForkedBeaconState preset}
+/-- A step keeps the queue apart at every fork, and keeps the order when tracked before PQ. -/
+private theorem step {track : Prop} {x y : ForkedBeaconState preset}
     (step : Step config checks x y)
-    (holds : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state ∧
+    (holds : (x.fork < .pq → track →
+        PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state) ∧
       PendingApart x.state)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (within : PqUncrossed x.fork y.fork) :
-    PendingConsolidationsOrdered config (getCurrentEpoch y.state).toNat y.state ∧
+    (delay : track → 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    (y.fork < .pq → track →
+        PendingConsolidationsOrdered config (getCurrentEpoch y.state).toNat y.state) ∧
       PendingApart y.state := by
   cases step with
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-    have initial := advance holds slotOk
-    have rest := processUpgrades_induction_within (forked := ⟨x.fork, advanced⟩)
+    have initial := advance (track := x.fork < .pq ∧ track)
+      ⟨fun tracked => holds.1 tracked.1 tracked.2, holds.2⟩ slotOk
+    have rest := processUpgrades_induction (forked := ⟨x.fork, advanced⟩)
       (property := fun post =>
-        PendingConsolidationsOrdered config (getCurrentEpoch advanced).toNat post.state ∧
+        (post.fork < .pq → track →
+          PendingConsolidationsOrdered config (getCurrentEpoch advanced).toNat post.state) ∧
           PendingApart post.state)
-      (fun h ok early => upgrade h ok early) initial upgrades within
+      (fun h ok => upgrade h ok)
+      ⟨fun early tracked => initial.1 ⟨early, tracked⟩, initial.2⟩ upgrades
     rw [show getCurrentEpoch y.state = getCurrentEpoch advanced from
       congrArg (computeEpochAtSlot preset) (processUpgrades_slot upgrades)]
     exact rest
-  | block engine signed due ok => exact block holds delay (applySignedBlock_ok ok).2.1
+  | block engine signed due ok =>
+    have done := block (track := _ ∧ track)
+      ⟨fun tracked => holds.1 tracked.1 tracked.2, holds.2⟩ (fun tracked => delay tracked.2)
+      (applySignedBlock_ok ok).2.1
+    exact ⟨fun early tracked => done.1 ⟨early, tracked⟩, done.2⟩
 
 end PendingConsolidationsOrdered
 
@@ -1837,13 +1898,16 @@ theorem processBlock (holds : PendingConsolidationsSound config state)
     {block : BeaconBlock preset fork}
     (ok : processBlock config checks engine state block = .ok after) :
     PendingConsolidationsSound config after :=
-  PendingConsolidationsOrdered.block holds delay ok
+  let done := PendingConsolidationsOrdered.block (track := True) ⟨fun _ => holds.1, holds.2⟩
+    (fun _ => delay) ok
+  ⟨done.1 trivial, done.2⟩
 
 /-- A slot keeps the queue sound, with the epoch transition when it ends an epoch. -/
 theorem advanceSlot (holds : PendingConsolidationsSound config state)
     (ok : advanceSlot config checks state = .ok after) :
     PendingConsolidationsSound config after :=
-  PendingConsolidationsOrdered.advance holds ok
+  let done := PendingConsolidationsOrdered.advance (track := True) ⟨fun _ => holds.1, holds.2⟩ ok
+  ⟨done.1 trivial, done.2⟩
 
 /-- The upgrades due at a slot keep the queue sound.
 
@@ -1857,7 +1921,10 @@ theorem processUpgrades {forked upgraded : ForkedBeaconState preset}
     (property := fun post =>
       PendingConsolidationsOrdered config (getCurrentEpoch forked.state).toNat post.state ∧
         PendingApart post.state)
-    (fun h ok early => PendingConsolidationsOrdered.upgrade h ok early) holds ok within
+    (fun h ok early =>
+      let done := PendingConsolidationsOrdered.upgrade (track := True)
+        ⟨fun _ _ => h.1, h.2⟩ ok
+      ⟨done.1 early trivial, done.2⟩) holds ok within
   rw [PendingConsolidationsSound, show getCurrentEpoch upgraded.state = getCurrentEpoch forked.state
     from congrArg (computeEpochAtSlot preset) (processUpgrades_slot ok)]
   exact rest
@@ -1883,74 +1950,72 @@ theorem EpochStage.Edge.pendingConsolidationsOrdered {stage : EpochStage}
   rw [show getCurrentEpoch t = getCurrentEpoch s from congrArg (computeEpochAtSlot preset) slot]
   exact holds.stage edge
 
-/-- From genesis, the pending consolidations of a run are ordered.
+/-- From genesis, each pending consolidation of a run names two validators of the registry.
 
-Each names two different validators, and its target is in the registry.
-
-The run must end before PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
+When the withdrawal delay is positive and the run ends before PQ, the queue is also ordered. -/
 private theorem Run.pendingConsolidationsOrdered_apart {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (early : x.fork < .pq) :
-    PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state ∧
+    (genesis : Genesis (config := config) (checks := checks) g) :
+    (x.fork < .pq → 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat →
+        PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state) ∧
       PendingApart x.state := by
   induction run with
   | nil =>
     have notElectra : ¬ Fork.pectra ≤ _ :=
       Nat.not_le_of_lt (Nat.lt_trans genesis.before (by decide))
-    exact ⟨⟨fun electra => absurd electra notElectra, fun electra => absurd electra notElectra⟩,
-      fun electra => absurd electra notElectra⟩
-  | snoc pre step ih =>
-    exact PendingConsolidationsOrdered.step step
-      (ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early)) delay (.inl early)
+    exact ⟨fun _ _ => ⟨fun electra => absurd electra notElectra,
+      fun electra => absurd electra notElectra⟩, fun electra => absurd electra notElectra⟩
+  | snoc pre step ih => exact PendingConsolidationsOrdered.step step ih id
 
 /-- From genesis, the pending consolidations of a run are ordered.
 
 So no pending source can withdraw at the current epoch, whether it is slashed or not.
 
-The run must end before PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
+The run must end before PQ.
+
+An unregistered source exits at the fork epoch, and can withdraw only much later.
+
+Its withdrawable epoch then exceeds its exit plus the minimum withdrawal delay. -/
 theorem Run.pendingConsolidationsOrdered {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (early : x.fork < .pq) :
     PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state :=
-  (run.pendingConsolidationsOrdered_apart genesis delay early).1
+  (run.pendingConsolidationsOrdered_apart genesis).1 early delay
 
-/-- From genesis, each pending consolidation of a run has two validators.
+/-- From genesis, each pending consolidation of a run has two validators, at every fork.
 
 Its source is not its target.
 
 A request with equal keys switches credentials instead.
 
-Different keys name different indices.
-
-The run must end before PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
+Different keys name different indices. -/
 theorem Run.pendingConsolidations_apart {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (early : x.fork < .pq) :
+    (genesis : Genesis (config := config) (checks := checks) g) :
     ∀ electra : .pectra ≤ x.fork, ∀ c ∈ (x.state.pendingConsolidations electra).data.toList,
       c.sourceIndex ≠ c.targetIndex :=
-  fun electra c member => ((run.pendingConsolidationsOrdered_apart genesis delay early).2
-    electra c member).1
+  fun electra c member => ((run.pendingConsolidationsOrdered_apart genesis).2 electra c member).1
 
-/-- From genesis, each pending consolidation of a run has a target in the registry.
+/-- From genesis, each pending consolidation of a run has a target in the registry, at every fork.
 
-A request finds its target by pubkey in the registry, which only grows.
-
-The run must end before PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
+A request finds its target by pubkey in the registry, which only grows. -/
 theorem Run.pendingConsolidation_targets {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (early : x.fork < .pq) :
+    (genesis : Genesis (config := config) (checks := checks) g) :
     ∀ electra : .pectra ≤ x.fork, ∀ c ∈ (x.state.pendingConsolidations electra).data.toList,
       c.targetIndex.toNat < x.state.validators.data.size :=
-  fun electra c member => ((run.pendingConsolidationsOrdered_apart genesis delay early).2
-    electra c member).2
+  fun electra c member =>
+    ((run.pendingConsolidationsOrdered_apart genesis).2 electra c member).2.2
 
 /-- Pending sources are distinct and retain their activation and withdrawal ordering.
 
-The run must end before PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
+The run must end before PQ.
+
+An unregistered source exits at the fork epoch, and can withdraw only much later.
+
+Its withdrawable epoch then exceeds its exit plus the minimum withdrawal delay, and this invariant
+is kept only through the order of the queue. -/
 theorem Run.pendingConsolidation_invariant {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -1967,16 +2032,12 @@ theorem Run.pendingConsolidation_invariant {g x : ForkedBeaconState preset}
 
 /-- Every pending consolidation of a state of a run names a source inside the registry.
 
-The run must end before PQ, whose upgrade lowers the exit epochs of unregistered validators. -/
+It holds at every fork: a request names a source of the registry, which only grows. -/
 theorem Run.pendingConsolidation_sources {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (early : x.fork < .pq) :
-    PendingSources x.state := by
-  intro electra c member
-  obtain ⟨v, found, -⟩ :=
-    (run.pendingConsolidation_invariant genesis electra delay early).2 c member
-  exact (Array.getElem?_eq_some_iff.mp found).1
+    (genesis : Genesis (config := config) (checks := checks) g) :
+    PendingSources x.state :=
+  fun electra c member => ((run.pendingConsolidationsOrdered_apart genesis).2 electra c member).2.1
 
 /-- From Electra, registry updates preserve the withdrawable epoch of an assigned exit. -/
 theorem processRegistryUpdates_withdrawableEpoch_of_assigned

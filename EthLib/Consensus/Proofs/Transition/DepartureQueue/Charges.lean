@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 public import EthLib.Consensus.Proofs.Churn
 public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Transition.ExitStep
 import EthLib.Consensus.Proofs.Transition.Committees
 import Batteries.Data.UInt
 
@@ -69,9 +70,70 @@ theorem _root_.EthLib.Consensus.Run.departureCharges_append {a b c : ForkedBeaco
   | nil => simp [Run.append, Run.departureCharges]
   | snoc two step ih => simp only [Run.append, Run.departureCharges, ih, List.append_assoc]
 
+/-- An existing validator whose exit becomes assigned over a run has a charge, at every fork.
+
+The step that assigns its exit charges it, and the upgrade to PQ is part of a step. -/
+theorem _root_.EthLib.Consensus.Run.departure_charged_of_assigned
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (i : Nat) (old current : Validator)
+    (before : x.state.validators.data[i]? = some old)
+    (after : y.state.validators.data[i]? = some current)
+    (unset : old.exitEpoch = FAR_FUTURE_EPOCH)
+    (assigned : current.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    ∃ charge ∈ tail.departureCharges, charge.index = i := by
+  induction tail generalizing current with
+  | nil =>
+    have same : old = current := Option.some.inj (before.symm.trans after)
+    exact False.elim (assigned (same ▸ unset))
+  | @snoc middle last pre step ih =>
+    -- The registry never shrinks, so the validator is present before the last step too.
+    have present : i < middle.state.validators.data.size :=
+      Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp before).1 pre.validators_size_le
+    have found : middle.state.validators.data[i]? = some middle.state.validators.data[i] := by
+      simp [present]
+    by_cases pending : middle.state.validators.data[i].exitEpoch = FAR_FUTURE_EPOCH
+    · refine ⟨⟨i, current.exitEpoch.toNat, middle.state.validators.data[i].effectiveBalance.toNat⟩,
+        List.mem_append_right _ ?_, rfl⟩
+      apply List.mem_filterMap.mpr
+      refine ⟨(middle.state.validators.data[i], i), ?_, ?_⟩
+      · simpa only [List.mem_zipIdx_iff_getElem?, Array.getElem?_toList] using found
+      · simp [after, pending, assigned]
+    · obtain ⟨charge, member, index⟩ := ih _ found pending
+      exact ⟨charge, List.mem_append_left _ member, index⟩
+
+/-- Every recorded charge names a validator whose exit stays assigned, at every fork.
+
+The upgrade to PQ can lower that exit, but it never unsets it. -/
+theorem _root_.EthLib.Consensus.Run.departure_charge_assigned
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (charge : DepartureCharge) (member : charge ∈ tail.departureCharges) :
+    ∃ v, y.state.validators.data[charge.index]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
+  induction tail with
+  | nil => simp [Run.departureCharges] at member
+  | snoc pre step ih =>
+    rcases List.mem_append.mp member with earlier | latest
+    · obtain ⟨v, found, assigned⟩ := ih earlier
+      obtain ⟨w, later, -, exit⟩ := step.loweredLifecycle.validators charge.index v found
+      exact ⟨w, later, (exit assigned).1⟩
+    · obtain ⟨⟨old, i⟩, _, added⟩ := List.mem_filterMap.mp latest
+      dsimp only at added
+      split at added
+      · cases added
+      · rename_i v found
+        split at added
+        · rename_i assigned
+          cases Option.some.inj added
+          simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at assigned
+          exact ⟨v, found, assigned.2⟩
+        · cases added
+
 /-- An existing validator whose exit becomes assigned has a charge at that exit epoch.
 
-The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+The run must not cross into PQ.
+
+Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+
+A charge made before then still names the earlier exit.
 -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_of_assigned
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
@@ -107,7 +169,11 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_of_assigned
 
 /-- Every recorded charge names an exit that remains assigned at the interval endpoint.
 
-The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+The run must not cross into PQ.
+
+Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+
+A charge made before then still names the earlier exit.
 -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_exit
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
@@ -138,25 +204,22 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_exit
           exact ⟨v, found, assigned.2, rfl⟩
         · cases added
 
-/-- An exit already assigned at the reference state is never charged again.
+/-- An exit already assigned at the reference state is never charged again, at every fork.
 
-The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
--/
+The upgrade to PQ can lower an assigned exit, but it never unsets it. -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_ne_of_assigned
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (charge : DepartureCharge) (member : charge ∈ tail.departureCharges)
-    (within : PqUncrossed x.fork y.fork) :
+    (charge : DepartureCharge) (member : charge ∈ tail.departureCharges) :
     charge.index ≠ i := by
   induction tail with
   | nil => simp [Run.departureCharges] at member
   | snoc pre step ih =>
-    obtain ⟨preWithin, stepWithin⟩ :=
-      within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
     rcases List.mem_append.mp member with earlier | latest
-    · exact ih earlier preWithin
-    · obtain ⟨w, foundLater, kept⟩ := (pre.registryLifecycle preWithin).validators i v found
+    · exact ih earlier
+    · obtain ⟨w, foundLater, -, exit⟩ := pre.loweredLifecycle.validators i v found
+      have still := (exit assigned).1
       obtain ⟨⟨old, index⟩, present, added⟩ := List.mem_filterMap.mp latest
       dsimp only at added
       split at added
@@ -170,14 +233,18 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_ne_of_assigned
           have oldFound : _ = some old :=
             (List.mem_zipIdx_iff_getElem?.mp present)
           rw [Array.getElem?_toList] at oldFound
-          have same : old = w := Option.some.inj (oldFound.symm.trans foundLater)
+          have same := Option.some.inj (oldFound.symm.trans foundLater)
           simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at pending
-          exact assigned ((kept.exitEpoch assigned).symm.trans (same ▸ pending.1))
+          exact still (same ▸ pending.1)
         · cases added
 
 /-- Every assigned exit of a validator present at the start was inherited or charged.
 
-The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+The run must not cross into PQ.
+
+Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+
+A charge made before then still names the earlier exit.
 -/
 private theorem _root_.EthLib.Consensus.Run.departure_origin
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
@@ -216,7 +283,11 @@ private theorem _root_.EthLib.Consensus.Run.departure_origin
 
 The validator must be present at the start of the run.
 
-The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
+The run must not cross into PQ.
+
+Its upgrade lowers the exit of an unregistered validator to the fork epoch.
+
+A charge made before then still names the earlier exit.
 -/
 theorem _root_.EthLib.Consensus.Run.departure_baseline
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)

@@ -1101,7 +1101,7 @@ theorem created_deposit (h : Setting config checks g split fin pulled anc counte
     v.toNat highC pre post
   have noCons := Internal.consAmt_zero h fromFin replayedF (pre.append post) highC endEpochC h.near
     replayedC v (dueAt_eq_zero_of_targets fin highC (toFin.pendingConsolidation_targets
-      h.genesis (Internal.Setting.delay h) (Internal.Setting.beforePq h)) (by omega))
+      h.genesis) (by omega))
   omega
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
@@ -2579,7 +2579,7 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
   obtain ⟨fromFin⟩ := h.fromFin
   have electra : .pectra ≤ fork := h.electra
   obtain ⟨stop, chosen⟩ :=
-    Internal.stop_of_charge fromFin tailC (.inl (Internal.Setting.beforePq h)) member index
+    Internal.stop_of_charge fromFin tailC member index
   have selected := stop.selected
   rw [chosen] at selected
   obtain ⟨-, -, -, next, step, remaining, -, inStep, v, w, atStop, atNext, unset, assigned, -⟩ :=

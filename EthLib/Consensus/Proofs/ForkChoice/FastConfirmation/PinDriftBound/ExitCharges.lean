@@ -2066,7 +2066,6 @@ theorem no_charge_of_settled {g : ForkedBeaconState preset}
     omega
   intro c member
   exact tailC.departure_charge_ne_of_assigned i _ oldFound assigned c member
-    (.inl (Internal.Setting.beforePq h))
 
 /-- A deep key of R's registry that activates after R's next epoch is late or pending.
 
@@ -3204,27 +3203,23 @@ theorem deposits_active_le (h : Setting config checks g split fin pulled anc cou
 
 /-- A step with a key that has no exit at its start and one at its end charges that key.
 
-The step must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
--/
+It holds at every fork: the upgrade to PQ is part of a step. -/
 theorem step_charges_of_exits {m n : ForkedBeaconState preset}
     (step : Step config checks m n) {i : ℕ} {u w : Validator}
     (foundM : m.state.validators.data[i]? = some u)
     (foundN : n.state.validators.data[i]? = some w) (unset : u.exitEpoch = FAR_FUTURE_EPOCH)
-    (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH) (within : PqUncrossed m.fork n.fork) :
+    (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     step.departureCharges.any (·.index == i) = true := by
-  obtain ⟨d, dMember, dIndex, -⟩ :=
-    (Run.nil.snoc step).departure_charge_of_assigned i u w foundM foundN unset assigned within
+  obtain ⟨d, dMember, dIndex⟩ :=
+    (Run.nil.snoc step).departure_charged_of_assigned i u w foundM foundN unset assigned
   exact List.any_eq_true.mpr
     ⟨d, by simpa [Run.departureCharges] using dMember, by simpa using dIndex⟩
 
-/-- Two charges of a run at one position are the same charge.
-
-The run must not cross into PQ, whose upgrade lowers the exit epochs of unregistered validators.
--/
+/-- Two charges of a run at one position are the same charge, at every fork. -/
 theorem charge_unique {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     {c d : DepartureCharge} (hc : c ∈ tail.departureCharges) (hd : d ∈ tail.departureCharges)
-    (same : c.index = d.index) (within : PqUncrossed x.fork y.fork) : c = d :=
-  List.inj_on_of_nodup_map (DirectSafety.departureCharges_run_indices tail within) hc hd same
+    (same : c.index = d.index) : c = d :=
+  List.inj_on_of_nodup_map (DirectSafety.departureCharges_run_indices tail) hc hd same
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The slashing credits of C's run are paid for each key by its envelope or its charge.
@@ -3337,8 +3332,7 @@ theorem slash_exit_charge (h : Setting config checks g split fin pulled anc coun
     rw [cut, Run.departureCharges_append]
     simp [Run.departureCharges, inStep]
   rw [Internal.find_charge inRun (by simp)
-    (fun d inD hd => Internal.charge_unique tailC inD inRun (by simpa using hd)
-      (.inl (Internal.Setting.beforePq h)))]
+    (fun d inD hd => Internal.charge_unique tailC inD inRun (by simpa using hd))]
   simp [effectiveAt, foundA]
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
@@ -3388,7 +3382,6 @@ theorem charge_amounts_le_queueWindow
     obtain ⟨c, inRun, index, epoch⟩ := charged v member
     have unique : ∀ d ∈ tailC.departureCharges, d.index = v.toNat → d = c := fun d inD same =>
       Internal.charge_unique tailC inD inRun (same.trans index.symm)
-        (.inl (Internal.Setting.beforePq h))
     unfold Internal.chargeAmt Internal.exitQ
     rw [Internal.find_charge inRun (by simp [index]) (fun d inD hd => unique d inD (by simpa using
       hd)),
@@ -3426,10 +3419,9 @@ open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 
 The stop is the state before the step that assigns the exit, and the charge reads its balance.
 
-The run must not cross into PQ, whose upgrade assigns exits to unregistered keys without a charge.
--/
+It holds at every fork. -/
 theorem stop_of_charge {x s y : ForkedBeaconState preset} (fromX : Run config checks x s)
-    (tail : Run config checks s y) (within : PqUncrossed x.fork y.fork)
+    (tail : Run config checks s y)
     {c0 : DepartureCharge} (member : c0 ∈ tail.departureCharges)
     {i : ℕ} (index : c0.index = i) :
     ∃ stop : Stop (fromX.append tail) i, stop.charge = some c0 := by
@@ -3447,7 +3439,7 @@ theorem stop_of_charge {x s y : ForkedBeaconState preset} (fromX : Run config ch
     | some c => exact ⟨c, rfl⟩
   have selected := stop.selected
   rw [chosen] at selected
-  have cEq : c = c0 := Internal.charge_unique _ selected.1 inTail selected.2.1 within
+  have cEq : c = c0 := Internal.charge_unique _ selected.1 inTail selected.2.1
   subst cEq
   exact ⟨stop, chosen⟩
 

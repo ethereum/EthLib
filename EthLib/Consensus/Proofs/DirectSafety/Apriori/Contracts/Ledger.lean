@@ -778,7 +778,9 @@ private theorem Stop.charge_endpoint {x y : ForkedBeaconState preset}
   exact ⟨last, lastFound, by rw [kept.exitEpoch assigned]; exact epoch⟩
 /-- The charge selected at a stop has an epoch at most a cutoff on the final exit.
 
-The run must not cross into PQ, whose upgrade lowers the exits of unregistered keys. -/
+The run must not cross into PQ.
+
+Its upgrade lowers the exit of an unregistered key to the fork epoch, below the charged epoch. -/
 theorem Stop.charge_cutoff {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {i : Nat} (stop : Stop tail i)
     {c : DepartureCharge} (selected : stop.charge = some c) (within : PqUncrossed x.fork y.fork)
@@ -792,21 +794,21 @@ theorem Stop.charge_cutoff {x y : ForkedBeaconState preset}
   omega
 /-- A key active at the start and inactive at the end of a run exits by the final epoch.
 
-The run must not cross into PQ, whose upgrade moves exits without the registry lifecycle. -/
+It holds at every fork: the upgrade to PQ keeps each activation epoch. -/
 theorem initial_active_exit_cutoff {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (within : PqUncrossed x.fork y.fork)
+    (tail : Run config checks x y)
     {i : Nat} {v w : Validator}
     (initial : x.state.validators.data[i]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
     (final : y.state.validators.data[i]? = some w)
     (inactive : isActiveValidator w (getCurrentEpoch y.state) = false) :
     w.exitEpoch.toNat ≤ (getCurrentEpoch y.state).toNat := by
-  obtain ⟨later, found, kept⟩ := (tail.registryLifecycle within).validators i v initial
+  obtain ⟨later, found, kept, -⟩ := tail.loweredLifecycle.validators i v initial
   have same := Option.some.inj (found.symm.trans final)
   subst later
   have chronological := currentEpoch_le_of_chainSteps tail.chainSteps
   have activation : w.activationEpoch ≤ getCurrentEpoch y.state := by
-    rw [kept.activationEpoch (Consensus.Internal.assigned_of_active active)]
+    rw [kept (Consensus.Internal.assigned_of_active active)]
     exact UInt64.le_trans (activationLe_of_active active) chronological
   simp only [isActiveValidator, Bool.and_eq_false_iff, decide_eq_false_iff_not] at inactive
   rcases inactive with before | after
@@ -815,7 +817,9 @@ theorem initial_active_exit_cutoff {x y : ForkedBeaconState preset}
 /-- The charge selected at a stop for a key active at the start and inactive at the end is due
 by the final epoch.
 
-The run must not cross into PQ, whose upgrade lowers the exits of unregistered keys. -/
+The run must not cross into PQ.
+
+Its upgrade lowers the exit of an unregistered key to the fork epoch, below the charged epoch. -/
 theorem Stop.inactive_charge_cutoff {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {i : Nat} (stop : Stop tail i)
     {c : DepartureCharge} (selected : stop.charge = some c) (within : PqUncrossed x.fork y.fork)
@@ -829,7 +833,7 @@ theorem Stop.inactive_charge_cutoff {x y : ForkedBeaconState preset}
   have noActive : isActiveValidator w (getCurrentEpoch y.state) = false := by
     simpa only [found, Option.any_some] using inactive
   exact stop.charge_cutoff selected within _ ⟨w, found,
-    initial_active_exit_cutoff tail within before active found noActive⟩
+    initial_active_exit_cutoff tail before active found noActive⟩
 theorem stopped_partial_occurrences {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
     (tail : Run config checks x y) (early : y.fork < .glamsterdam)
@@ -895,17 +899,16 @@ theorem stopped_joint_budget_of_ceiling {g x y : ForkedBeaconState preset}
   omega
 /-- A key whose exit becomes assigned over a run has a charge selected at its stop.
 
-The run must not cross into PQ, whose upgrade assigns exits to unregistered keys without a charge.
+It holds at every fork: the upgrade to PQ is part of a step, which charges the exits it assigns.
 -/
 theorem Stop.charge_of_new_exit {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {i : Nat} (stop : Stop tail i)
-    (within : PqUncrossed x.fork y.fork)
     {v w : Validator} (initial : x.state.validators.data[i]? = some v)
     (final : y.state.validators.data[i]? = some w)
     (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     ∃ c, stop.charge = some c ∧ c.amount = effectiveAt stop.state i := by
-  obtain ⟨actual, member, index, _⟩ :=
-    tail.departure_charge_of_assigned i v w initial final unset assigned within
+  obtain ⟨actual, member, index⟩ :=
+    tail.departure_charged_of_assigned i v w initial final unset assigned
   cases chosen : stop.charge with
   | none =>
     have absent := stop.selected

@@ -130,8 +130,7 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
   have exitQEq : Internal.exitQ tailC v.toNat = c.amount := by
     rcases Internal.exitQ_cases tailC v.toNat with ⟨none, -⟩ | ⟨d, dMember, dIndex, -, dQ⟩
     · exact absurd (epochLe c cMember cIndex) (none c cMember cIndex)
-    · rw [dQ, Internal.charge_unique tailC dMember cMember (dIndex.trans cIndex.symm)
-        (.inl (Internal.Setting.beforePq h))]
+    · rw [dQ, Internal.charge_unique tailC dMember cMember (dIndex.trans cIndex.symm)]
   -- the run from the finalized state to the exit step, and its events, a prefix of the replay
   have shape : fromFin.append ((pre.snoc step).append post) =
       (fromFin.append pre).append ((Run.nil.snoc step).append post) := by

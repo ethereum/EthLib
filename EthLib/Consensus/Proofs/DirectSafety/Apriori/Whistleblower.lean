@@ -511,7 +511,6 @@ A position new in the step starts from nothing. -/
 private theorem step_weight {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
     (step : Step config checks u v) (early : v.fork < .glamsterdam)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) (i : Nat) :
     weight v i ≤
       (if i < u.state.validators.data.size then weight u i else 0) + creditOf events i := by
@@ -528,7 +527,7 @@ private theorem step_weight {g u v : ForkedBeaconState preset}
     have gain := effective_gain_from_balance run early i present
     omega
   · rename_i absent
-    have join := joining_growth_from_admission shared run genesis early delay i (by omega)
+    have join := joining_growth_from_admission shared run genesis early i (by omega)
     have matched := (run_justified_separated shared genesis).1.balancesMatch
     have none : actualBalanceAt u i = 0 := by
       have outside : u.state.balances.data[i]? = none :=
@@ -585,7 +584,6 @@ private theorem creditOf_exchange (events : List (BalanceEvent preset)) (s : Fin
 private theorem step_base_split {g u v : ForkedBeaconState preset}
     (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
     (step : Step config checks u v) (caps : CapOrder preset) (early : v.fork < .glamsterdam)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     slashableBase v + (∑ i ∈ Finset.range u.state.validators.data.size,
         if pooled u i && !pooled v i then weight u i else 0) ≤
@@ -602,7 +600,7 @@ private theorem step_base_split {g u v : ForkedBeaconState preset}
     intro i _
     cases member : pooled v i
     · simp
-    · have bound := step_weight shared genesis step early delay replayed i
+    · have bound := step_weight shared genesis step early replayed i
       simp only [↓reduceIte]
       split
       · rename_i present
@@ -1244,7 +1242,7 @@ private theorem step_base_bound {g u v : ForkedBeaconState preset}
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
     preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat * slashCredits events + slashableBase v ≤
       slashableBase u + (events.map fundCredit).sum + (events.map funding_deposit_credit).sum := by
-  have split := step_base_split shared genesis step caps early delay replayed
+  have split := step_base_split shared genesis step caps early replayed
   rw [creditOf_exchange] at split
   change _ ≤ _ + (events.map (poolCredit v)).sum at split
   cases step with

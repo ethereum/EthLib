@@ -456,7 +456,7 @@ theorem RoundLedger.sourceFalling_of_firstDown
     exact assigned
   -- Its stop holds a charge, since its exit goes from FAR at `x` to assigned at `y`.
   obtain ⟨c, chosen, _⟩ :=
-    (ledger.stops i).charge_of_new_exit (.inl (Nat.lt_trans early (by decide))) initialFound
+    (ledger.stops i).charge_of_new_exit initialFound
       finalFound initialUnset finalAssigned
   have selected := (ledger.stops i).selected
   rw [chosen] at selected

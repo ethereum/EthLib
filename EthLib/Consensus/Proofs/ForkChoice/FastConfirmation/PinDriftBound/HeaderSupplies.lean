@@ -2398,8 +2398,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   have chargeEq : Internal.chargeAmt tailC i = c0.amount := by
     unfold Internal.chargeAmt
     rw [Internal.find_charge inTailC (by simp [c0Index])
-      (fun d inD hd => Internal.charge_unique tailC inD inTailC (by simpa [c0Index] using hd)
-        (.inl (Internal.Setting.beforePq h)))]
+      (fun d inD hd => Internal.charge_unique tailC inD inTailC (by simpa [c0Index] using hd))]
     rfl
   have pEarly : p.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps

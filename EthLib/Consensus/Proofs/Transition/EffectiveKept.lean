@@ -2370,19 +2370,15 @@ private theorem balanceDrift_join_of_sources {g x y : ForkedBeaconState preset}
   exact balanceDrift_admission_step run genesis
     (sources run (Nat.lt_of_le_of_lt step.chainStep.fork_le early)) step early i absent
 
-/-- New keys are bounded from their actual admission balance, not a fictitious zero receipt.
-
-The withdrawal delay is positive. -/
+/-- New keys are bounded from their actual admission balance, not a fictitious zero receipt. -/
 theorem joining_growth_from_admission {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (early : y.fork < .glamsterdam)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (i : Nat) (newKey : x.state.validators.data.size ≤ i) :
     effectiveAt y i ≤ pathCredits i tail.balancePath :=
   -- A validator admitted along a run starts with an effective balance funded by its own balance.
   balanceDrift_join_of_sources shared tail genesis early
-    (fun run aEarly => run.pendingConsolidation_sources genesis delay
-      (Nat.lt_trans aEarly (by decide))) i newKey
+    (fun run _ => run.pendingConsolidation_sources genesis) i newKey
 
 /-! ## The proposer across the steps of a slashing -/
 

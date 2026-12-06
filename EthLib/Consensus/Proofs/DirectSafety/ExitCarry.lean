@@ -259,7 +259,7 @@ private theorem scheduled_le_charges {w x : ForkedBeaconState preset}
     (getCurrentEpoch x.state).toNat < c.epoch ∧ c.epoch ≤ high + 1
   let indices := (charges.map (·.index)).toFinset
   have unique : (charges.map (·.index)).Nodup :=
-    (departureCharges_run_indices suffix (.inl (Nat.lt_trans early (by decide)))).sublist
+    (departureCharges_run_indices suffix).sublist
       (List.filter_sublist.map _)
   -- The carry is a sum over the positions of the registry.
   have carry : scheduledExitCarry x high = (vs.map weight).sum := by
@@ -386,7 +386,7 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
   -- The charges after `e` inject into the calls after `e`, each of amount at most `most`.
   let charges := suffix.departureCharges.filter fun c => e < c.epoch ∧ c.epoch ≤ high + 1
   have unique : (charges.map (·.index)).Nodup :=
-    (departureCharges_run_indices suffix (.inl (Nat.lt_trans early (by decide)))).sublist
+    (departureCharges_run_indices suffix).sublist
       (List.filter_sublist.map _)
   have injected := departureCharges_le_calls
     (calls := (exits ++ consolidations).filter fun called =>

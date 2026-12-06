@@ -638,7 +638,7 @@ theorem run_joint_partial_window
     (calls.filterMap (·.entry)) (queues target).2
   rw [partials_entries_due_sum] at partials
   have charges := departure_charges_indexed
-    (departureCharges_run_indices tail (.inl (Nat.lt_trans early (by decide)))) matched (high + 1)
+    (departureCharges_run_indices tail) matched (high + 1)
   have disjoint := indexed_partial_calls_disjoint calls (high + 1)
   omega
 

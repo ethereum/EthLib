@@ -3857,7 +3857,6 @@ private theorem intervalGain_recent_not_withdrawn {x y : ForkedBeaconState prese
 private theorem intervalGain_index_bound {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .glamsterdam)
     (i : Nat) (w : Validator) (after : y.state.validators.data[i]? = some w)
     (recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
@@ -3878,7 +3877,7 @@ private theorem intervalGain_index_bound {g x y : ForkedBeaconState preset}
   | none =>
     have absent : x.state.validators.data.size ≤ i := by
       simpa using (Array.getElem?_eq_none_iff.mp before)
-    have bound := joining_growth_from_admission shared tail genesis early delay i absent
+    have bound := joining_growth_from_admission shared tail genesis early i absent
     simpa only [Option.map_none, Option.getD_none, Bool.false_eq_true, ↓reduceIte,
       Nat.sub_zero, Nat.zero_add] using bound
   | some v =>
@@ -4067,7 +4066,6 @@ private def intervalGain_initial (x : ForkedBeaconState preset) (i : Nat) : Nat 
 private theorem intervalGain_path_bound {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .glamsterdam) :
     referenceGain x y ≤ (∑ i ∈ intervalGain_indices y, intervalGain_initial x i) +
       ∑ i ∈ intervalGain_indices y, pathCredits i tail.balancePath := by
@@ -4076,7 +4074,7 @@ private theorem intervalGain_path_bound {g x y : ForkedBeaconState preset}
   apply Finset.sum_le_sum
   intro i member
   obtain ⟨w, found, recent⟩ := (Finset.mem_filter.mp member).2
-  exact intervalGain_index_bound shared tail genesis delay twoSlots early i w found recent
+  exact intervalGain_index_bound shared tail genesis twoSlots early i w found recent
 
 private theorem intervalGain_excess_sum (x : ForkedBeaconState preset)
     (early : x.fork < .glamsterdam) :
@@ -4146,14 +4144,13 @@ private theorem intervalGain_initial_subset (x y : ForkedBeaconState preset)
 private theorem intervalGain_replay_bound {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .glamsterdam)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
     referenceGain x y ≤ activationCarry x + initialExcess x +
       (events.map fun e => ∑ i ∈ intervalGain_indices y,
         (actualBalanceAt e.after i - actualBalanceAt e.before i)).sum := by
-  have gain := intervalGain_path_bound shared tail genesis delay twoSlots early
+  have gain := intervalGain_path_bound shared tail genesis twoSlots early
   have initial := intervalGain_initial_subset x y
     (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early)
   -- Keep the endpoint support restriction when replacing path credits by replay credits.
@@ -4341,7 +4338,6 @@ private theorem funding_deposit_le_churnWindow {g x y : ForkedBeaconState preset
 private theorem intervalGain_crossing_endpoint {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .glamsterdam)
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
@@ -4356,7 +4352,7 @@ private theorem intervalGain_crossing_endpoint {g x y : ForkedBeaconState preset
       else 0).sum ≤ consolidationCharge x events) :
     referenceGain x y ≤ activationWindow (config := config) x high events + initialExcess x +
       (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events := by
-  have gain := intervalGain_replay_bound shared tail genesis delay twoSlots early high endEpoch
+  have gain := intervalGain_replay_bound shared tail genesis twoSlots early high endEpoch
     events replayed
   have sources := intervalGain_crossing_sources y high events crossing bounded
     (depositChurnWindow (config := config) x high events) deposits _ transfers
@@ -4658,7 +4654,7 @@ private theorem intervalGain_crossing_of_interfaces {g x y : ForkedBeaconState p
       (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events := by
   have bounded (e) (member : e ∈ events) : e.credits ≤ e.creditLimit :=
     (intervalGain_events_bounded shared tail genesis early high events replayed e member).1
-  apply intervalGain_crossing_endpoint shared tail genesis delay twoSlots early high endEpoch
+  apply intervalGain_crossing_endpoint shared tail genesis twoSlots early high endEpoch
     events replayed crossing bounded
   -- The consolidations credit the recent keys at most their credit limits and their pool.
   case transfers =>

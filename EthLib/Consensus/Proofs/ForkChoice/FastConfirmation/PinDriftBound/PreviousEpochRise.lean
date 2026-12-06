@@ -63,8 +63,7 @@ private theorem previousOnlyKeys_charge_site
   have exitQEq : Internal.exitQ tailC v.toNat = c.amount := by
     rcases Internal.exitQ_cases tailC v.toNat with ⟨none, -⟩ | ⟨d, dMember, dIndex, -, dQ⟩
     · exact absurd counts (none c cMember cIndex)
-    · rw [dQ, Internal.charge_unique tailC dMember cMember (dIndex.trans cIndex.symm)
-        (.inl (Internal.Setting.beforePq h))]
+    · rw [dQ, Internal.charge_unique tailC dMember cMember (dIndex.trans cIndex.symm)]
   obtain ⟨d, dMember, dIndex, -⟩ :=
     (Run.nil.snoc step).departure_charge_of_assigned v.toNat vv w found foundB unset set
       (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps)
@@ -948,15 +947,14 @@ private theorem riseScan_append_of_none (v high : ℕ) {x m y : ForkedBeaconStat
   | nil => exact riseScan_of_none v high pre uncharged
   | snoc post step ih => simp only [Run.append, Internal.riseScan, ih]
 
-/-- An assigned exit persists, so an unset key has no charge on a prefix of the run. -/
+/-- An assigned exit stays set, so an unset key has no charge on a prefix of the run. -/
 private theorem no_prefix_charge_of_unset {x m y : ForkedBeaconState preset}
     (pre : Run config checks x m) (post : Run config checks m y) (i : ℕ)
-    (unset : ∀ w, y.state.validators.data[i]? = some w → w.exitEpoch = FAR_FUTURE_EPOCH)
-    (within : PqUncrossed x.fork y.fork) :
+    (unset : ∀ w, y.state.validators.data[i]? = some w → w.exitEpoch = FAR_FUTURE_EPOCH) :
     ∀ c ∈ pre.departureCharges, c.index ≠ i := by
   intro c member index
-  obtain ⟨w, found, assigned, -⟩ := (pre.append post).departure_charge_exit c
-    (by simp [Run.departureCharges_append, member]) within
+  obtain ⟨w, found, assigned⟩ := (pre.append post).departure_charge_assigned c
+    (by simp [Run.departureCharges_append, member])
   exact assigned (unset w (index ▸ found))
 
 /-- The credits and the rise of the shared run `pre` add to those of the run `rest` after it.
@@ -1038,13 +1036,6 @@ private theorem split_epoch_start_data (h : Setting config checks g split fin pu
   exact ⟨⟨fork, t⟩, Run.nil, pre.append cf, Run.nil_append _, insideT, sameT, effEq, floor, up,
     rise⟩
 
-/-- A run inside a run that does not cross into PQ does not cross into PQ either. -/
-private theorem inner_within {x s t y : ForkedBeaconState preset} (r1 : Run config checks x s)
-    (r2 : Run config checks t y) (within : PqUncrossed x.fork y.fork) :
-    PqUncrossed s.fork t.fork :=
-  within.imp (fun e => Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) e)
-    (fun l => Nat.le_trans l (fork_le_of_chainSteps r1.chainSteps))
-
 /-- Two splits of a run at steps that charge the same key start at the same state.
 
 One split is a prefix of the other.
@@ -1058,8 +1049,7 @@ private theorem charge_site_start {x y p q cp cq : ForkedBeaconState preset}
     (cfront : Run config checks x cp) (cstep : Step config checks cp cq)
     (cpost : Run config checks cq y) (csite : (cfront.snoc cstep).append cpost = tail) {i : ℕ}
     (charges : step.departureCharges.any (·.index == i) = true)
-    (cCharges : cstep.departureCharges.any (·.index == i) = true)
-    (within : PqUncrossed x.fork y.fork) : p = cp := by
+    (cCharges : cstep.departureCharges.any (·.index == i) = true) : p = cp := by
   obtain ⟨-, w, -, foundQ, unset, assigned⟩ := Internal.charge_exits step charges
   obtain ⟨-, cw, -, foundCq, cUnset, cAssigned⟩ := Internal.charge_exits cstep cCharges
   rcases Run.prefix_total (cfront.snoc cstep) cpost (front.snoc step) post csite site with
@@ -1068,16 +1058,14 @@ private theorem charge_site_start {x y p q cp cq : ForkedBeaconState preset}
       ⟨rfl, same⟩ | ⟨r', earlier⟩
     · cases eq_of_heq same
       rfl
-    · obtain ⟨later, foundLater, life⟩ := (r'.registryLifecycle (inner_within (cfront.snoc cstep)
-        ((Run.nil.snoc step).append post) within)).validators i cw foundCq
-      exact absurd (by rw [← life.exitEpoch cAssigned]; exact unset later foundLater) cAssigned
+    · obtain ⟨later, foundLater, -, exit⟩ := r'.loweredLifecycle.validators i cw foundCq
+      exact absurd (unset later foundLater) (exit cAssigned).1
   · rcases Run.prefix_snoc (front.snoc step) r cfront cstep extended with
       ⟨rfl, same⟩ | ⟨r', earlier⟩
     · cases eq_of_heq same
       rfl
-    · obtain ⟨later, foundLater, life⟩ := (r'.registryLifecycle (inner_within (front.snoc step)
-        ((Run.nil.snoc cstep).append cpost) within)).validators i w foundQ
-      exact absurd (by rw [← life.exitEpoch assigned]; exact cUnset later foundLater) assigned
+    · obtain ⟨later, foundLater, -, exit⟩ := r'.loweredLifecycle.validators i w foundQ
+      exact absurd (cUnset later foundLater) (exit assigned).1
 
 /-- The effective balance at its slashing of a charged key of the split's registry. -/
 private theorem registry_charge_of (h : Setting config checks g split fin pulled anc counted V)
@@ -1183,7 +1171,7 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
     rw [Internal.find_charge inRun (by simp [c0Index])
       (fun d inD hd =>
         Internal.charge_unique ((front.snoc step).append post) inD inRun (by simpa [c0Index] using
-          hd) (.inl (Internal.Setting.beforePq h)))]
+          hd))]
     rfl
   have amountEq : c0.amount = effectiveAt p v.toNat := by simp [amount, effectiveAt, foundP]
   -- the charge step
@@ -1218,7 +1206,6 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
   have whole := bound cf step' post' cut' site hcharge aFork (by omega) replayedY held
   -- the credits of `pre` are its proposer, whistleblower and sync credits
   have noneBefore := no_prefix_charge_of_unset pre Run.nil v.toNat unsetSplit
-    (Nat.lt_or_ge _ _)
   obtain ⟨propSplit, whistSplit, riseSame⟩ := prefix_append_credits v highC pre front electra
     h.early sameEpoch noneBefore
   rw [riseSame] at whole
@@ -1280,7 +1267,6 @@ private theorem registry_charge (h : Setting config checks g split fin pulled an
     (eventsF := eventsF) (events := events) (by
       intro front post p q eventsY cf step' post' cut' site hcharge aFork aEpoch replayedY held
       have sameStart := charge_site_start cf step' _ site cfront cstep cpost csite hcharge charge
-        (.inl (Internal.Setting.beforePq h))
       have later : (getCurrentEpoch split).toNat < (getCurrentEpoch p.state).toNat := by
         rw [sameStart]
         exact started
@@ -1335,7 +1321,6 @@ private theorem registry_charge_split_epoch
     member v inside flag charged ?_
   intro front post p q eventsY cf step' post' cut' site hcharge aFork aEpoch replayedY held
   have sameStart := charge_site_start cf step' _ site cfront cstep cpost csite hcharge charge
-    (.inl (Internal.Setting.beforePq h))
   have notStarted : ¬ (getCurrentEpoch split).toNat < (getCurrentEpoch p.state).toNat := by
     rw [sameStart]
     exact inSplitEpoch
@@ -1454,8 +1439,6 @@ theorem registry_bounds (h : Setting config checks g split fin pulled anc counte
     have charge : cstep.departureCharges.any (·.index == i) = true := by
       rw [← indexEq]
       exact Internal.step_charges_of_exits cstep foundU foundW unset assigned
-        (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps cpost.chainSteps)
-          (Internal.Setting.beforePq h)))
     by_cases started : (getCurrentEpoch split).toNat < (getCurrentEpoch cp.state).toNat
     · have bound := registry_charge (eventsF := eventsF) (events := events) h fromFin tail high
         tailC highC endEpochC replayedC step member i inside flag charged cfront cstep cpost
@@ -1521,8 +1504,6 @@ private theorem previousOnlyKeys_charged_split_epoch
     start (previousOnlyKeys_charged_held h member front step post charged)
   -- the credits of `pre` are its proposer, whistleblower and sync credits
   have noneBefore := no_prefix_charge_of_unset pre front v.toNat unset
-    (.inl (Nat.lt_of_le_of_lt (fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps)
-      (Internal.Setting.beforePq h)))
   obtain ⟨propSplit, whistSplit, riseSame⟩ := prefix_append_credits v highC pre
     ((front.snoc step).append post) electra h.early sameEpoch noneBefore
   have rise := Internal.riseQ_eq_of_seen _ _ _ ((Internal.riseScan_fst v.toNat highC _).mpr charges)

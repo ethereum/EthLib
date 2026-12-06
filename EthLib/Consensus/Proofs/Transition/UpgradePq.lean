@@ -183,6 +183,17 @@ theorem PqMigrated.kept {pre : BeaconState preset .hegota} {index : ValidatorInd
   · obtain ⟨-, rfl⟩ := holds
     exact ⟨rfl, rfl, rfl⟩
 
+/-- A migrated validator keeps its activation epoch. -/
+theorem PqMigrated.activationEpoch {pre : BeaconState preset .hegota} {index : ValidatorIndex}
+    {validator migrated : Validator} (holds : PqMigrated config pre index validator migrated) :
+    migrated.activationEpoch = validator.activationEpoch := by
+  unfold PqMigrated at holds
+  split at holds
+  · subst holds
+    rfl
+  · obtain ⟨-, rfl⟩ := holds
+    rfl
+
 /-- A migrated validator withdraws no earlier than it exits, when it did so before. -/
 private theorem PqMigrated.exitsOrdered {pre : BeaconState preset .hegota}
     {index : ValidatorIndex} {validator migrated : Validator}

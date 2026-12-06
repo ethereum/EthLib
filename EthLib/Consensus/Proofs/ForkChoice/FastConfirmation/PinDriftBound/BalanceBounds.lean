@@ -2521,7 +2521,7 @@ private theorem exit_stop (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, 
     · exact absurd (epochLe c mem idx) (none c mem idx)
     · exact found
   obtain ⟨stop, chosen⟩ :=
-    Internal.stop_of_charge fromFin tailC (Nat.lt_or_ge _ _) member0 index0
+    Internal.stop_of_charge fromFin tailC member0 index0
   have selected := stop.selected
   rw [chosen] at selected
   obtain ⟨-, -, amount, next, assignedStep, rest, -, -, vv, w, atStop, -,

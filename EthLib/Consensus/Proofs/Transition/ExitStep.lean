@@ -265,6 +265,98 @@ theorem Step.exitStep {x y : ForkedBeaconState preset} (step : Step config check
     exact (CapStep.run (Run.nil.snoc (.block engine signed due ok)) caps
       (PqUncrossed.refl _)).1.toExitStep
 
+/-- The lifecycle of the validators, at every fork, except that a set exit epoch may fall.
+
+The registry only grows, a set activation epoch stays, and a set exit epoch stays set. -/
+structure LoweredLifecycle {f h : Fork} (s : BeaconState preset f) (t : BeaconState preset h) :
+    Prop where
+  size : s.validators.data.size ≤ t.validators.data.size
+  validators : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
+    ∃ w, t.validators.data[i]? = some w ∧
+      (v.activationEpoch ≠ FAR_FUTURE_EPOCH → w.activationEpoch = v.activationEpoch) ∧
+      (v.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ w.exitEpoch ≤ v.exitEpoch)
+
+/-- The lifecycle of the validators keeps their exits, so it lowers none. -/
+theorem RegistryLifecycle.toLowered {f h : Fork} {s : BeaconState preset f}
+    {t : BeaconState preset h} (life : RegistryLifecycle s t) : LoweredLifecycle s t where
+  size := life.size_le
+  validators i v found := by
+    obtain ⟨w, read, kept⟩ := life.validators i v found
+    refine ⟨w, read, kept.activationEpoch, fun set => ?_⟩
+    rw [kept.exitEpoch set]
+    exact ⟨set, UInt64.le_refl _⟩
+
+/-- Lowered lifecycles compose. -/
+theorem LoweredLifecycle.trans {f g h : Fork} {s : BeaconState preset f}
+    {t : BeaconState preset g} {u : BeaconState preset h} (one : LoweredLifecycle s t)
+    (two : LoweredLifecycle t u) : LoweredLifecycle s u where
+  size := Nat.le_trans one.size two.size
+  validators i v found := by
+    obtain ⟨w, read, activation, exit⟩ := one.validators i v found
+    obtain ⟨z, read', activation', exit'⟩ := two.validators i w read
+    refine ⟨z, read', fun set => ?_, fun set => ?_⟩
+    · rw [activation' (by rw [activation set]; exact set), activation set]
+    · obtain ⟨still, lower⟩ := exit set
+      obtain ⟨still', lower'⟩ := exit' still
+      exact ⟨still', UInt64.le_trans lower' lower⟩
+
+/-- The upgrade to PQ keeps activations and lowers exits without unsetting them. -/
+theorem upgradeToPq_loweredLifecycle {pre : BeaconState preset .hegota}
+    {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after) :
+    LoweredLifecycle pre after where
+  size := (upgradeToPq_exitStep computed).size
+  validators i v found := by
+    obtain ⟨w, read, holds⟩ := upgradeToPq_validator computed found
+    have exits := (upgradeToPq_exitStep computed).exits i v w found read
+    exact ⟨w, read, fun _ => holds.activationEpoch, fun set => ⟨(exits set).1, (exits set).2.1⟩⟩
+
+/-- An upgrade keeps the lowered lifecycle of the validators, at every fork. -/
+theorem upgradeNext_loweredLifecycle {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok post) :
+    LoweredLifecycle pre.state post.val.state := by
+  by_cases early : post.val.fork < .pq
+  · exact (registryLifecycle_upgradeNext computed early).toLowered
+  -- Only the upgrade from Heze reaches PQ.
+  obtain ⟨fork, state⟩ := pre
+  cases fork
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    exact upgradeToPq_loweredLifecycle upgraded
+  case phase0 | dencun | pectra | fusaka | glamsterdam =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, -, rfl⟩ := computed
+    exact absurd (by dsimp only; decide) early
+  case altair | bellatrix | shapella =>
+    simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    exact absurd (by dsimp only; decide) early
+  all_goals
+    simp only [upgradeNext] at computed
+    cases computed
+
+/-- A step of a run keeps the lowered lifecycle of the validators, at every fork. -/
+theorem Step.loweredLifecycle {x y : ForkedBeaconState preset} (step : Step config checks x y) :
+    LoweredLifecycle x.state y.state := by
+  cases step with
+  | slot ok =>
+    -- The slot runs in the fork of the state, then the upgrades due run.
+    obtain ⟨state, slotOk, upgraded⟩ := bind_ok_iff.mp ok
+    exact (registryLifecycle_advanceSlot slotOk).toLowered.trans
+      (processUpgrades_induction (property := fun u => LoweredLifecycle state u.state)
+        (fun held stepOk => held.trans (upgradeNext_loweredLifecycle stepOk))
+        (RegistryLifecycle.refl _).toLowered upgraded)
+  | block engine signed due ok =>
+    exact (registryLifecycle_processBlock (applySignedBlock_ok ok).2.1).toLowered
+
+/-- A run keeps the lowered lifecycle of the validators, at every fork. -/
+theorem Run.loweredLifecycle {x y : ForkedBeaconState preset} (run : Run config checks x y) :
+    LoweredLifecycle x.state y.state := by
+  induction run with
+  | nil => exact (RegistryLifecycle.refl _).toLowered
+  | snoc _ step ih => exact ih.trans step.loweredLifecycle
+
 /-- A run keeps the facts about exits, withdrawals and slashings, at every fork. -/
 theorem Run.exitStep {x y : ForkedBeaconState preset} (run : Run config checks x y)
     (caps : CapOrder preset) : ExitStep config x.state y.state := by
