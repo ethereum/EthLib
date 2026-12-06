@@ -465,7 +465,8 @@ def networkCheckExport (fork bytes : ByteArray) : Result ByteArray := do
   let w ← toResult none (decodeNetwork fork bytes)
   let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError NetworkError.kzg)
   toResult none (validateNetwork setup fork w)
-  toResult none ((encodeTransaction w.tx.toTransaction).mapError (NetworkError.transaction ∘ .encoding))
+  toResult none
+    ((encodeTransaction w.tx.toTransaction).mapError (NetworkError.transaction ∘ .encoding))
 
 /--
 Check the network form of a transaction with blobs, its blobs elided, as eth/72 sends it.
@@ -484,6 +485,7 @@ def elidedCheckExport (fork bytes : ByteArray) : Result ByteArray := do
   unless fork ≥ .fusaka do rejectArgument none s!"no elided blob transaction at {fork.name}"
   let w ← toResult none (decodeNetwork fork bytes)
   toResult none (validateElided w)
-  toResult none ((encodeTransaction w.tx.toTransaction).mapError (NetworkError.transaction ∘ .encoding))
+  toResult none
+    ((encodeTransaction w.tx.toTransaction).mapError (NetworkError.transaction ∘ .encoding))
 
 end EthLib.Execution.Transactions.Exports

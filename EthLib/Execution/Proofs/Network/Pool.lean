@@ -19,7 +19,7 @@ It also keeps a transaction whose nonce is ahead of its sender's, which no block
 
 A Transactions message built from the transactions that may go whole holds no blob transaction.
 
-No transaction in it carries blobs, a frame transaction among them.
+No transaction in it carries blobs, not even a frame transaction.
 -/
 
 @[expose] public section

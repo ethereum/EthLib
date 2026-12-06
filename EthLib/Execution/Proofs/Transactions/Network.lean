@@ -54,12 +54,12 @@ theorem BlobCarrier.toItem_of_ofItem {type : UInt8} {item : Item} {c : BlobCarri
   · exact nomatch h
 
 /-- The sidecar of a network form reads back from its three RLP items. -/
-theorem NetworkBlobTransaction.sidecarOfItems_toItem (blobs : List Blob) (commitments : List KZGCommitment)
-    (proofs : List KZGProof) :
-    NetworkBlobTransaction.sidecarOfItems (Codec.toItem blobs) (Codec.toItem commitments) (Codec.toItem proofs) =
-      .ok (blobs, commitments, proofs) := by
-  simp [NetworkBlobTransaction.sidecarOfItems, LawfulCodec.ofItem_toItem, Except.mapError, bind, Except.bind, pure,
-    Except.pure]
+theorem NetworkBlobTransaction.sidecarOfItems_toItem (blobs : List Blob)
+    (commitments : List KZGCommitment) (proofs : List KZGProof) :
+    NetworkBlobTransaction.sidecarOfItems (Codec.toItem blobs) (Codec.toItem commitments)
+      (Codec.toItem proofs) = .ok (blobs, commitments, proofs) := by
+  simp [NetworkBlobTransaction.sidecarOfItems, LawfulCodec.ofItem_toItem, Except.mapError, bind,
+    Except.bind, pure, Except.pure]
 
 /-- Three RLP items that hold a sidecar are the items of that sidecar. -/
 theorem NetworkBlobTransaction.toItem_of_sidecarOfItems {b c p : Item} {blobs : List Blob}
@@ -366,9 +366,7 @@ theorem validateNetwork_eq_ok_iff (setup : TrustedSetup) (fork : Fork)
     simp only [bind, Except.bind, true_and]
     exact validateBlobs_eq_ok_iff setup fork _ _ _ _
 
-/-- A network form holds a transaction that carries blobs exactly when one condition holds.
-
-A frame transaction in it has versioned hashes. -/
+/-- A network form passes the blob check exactly when its frame transaction has versioned hashes. -/
 theorem checkCarriesBlobs_eq_ok_iff (w : NetworkBlobTransaction) :
     checkCarriesBlobs w = .ok () ↔ ∀ tx, w.tx = .frame tx → tx.blobVersionedHashes ≠ [] := by
   unfold checkCarriesBlobs

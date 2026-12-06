@@ -174,7 +174,7 @@ def mayBroadcastType (type : UInt8) : Bool :=
 
 [EIP-8141][eip-8141] says that a frame transaction with blobs is not broadcast whole.
 
-A payload that holds no frame transaction is held back too, a network form among them.
+A payload that does not decode to a frame transaction is held back too, such as a network form.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/f1bcca1b56ee91fe115d2a8d8fd731fd6ca38bb3/EIPS/eip-8141.md#networking -/
 def mayBroadcastFrame (payload : ByteArray) : Bool :=

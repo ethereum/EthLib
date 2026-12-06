@@ -224,9 +224,9 @@ theorem ChainView.proofsVerify_of_sendRawTransaction {v : ChainView} {bytes : By
     proofsVerify v.setup (v.head.nextFork v.config) w = .ok true :=
   ((validateNetwork_eq_ok_iff _ _ _).mp (validateNetwork_of_sendRawTransaction hok hd)).2.2.2
 
-/-- An accepted submission that is no network form has the Keccak-256 hash of its bytes.
+/-- An accepted submission not in a network form has the Keccak-256 hash of its bytes.
 
-Its first byte is not 3, and after a first byte 6 no list starts with a list.
+Its first byte is not 3, and after a first byte 6 its payload is not a list that starts with a list.
 
 Only a blob transaction, of type 3, and a frame transaction, of type 6, come in a network form. -/
 theorem ChainView.sendRawTransaction_keccak {v : ChainView} {bytes : ByteArray} {h : Hash32}
