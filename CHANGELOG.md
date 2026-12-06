@@ -2253,6 +2253,12 @@ Not yet released.
   They state the coverage of the transaction at each index with the new `RunCovered`: through `checkInclusion` and `processTransaction` before Hegotá or for a transaction other than a frame transaction, and through `checkFrameInclusion` and `processFrameTransaction` for a frame transaction.
   New: `applyFrameTransaction_covers`, `applyBodyTransaction_extends`, `applyBodyTransaction_runCovered` and `RunCovered.mono`.
 
+- In Lean, the noninterference theorems of a message cover the frame transactions of EIP-8141.
+  `processMessage_agrees`, `processCreateMessage_agrees` (`Evm/Call/NoninterferenceRun.lean`), `processMessageCall_agrees` (`Transactions/Noninterference.lean`), `step_agrees` and `instruction_agrees` no longer ask for a message of no frame transaction.
+  They take `FrameReadsIn` instead (new `Evm/FrameAgreement.lean`: the sets hold the sender, its nonce slots and, with nonce keys, the nonce manager), and, in an assertion frame, `WritesRead` (new `Evm/Call/WritesRead.lean`: from Paris, every write is read) or `WritesIn` for one step; a message of no frame transaction meets both.
+  The rule `FrameStepRules.sstore` (`Evm/Call/StepRules.lean`) takes the read of the key as a new premise.
+  `rel_applyAuthorization`, `rel_foldlM_applyAuthorization` and `rel_prepareFirstFrame` move from `Transactions/StorageAt.lean` to the new `Transactions/FirstFrameRel.lean`.
+
 - In Lean, each transaction of a block that passes depends only on what its block access list names, frame transactions of EIP-8141 included.
   `stateTransition_transaction_agrees` (`Blocks/AccessListAgrees.lean`) drops its hypothesis `regular`, and states the transaction at each index with the new `RunAgrees`.
   Before Hegotá, or for a transaction other than a frame transaction, its clause is the old conclusion.
