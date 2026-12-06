@@ -92,19 +92,6 @@ theorem IndicatorsApartIn.meet_nonceManager {fork : Fork} {chain : BlockChain}
       rw [hxs]
       exact List.mem_append_right _ List.mem_cons_self), hkeys⟩⟩
 
-/-- Before Hegotá, or with no frame transaction that has nonce keys, the nonce manager needs
-nothing. -/
-theorem nonceManager_of_regular {fork : Fork} {chain : BlockChain}
-    {block : Block fork Transaction}
-    (regular : fork < .hegota ∨
-      ∀ frame, .frame frame ∈ block.transactions → frame.nonceKeys = []) :
-    .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
-      NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩ := by
-  rintro hf ⟨frame, hmem, hkeys⟩
-  rcases regular with hlt | hall
-  · exact absurd hf (Nat.not_le_of_lt hlt)
-  · exact absurd (hall frame hmem) hkeys
-
 /-- On a state where no account with nonce 0 and no code holds storage, every wipe is allowed. -/
 theorem _root_.EthLib.Execution.State.Rebuildable.wipeAllowed {pre : State}
     (valid : Rebuildable ⟨pre, ∅, ∅, ∅, ∅⟩)

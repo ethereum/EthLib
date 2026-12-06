@@ -47,19 +47,33 @@ theorem frameFees_isOk_iff (tx : FrameTransaction) (maxGas baseFee blobBaseFee :
   simp only [frameFees]
   split <;> simp [Except.isOk, Except.toBool] <;> omega
 
+/-- With gas used at most the maximum gas, the escrow covers the burn. -/
+theorem frameDisbursement_burned_le {tx : FrameTransaction}
+    {maxGas gasUsed baseFee blobBaseFee : Nat} {fees : FrameFees}
+    (h : frameFees tx maxGas baseFee blobBaseFee = .ok fees) (hUsed : gasUsed ≤ maxGas) :
+    (frameDisbursement tx fees.maxCost gasUsed baseFee blobBaseFee).burned ≤ fees.maxCost := by
+  have hReq := requiredMaxFee_le_maxCost h
+  unfold requiredMaxFee at hReq
+  have := Nat.mul_le_mul_right baseFee hUsed
+  simp only [frameDisbursement]
+  omega
+
+/-- When the escrow covers the burn, the burn, the tip and the refund sum to the escrow. -/
+theorem frameDisbursement_sum_of_burned_le {tx : FrameTransaction}
+    {maxCost gasUsed baseFee blobBaseFee : Nat}
+    (h : (frameDisbursement tx maxCost gasUsed baseFee blobBaseFee).burned ≤ maxCost) :
+    let d := frameDisbursement tx maxCost gasUsed baseFee blobBaseFee
+    d.burned + d.priorityFee + d.payerRefund = maxCost := by
+  simp only [frameDisbursement] at h ⊢
+  omega
+
 /-- With gas used at most the maximum gas, the burn, the tip and the refund sum to the escrow. -/
 theorem frameDisbursement_sum {tx : FrameTransaction} {maxGas gasUsed baseFee blobBaseFee : Nat}
     {fees : FrameFees} (h : frameFees tx maxGas baseFee blobBaseFee = .ok fees)
     (hUsed : gasUsed ≤ maxGas) :
     let d := frameDisbursement tx fees.maxCost gasUsed baseFee blobBaseFee
-    d.burned + d.priorityFee + d.payerRefund = fees.maxCost := by
-  have hReq := requiredMaxFee_le_maxCost h
-  have hBurn : gasUsed * baseFee + frameBlobGas tx * blobBaseFee ≤ fees.maxCost := by
-    unfold requiredMaxFee at hReq
-    have := Nat.mul_le_mul_right baseFee hUsed
-    omega
-  simp only [frameDisbursement]
-  omega
+    d.burned + d.priorityFee + d.payerRefund = fees.maxCost :=
+  frameDisbursement_sum_of_burned_le (frameDisbursement_burned_le h hUsed)
 
 /-- The tip on the gas used is at most the tip per unit of gas times the gas used. -/
 theorem frameDisbursement_priorityFee_le (tx : FrameTransaction)

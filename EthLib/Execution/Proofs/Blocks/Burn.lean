@@ -379,12 +379,9 @@ theorem applyFrameTransaction_supply {env : BlockEnvironment fork} {index : Nat}
   have hused : out.settlement.gasUsed ≤ included.validation.maxGas := by
     rw [checkFrameTransaction_maxGas valid]
     exact Transactions.processFrameTransaction_gasUsed_le run
-  have hreq := requiredMaxFee_le_maxCost fees
   have hcap := Nat.lt_of_le_of_lt (maxCost_le_maxFee fees) (checkFrameTransaction_maxFee_lt valid)
-  have hmul := Nat.mul_le_mul_right (baseFeeOf env) hused
-  have supply := processFrameTransaction_supply hfork run hcap (by
-    simp only [frameDisbursement, requiredMaxFee] at hreq ⊢
-    exact Nat.le_trans (Nat.add_le_add_right hmul _) hreq)
+  have supply := processFrameTransaction_supply hfork run hcap
+    (frameDisbursement_burned_le fees hused)
   -- The checks only add reads, so they keep the supply.
   have checked : included.state.supply = (TransactionState.ofBlock before.block).supply :=
     TransactionState.supply_eq_of_getAccountOptional

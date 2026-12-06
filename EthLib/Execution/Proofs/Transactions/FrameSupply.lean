@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.Escrow
+public import EthLib.Execution.Proofs.Transactions.FrameFees
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 
 /-!
@@ -270,17 +271,6 @@ private theorem loopEscrow_start {tx : FrameTransaction} {state : TransactionSta
   show state.supply + escrowOf cost {} = state.supply
   rfl
 
-/-- The burn, the tip and the refund to the payer add up to an escrow that covers the burn. -/
-private theorem disbursement_sum_of_burned_le {tx : FrameTransaction} {maxCost gasUsed baseFee
-    blobBaseFee : Nat}
-    (h : (frameDisbursement tx maxCost gasUsed baseFee blobBaseFee).burned ≤ maxCost) :
-    (frameDisbursement tx maxCost gasUsed baseFee blobBaseFee).burned +
-        (frameDisbursement tx maxCost gasUsed baseFee blobBaseFee).priorityFee +
-        (frameDisbursement tx maxCost gasUsed baseFee blobBaseFee).payerRefund = maxCost := by
-  unfold frameDisbursement at h ⊢
-  dsimp only at h ⊢
-  omega
-
 /-- From Glamsterdam, a frame transaction lowers the supply by what it burns at the base fees.
 
 The escrow fits in a word, and covers what the transaction burns. -/
@@ -308,7 +298,7 @@ theorem processFrameTransaction_supply (hfork : .glamsterdam ≤ fork)
     have s1 := TransactionState.supply_createEther (mapError_ok_iff.mp hpaid)
     have s2 := TransactionState.supply_createEther (mapError_ok_iff.mp htipped)
     dsimp only at hburn ⊢
-    have hsum := disbursement_sum_of_burned_le hburn
+    have hsum := frameDisbursement_sum_of_burned_le hburn
     have hesc : escrowOf env.maxCost run.st = env.maxCost := by simp [escrowOf, hpayer]
     rw [s2, s1, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
       Nat.mod_eq_of_lt (by omega)]
