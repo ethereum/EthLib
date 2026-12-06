@@ -1579,9 +1579,7 @@ private theorem applyPendingDeposit_churn_eligible {fork : Fork} {s t : BeaconSt
           actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) i →
         (s.validators.data[i]?.map (fun v =>
           decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat))).getD false = false := by
-  simp only [applyPendingDeposit, known, liftAccessor_ok, bind_ok_iff] at ok
-  obtain ⟨index, converted, raised⟩ := ok
-  have indexEq := (Uint64.ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
+  obtain ⟨index, indexEq, raised⟩ := applyPendingDeposit_known_increase known ok
   apply increaseBalance_credit_eligible raised
   -- The status read the same position and found the validator not withdrawable.
   simp only [depositTargetStatus, known, bind_ok_iff] at status
@@ -1608,16 +1606,9 @@ theorem applyPendingDeposit_absent_balances {fork : Fork}
     (ok : applyPendingDeposit config checks u deposit = .ok v) {i : Nat}
     (inside : i < u.validators.data.size) :
     v.balances.data[i]? = u.balances.data[i]? := by
-  simp only [applyPendingDeposit, absent] at ok
-  split at ok
-  · cases ok
-    rfl
-  simp only [bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · exact (addValidatorToRegistry_kept altair ok inside).2.1
-  · cases ok
-    rfl
+  rcases applyPendingDeposit_new_cases absent ok with rfl | ⟨-, added⟩
+  · rfl
+  · exact (addValidatorToRegistry_kept altair added inside).2.1
 
 /-- One deposit pass appends to the registry and keeps the slot.
 

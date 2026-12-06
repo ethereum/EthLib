@@ -793,23 +793,16 @@ private theorem down_applyPendingDeposit {index : Nat} {validator : Validator}
     (found : state.validators.data[index]? = some validator)
     (other : deposit.pubkey ≠ validator.pubkey) : BalanceDown index state after := by
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  unfold applyPendingDeposit at computed
-  split at computed
-  · split at computed
-    · cases computed
-      exact BalanceDown.refl index _
-    simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    split at computed
-    · exact down_addValidatorToRegistry computed inside
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ BalanceDown.refl index _
-  · rename_i position located
-    simp only [liftAccessor_ok, bind_ok_iff, liftArith, mapError_ok_iff] at computed
-    obtain ⟨target, converted, raised⟩ := computed
+  cases located : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) with
+  | none =>
+    rcases applyPendingDeposit_new_cases located computed with rfl | ⟨-, added⟩
+    · exact BalanceDown.refl index _
+    · exact down_addValidatorToRegistry added inside
+  | some position =>
+    obtain ⟨target, positioned, raised⟩ := applyPendingDeposit_known_increase located computed
     obtain ⟨there, keyed⟩ := Array.findIdx?_eq_some_iff_getElem.mp located
     refine down_increaseBalance raised ?_
-    rw [(Uint64.ofNatChecked_ok_iff.mp converted).2]
+    rw [positioned]
     rintro rfl
     rw [Array.getElem?_eq_getElem there, Option.some.injEq] at found
     subst found
