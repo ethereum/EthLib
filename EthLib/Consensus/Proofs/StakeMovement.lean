@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori
 public import EthLib.Consensus.Proofs.Transition.FfgStake
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.Contracts.Cohorts
+import EthLib.Consensus.Proofs.DirectSafety.Indices
 import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 
@@ -59,13 +60,11 @@ private theorem pubkey_eq_of_run {x w : ForkedBeaconState preset}
   cases read
   exact key.symm
 
-/-- Before Gloas, an active index names a validator of the registry. -/
-private theorem found_of_active {s : ForkedBeaconState preset} (early : s.fork < .glamsterdam)
-    {i : ValidatorIndex}
+/-- An active index names a validator of the registry. -/
+private theorem found_of_active {s : ForkedBeaconState preset} {i : ValidatorIndex}
     (member : i ∈ getActiveValidatorIndices s.state (getCurrentEpoch s.state)) :
     ∃ v, s.state.validators.data[i.toNat]? = some v :=
-  let ⟨v, found, _⟩ := (mem_getActiveValidatorIndices (s.state.validators.bound early)).mp member
-  ⟨v, found⟩
+  ⟨_, Array.getElem?_eq_getElem (lt_size_of_mem_getActiveValidatorIndices member)⟩
 
 /-- The key of a validator at a listed index is among the keys at those indices. -/
 private theorem mem_keysAt {fork : Fork} {s : BeaconState preset fork}
@@ -180,6 +179,18 @@ private theorem slashedCaps_le {x : ForkedBeaconState preset} (early : x.fork < 
         have marked : v.slashed = true := by simpa [found] using flag
         simp [held, balanceAt, found, marked, live]
 
+/-- The active indices without a set slashed flag are the unslashed active indices. -/
+private theorem unslashed_filter_eq {fork : Fork} (s : BeaconState preset fork) :
+    (getActiveValidatorIndices s (getCurrentEpoch s)).toFinset.filter
+        (fun i => ¬ (s.validators.data[i.toNat]?).map (·.slashed) = some true) =
+      unslashedIndices s := by
+  classical
+  ext i
+  simp only [unslashedIndices, Finset.mem_filter, List.mem_toFinset]
+  refine and_congr_right fun active => ?_
+  rw [Array.getElem?_eq_getElem (lt_size_of_mem_getActiveValidatorIndices active)]
+  simp
+
 /-- Before Gloas, the unslashed active indices weigh at most the recent keys of the state. -/
 private theorem unslashed_le_recentKeys {g w : ForkedBeaconState preset}
     (run : Run config checks g w) (genesis : Genesis (config := config) (checks := checks) g)
@@ -188,40 +199,10 @@ private theorem unslashed_le_recentKeys {g w : ForkedBeaconState preset}
         ¬ (w.state.validators.data[i.toNat]?).map (·.slashed) = some true,
       balanceAt w.state i.toNat ≤ stake (effectiveWeight w.state) (recentKeys w.state) := by
   classical
-  have dw := run.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
-  -- Each unslashed active index is charged to its key, which is recent.
-  let key : ValidatorIndex → Cryptography.Bls.BLSPubkey := fun i =>
-    ((w.state.validators.data[i.toNat]?).map (·.pubkey)).getD default
-  have facts : ∀ i ∈ (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset.filter
-      (fun i => ¬ (w.state.validators.data[i.toNat]?).map (·.slashed) = some true),
-      ∃ v, w.state.validators.data[i.toNat]? = some v ∧ v.slashed = false ∧
-        i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state) := by
-    intro i member
-    obtain ⟨active, flag⟩ := Finset.mem_filter.mp member
-    have active := List.mem_toFinset.mp active
-    obtain ⟨v, found⟩ := found_of_active early active
-    exact ⟨v, found, by simpa [found] using flag, active⟩
-  refine Finset.sum_le_sum_of_injOn key ?_ ?_ ?_ (fun _ _ _ => Nat.zero_le _)
-  · intro i member j other same
-    obtain ⟨vi, fi, _⟩ := facts i member
-    obtain ⟨vj, fj, _⟩ := facts j other
-    simp only [key, fi, fj, Option.map_some, Option.getD_some] at same
-    exact UInt64.toNat_inj.mp (dw.index_eq fi fj same)
-  · intro k image
-    obtain ⟨i, member, rfl⟩ := Finset.mem_image.mp image
-    obtain ⟨v, found, flag, active⟩ := facts i member
-    have keyEq : key i = v.pubkey := by simp [key, found]
-    rw [keyEq]
-    unfold recentKeys activeKeys
-    rw [Finset.mem_filter]
-    exact ⟨Finset.mem_union_left _ (mem_keysAt active found),
-      not_slashedAt dw (Array.mem_toList_iff.mpr (Array.mem_of_getElem? found)) flag⟩
-  · intro i member
-    obtain ⟨v, found, _⟩ := facts i member
-    have keyEq : key i = v.pubkey := by simp [key, found]
-    rw [keyEq,
-      effectiveWeight_of_member dw (Array.mem_toList_iff.mpr (Array.mem_of_getElem? found))]
-    simp [balanceAt, found]
+  rw [unslashed_filter_eq]
+  refine (stake_unslashedKeys (run.pubkeysDistinct genesis (Nat.lt_trans early (by decide)))
+    ).symm.le.trans (stake_mono ?_)
+  exact Finset.filter_subset_filter _ Finset.subset_union_left
 
 /-- Before Gloas, the unslashed keys of a state weigh at most its unslashed active indices. -/
 private theorem unslashedKeys_le {g x : ForkedBeaconState preset}
@@ -232,45 +213,9 @@ private theorem unslashedKeys_le {g x : ForkedBeaconState preset}
         ¬ (x.state.validators.data[i.toNat]?).map (·.slashed) = some true,
       balanceAt x.state i.toNat := by
   classical
-  have dx := run.pubkeysDistinct genesis (Nat.lt_trans early (by decide))
-  let key : ValidatorIndex → Cryptography.Bls.BLSPubkey := fun i =>
-    ((x.state.validators.data[i.toNat]?).map (·.pubkey)).getD default
-  -- Each unslashed key is the key of an unslashed active index.
-  have covered : unslashedKeys x.state ⊆
-      ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset.filter
-        (fun i => ¬ (x.state.validators.data[i.toNat]?).map (·.slashed) = some true)).image
-          key := by
-    intro k member
-    unfold unslashedKeys activeKeys keysAt at member
-    simp only [Finset.mem_filter, List.mem_toFinset, List.mem_filterMap,
-      Option.map_eq_some_iff] at member
-    obtain ⟨⟨i, active, v, found, rfl⟩, clean⟩ := member
-    have flag : v.slashed = false := by
-      cases marked : v.slashed
-      · rfl
-      · exact absurd ⟨v, Array.mem_toList_iff.mpr (Array.mem_of_getElem? found), rfl, marked⟩ clean
-    refine Finset.mem_image.mpr ⟨i, Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr active, ?_⟩, ?_⟩
-    · simp [found, flag]
-    · simp [key, found]
-  -- The map to keys is injective on indices that name validators.
-  have injective : Set.InjOn key
-      ↑((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset.filter
-        (fun i => ¬ (x.state.validators.data[i.toNat]?).map (·.slashed) = some true)) := by
-    intro i member j other same
-    obtain ⟨vi, fi⟩ := found_of_active early
-      (List.mem_toFinset.mp (Finset.mem_filter.mp member).1)
-    obtain ⟨vj, fj⟩ := found_of_active early
-      (List.mem_toFinset.mp (Finset.mem_filter.mp other).1)
-    simp only [key, fi, fj, Option.map_some, Option.getD_some] at same
-    exact UInt64.toNat_inj.mp (dx.index_eq fi fj same)
-  refine (Finset.sum_le_sum_of_subset covered).trans (le_of_eq ?_)
-  rw [Finset.sum_image injective]
-  refine Finset.sum_congr rfl fun i member => ?_
-  obtain ⟨v, found⟩ := found_of_active early
-    (List.mem_toFinset.mp (Finset.mem_filter.mp member).1)
-  simp only [key, found, Option.map_some, Option.getD_some]
-  rw [effectiveWeight_of_member dx (Array.mem_toList_iff.mpr (Array.mem_of_getElem? found))]
-  simp [balanceAt, found]
+  rw [unslashed_filter_eq,
+    stake_unslashedKeys (run.pubkeysDistinct genesis (Nat.lt_trans early (by decide)))]
+  rfl
 
 /-- Honest stake falls by at most the stake that the drift says unslashed keys lose.
 
@@ -296,8 +241,8 @@ theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
       w.state.validators.data[i.toNat]? = some vw ∧ vx.pubkey = vw.pubkey ∧
       vx.slashed = false ∧ vw.slashed = false := by
     intro i member
-    obtain ⟨vw, fw⟩ := found_of_active early (active i member)
-    obtain ⟨vx, fx⟩ := found_of_active xEarly (activeBefore i member)
+    obtain ⟨vw, fw⟩ := found_of_active (active i member)
+    obtain ⟨vx, fx⟩ := found_of_active (activeBefore i member)
     have flag : vw.slashed = false := by simpa [fw] using unslashed i member
     refine ⟨vx, vw, fx, fw,
       pubkey_eq_of_run tail (.inl (Nat.lt_trans early (by decide))) fx fw, ?_, flag⟩
@@ -426,7 +371,7 @@ theorem activeStake_le_add_referenceGain {g x w : ForkedBeaconState preset}
       intro i member
       obtain ⟨active, flag⟩ := Finset.mem_filter.mp member
       have active := List.mem_toFinset.mp active
-      obtain ⟨vw, fw⟩ := found_of_active early active
+      obtain ⟨vw, fw⟩ := found_of_active active
       obtain ⟨vx, fx, marked⟩ := Option.map_eq_some_iff.mp (noSlashing i active flag)
       have bound := slashed_effective_le_cap shared tail genesis caps early regime delay
         fx fw marked
