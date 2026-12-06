@@ -225,47 +225,45 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
   rw [carryUpgrade]
   apply (Nat.add_le_add_right fundedUpgrade _).trans
   have slotUpgrade := processUpgrades_slot upgrades
-  have advanceCopy := advanceOk
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, advancedEq⟩ := advanceCopy
-  have sum := (Uint64.addChecked_ok_iff.mp
-    (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
-  simp only [UInt64.toNat_one] at sum
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have cachedFund := cachedBound cachedOk
-  have cachedCarry : fundingCarry ⟨x.fork, cached⟩ = fundingCarry x := by
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
+  have sum := run.next_toNat
+  have nextOk := run.liftedNextOk
+  have epochOk := run.epochedOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have cachedFund := cachedBound run.cachedOk
+  have cachedCarry : fundingCarry ⟨x.fork, run.cached⟩ = fundingCarry x := by
     rw [cachedEq]; rfl
-  have cachedSlot : cached.slot = x.state.slot := by rw [cachedEq]
-  have epochedSlot : epoched.slot = cached.slot := by
-    obtain ⟨_, epochOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochOk
+  have cachedSlot : run.cached.slot = x.state.slot := by rw [cachedEq]
+  have epochedSlot : run.epoched.slot = run.cached.slot := by
+    obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases epochOk
     · obtain ⟨_, justifiedOk, frame⟩ := processEpoch_frame epochOk
       exact frame.slot.trans (processJustificationAndFinalization_slot justifiedOk)
-    · rfl
-  have increment := incrementBound epoched next (by
+    · exact congrArg BeaconState.slot same
+  have increment := incrementBound run.epoched run.next (by
     rw [epochedSlot, cachedSlot]; omega)
   have finalBound : potential ⟨x.fork, advanced⟩ + fundingCarry ⟨x.fork, advanced⟩ ≤
-      potential ⟨x.fork, epoched⟩ + fundingCarry ⟨x.fork, epoched⟩ := by
-    subst advanced
+      potential ⟨x.fork, run.epoched⟩ + fundingCarry ⟨x.fork, run.epoched⟩ := by
+    subst advancedEq
     exact Nat.add_le_add_right increment _
   apply finalBound.trans
   -- Only a boundary slot spends one epoch's churn allowance.
-  obtain ⟨last, epochOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochOk
+  obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases epochOk
   · obtain ⟨middle, updated, added, replay, _⟩ :=
-      epochBalanceReplay_result cached epoched before epochOk
-    have epochNext : (getCurrentEpoch y.state).toNat = (getCurrentEpoch cached).toNat + 1 := by
+      epochBalanceReplay_result run.cached run.epoched before epochOk
+    have epochNext : (getCurrentEpoch y.state).toNat = (getCurrentEpoch run.cached).toNat + 1 := by
       have epochs := nextSlot_epoch_of_boundary sum last
       rw [getCurrentEpoch_toNat, slotUpgrade]
-      rw [← advancedEq]
+      rw [advancedEq]
       simp only [getCurrentEpoch_toNat, cachedSlot]
       exact epochs
-    have bound := epochBound cachedOk epochNext epochOk middle added replay
-    simp only [Step.balanceEvents, cachedOk, nextOk, last, ↓reduceIte,
+    have bound := epochBound run.cachedOk epochNext epochOk middle added replay
+    simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
       replay, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
       Except.ok.injEq] at replayed
     subst events
     have epochDiff : (getCurrentEpoch y.state).toNat -
         (getCurrentEpoch x.state).toNat = 1 := by
-      have cachedEpoch : getCurrentEpoch cached = getCurrentEpoch x.state := by
+      have cachedEpoch : getCurrentEpoch run.cached = getCurrentEpoch x.state := by
         simp only [getCurrentEpoch, cachedSlot]
       rw [cachedEpoch] at epochNext
       omega
@@ -273,7 +271,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
     rw [cachedFund, cachedCarry] at bound
     -- Crossing credits are nonnegative, so the exact replay can retain them.
     omega
-  · rw [cachedFund, cachedCarry]
+  · rw [same, cachedFund, cachedCarry]
     omega
 
 /-- One slot before Gloas conserves funding up to epoch churn and recorded source credits. -/

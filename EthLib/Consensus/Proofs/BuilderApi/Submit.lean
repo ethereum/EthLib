@@ -59,13 +59,13 @@ private theorem advanceSlots_genesisTime :
     simp only [advanceSlots, bind_ok_iff] at computed
     obtain ⟨next, nextOk, rest⟩ := computed
     rw [advanceSlots_genesisTime rest]
-    obtain ⟨_, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok nextOk
-    show epoched.genesisTime = state.genesisTime
-    rw [← (frame_processSlot cachedOk).genesisTime]
-    rcases epochIfLast_cases epochedOk with ⟨-, epoch⟩ | ⟨-, rfl⟩
+    obtain ⟨run, rfl⟩ := advanceSlot_steps nextOk
+    show run.epoched.genesisTime = state.genesisTime
+    rw [← (frame_processSlot run.cachedOk).genesisTime]
+    rcases epochIfLast_cases run.epochedOk with ⟨-, epoch⟩ | ⟨-, same⟩
     · obtain ⟨_, justifiedOk, frame⟩ := processEpoch_frame epoch
       exact frame.genesisTime.trans (processJustificationAndFinalization_keeps justifiedOk).1
-    · rfl
+    · rw [same]
 
 /-- Advancing to a later slot keeps the time of genesis. -/
 private theorem processSlots_genesisTime {slot : Slot} {after : BeaconState preset fork}

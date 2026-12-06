@@ -176,14 +176,15 @@ It caches the roots, may run the epoch transition, then moves the slot on. -/
 private theorem GenesisCheckpointsZero.of_advanceSlot {state after : BeaconState preset fork}
     (holds : GenesisCheckpointsZero state)
     (computed : advanceSlot config checks state = .ok after) : GenesisCheckpointsZero after := by
-  obtain ⟨_, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have frame := frame_processSlot cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have frame := frame_processSlot run.cachedOk
   have cachedHolds := holds.of_eq frame.previousJustified frame.currentJustified frame.finalized
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, epochFrame⟩ := processEpoch_frame epochedOk
     exact (cachedHolds.of_processJustificationAndFinalization justifiedOk).of_eq
       epochFrame.previousJustified epochFrame.currentJustified epochFrame.finalized
-  · exact cachedHolds
+  · rw [AdvanceSlotRun.result, same]
+    exact cachedHolds
 
 /-- One step of a chain keeps the zero root at epoch 0.
 

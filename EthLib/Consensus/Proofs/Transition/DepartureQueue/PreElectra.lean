@@ -479,28 +479,30 @@ private theorem CountedStep.block {f : Fork} {s t : BeaconState preset f}
 private theorem CountCohortStep.slot {f : Fork} {s t : BeaconState preset f}
     (early : f < .pectra) (bound : Nat) (ok : advanceSlot config checks s = .ok t)
     (counted : activeCount s ≤ bound) : CountCohortStep config bound s t := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, advanced, rfl⟩ := advanceSlot_ok ok
-  have cachedSame : cached.validators = s.validators := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    rfl
-  have cachedSlot := processSlot_slot cachedOk
-  have head : CountCohortStep config bound s cached :=
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  have cachedSame : run.cached.validators = s.validators := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    exact cachedEq ▸ rfl
+  have cachedSlot := processSlot_slot run.cachedOk
+  have head : CountCohortStep config bound s run.cached :=
     .data bound (congrArg (·.data) cachedSame)
       (by simp only [getCurrentEpoch, cachedSlot]; exact Nat.le_refl _)
-  have middle : CountCohortStep config bound cached epoched ∧ epoched.slot = cached.slot := by
-    obtain ⟨_, advanced⟩ | ⟨_, rfl⟩ := epochIfLast_cases advanced
+  have middle :
+      CountCohortStep config bound run.cached run.epoched ∧ run.epoched.slot = run.cached.slot := by
+    obtain ⟨_, advanced⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame advanced
       -- The epoch pass runs at the cached state, which has the registry and slot of `s`.
-      have cachedCount : activeCount cached = activeCount s := activeCount_eq_of_activeStep
+      have cachedCount : activeCount run.cached = activeCount s := activeCount_eq_of_activeStep
         (ActiveStep.of_validators (congrArg (·.data) cachedSame) cachedSlot)
       exact ⟨(CountedStep.epoch early bound advanced).2 (cachedCount ▸ counted),
         frame.slot.trans (activeStep_processJustificationAndFinalization justifiedOk).1⟩
-    · exact ⟨.refl _ bound, rfl⟩
+    · rw [same]
+      exact ⟨.refl _ bound, rfl⟩
   apply (head.trans middle.1).trans
-  refine CountCohortStep.data bound (s := epoched) (t := { epoched with slot := next }) rfl ?_
+  refine CountCohortStep.data bound (s := run.epoched) (t := run.result) rfl ?_
   rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-  change epoched.slot.toNat / _ ≤ next.toNat / _
-  rw [middle.2, cachedSlot, sum]
+  change run.epoched.slot.toNat / _ ≤ run.next.toNat / _
+  rw [middle.2, cachedSlot, run.next_toNat]
   exact Nat.div_le_div_right (Nat.le_succ _)
 
 private theorem CountCohortStep.preActivation {f : Fork} {s t : BeaconState preset f}

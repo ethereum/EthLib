@@ -447,30 +447,28 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
     --
     -- Its upgrades record no deposit.
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp across
-    have steps := advanceOk
-    simp only [advanceSlot, bind_ok_iff] at steps
-    obtain ⟨next, nextOk, cached, cachedOk, epoched, epochedOk, advancedEq⟩ := steps
+    obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
+    have nextOk := run.liftedNextOk
     obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
     have crossed : ∀ e ∈ crossings, e.source ≠ .deposits := fun e mem deposit =>
       absurd ((upgradeBalanceReplay_crossing crossingOk e mem).symm.trans deposit) (by decide)
-    obtain ⟨last, epochedOk⟩ | ⟨last, rfl⟩ := epochIfLast_cases epochedOk
+    obtain ⟨last, epochedOk⟩ | ⟨last, -⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, epochEvents, replayOk, updateOk, updatedValidators, -⟩ :=
-        epochBalanceReplay_result cached epoched sourceEarly epochedOk
-      rw [Step.balanceEvents_epoch_slot across cachedOk nextOk last replayOk advanceOk
+        epochBalanceReplay_result run.cached run.epoched sourceEarly epochedOk
+      rw [Step.balanceEvents_epoch_slot across run.cachedOk nextOk last replayOk advanceOk
         crossingOk] at ok
       cases ok
-      have matched : BalancesMatch cached :=
-        (frame_processSlot cachedOk).balancesMatch
+      have matched : BalancesMatch run.cached :=
+        (frame_processSlot run.cachedOk).balancesMatch
           (run_justified_separated shared genesis).1.balancesMatch
-      have exitsOrd : ExitsOrdered cached :=
-        (frame_processSlot cachedOk).exitsOrdered
+      have exitsOrd : ExitsOrdered run.cached :=
+        (frame_processSlot run.cachedOk).exitsOrdered
           (run_justified_separated shared genesis).1.exitsOrdered
       have toEnd : RegistryLifecycle middle y.state := by
-        simp only [pure, Except.pure, Except.ok.injEq] at advancedEq
-        have epochedKept : RegistryLifecycle updated epoched :=
+        have epochedKept : RegistryLifecycle updated run.epoched :=
           .of_data (congrArg (·.data) updatedValidators.symm)
-        have advancedKept : RegistryLifecycle epoched advanced := by
-          rw [← advancedEq]
+        have advancedKept : RegistryLifecycle run.epoched advanced := by
+          rw [advancedEq]
           exact .of_data rfl
         have upgraded := processUpgrades_induction
           (property := fun post => RegistryLifecycle advanced post.state)
@@ -479,9 +477,10 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
         exact (EpochStage.Edge.registryLifecycle (config := config) (checks := checks)
           (k := .effectiveBalances) updateOk).trans
           (epochedKept.trans (advancedKept.trans upgraded))
-      have ordered : PendingConsolidationsOrdered config (getCurrentEpoch cached).toNat
-          cached := by
-        obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+      have ordered : PendingConsolidationsOrdered config (getCurrentEpoch run.cached).toNat
+          run.cached := by
+        obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+        rw [cachedEq]
         exact shared.pendingConsolidationsOrdered genesis delay
       refine ⟨fun _ e mem deposit => ?_,
         fun across' same => ⟨fun e mem deposit => ?_, fun _ => ?_, ?_⟩⟩
@@ -494,18 +493,14 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
           exact ⟨electra, a, b, ma, oa, la.trans toEnd, rest⟩
         · exact absurd deposit (crossed e mem)
       · -- The epoch replay runs at the last slot of an epoch, which the slot then leaves.
-        have remainder : next.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 := by
+        have remainder : run.next.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 := by
           simpa only [UInt64.toNat_mod, UInt64.toNat_zero] using congrArg UInt64.toNat last
-        have nextVal : next.toNat = x.state.slot.toNat + 1 := by
-          simp only [liftAccessor_ok, liftArith, mapError_ok_iff, addChecked_ok_iff,
-            UInt64.toNat_one] at nextOk
-          exact nextOk.2
+        have nextVal := run.next_toNat
         have divides := Nat.dvd_of_mod_eq_zero remainder
         rw [nextVal] at divides
         have slotEq := processUpgrades_slot upgrades
-        simp only [pure, Except.pure, Except.ok.injEq] at advancedEq
-        have advancedSlot : advanced.slot = next := by
-          rw [← advancedEq]
+        have advancedSlot : advanced.slot = run.next := by
+          rw [advancedEq]
         rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotEq, advancedSlot, nextVal]
         exact Nat.succ_div_of_dvd divides
       · -- Only the pending-deposit stage records a deposit, so an epoch replay records one at most.
@@ -524,7 +519,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
               simpa using fun deposit => any ⟨e, mem, deposit⟩)
           omega
     · have replayed : (Step.slot across).balanceEvents = .ok ([] ++ crossings) := by
-        simp only [Step.balanceEvents, cachedOk, nextOk, last, ↓reduceIte, advanceOk,
+        simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte, advanceOk,
           crossingOk, bind, Except.bind, pure, Except.pure]
       rw [replayed] at ok
       cases ok
@@ -779,27 +774,29 @@ private theorem ScoresBelowAt.step_all {m l : ForkedBeaconState preset}
     · simp [zero]
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
-    obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advanceOk
-    have lSlot : l.state.slot = next := processUpgrades_slot upgrades
+    obtain ⟨run, rfl⟩ := advanceSlot_steps advanceOk
+    have lSlot : l.state.slot = run.next := processUpgrades_slot upgrades
     have lEpoch : (getCurrentEpoch l.state).toNat =
-        next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+        run.next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
       rw [getCurrentEpoch_toNat, lSlot]
     refine ScoresBelowAt.upgrades upgrades altair early era ?_
     rw [lEpoch, getCurrentEpoch_toNat]
-    obtain ⟨last, epochedOk⟩ | ⟨within, rfl⟩ := epochIfLast_cases epochedOk
+    obtain ⟨last, epochedOk⟩ | ⟨within, same⟩ := epochIfLast_cases run.epochedOk
     · -- The last slot of an epoch updates the scores once, and moves the epoch on by one.
-      rw [nextSlot_epoch_of_boundary sum last, Nat.add_sub_cancel_left, Nat.mul_one]
-      have epochRun : processEpochAltair config checks cached altair = .ok epoched := by
+      rw [nextSlot_epoch_of_boundary run.next_toNat last, Nat.add_sub_cancel_left, Nat.mul_one]
+      have epochRun : processEpochAltair config checks run.cached altair = .ok run.epoched := by
         rwa [← processEpoch_of_altair altair]
       intro later i member score found
       obtain ⟨just, pass, justified, scored, -, kept⟩ := scoresKept_processEpochAltair epochRun
       rcases kept i score found with old | zero
-      · exact ScoresBelowAt.pass altair below cachedOk justified scored later i member score old
+      · exact ScoresBelowAt.pass altair below run.cachedOk justified scored later i member score old
       · simp [zero]
     · -- Another slot keeps the epoch and the scores.
-      simp only [nextSlot_epoch_of_inside sum within, Nat.sub_self, Nat.mul_zero, Nat.add_zero]
-      obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-      exact ScoresBelowAt.of_kept (fun i _ => ScoreKept.of_scores rfl i) below
+      simp only [nextSlot_epoch_of_inside run.next_toNat within, Nat.sub_self, Nat.mul_zero,
+        Nat.add_zero]
+      obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+      exact ScoresBelowAt.of_kept (fun i _ => ScoreKept.of_scores
+        (by rw [AdvanceSlotRun.result, same, cachedEq]) i) below
 
 /-- On a branch from `x` from Altair, each score below `n` follows its start bound plus `bias * t`.
 
@@ -1265,69 +1262,69 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   have zEarly : z.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (Step.slot boundary).chainStep.fork_le wEarly
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp boundary
-  have advanceCopy := advanceOk
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-  obtain ⟨next, nextOk, cachedZ, cachedZOk, e, epochOk, advancedEq⟩ := advanceCopy
-  have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
-  simp only [UInt64.toNat_one] at sum
-  have wSlot : w.state.slot = next := by rw [processUpgrades_slot upgrades, ← advancedEq]
-  have registry : w.state.validators.data = e.validators.data := by
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
+  have sum := run.next_toNat
+  have nextOk := run.liftedNextOk
+  have epochOk := run.epochedOk
+  have wSlot : w.state.slot = run.next := by rw [processUpgrades_slot upgrades, advancedEq]
+  have registry : w.state.validators.data = run.epoched.validators.data := by
     rw [processUpgrades_validators_of_electra (s := ⟨z.fork, advanced⟩) electra wEarly upgrades,
-      ← advancedEq]
-  obtain ⟨_, cachedZEq⟩ := processSlot_ok cachedZOk
+      advancedEq]
+  obtain ⟨_, cachedZEq⟩ := processSlot_ok run.cachedOk
   -- The slot from `z` ends epoch `t - 1`, so it runs the epoch transition.
-  have last : next % preset.SLOTS_PER_EPOCH = 0 := by
+  have last : run.next % preset.SLOTS_PER_EPOCH = 0 := by
     have later := UInt64.lt_iff_toNat_lt.mp crossing
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, wSlot] at later
     exact nextSlot_boundary_of_crossing sum later
   have epochs := nextSlot_epoch_of_boundary sum last
   rw [epochIfLast_of_boundary last] at epochOk
   obtain ⟨_, justifiedZ, frame⟩ := processEpoch_frame epochOk
-  have eSlot : e.slot = z.state.slot := by
+  have eSlot : run.epoched.slot = z.state.slot := by
     rw [frame.slot, (EpochStage.Edge.records (config := config) (checks := checks)
       (stage := .justification) justifiedZ ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩).2.2.2.2,
       cachedZEq]
-  -- The previous epoch of `w` is the current epoch of `e`, which has the registry of `w`.
-  have previous : getPreviousEpoch w.state = getCurrentEpoch e := by
+  -- The previous epoch of `w` is the current epoch after the epoch step, with the registry of `w`.
+  have previous : getPreviousEpoch w.state = getCurrentEpoch run.epoched := by
     apply UInt64.toNat_inj.mp
     have wPrevious := getPreviousEpoch_toNat w.state
     have wValue := getCurrentEpoch_toNat w.state
-    have eValue := getCurrentEpoch_toNat e
+    have eValue := getCurrentEpoch_toNat run.epoched
     rw [wSlot] at wValue
     rw [eSlot] at eValue
     omega
-  have sameKeys : getActiveValidatorIndices w.state (getCurrentEpoch e) =
-      getActiveValidatorIndices e (getCurrentEpoch e) :=
-    (show ActiveKept (getCurrentEpoch e) e w.state from fun _ _ _ => by
+  have sameKeys : getActiveValidatorIndices w.state (getCurrentEpoch run.epoched) =
+      getActiveValidatorIndices run.epoched (getCurrentEpoch run.epoched) :=
+    (show ActiveKept (getCurrentEpoch run.epoched) run.epoched w.state from fun _ _ _ => by
       simp only [isActiveAt, registry]).getActiveValidatorIndices_eq (UInt64.le_refl _)
-  have unique : PubkeysDistinct e := by
+  have unique : PubkeysDistinct run.epoched := by
     have distinct := (shared.snoc (.slot boundary)).pubkeysDistinct genesis
     unfold PubkeysDistinct validatorKeys at distinct ⊢
     rwa [registry] at distinct
-  have weights : ∀ i, effectiveAt w i = effectiveAt ⟨z.fork, e⟩ i := fun i => by
+  have weights : ∀ i, effectiveAt w i = effectiveAt ⟨z.fork, run.epoched⟩ i := fun i => by
     simp only [effectiveAt, registry]
   rw [previous, sameKeys]
   simp only [weights]
-  have active : ∑ i ∈ (getActiveValidatorIndices e (getCurrentEpoch e)).toFinset,
-      effectiveAt ⟨z.fork, e⟩ i.toNat ≤ fundedStake ⟨z.fork, e⟩ :=
-    activeEffective_le_funded ⟨z.fork, e⟩ zEarly unique
+  have active :
+      ∑ i ∈ (getActiveValidatorIndices run.epoched (getCurrentEpoch run.epoched)).toFinset,
+        effectiveAt ⟨z.fork, run.epoched⟩ i.toNat ≤ fundedStake ⟨z.fork, run.epoched⟩ :=
+    activeEffective_le_funded ⟨z.fork, run.epoched⟩ zEarly unique
   -- The epoch transition raises the funding by one epoch of churn and its credits.
   have holds := (run_justified_separated shared genesis).1
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
-    epochBalanceReplay_result cachedZ e zEarly epochOk
+    epochBalanceReplay_result run.cached run.epoched zEarly epochOk
   have funded := funding_epoch zEarly delay
-    ((frame_processSlot cachedZOk).balancesMatch holds.balancesMatch)
-    ((frame_processSlot cachedZOk).exitsOrdered holds.exitsOrdered)
+    ((frame_processSlot run.cachedOk).balancesMatch holds.balancesMatch)
+    ((frame_processSlot run.cachedOk).exitsOrdered holds.exitsOrdered)
     (by rw [cachedZEq]; exact shared.activationExitOrder genesis)
     (by rw [cachedZEq]; exact fun witness =>
       shared.pendingConsolidation_invariant genesis witness (by omega))
     epochOk epochEvents epochReplay
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
-  have split := Step.balanceEvents_epoch_slot boundary cachedZOk nextOk last epochReplay
+  have split := Step.balanceEvents_epoch_slot boundary run.cachedOk nextOk last epochReplay
     advanceOk crossingOk
   obtain rfl := Except.ok.inj (replayed.symm.trans split)
-  have startFunded : fundedStake ⟨z.fork, cachedZ⟩ = fundedStake z := by rw [cachedZEq]; rfl
-  have startCarry : fundingCarry ⟨z.fork, cachedZ⟩ = fundingCarry z := by rw [cachedZEq]; rfl
+  have startFunded : fundedStake ⟨z.fork, run.cached⟩ = fundedStake z := by rw [cachedZEq]; rfl
+  have startCarry : fundingCarry ⟨z.fork, run.cached⟩ = fundingCarry z := by rw [cachedZEq]; rfl
   rw [startFunded, startCarry] at funded
   rw [List.map_append, List.sum_append]
   omega

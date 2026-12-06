@@ -52,13 +52,14 @@ private theorem processEpoch_currentJustified_mono (holds : Invariant state)
 private theorem advanceSlot_currentJustified_mono (holds : Invariant state)
     (computed : advanceSlot config checks state = .ok after) :
     state.currentJustifiedCheckpoint.epoch ≤ after.currentJustifiedCheckpoint.epoch := by
-  obtain ⟨next, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have frame := frame_processSlot cachedOk
-  change state.currentJustifiedCheckpoint.epoch ≤ epoched.currentJustifiedCheckpoint.epoch
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have frame := frame_processSlot run.cachedOk
+  change state.currentJustifiedCheckpoint.epoch ≤ run.epoched.currentJustifiedCheckpoint.epoch
   rw [← frame.currentJustified]
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   · exact processEpoch_currentJustified_mono (frame.invariant holds) epochedOk
-  · exact UInt64.le_refl _
+  · rw [same]
+    exact UInt64.le_refl _
 
 /-- Any number of slot steps cannot lower the current justified epoch of an invariant state. -/
 theorem advanceSlots_currentJustified_mono {count : Nat} (holds : Invariant state)
@@ -169,38 +170,38 @@ private theorem justification_step (holds : Invariant state) (below : FinalBelow
 private theorem advanceSlot_keeps (holds : Invariant state) (below : FinalBelow a state)
     (linked : BitLinked a state) (computed : advanceSlot config checks state = .ok after) :
     FinalBelow a after ∧ BitLinked a after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have frame := frame_processSlot cachedOk
-  have cachedEpoch : getCurrentEpoch cached = getCurrentEpoch state := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have frame := frame_processSlot run.cachedOk
+  have cachedEpoch : getCurrentEpoch run.cached = getCurrentEpoch state := by
     simp only [getCurrentEpoch, frame.slot]
-  have cachedBelow : FinalBelow a cached := by
+  have cachedBelow : FinalBelow a run.cached := by
     unfold FinalBelow
     rw [frame.currentJustified, frame.finalized]
     exact below
-  have cachedLinked : BitLinked a cached := by
+  have cachedLinked : BitLinked a run.cached := by
     unfold BitLinked
     rw [cachedEpoch, frame.currentJustified, frame.justificationBits]
     exact linked
   have epochNat (s : BeaconState preset fork) :
-      (getCurrentEpoch { s with slot := next }).toNat =
-        next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+      (getCurrentEpoch { s with slot := run.next }).toNat =
+        run.next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
     rw [getCurrentEpoch_toNat]
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, rest⟩ := processEpoch_frame epochedOk
     obtain ⟨justifiedBelow, link⟩ :=
       justification_step (frame.invariant holds) cachedBelow cachedLinked justifiedOk
-    have step := nextSlot_epoch_of_boundary sum boundary
-    have cachedNat := getCurrentEpoch_toNat cached
+    have step := nextSlot_epoch_of_boundary run.next_toNat boundary
+    have cachedNat := getCurrentEpoch_toNat run.cached
     rw [frame.slot] at cachedNat
     refine ⟨?_, ?_⟩
     · unfold FinalBelow
-      change PairBelow a epoched.currentJustifiedCheckpoint epoched.finalizedCheckpoint
+      change PairBelow a run.epoched.currentJustifiedCheckpoint run.epoched.finalizedCheckpoint
       rw [rest.toFrame.currentJustified, rest.toFrame.finalized]
       exact justifiedBelow
     · unfold BitLinked
       rw [epochNat]
-      change _ ∨ (epoched.justificationBits.bits[0] = true →
-        epoched.currentJustifiedCheckpoint.epoch.toNat + 1 = _)
+      change _ ∨ (run.epoched.justificationBits.bits[0] = true →
+        run.epoched.currentJustifiedCheckpoint.epoch.toNat + 1 = _)
       rw [rest.toFrame.currentJustified, rest.toFrame.justificationBits]
       rcases link with ⟨early, -⟩ | link
       · left
@@ -209,13 +210,14 @@ private theorem advanceSlot_keeps (holds : Invariant state) (below : FinalBelow 
         intro set
         have := link set
         omega
-  · have step := nextSlot_epoch_of_inside sum inside
+  · rw [AdvanceSlotRun.result, same]
+    have step := nextSlot_epoch_of_inside run.next_toNat inside
     have stateNat := getCurrentEpoch_toNat state
     refine ⟨cachedBelow, ?_⟩
     unfold BitLinked at cachedLinked ⊢
     rw [epochNat]
-    change _ ∨ (epoched.justificationBits.bits[0] = true →
-      epoched.currentJustifiedCheckpoint.epoch.toNat + 1 = _)
+    change _ ∨ (run.cached.justificationBits.bits[0] = true →
+      run.cached.currentJustifiedCheckpoint.epoch.toNat + 1 = _)
     rw [cachedEpoch] at cachedLinked
     rcases cachedLinked with early | link
     · left

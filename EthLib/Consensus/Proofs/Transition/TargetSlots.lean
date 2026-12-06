@@ -62,22 +62,23 @@ theorem advanceSlot_kept (computed : advanceSlot config checks state = .ok after
     after.forkVersions = state.forkVersions ∧
       after.genesisValidatorsRoot = state.genesisValidatorsRoot ∧
       state.validators.data.size ≤ after.validators.data.size := by
-  obtain ⟨next, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have cachedFrame := frame_processSlot cachedOk
-  suffices kept : epoched.forkVersions = cached.forkVersions ∧
-      epoched.genesisValidatorsRoot = cached.genesisValidatorsRoot ∧
-      cached.validators.data.size ≤ epoched.validators.data.size by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := frame_processSlot run.cachedOk
+  suffices kept : run.epoched.forkVersions = run.cached.forkVersions ∧
+      run.epoched.genesisValidatorsRoot = run.cached.genesisValidatorsRoot ∧
+      run.cached.validators.data.size ≤ run.epoched.validators.data.size by
     obtain ⟨forkVersions, root, grows⟩ := kept
     exact ⟨forkVersions.trans cachedFrame.forkVersions,
       root.trans cachedFrame.genesisValidatorsRoot,
       Nat.le_trans cachedFrame.registryGrows grows⟩
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     obtain ⟨-, -, -, -, -, validators, forkVersions, root, -, -⟩ :=
       processJustificationAndFinalization_keeps justifiedOk
     exact ⟨frame.forkVersions.trans forkVersions, frame.genesisValidatorsRoot.trans root,
       validators ▸ frame.registryGrows⟩
-  · exact ⟨rfl, rfl, Nat.le_refl _⟩
+  · rw [same]
+    exact ⟨rfl, rfl, Nat.le_refl _⟩
 
 /-- The epoch after the genesis epoch is epoch 1. -/
 theorem toNat_genesisEpoch_add_one : (GENESIS_EPOCH + 1 : Epoch).toNat = 1 := by
@@ -95,26 +96,27 @@ theorem JustifiedEarly.of_frame (frame : Frame state after) (early : JustifiedEa
 The epoch step at the end of the first epoch does not run justification. -/
 theorem JustifiedEarly.of_advanceSlot (early : JustifiedEarly state)
     (computed : advanceSlot config checks state = .ok after) : JustifiedEarly after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have cachedFrame := frame_processSlot cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := frame_processSlot run.cachedOk
   have cachedEarly := early.of_frame cachedFrame
   have one := toNat_genesisEpoch_add_one
-  have cachedEpoch := getCurrentEpoch_toNat cached
+  have cachedEpoch := getCurrentEpoch_toNat run.cached
   rw [cachedFrame.slot] at cachedEpoch
   intro afterEarly
   have afterEarly' := UInt64.le_iff_toNat_le.mp afterEarly
   rw [getCurrentEpoch_toNat, one] at afterEarly'
   dsimp only at afterEarly' ⊢
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
-  · have epochs := nextSlot_epoch_of_boundary sum boundary
-    have cachedFirst : getCurrentEpoch cached ≤ GENESIS_EPOCH + 1 :=
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
+    have cachedFirst : getCurrentEpoch run.cached ≤ GENESIS_EPOCH + 1 :=
       UInt64.le_iff_toNat_le.mpr (by rw [one, cachedEpoch]; omega)
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     obtain rfl := processJustificationAndFinalization_early_eq cachedFirst justifiedOk
     exact frame.previousJustified.trans
       ((cachedEarly cachedFirst).trans frame.currentJustified.symm)
-  · exact cachedEarly (UInt64.le_iff_toNat_le.mpr (by
-      rw [one, cachedEpoch, ← nextSlot_epoch_of_inside sum inside]
+  · rw [same]
+    exact cachedEarly (UInt64.le_iff_toNat_le.mpr (by
+      rw [one, cachedEpoch, ← nextSlot_epoch_of_inside run.next_toNat inside]
       exact afterEarly'))
 
 /-- One slot ends an epoch or stays inside it.
@@ -132,28 +134,28 @@ theorem advanceSlot_epochs (computed : advanceSlot config checks state = .ok aft
             after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint)) ∨
         (epoched = cached ∧ getCurrentEpoch after = getCurrentEpoch state ∧
           getPreviousEpoch after = getPreviousEpoch state)) := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have cachedFrame := frame_processSlot cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := frame_processSlot run.cachedOk
   have stateEpoch := getCurrentEpoch_toNat state
-  have afterEpoch := getCurrentEpoch_toNat { epoched with slot := next }
+  have afterEpoch := getCurrentEpoch_toNat run.result
   dsimp only at afterEpoch
-  refine ⟨next, cached, epoched, cachedOk, rfl, ?_⟩
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
-  · have epochs := nextSlot_epoch_of_boundary sum boundary
+  refine ⟨run.next, run.cached, run.epoched, run.cachedOk, rfl, ?_⟩
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     refine .inl ⟨epochedOk, ?_, fun early => ?_⟩
     · apply UInt64.toNat_inj.mp
       rw [getPreviousEpoch_toNat, afterEpoch, stateEpoch, epochs]
       rfl
-    · show epoched.previousJustifiedCheckpoint = _
+    · show run.epoched.previousJustifiedCheckpoint = _
       rw [frame.previousJustified,
         (early.of_frame cachedFrame).previousJustified_of_justification justifiedOk,
         cachedFrame.currentJustified]
-  · have currentEq : getCurrentEpoch { epoched with slot := next } = getCurrentEpoch state := by
+  · have currentEq : getCurrentEpoch run.result = getCurrentEpoch state := by
       apply UInt64.toNat_inj.mp
       rw [afterEpoch, stateEpoch]
-      exact nextSlot_epoch_of_inside sum inside
-    refine .inr ⟨rfl, currentEq, ?_⟩
+      exact nextSlot_epoch_of_inside run.next_toNat inside
+    refine .inr ⟨same, currentEq, ?_⟩
     unfold getPreviousEpoch
     rw [currentEq]
 
@@ -200,21 +202,21 @@ The current justified epoch must be at most the previous epoch. -/
 theorem JustifiedSeparated.of_advanceSlot (early : JustifiedEarly state)
     (settled : JustifiedSettled state) (separated : JustifiedSeparated state)
     (computed : advanceSlot config checks state = .ok after) : JustifiedSeparated after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have cachedFrame := frame_processSlot cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := frame_processSlot run.cachedOk
   have one := toNat_genesisEpoch_add_one
-  have cachedEpoch := getCurrentEpoch_toNat cached
+  have cachedEpoch := getCurrentEpoch_toNat run.cached
   rw [cachedFrame.slot] at cachedEpoch
-  have afterEpoch := getCurrentEpoch_toNat { epoched with slot := next }
-  have afterPrevious := getPreviousEpoch_toNat { epoched with slot := next }
+  have afterEpoch := getCurrentEpoch_toNat run.result
+  have afterPrevious := getPreviousEpoch_toNat run.result
   dsimp only at afterEpoch afterPrevious ⊢
   intro late
   have late' := UInt64.lt_iff_toNat_lt.mp late
   rw [getCurrentEpoch_toNat, one] at late'
   dsimp only at late'
   apply UInt64.lt_iff_toNat_lt.mpr
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
-  · have epochs := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     have settled' := UInt64.le_iff_toNat_le.mp settled
     rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat] at settled'
@@ -222,11 +224,12 @@ theorem JustifiedSeparated.of_advanceSlot (early : JustifiedEarly state)
       (early.of_frame cachedFrame).previousJustified_of_justification justifiedOk,
       cachedFrame.currentJustified]
     omega
-  · have epochs := nextSlot_epoch_of_inside sum inside
+  · have epochs := nextSlot_epoch_of_inside run.next_toNat inside
     have below := UInt64.lt_iff_toNat_lt.mp
       (separated (UInt64.lt_iff_toNat_lt.mpr (by rw [one, getCurrentEpoch_toNat]; omega)))
     rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat] at below
-    rw [afterPrevious, afterEpoch, epochs, cachedFrame.previousJustified]
+    rw [afterPrevious, afterEpoch, epochs, AdvanceSlotRun.result, same,
+      cachedFrame.previousJustified]
     exact below
 
 /-- One slot keeps the previous justified checkpoint, or makes it the old current one.
@@ -236,10 +239,10 @@ theorem advanceSlot_previousJustified (computed : advanceSlot config checks stat
     after.previousJustifiedCheckpoint = state.previousJustifiedCheckpoint ∨
       (after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
         (getPreviousEpoch after).toNat = (getCurrentEpoch state).toNat) := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have cachedFrame := frame_processSlot cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-  · have epochs := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := frame_processSlot run.cachedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     dsimp only
     rw [frame.previousJustified]
@@ -253,7 +256,8 @@ theorem advanceSlot_previousJustified (computed : advanceSlot config checks stat
       dsimp only
       rw [epochs]
       exact Nat.add_sub_cancel _ _
-  · exact .inl cachedFrame.previousJustified
+  · rw [AdvanceSlotRun.result, same]
+    exact .inl cachedFrame.previousJustified
 
 /-- The first slot of a recent epoch stays in the buffer of roots at the next slot.
 

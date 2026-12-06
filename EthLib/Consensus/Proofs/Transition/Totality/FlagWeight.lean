@@ -212,21 +212,23 @@ theorem advanceSlot_flagsKept {state after : BeaconState preset fork}
       blockPerIncrement preset after = blockPerIncrement preset state ∧
       ∀ perIncrement, flagRewardWeight preset perIncrement after =
         flagRewardWeight preset perIncrement state := by
-  obtain ⟨next, cached, epoched, nextEq, cachedOk, epochOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  have notZero : ¬ next % preset.SLOTS_PER_EPOCH = 0 := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have notZero : ¬ run.next % preset.SLOTS_PER_EPOCH = 0 := by
     intro zero
     have := congrArg UInt64.toNat zero
-    rw [UInt64.toNat_mod, nextEq] at this
+    rw [UInt64.toNat_mod, run.next_toNat] at this
     exact inside this
-  rw [epochIfLast_of_inside notZero, Except.ok.injEq] at epochOk
-  subst epochOk
-  have epoch : computeEpochAtSlot preset next = computeEpochAtSlot preset state.slot := by
+  have epochOk := run.epochedOk
+  rw [epochIfLast_of_inside notZero, Except.ok.injEq, cachedEq] at epochOk
+  -- Without the epoch step, the state after the slot is the cached state at the next slot.
+  rw [AdvanceSlotRun.result, ← epochOk]
+  have epoch : computeEpochAtSlot preset run.next = computeEpochAtSlot preset state.slot := by
     unfold computeEpochAtSlot
     rw [← UInt64.toNat_inj, UInt64.toNat_div, UInt64.toNat_div]
-    exact nextSlot_epoch_of_inside nextEq notZero
+    exact nextSlot_epoch_of_inside run.next_toNat notZero
   have active : ∀ s : BeaconState preset fork, s.validators = state.validators →
-      s.slot = next → getTotalActiveBalance s = getTotalActiveBalance state := by
+      s.slot = run.next → getTotalActiveBalance s = getTotalActiveBalance state := by
     intro s validators slot
     simp only [getTotalActiveBalance, getActiveValidatorIndicesChecked, getTotalBalance,
       getCurrentEpoch, slot, epoch, validators]

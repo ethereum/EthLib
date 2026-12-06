@@ -2115,6 +2115,35 @@ Not yet released.
   A Heze step after both branches of the deposit step, as its own function that can fail and returns the state it receives, breaks none there, against 9 before.
   No existing statement changes.
 
+- In Lean, `AdvanceSlotRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the values of one slot step, each with the step that gives it ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
+  It holds the next slot `next`, the state with the slot cached `cached`, and the state after the epoch step `epoched`.
+  Each comes with the fact of the step that gives it, `nextOk`, `cachedOk` and `epochedOk`.
+  At a slot that does not end an epoch, the epoch step keeps the state with the slot cached.
+  `AdvanceSlotRun.result` is the state after the epoch step, at the next slot.
+  `AdvanceSlotRun.next_toNat` states that the next slot is the slot of the state plus one.
+  `AdvanceSlotRun.liftedNextOk` states that the addition, with its errors lifted to those of the transition, gives the next slot.
+  `advanceSlot_steps` gives a run, and `advanceSlot_eq_result` takes a given run and states that the slot step succeeds and returns `run.result`.
+  75 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `advanceSlot_ok` apart by position, at 75 call sites.
+  25 more proofs outside it unfolded the step and read its body, at 25 call sites.
+  One proof did both, so these are 99 proofs in 70 files.
+  They now cite `advanceSlot_steps` or `advanceSlot_eq_result`, at 101 call sites.
+  `advanceSlot_ok` and `advanceSlot_slot` are now proved from the run.
+  The experiments below ran on commit `fa61380a1`, which has the same 99 proofs.
+  In an experiment, a fork adds a Heze check after the epoch step, which writes nothing.
+  It fails unless the slot of the state is below the next slot.
+  The run gains the fact of the check.
+  The check then breaks 2 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 95 before.
+  Both build a run, so they must also show that the check passes.
+  A Heze step after the epoch step and before the slot moves on is its own function.
+  It can fail when the next slot overflows.
+  It returns the state it receives with its historical roots written.
+  That step breaks 92 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 95 before.
+  The same step before the caching step breaks 97 proofs there, as many as before.
+  Most of these proofs read the state after the epoch step, or the state with the slot cached, from the state before the slot.
+  The new step sits between them.
+  So the run does not help with a step that writes the state.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, the batch checks of KZG openings and of cells read the Miller lines of their two fixed G2 points instead of computing them on each call ([#2479](https://github.com/ethereum/EthLib/issues/2479)).

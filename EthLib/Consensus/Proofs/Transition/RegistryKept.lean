@@ -217,14 +217,16 @@ private theorem kept_upgradeNext {pre : ForkedBeaconState preset}
 private theorem kept_slot {u w : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks u = .ok w) : RegistryKept u.state w.state := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-  obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, afterEq⟩ := advanceSlot_ok slotOk
-  have cachedKept : RegistryKept u.state cached := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨run, afterEq⟩ := advanceSlot_steps slotOk
+  have cachedKept : RegistryKept u.state run.cached := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    rw [cachedEq]
     exact RegistryKept.of_data rfl
-  have epochKept : RegistryKept cached epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  have epochKept : RegistryKept run.cached run.epoched := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · exact kept_processEpoch epochedOk
-    · exact RegistryKept.of_data rfl
+    · rw [same]
+      exact RegistryKept.of_data rfl
   have advancedKept : RegistryKept u.state advanced := by
     rw [afterEq]
     exact cachedKept.trans (epochKept.trans (RegistryKept.of_data rfl))

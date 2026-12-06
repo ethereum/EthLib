@@ -831,21 +831,22 @@ private theorem processEpoch (valid : Invariant state)
 private theorem advanceSlot (valid : Invariant state)
     (ok : Consensus.advanceSlot config checks state = .ok after) :
     Kept config state after := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have frame := frame_processSlot cachedOk
-  have first : Kept config state cached := of_data (by rw [cachedEq]) frame.finalized frame.slot
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have frame := frame_processSlot run.cachedOk
+  have first : Kept config state run.cached := of_data (by rw [cachedEq]) frame.finalized frame.slot
   -- The epoch step keeps the invariant and the slot; the last step moves the slot on by one.
-  obtain ⟨second, kept⟩ : Kept config cached epoched ∧ epoched.slot = state.slot := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨second, kept⟩ : Kept config run.cached run.epoched ∧ run.epoched.slot = state.slot := by
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨_, justifiedOk, later⟩ := processEpoch_frame epochedOk
       refine ⟨processEpoch (frame.invariant valid) epochedOk, ?_⟩
       rw [later.toFrame.slot, processJustificationAndFinalization_slot justifiedOk, frame.slot]
-    · exact ⟨refl _, frame.slot⟩
-  exact first.trans (second.trans (of_data_le (t := { epoched with slot := next }) rfl
+    · rw [same]
+      exact ⟨refl _, frame.slot⟩
+  exact first.trans (second.trans (of_data_le (t := run.result) rfl
     (UInt64.le_refl _) (by
       rw [UInt64.le_iff_toNat_le, getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-      exact Nat.div_le_div_right (by simp only [kept]; omega))))
+      exact Nat.div_le_div_right (by rw [kept, run.next_toNat]; omega))))
 
 private theorem blockHeader {block : BeaconBlock preset fork}
     (ok : processBlockHeader state block = .ok after) : Kept config state after := by

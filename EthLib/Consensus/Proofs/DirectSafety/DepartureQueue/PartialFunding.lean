@@ -811,14 +811,16 @@ private theorem slot_exit_rates
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨_, _, cached, cache, advanced, advance, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have advance := run.epochedOk
+  rw [cachedEq] at advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
   · obtain ⟨calls, trace, covered, appended, firsts, rates⟩ :=
       epoch_exit_rates (callRate := callRate)  electra early advance ceiling
     exact ⟨calls, trace, covered, appended, firsts, rates⟩
-  · exact ⟨[], .nil _ _, .of_data rfl, .of_kept rfl, by simp [DepartureCallsFrom], by simp⟩
+  · rw [AdvanceSlotRun.result, same]
+    exact ⟨[], .nil _ _, .of_data rfl, .of_kept rfl, by simp [DepartureCallsFrom], by simp⟩
 include callRate consRate in
 private theorem step_exit_rates
     {u v : ForkedBeaconState preset}

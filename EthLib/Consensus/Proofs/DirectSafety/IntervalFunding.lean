@@ -2295,19 +2295,18 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
   have before : x.fork < .hegota := Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le early
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
-  have advanceCopy := advanceOk
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, afterEq⟩ := advanceCopy
-  refine ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, ?_⟩
-  obtain ⟨last, epochOk⟩ | ⟨last, rfl⟩ := epochIfLast_cases epochOk
+  obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
+  have nextOk := run.liftedNextOk
+  refine ⟨advanced, run.cached, crossings, advanceOk, upgrades, run.cachedOk, crossingOk, ?_⟩
+  obtain ⟨last, epochOk⟩ | ⟨last, same⟩ := epochIfLast_cases run.epochedOk
   · -- The epoch is cut at the payments; the stages before them have a replay.
     obtain ⟨middle, paid, head, paidOk, tail⟩ := processEpoch_cut .payments epochOk
     rw [stagesBefore_payments] at head
     obtain ⟨recorded, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
-    have recordOk : epochBalanceReplay (config := config) (checks := checks) cached =
+    have recordOk : epochBalanceReplay (config := config) (checks := checks) run.cached =
         .ok (middle, recorded) := EpochTrace.run_ok_iff.mpr replay
-    have cutOk : epochBeforePayments config checks cached = .ok middle :=
-      (epochBeforePayments_eq_run config checks cached).trans (EpochTrace.run_ok_iff.mpr head)
+    have cutOk : epochBeforePayments config checks run.cached = .ok middle :=
+      (epochBeforePayments_eq_run config checks run.cached).trans (EpochTrace.run_ok_iff.mpr head)
     -- The payments change only the builder queues, and nothing before Gloas.
     have paidEdge := EpochStage.action_cases.mp paidOk
     have paidSame : paid.validators = middle.validators ∧ paid.balances = middle.balances ∧
@@ -2326,23 +2325,22 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
     rw [readyEq] at updatedOk
     have updatedEdge := EpochStage.action_cases.mp updatedOk
     have kept := balanceDrift_late rest
-    have validators : updated.validators = epoched.validators := kept.1.symm
-    have balances : middle.balances = epoched.balances :=
+    have validators : updated.validators = run.epoched.validators := kept.1.symm
+    have balances : middle.balances = run.epoched.balances :=
       (paidSame.2.1.symm.trans (processEffectiveBalanceUpdates_balances updatedEdge).symm).trans
         kept.2.symm
     refine .inr ⟨middle, paid, updated, recorded, recordOk, paidEdge, paidSame.1, paidSame.2.1,
       paidSame.2.2, updatedEdge, ?_, ?_, Except.ok.inj
-      (replayed.symm.trans (Step.balanceEvents_epoch_slot ok cachedOk nextOk last recordOk
-        advanceOk crossingOk)), next, ?_, ?_, last, cutOk⟩
-    · rw [← afterEq]
+      (replayed.symm.trans (Step.balanceEvents_epoch_slot ok run.cachedOk nextOk last recordOk
+        advanceOk crossingOk)), run.next, ?_, ?_, last, cutOk⟩
+    · rw [afterEq]
       exact validators.symm
-    · rw [← afterEq]
+    · rw [afterEq]
       exact balances.symm
-    · exact (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp
-        (liftAccessor_ok.mp nextOk))).2
-    · rw [← afterEq]
-  · refine .inl ⟨by rw [← afterEq], ?_⟩
-    simpa [Step.balanceEvents, cachedOk, nextOk, last, advanceOk, crossingOk,
+    · exact run.next_toNat
+    · rw [afterEq]
+  · refine .inl ⟨by rw [afterEq, AdvanceSlotRun.result, same], ?_⟩
+    simpa [Step.balanceEvents, run.cachedOk, nextOk, last, advanceOk, crossingOk,
       pure, Except.pure, bind, Except.bind] using replayed.symm
 
 /-- The balance events of a slot, before Gloas: its epoch passes, then its fork upgrades. -/
@@ -2408,25 +2406,24 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, crossingBound⟩ := upgradeBalanceReplay_bounded upgrades
-    have advanceCopy := advanceOk
-    simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-    obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, _⟩ := advanceCopy
-    have cachedMatch := (frame_processSlot cachedOk).balancesMatch matched
-    have cachedIndexable := (frame_processSlot cachedOk).registryIndexable indexable
-    obtain ⟨last, epochOk⟩ | ⟨last, _⟩ := epochIfLast_cases epochOk
+    obtain ⟨run, -⟩ := advanceSlot_steps advanceOk
+    have nextOk := run.liftedNextOk
+    have cachedMatch := (frame_processSlot run.cachedOk).balancesMatch matched
+    have cachedIndexable := (frame_processSlot run.cachedOk).registryIndexable indexable
+    obtain ⟨last, epochOk⟩ | ⟨last, _⟩ := epochIfLast_cases run.epochedOk
     · -- The stages before the payments run at every fork.
       obtain ⟨middle, paid, head, -, -⟩ := processEpoch_cut .payments epochOk
       rw [stagesBefore_payments] at head
       obtain ⟨events, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
-      have replayOk : epochBalanceReplay (config := config) (checks := checks) cached =
+      have replayOk : epochBalanceReplay (config := config) (checks := checks) run.cached =
           .ok (middle, events) := by
         simp only [epochBalanceReplay, EpochTrace.run_ok_iff.mpr replay]
       refine ⟨events ++ crossings, ?_, eventsBounded_append
         (epochBalanceReplay_bounded cachedMatch cachedIndexable replayOk) crossingBound⟩
-      simp only [Step.balanceEvents, cachedOk, nextOk, last, ↓reduceIte, replayOk, advanceOk,
+      simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte, replayOk, advanceOk,
         crossingOk, bind, Except.bind, pure, Except.pure]
     · refine ⟨crossings, ?_, crossingBound⟩
-      simp [Step.balanceEvents, cachedOk, nextOk, last, advanceOk, crossingOk,
+      simp [Step.balanceEvents, run.cachedOk, nextOk, last, advanceOk, crossingOk,
         pure, Except.pure, bind, Except.bind]
 
 /-- Before Heze, the replay of a run from genesis succeeds, and every event stays within its limits.
@@ -2487,18 +2484,17 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok_of_lt_hegota
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
-    have advanceCopy := advanceOk
-    simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-    obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, _⟩ := advanceCopy
-    obtain ⟨last, epochOk⟩ | ⟨last, _⟩ := epochIfLast_cases epochOk
+    obtain ⟨run, -⟩ := advanceSlot_steps advanceOk
+    have nextOk := run.liftedNextOk
+    obtain ⟨last, epochOk⟩ | ⟨last, _⟩ := epochIfLast_cases run.epochedOk
     · -- The stages before the payments run at every fork.
       obtain ⟨middle, paid, head, -, -⟩ := processEpoch_cut .payments epochOk
       rw [stagesBefore_payments] at head
       obtain ⟨added, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
-      exact ⟨added ++ crossings, by simp only [Step.balanceEvents, cachedOk, nextOk, last,
+      exact ⟨added ++ crossings, by simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
         ↓reduceIte, epochBalanceReplay, EpochTrace.run_ok_iff.mpr replay, advanceOk, crossingOk,
         bind, Except.bind, pure, Except.pure]⟩
-    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, cachedOk, nextOk, last,
+    · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, run.cachedOk, nextOk, last,
         ↓reduceIte, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
 
 /-- Every step that ends before Gloas has a replay of its balance events. -/
@@ -4937,30 +4933,26 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     have crossingZero := funding_upgrade_credit crossingOk
     have carryUpgrade := depositCarry_processUpgrades upgrades early
     have slotUpgrade := processUpgrades_slot upgrades
-    have advanceCopy := advanceOk
-    simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-    obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, advancedEq⟩ := advanceCopy
-    have cachedMatch := (frame_processSlot cachedOk).balancesMatch matched
-    have cachedCarry : cached.depositBalanceToConsume = x.state.depositBalanceToConsume := by
-      obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-      rfl
-    have cachedValidators : cached.validators = x.state.validators := by
-      obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-      rfl
-    have cachedSlot : cached.slot = x.state.slot := by
-      obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-      rfl
-    have sum := (Uint64.addChecked_ok_iff.mp
-      (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
-    have sameCarry : fundingCarry y = fundingCarry ⟨x.fork, epoched⟩ := by
+    obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
+    have nextOk := run.liftedNextOk
+    obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+    have cachedMatch := (frame_processSlot run.cachedOk).balancesMatch matched
+    have cachedCarry : run.cached.depositBalanceToConsume = x.state.depositBalanceToConsume :=
+      cachedEq ▸ rfl
+    have cachedValidators : run.cached.validators = x.state.validators :=
+      cachedEq ▸ rfl
+    have cachedSlot : run.cached.slot = x.state.slot :=
+      cachedEq ▸ rfl
+    have sum := run.next_toNat
+    have sameCarry : fundingCarry y = fundingCarry ⟨x.fork, run.epoched⟩ := by
       change fundingCarry y = fundingCarry ⟨x.fork, advanced⟩ at carryUpgrade
       rw [carryUpgrade]
       subst advanced
       rfl
-    obtain ⟨last, epochOk⟩ | ⟨last, rfl⟩ := epochIfLast_cases epochOk
+    obtain ⟨last, epochOk⟩ | ⟨last, same⟩ := epochIfLast_cases run.epochedOk
     · obtain ⟨middle, updated, added, replay, _⟩ :=
-        epochBalanceReplay_result cached epoched before epochOk
-      simp only [Step.balanceEvents, cachedOk, nextOk, last, ↓reduceIte,
+        epochBalanceReplay_result run.cached run.epoched before epochOk
+      simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
         replay, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
         Except.ok.injEq] at replayed
       subst events
@@ -4970,8 +4962,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
         have epochs := nextSlot_epoch_of_boundary sum last
         rw [getCurrentEpoch_toNat, slotUpgrade]
         subst advanced
-        simp only [UInt64.toNat_one] at sum
-        dsimp only at *
+        dsimp only [AdvanceSlotRun.result] at *
         rw [getCurrentEpoch_toNat]
         omega
       rw [epochDiff, Finset.sum_range_one, Nat.add_zero]
@@ -4982,17 +4973,17 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
         cases equal
         have bound := funding_epoch_capacity_le electra before siteOk siteReplay cachedMatch _
           (fun reset churn trace churnOk =>
-            capOk cached reset churn cachedValidators cachedSlot trace churnOk)
+            capOk run.cached reset churn cachedValidators cachedSlot trace churnOk)
         simpa only [fundingCarry, electra, ↓reduceDIte, kept, cachedCarry,
           Nat.add_comm] using bound
       · have zero := funding_epoch_early (Nat.lt_of_not_le electra) cachedMatch replay
         simp only [fundingCarry, electra, ↓reduceDIte, zero, Nat.zero_add]
         exact Nat.zero_le _
-    · simp only [Step.balanceEvents, cachedOk, nextOk, last, ↓reduceIte,
+    · simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
         advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
         List.nil_append, Except.ok.injEq] at replayed
       subst events
-      rw [crossingZero, sameCarry]
+      rw [crossingZero, sameCarry, same]
       simp only [fundingCarry, cachedCarry]
       omega
 

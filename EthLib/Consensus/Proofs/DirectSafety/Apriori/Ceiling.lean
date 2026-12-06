@@ -353,29 +353,28 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
   obtain ⟨reads, creditBound⟩ := epoch_credits_data inner electra sEarly same high insideOk
   -- The slot from `s` runs the epoch transition, whose replay holds the rewards pass.
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp boundary
-  have advanceCopy := advanceOk
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, advancedEq⟩ := advanceCopy
-  have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
-  simp only [UInt64.toNat_one] at sum
-  have wSlot : w.state.slot = next := by rw [processUpgrades_slot upgrades, ← advancedEq]
-  have last : next % preset.SLOTS_PER_EPOCH = 0 := by
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
+  have sum := run.next_toNat
+  have nextOk := run.liftedNextOk
+  have epochOk := run.epochedOk
+  have wSlot : w.state.slot = run.next := by rw [processUpgrades_slot upgrades, advancedEq]
+  have last : run.next % preset.SLOTS_PER_EPOCH = 0 := by
     have later := UInt64.lt_iff_toNat_lt.mp crossing
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, wSlot] at later
     exact nextSlot_boundary_of_crossing sum later
   have epochs := nextSlot_epoch_of_boundary sum last
   rw [epochIfLast_of_boundary last] at epochOk
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
-    epochBalanceReplay_result cached epoched sEarly epochOk
+    epochBalanceReplay_result run.cached run.epoched sEarly epochOk
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
-  have split := Step.balanceEvents_epoch_slot boundary cachedOk nextOk last epochReplay
+  have split := Step.balanceEvents_epoch_slot boundary run.cachedOk nextOk last epochReplay
     advanceOk crossingOk
   obtain rfl := Except.ok.inj (afterOk.symm.trans split)
   have crossed := upgradeBalanceReplay_credits upgrades crossingOk
   obtain ⟨just, pass, ⟨rewardState, rewardEvents⟩, justified, scored, rewarded, rewardsSame,
     syncNone⟩ := epochReplay_rewards altair (epochBalanceReplay_trace epochReplay)
   -- The pass reads the total of `r`, and its participants weigh at most the ceiling.
-  obtain ⟨activeKept, effectiveKept, passEpoch⟩ := pass_kept inner electra same cachedOk
+  obtain ⟨activeKept, effectiveKept, passEpoch⟩ := pass_kept inner electra same run.cachedOk
     justified scored
   have totalSame := total_active_congr
     (activeKept.mono (getCurrentEpoch_le_activityFixedEpoch _)) passEpoch effectiveKept
@@ -416,7 +415,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
   have passTotal : getTotalActiveBalance pass = .ok total := totalSame.trans totalOk
   have flags := replayRewards_credits_le altair (pass.validators.bound sEarly) rewarded passTotal
     per ceiling fun _ _ _ flagged weighed =>
-      (participating_le_previous inner same electra sEarly cachedOk justified scored altair
+      (participating_le_previous inner same electra sEarly run.cachedOk justified scored altair
         flagged weighed).trans (max_le unit previousLe)
   have bound := epoch_issuance_certificate aligned inc totalOk per unit previousLe currentLe
     (ratio total totalOk) flags proposers sync

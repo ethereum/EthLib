@@ -126,15 +126,15 @@ private theorem advanceSlot_records (computed : advanceSlot config checks state 
           SameRecords state after) ∨
         ∃ epoched, processEpoch config checks cached = .ok epoched ∧
           SameRecords epoched after) := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  refine ⟨cached, by subst cachedEq; exact ⟨rfl, rfl, rfl, rfl⟩, ?_⟩
-  obtain ⟨_, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
-  · exact .inr ⟨epoched, epochedOk, rfl, rfl, rfl, rfl⟩
-  · subst cachedEq
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  refine ⟨run.cached, by rw [cachedEq]; exact ⟨rfl, rfl, rfl, rfl⟩, ?_⟩
+  obtain ⟨_, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  · exact .inr ⟨run.epoched, epochedOk, rfl, rfl, rfl, rfl⟩
+  · rw [AdvanceSlotRun.result, same, cachedEq]
     refine .inl ⟨?_, rfl, rfl, rfl, rfl⟩
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-    exact nextSlot_epoch_of_inside sum inside
+    exact nextSlot_epoch_of_inside run.next_toNat inside
 
 /-- One slot keeps the absence of signers in the current epoch. -/
 theorem QuietCurrent.of_advanceSlot (quiet : QuietCurrent state)

@@ -480,14 +480,16 @@ theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
   cases slotOk : advanceSlot config checks state with
   | error e => simp [slotOk, Except.map] at plain
   | ok slotAfter =>
-  obtain ⟨next, cached, epoched, nextSlot, cachedOk, epochOk, -⟩ := advanceSlot_ok slotOk
+  obtain ⟨run, -⟩ := advanceSlot_steps slotOk
+  have cachedOk := run.cachedOk
   rw [countedOk, Except.ok.injEq] at cachedOk
-  subst cachedOk
+  have epochOk := run.epochedOk
+  rw [← cachedOk] at epochOk
   -- The next slot starts an epoch, so the slot step ran the epoch transition on `counted`.
   --
   -- That transition runs justification on `counted`.
-  have starts : next % preset.SLOTS_PER_EPOCH = 0 :=
-    UInt64.toNat_inj.mp (by rw [UInt64.toNat_mod, nextSlot]; simpa using boundary)
+  have starts : run.next % preset.SLOTS_PER_EPOCH = 0 :=
+    UInt64.toNat_inj.mp (by rw [UInt64.toNat_mod, run.next_toNat]; simpa using boundary)
   rw [epochIfLast_of_boundary starts] at epochOk
   obtain ⟨weighed, weighedOk, -⟩ := processEpoch_frame epochOk
   -- So the step is an epoch call of the extended run.

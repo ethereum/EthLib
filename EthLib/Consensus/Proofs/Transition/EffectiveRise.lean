@@ -733,20 +733,21 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
             effectiveAt z' i ≤ actualBalanceAt ⟨z.fork, before⟩ i ∧
             effectiveAt z' i ≤ (withdrawalMaxEffectiveBalance preset z.fork v).toNat) := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  obtain ⟨nextSlot, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advancedOk
-  have slotAfter : z'.state.slot = nextSlot := processUpgrades_slot upgraded
-  have cachedOk' := cachedOk
-  obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
+  have slotAfter : z'.state.slot = run.next := processUpgrades_slot upgraded
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have cachedOk := run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [cachedEq] at cachedOk epochedOk
   obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases epochedOk
   swap
-  · have same := nextSlot_epoch_of_inside sum inside
+  · have same := nextSlot_epoch_of_inside run.next_toNat inside
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotAfter] at next
     omega
   obtain ⟨justified, scored, rewarded, reset, before, after, justifiedOk, scoredOk, rewardedOk,
     lower, pendingOk, ⟨paid, paidEdge, updated⟩, validators, slot, size, active, kept, life, wd,
     total, persist, cred, exits, matched, holds, queue, carry⟩ := rise_epoch altair epochedOk
-  subst cachedEq
-  refine ⟨_, justified, scored, rewarded, reset, before, cachedOk', justifiedOk, scoredOk,
+  refine ⟨_, justified, scored, rewarded, reset, before, cachedOk, justifiedOk, scoredOk,
     rewardedOk, lower, pendingOk, slot, size, active, kept,
     RegistryLifecycle.trans (RegistryLifecycle.of_data (by rfl)) life,
     wd, total, persist, exits,
@@ -767,7 +768,7 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
     simp only [effectiveAt, read, found, Option.map_some, Option.getD_some] at one
     exact one
   have upgradedLe := balanceDrift_upgrades_upper upgraded i
-  have endSame : effectiveAt ⟨z.fork, { epoched with slot := nextSlot }⟩ i =
+  have endSame : effectiveAt ⟨z.fork, run.result⟩ i =
       effectiveAt ⟨z.fork, after⟩ i := by
     simp only [effectiveAt, validators]
   have capSame : withdrawalMaxEffectiveBalance preset z.fork w =

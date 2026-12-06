@@ -3209,14 +3209,14 @@ The next slot starts the next epoch, whose previous epoch is that one. -/
 theorem advanceSlot_invariant (holds : Invariant state)
     (computed : advanceSlot config checks state = .ok after) :
     Invariant after ∧ state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch := by
-  obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
-  have cachedFrame := frame_processSlot cachedOk
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := frame_processSlot run.cachedOk
   have cachedHolds := cachedFrame.invariant holds
   have stateEpoch := getCurrentEpoch_toNat state
-  obtain ⟨boundary, epochedOk⟩ | ⟨notBoundary, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨notBoundary, same⟩ := epochIfLast_cases run.epochedOk
   · obtain ⟨_, balancesMatch, exitsOrdered, ordered, finalized, current⟩ :=
       processEpoch_invariant cachedHolds epochedOk
-    have step := nextSlot_epoch_of_boundary sum boundary
+    have step := nextSlot_epoch_of_boundary run.next_toNat boundary
     have whole := fun maxAligned => processEpoch_aligned cachedHolds epochedOk maxAligned
     have inside := processEpoch_sweepStartInside cachedHolds.sweepStartInside epochedOk
     have builderInside :=
@@ -3234,7 +3234,8 @@ theorem advanceSlot_invariant (holds : Invariant state)
       omega
     · rw [← cachedFrame.finalized]
       exact finalized
-  · have step := nextSlot_epoch_of_inside sum notBoundary
+  · rw [AdvanceSlotRun.result, same]
+    have step := nextSlot_epoch_of_inside run.next_toNat notBoundary
     refine ⟨⟨cachedHolds.balancesMatch, cachedHolds.exitsOrdered, cachedHolds.ordered, ?_,
       cachedHolds.aligned, cachedHolds.sweepStartInside, cachedHolds.builderSweepStartInside,
       cachedHolds.partialWithdrawalsInside, cachedHolds.registryIndexable⟩, ?_⟩
