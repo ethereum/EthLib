@@ -248,14 +248,13 @@ private theorem block_partial_stages {fork : Fork} {s finish : BeaconState prese
       processBlockExecution config checks engine headed signed.message.body
         (Nat.le_trans (by decide) electra) = .ok executed := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   obtain ⟨_, _, started, _, _, _⟩ :=
     processBlock_operationsInput (applySignedBlock_ok applied).2.1
-  obtain ⟨parented, headed, executed, revealed, paidOk, headedOk, executedOk, _, _⟩ := started
-  simp only [notGloas, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at paidOk
-  subst parented
-  simp only [bellatrix, ↓reduceDIte] at executedOk
-  exact ⟨headed, executed, headedOk, executedOk⟩
+  obtain ⟨run, -⟩ := started.exists_run
+  -- Before Gloas no parent payload runs, so the header runs on the state before the block.
+  have headedOk := run.headedOk
+  rw [run.parentedBefore early] at headedOk
+  exact ⟨run.headed, run.executed, headedOk, run.executedOk bellatrix⟩
 private theorem record_nonwithdrawal_filter {fork : Fork} {source : BalanceSource}
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}

@@ -1767,12 +1767,13 @@ theorem stateBeforeOperations_ok_iff {config : Config} {checks : SignatureChecks
     {input : BeaconState preset fork} :
     stateBeforeOperations config checks engine state block = .ok input ↔
       OperationsInput config checks engine state block input := by
-  simp only [stateBeforeOperations, OperationsInput, bind_ok_iff]
   constructor
-  · rintro ⟨parented, paid, headed, header, executed, execution, revealed, randao, eth1⟩
-    exact ⟨parented, headed, executed, revealed, paid, header, execution, randao, eth1⟩
-  · rintro ⟨parented, headed, executed, revealed, paid, header, execution, randao, eth1⟩
-    exact ⟨parented, paid, headed, header, executed, execution, revealed, randao, eth1⟩
+  · intro computed
+    obtain ⟨run, rfl⟩ := stateBeforeOperations_ok computed
+    exact .of_run run
+  · intro started
+    obtain ⟨run, rfl⟩ := started.exists_run
+    exact stateBeforeOperations_eq_result run
 
 /-- A block runs its operations on the state that the block rewards start from. -/
 theorem processBlock_stateBeforeOperations {config : Config} {checks : SignatureChecks}

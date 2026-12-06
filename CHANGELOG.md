@@ -2045,6 +2045,31 @@ Not yet released.
   A third case for a new kind of index still breaks 15 proofs outside `Withdrawals.lean`, as before, since each proof must cover it.
   No existing statement changes.
 
+- In Lean, `StateBeforeOperationsRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the states that a block reaches in the steps before its operations, each with the step that gives it ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
+  Before Gloas the state after the parent payload is the state before the block.
+  Before Bellatrix the state after the execution part is the state after the header.
+  From Heze the state after the vote is the state after the RANDAO reveal.
+  `StateBeforeOperationsRun.result` is the state after the vote, at which the operations start.
+  `stateBeforeOperations_ok` gives the run of successful steps.
+  Its converse `stateBeforeOperations_eq_result` takes a given run, and states that the steps succeed and return the result of that run.
+  `OperationsInput.exists_run` and `OperationsInput.of_run` (`Consensus/Proofs/Transition/Invariants.lean`) state the same for `OperationsInput`.
+  `OperationsInput.step_of` and `processBlock_operationsInput` are now proved from the run.
+  31 proofs in 21 files outside `StateTransition.lean` and `Invariants.lean` took these steps apart by position, built them by position, or unfolded them.
+  29 of them now cite the theorems above, at 38 call sites, and the other 2 cite `OperationsInput.step_of`.
+  The experiments below ran on commit 4021f2d4, which has 30 of these proofs.
+  In an experiment, a fork adds a Heze step before the parent payload, as its own function, that returns the state.
+  It then breaks 13 proofs outside `StateTransition.lean` and `Invariants.lean`, against 30 before.
+  A step there that writes the historical roots breaks 37 proofs outside those files, against 52 before.
+  A step that writes them and can fail breaks the same 37, as its own function or inline.
+  Of those 37, 24 call `OperationsInput.step_of`, which gains a hypothesis for the new step.
+  The other 13 are the 13 that break with the step that returns the state.
+  10 of them read the parent payload step, which then starts from the state after the new step.
+  3 build all the steps from the state before the block, so they must also show that the new step succeeds.
+  In a last experiment, a fork skips the RANDAO reveal from Heze, in the way that EIP-8015 removes the vote.
+  It then breaks 20 proofs outside those files, as many as before.
+  So the run does not help with that change.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, the batch checks of KZG openings and of cells read the Miller lines of their two fixed G2 points instead of computing them on each call ([#2479](https://github.com/ethereum/EthLib/issues/2479)).

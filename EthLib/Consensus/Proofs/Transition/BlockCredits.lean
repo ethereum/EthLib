@@ -1171,20 +1171,21 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       Lives s t ∧ RegistryLifecycle s t ∧
       (∀ v ∈ slashed, ∃ old, s.validators.data[v.toNat]? = some old ∧
         Eligible (getCurrentEpoch s) old) := by
-  obtain ⟨voted, operated, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨_, operated, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := started.exists_run
   -- The steps before the operations keep both flag lists and form a frame.
-  have growVoted : ParticipationKept s voted := flags_operationsInput started
-  have frameVoted : Frame s voted := (frame_operationsInput started).toFrame
-  obtain ⟨parented, headed, executed, revealed, paidOk, headedOk, executedOk, revealedOk,
-    votedOk⟩ := started
+  have growVoted : ParticipationKept s run.result := flags_operationsInput started
+  have frameVoted : Frame s run.result := (frame_operationsInput started).toFrame
+  have headedOk := run.headedOk
+  have revealedOk := run.revealedOk
   -- From Gloas the payload of the parent runs first, and its requests convert validators.
   obtain ⟨convPre, parentLedger, convPreCount, steadyParent, livesParent, lifeParent⟩ :
-      ∃ conv : Finset ValidatorIndex, Ledger s parented ∅ conv 0 0 0 ∧
+      ∃ conv : Finset ValidatorIndex, Ledger s run.parented ∅ conv 0 0 0 ∧
         conv.card ≤ (if .glamsterdam ≤ fork then
           preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat else 0) ∧
-        Steady s parented ∧ Lives s parented ∧ RegistryLifecycle s parented := by
-    split at paidOk
-    · rename_i gloas
+        Steady s run.parented ∧ Lives s run.parented ∧ RegistryLifecycle s run.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · have paidOk := run.parentedOk gloas
       obtain ⟨conv, ledger, count⟩ := ledger_processParentExecutionPayload paidOk
       have effective := effectiveKept_parentPayload paidOk
       refine ⟨conv, ledger, by simpa [gloas] using count,
@@ -1195,61 +1196,62 @@ theorem block_balances {engine : ExecutionEngine preset fork}
             ActiveStep.of_validators (congrArg (·.data) validators) frame.slot)
           activeStep_processWithdrawalRequest activeStep_processConsolidationRequest paidOk
       · exact registryLifecycle_processParentExecutionPayload paidOk
-    · cases paidOk
+    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
       exact ⟨∅, Ledger.refl s, Nat.zero_le _, steady_of_validators rfl rfl, Lives.refl s,
         .refl s⟩
   -- From Bellatrix the withdrawals and the payload or the bid follow the header.
   obtain ⟨paid, executedLedger, paidCount, steadyExecuted, sameExecuted, indexExecuted⟩ :
-      ∃ paid : Finset ValidatorIndex, Ledger headed executed paid ∅ 0 0 0 ∧
+      ∃ paid : Finset ValidatorIndex, Ledger run.headed run.executed paid ∅ 0 0 0 ∧
         paid.card ≤ (if .shapella ≤ fork then preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat else 0) ∧
-        Steady headed executed ∧ executed.validators = headed.validators ∧
-        IndexKept headed executed := by
-    split at executedOk
-    · obtain ⟨paid, ledger, count⟩ := ledger_processBlockExecution executedOk
+        Steady run.headed run.executed ∧ run.executed.validators = run.headed.validators ∧
+        IndexKept run.headed run.executed := by
+    by_cases bellatrix : .bellatrix ≤ fork
+    · have executedOk := run.executedOk bellatrix
+      obtain ⟨paid, ledger, count⟩ := ledger_processBlockExecution executedOk
       exact ⟨paid, ledger, count, steady_processBlockExecution executedOk,
         processBlockExecution_validators executedOk, indexKept_processBlockExecution executedOk⟩
-    · cases executedOk
+    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact ⟨∅, Ledger.refl _, Nat.zero_le _, steady_of_validators rfl rfl, rfl,
         IndexKept.refl _⟩
   -- Before Heze the vote on the deposit contract follows the reveal.
-  have votedStep : Ledger revealed voted ∅ ∅ 0 0 0 ∧ Steady revealed voted ∧
-      voted.validators.data = revealed.validators.data ∧ IndexKept revealed voted := by
-    split at votedOk
-    · refine ⟨ledger_processEth1Data votedOk, steady_processEth1Data votedOk, ?_,
+  have votedStep : Ledger run.revealed run.result ∅ ∅ 0 0 0 ∧
+      Steady run.revealed run.result ∧
+      run.result.validators.data = run.revealed.validators.data ∧
+      IndexKept run.revealed run.result := by
+    by_cases early : fork < .hegota
+    · have votedOk := run.votedOk early
+      refine ⟨ledger_processEth1Data votedOk, steady_processEth1Data votedOk, ?_,
         indexKept_processEth1Data votedOk⟩
       obtain ⟨_, _, rest⟩ := processEth1Data_eq votedOk
       rw [← rest]
-    · cases votedOk
+    · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early)]
       exact ⟨Ledger.refl _, steady_of_validators rfl rfl, rfl, IndexKept.refl _⟩
   -- Before Electra no payload of a parent runs, so the steps before the operations keep the index.
-  have indexVoted : fork < .pectra → IndexKept s voted := by
+  have indexVoted : fork < .pectra → IndexKept s run.result := by
     intro early
-    have first : IndexKept s parented := by
-      split at paidOk
-      · rename_i gloas
-        exact absurd (Nat.le_trans (by decide) gloas) (Nat.not_le_of_lt early)
-      · cases paidOk
-        exact IndexKept.refl _
+    have first : IndexKept s run.parented := by
+      rw [run.parentedBefore (Nat.lt_of_lt_of_le early (by decide))]
+      exact IndexKept.refl _
     exact first.trans <| (indexKept_processBlockHeader headedOk).trans <|
       indexExecuted.trans <| (indexKept_processRandao revealedOk).trans votedStep.2.2.2
   -- The header, the withdrawals and the bid or payload, the reveal and the vote.
-  have toVoted : Ledger s voted paid convPre 0 0 0 := by
+  have toVoted : Ledger s run.result paid convPre 0 0 0 := by
     simpa only [Finset.empty_union, Finset.union_empty, add_zero] using
       (((parentLedger.zero_right (ledger_processBlockHeader headedOk)).trans
         executedLedger).zero_right (ledger_processRandao revealedOk)).zero_right votedStep.1
-  have steadyVoted : Steady s voted :=
+  have steadyVoted : Steady s run.result :=
     steadyParent.trans <| (steady_processBlockHeader headedOk).trans <|
       steadyExecuted.trans <| (steady_processRandao revealedOk).trans votedStep.2.1
-  have afterParent : voted.validators.data = parented.validators.data := by
-    have h1 : headed.validators = parented.validators := by
-      obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
-      rfl
-    have h3 : revealed.validators = executed.validators := by
-      obtain ⟨_, rfl⟩ := processRandao_eq revealedOk
-      rfl
+  have afterParent : run.result.validators.data = run.parented.validators.data := by
+    have h1 : run.headed.validators = run.parented.validators := by
+      obtain ⟨_, _, same⟩ := processBlockHeader_eq headedOk
+      rw [same]
+    have h3 : run.revealed.validators = run.executed.validators := by
+      obtain ⟨_, same⟩ := processRandao_eq revealedOk
+      rw [same]
     rw [votedStep.2.2.1, h3, sameExecuted, h1]
-  have livesVoted : Lives s voted := livesParent.of_data_right afterParent
-  have lifeVoted : RegistryLifecycle s voted :=
+  have livesVoted : Lives s run.result := livesParent.of_data_right afterParent
+  have lifeVoted : RegistryLifecycle s run.result :=
     lifeParent.trans (RegistryLifecycle.of_data afterParent)
   -- The operations.
   obtain ⟨proposer, credit, slashed, conv, other, slash, keys, deposit, ops, convCount,
@@ -1358,7 +1360,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
     obtain ⟨unslashed, later, found, marked⟩ := ops.newly v member
     refine ⟨fun validator found' => ?_, ?_⟩
     · have inside := (Array.getElem?_eq_some_iff.mp found').1
-      have middle : v.toNat < voted.validators.data.size :=
+      have middle : v.toNat < run.result.validators.data.size :=
         Nat.lt_of_lt_of_le inside frameVoted.registryGrows
       have clear := unslashed _ (Array.getElem?_eq_getElem middle)
       cases flag : validator.slashed
@@ -1377,9 +1379,10 @@ theorem block_balances {engine : ExecutionEngine preset fork}
     obtain ⟨syncZero, shareZero⟩ := syncEarly notAltair
     refine ⟨by rw [syncZero]; simp, shareZero, ops.early notAltair⟩
   · intro altair' base count big reads support
-    have votedReads : Reads voted base := steadyVoted.reads reads
+    have votedReads : Reads run.result base := steadyVoted.reads reads
     -- The steps before the operations keep both lists of flags, so the potential stays.
-    have first : recentFlagSum s altair' base count ≤ recentFlagSum voted altair' base count := by
+    have first :
+        recentFlagSum s altair' base count ≤ recentFlagSum run.result altair' base count := by
       unfold recentFlagSum
       rw [growVoted.1, growVoted.2]
     have second := ops.potential altair' base count big votedReads fun i outside =>
@@ -1394,7 +1397,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
   · exact lifeVoted.trans (ops.kept.lifecycle.trans syncKept.lifecycle)
   · intro v member
     obtain ⟨old, found, eligible⟩ := ops.eligible v member
-    have epoch : getCurrentEpoch voted = getCurrentEpoch s := by
+    have epoch : getCurrentEpoch run.result = getCurrentEpoch s := by
       simp only [getCurrentEpoch, frameVoted.slot]
     rw [epoch] at eligible
     exact livesVoted.back lifeVoted (.of_frame frameVoted) found eligible
