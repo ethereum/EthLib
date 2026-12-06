@@ -1,7 +1,9 @@
 module
 
+public import EthLib.Execution.Proofs.Blocks.Burn
 public import EthLib.Execution.Proofs.Blocks.Failures
 public import EthLib.Execution.Proofs.Blocks.Supply
+public import EthLib.Execution.Proofs.Transactions.FrameOverflow
 public import EthLib.Execution.Proofs.Transactions.Overflow
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
@@ -137,6 +139,45 @@ private theorem supply_applyTransaction_le {env : BlockEnvironment fork} {index 
   change (TransactionState.ofBlock after.block).supply = out.state.supply at joined
   omega
 
+/-- A frame transaction of a block keeps or lowers the supply.
+
+It lowers the supply by the fees it burns. -/
+private theorem supply_applyFrameTransaction_le {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
+    (h : applyFrameTransaction (N := Except BlockError) env index before tx = .ok after) :
+    (TransactionState.ofBlock after.block).supply ≤
+      (TransactionState.ofBlock before.block).supply := by
+  have hs := applyFrameTransaction_supply h
+  obtain ⟨_, _, -, -, -, hgas, hcum, -⟩ := applyFrameTransaction_eq_ok h
+  -- The burned wei of the body only grows.
+  have grows : burnedWei env before ≤ burnedWei env after := by
+    unfold burnedWei
+    rw [hgas, hcum]
+    exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))
+      (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))
+  omega
+
+/-- The frame transactions of a block body never overflow a balance when the supply leaves room.
+
+Each starts with at most the supply before the block, and keeps or lowers it. -/
+private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Transaction)
+    (start : BlockState) (room : SupplyRoom fork (TransactionState.ofBlock start).supply) :
+    FrameLeaves env block (¬Overflows ·)
+      (fun s => (TransactionState.ofBlock s).supply ≤ (TransactionState.ofBlock start).supply)
+      (fun _ => True) where
+  inclusion _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
+  invalid _ _ _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
+  aborted hfork _ _ _ _ low hcheck _ he := fun ⟨a, h⟩ => by
+    rcases h with h | h <;> cases h
+    -- The checks only add reads, so they keep the supply.
+    have checked := TransactionState.supply_eq_of_getAccountOptional
+      ((Transactions.checkFrameInclusion_sameWrites hcheck).1.getAccountOptional
+        (Transactions.checkFrameInclusion_sameWrites hcheck).2)
+    exact Transactions.processFrameTransaction_ne_balanceOverflow
+      (Nat.le_trans (by decide) hfork) (room.mono (checked ▸ low)) a he
+  out _ _ _ _ _ _ _ _ _ := trivial
+  inv _ _ _ _ _ _ low h := Nat.le_trans (supply_applyFrameTransaction_le h) low
+
 /-! ## The body of a block -/
 
 /-- The leaves of a block body never overflow a balance when its supply plus all it creates fits.
@@ -228,30 +269,25 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
 
 The supply of its start state plus the ether that the block creates must leave room.
 
-That holds in a call and outside one.
-
-From Hegotá, the block must hold no frame transaction. -/
+That holds in a call and outside one. -/
 theorem applyBody_ne_balanceOverflow (config : ChainConfig) (env : BlockEnvironment fork)
-    (block : Block fork Transaction)
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false) (start : BlockState)
+    (block : Block fork Transaction) (start : BlockState)
     (room : SupplyRoom fork ((TransactionState.ofBlock start).supply + createdWei block))
     (address : Address) :
     applyBody config env block start ≠ .error (.aborted (.state (.balanceOverflow address))) ∧
       applyBody config env block start ≠ .error (.state (.balanceOverflow address)) :=
-  ⟨fun h => (leaves config env block start room).errorsMeet_applyBody (.of_regular regular)
+  have frames := frameLeaves env block start (room.mono (Nat.le_add_right _ _))
+  ⟨fun h => (leaves config env block start room).errorsMeet_applyBody frames
     (Nat.le_refl _) _ h ⟨address, .inl rfl⟩,
-    fun h => (leaves config env block start room).errorsMeet_applyBody (.of_regular regular)
+    fun h => (leaves config env block start room).errorsMeet_applyBody frames
       (Nat.le_refl _) _ h ⟨address, .inr rfl⟩⟩
 
 /-- The transition of a block never fails with the state error for a balance that would overflow.
 
 The supply of the chain state plus the ether that the block creates must leave room.
 
-That holds in a call and outside one.
-
-From Hegotá, the block must hold no frame transaction. -/
+That holds in a call and outside one. -/
 theorem stateTransition_ne_balanceOverflow (chain : BlockChain) (block : Block fork Transaction)
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     -- Before Cancun, a SELFDESTRUCT to its own account may double a balance before it clears it.
     --
     -- So the bound then doubles the sum, which is simple rather than sharp.
@@ -269,7 +305,8 @@ theorem stateTransition_ne_balanceOverflow (chain : BlockChain) (block : Block f
     rwa [TransactionState.supply_ofPreState]
   have fails : ErrorsMeet (¬Overflows ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
-      fun _ => (leaves _ _ _ _ start).errorsMeet_applyBody (.of_regular regular) (Nat.le_refl _)
+      fun _ => (leaves _ _ _ _ start).errorsMeet_applyBody
+        (frameLeaves _ _ _ (start.mono (Nat.le_add_right _ _))) (Nat.le_refl _)
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 
 end EthLib.Execution.Blocks

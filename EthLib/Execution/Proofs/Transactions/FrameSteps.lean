@@ -14,12 +14,14 @@ The checks of a frame transaction only read.
 
 Its frames then change the state by a few kinds of step.
 
-It records reads, empties the transient storage, approves, runs the call of a frame, rolls back
-to an earlier state, and credits ether at the end.
+It records reads, empties the transient storage, approves, runs the call of a frame, and rolls
+back to an earlier state.
 
-A property that each of these steps keeps holds at the end of the transaction.
+A property that each of these steps keeps holds at the end of the frames.
 
-Each abort of the transaction comes from one of these steps, on a state with the property.
+It holds at the end of the transaction when the two credits of ether at the end also keep it.
+
+Each abort of the frames comes from one of these steps, on a state with the property.
 
 Source: [EIP-8141][eip-8141].
 
@@ -200,9 +202,6 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
   The state holds every read of the earlier one. -/
   restore : ∀ {state point : TransactionState}, P state → P point → point.ReadsLe state →
     P (state.restoreTxState point)
-  /-- A credit of ether keeps it. -/
-  credit : ∀ {state state' : TransactionState} {address : Address} {amount : U256}, P state →
-    state.createEther fork address amount = .ok state' → P state'
 
 namespace FrameSteps
 
@@ -217,7 +216,6 @@ theorem always : FrameSteps fork blockEnv env gasPrice precompiles fun _ => True
   approve _ _ _ := trivial
   call _ _ _ := trivial
   restore _ _ _ := trivial
-  credit _ _ := trivial
 
 /-! ## One frame -/
 
@@ -284,7 +282,6 @@ theorem readsLe (base : TransactionState) :
   call valid hprep hrun := valid.trans ((framePrepare_rel TransactionState.ReadsLe.refl
     (fun hab hbc => hab.trans hbc) (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans (readsLe_processMessage hrun))
   restore valid _ _ := ⟨valid.accountReads, valid.storageReads⟩
-  credit valid h := valid.trans (readsLe_modifyState h)
 
 /-- One frame holds every read of the loop state before it. -/
 theorem executeFrame_readsLe {index : Nat} {frame : Frame} {run : FrameRun}
@@ -578,8 +575,12 @@ theorem loopHas_start {tx : FrameTransaction} {state : TransactionState} (valid 
 variable {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee : Nat}
   {state : TransactionState}
 
-/-- The frames and the fees of a frame transaction keep the property. -/
+/-- The frames and the fees of a frame transaction keep the property.
+
+The two credits of ether at the end must keep it too. -/
 theorem processFrameTransaction (steps : FrameSteps fork blockEnv env fees.gasPrice precompiles P)
+    (credit : ∀ {s s' : TransactionState} {address : Address} {amount : U256}, P s →
+      s.createEther fork address amount = .ok s' → P s')
     {out : FrameTxOutput}
     (h : Transactions.processFrameTransaction fork blockEnv validation env fees baseFee
       blobBaseFee state precompiles = .ok out)
@@ -592,33 +593,30 @@ theorem processFrameTransaction (steps : FrameSteps fork blockEnv env fees.gasPr
     obtain ⟨tipped, htipped, h⟩ := bind_ok_iff.mp h
     cases h
     -- The payer gets the rest of the escrow, then the coinbase gets the tip.
-    exact steps.credit (steps.credit vrun (mapError_ok_iff.mp hpaid)) (mapError_ok_iff.mp htipped)
+    exact credit (credit vrun (mapError_ok_iff.mp hpaid)) (mapError_ok_iff.mp htipped)
   · cases h
 
-/-- An abort of a frame transaction is an abort of a frame, or of a credit of its fees.
-
-Each credit starts from a state with the property. -/
+/-- An abort of a frame transaction is an abort of a frame, or of a credit of its fees. -/
 theorem processFrameTransaction_error
     (steps : FrameSteps fork blockEnv env fees.gasPrice precompiles P) {e : EvmError}
     (h : Transactions.processFrameTransaction fork blockEnv validation env fees baseFee
       blobBaseFee state precompiles = .error (.aborted e))
     (valid : P state) :
     FrameAborts fork blockEnv env fees.gasPrice precompiles P e ∨
-      ∃ (s : TransactionState) (address : Address) (amount : U256) (e' : StateError), P s ∧
+      ∃ (s : TransactionState) (address : Address) (amount : U256) (e' : StateError),
         s.createEther fork address amount = .error e' ∧ e = .state e' := by
   unfold Transactions.processFrameTransaction at h
-  rcases bind_eq_error h with h | ⟨run, hrun, h⟩
+  rcases bind_eq_error h with h | ⟨_, -, h⟩
   · exact .inl (steps.runFrames_error _ _ _ e h (loopHas_start valid))
-  have vrun := steps.runFrames _ _ _ run hrun (loopHas_start valid)
   split at h
-  · rcases bind_eq_error h with h | ⟨paid, hpaid, h⟩
+  · rcases bind_eq_error h with h | ⟨_, -, h⟩
     · obtain ⟨e', he', hee⟩ := mapError_eq_error h
       cases hee
-      exact .inr ⟨_, _, _, e', vrun, he', rfl⟩
+      exact .inr ⟨_, _, _, e', he', rfl⟩
     rcases bind_eq_error h with h | ⟨_, -, h⟩
     · obtain ⟨e', he', hee⟩ := mapError_eq_error h
       cases hee
-      exact .inr ⟨_, _, _, e', steps.credit vrun (mapError_ok_iff.mp hpaid), he', rfl⟩
+      exact .inr ⟨_, _, _, e', he', rfl⟩
     · cases h
   · cases h
 

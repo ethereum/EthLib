@@ -76,11 +76,6 @@ theorem frameSteps_noncesFit (parent : BlockState) {blockEnv : BlockEnvironment 
     have hp : _ := vrun.2.trans vpoint.2.symm
     exact ⟨NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun address =>
       (TransactionState.getAccountOptional_restoreTxState hp address).symm) vpoint.1, vrun.2⟩
-  credit valid h := by
-    -- A credit changes only a balance.
-    refine ⟨fun address => ?_, (TransactionState.parent_createEther h).trans valid.2⟩
-    rw [(TransactionState.getAccount_createEther h address).2.1]
-    exact valid.1 address
 
 /-- The checks of a frame transaction keep every nonce within the bound, since they only read. -/
 theorem checkFrameInclusion_noncesFit {chainId : UInt64} {env : BlockEnvironment fork}
@@ -104,6 +99,10 @@ theorem processFrameTransaction_noncesFit {blockEnv : BlockEnvironment fork}
   obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
   have vin : FrameNoncesFit block included.state :=
     FrameNoncesFit.of_sameWrites hw hp ⟨hfit, rfl⟩
-  exact ((frameSteps_noncesFit block).processFrameTransaction h vin).1
+  -- A credit changes only a balance.
+  refine ((frameSteps_noncesFit block).processFrameTransaction (fun valid h => ⟨fun address => ?_,
+    (TransactionState.parent_createEther h).trans valid.2⟩) h vin).1
+  rw [(TransactionState.getAccount_createEther h address).2.1]
+  exact valid.1 address
 
 end EthLib.Execution.Transactions

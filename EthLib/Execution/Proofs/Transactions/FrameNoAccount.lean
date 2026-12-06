@@ -80,9 +80,6 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (parent : B
     have hp : _ := vrun.2.trans vpoint.2.symm
     exact ⟨(keepsNonceOrCode_of_getAccountOptional
       (TransactionState.getAccountOptional_restoreTxState hp)).2 address vpoint.1, vrun.2⟩
-  credit valid h :=
-    ⟨(keepsNonceOrCode_createEther h).2 address valid.1,
-      (TransactionState.parent_createEther h).trans valid.2⟩
 
 /-- From Spurious Dragon, a frame transaction that passes its checks keeps a nonce or code.
 
@@ -100,7 +97,10 @@ theorem processFrameTransaction_hasNonceOrCode (hfork : .spuriousDragon ≤ fork
   obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
   have vin : FrameHasNonceOrCode block address included.state :=
     ⟨(hw.keepsNonceOrCode hp).2 address hnc, hp⟩
-  exact ((frameSteps_hasNonceOrCode hfork block address).processFrameTransaction h vin).1
+  -- A credit keeps every nonce and code.
+  exact ((frameSteps_hasNonceOrCode hfork block address).processFrameTransaction (fun valid h =>
+    ⟨(keepsNonceOrCode_createEther h).2 address valid.1,
+      (TransactionState.parent_createEther h).trans valid.2⟩) h vin).1
 
 /-- A frame transaction that passes its checks never fails for a storage write with no account.
 
@@ -135,12 +135,11 @@ theorem processFrameTransaction_ne_noAccount (hfork : .spuriousDragon ≤ fork)
       approve := fun he v ha => v.imp_right (base.approve he · ha)
       call := fun v hprep hrun => v.imp_right (base.call · hprep hrun)
       restore := fun vrun vpoint hle => vrun.elim .inl fun vr =>
-        vpoint.elim .inl fun vp => .inr (base.restore vr vp hle)
-      credit := fun v hc => v.imp_right (base.credit · hc) }
+        vpoint.elim .inl fun vp => .inr (base.restore vr vp hle) }
   have vin : P included.state :=
     ready.imp_right fun hnc => ⟨(hw.keepsNonceOrCode hp).2 _ hnc, hp⟩
   rcases steps.processFrameTransaction_error h vin with
-    aborts | ⟨_, _, _, _, -, credited, he⟩
+    aborts | ⟨_, _, _, _, credited, he⟩
   · rcases aborts with ⟨-, keys, s, vs, absent⟩ | ⟨index, frame, run, s, vs, -,
       ⟨read, prepared, -⟩ | ⟨first, prepared, ran⟩⟩
     -- An approval aborts only for keyed nonces with no account at the nonce manager.

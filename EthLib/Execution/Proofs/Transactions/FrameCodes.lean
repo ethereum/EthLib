@@ -74,8 +74,6 @@ theorem frameSteps_codes (parent : BlockState) {blockEnv : BlockEnvironment fork
     have hp : _ := vrun.2.trans vpoint.2.symm
     exact ⟨⟨hasCodes_restoreTxState hp vpoint.1.1, hasPreCodes_restoreTxState hp vpoint.1.2⟩,
       vrun.2⟩
-  credit valid h := ⟨⟨hasCodes_createEther h valid.1.1, hasPreCodes_modifyState h valid.1.2⟩,
-    (TransactionState.parent_createEther h).trans valid.2⟩
 
 /-- A frame transaction that passes its checks keeps every code, when its block holds every code.
 
@@ -93,7 +91,10 @@ theorem processFrameTransaction_codes {blockEnv : BlockEnvironment fork}
   obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hcheck
   have vin : FrameCodes block included.state :=
     FrameCodes.of_sameWrites hw hp ⟨allCodes_ofBlock available, rfl⟩
-  exact ((frameSteps_codes block).processFrameTransaction h vin).1
+  -- A credit changes only a balance.
+  exact ((frameSteps_codes block).processFrameTransaction (fun valid h =>
+    ⟨⟨hasCodes_createEther h valid.1.1, hasPreCodes_modifyState h valid.1.2⟩,
+      (TransactionState.parent_createEther h).trans valid.2⟩) h vin).1
 
 /-- A frame transaction never aborts for a missing code, when its block holds every code. -/
 theorem processFrameTransaction_ne_missingCode {blockEnv : BlockEnvironment fork}
@@ -111,7 +112,7 @@ theorem processFrameTransaction_ne_missingCode {blockEnv : BlockEnvironment fork
   have vin : FrameCodes block included.state :=
     FrameCodes.of_sameWrites hw hp ⟨allCodes_ofBlock available, rfl⟩
   rcases (frameSteps_codes block).processFrameTransaction_error h vin with
-    hf | ⟨s, address, amount, e', -, he, hee⟩
+    hf | ⟨s, address, amount, e', he, hee⟩
   · rcases hf with hf | ⟨index, frame, run, s, vs, -, ⟨read, hprep, -⟩ | ⟨first, hprep, hrun⟩⟩
     -- An approval aborts only for a missing nonce manager.
     · cases hf.1

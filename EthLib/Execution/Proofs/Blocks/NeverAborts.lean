@@ -16,6 +16,9 @@ An error of the state is a missing account, a missing code, a short balance or a
 
 Five hypotheses exclude every abort and every error of the state.
 
+From Hegotá, a sixth one asks for the nonce manager of EIP-8250 when a frame transaction has nonce
+keys.
+
 One of them bounds every nonce by `2^64 - 1`, as [EIP-2681][e2681] does.
 
 [e2681]: https://eips.ethereum.org/EIPS/eip-2681#specification
@@ -31,15 +34,17 @@ open EthLib.Execution.Transactions (Transaction)
 
 variable {fork : Fork}
 
-/-- A block with no frame transaction fails only with an error that makes it invalid.
-
-Before Hegotá, a block holds no frame transaction.
+/-- A block fails only with an error that makes it invalid, on a state that holds what it needs.
 
 A root or a parent with a field of `2^64` bytes or more also counts as an invalid block. -/
 theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block fork Transaction}
-    -- The fork is before Hegotá, or the block holds no frame transaction.
     {checkSeal : Bool} {e : BlockError}
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    -- From Hegotá, a frame transaction with nonce keys needs the nonce manager in the state.
+    --
+    -- Without it, its approval writes a slot of an account that does not exist, and aborts.
+    (nonceManager : .hegota ≤ fork →
+      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
+      NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     -- Every nonce of the state is at most `2^64 - 1`, by EIP-2681.
     --
     -- The state holds the code of every account.
@@ -62,12 +67,6 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     intro error
     cases error with
     | noAccount a =>
-      -- With no frame transaction from Hegotá, no keyed nonce needs the nonce manager.
-      have nonceManager : .hegota ≤ fork →
-          (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
-          NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩ := fun hf ⟨_, hmem, _⟩ =>
-        regular.elim (fun hlt => absurd hf (Nat.not_le_of_lt hlt))
-          (fun hall => by cases hall _ hmem)
       exact stateTransition_ne_noAccount chain block nonceManager checkSeal a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | missingCode c =>
@@ -77,7 +76,7 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
       exact stateTransition_ne_insufficientBalance chain block checkSeal a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | balanceOverflow a =>
-      exact stateTransition_ne_balanceOverflow chain block regular checkSeal room a |>.imp
+      exact stateTransition_ne_balanceOverflow chain block checkSeal room a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
   refine ⟨fun error he => ?_, fun error he => (noState error).2 he, fun address error he => ?_,
     fun index codeHash he => ?_⟩

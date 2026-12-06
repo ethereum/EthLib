@@ -105,7 +105,7 @@ private theorem processFrameTransaction_ne_insufficientBalance {env : BlockEnvir
     (address : Address) : e ≠ .state (.insufficientBalance address) := by
   rintro rfl
   rcases Transactions.FrameSteps.always.processFrameTransaction_error h trivial with
-    aborts | ⟨_, _, _, _, -, credited, he⟩
+    aborts | ⟨_, _, _, _, credited, he⟩
   · rcases aborts with aborts | ⟨index, frame, run, s, -, pays, ⟨read, prepared, -⟩ |
       ⟨first, prepared, ran⟩⟩
     · cases aborts.1

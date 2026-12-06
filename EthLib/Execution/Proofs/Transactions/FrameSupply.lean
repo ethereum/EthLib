@@ -265,7 +265,7 @@ theorem runFrames_escrow (hfork : .glamsterdam ≤ fork) :
 /-! ## The transaction -/
 
 /-- The loop before the first frame has no payer, so its sum is the supply of its state. -/
-private theorem loopEscrow_start {tx : FrameTransaction} {state : TransactionState} :
+theorem loopEscrow_start {tx : FrameTransaction} {state : TransactionState} :
     LoopEscrow cost state.supply (.start tx state) := by
   refine ⟨?_, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
   show state.supply + escrowOf cost {} = state.supply

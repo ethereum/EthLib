@@ -289,7 +289,7 @@ theorem processFrameTransaction_eq_error {blockEnv : BlockEnvironment fork} {cha
     frameFees_gasPrice_lt (checkFrameInclusion_frameFees hcheck)
       (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hcheck).1) hbase
   rcases (frameSteps_noncesFit block).processFrameTransaction_error h vin with
-    aborts | ⟨_, _, _, e', -, -, he⟩
+    aborts | ⟨_, _, _, e', -, he⟩
   · rcases aborts with aborts | ⟨_, _, _, _, vs, -, ⟨read, prepared, hab⟩ |
       ⟨first, prepared, ran⟩⟩
     · exact ⟨_, aborts.1⟩

@@ -2153,6 +2153,15 @@ Not yet released.
   `processEpoch_randaoCut`, `EpochTrace.through_effectiveBalances` and `processEpochAltair_eq_epochBeforePayments_bind` have the expiry stage (new constructor `EpochStage.preregistrationExpiry`, last of `tailStages`), `EpochBaseLaws` a `preregistrations` law, `ExecutionRequests.NoneFrom` and `VoterStep.of_plain` also cover voluntary exit requests, and `RegistryWrites` records the validator preregistrations.
   `Proofs/Transition/RequestKeys.lean` proves that, from PQ, a legacy request key matches no validator and any other key finds the validator whose leanXMSS key is its last 32 bytes, as the legacy-key early return of the rules requires; `parentRequestsRoot_toFork_pq` proves that the requests of a Heze parent, converted to PQ, meet the root of the parent bid.
 
+- In Lean, `stateTransition_eq_error_invalid` (`Blocks/NeverAborts.lean`) now covers the frame transactions of EIP-8141.
+  It no longer asks for a block with no frame transaction; from Hegotá, a block with a frame transaction with nonce keys needs the nonce manager of EIP-8250 in the state before it (`nonceManager`, as for `stateTransition_ne_noAccount`).
+
+- In Lean, the overflow theorems of a block and its body now cover the frame transactions of EIP-8141, and take no new hypothesis.
+  `applyBody_ne_balanceOverflow` and `stateTransition_ne_balanceOverflow` (`Blocks/Overflow.lean`) no longer ask for blocks with no frame transaction.
+  An approval of payment moves the escrow out of the balance of the payer, and the refund and the tip at the end are together at most that escrow (`Transactions.processFrameTransaction_ne_balanceOverflow`, new `Transactions/FrameOverflow.lean`, with `Transactions.attemptApproval_supply_le`, `Transactions.SupplyAtMost` and `Transactions.frameSteps_supplyAtMost`).
+  `Transactions.FrameSteps` loses its `credit` field: `FrameSteps.processFrameTransaction` takes the credit step as an argument, and the second case of `FrameSteps.processFrameTransaction_error` no longer states the property of the state that the credit starts from.
+  `Transactions.loopEscrow_start` is now public.
+
 - In Lean, the no-account theorems of a block and its body now cover the frame transactions of EIP-8141.
   `applyBody_ne_noAccount` and `stateTransition_ne_noAccount` (`Blocks/NoAccount.lean`) no longer ask for blocks with no frame transaction.
   From Hegotá, a block with a frame transaction with nonce keys needs a nonce or code at the nonce manager of EIP-8250 in the state before it (`nonceManager`, as for the rebuild); `applyBody_ne_noAccount` now takes the start state before that hypothesis.
@@ -2166,7 +2175,6 @@ Not yet released.
   `Transactions.FrameSteps.FrameAborts` also records that a frame that sends value calls only once its caller holds that value, and `Transactions.FrameSteps.always` proves the steps for the property that always holds.
   `Transactions.processFrameTransaction_eq_error` shows that a frame transaction aborts only with an error of the state, and `Transactions.frameFees_gasPrice_lt` that its price per unit of gas fits a word.
   `checkFrameInclusion_frameFees` and `checkFrameTransaction_maxFee_lt` move from `Blocks/Burn.lean` (namespace `Blocks`) to `Transactions/FrameGasBound.lean` (namespace `Transactions`) and are now public; `Transactions.funded_prepareFirstFrame` is now public.
-  `stateTransition_ne_noAccount`, `stateTransition_ne_balanceOverflow` and `stateTransition_eq_error_invalid` keep the condition for now.
 
 - In Lean, the signed theorems of direct accountable safety now count leanXMSS signers, through `VoteSignedIn` and `voteSignings`.
   Once the fork boundary runs the upgrade to PQ (the entry below), they take again that both runs end before PQ, and the hypotheses listed here are discharged inside their proofs.

@@ -533,7 +533,6 @@ private theorem frameSteps_keeps (block : BlockState) {blockEnv : BlockEnvironme
       (keepsCodeRules_processMessage hrun).mono fun _ => .inl⟩
   restore vrun vpoint hr := vpoint.trans
     ⟨.restoreTxState hr (vrun.1.parent.trans vpoint.1.parent.symm), .of_codeWrites rfl⟩
-  credit valid h := valid.trans (keeps_createEther h)
 
 /-- A frame transaction that enters the body carries the codes. -/
 private theorem Carried.applyFrameTransaction {pre : State} {env : BlockEnvironment fork}
@@ -547,7 +546,8 @@ private theorem Carried.applyFrameTransaction {pre : State} {env : BlockEnvironm
   have kin : Keeps fork (TransactionState.ofBlock before.block) included.state :=
     ⟨.of_readsMore hrm, .of_codeWrites (by rw [hrm.rest]; rfl)⟩
   exact Carried.join (body := before.body.beginIndex (index + 1)) carried
-    ((frameSteps_keeps before.block).processFrameTransaction hout kin) hjoin
+    ((frameSteps_keeps before.block).processFrameTransaction
+      (fun valid h => valid.trans (keeps_createEther h)) hout kin) hjoin
 
 /-- The transactions of a block carry the codes. -/
 private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment fork}
