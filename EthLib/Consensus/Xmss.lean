@@ -100,4 +100,11 @@ structure XMSSProver where
   /-- One proof of the union of the claims that some proofs prove. -/
   mergeProofs : Array ByteArray → ByteArray
 
+/-- The prover that signs with zero bytes and merges into no bytes.
+
+A chain before PQ never calls the prover, so its duties may take this one. -/
+def XMSSProver.zero : XMSSProver where
+  sign _ _ _ := default
+  mergeProofs _ := .empty
+
 end EthLib.Consensus

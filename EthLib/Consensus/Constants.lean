@@ -62,8 +62,17 @@ def XMSS_BUILDER_BID_LEAVES : UInt64 := 2 ^ 30
 /-- From PQ: the leaves of a leanXMSS tree for each slot; a kind of message takes one by offset. -/
 def XMSS_LEAVES_PER_SLOT : UInt64 := 2 ^ 3
 
+/-- From PQ: the leaf of a slot at which a validator signs a block. -/
+def LEAF_OFFSET_BEACON_PROPOSER : UInt64 := 0
+
 /-- From PQ: the leaf of a slot at which a validator signs an aggregate and proof. -/
 def LEAF_OFFSET_AGGREGATE_AND_PROOF : UInt64 := 1
+
+/-- From PQ: the leaf of a slot at which a validator signs a payload attestation message. -/
+def LEAF_OFFSET_PTC_ATTESTER : UInt64 := 2
+
+/-- From PQ: the leaf of a proposal slot at which a validator signs its proposer preferences. -/
+def LEAF_OFFSET_PROPOSER_PREFERENCES : UInt64 := 3
 
 /-- The most requests that a node sends at once under one request and response protocol. -/
 def MAX_CONCURRENT_REQUESTS : UInt64 := 2

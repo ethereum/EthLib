@@ -162,20 +162,24 @@ def constructAttestation (config : Config) (state : BeaconState preset fork)
 
 It fails when the signature fails.
 
-From PQ the attestation carries a leanXMSS signature, which a BLS key does not make: an error. -/
+The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key. -/
 def constructSingleAttestation (config : Config) (state : BeaconState preset fork)
-    (data : AttestationData) (committeeIndex : CommitteeIndex) (validatorIndex : ValidatorIndex)
-    (key : Signatures.SecretKey) : Except ValidatorDutyError (SingleAttestation fork) := do
-  -- From PQ, a BLS key does not sign the attestation.
-  if later : .pq ≤ fork then throw .noBlsSignatureFromPq else
-  -- The signature of the data at its target epoch.
-  let signature ← getAttestationSignature config state data key
-  -- The single attestation names the committee and the attester beside the data.
-  --
-  -- Its signature is BLS, and it has no leanXMSS signature before PQ.
-  return {
-    committeeIndex, attesterIndex := validatorIndex, data, signature := fun _ => signature
-    xmssSignature := fun pq => absurd pq later }
+    (prover : XMSSProver) (data : AttestationData) (committeeIndex : CommitteeIndex)
+    (validatorIndex : ValidatorIndex) (key : Until .pq fork Signatures.SecretKey)
+    (xmssKey : Since .pq fork Bytes32) : Except ValidatorDutyError (SingleAttestation fork) :=
+  if before : fork < .pq then do
+    -- Before PQ: the BLS signature of the data at its target epoch, and no leanXMSS signature.
+    let signature ← getAttestationSignature config state data (key before)
+    return {
+      committeeIndex, attesterIndex := validatorIndex, data, signature := fun _ => signature
+      xmssSignature := fun pq => absurd before (Nat.not_lt_of_le pq) }
+  else do
+    -- From PQ: the leanXMSS signature of the data at the leaf of its target epoch, and no BLS one.
+    let pq := Nat.le_of_not_lt before
+    let xmssSignature ← getAttestationXmssSignature config state prover data (xmssKey pq)
+    return {
+      committeeIndex, attesterIndex := validatorIndex, data
+      signature := fun early => absurd early before, xmssSignature := fun _ => xmssSignature }
 
 /-- Before Electra: the aggregate of the attestations that vote for some data.
 

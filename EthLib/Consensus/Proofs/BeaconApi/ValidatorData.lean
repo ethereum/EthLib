@@ -558,12 +558,13 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
     {attestations : List (Attestation preset fork)} {singles : List (SingleAttestation fork)}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex}
     {aggregate : Attestation preset fork} {signers : List ValidatorIndex}
-    {key : ValidatorIndex → Signatures.SecretKey} (electra : .pectra ≤ fork)
+    {key : ValidatorIndex → Signatures.SecretKey} {prover : XMSSProver}
+    {xmssKey : ValidatorIndex → Since .pq fork Bytes32} (electra : .pectra ≤ fork)
     (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate)
     (honest : List.Forall₂ (fun index single =>
-      constructSingleAttestation config state aggregate.data committeeIndex index (key index) =
-        .ok single)
+      constructSingleAttestation config state prover aggregate.data committeeIndex index
+        (fun _ => key index) (xmssKey index) = .ok single)
         signers (singles.filter fun single =>
           single.data = aggregate.data ∧ single.committeeIndex = committeeIndex))
     (distinct : signers.Nodup)

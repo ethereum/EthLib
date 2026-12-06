@@ -119,10 +119,12 @@ def constructSingleAttestationOf
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let config ← configWithValue name replacements
   let ⟨_⟩ ← holds (.pectra ≤ fork) s!"no single attestation at {fork.name}"
+  let ⟨before⟩ ← holds (fork < .pq) s!"no BLS single attestation at {fork.name}"
   let state ← decodeInput (BeaconState preset fork) state
   let data ← decodeInput AttestationData data
-  let single ← toResult none (constructSingleAttestation config state data committeeIndex
-    validatorIndex (← secretKeyOf secretKey))
+  let key ← secretKeyOf secretKey
+  let single ← toResult none (constructSingleAttestation config state .zero data committeeIndex
+    validatorIndex (fun _ => key) fun pq => absurd before (Nat.not_lt_of_le pq))
   toResult none ((SszType.serialize single).mapError fun e =>
     UnreadArgument.mk s!"attestation rejected: {reprStr e}")
 

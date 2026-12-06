@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1418 | 15 |
-| altair | 1437 | 15 |
-| bellatrix | 1448 | 15 |
-| shapella | 1458 | 15 |
-| dencun | 1472 | 15 |
-| pectra | 1497 | 15 |
-| fusaka | 1502 | 15 |
-| glamsterdam | 1622 | 17 |
-| hegota | 1608 | 17 |
+| phase0 | 1427 | 15 |
+| altair | 1446 | 15 |
+| bellatrix | 1457 | 15 |
+| shapella | 1467 | 15 |
+| dencun | 1481 | 15 |
+| pectra | 1506 | 15 |
+| fusaka | 1511 | 15 |
+| glamsterdam | 1631 | 17 |
+| hegota | 1617 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.

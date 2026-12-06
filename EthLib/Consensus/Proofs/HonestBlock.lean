@@ -47,9 +47,14 @@ theorem honestAttestation_eq_of_kept {state input : BeaconState preset fork}
     funext data key
     unfold getAttestationSignature signAtEpoch getDomain getCurrentEpoch
     rw [kept.forkVersions, kept.genesisValidatorsRoot, kept.slot]
+  have xmssSignature :
+      getAttestationXmssSignature config input = getAttestationXmssSignature config state := by
+    funext prover data key
+    unfold getAttestationXmssSignature xmssSignAtEpoch getDomain getCurrentEpoch
+    rw [kept.forkVersions, kept.genesisValidatorsRoot, kept.slot]
   unfold honestAttestation constructSingleAttestation constructAttestation constructAggregate
     constructAggregateOfSingleAttestations
-  simp only [committees, signature]
+  simp only [committees, signature, xmssSignature]
 
 /-- From Electra, the honest aggregate of a recent slot is the same on two states.
 
