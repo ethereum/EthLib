@@ -187,6 +187,13 @@ def test_preset(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", PRESETS)
+def test_ptc_size_pq_fits_the_heze_committee(name: str) -> None:
+    # The upgrade to PQ keeps a prefix of each fixed-width Heze committee, so it needs this bound.
+    preset = consensus.preset(name)
+    assert preset["PTC_SIZE_PQ"] <= preset["PTC_SIZE"]
+
+
+@pytest.mark.parametrize("name", PRESETS)
 def test_suffixes_are_known(name: str) -> None:
     # A suffixed value is either a replacement listed above or a new value.
     suffixes = tuple("_" + fork.upper() for fork in PRESET_FORKS)
