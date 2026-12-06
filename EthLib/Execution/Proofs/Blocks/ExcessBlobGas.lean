@@ -103,7 +103,7 @@ theorem blobGasUsed_le_of_stateTransition {fork : Fork} (h : .dencun ≤ fork)
     (block.header.blobGasUsed h).toNat ≤ GAS_PER_BLOB *
       (chainBlobSchedule chain.config fork block.header.number
         block.header.timestamp.toNat h).max.toNat := by
-  obtain ⟨-, -, -, hashes, output, roots, -, hApply, -, hChecks, -⟩ := stateTransition_eq_ok applied
+  obtain ⟨-, -, hashes, output, roots, -, hApply, -, hChecks, -⟩ := stateTransition_eq_ok applied
   obtain ⟨_, _, txs, _, _, _, _, hTxs, _, _, _, _, _, _, hGas, _⟩ := applyBody_eq_ok hApply
   rw [← blobGasUsed_of_outputChecks h hChecks, hGas]
   have := applyTransactions_blob_le hTxs
@@ -119,7 +119,7 @@ private theorem checkHeader_of_addBlock {fork parentFork : Fork} {chain : BlockC
     ∃ hFork : parentFork ≤ fork, checkHeader hFork parent.header block.header
       (chainBlobSchedule chain.config fork block.header.number
         block.header.timestamp.toNat) = .ok () := by
-  obtain ⟨-, -, hCheck, -⟩ := stateTransition_eq_ok applied
+  obtain ⟨-, hCheck, -⟩ := stateTransition_eq_ok applied
   obtain ⟨p, hp, hFork, hc⟩ := checkBlock_checkHeader hCheck
   rw [BlockChain.addBlock_getLast?, Option.some.injEq] at hp
   subst hp

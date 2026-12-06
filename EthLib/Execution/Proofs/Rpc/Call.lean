@@ -590,22 +590,22 @@ theorem ethCall_type (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
 
 /-- A request with an empty list of blob hashes is rejected with code -32000.
 
-This holds at every fork before Hegotá, on a block that the view holds. -/
+This holds on a block that the view holds. -/
 theorem prepareCall_emptyBlobHashes {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
     {c : CallChoices} {r : BlockRecord} (hr : v.resolve p = .ok (some r))
-    (hfork : (c.environment v r).fork < .hegota) (h : tx.blobVersionedHashes = some []) :
+    (h : tx.blobVersionedHashes = some []) :
     v.prepareCall tx p c = .error (callRuleError "blobVersionedHashes: empty") := by
-  simp [prepareCall, prepareCallIn, ofBlock, hr, hfork, h, ensure, bind, Except.bind]
+  simp [prepareCall, prepareCallIn, ofBlock, hr, h, ensure, bind, Except.bind]
 
 /-- A request with a blob fee cap and no blob hashes is rejected with code -32000.
 
-This holds at every fork before Hegotá, on a block that the view holds. -/
+This holds on a block that the view holds. -/
 theorem prepareCall_blobFeeWithoutHashes {v : ChainView} {tx : GenericTransaction}
     {p : BlockParam} {c : CallChoices} {r : BlockRecord} (hr : v.resolve p = .ok (some r))
-    (hfork : (c.environment v r).fork < .hegota) (hfee : tx.maxFeePerBlobGas.isSome)
+    (hfee : tx.maxFeePerBlobGas.isSome)
     (h : tx.blobVersionedHashes = none) :
     v.prepareCall tx p c = .error (callRuleError "maxFeePerBlobGas: no blobVersionedHashes") := by
-  simp [prepareCall, prepareCallIn, ofBlock, hr, hfork, hfee, h, ensure, bind, Except.bind]
+  simp [prepareCall, prepareCallIn, ofBlock, hr, hfee, h, ensure, bind, Except.bind]
 
 /-- The request with the gas limit of its prepared call prepares the same call. -/
 theorem prepareCall_gas_self {v : ChainView} {tx : GenericTransaction} {p : BlockParam}

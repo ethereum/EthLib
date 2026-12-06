@@ -119,8 +119,6 @@ theorem processTransactionWith_modify {fork : Fork}
       processTransaction env block included tx precompiles lifted := by
   rw [processTransactionWith, processTransaction_unfold]
   split
-  · rfl
-  split
   · exact runTransactionWith_modify record authorize env block included tx precompiles lifted s
   · exact runTransactionWith_modify record authorize env block included tx precompiles lifted s
 
@@ -234,8 +232,6 @@ theorem processTransactionWith_map {fork : Fork} {τ : Type} (h : σ → τ)
         (fun event => modify (g event)) env block included tx precompiles lifted
         (fun refund => modify (ga refund)) (h s) := by
   rw [processTransactionWith, processTransactionWith]
-  split
-  · rfl
   split
   · exact runTransactionWith_map h f g hfg fa ga hag env block included tx precompiles lifted s
   · exact runTransactionWith_map h f g hfg fa ga hag env block included tx precompiles lifted s

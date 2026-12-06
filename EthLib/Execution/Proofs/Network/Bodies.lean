@@ -638,7 +638,7 @@ theorem checkBody_complete {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ body, bodyOf block = .ok body ∧
       ∀ bytes, encode body = .ok bytes → checkBody block.header ⟨body, bytes⟩ = .ok () := by
-  obtain ⟨-, -, hcheck, hashes, output, roots, -, -, hroots, hchecks, -⟩ := stateTransition_eq_ok h
+  obtain ⟨-, hcheck, hashes, output, roots, -, -, hroots, hchecks, -⟩ := stateTransition_eq_ok h
   obtain ⟨items, hitems⟩ := checkBlock_transactions hcheck
   have htx : ∀ tbytes, encode (.list items) = .ok tbytes →
       checkTransactions block.header ⟨.list items, tbytes⟩ = .ok () := by

@@ -171,8 +171,6 @@ theorem processTransaction_ne_noAccount {fork : Fork} {env : BlockEnvironment fo
     processTransaction env block included tx ≠ .error (.state (.noAccount address)) := by
   rw [processTransaction_unfold]
   split
-  · nofun
-  split
   · exact runTransaction_ne_noAccount address
   · exact runTransaction_ne_noAccount address
 

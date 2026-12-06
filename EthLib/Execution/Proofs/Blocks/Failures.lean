@@ -450,8 +450,6 @@ theorem errorsMeet_stateTransition_of_plain {chain : BlockChain} {block : Block 
       --
       -- The checks never give one, so only the body must meet it there.
       (∀ a x, e ≠ .systemCallFailed a x) → (∀ i x, e ≠ .invalidTransaction i x) → P e)
-    -- It must hold for the abort from Hegotá on, for a fork whose rules are not yet specified.
-    (hegota : .hegota ≤ fork → P (.aborted (.forkNotYetSpecified fork)))
     -- The body must meet it in the environment from the header and each list of recent hashes.
     (body : ∀ hashes, ErrorsMeet P (applyBody chain.config
       (blockEnvironment chain.config hashes block.header
@@ -503,33 +501,22 @@ theorem errorsMeet_stateTransition_of_plain {chain : BlockChain} {block : Block 
   rw [stateTransition_unfold]
   dsimp only
   split
-  · rename_i hle
-    refine ErrorsMeet.bind (ErrorsMeet.throw (hegota hle)) fun _ _ => ?_
-    split
-    · exact rest
-    · exact ErrorsMeet.bind (ErrorsMeet.throw (plain _ nofun nofun nofun nofun))
-        fun _ _ => rest
-  · split
-    · exact rest
-    · exact ErrorsMeet.bind (ErrorsMeet.throw (plain _ nofun nofun nofun nofun))
-        fun _ _ => rest
+  · exact rest
+  · exact ErrorsMeet.bind (ErrorsMeet.throw (plain _ nofun nofun nofun nofun)) fun _ _ => rest
 
 /-- The transition of a block fails only with errors of a property when its body does.
 
 The body must meet it in the environment that the header gives with each list of recent hashes.
 
-The property must hold for every error that is neither an abort nor an error of the state.
-
-It must hold for the abort from Hegotá on, for a fork whose rules are not yet specified. -/
+The property must hold for every error that is neither an abort nor an error of the state. -/
 theorem errorsMeet_stateTransition {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {P : BlockError → Prop}
     (plain : ∀ e, (∀ x, e ≠ .aborted x) → (∀ x, e ≠ .state x) → P e)
-    (hegota : .hegota ≤ fork → P (.aborted (.forkNotYetSpecified fork)))
     (body : ∀ hashes, ErrorsMeet P (applyBody chain.config
       (blockEnvironment chain.config hashes block.header
           chain.parentFork) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     ErrorsMeet P (stateTransition chain block checkSeal) :=
-  errorsMeet_stateTransition_of_plain (fun e ha hs _ _ => plain e ha hs) hegota body
+  errorsMeet_stateTransition_of_plain (fun e ha hs _ _ => plain e ha hs) body
 
 /-! ## Errors of the state of one kind -/
 

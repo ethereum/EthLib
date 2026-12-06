@@ -174,8 +174,6 @@ theorem simulatedLogs_processTransaction (hfork : fork ≥ .glamsterdam)
     (h : processTransaction env block included tx precompiles lifted = .ok out) :
     out.simulatedLogs = out.logs := by
   rw [processTransaction_unfold] at h
-  split at h
-  · cases h
-  exact simulatedLogs_runTransaction hfork h
+  split at h <;> exact simulatedLogs_runTransaction hfork h
 
 end EthLib.Execution.Transactions

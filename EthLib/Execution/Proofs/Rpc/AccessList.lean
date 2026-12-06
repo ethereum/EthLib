@@ -425,7 +425,7 @@ theorem Valid.accessList_hash {v : ChainView} {checkSeal : Bool} (hv : v.Valid c
     {bal : BlockAccessList} (hb : v.canonical[i + 1].accessList = some bal) :
     BlockAccessList.hash bal = .ok (v.canonical[i + 1].block.header.blockAccessListHash hf) := by
   obtain ⟨hst, result, hbody, -, -, hkept⟩ := hv.follows i hi
-  obtain ⟨-, -, -, hashes, output, roots, hh, hout, -, hchecks, -⟩ := stateTransition_eq_ok hst
+  obtain ⟨-, -, hashes, output, roots, hh, hout, -, hchecks, -⟩ := stateTransition_eq_ok hst
   obtain ⟨hashes', hh', hout', -⟩ := runBody_eq_ok.mp hbody
   -- The transition and the record ran the same body on the same recent hashes.
   obtain rfl : hashes = hashes' := Except.ok.inj (hh.symm.trans hh')

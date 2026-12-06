@@ -33,7 +33,7 @@ variable {node : Node}
 private theorem runBody_of_stateTransition {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {checkSeal : Bool} {post : Execution.State.State}
     (h : stateTransition chain block checkSeal = .ok post) : ∃ r, runBody chain block = .ok r := by
-  obtain ⟨-, -, -, hashes, output, roots, hHashes, hOutput, hRoots, -, -⟩ :=
+  obtain ⟨-, -, hashes, output, roots, hHashes, hOutput, hRoots, -, -⟩ :=
     Execution.Blocks.stateTransition_eq_ok h
   exact ⟨⟨output, roots⟩, Execution.Blocks.runBody_eq_ok.mpr ⟨hashes, hHashes, hOutput, hRoots⟩⟩
 

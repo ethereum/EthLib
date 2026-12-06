@@ -103,7 +103,7 @@ theorem Valid.nextBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid check
     -- This holds for the first London block too, which takes the initial base fee.
     v.canonical[i].nextBaseFee v.config = v.canonical[i + 1].baseFee := by
   obtain ⟨hst, -⟩ := hv.follows i hi
-  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader (stateTransition_eq_ok hst).2.2.1
+  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader (stateTransition_eq_ok hst).2.1
   rw [chainAt_getLast] at hlast
   cases hlast
   have hbf := (checkHeader_eq_ok_iff.mp hch).2.2.2.2.2.1 hl1
@@ -118,7 +118,7 @@ theorem Valid.london_le_next {v : ChainView} {checkSeal : Bool} (hv : v.Valid ch
     (hi : i + 1 < v.canonical.length) (hLondon : .london ≤ v.canonical[i].fork) :
     .london ≤ v.canonical[i].historyFork v.config ∧ .london ≤ v.canonical[i + 1].fork := by
   obtain ⟨hst, -⟩ := hv.follows i hi
-  obtain ⟨parent, hlast, hFork, -⟩ := checkBlock_checkHeader (stateTransition_eq_ok hst).2.2.1
+  obtain ⟨parent, hlast, hFork, -⟩ := checkBlock_checkHeader (stateTransition_eq_ok hst).2.1
   rw [chainAt_getLast] at hlast
   cases hlast
   exact ⟨Nat.le_trans hLondon (forkAfter_ge _ _ _), Nat.le_trans hLondon hFork⟩
@@ -144,7 +144,7 @@ theorem Valid.nextBlobBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid c
   · simp [BlockRecord.nextBlobBaseFee, BlockRecord.blobGasPrice, hFork, hd,
       Transactions.blobGasPriceOf]
   obtain ⟨hst, -⟩ := hv.follows i hi
-  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader (stateTransition_eq_ok hst).2.2.1
+  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader (stateTransition_eq_ok hst).2.1
   rw [chainAt_getLast] at hlast
   cases hlast
   have hcheck := checkHeader_eq_ok_iff.mp hch

@@ -237,7 +237,6 @@ theorem runBody_unfold {fork : Fork} (chain : BlockChain) (block : Block fork Tr
 theorem stateTransition_unfold {fork : Fork} (chain : BlockChain)
     (block : Block fork Transaction) (checkSeal : Bool) :
     stateTransition chain block checkSeal = (do
-      if .hegota ≤ fork then throw (.aborted (.forkNotYetSpecified fork))
       let active := chain.config.activeFork block.header.number block.header.timestamp.toNat
       unless active = some fork do throw (.wrongFork active fork)
       checkBlock chain.config checkSeal chain.recent block
@@ -247,12 +246,9 @@ theorem stateTransition_unfold {fork : Fork} (chain : BlockChain)
   rw [stateTransition, stateTransitionWith]
   simp only [liftExcept_except]
   -- Each branch maps the result of the body to the state after it.
-  by_cases hfork : .hegota ≤ fork
-  · simp only [hfork, ↓reduceIte, map_bind]
-    rfl
   by_cases hactive :
       chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork
-  all_goals simp only [hfork, hactive, ↓reduceIte, map_bind, map_pure]
+  all_goals simp only [hactive, ↓reduceIte, map_bind, map_pure]
   all_goals rfl
 
 end EthLib.Execution.Blocks

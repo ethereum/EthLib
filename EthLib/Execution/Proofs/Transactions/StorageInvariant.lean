@@ -429,11 +429,8 @@ theorem goodAt_processTransaction (hyp : CodeHyp code) (safe : NonceSafe address
     (h : processTransaction env block included tx = .ok out)
     (apart : TransactionApart code env block included tx out)
     (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state := by
-  by_cases hhegota : .hegota ≤ fork
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
   by_cases hglam : .glamsterdam ≤ fork
-  · rw [processTransaction_of_glamsterdam hglam (Nat.lt_of_not_le hhegota)] at h
+  · rw [processTransaction_of_glamsterdam hglam ] at h
     exact goodAt_runTransaction hyp safe (framesState hglam) hfork h (apart.2 hglam) good
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
     exact goodAt_runTransaction hyp safe (frames (Nat.lt_of_not_le hglam)) hfork h

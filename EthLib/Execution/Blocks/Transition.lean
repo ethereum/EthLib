@@ -671,15 +671,11 @@ With `checkSeal` off, the proof of work is left out, as for chains that run with
 
 The header must match the state root that `stateRootOf` gives, by default that of the whole state.
 
-A caller that gives another function must show that it gives the root of the whole state.
-
-From Hegotá it fails, since the rules of that fork are not yet specified here. -/
+A caller that gives another function must show that it gives the root of the whole state. -/
 def stateTransitionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (chain : BlockChain)
     (block : Block fork Transaction) (checkSeal : Bool := true)
     (stateRootOf : BlockState → N Hash32 := wholeStateRoot) : N (BodyResult fork) := do
-  -- No EIP fixes the rules of Hegotá yet.
-  if .hegota ≤ fork then throw (.aborted (.forkNotYetSpecified fork))
   -- The fork of the block is the one that the chain activates at it.
   let active := chain.config.activeFork block.header.number block.header.timestamp.toNat
   unless active = some fork do throw (.wrongFork active fork)
@@ -703,9 +699,7 @@ It is the run with no observer, in the monad of errors.
 
 The fork of the block must be the active fork of the chain at its number and its time.
 
-With `checkSeal` off, the proof of work is left out, as for chains that run without one.
-
-From Hegotá it fails, since the rules of that fork are not yet specified here. -/
+With `checkSeal` off, the proof of work is left out, as for chains that run without one. -/
 def stateTransition (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
     (checkSeal : Bool := true) : Except BlockError State :=
   -- The changes of the block apply to the state of the chain.

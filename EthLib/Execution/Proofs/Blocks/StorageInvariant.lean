@@ -299,7 +299,7 @@ theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transact
     (apart : BlockApart code chain block)
     (good : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) := by
-  obtain ⟨-, -, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  obtain ⟨-, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ :=
     goodAt_applyBody hyp safe hfork frames framesState regular hbody (apart hashes hhashes) good
   have hacc := State.BlockState.getAccount_applyChanges output.block address

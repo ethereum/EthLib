@@ -166,7 +166,7 @@ theorem Valid.rawReceipts_root {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
     ∃ raws, v.canonical[i + 1].rawReceipts = .ok raws ∧
       indexedRoot raws = .ok v.canonical[i + 1].block.header.receiptRoot := by
   obtain ⟨hst, result, hbody, hreceipts, -⟩ := hv.follows i hi
-  obtain ⟨-, -, -, hashes, output, roots, hh, hout, hroots, hchecks, -⟩ :=
+  obtain ⟨-, -, hashes, output, roots, hh, hout, hroots, hchecks, -⟩ :=
     stateTransition_eq_ok hst
   obtain ⟨hashes', hh', hout', -⟩ := runBody_eq_ok.mp hbody
   obtain rfl : hashes = hashes' := Except.ok.inj (hh.symm.trans hh')

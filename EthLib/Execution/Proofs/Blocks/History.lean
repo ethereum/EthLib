@@ -122,7 +122,7 @@ theorem stateTransition_historyOk {chain : BlockChain} {block : Block fork Trans
     (h : stateTransition chain block checkSeal = .ok post) :
     HistoryOk (chain.addBlock block post) := by
   obtain ⟨hlinked, last, hlast, hlen⟩ := hok
-  obtain ⟨-, -, hcheck, -⟩ := stateTransition_eq_ok h
+  obtain ⟨-, hcheck, -⟩ := stateTransition_eq_ok h
   obtain ⟨parent, hparent, hnumber, hhash⟩ := checkBlock_link hcheck
   obtain rfl : parent = last := Option.some.inj (hparent.symm.trans hlast)
   have hnew : Linked parent ⟨fork, block.header, block.ommers⟩ :=
@@ -293,7 +293,7 @@ theorem stateTransition_window {chain : BlockChain} {block : Block fork Transact
     {checkSeal : Bool} {post : State} (hok : HistoryOk chain)
     (h : stateTransition chain block checkSeal = .ok post) :
     Window chain block.header.number := by
-  obtain ⟨-, -, hcheck, -⟩ := stateTransition_eq_ok h
+  obtain ⟨-, hcheck, -⟩ := stateTransition_eq_ok h
   obtain ⟨parent, hparent, hnumber, -⟩ := checkBlock_link hcheck
   intro hashes hhashes n hlt hwin
   rw [hnumber] at hlt hwin ⊢

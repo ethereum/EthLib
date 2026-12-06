@@ -108,11 +108,11 @@ private theorem startSystemCalls_eq_error {env : BlockEnvironment fork} {parentH
 
 /-! ## The body of a block -/
 
-/-- Before Hegotá, the leaves of a block body within the bound abort only with errors of the state.
+/-- The leaves of a block body within the bound abort only with errors of the state.
 
 The numbers that the block pushes as words must fit them. -/
 private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
-    (block : Block fork Transaction) (before : fork < .hegota) (hwords : env.WordsFit) :
+    (block : Block fork Transaction) (hwords : env.WordsFit) :
     -- Each step of the body keeps the bound, so each of them runs on a block state within it.
     BodyLeaves config env block StateAbort BlockState.NoncesFit BlockState.NoncesFit
       (fun _ => True) where
@@ -125,7 +125,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   -- A transaction on a block state within the bound aborts only with an error of the state.
   frameRejected _ _ h := by cases h
   process _ _ _ fit included _ h :=
-    stateAbort_aborted (Transactions.processTransaction_eq_error before fit hwords included h)
+    stateAbort_aborted (Transactions.processTransaction_eq_error fit hwords included h)
   transaction_inv _ _ _ _ fit h := applyTransaction_noncesFit fit h
   join _ _ _ _ _ _ h := by cases h
   withdraw _ _ _ _ _ _ h := by cases h
@@ -146,35 +146,40 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
 
 /-! ## The body and the transition -/
 
-/-- Before Hegotá, the body of a block aborts only with an error of the state.
+/-- The body of a block aborts only with an error of the state.
+
+From Hegotá, the block must hold no frame transaction.
 
 Every nonce of the block state that it starts from must be at most `2^64 - 1`.
 
 The numbers that the block pushes as words must fit them. -/
 theorem applyBody_aborted {config : ChainConfig} {env : BlockEnvironment fork}
-    {block : Block fork Transaction} {start : BlockState} {e : EvmError} (before : fork < .hegota)
+    {block : Block fork Transaction} {start : BlockState} {e : EvmError}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     (hfit : start.NoncesFit) (hwords : env.WordsFit)
     (h : applyBody config env block start = .error (.aborted e)) :
     ∃ error, e = .state error :=
-  (leaves config env block before hwords).errorsMeet_applyBody (.inl before) hfit _ h e rfl
+  (leaves config env block hwords).errorsMeet_applyBody regular hfit _ h e rfl
 
-/-- Before Hegotá, the transition of a block aborts only with an error of the state.
+/-- The transition of a block aborts only with an error of the state.
+
+From Hegotá, the block must hold no frame transaction.
 
 Every nonce of the state before the block must be at most `2^64 - 1`.
 
 The numbers of the header that the block pushes as words must fit them. -/
 theorem stateTransition_aborted {chain : BlockChain} {block : Block fork Transaction}
     -- Every nonce of the state before the block is at most `2^64 - 1`, the bound of EIP-2681.
-    {checkSeal : Bool} {e : EvmError} (before : fork < .hegota) (hfit : chain.state.NoncesFit)
+    {checkSeal : Bool} {e : EvmError}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    (hfit : chain.state.NoncesFit)
     (hwords : ∀ hashes, (blockEnvironment chain.config hashes block.header
         chain.parentFork).WordsFit)
     (h : stateTransition chain block checkSeal = .error (.aborted e)) :
     ∃ error, e = .state error := by
   have meets : ErrorsMeet StateAbort (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha _ x hx => absurd hx (ha x))
-      -- From Hegotá on, a block also aborts because its fork is not yet specified.
-      (fun hle => absurd hle (Nat.not_le_of_lt before))
-      fun hashes => (leaves _ _ _ before (hwords hashes)).errorsMeet_applyBody (.inl before)
+      fun hashes => (leaves _ _ _ (hwords hashes)).errorsMeet_applyBody regular
         ((State.BlockState.noncesFit_ofState_iff _).mpr hfit)
   exact meets _ h e rfl
 

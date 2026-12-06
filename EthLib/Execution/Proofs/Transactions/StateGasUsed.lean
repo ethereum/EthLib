@@ -284,7 +284,7 @@ theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment for
           (paidWrites included.sender target tx) = .ok output ∧
       output.gasLeft + output.reservoir ≤ tx.gas.toNat - included.intrinsicGas := by
   obtain ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, -, -⟩ :=
-    processTransaction_gasUsed_of_glamsterdam hGlam (processTransaction_lt_hegota h) h
+    processTransaction_gasUsed_of_glamsterdam hGlam h
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_⟩
   -- The paid state has no fresh slot, since buying gas writes no word of the storage.
   have hfresh : bought.freshSlots = ∅ := by

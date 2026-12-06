@@ -278,11 +278,7 @@ private theorem processTransaction_nonce_le_bought {env : BlockEnvironment fork}
         (bought.getAccount address).nonce ≤ (out.state.getAccount address).nonce ∧
           (fork < .dencun → (out.state.getAccount address).codeHash = EMPTY_CODE_HASH) := by
   have hauth := authorizations_eq_nil hfork
-  by_cases hhegota : .hegota ≤ fork
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
   rw [processTransaction_unfold] at h
-  simp only [hhegota, ↓reduceIte] at h
   split at h
   · exact runTransaction_nonce_le hauth h
   · exact runTransaction_nonce_le hauth h

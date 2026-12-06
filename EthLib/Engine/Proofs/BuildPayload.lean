@@ -95,11 +95,11 @@ The state after it is the state that the build gives. -/
 theorem stateTransition_of_buildPayload
     (h : buildPayload chain attributes choices transactions = .ok built) :
     stateTransition chain built.block false = .ok built.state := by
-  obtain ⟨hH, parent, parentHash, result, -, hA, -, hR, hC, hF, hBlock, hState, -⟩ :=
+  obtain ⟨-, parent, parentHash, result, -, hA, -, hR, hC, hF, hBlock, hState, -⟩ :=
     buildPayload_spec h
   rw [hState]
   rw [hBlock] at hC hF ⊢
-  refine stateTransition_of_runBody hH ?_ hC (by rw [runBody_fillHeader]; exact hR) hF
+  refine stateTransition_of_runBody ?_ hC (by rw [runBody_fillHeader]; exact hR) hF
   rw [show (fillHeader (buildHeader chain.config parent parentHash attributes choices)
       result.output result.roots).timestamp.toNat = attributes.timestamp.toNat from
     toNat_ofNat_timestamp attributes.timestamp]

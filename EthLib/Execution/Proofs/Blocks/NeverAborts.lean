@@ -31,12 +31,15 @@ open EthLib.Execution.Transactions (Transaction)
 
 variable {fork : Fork}
 
-/-- Before Hegotá, the transition of a block fails only with an error that makes it invalid.
+/-- A block with no frame transaction fails only with an error that makes it invalid.
+
+Before Hegotá, a block holds no frame transaction.
 
 A root or a parent with a field of `2^64` bytes or more also counts as an invalid block. -/
 theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block fork Transaction}
-    -- The fork is before Hegotá, whose rules are not yet specified.
-    {checkSeal : Bool} {e : BlockError} (before : fork < .hegota)
+    -- The fork is before Hegotá, or the block holds no frame transaction.
+    {checkSeal : Bool} {e : BlockError}
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     -- Every nonce of the state is at most `2^64 - 1`, by EIP-2681.
     --
     -- The state holds the code of every account.
@@ -59,27 +62,27 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     intro error
     cases error with
     | noAccount a =>
-      exact stateTransition_ne_noAccount chain block (.inl before) checkSeal a |>.imp (· ∘ (· ▸ h))
+      exact stateTransition_ne_noAccount chain block regular checkSeal a |>.imp (· ∘ (· ▸ h))
         (· ∘ (· ▸ h))
     | missingCode c =>
-      exact stateTransition_ne_missingCode chain block (.inl before) checkSeal available c |>.imp
+      exact stateTransition_ne_missingCode chain block regular checkSeal available c |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | insufficientBalance a =>
-      exact stateTransition_ne_insufficientBalance chain block (.inl before) checkSeal a |>.imp
+      exact stateTransition_ne_insufficientBalance chain block regular checkSeal a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | balanceOverflow a =>
-      exact stateTransition_ne_balanceOverflow chain block (.inl before) checkSeal room a |>.imp
+      exact stateTransition_ne_balanceOverflow chain block regular checkSeal room a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
   refine ⟨fun error he => ?_, fun error he => (noState error).2 he, fun address error he => ?_,
     fun index codeHash he => ?_⟩
   -- Under the hypotheses, an abort can only be an error of the state, which cannot occur.
   · subst he
-    obtain ⟨s, rfl⟩ := stateTransition_aborted before hfit hwords h
+    obtain ⟨s, rfl⟩ := stateTransition_aborted regular hfit hwords h
     exact (noState s).1 rfl
   · subst he
-    exact stateTransition_systemCallFailed (.inl before) h
+    exact stateTransition_systemCallFailed regular h
   · subst he
-    exact stateTransition_ne_invalidTransaction_missingCode chain block (.inl before) checkSeal
+    exact stateTransition_ne_invalidTransaction_missingCode chain block regular checkSeal
       available index codeHash h
 
 end EthLib.Execution.Blocks

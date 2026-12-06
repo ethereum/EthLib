@@ -233,7 +233,7 @@ theorem applyTransactions_fork_le {env : BlockEnvironment fork} {body : BodyStat
 theorem stateTransition_fork_le {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
     ∀ tx ∈ block.transactions, tx.fork ≤ fork := by
-  obtain ⟨-, -, -, hashes, output, roots, -, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨-, -, hashes, output, roots, -, hApply, -⟩ := stateTransition_eq_ok h
   obtain ⟨state, body, txs, -, -, hTxs, -⟩ := applyBody_receipts hApply
   exact applyTransactions_fork_le hTxs
 
@@ -241,7 +241,7 @@ theorem stateTransition_fork_le {chain : BlockChain} {block : Block fork Transac
 theorem stateTransition_txGas_le {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
     ∀ tx ∈ block.transactions, tx.gas.toNat ≤ block.header.gasLimit := by
-  obtain ⟨-, -, -, hashes, output, roots, -, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨-, -, hashes, output, roots, -, hApply, -⟩ := stateTransition_eq_ok h
   obtain ⟨state, body, txs, -, -, hTxs, -⟩ := applyBody_receipts hApply
   exact applyTransactions_txGas_le hTxs
 
@@ -334,7 +334,7 @@ theorem stateTransition_gasLimit_mul_lt {chain : BlockChain} {block : Block fork
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ parent, chain.recent.getLast? = some parent ∧ 1024 * block.header.gasLimit <
       1025 * Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit := by
-  obtain ⟨-, -, hCheck, -⟩ := stateTransition_eq_ok h
+  obtain ⟨-, hCheck, -⟩ := stateTransition_eq_ok h
   obtain ⟨parent, hLast, hFork, hHead⟩ := checkBlock_checkHeader hCheck
   obtain ⟨-, -, -, -, hLimit, -⟩ := checkHeader_eq_ok_iff.mp hHead
   exact ⟨parent, hLast, Fees.GasLimit.mul_lt_of_checkGasLimit hLimit⟩
@@ -356,7 +356,7 @@ theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Tr
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
-  obtain ⟨-, -, -, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨-, -, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
   obtain ⟨parent, hLast, hRule⟩ := stateTransition_gasLimit_mul_lt h
   have hGas : block.header.gasLimit < 2 ^ 64 := by
     have hBound := hParent parent hLast
@@ -384,7 +384,7 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
-  obtain ⟨-, -, hCheck, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨-, hCheck, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
   obtain ⟨state, body, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
   have hCap := applyTransactions_txGas_le_of_fusaka hFork hTxs
   simp only [GasCosts.TX_MAX_TOTAL_GAS_LIMIT] at hCap

@@ -189,7 +189,6 @@ private theorem planSimulate_spec {v : ChainView} {payload : SimulatePayload} {p
       fun y hy => ?_⟩
     · split at hxy
       · obtain ⟨-, hxy⟩ := bind_unit_ok_iff.mp hxy
-        obtain ⟨-, hxy⟩ := bind_unit_ok_iff.mp hxy
         simp only [pure, Except.pure, Except.ok.injEq] at hxy
         subst hxy
         rfl
@@ -197,7 +196,6 @@ private theorem planSimulate_spec {v : ChainView} {payload : SimulatePayload} {p
     · obtain ⟨x, -, hxy⟩ := mapM_ok_mem hBlocks y hy
       split at hxy
       · rename_i fork hFork
-        obtain ⟨-, hxy⟩ := bind_unit_ok_iff.mp hxy
         obtain ⟨-, hxy⟩ := bind_unit_ok_iff.mp hxy
         simp only [pure, Except.pure, Except.ok.injEq] at hxy
         subst hxy
@@ -1144,13 +1142,12 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
 /-- When a block passes its checks and its body fails, its transition fails with that error. -/
 private theorem stateTransition_of_runBody_error {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {e : BlockError}
-    (hFork : ¬.hegota ≤ fork)
     (hActive :
       chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork)
     (hCheck : checkBlock chain.config checkSeal chain.recent block = .ok ())
     (hBody : runBody chain block = .error e) :
     stateTransition chain block checkSeal = .error e := by
-  simp only [stateTransition_unfold, hFork, hActive, ↓reduceIte, hCheck, hBody, bind, Except.bind]
+  simp only [stateTransition_unfold, hActive, ↓reduceIte, hCheck, hBody, bind, Except.bind]
 
 /-- A simulated block agrees with the state transition, or a sender has code or lacks it.
 
@@ -1162,7 +1159,6 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
       .ok (chain', budget', b))
     (hFork : chain.config.activeFork b.record.block.header.number
       b.record.block.header.timestamp.toNat = some b.record.fork)
-    (hHegota : b.record.fork < .hegota)
     (hUnsigned : txs.map Transaction.unsigned = b.record.block.transactions)
     (hSenders : ∀ p ∈ txs.zip b.senders, recoverSender b.record.fork p.1 = .ok p.2 ∧
       checkChainId b.record.fork chain.config.chainId p.1 = .ok ())
@@ -1176,7 +1172,7 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
         ((∃ s, b.senders[i]? = some s ∧ e = .senderNotEoa s)
           ∨ ∃ codeHash, e = .missingCode codeHash) := by
   obtain ⟨header, filled, result, hash, hRun, rfl⟩ := simulateBlock_valid_spec h
-  dsimp only at hFork hHegota hUnsigned hSenders hCheck ⊢
+  dsimp only at hFork hUnsigned hSenders hCheck ⊢
   have hLen : (filled.map (·.2)).length = txs.length := by
     have := congrArg List.length hUnsigned
     simp only [List.length_map] at this ⊢
@@ -1188,7 +1184,6 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
   obtain ⟨roots, hRoots, hRun⟩ := bind_ok_iff.mp hRun
   cases hRun
   dsimp only at hOutput hRoots
-  have hNot : ¬.hegota ≤ fork := Nat.not_le_of_lt hHegota
   -- A signature that names a sender is no frame transaction.
   have hall : ∀ tx ∈ txs, tx.isFrame = false := by
     intro tx htx
@@ -1256,7 +1251,7 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
       obtain ⟨v, hv, -⟩ := applyBody_accessListHash hReal hg
       simp [hv]
     exact stateTransition_of_runBody (result := ⟨output, { roots with transactions := root }⟩)
-      hNot hFork hCheck (Eq.trans rfl hBody)
+      hFork hCheck (Eq.trans rfl hBody)
       (outputChecks_fillHeader (header := header) (roots := { roots with transactions := root })
         hb hw ha)
   · right
@@ -1265,7 +1260,7 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
         .error (.invalidTransaction i e) := by
       rw [runBody_unfold]
       simp only [hHashes, hErr, bind, Except.bind]
-    exact stateTransition_of_runBody_error hNot hFork hCheck (Eq.trans rfl hBody)
+    exact stateTransition_of_runBody_error hFork hCheck (Eq.trans rfl hBody)
 
 /-- With validation and no overrides, a simulated block agrees with the state transition.
 
@@ -1324,7 +1319,7 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
         .error (.invalidTransaction i (.senderNotEoa s)) := by
   have hCheck := checkBlock_simulateBlock h hParent hLondon hParentFork hParis hNumber hTime
     hTimeBits hGasLimit hUnsigned hGas (.inl hHegota) hSize
-  rcases stateTransition_of_simulateBlock_or h hFork hHegota hUnsigned hSenders hGas hBlob hRoot
+  rcases stateTransition_of_simulateBlock_or h hFork hUnsigned hSenders hGas hBlob hRoot
     hCheck with ok | ⟨i, e, he, hE⟩
   · exact .inl ok
   · rcases hE with ⟨s, hs, rfl⟩ | ⟨c, rfl⟩

@@ -272,8 +272,6 @@ private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : 
     .inr (Transactions.codeRules_processTransaction hfork h codeHash code hc)⟩
   rw [Transactions.processTransaction_unfold] at h
   split at h
-  · cases h
-  split at h
   · exact keepsCodeOrigin_runTransaction h
   · exact keepsCodeOrigin_runTransaction h
 
@@ -546,7 +544,7 @@ theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
     {code : ByteArray} (hcode : post.getCode account.codeHash = .ok code) :
     TxCodeRules fork code ∨ ∃ source before, chain.state.getAccountOptional source = some before ∧
       before.codeHash = account.codeHash := by
-  obtain ⟨-, -, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  obtain ⟨-, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   have carried := (carried_start chain.state).applyBody regular hbody
   rw [State.BlockState.getAccountOptional_applyChanges] at hpost
   rw [State.BlockState.getCode_applyChanges] at hcode

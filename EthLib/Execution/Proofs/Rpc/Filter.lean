@@ -447,7 +447,7 @@ theorem Valid.logsBloom_eq {v : ChainView} {checkSeal : Bool} (hv : v.Valid chec
     (hi : i + 1 < v.canonical.length) :
     logsBloom v.canonical[i + 1].logs = v.canonical[i + 1].block.header.bloom := by
   obtain ⟨hst, result, hbody, -, hlog, -⟩ := hv.follows i hi
-  obtain ⟨-, -, -, hashes, output, roots, hh, hout, hroots, hchecks, -⟩ :=
+  obtain ⟨-, -, hashes, output, roots, hh, hout, hroots, hchecks, -⟩ :=
     stateTransition_eq_ok hst
   obtain ⟨hashes', hh', hout', -⟩ := runBody_eq_ok.mp hbody
   obtain rfl : hashes = hashes' := Except.ok.inj (hh.symm.trans hh')

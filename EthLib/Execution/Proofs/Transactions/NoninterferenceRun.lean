@@ -436,10 +436,6 @@ theorem processTransaction_agrees (hfork : .paris ≤ fork) {env : BlockEnvironm
       AgreesOn account slot code output.state output'.state := by
   rw [processTransaction_unfold] at h ⊢
   split at h
-  · cases h
-  rename_i hhegota
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hhegota)]
-  split at h
   · rename_i hglam
     rw [ite_eq_left_of_eq_true _ _ (eq_true hglam)]
     exact runTransaction_agrees hfork covers hagree h hreads
@@ -467,8 +463,6 @@ theorem sender_mem_processTransaction (hfork : .paris ≤ fork) {env : BlockEnvi
     exact (readsLe_deleteAccounts (mapError_ok_iff.mp hfinal)).accountReads _
       (reads_settleGas hfork (mapError_ok_iff.mp hsettle)).2.1
   rw [processTransaction_unfold] at h
-  split at h
-  · cases h
   split at h
   · exact run h
   · exact run h

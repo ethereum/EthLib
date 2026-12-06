@@ -632,8 +632,6 @@ theorem processTransaction_rebuildEnd (hfork : .dencun ≤ fork) (apart : Delega
     RebuildEnd block output.state := by
   rw [processTransaction_unfold] at h
   split at h
-  · cases h
-  split at h
   · exact runTransaction_rebuildEnd hfork apart code delegations h
   · exact runTransaction_rebuildEnd hfork apart code delegations h
 

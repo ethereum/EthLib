@@ -283,11 +283,7 @@ theorem noncesFit_processTransaction {env : BlockEnvironment fork} {block : Stat
       MAX_NONCE := by
     rw [← hnonce]
     exact (validateTransaction_ok hvalid).2.2.1
-  by_cases hhegota : .hegota ≤ fork
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
   rw [processTransaction_unfold] at h
-  simp only [hhegota, ↓reduceIte] at h
   split at h
   · exact noncesFit_runTransaction hfit hsender h
   · exact noncesFit_runTransaction hfit hsender h

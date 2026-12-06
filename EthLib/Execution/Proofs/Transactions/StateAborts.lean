@@ -226,12 +226,12 @@ end Meter
 
 /-- A transaction that passes its inclusion check fails only with an error of the state.
 
-The fork must be before Hegotá, and every nonce of the block must fit.
+Every nonce of the block must fit.
 
 The numbers that the block pushes as words must fit them. -/
 theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : BlockState}
     {chainId : UInt64} {used : BlockGas} {included : Included} {tx : Transaction}
-    {e : EvmError} (before : fork < .hegota)
+    {e : EvmError}
     (hfit : (TransactionState.ofBlock block).NoncesFit) (hwords : env.WordsFit)
     (hcheck : checkInclusion chainId env used (.ofBlock block) tx = .ok included)
     (h : processTransaction env block included tx = .error e) :
@@ -252,10 +252,7 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
     rw [hgas]
     refine Nat.lt_of_le_of_lt (effectiveGasPrice_le_maxFeePerGas hfee) ?_
     cases tx <;> first | exact BitVec.isLt _ | simp [Transaction.maxFeePerGas]
-  -- From Hegotá on, a transaction aborts because its fork is not yet specified.
-  have hhegota : ¬.hegota ≤ fork := Nat.not_le_of_lt before
   rw [processTransaction_unfold] at h
-  simp only [hhegota, ↓reduceIte] at h
   split at h
   · exact runTransaction_eq_error hfit hwords hprice hsender h
   · exact runTransaction_eq_error hfit hwords hprice hsender h

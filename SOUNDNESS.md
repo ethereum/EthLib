@@ -2443,7 +2443,7 @@ The protocol also writes the keyed-nonce slots of the nonce manager outside its 
 So at the nonce manager, the invariant must also survive each write of such a slot (`NonceSafe`); at any other address that hypothesis holds by `NonceSafe.of_ne`.
 `Execution/Proofs/Transactions/StorageInvariant.lean` and `Execution/Proofs/Blocks/StorageInvariant.lean` carry it to transactions, system calls, blocks and chains.
 The theorems over transactions, blocks and chains also need Cancun or later, where SELFDESTRUCT deletes only accounts that the transaction created.
-From Hegotá a transaction and a block fail, so those theorems hold there with nothing to show.
+From Hegotá the theorems over blocks and chains also need blocks with no frame transaction.
 The state keeps each code under its hash.
 So a code with the Keccak-256 hash of that code, stored by the run, would change the code that a later call to the account runs.
 Each theorem assumes that the runs it covers output and set no such code.
@@ -2575,7 +2575,7 @@ No theorem relates the module to the execution-specs code it follows.
 
 ### A transaction whose message fails
 
-`Execution/Proofs/Transactions/Failed.lean` states what a transaction leaves when its message fails, before Hegotá.
+`Execution/Proofs/Transactions/Failed.lean` states what a transaction leaves when its message fails.
 Its first theorems bound the writes to the sender, the beneficiary and the authorities that the authorization signatures name.
 
 `buyGas_sender` in `Settlement.lean` proves that buying gas raises the nonce of the sender by one and takes the fees from its balance.
@@ -2599,7 +2599,7 @@ It gives the nonce, the code hash and the balance of every address against the s
 It gives the storage of every address but a deleted beneficiary.
 That state reads as the state after the gas purchase when the transaction creates a contract or its first frame never starts.
 When the first frame of a call starts and fails, it reads as the state that the authorizations leave.
-`processTransaction_values_of_error` gives the same conclusion for every fork before Hegotá, with the gas meter of that fork.
+`processTransaction_values_of_error` gives the same conclusion for every fork, with the gas meter of that fork.
 `processTransaction_authority_of_error` gives each authority whose code is empty or a delegation indicator its values after the transaction.
 Its nonce is its nonce before the transaction, plus one for the sender, plus one per accepted authorization.
 Its code hash is that of the code the last one sets.
@@ -2619,11 +2619,11 @@ It ends two nonces above the transaction.
 
 ### Transaction gas
 
-Four theorems in `Execution/Proofs/Transactions/Process.lean` give the gas used and the block gas of a transaction that runs, before Hegotá.
+Four theorems in `Execution/Proofs/Transactions/Process.lean` give the gas used and the block gas of a transaction that runs.
 `processTransaction_gasUsed_of_lt_london` covers the forks before London, where the refund is at most half of the gas used before it.
 `processTransaction_gasUsed_of_london_of_lt_pectra` covers London to Dencun, where EIP-3529 caps the refund at a fifth of the gas used before it.
 `processTransaction_gasUsed` covers Pectra to BPO5, where EIP-7623 raises the gas used to the call data floor when that floor is larger.
-`processTransaction_gasUsed_of_glamsterdam` covers Glamsterdam, where EIP-8037 splits the gas into execution gas and a reservoir.
+`processTransaction_gasUsed_of_glamsterdam` covers Glamsterdam and later forks, where EIP-8037 splits the gas into execution gas and a reservoir.
 Its gas left is the execution gas left plus the reservoir left, and it gives the two block gas counts of EIP-7778 and EIP-8037.
 At Glamsterdam, a negative state gas used counts as 0 in both block gas counts, a case that EIP-8037 leaves open.
 The execution gas of the block is the gas used before the refund minus that state gas, a subtraction that execution-specs makes on unsigned integers, which raise below zero.
@@ -2634,7 +2634,6 @@ A refill of state gas can raise what a frame holds above what it started with, b
 `processMessageCall_stateGasUsed_nonneg` proves that the net state gas of the message is at least 0, so for the message of a transaction the negative case above does not arise.
 It needs a state with no fresh slot and a message that runs at its recipient, as the message of a transaction has, and no other hypothesis on the state before the transaction.
 Its proof counts the fresh slots of the accounts with a nonce or code, the only accounts where code runs, so that a rollback of a call that created an account cannot add a counted slot.
-From Hegotá a run fails as not yet specified, so there is no gas used to state.
 
 `dataCost_eq_tokens` (`Execution/Proofs/Transactions/Validity.lean`) proves that from Istanbul the intrinsic price of call data is 4 gas per token of EIP-7623.
 From Pectra to BPO5 the floor counts the same tokens, at 10 gas each, by the definition of `floorTokens`.
@@ -2730,7 +2729,6 @@ So a receipt of a block with `n` transactions records at most `n * (2^32 - 1)`, 
 It reads them from `stateTransition_gas_lt_of_lt` before Glamsterdam, and from `stateTransition_gas_lt_of_fusaka` from Fusaka.
 For a block before Fusaka the bound on the parent stays a hypothesis.
 No theorem gives both bounds for such a block whose parent has a gas limit of `2^63` or more, as the rule reads it.
-`processTransaction_logsWeight` and `encode_makeReceipt_processTransaction` hold only before Hegotá: from Hegotá a transaction fails as not yet specified, so it has no receipt.
 
 ### The supply of ether
 
@@ -2763,7 +2761,7 @@ From Glamsterdam, `TransactionBurns.eq_zero_of_glamsterdam` proves that both amo
 `Execution/Proofs/Blocks/Burn.lean` gives the exact change of the supply across a whole block, and `Execution/Proofs/Blocks/Supply.lean` derives the bound and the Glamsterdam equality from it.
 The block creates the wei of its withdrawals from Shapella, by EIP-4895, and of its rewards before Paris.
 The DAO transfer only moves wei.
-`stateTransition_supply_le` proves that the supply after the block plus the burned fees is at most the supply before plus the created wei, at every fork that the transition runs; it fails from Hegotá.
+`stateTransition_supply_le` proves that the supply after the block plus the burned fees is at most the supply before plus the created wei, at every fork; from Hegotá the block must hold no frame transaction.
 `stateTransition_supply_of_glamsterdam` proves the equality from Glamsterdam.
 `stateTransition_supply_le_of_lt_glamsterdam` writes the burned fees from the header before Glamsterdam: the gas used and the blob gas used, each at its base fee.
 From Glamsterdam the gas used of the header is the larger of the execution gas before the refunds, by EIP-7778, and the state gas, by EIP-8037, so it does not give the burned fees.

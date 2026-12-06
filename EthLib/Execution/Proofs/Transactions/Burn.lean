@@ -210,8 +210,6 @@ theorem processTransaction_transactionBurns {env : BlockEnvironment fork}
     ∃ log deleted, TransactionBurns env block included tx out log deleted := by
   rw [processTransaction_unfold] at h
   split at h
-  · cases h
-  split at h
   · rename_i hfork
     simpa only [TransactionBurns, hfork, ↓reduceIte] using runTransaction_transactionBurnsWith h
   · rename_i hfork

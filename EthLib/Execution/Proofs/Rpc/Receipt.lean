@@ -445,8 +445,6 @@ private theorem processTransaction_buyGas {fork : Fork} {env : Evm.BlockEnvironm
     ∃ bought, buyGas env (.ofBlock block) included.sender tx = .ok bought := by
   rw [processTransaction_unfold] at h
   split at h
-  · cases h
-  split at h
   · obtain ⟨_, bought, _, _, _, -, hb, -⟩ := runTransaction_eq_ok h
     exact ⟨bought, hb⟩
   · obtain ⟨_, bought, _, _, _, -, hb, -⟩ := runTransaction_eq_ok h

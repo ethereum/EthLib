@@ -117,7 +117,7 @@ theorem applyBody_supply_of_glamsterdam {config : ChainConfig} {env : BlockEnvir
 
 To the supply before, it adds the ether that the block creates.
 
-The bound holds at every fork that the transition runs, which fails from Hegotá.
+The bound holds at every fork.
 
 The fees come from the body that the transition runs.
 
@@ -175,7 +175,7 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
           block.header ≤ chain.state.supply + createdWei block := by
   obtain ⟨hashes, output, hHashes, hOutput, hle⟩ :=
     stateTransition_supply_le (.inl (Nat.lt_of_lt_of_le hFork (by decide))) h
-  obtain ⟨-, -, -, hashes', output', _, hHashes', hOutput', -, hChecks, -⟩ :=
+  obtain ⟨-, -, hashes', output', _, hHashes', hOutput', -, hChecks, -⟩ :=
     stateTransition_eq_ok h
   cases Except.ok.inj (hHashes'.symm.trans hHashes)
   cases Except.ok.inj (hOutput'.symm.trans hOutput)

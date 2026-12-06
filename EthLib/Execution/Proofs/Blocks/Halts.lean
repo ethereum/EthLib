@@ -109,7 +109,7 @@ theorem stateTransition_systemCallFailed {chain : BlockChain} {block : Block for
     e.aborts = false :=
   errorsMeet_stateTransition_of_plain (P := CallErrorOk)
     (fun _ _ _ hc _ address x he => absurd he (hc address x))
-    (fun _ _ _ h => by cases h) (fun _ => (leaves _ _ _).errorsMeet_applyBody regular trivial) _ h
+    (fun _ => (leaves _ _ _).errorsMeet_applyBody regular trivial) _ h
     address e rfl
 
 /-- A block never fails for a system call that must succeed with an error of the state.

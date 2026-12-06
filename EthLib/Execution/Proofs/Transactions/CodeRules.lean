@@ -290,8 +290,6 @@ theorem codeRules_processTransaction {fork : Fork} {env : BlockEnvironment fork}
       output.state := by
     rw [processTransaction_unfold] at h
     split at h
-    · cases h
-    split at h
     · exact keepsCodeRules_runTransaction hauth h
     · exact keepsCodeRules_runTransaction hauth h
   -- A transaction starts with no written code.

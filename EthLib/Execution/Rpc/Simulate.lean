@@ -405,8 +405,6 @@ def ChainView.planSimulate (v : ChainView) (payload : SimulatePayload) (p : Bloc
     -- The fork of each block, at its number and its time.
     let some fork := v.config.activeFork b.number b.time
       | throw (callInternalError "no fork for the block")
-    -- EthLib's choice: a fork that EthLib does not yet specify is an internal error.
-    ensure (fork < .hegota) (callInternalError "fork not yet specified")
     -- The moves of precompiles of the block.
     checkMoves fork b.request.stateOverrides
     return (b, fork)

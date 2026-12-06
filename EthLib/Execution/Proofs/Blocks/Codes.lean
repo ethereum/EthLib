@@ -395,7 +395,7 @@ theorem stateTransition_hasCodes {chain : BlockChain} {block : Block fork Transa
     (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {checkSeal : Bool} {post : State} (available : chain.state.HasCodes)
     (h : stateTransition chain block checkSeal = .ok post) : post.HasCodes := by
-  obtain ⟨-, -, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  obtain ⟨-, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   have codes := applyBody_hasCodes regular ((State.State.hasCodes_ofState_iff _).mpr available)
     hbody
   intro address account hacc
@@ -424,10 +424,6 @@ private theorem errorsMeet_stateTransition_missing {chain : BlockChain}
       · exact ha _ h
       · exact hs _ h
       · exact hi _ _ h)
-    -- The abort from Hegotá on is for a fork whose rules are not yet specified.
-    --
-    -- It is not for a missing code.
-    (fun _ ⟨_, h⟩ => by rcases h with h | h | ⟨_, h⟩ <;> cases h)
     -- The system calls, the transactions and the requests each keep every code available.
     fun _ => (leaves _ _ _).errorsMeet_applyBody regular
       ((State.State.hasCodes_ofState_iff _).mpr available)

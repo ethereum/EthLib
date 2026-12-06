@@ -295,7 +295,7 @@ private theorem json_route {r : Consensus.NewPayloadRequest preset fork}
       hBlock⟩ := payloadBlock_eq_some_iff.mp hPB
     obtain rfl : any₀ = any := Option.some.inj (hAny₀.symm.trans hAny)
     -- The transition checks the extra data and the parent of the block.
-    obtain ⟨-, -, hCheck, -⟩ := Execution.Blocks.stateTransition_eq_ok hST
+    obtain ⟨-, hCheck, -⟩ := Execution.Blocks.stateTransition_eq_ok hST
     obtain ⟨parent, hLast, -, hHash⟩ := Execution.Blocks.checkBlock_link hCheck
     obtain ⟨_, -, _, hHeader⟩ := Execution.Blocks.checkBlock_checkHeader hCheck
     have extraB := (Execution.Blocks.checkHeader_eq_ok_iff.mp hHeader).2.2.2.2.2.2.2.2.1

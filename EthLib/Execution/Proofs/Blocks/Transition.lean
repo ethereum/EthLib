@@ -1012,18 +1012,9 @@ theorem runBody_eq_ok {chain : BlockChain} {block : Block fork Transaction}
   · rintro ⟨hashes, hHashes, hOutput, hRoots⟩
     simp only [runBody_unfold, hHashes, hOutput, hRoots, bind, Except.bind, pure, Except.pure]
 
-/-- From Hegotá, the transition fails, since the rules of that fork are not here yet. -/
-theorem stateTransition_of_hegota_le {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} (h : .hegota ≤ fork) :
-    stateTransition chain block checkSeal = .error (.aborted (.forkNotYetSpecified fork)) := by
-  simp only [stateTransition_unfold, h, ↓reduceIte]
-  rfl
-
 /-- A block that passes the transition takes each step of it, in order. -/
 theorem stateTransition_eq_ok {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post) :
-    -- Its fork is before Hegotá.
-    ¬.hegota ≤ fork ∧
       -- Its fork is the active fork of its chain.
       chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork ∧
       -- It passes its own checks.
@@ -1042,9 +1033,7 @@ theorem stateTransition_eq_ok {chain : BlockChain} {block : Block fork Transacti
         -- The state after the block is the state that the body gives.
         post = output.block.applyChanges := by
   rw [stateTransition_unfold] at h
-  have hNotHegota : ¬.hegota ≤ fork := fun hH => by
-    simp [hH, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  simp only [hNotHegota, ↓reduceIte] at h
+  dsimp only at h
   split at h
   · rename_i hActive
     obtain ⟨_, hCheck, h⟩ := bind_ok_iff.mp h
@@ -1052,26 +1041,26 @@ theorem stateTransition_eq_ok {chain : BlockChain} {block : Block fork Transacti
     obtain ⟨_, hChecks, h⟩ := bind_ok_iff.mp h
     cases h
     obtain ⟨hashes, hHashes, hOutput, hRoots⟩ := runBody_eq_ok.mp hResult
-    exact ⟨hNotHegota, hActive, hCheck, hashes, result.output, result.roots, hHashes, hOutput,
-      hRoots, hChecks, rfl⟩
+    exact ⟨hActive, hCheck, hashes, result.output, result.roots, hHashes, hOutput, hRoots, hChecks,
+      rfl⟩
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
 
 /-- A block passes the transition when each of its steps succeeds.
 
-Its fork is before Hegotá and is the active fork of its chain, and it passes its own checks.
+Its fork is the active fork of its chain, and it passes its own checks.
 
 Its body runs on its chain, and the roots of the output pass the checks against the header.
 
 The state after the block is the state that the body gives. -/
 theorem stateTransition_of_runBody {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} {result : BodyResult fork} (hFork : ¬.hegota ≤ fork)
+    {checkSeal : Bool} {result : BodyResult fork}
     (hActive :
       chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork)
     (hCheck : checkBlock chain.config checkSeal chain.recent block = .ok ())
     (hBody : runBody chain block = .ok result)
     (hChecks : firstFailure (outputChecks block.header result.output result.roots) = .ok ()) :
     stateTransition chain block checkSeal = .ok result.post := by
-  simp only [stateTransition_unfold, hFork, hActive, ↓reduceIte, hCheck, hBody, hChecks, bind,
+  simp only [stateTransition_unfold, hActive, ↓reduceIte, hCheck, hBody, hChecks, bind,
     Except.bind, pure, Except.pure]
 
 /-- A block that passes its checks has a header that passes the checks against its parent.
@@ -1155,7 +1144,7 @@ The fork of the parent is at most the fork of the block. -/
 theorem stateTransition_parent {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ parent, chain.recent.getLast? = some parent ∧ parent.fork ≤ fork :=
-  checkBlock_parent (stateTransition_eq_ok h).2.2.1
+  checkBlock_parent (stateTransition_eq_ok h).2.1
 
 /-- A block that passes the transition is at the active fork of its chain.
 
@@ -1165,7 +1154,7 @@ theorem of_stateTransition {chain : BlockChain} {block : Block fork Transaction}
     chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork ∧
       -- The state root of its header is the root of that state.
       stateRoot keccak256 post = .ok block.header.stateRoot := by
-  obtain ⟨-, hActive, -, _, output, roots, -, -, hRoots, hChecks, rfl⟩ := stateTransition_eq_ok h
+  obtain ⟨hActive, -, _, output, roots, -, -, hRoots, hChecks, rfl⟩ := stateTransition_eq_ok h
   refine ⟨hActive, ?_⟩
   rw [← (of_outputChecks hChecks).2.1]
   exact outputRoots_state hRoots

@@ -387,7 +387,7 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
         ∀ key, post.getStorage address key =
           output.body.builder.build.storageAfter address key
             (chain.state.getStorage address key) := by
-  obtain ⟨-, -, -, hashes, output, _, hHashes, hOutput, -, hChecks, rfl⟩ :=
+  obtain ⟨-, -, hashes, output, _, hHashes, hOutput, -, hChecks, rfl⟩ :=
     stateTransition_eq_ok h
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork
   rw [accessListHash_of_outputChecks hFork hChecks] at hValue

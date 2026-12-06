@@ -91,15 +91,12 @@ theorem runTransaction_unfold {fork : Fork} [LawfulGasMeter Meter]
   simp only [liftExcept_except]
   rfl
 
-/-- A transaction with no observer unfolds to its run at the meter of its fork.
-
-From Hegotá it fails. -/
+/-- A transaction with no observer unfolds to its run at the meter of its fork. -/
 theorem processTransaction_unfold {fork : Fork} (env : BlockEnvironment fork)
     (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) :
     processTransaction env block included tx precompiles lifted =
-      if .hegota ≤ fork then .error (.forkNotYetSpecified fork)
-      else if fork ≥ .glamsterdam then
+      if fork ≥ .glamsterdam then
         runTransaction StateGasMeter env block included tx precompiles lifted
       else runTransaction Nat env block included tx precompiles lifted := by
   rfl

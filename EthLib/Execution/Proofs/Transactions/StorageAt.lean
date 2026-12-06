@@ -527,11 +527,8 @@ theorem keptOrRead_processTransaction {env : BlockEnvironment fork} {block : Sta
     {included : Included} {tx : Transaction} {out : TransactionOutput}
     (h : processTransaction env block included tx = .ok out) :
     KeptOrRead address (.ofBlock block) out.state := by
-  by_cases hhegota : .hegota ≤ fork
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
   by_cases hglam : .glamsterdam ≤ fork
-  · rw [processTransaction_of_glamsterdam hglam (Nat.lt_of_not_le hhegota)] at h
+  · rw [processTransaction_of_glamsterdam hglam ] at h
     exact keptOrRead_runTransaction h
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
     exact keptOrRead_runTransaction h
@@ -712,11 +709,8 @@ theorem keptOrWipedEmpty_processTransaction_of_away {env : BlockEnvironment fork
       TransactionAway StateGasMeter address env block included tx out)
     (codeless : CodelessAtZero address (.ofBlock block) tx.authorizations) :
     KeptOrWipedEmpty address (.ofBlock block) out.state := by
-  by_cases hhegota : .hegota ≤ fork
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
   by_cases hglam : .glamsterdam ≤ fork
-  · rw [processTransaction_of_glamsterdam hglam (Nat.lt_of_not_le hhegota)] at h
+  · rw [processTransaction_of_glamsterdam hglam ] at h
     exact keptOrWipedEmpty_runTransaction_of_away h (awayState hglam) codeless
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
     exact keptOrWipedEmpty_runTransaction_of_away h (away (Nat.lt_of_not_le hglam)) codeless

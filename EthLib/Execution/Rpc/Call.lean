@@ -286,8 +286,6 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     --
     -- A blob fee cap alone names no fee, so such a request pays neither fee.
     let env := if tx.namesFee then ce.env else { ce.env with baseFeePerGas := fun _ => 0 }
-    -- A fork that EthLib does not yet specify: EthLib's rejection, code -32603.
-    ensure (fork < .hegota) (callInternalError "fork not yet specified")
     -- The text of the method rejects empty blob hashes, or a blob fee cap without them: -32000.
     ensure (tx.blobVersionedHashes ≠ some []) (callRuleError "blobVersionedHashes: empty")
     ensure (¬(tx.maxFeePerBlobGas.isSome ∧ tx.blobVersionedHashes.isNone))

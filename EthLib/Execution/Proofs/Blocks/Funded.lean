@@ -119,7 +119,6 @@ theorem stateTransition_ne_insufficientBalance (chain : BlockChain) (block : Blo
       stateTransition chain block checkSeal ≠ .error (.state (.insufficientBalance address)) := by
   have fails : ErrorsMeet (¬Short ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
-      (fun _ ⟨_, h⟩ => by rcases h with h | h <;> cases h)
       fun _ => (leaves _ _ _).errorsMeet_applyBody regular trivial
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 

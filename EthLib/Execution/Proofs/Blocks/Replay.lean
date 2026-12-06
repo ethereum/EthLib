@@ -463,7 +463,7 @@ theorem stateTransition_body {chain : BlockChain} {block : Block fork Transactio
       env.zeroNonceAccounts = zeroNonceAccountsAt chain.config fork chain.parentFork ∧
       ∀ address, (TransactionState.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩).getAccount address =
         (TransactionState.ofBlock output.block).getAccount address := by
-  obtain ⟨-, -, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  obtain ⟨-, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   exact ⟨_, output, hbody, rfl, State.BlockState.getAccount_applyChanges output.block⟩
 
 /-- A run of blocks from a chain.

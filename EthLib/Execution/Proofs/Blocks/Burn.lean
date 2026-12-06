@@ -640,7 +640,7 @@ theorem stateTransition_supply_eq {chain : BlockChain} {block : Block fork Trans
       -- The created wei counts withdrawals from Shapella, and block and ommer rewards before Paris.
       post.supply + burnedWei (blockEnvironment chain.config hashes block.header chain.parentFork)
           output.toBodyOutput + losses.total = chain.state.supply + createdWei block := by
-  obtain ⟨-, -, hcheck, hashes, output, _, hhashes, houtput, -, -, hpost⟩ :=
+  obtain ⟨-, hcheck, hashes, output, _, hhashes, houtput, -, -, hpost⟩ :=
     stateTransition_eq_ok h
   obtain ⟨losses, certificate⟩ := applyBody_bodyBurns regular houtput
   refine ⟨hashes, output, losses, hhashes, houtput, certificate, ?_⟩

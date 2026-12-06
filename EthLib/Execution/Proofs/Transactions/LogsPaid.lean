@@ -138,11 +138,7 @@ theorem processTransaction_logsWeight {env : BlockEnvironment fork} {block : Sta
     {included : Included} {out : TransactionOutput}
     (h : processTransaction env block included tx = .ok out) :
     4 * logsWeight out.logs.toList ≤ tx.gas.toNat + transferAllowance fork := by
-  by_cases hhegota : .hegota ≤ fork
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
   rw [processTransaction_unfold] at h
-  simp only [hhegota, ↓reduceIte] at h
   split at h
   · refine runTransaction_logsWeight (fun meter => ?_) h
     show meter.gasLeft + 0 ≤ meter.gasLeft + meter.spill

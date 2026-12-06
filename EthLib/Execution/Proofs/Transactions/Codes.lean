@@ -511,8 +511,6 @@ theorem processTransaction_hasCodes {fork : Fork} {env : BlockEnvironment fork}
     HasCodes output.state ∧ HasPreCodes output.state := by
   rw [processTransaction_unfold] at h
   split at h
-  · cases h
-  split at h
   · exact allCodes_runTransaction h available
   · exact allCodes_runTransaction h available
 
@@ -524,8 +522,6 @@ theorem processTransaction_ne_missingCode {fork : Fork} {env : BlockEnvironment 
     (available : HasCodes (TransactionState.ofBlock block)) (codeHash : Hash32) :
     processTransaction env block included tx ≠ .error (.state (.missingCode codeHash)) := by
   rw [processTransaction_unfold]
-  split
-  · nofun
   split
   · exact fun h => noMiss_runTransaction available _ h codeHash rfl
   · exact fun h => noMiss_runTransaction available _ h codeHash rfl

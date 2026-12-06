@@ -299,7 +299,7 @@ theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {
       ∀ (since : .byzantium ≤ fork) i (hi : i < traces.length),
         result.output.receipts[i]?.bind (·.2.outcome?) =
           some (.status since (!traces[i].failed)) := by
-  obtain ⟨-, -, -, hashes, output, roots, hHashes, hBody, hRoots, -, -⟩ := stateTransition_eq_ok h
+  obtain ⟨-, -, hashes, output, roots, hHashes, hBody, hRoots, -, -⟩ := stateTransition_eq_ok h
   obtain ⟨state, body, txs, hdao, hsys, htxs, hrec⟩ := applyBody_receipts hBody
   have hstart :
       bodyStart chain block = .ok (blockEnvironment chain.config hashes block.header

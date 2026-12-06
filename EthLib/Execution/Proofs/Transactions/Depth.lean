@@ -214,10 +214,6 @@ theorem processTransactionWith_inv_of_depth_le {fork : Fork} (inv : σ → Prop)
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 := by
   rw [processTransactionWith] at run
-  by_cases hegota : .hegota ≤ fork
-  · rw [ite_eq_left hegota] at run
-    cases run
-  rw [ite_eq_right hegota] at run
   -- Each fork runs the transaction with one meter, and the observer keeps the invariant at it.
   by_cases glamsterdam : fork ≥ .glamsterdam
   · rw [ite_eq_left glamsterdam] at run
@@ -383,10 +379,6 @@ theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork} (hfork : .berlin 
     refine ⟨Nat.le_trans hgas (maxMessageCallGas_mono (Nat.sub_le_sub_right hframe 100)), ?_⟩
     exact Or.inr (by simpa using Nat.le_trans hundred hframe)
   rw [processTransactionWith] at run
-  by_cases hegota : .hegota ≤ fork
-  · rw [ite_eq_left hegota] at run
-    cases run
-  rw [ite_eq_right hegota] at run
   by_cases glamsterdam : fork ≥ .glamsterdam
   · rw [ite_eq_left glamsterdam] at run
     exact runTransactionWith_inv P mono gasHeld_commit_stateGas inv f

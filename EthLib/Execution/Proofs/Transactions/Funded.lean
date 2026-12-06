@@ -232,8 +232,6 @@ theorem processTransaction_ne_insufficientBalance {fork : Fork} {env : BlockEnvi
   rw [hPrice, hBlob] at funds
   rw [processTransaction_unfold]
   split
-  · nofun
-  split
   · exact runTransaction_ne_insufficientBalance funds address
   · exact runTransaction_ne_insufficientBalance funds address
 
