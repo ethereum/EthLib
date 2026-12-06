@@ -70,8 +70,7 @@ private theorem mapM_migrated_eq_computePendingDeposits {pre : BeaconState prese
       getElem?_pos validators i hj, Array.getElem_zip]
     rfl
 
-/-- After a successful upgrade to PQ, each pending deposit keeps its position and all fields but
-its key.
+/-- After a successful upgrade to PQ, each pending deposit keeps its place and all but its key.
 
 A deposit whose key a Heze validator holds selects the first such validator.
 
