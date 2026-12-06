@@ -169,15 +169,26 @@ theorem stepBurnLog_of_not_runsSelfdestruct {evm : Evm fork Meter}
     (other : ¬RunsSelfdestruct evm) (after : Evm fork Meter) : stepBurnLog evm after = .empty :=
   ite_eq_right other
 
-/-- A successful step of no frame transaction that gives the next frame lowers the supply.
+/-- A successful step that gives the next frame lowers the supply by the total of its log.
 
-The drop is the total of its log.
+The fork must be before Hegotá, or the frame of the transaction must not approve payment.
 
-APPROVE lowers the supply in a frame transaction, by EIP-8141, so those are left out. -/
+From Hegotá, an APPROVE with payment debits the payer by the maximal cost, by EIP-8141.
+
+That drop is not in the log.
+
+An approval without payment keeps the state, and APPROVE is no instruction before Hegotá.
+
+So this hypothesis is the narrowest. -/
 theorem supply_of_step_eq_next {evm after : Evm fork Meter}
-    (plain : evm.message.txEnv.frame = none) (h : step fork evm = .ok (.next after)) :
+    (hp : fork < .hegota ∨ NoPayment evm.message.txEnv)
+    (h : step fork evm = .ok (.next after)) :
     after.state.supply + (stepBurnLog evm after).total = evm.state.supply := by
-  rcases ordinaryStepRules_supply.step plain h with ⟨runs, _, next, sd⟩ | ⟨other, keeps⟩
+  have rules := ordinaryStepRules_supply (fork := fork) (Meter := Meter)
+  rcases rules.toFrameStepRules.step_of_approveSince (fun hc => rules.incorporate hc)
+      (fun hfork _ ha => hp.elim (fun early => absurd hfork (Nat.not_le.mpr early))
+        fun hp => rules.static (staticStep_approveStep_of_noPayment hp ha)) h with
+    ⟨runs, _, next, sd⟩ | ⟨other, keeps⟩
   · cases next
     rw [stepBurnLog_of_runsSelfdestruct runs]
     exact supply_selfdestructStep sd

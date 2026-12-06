@@ -2163,6 +2163,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the theorems on static messages, the supply and the burns of a run cover the frame transactions of EIP-8141 that approve no payment ([#5588](https://github.com/ethereum/EthLib/issues/5588)).
+  `staticStep_instruction_of_isStatic` (`Evm/Instructions/Static.lean`), `staticTouchResult_step`, `staticTouchStep_runFrame`, `processMessage_touchesOnly_static`, `processMessage_static`, `processMessage_sameOutside_static`, `processMessage_touches_static` and `destroyTouchedEmptyAccounts_processMessage_static` (`Evm/Call/StaticMessage.lean`) take `NoPayment message.txEnv` in place of `message.txEnv.frame = none`.
+  So do `processMessage_supplyLe`, `supplyLe_processMessage`, `supplyLe_processCreateMessage` (`Evm/Call/Supply.lean`) and `supplyLe_processMessageCall` (`Transactions/Supply.lean`).
+  An APPROVE with payment consumes the nonce of the sender and debits the payer by the maximal cost, even in a static VERIFY frame; an approval without payment keeps the state, and `NoPayment.of_none` gives the new hypothesis outside a frame transaction.
+  `supply_of_step_eq_next` (`Evm/Call/Burn.lean`), `RunBurns.supply` (`Evm/Call/BurnRun.lean`) and `MessageCallBurns.supply` (`Transactions/Burn.lean`) take `fork < .hegota ∨ NoPayment message.txEnv`, since APPROVE is no instruction before Hegotá.
+  `RunBurns.total_eq` and `MessageCallBurns.total_eq` drop the hypothesis: from Glamsterdam both totals are 0, and before Hegotá both are the drop of the supply.
+  The rules of steps add `instruction_of_approveSince`, `step_of_approveSince`, `runFrame_of_approveSinceOn`, `processMessage_of_approveSinceOn` and `processMessage_of_incorporateSince`, whose callback for APPROVE may assume that the fork is Hegotá or later; `NoPaymentFrame` states `NoPayment` on the frame view alone, as the predicates `Q` of the rules read it.
+
 - In Lean, the accountable-safety theorems of fork choice no longer take that the fork of the store is before PQ (`ForkChoice/CheckpointAncestry.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
   `Store.ForwardReachableWith.pubkeysDistinct_of_blockState` and `Store.ForwardReachableWith.countedRun_enoughStake` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` in place of `beforePq : fork < .pq`.
   `Store.Reachable.finalized_ancestor_or_accountable`, `Store.Reachable.finalized_prefix_or_accountable`, `Store.Reachable.justified_eq_or_accountable`, `Execution.finalized_read_or_accountable`, `Execution.finalized_prefix_or_accountable`, `Execution.justified_eq_or_accountable` and `Execution.held_finalized_read_or_accountable` drop `beforePq` and take no `keys`: like direct accountable safety, they add the alternative `LegacyKeyCollision pre.legacyKeys` as their last disjunct.

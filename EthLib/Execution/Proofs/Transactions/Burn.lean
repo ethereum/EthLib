@@ -55,20 +55,25 @@ inductive MessageCallBurns [LawfulGasMeter Meter] (chainId : Nat) (message : Mes
 
 /-- The supply after a certified message call plus the total of its log is the supply before.
 
-APPROVE lowers the supply in a frame transaction, by EIP-8141, so those are left out. -/
+The fork must be before Hegotá, or the frame of the transaction must not approve payment.
+
+From Hegotá, an APPROVE with payment debits the payer by the maximal cost, by EIP-8141.
+
+That drop is not in the log, and an approval without payment keeps the state. -/
 theorem MessageCallBurns.supply [LawfulGasMeter Meter] {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {ended : TransactionState} {log : BurnLog}
     (h : MessageCallBurns (Meter := Meter) chainId message state substate auths paid ended log)
-    (plain : message.txEnv.frame = none) : ended.supply + log.total = state.supply := by
+    (hp : fork < .hegota ∨ NoPayment message.txEnv) :
+    ended.supply + log.total = state.supply := by
   cases h with
   | halt => rfl
   | create preparation _ run =>
     refine (run.supply ?_).trans (supply_prepareFirstFrame preparation)
-    simp only [BurnStart.message, txEnv_prepareFirstFrame preparation, plain]
+    simpa only [BurnStart.message, txEnv_prepareFirstFrame preparation] using hp
   | call preparation _ run =>
     refine (run.supply ?_).trans (supply_prepareFirstFrame preparation)
-    simp only [BurnStart.message, txEnv_prepareFirstFrame preparation, plain]
+    simpa only [BurnStart.message, txEnv_prepareFirstFrame preparation] using hp
 
 /-- From Glamsterdam, a certified message call burns nothing. -/
 theorem MessageCallBurns.total_eq_zero_of_glamsterdam [LawfulGasMeter Meter] {chainId : Nat}
@@ -82,16 +87,23 @@ theorem MessageCallBurns.total_eq_zero_of_glamsterdam [LawfulGasMeter Meter] {ch
   | create _ _ run => exact run.total_eq_zero_of_glamsterdam hfork
   | call _ _ run => exact run.total_eq_zero_of_glamsterdam hfork
 
-/-- Two certificates of a message call of no frame transaction with one end state have one total. -/
+/-- Two certificates of a message call with one end state have one total. -/
 theorem MessageCallBurns.total_eq [LawfulGasMeter Meter] {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {ended : TransactionState}
     {log log' : BurnLog}
     (h : MessageCallBurns (Meter := Meter) chainId message state substate auths paid ended log)
-    (h' : MessageCallBurns (Meter := Meter) chainId message state substate auths paid ended log')
-    (plain : message.txEnv.frame = none) : log'.total = log.total := by
-  have := h.supply plain
-  have := h'.supply plain
+    (h' : MessageCallBurns (Meter := Meter) chainId message state substate auths paid ended log') :
+    log'.total = log.total := by
+  -- From Glamsterdam, no certificate counts a burn.
+  by_cases hfork : .glamsterdam ≤ fork
+  · rw [h.total_eq_zero_of_glamsterdam hfork, h'.total_eq_zero_of_glamsterdam hfork]
+  -- Before, APPROVE is no instruction, so both totals are the drop of the supply.
+  have early : fork < .hegota :=
+    Nat.lt_of_lt_of_le (Nat.not_le.mp hfork)
+      (by decide : Fork.glamsterdam.ctorIdx ≤ Fork.hegota.ctorIdx)
+  have := h.supply (.inl early)
+  have := h'.supply (.inl early)
   omega
 
 /-- Every successful message call of a transaction has a certificate. -/
@@ -174,7 +186,7 @@ theorem TransactionBurnsWith.supply_eq [LawfulGasMeter Meter] {env : BlockEnviro
   obtain ⟨target, bought, message, output, settled, run, trace, hdel⟩ := h
   obtain ⟨ht, hb, hm, ho, -, hs, hd⟩ := id run
   have hfees := supply_buyGas_settleGas hMin hPrice hb hs
-  have hmsg := trace.supply (run.plain _)
+  have hmsg := trace.supply (.inr (NoPayment.of_none (run.plain _)))
   have hdelete := supply_deleteAccounts_eq hd
   rw [hdel]
   omega
@@ -193,7 +205,7 @@ theorem TransactionBurnsWith.unique [LawfulGasMeter Meter] {env : BlockEnvironme
   -- The certificate follows the interpreter, so the total of its burns is a function of the run.
   --
   -- The deleted balances are a function of the run too.
-  exact ⟨MessageCallBurns.total_eq trace trace' (run.plain _), hdel'.trans hdel.symm⟩
+  exact ⟨MessageCallBurns.total_eq trace trace', hdel'.trans hdel.symm⟩
 
 /-- A certificate of a run of a transaction with the gas meter that it runs with at its fork. -/
 def TransactionBurns (env : BlockEnvironment fork) (block : State.BlockState)
