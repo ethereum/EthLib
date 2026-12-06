@@ -658,7 +658,7 @@ theorem blockReplay_proved :
     have k9 := keptFold (fun _ _ _ one => ⟨registryLifecycle_processVoluntaryExit one,
       effectiveKept_voluntaryExit one⟩) (by simpa only [← Array.foldlM_toList] using exitedOk)
     have k10 : RegistryLifecycle exited changed ∧ EffectiveKept exited changed := by
-      rw [processBlsToExecutionChanges_eq_foldlM] at changedOk
+      rw [processBlsToExecutionChanges, ← Array.foldlM_toList] at changedOk
       exact keptFold (fun _ _ _ one => ⟨registryLifecycle_processBlsToExecutionChange one,
         effectiveKept_blsChange one⟩) changedOk
     have k11 := keptFold (fun _ _ _ one => ⟨registryLifecycle_processDepositRequest one,

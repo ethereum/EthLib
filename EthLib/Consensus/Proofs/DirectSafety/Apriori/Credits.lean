@@ -534,11 +534,8 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
     exact BlockFrame.foldlM (fun _ _ _ h => frame_processVoluntaryExit h) ok) exitedOk eight
   have ten := BlockKept.carry inside (fun _ _ ok => by
     unfold processBlsToExecutionChanges at ok
-    split at ok
-    · rw [← Array.foldlM_toList] at ok
-      exact BlockFrame.foldlM (fun _ _ _ h => frame_processBlsToExecutionChange h) ok
-    · cases ok
-      exact .refl _) changedOk nine
+    rw [← Array.foldlM_toList] at ok
+    exact BlockFrame.foldlM (fun _ _ _ h => frame_processBlsToExecutionChange h) ok) changedOk nine
   have thirteen : BlockKept b previous current base consolidated := by
     split at requestsOk
     · simp only [bind_ok_iff] at requestsOk

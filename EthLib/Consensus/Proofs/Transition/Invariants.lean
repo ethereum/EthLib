@@ -1892,11 +1892,8 @@ theorem processBlsToExecutionChanges_step_of
     (computed : processBlsToExecutionChanges config checks state body = .ok after) :
     R state after := by
   unfold processBlsToExecutionChanges at computed
-  split at computed
-  · rw [← Array.foldlM_toList] at computed
-    exact foldlM_ok_rel R refl trans (fun _ _ _ ok => change ok) computed
-  · cases computed
-    exact refl _
+  rw [← Array.foldlM_toList] at computed
+  exact foldlM_ok_rel R refl trans (fun _ _ _ ok => change ok) computed
 
 /-- The deposits, exits and credential changes before execution requests preserve the relation. -/
 theorem processOperations_depositsExitsChanges_of

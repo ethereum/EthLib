@@ -1066,8 +1066,7 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
   -- The changes of credentials are one fold over the block.
   have changeReplay := carryBalance_result
     (action := (processBlsToExecutionChanges config checks · block.body))
-    (by rw [processBlsToExecutionChanges_eq_foldlM]; simpa only [← Array.foldlM_toList] using
-      changedOk) attestedEvents
+    changedOk attestedEvents
   have payloadReplay := carryBalance_result
     (action := fun site => block.body.payloadVotes.foldlM
       (processPayloadAttestation config checks · gloas ·) site)
@@ -2125,11 +2124,9 @@ theorem blockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
         (by simpa only [← Array.foldlM_toList] using ok)) depositedBound exitOk
     have changedBound := carryBalance_bounded _ (fun _ _ ok h => by
       unfold processBlsToExecutionChanges at ok
-      split at ok
-      · exact foldlM_ok_invariant BalancesMatch
-          (fun _ _ _ h ok => (frame_processBlsToExecutionChange ok).balancesMatch h) h
-          (by simpa only [← Array.foldlM_toList] using ok)
-      · cases ok; exact h) exitedBound changedOk
+      exact foldlM_ok_invariant BalancesMatch
+        (fun _ _ _ h ok => (frame_processBlsToExecutionChange ok).balancesMatch h) h
+        (by simpa only [← Array.foldlM_toList] using ok)) exitedBound changedOk
     by_cases electra : .pectra ≤ fork
     case' pos =>
       simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
@@ -2214,11 +2211,9 @@ theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fo
   obtain ⟨changed, changedOk, ok⟩ := bind_ok_iff.mp ok
   have changedBound := carry (fun _ _ ok h => by
     unfold processBlsToExecutionChanges at ok
-    split at ok
-    · exact foldlM_ok_invariant BalancesMatch
-        (fun _ _ _ h ok => (frame_processBlsToExecutionChange ok).balancesMatch h) h
-        (by simpa only [← Array.foldlM_toList] using ok)
-    · cases ok; exact h) exitedBound changedOk
+    exact foldlM_ok_invariant BalancesMatch
+      (fun _ _ _ h ok => (frame_processBlsToExecutionChange ok).balancesMatch h) h
+      (by simpa only [← Array.foldlM_toList] using ok)) exitedBound changedOk
   obtain ⟨witnessed, witnessedOk, ok⟩ := bind_ok_iff.mp ok
   -- A payload attestation changes nothing in the state.
   have witnessedBound := carry (fun a b ok h => by
@@ -2781,10 +2776,8 @@ private theorem coverage_block {fork : Fork} {s : BeaconState preset fork}
         (by simpa only [← Array.foldlM_toList] using ok)) depositedCover exitOk
     have changedCover := balanceChain_carry (fun _ _ ok => by
       unfold processBlsToExecutionChanges at ok
-      split at ok
-      · exact coverage_fold_keeps (fun _ _ _ => coverage_bls)
-          (by simpa only [← Array.foldlM_toList] using ok)
-      · cases ok; rfl) exitedCover changedOk
+      exact coverage_fold_keeps (fun _ _ _ => coverage_bls)
+        (by simpa only [← Array.foldlM_toList] using ok)) exitedCover changedOk
     by_cases electra : .pectra ≤ fork
     case' pos =>
       simp only [electra, ↓reduceDIte, bind_ok_iff] at rest

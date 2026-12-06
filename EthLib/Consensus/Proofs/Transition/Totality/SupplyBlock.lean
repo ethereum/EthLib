@@ -1403,11 +1403,8 @@ private theorem rise_blsToExecutionChanges {s t : BeaconState preset fork}
     {body : BeaconBlockBody preset fork}
     (computed : processBlsToExecutionChanges config checks s body = .ok t) : Rise 0 s t := by
   unfold processBlsToExecutionChanges at computed
-  split at computed
-  · rw [← Array.foldlM_toList] at computed
-    exact Rise.foldlM_zero (fun _ _ _ ok => (fixed_blsChange ok).rise) computed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ Rise.refl _
+  rw [← Array.foldlM_toList] at computed
+  exact Rise.foldlM_zero (fun _ _ _ ok => (fixed_blsChange ok).rise) computed
 
 /-- From Electra to Fulu, the requests of a block raise the supply by at most their deposits. -/
 private theorem rise_executionRequests {s t : BeaconState preset fork}
@@ -1499,11 +1496,8 @@ private theorem rise_operations {input last : BeaconState preset fork}
     effectiveKept_processDeposit ok, flagsBelow_deposit ok⟩) depositedOk
   have changesTail : Tail exited changed := by
     unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact Tail.foldlM (fun _ _ _ ok => changeTail ok) changesOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-      exact changesOk ▸ Tail.refl _
+    rw [← Array.foldlM_toList] at changesOk
+    exact Tail.foldlM (fun _ _ _ ok => changeTail ok) changesOk
   have requestsTail : Tail changed last := by
     split at requestsOk
     · simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at requestsOk
@@ -2220,13 +2214,10 @@ private theorem slashed_requestsStart {input last changed : BeaconState preset f
       at depositedOk
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at depositedOk
     subst depositedOk
-    -- Before Heze the block holds its changes of credentials.
+    -- The changes of credentials run as in the run.
     unfold processBlsToExecutionChanges at changesOk
-    have during : .shapella ≤ fork ∧ fork < .pq :=
-      ⟨Nat.le_trans (by decide) gloas, Nat.lt_trans before (by decide)⟩
-    simp only [during, and_self, ↓reduceDIte, ← Array.foldlM_toList] at changesOk
+    rw [← Array.foldlM_toList] at changesOk
     have changedOk := run.changedOk
-    simp only [BeaconBlockBody.credentialChanges, during, and_self, ↓reduceDIte] at changedOk
     cases run.proposerSlashedOk.symm.trans proposersOk
     cases run.attesterSlashedOk.symm.trans attestersOk
     cases run.attestedOk.symm.trans attestedOk

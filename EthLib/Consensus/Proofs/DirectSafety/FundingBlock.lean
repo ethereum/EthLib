@@ -415,10 +415,8 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
     apply funding_block_carry _ exitedBound changedOk
     intro a b matched action
     unfold processBlsToExecutionChanges at action
-    split at action
-    · exact funding_block_fold (fun _ _ _ h ok => blsOne h ok) matched
-        (by simpa only [← Array.foldlM_toList] using action)
-    · cases action; exact ⟨matched, Nat.le_refl _⟩
+    exact funding_block_fold (fun _ _ _ h ok => blsOne h ok) matched
+      (by simpa only [← Array.foldlM_toList] using action)
   -- The sync aggregate, which runs from Altair to Heze, ends the replay.
   have synced {requested : BalanceReplay preset fork} (initial : FundingReplay extra s requested)
       (ok : (if altair : .altair ≤ fork ∧ fork < .pq then

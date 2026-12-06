@@ -1317,20 +1317,17 @@ theorem ledger_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
     (computed : processBlsToExecutionChanges config checks s body = .ok t) :
     Ledger s t ∅ ∅ 0 0 0 := by
   unfold processBlsToExecutionChanges at computed
-  split at computed
-  · rw [← Array.foldlM_toList] at computed
-    refine Ledger.foldlM (fun u signed u' ok => ?_) computed
-    obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
-    have found := run.validatorOk
-    have bls := run.blsPrefix
-    have set := run.nextOk
-    -- Credentials of either prefix do not compound.
-    refine Ledger.setValidator found ?_ set
-    simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, bls,
-      executionCredentials_prefix, BLS_WITHDRAWAL_PREFIX, ETH1_ADDRESS_WITHDRAWAL_PREFIX,
-      COMPOUNDING_WITHDRAWAL_PREFIX]
-  · cases computed
-    exact Ledger.refl _
+  rw [← Array.foldlM_toList] at computed
+  refine Ledger.foldlM (fun u signed u' ok => ?_) computed
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have bls := run.blsPrefix
+  have set := run.nextOk
+  -- Credentials of either prefix do not compound.
+  refine Ledger.setValidator found ?_ set
+  simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, bls,
+    executionCredentials_prefix, BLS_WITHDRAWAL_PREFIX, ETH1_ADDRESS_WITHDRAWAL_PREFIX,
+    COMPOUNDING_WITHDRAWAL_PREFIX]
 
 /-- Queueing the excess caps one balance at the activation balance, and keeps the registry. -/
 private theorem queueExcessActiveBalance_capped {electra : .pectra ≤ fork} {i : ValidatorIndex}

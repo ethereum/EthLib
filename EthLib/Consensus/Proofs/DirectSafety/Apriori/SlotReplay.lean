@@ -71,7 +71,7 @@ theorem operationReplay_blsChanges (x : ForkedBeaconState preset) (high : Nat)
     (ok : processBlsToExecutionChanges config checks s body = .ok t) :
     OperationReplay (config := config) (checks := checks) x high rounding electra s t [] [] := by
   -- The changes of the block run in order, and from PQ the block holds none.
-  rw [processBlsToExecutionChanges_eq_foldlM] at ok
+  rw [processBlsToExecutionChanges, ← Array.foldlM_toList] at ok
   exact operationReplay_quiet
     (foldlM_framePath _ _ ok fun _ _ _ _ eq => .credentials eq)
     (foldlM_step (QuietStep electra) (fun _ => .refl) .trans (·.1.2.2.2.2.2.2) (·.1.2.2.2.1) _
@@ -135,17 +135,11 @@ theorem runFacts_blsChanges {x : ForkedBeaconState preset} {fork : Fork}
     (BalancesMatch a → ExitsOrdered a → RegistryLifecycle x.state a →
       BalancesMatch b ∧ ExitsOrdered b ∧ RegistryLifecycle x.state b) := by
   unfold processBlsToExecutionChanges at ok
-  split at ok
-  · rename_i capella
-    have folded : (body.blsToExecutionChanges capella).data.toList.foldlM
-        (processBlsToExecutionChange config checks) a = .ok b := by
-      simpa only [Array.foldlM_toList] using ok
-    exact runFacts_of_frame
-        (BlockFrame.foldlM (fun _ _ _ one => frame_processBlsToExecutionChange one) folded)
-      (RegistryLifecycle.foldlM (fun _ _ _ one => registryLifecycle_processBlsToExecutionChange one)
-            folded)
-  · cases ok
-    exact runFacts_of_frame (.refl a) (.refl a)
+  rw [← Array.foldlM_toList] at ok
+  exact runFacts_of_frame
+      (BlockFrame.foldlM (fun _ _ _ one => frame_processBlsToExecutionChange one) ok)
+    (RegistryLifecycle.foldlM (fun _ _ _ one => registryLifecycle_processBlsToExecutionChange one)
+          ok)
 
 theorem runFacts_consolidationRequest {x : ForkedBeaconState preset} {fork : Fork}
     {electra : .pectra ≤ fork} {a b : BeaconState preset fork} {request : ConsolidationRequest}

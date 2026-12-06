@@ -127,10 +127,8 @@ private theorem registry_operations_bound {fork : Fork} {s t : BeaconState prese
   have se := registry_fold_size (fun _ _ _ h => (sameSizes_processVoluntaryExit h).1) exits
   have sf : f.validators.data.size = e.validators.data.size := by
     unfold processBlsToExecutionChanges at changes
-    split at changes
-    · rw [← Array.foldlM_toList] at changes
-      exact registry_fold_size (fun _ _ _ h => (sameSizes_processBlsToExecutionChange h).1) changes
-    · cases changes; rfl
+    rw [← Array.foldlM_toList] at changes
+    exact registry_fold_size (fun _ _ _ h => (sameSizes_processBlsToExecutionChange h).1) changes
   have st : t.validators.data.size = f.validators.data.size := by
     split at requests
     · exact (sameSizes_processExecutionRequests requests).1
@@ -1637,13 +1635,11 @@ private theorem intervalLoss_sites_block {fork : Fork} {s : BeaconState preset f
         _ (by simpa only [← Array.foldlM_toList] using ok)) depositedSites exitOk
     have changedSites := intervalLoss_block_carry (fun _ _ ok => by
       unfold processBlsToExecutionChanges at ok
-      split at ok
-      · exact intervalLoss_sites_fold _ (fun _ _ _ ok => ⟨.of_frame
-          (registryLifecycle_processBlsToExecutionChange ok)
-          (frame_processBlsToExecutionChange ok).toFrame,
-          effectiveKept_blsChange ok, fun _ => processBlsToExecutionChange_validatorCap_mono ok⟩)
-          _ (by simpa only [← Array.foldlM_toList] using ok)
-      · cases ok; exact ⟨.refl _, .of_data rfl⟩) exitedSites changedOk
+      exact intervalLoss_sites_fold _ (fun _ _ _ ok => ⟨.of_frame
+        (registryLifecycle_processBlsToExecutionChange ok)
+        (frame_processBlsToExecutionChange ok).toFrame,
+        effectiveKept_blsChange ok, fun _ => processBlsToExecutionChange_validatorCap_mono ok⟩)
+        _ (by simpa only [← Array.foldlM_toList] using ok)) exitedSites changedOk
     by_cases electra : .pectra ≤ fork
     case' pos =>
       simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
@@ -1828,13 +1824,11 @@ private theorem intervalLoss_sites_block_gloas {fork : Fork} {s : BeaconState pr
       _ (by simpa only [← Array.foldlM_toList] using ok)) rewardedSites exitOk
   have changedSites := intervalLoss_block_carry (fun _ _ ok => by
     unfold processBlsToExecutionChanges at ok
-    split at ok
-    · exact intervalLoss_sites_fold _ (fun _ _ _ ok => ⟨.of_frame
-        (registryLifecycle_processBlsToExecutionChange ok)
-        (frame_processBlsToExecutionChange ok).toFrame,
-        effectiveKept_blsChange ok, fun _ => processBlsToExecutionChange_validatorCap_mono ok⟩)
-        _ (by simpa only [← Array.foldlM_toList] using ok)
-    · cases ok; exact ⟨.refl _, .of_data rfl⟩) exitedSites changedOk
+    exact intervalLoss_sites_fold _ (fun _ _ _ ok => ⟨.of_frame
+      (registryLifecycle_processBlsToExecutionChange ok)
+      (frame_processBlsToExecutionChange ok).toFrame,
+      effectiveKept_blsChange ok, fun _ => processBlsToExecutionChange_validatorCap_mono ok⟩)
+      _ (by simpa only [← Array.foldlM_toList] using ok)) exitedSites changedOk
   -- A payload attestation changes nothing in the state.
   have witnessedSites := intervalLoss_block_carry (fun a b ok => by
     have same : b = a := foldlM_ok_rel (fun a b : BeaconState preset fork => b = a)

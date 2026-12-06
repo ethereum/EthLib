@@ -752,12 +752,9 @@ theorem balancesMatch_processOperations {checks : SignatureChecks}
     (keep _ fun _ _ _ ok => sameSizes_processVoluntaryExit ok) four exitsOk
   have six : BalancesMatch changed := by
     unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact foldlM_ok_invariant BalancesMatch
-        (keep _ fun _ _ _ ok => sameSizes_processBlsToExecutionChange ok) five changesOk
-    · cases changesOk
-      exact five
+    rw [← Array.foldlM_toList] at changesOk
+    exact foldlM_ok_invariant BalancesMatch
+      (keep _ fun _ _ _ ok => sameSizes_processBlsToExecutionChange ok) five changesOk
   split at requestsOk
   · exact balancesMatch_of_sameSizes (sameSizes_processExecutionRequests requestsOk) six
   · cases requestsOk

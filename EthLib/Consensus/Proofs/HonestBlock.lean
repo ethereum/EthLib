@@ -343,12 +343,9 @@ private theorem processOperations_honest
   -- From Capella the block carries no change of credentials.
   have changed : processBlsToExecutionChanges config .bls deposited block.body =
       .ok deposited := by
-    unfold processBlsToExecutionChanges
-    split
-    · rename_i capella
-      rw [honestBlock.changes capella]
-      rfl
-    · rfl
+    rw [processBlsToExecutionChanges,
+      BeaconBlockBody.credentialChanges_eq_empty honestBlock.changes]
+    rfl
   rw [changed]
   dsimp only
   split

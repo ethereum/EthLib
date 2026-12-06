@@ -413,16 +413,14 @@ private theorem kept_processVoluntaryExit {signed : SignedVoluntaryExit}
 private theorem kept_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
     (computed : processBlsToExecutionChanges config checks s body = .ok t) : Kept s t := by
   unfold processBlsToExecutionChanges at computed
-  split at computed
-  · rw [← Array.foldlM_toList] at computed
-    exact Kept.foldlM (fun _ _ _ ok => ⟨(frame_processBlsToExecutionChange ok).toFrame,
-      payloadInputsLaws.processBlsToExecutionChange ok, stepKeeps_processBlsToExecutionChange ok,
-      effectiveKept_blsChange ok, registryLifecycle_processBlsToExecutionChange ok,
-      (by obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
-          exact Lives.setValidator run.validatorOk run.nextOk
-            ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩)⟩)
-      computed
-  · cases computed; exact Kept.refl _
+  rw [← Array.foldlM_toList] at computed
+  exact Kept.foldlM (fun _ _ _ ok => ⟨(frame_processBlsToExecutionChange ok).toFrame,
+    payloadInputsLaws.processBlsToExecutionChange ok, stepKeeps_processBlsToExecutionChange ok,
+    effectiveKept_blsChange ok, registryLifecycle_processBlsToExecutionChange ok,
+    (by obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+        exact Lives.setValidator run.validatorOk run.nextOk
+          ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩)⟩)
+    computed
 
 private theorem kept_processExecutionRequests {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
@@ -818,14 +816,11 @@ private theorem credited_processBlsToExecutionChanges {body : BeaconBlockBody pr
     ∃ p c sl o sh, Credited s t p c sl ∅ o sh ∅ 0 := by
   have both : FlagKeeps s t ∧ IndexKept s t := by
     unfold processBlsToExecutionChanges at computed
-    split at computed
-    · rw [← Array.foldlM_toList] at computed
-      exact ⟨growsLaws.foldlM (fun _ _ _ ok => growsLaws.processBlsToExecutionChange ok)
-          computed,
-        indexKeptLaws.foldlM (fun _ _ _ ok => indexKeptLaws.processBlsToExecutionChange ok)
-          computed⟩
-    · cases computed
-      exact ⟨FlagKeeps.refl _, IndexKept.refl _⟩
+    rw [← Array.foldlM_toList] at computed
+    exact ⟨growsLaws.foldlM (fun _ _ _ ok => growsLaws.processBlsToExecutionChange ok)
+        computed,
+      indexKeptLaws.foldlM (fun _ _ _ ok => indexKeptLaws.processBlsToExecutionChange ok)
+        computed⟩
   exact ⟨_, _, _, _, _, Credited.of_ledger (ledger_processBlsToExecutionChanges computed)
     (kept_processBlsToExecutionChanges computed) both.1 both.2⟩
 
@@ -962,7 +957,7 @@ private theorem credited_processOperations {body : BeaconBlockBody preset fork} 
     -- The changes of credentials run as in a block before Gloas.
     have changes :
         processBlsToExecutionChanges config checks run.exited body = .ok run.changed := by
-      rw [processBlsToExecutionChanges_eq_foldlM]
+      rw [processBlsToExecutionChanges, ← Array.foldlM_toList]
       exact run.changedOk
     obtain ⟨_, _, _, _, _, five⟩ := credited_processBlsToExecutionChanges changes
     obtain ⟨_, _, _, _, _, _, _, upFive, -⟩ := credited_join upFour five

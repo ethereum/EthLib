@@ -1773,16 +1773,25 @@ theorem expectedDepositCount_of_fusaka (fulu : .fusaka ≤ fork) {before : fork 
   simp only [expectedDepositCount, fulu, ↓reduceIte]
   rfl
 
-/-- The changes of credentials of a block run in order, at every fork.
+/-- From Capella to Heze, the changes of credentials of a body are those that it holds. -/
+theorem BeaconBlockBody.credentialChanges_of_during {body : BeaconBlockBody preset fork}
+    (during : .shapella ≤ fork ∧ fork < .pq) :
+    body.credentialChanges = (body.blsToExecutionChanges during).data := by
+  simp only [BeaconBlockBody.credentialChanges, during, and_self, ↓reduceDIte]
 
-Outside Capella to Heze the block holds none, and the state stays the same. -/
-theorem processBlsToExecutionChanges_eq_foldlM {body : BeaconBlockBody preset fork} :
-    processBlsToExecutionChanges config checks state body =
-      body.credentialChanges.toList.foldlM (processBlsToExecutionChange config checks) state := by
-  unfold processBlsToExecutionChanges BeaconBlockBody.credentialChanges
-  split
-  · exact (Array.foldlM_toList ..).symm
-  · rfl
+/-- Outside Capella to Heze, a body has no change of credentials. -/
+theorem BeaconBlockBody.credentialChanges_of_not_during {body : BeaconBlockBody preset fork}
+    (outside : ¬(.shapella ≤ fork ∧ fork < .pq)) : body.credentialChanges = #[] := by
+  simp only [BeaconBlockBody.credentialChanges, outside, ↓reduceDIte]
+
+/-- A body has no change of credentials when, at a fork with them, it holds none. -/
+theorem BeaconBlockBody.credentialChanges_eq_empty {body : BeaconBlockBody preset fork}
+    (none : ∀ during : .shapella ≤ fork ∧ fork < .pq,
+      (body.blsToExecutionChanges during).data = #[]) :
+    body.credentialChanges = #[] := by
+  by_cases during : .shapella ≤ fork ∧ fork < .pq
+  · rw [credentialChanges_of_during during, none during]
+  · exact credentialChanges_of_not_during during
 
 /-- The values that the operations of a block compute from Gloas, with the checks and the steps.
 
@@ -1865,7 +1874,8 @@ theorem processOperationsGloas_steps {body : BeaconBlockBody preset fork}
     (computed : processOperationsGloas config checks state body gloas parentSlot = .ok after) :
     ∃ run : OperationsGloasRun config checks state body gloas parentSlot, after = run.result := by
   unfold processOperationsGloas at computed
-  simp only [bind_ok_iff, checkCount, ensure_ok_iff, ← Array.foldlM_toList] at computed
+  simp only [bind_ok_iff, checkCount, ensure_ok_iff, processBlsToExecutionChanges,
+    ← Array.foldlM_toList] at computed
   obtain ⟨_, deposits, _, proposers, _, attesters, _, attestations, _, exits, _, changes, _,
     payloads, proposerSlashed, proposerSlashedOk, attesterSlashed, attesterSlashedOk, attested,
     attestedOk, exited, exitedOk, changed, changedOk, paid⟩ := computed
@@ -1887,7 +1897,8 @@ theorem processOperationsGloas_eq_result {body : BeaconBlockBody preset fork}
   -- Each check of a limit passes, and each fold reads its state from the run.
   simp only [run.noDeposit, ensure, checkCount, run.proposerSlashingsBounded,
     run.attesterSlashingsBounded, run.attestationsBounded, run.voluntaryExitsBounded,
-    run.blsToExecutionChangesBounded, run.payloadAttestationsBounded, ← Array.foldlM_toList,
+    run.blsToExecutionChangesBounded, run.payloadAttestationsBounded,
+    processBlsToExecutionChanges, ← Array.foldlM_toList,
     run.proposerSlashedOk, run.attesterSlashedOk, run.attestedOk, run.exitedOk, run.changedOk,
     ↓reduceIte, pure, Except.pure, bind, Except.bind] <;>
   exact run.payloadAttestedOk

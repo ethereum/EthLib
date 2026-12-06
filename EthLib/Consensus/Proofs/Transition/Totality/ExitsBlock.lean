@@ -1001,11 +1001,8 @@ private theorem moves_operations (rates : Rates preset config)
       exitsOk, changed, changesOk, requestsOk⟩ := ok
     have changes : Moves config start ceiling 0 exited changed := by
       unfold processBlsToExecutionChanges at changesOk
-      split at changesOk
-      · rw [← Array.foldlM_toList] at changesOk
-        exact Moves.foldlM (fun _ _ _ ok => change ok) changesOk
-      · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-        exact changesOk ▸ Moves.refl _
+      rw [← Array.foldlM_toList] at changesOk
+      exact Moves.foldlM (fun _ _ _ ok => change ok) changesOk
     have requested : Moves config start ceiling (partialExitCost preset cap body) changed b := by
       split at requestsOk
       · exact moves_executionRequests rates (capped _ changed ⟨_, _, _, _, _, proposersOk,

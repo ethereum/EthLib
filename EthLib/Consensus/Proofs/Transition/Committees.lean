@@ -845,8 +845,11 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
     ← Array.foldlM_toList] at operationsOk
   obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, attested, attestedOk, _, depositedOk, _,
     exitsOk, changed, changesOk, requestsOk⟩ := operationsOk
-  simp only [processBlsToExecutionChanges, notCapella, false_and, ↓reduceDIte, pure, Except.pure,
-    Except.ok.injEq] at changesOk requestsOk
+  rw [processBlsToExecutionChanges,
+    BeaconBlockBody.credentialChanges_of_not_during fun during => notCapella during.1]
+    at changesOk
+  simp only [Array.foldlM_empty, pure, Except.pure, Except.ok.injEq]
+    at changesOk requestsOk
   subst changesOk requestsOk
   have proposers := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans
     (fun _ _ _ ok => pendingFrame_processProposerSlashing ok) proposersOk

@@ -716,11 +716,8 @@ private theorem blockKeeps_processOperations {body : BeaconBlockBody preset fork
     exitsOk, changed, changesOk, requestsOk⟩ := computed
   have changes : BlockKeeps exited changed := by
     unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processBlsToExecutionChange ok) changesOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-      exact changesOk ▸ BlockKeeps.refl _
+    rw [← Array.foldlM_toList] at changesOk
+    exact BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processBlsToExecutionChange ok) changesOk
   have requests : BlockKeeps changed after := by
     split at requestsOk
     · exact blockKeeps_processExecutionRequests requestsOk

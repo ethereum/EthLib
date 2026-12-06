@@ -296,11 +296,8 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
     depositedOk
   have changed : Stay index attested changed := by
     unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact changes (exits deposited exitsOk) changesOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-      exact changesOk ▸ exits deposited exitsOk
+    rw [← Array.foldlM_toList] at changesOk
+    exact changes (exits deposited exitsOk) changesOk
   split at requestsOk
   · refine (stay_processExecutionRequests requestsOk changed atNow fun request member => ?_).1
     rw [same]

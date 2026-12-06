@@ -667,11 +667,8 @@ At the other forks the block holds none, and the state stays the same. -/
 def processBlsToExecutionChanges (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (body : BeaconBlockBody preset fork) :
     Except TransitionError (BeaconState preset fork) :=
-  -- From Capella to Heze each change of the block, in order.
-  if during : .shapella ≤ fork ∧ fork < .pq then
-    (body.blsToExecutionChanges during).data.foldlM (processBlsToExecutionChange config checks)
-      state
-  else pure state
+  -- Each change of the block, in order.
+  body.credentialChanges.foldlM (processBlsToExecutionChange config checks) state
 
 /-- From Gloas: the state after the operations of a block.
 
@@ -691,14 +688,13 @@ def processOperationsGloas (config : Config) (checks : SignatureChecks)
   -- From PQ the block holds no change of credentials and no payload vote.
   --
   -- Their limits and their steps then have nothing to check.
-  let changes := body.credentialChanges
   let payloadAttestations := body.payloadVotes
   -- Each list holds at most its limit per block, a check that EIP-7688 asks of a progressive list.
   checkCount body.proposerSlashings.data.size preset.MAX_PROPOSER_SLASHINGS
   checkCount body.attesterSlashings.data.size preset.MAX_ATTESTER_SLASHINGS_ELECTRA
   checkCount body.attestations.data.size preset.MAX_ATTESTATIONS_ELECTRA
   checkCount body.voluntaryExits.data.size preset.MAX_VOLUNTARY_EXITS
-  checkCount changes.size preset.MAX_BLS_TO_EXECUTION_CHANGES
+  checkCount body.credentialChanges.size preset.MAX_BLS_TO_EXECUTION_CHANGES
   checkCount payloadAttestations.size preset.MAX_PAYLOAD_ATTESTATIONS
   -- The proposer slashings, the attester slashings, then the attestations.
   let state ← body.proposerSlashings.data.foldlM (processProposerSlashing config checks) state
@@ -707,7 +703,7 @@ def processOperationsGloas (config : Config) (checks : SignatureChecks)
   let state ← body.attestations.data.foldlM (processAttestation config checks · parentSlot ·) state
   -- The voluntary exits and the changes of credentials follow, and the payload attestations last.
   let state ← body.voluntaryExits.data.foldlM (processVoluntaryExit config checks) state
-  let state ← changes.foldlM (processBlsToExecutionChange config checks) state
+  let state ← processBlsToExecutionChanges config checks state body
   payloadAttestations.foldlM (processPayloadAttestation config checks · gloas ·) state
 
 /-- The state after the operations of a block. -/

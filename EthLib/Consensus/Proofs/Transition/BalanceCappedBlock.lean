@@ -689,11 +689,8 @@ private theorem rise_processOperations {body : BeaconBlockBody preset fork} {par
     exact rise_processDeposit ok (Array.getElem?_eq_some_iff.mp atNow).1) attested depositedOk
   have changed : Rise index state changed := by
     unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact changes (exits deposited exitsOk) changesOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-      exact changesOk ▸ exits deposited exitsOk
+    rw [← Array.foldlM_toList] at changesOk
+    exact changes (exits deposited exitsOk) changesOk
   split at requestsOk
   · rename_i electra
     simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at requestsOk

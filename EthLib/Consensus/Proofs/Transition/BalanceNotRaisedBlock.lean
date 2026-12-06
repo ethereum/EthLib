@@ -975,11 +975,8 @@ private theorem kept_processOperations {body : BeaconBlockBody preset fork} {par
     exact undeposited _ deposit (Array.mem_toList_iff.mp member)) attested depositedOk
   have changed : Kept index state changed := by
     unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact changes (exits deposited exitsOk) changesOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-      exact changesOk ▸ exits deposited exitsOk
+    rw [← Array.foldlM_toList] at changesOk
+    exact changes (exits deposited exitsOk) changesOk
   split at requestsOk
   · exact changed.trans (kept_processExecutionRequests requestsOk)
   · simp only [pure, Except.pure, Except.ok.injEq] at requestsOk
