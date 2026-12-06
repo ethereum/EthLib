@@ -15,10 +15,12 @@ Not yet released.
   The theorem assumes no bound on the products of the draw: a successful computation implies one (`drawFits_of_drawAccepts`).
   `prefix_of_drawAggregators` shows that the draws keep the aggregators drawn before first, in their order.
 
-- In Lean, `Consensus.computeDepositPubkey` reads a PQ deposit's 48-byte key field.
-  `isLegacyPubkey_append_iff` shows that `isLegacyPubkey` compares the first 16 bytes with `XMSS_DEPOSIT_PREFIX`.
-  `computeDepositPubkey_prefixed` recovers the original XMSS key after that prefix; `computeDepositPubkey_legacy` gives the same key as `computeLegacyXmssPubkey` for any other prefix.
-  `computeLegacyXmssPubkey` and `computeLegacyVrfRoot` hash the old key followed by `LEGACY_XMSS_PUBKEY_DOMAIN` and `LEGACY_VRF_ROOT_DOMAIN`, respectively.
+- In Lean, `Consensus/DepositPubkey.lean` reads the 48-byte key field of a PQ request, as EIP-8530 specifies.
+  `computeLegacyXmssPubkey` hashes the BLS key followed by `LEGACY_XMSS_PUBKEY_DOMAIN`.
+  `computeLegacyVrfRoot` hashes it followed by `LEGACY_VRF_ROOT_DOMAIN`.
+  `isLegacyPubkey_append_iff` (`Consensus/Proofs/DepositPubkey.lean`) shows that a key is legacy exactly when its 16-byte prefix is not `XMSS_DEPOSIT_PREFIX`.
+  `computeDepositPubkey_prefixed` recovers an XMSS key after that prefix.
+  `computeDepositPubkey_legacy` gives the derived key for any other prefix.
 
 - In Lean, `Totality/Departures.lean` counts the validators that leave the active set, and bounds the weight of the flags by that count (part of [#2601](https://github.com/ethereum/EthLib/issues/2601)).
   - `departingAt state epoch` counts the positions active at the epoch before and not at the epoch, and `departedSince state first` sums it over the epochs from a first one to the one before the current epoch.

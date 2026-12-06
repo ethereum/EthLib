@@ -82,7 +82,7 @@ def Tally.add (t : Tally) (name : String) (ok : Bool) : Tally :=
 
 /-! ## Families -/
 
-/-- Deposit key conversions on either side of the 16-byte prefix boundary. -/
+/-- The deposit key vectors: the legacy flag, XMSS key, VRF root and deposit key of each key. -/
 def depositPubkeys (root : System.FilePath) : IO Tally := do
   let mut tally : Tally := {}
   for case in ← caseDirs (root / "tests/consensus/deposit_pubkey") do
@@ -197,6 +197,9 @@ end KnownAnswers
 public def main (args : List String) : IO UInt32 := do
   -- Run it as `lake exe known-answers`, optionally followed by the repository root.
   let root : System.FilePath := args.headD "."
+  -- The Python suite also covers the shuffling, SHA-256 and trusted-setup families.
+  --
+  -- The deposit key family has no export, so it runs only here.
   let a ← KnownAnswers.report "shuffling" (KnownAnswers.shuffling root)
   let b ← KnownAnswers.report "sha256" (KnownAnswers.sha256 root)
   let c ← KnownAnswers.report "kzg-trusted-setup" KnownAnswers.kzgTrustedSetup
