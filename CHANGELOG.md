@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `pq_le_of_usePreregistration_eq_none` (`Consensus/Proofs/Transition/Preregistrations.lean`) shows that a preregistration can reject a deposit request only from PQ.
+
 - In Lean, `Consensus/Proofs/Transition/ExitStep.lean` shows the facts about exits, withdrawals and slashings that every step keeps at every fork, across the upgrade to PQ.
   `ExitStep` holds the exit, withdrawal and slashing facts of a cap step, except that a set exit epoch may fall: the upgrade to PQ lowers the exit epoch of a validator without a PQ registration to the fork epoch, unless sooner, so `CapStep` fails there.
   The exit epoch never rises and a set one stays set, a slashed validator keeps its withdrawable epoch, and a retired validator keeps both epochs.
