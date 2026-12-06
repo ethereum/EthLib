@@ -76,14 +76,17 @@ theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
 
 Nor does a creation.
 
-APPROVE writes the slots of the nonce manager in a frame transaction, by EIP-8250.
+In a frame transaction with nonce keys, APPROVE writes the slots of the nonce manager, by EIP-8250.
 
-So those are left out. -/
+That write fails with no account there.
+
+So the theorem assumes that the first frame then finds the nonce manager settled. -/
 theorem processMessageCall_ne_noAccount [LawfulGasMeter Meter]
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     (target : ∀ to, message.target = some to → to = message.currentTarget)
-    (plain : message.txEnv.frame = none) (address : Address) :
+    (hosted : ∀ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths
+      paid = .ok first → ApproveHosted fork message.txEnv first.state) (address : Address) :
     processMessageCall (Meter := Meter) chainId message state substate auths paid ≠
       .error (.state (.noAccount address)) := by
   intro h
@@ -99,18 +102,18 @@ theorem processMessageCall_ne_noAccount [LawfulGasMeter Meter]
   · rw [hprep] at h
     dsimp only at h
     -- The first frame keeps the transaction of the message.
-    have hplain : first.message.txEnv.frame = none := by
+    have hready : ApproveHosted fork first.message.txEnv first.state := by
       rw [txEnv_prepareFirstFrame hprep]
-      exact plain
+      exact hosted first hprep
     split at h
     -- A creation needs nothing: its new address gets an account when the creation starts.
     · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processCreateMessage_ne_noAccount (.of_none hplain) address h
+      · exact processCreateMessage_ne_noAccount hready address h
       · cases h
     · rename_i to hto
       rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
       · rw [target to hto] at hto
-        exact processMessage_ne_noAccount (.of_none hplain) (hosts_prepareFirstFrame hto hprep)
+        exact processMessage_ne_noAccount hready (hosts_prepareFirstFrame hto hprep)
           address h
       · cases h
 
@@ -152,7 +155,8 @@ private theorem runTransaction_ne_noAccount [LawfulGasMeter Meter]
   rcases Base.bind_eq_error h with h | ⟨output, -, h⟩
   · exact processMessageCall_ne_noAccount (message := { message with
       reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }) own
-      (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmsg]) address h
+      (fun _ _ => .of_none (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmsg]))
+      address h
   rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩
   · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
     cases hee

@@ -2167,6 +2167,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `processMessageCall_ne_noAccount` (`Execution/Proofs/Transactions/NoAccount.lean`) covers frame transactions ([#5588](https://github.com/ethereum/EthLib/issues/5588)): its hypothesis `plain` becomes `hosted`, that each first frame finds the nonce manager settled when the transaction has nonce keys (`ApproveHosted` of the first state).
+  An APPROVE with payment writes the slots of the nonce manager, by EIP-8250, and that write fails with no account there.
+  Migration: a message of no frame transaction passes `fun _ _ => .of_none plain`.
+
 - In Lean, the theorems on static messages, the supply and the burns of a run cover the frame transactions of EIP-8141 that approve no payment ([#5588](https://github.com/ethereum/EthLib/issues/5588)).
   `staticStep_instruction_of_isStatic` (`Evm/Instructions/Static.lean`), `staticTouchResult_step` (`Evm/Call/StaticMessage.lean`) and `supply_of_step_eq_next` (`Evm/Call/Burn.lean`) take `fork < .hegota ∨ NoPayment evm.message.txEnv` in place of `evm.message.txEnv.frame = none`, and `RunBurns.supply` (`Evm/Call/BurnRun.lean`) the same on `start.message.txEnv`.
   `processMessage_touchesOnly_static`, `processMessage_static`, `processMessage_sameOutside_static`, `processMessage_touches_static`, `destroyTouchedEmptyAccounts_processMessage_static` (`Evm/Call/StaticMessage.lean`), `processMessage_supplyLe`, `supplyLe_processMessage`, `supplyLe_processCreateMessage` (`Evm/Call/Supply.lean`), `supplyLe_processMessageCall` (`Transactions/Supply.lean`) and `MessageCallBurns.supply` (`Transactions/Burn.lean`) take it on `message.txEnv`.

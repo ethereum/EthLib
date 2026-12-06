@@ -54,7 +54,7 @@ private theorem systemCall_ne_noAccount (env : BlockEnvironment fork)
   simp only [systemCall_unfold] at h
   split at h <;>
   · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-    · exact Transactions.processMessageCall_ne_noAccount own rfl other h
+    · exact Transactions.processMessageCall_ne_noAccount own (fun _ _ => .of_none rfl) other h
     · cases h
 
 /-! ## The body of a block -/
