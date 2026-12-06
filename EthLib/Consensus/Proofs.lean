@@ -172,6 +172,7 @@ public import EthLib.Consensus.Proofs.Exports.Parameters
 public import EthLib.Consensus.Proofs.ForkDigest
 public import EthLib.Consensus.Proofs.ForkSchedule
 public import EthLib.Consensus.Proofs.Gossip.Attestation
+public import EthLib.Consensus.Proofs.Gossip.AttesterSlashingOrder
 public import EthLib.Consensus.Proofs.Gossip.Bid
 public import EthLib.Consensus.Proofs.Gossip.Block
 public import EthLib.Consensus.Proofs.Gossip.BlockHandler
@@ -248,6 +249,7 @@ public import EthLib.Consensus.Proofs.Transition.ActiveKept
 public import EthLib.Consensus.Proofs.Transition.AssignedProposers
 public import EthLib.Consensus.Proofs.Transition.AttestationAccepted
 public import EthLib.Consensus.Proofs.Transition.AttesterSlashingAccepted
+public import EthLib.Consensus.Proofs.Transition.AttesterSlashingEpoch
 public import EthLib.Consensus.Proofs.Transition.BalanceCappedBlock
 public import EthLib.Consensus.Proofs.Transition.BalanceCappedWithdrawals
 public import EthLib.Consensus.Proofs.Transition.BalanceDrift

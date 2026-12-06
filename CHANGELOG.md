@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `isValidIndexedAttestation_total` (`Consensus/Proofs/Transition/AttesterSlashingEpoch.lean`) states that an indexed attestation whose indices each name a validator is checked without error, at every fork and for every target epoch.
+  `indicesWellShaped` names the shape that the check asks of the indices, and `isValidIndexedAttestation_of_indicesWellShaped_eq_false` states that indices of another shape make it false.
+  `validateAttesterSlashingCheapFirst` (`Consensus/Proofs/Gossip/AttesterSlashingOrder.lean`) runs the ranges, the index shape and the slashable validator of the attester slashing topic before either validity check.
+  `validateAttesterSlashingCheapFirst_withoutReason` states that it accepts, ignores and rejects the same messages as the topic, with the same errors, when the reasons of the outcomes are dropped.
+  No rule changes.
+
 - In Lean, `EthLib.Execution.Evm.processMessage_of_disablePrecompiles` (`Execution/Proofs/Evm/Call/MessageCall.lean`) states that a message to a precompile address with precompiles off ends with no error, no output and the gas meter it started with, whatever code it carries.
   So a delegation of [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator) to a precompile address runs empty code, even when the state holds code at that address.
   `precompileAddress_of_precompiles` (same file) names the precompile that the transaction maps a code address to.
