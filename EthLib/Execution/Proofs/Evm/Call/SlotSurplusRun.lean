@@ -897,7 +897,6 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
       have hne : view.env.tx.sender ≠ message.currentTarget := fun heq => hnc (heq ▸ .inl hn)
       exact (hsenderE view hv hf hkeys trivial).trans (hset _ hne) hn hcs
 
-  
 /-- From Glamsterdam, by induction on gas, every call and creation ends as it should. -/
 private theorem pays_induction (hfork : .glamsterdam ≤ fork) (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)

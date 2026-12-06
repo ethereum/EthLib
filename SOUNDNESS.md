@@ -2661,7 +2661,7 @@ A refill of state gas can raise what a frame holds above what it started with, b
 `processMessageCall_stateGasUsed_nonneg` proves that the net state gas of the message is at least 0, so for the message of a transaction the negative case above does not arise.
 It needs a state with no fresh slot and a message that runs at its recipient, as the message of a transaction has, and no other hypothesis on the state before the transaction.
 Its proof counts the fresh slots of the accounts with a nonce or code, the only accounts where code runs, so that a rollback of a call that created an account cannot add a counted slot.
-From Hegotá, the count leaves out the fresh slots at the sender of a frame transaction that an approval starts to count once no frame can run code there, since no write reaches them again.
+From Hegotá, in a frame transaction with no nonce keys, a frame at another address than the sender leaves out the fresh slots of a sender with a nonce and no code, since no write reaches them again.
 
 `dataCost_eq_tokens` (`Execution/Proofs/Transactions/Validity.lean`) proves that from Istanbul the intrinsic price of call data is 4 gas per token of EIP-7623.
 From Pectra to BPO5 the floor counts the same tokens, at 10 gas each, by the definition of `floorTokens`.

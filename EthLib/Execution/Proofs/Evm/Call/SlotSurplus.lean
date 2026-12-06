@@ -34,29 +34,30 @@ variable {fork : Fork}
 open Classical in
 /-- The fresh slots at the sender of a frame transaction that no write can reach again.
 
-They count from Hegotá, in a transaction with no nonce keys, for a frame at another address.
+From Hegotá, with no nonce keys, they are those of a sender with a nonce and no code.
 
-The sender must then have a nonce and no code.
-
-An approval with payment raises the nonce of the sender, by EIP-8250, with no state gas.
-
-A sender with nonce 0 and no code then starts to count its fresh slots, and that is reachable.
-
-A creation at its address wipes it, its init code reverts, and the rollback keeps it created.
-
-Its old words then read as fresh, and the approval counts them.
-
-After the approval, no frame runs code at the sender again.
-
-A creation there collides with its nonce, and a call there runs its empty code.
-
-A frame already waiting there would need a nonce or code, which the approval excludes.
-
-So these slots stay as they are to the end.
-
-A frame at the sender, as its own init code, still writes them, so they count there. -/
+A frame at the sender itself counts them. -/
 noncomputable def stuckFreshSlots (fork : Fork) (txEnv : TransactionEnvironment fork)
     (here : Address) (state : TransactionState) : Finset (Address × Bytes32) :=
+  -- An approval with payment raises the nonce of the sender, by EIP-8250, with no state gas.
+  --
+  -- A sender with nonce 0 and no code then starts to count its fresh slots, and that is reachable.
+  --
+  -- A creation at its address wipes it, its init code reverts, and the rollback keeps it created.
+  --
+  -- Its old words then read as fresh, and the approval counts them.
+  --
+  -- After the approval, no frame runs code at the sender again.
+  --
+  -- A creation there collides with its nonce, and a call there runs its empty code.
+  --
+  -- A frame already waiting there would need a nonce or code, which the approval excludes.
+  --
+  -- So these slots stay as they are to the end.
+  --
+  -- A sender that had its nonce before the transaction has fresh slots that no write reaches too.
+  --
+  -- A frame at the sender, as its own init code, still writes them, so they count there.
   match txEnv.frame with
   | some view =>
     if .hegota ≤ fork ∧ view.env.tx.nonceKeys = [] ∧ here ≠ view.env.tx.sender ∧
@@ -232,6 +233,12 @@ noncomputable def slotSurplus (evm : Evm fork StateGasMeter) : Int :=
   evm.gas.stateGasUsed - STORAGE_SET_STATE_GAS *
     (((nonceOrCodeFreshSlots evm.state).card : Int) -
       (stuckFreshSlots fork evm.message.txEnv evm.message.currentTarget evm.state).card)
+
+/-- Before Hegotá, the surplus counts every fresh slot of an account with a nonce or code. -/
+theorem slotSurplus_eq_of_lt_hegota (hfork : fork < .hegota) (evm : Evm fork StateGasMeter) :
+    slotSurplus evm =
+      evm.gas.stateGasUsed - STORAGE_SET_STATE_GAS * (nonceOrCodeFreshSlots evm.state).card := by
+  simp [slotSurplus, stuckFreshSlots_of_lt_hegota hfork]
 
 /-- A frame has a surplus at least that of another with its message, under two conditions.
 

@@ -43,6 +43,20 @@ def ChildPays (caller : Evm fork StateGasMeter) (message : Message fork)
     (child : Evm fork StateGasMeter) : Prop :=
   ChildRel MessagePays caller message child ∧ ChildStuckLe caller message child
 
+/-- Before Hegotá, a message pays exactly when it pays for its slots. -/
+theorem childPays_iff_of_lt_hegota (hfork : fork < .hegota) (caller : Evm fork StateGasMeter)
+    (message : Message fork) (child : Evm fork StateGasMeter) :
+    ChildPays caller message child ↔ ChildRel MessagePays caller message child := by
+  unfold ChildPays ChildStuckLe
+  simp [stuckFreshSlots_of_lt_hegota hfork]
+
+/-- Outside a frame transaction, the stuck slots of a message never grow. -/
+theorem childStuckLe_of_none {caller child : Evm fork StateGasMeter} {message : Message fork}
+    (plain : message.txEnv.frame = none) (callerPlain : caller.message.txEnv.frame = none) :
+    ChildStuckLe caller message child := by
+  unfold ChildStuckLe
+  simp [stuckFreshSlots_of_none plain, stuckFreshSlots_of_none callerPlain]
+
 /-! ## The meter and the counted slots of the parts of a call -/
 
 /-- A refill of state gas lowers the surplus by its amount. -/
