@@ -130,7 +130,8 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
       return ⟨receipt, 0, { run with
         state := state, st := st, journal := { run.journal with warmAddresses := warm } }⟩
     | .refused => return ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, run⟩
-    | .halted => return failed budget
+    -- A halted frame keeps the read of its target.
+    | .halted => return ⟨failedReceipt budget, 0, run⟩
     | .aborted e => throw (.state e)
   -- A frame that sends value fails when its caller cannot pay it, keeping what it paid.
   let state := if frame.value ≠ 0 then state.recordAccountRead origin else state
@@ -191,12 +192,16 @@ structure FrameCheckpoint where
   /-- The loop state at the point. -/
   run : FrameRun
 
-/-- The loop state rolled back to a checkpoint, with the frames since kept as unrolled receipts. -/
+/-- The loop state rolled back to a checkpoint, with the frames since kept as unrolled receipts.
+
+The writes of the frames since go, and their reads and created accounts stay. -/
 def FrameRun.rollback (run : FrameRun) (point : FrameCheckpoint) : FrameRun :=
   -- EIP-8141: the receipts of the frames that ran keep their status and execution gas.
   --
   -- Their logs and their state gas go.
   { point.run with
+    -- EIP-7928: the accesses of the frames that unroll stay in the block access list.
+    state := run.state.restoreTxState point.run.state
     receipts := point.run.receipts ++ (run.receipts.drop point.first).map FrameReceipt.unrolled }
 
 /-- The receipts with the refills of a frame taken off the receipts of the frames that paid. -/
