@@ -156,6 +156,7 @@ def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError Cha
   -- A name in the file that no fork has is ignored.
   let read ← forkNames.mapM fun (fork, name) => do
     return (fork, ← readFork base j schedules fork name)
+  -- The base also gives the accounts whose nonces EIP-8253 bumps, which no file names.
   let config : ChainConfig := { base with
     -- The forks by block number of the base, then the named forks by time.
     -- Last come the forks by time of the base that have no name in a file.

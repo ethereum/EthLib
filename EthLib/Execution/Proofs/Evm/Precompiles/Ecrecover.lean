@@ -125,6 +125,31 @@ theorem output_verify {hash : Vector UInt8 32} {v r s : Nat}
     · exact absurd rfl h
   · exact absurd rfl h
 
+/-- The signer of a 32-byte output, 12 zero bytes then an address, is that address. -/
+theorem outputSigner_ofAddress (a : Base.Address) :
+    outputSigner ⟨(List.replicate 12 0 ++ a.toList).toArray⟩ = some a := by
+  have hs : (⟨(List.replicate 12 0 ++ a.toList).toArray⟩ : ByteArray).size = 32 := by
+    simp [ByteArray.size]
+  unfold outputSigner
+  rw [dite_eq_left hs, Option.some.injEq]
+  apply Vector.ext
+  intro i hi
+  simp only [Vector.getElem_ofFn, ByteArray.getElem_eq_getElem_data, List.getElem_toArray]
+  rw [List.getElem_append_right (by simp)]
+  simp
+
+/-- An empty output names no signer, and any other the address of a key that verifies. -/
+theorem outputSigner_output (hash : Vector UInt8 32) (v r s : Nat) :
+    (output hash v r s = ByteArray.empty ∧ outputSigner (output hash v r s) = none) ∨
+      ∃ x y : Fp, verify (.affine x y) hash r s = true ∧
+        outputSigner (output hash v r s) = some (address x y) := by
+  by_cases he : output hash v r s = ByteArray.empty
+  · refine .inl ⟨he, ?_⟩
+    rw [he]
+    rfl
+  · obtain ⟨x, y, hverify, heq⟩ := output_verify he
+    exact .inr ⟨x, y, hverify, by rw [heq, outputSigner_ofAddress]⟩
+
 /-- Completeness: the address of a key that verifies a signature comes back.
 
 It comes back for `v = 27` or for `v = 28`.
