@@ -90,7 +90,9 @@ def addedOpcodes : List (UInt8 × Fork) :=
     (0xaa, .hegota), (0xb0, .hegota), (0xb1, .hegota), (0xb2, .hegota), (0xb3, .hegota),
     (0xb4, .hegota), (0xb5, .hegota),
     -- TXTRACE and EVENTDATACOPY, EIP-7906
-    (0xb6, .hegota), (0xb7, .hegota)]
+    (0xb6, .hegota), (0xb7, .hegota),
+    -- SETCODEFROM, EIP-8298
+    (0xa7, .hegota)]
 
 /-- Each opcode is from the fork that its EIP gives, or from Frontier when it has no such EIP. -/
 theorem since_eq_addedOpcodes (op : Op) :

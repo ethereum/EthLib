@@ -68,6 +68,8 @@ inductive EvmError where
 
   It has no frame transaction, an index is out of range, or the protocol withholds the value. -/
   | unavailable
+  /-- SETCODEFROM runs as a system contract, whose code no instruction may change. -/
+  | codeChangeInSystemContract
   deriving DecidableEq
 
 /-- A constructor of the error, named in full, applied to its arguments. -/
@@ -102,6 +104,7 @@ def EvmError.reprPrec : EvmError → Nat → Std.Format
   | .unknownBlockHash number, p =>
     evmErrorFormat "unknownBlockHash" [namedArg "number" number] p
   | .unavailable, p => evmErrorFormat "unavailable" [] p
+  | .codeChangeInSystemContract, p => evmErrorFormat "codeChangeInSystemContract" [] p
 
 instance : Repr EvmError := ⟨EvmError.reprPrec⟩
 

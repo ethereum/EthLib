@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.CodeRules
+public import EthLib.Execution.Proofs.Transactions.Noninterference
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
@@ -78,11 +79,14 @@ private theorem keeps_moveEther {tx tx' : TransactionState} {sender recipient : 
 The empty account has no code. -/
 private theorem keepsCodeOrigin_destroyAccount (tx : TransactionState) (address : Address) :
     KeepsCodeOrigin tx (tx.destroyAccount address) := by
-  refine ⟨rfl, fun _ h => h, fun x => ?_⟩
+  have hr : tx.ReadsLe (tx.destroyAccount address) :=
+    ⟨fun _ h => h, fun _ _ h => TransactionState.mem_storageReads_destroyStorage_of_mem h⟩
+  refine ⟨hr, rfl, fun _ h => h, fun x => ?_⟩
+  unfold HashFrom
   rw [TransactionState.getAccount_destroyAccount]
   split
   · exact .inl rfl
-  · exact .inr (.inr rfl)
+  · exact .inr (.inr (.inl rfl))
 
 /-! ## The message and the transaction -/
 
@@ -103,7 +107,9 @@ private theorem keepsCodeOrigin_processMessageCall {Meter : Type} [GasMeter Mete
     · cases h
     · cases h
       -- A halt before the first frame keeps the writes, with new reads.
-      exact ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
+      have hr := Transactions.readsLe_prepareFirstFrame_error hprep
+      exact ⟨⟨hr.accountReads, hr.storageReads⟩, rfl, fun _ h => h,
+        fun _ => .inr (.inr (.inl rfl))⟩
   · rw [hprep] at h
     dsimp only at h
     have vfirst := Transactions.keepsCodeOrigin_prepareFirstFrame hprep
@@ -217,7 +223,8 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
       split at hmid
       · -- The wipe of the storage keeps every account, and the clear empties the code.
         have hwipe : KeepsCodeOrigin init (init.destroyStorage address) :=
-          ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
+          ⟨⟨fun _ h => h, fun _ _ h => TransactionState.mem_storageReads_destroyStorage_of_mem h⟩,
+            rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl))⟩
         exact hwipe.trans (.modifyState (fun _ hupd => by cases hupd; exact .inl rfl) hmid)
       · cases hmid
         exact keepsCodeOrigin_destroyAccount _ _
@@ -287,18 +294,21 @@ private theorem keeps_systemCall {env : BlockEnvironment fork} {block : BlockSta
 
 Each code that it wrote meets the rules of the fork, or is a delegation indicator from Pectra.
 
-Each account has no code, a written code, or the code hash it had in `pre`. -/
+Each account has no code, a written code, or the code hash that an account had in `pre`. -/
 private def Carried (pre : State) (fork : Fork) (block : BlockState) : Prop :=
   (∀ (codeHash : Hash32) (code : ByteArray), block.codeWrites[codeHash]? = some code →
     TxCodeRules fork code) ∧
     ∀ address, ((TransactionState.ofBlock block).getAccount address).codeHash = EMPTY_CODE_HASH ∨
       ((TransactionState.ofBlock block).getAccount address).codeHash ∈ block.codeWrites ∨
       ((TransactionState.ofBlock block).getAccount address).codeHash =
-        ((pre.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash
+        ((pre.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash ∨
+      -- From Hegotá, SETCODEFROM gives an account the code hash of another, by EIP-8298.
+      ∃ source, ((TransactionState.ofBlock block).getAccount address).codeHash =
+        ((pre.getAccountOptional source).getD EMPTY_ACCOUNT).codeHash
 
 /-- The block state before any write carries the codes. -/
 private theorem carried_start (pre : State) : Carried pre fork ⟨pre, ∅, ∅, ∅, ∅⟩ := by
-  refine ⟨fun _ _ h => by simp at h, fun address => .inr (.inr ?_)⟩
+  refine ⟨fun _ _ h => by simp at h, fun address => .inr (.inr (.inl ?_))⟩
   simp [TransactionState.getAccount, TransactionState.getAccountOptional,
     TransactionState.ofBlock]
 
@@ -316,7 +326,7 @@ private theorem codeWrites_incorporateTxIntoBlock (tx : TransactionState) (codeH
 private theorem Carried.incorporate {pre : State} {block : BlockState} {tx : TransactionState}
     (carried : Carried pre fork block) (keeps : Keeps fork (.ofBlock block) tx) :
     Carried pre fork tx.incorporateTxIntoBlock.parent := by
-  have hparent : tx.parent = block := keeps.1.1
+  have hparent : tx.parent = block := keeps.1.parent
   have hw : ∀ codeHash, tx.incorporateTxIntoBlock.parent.codeWrites[codeHash]? =
       tx.codeWrites[codeHash]?.or block.codeWrites[codeHash]? := fun codeHash => by
     rw [codeWrites_incorporateTxIntoBlock, hparent]
@@ -345,14 +355,32 @@ private theorem Carried.incorporate {pre : State} {block : BlockState} {tx : Tra
       rw [htx] at hc
       exact carried.1 codeHash code hc
   · rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-    rcases keeps.1.2.2 address with he | hw' | heq
+    -- A hash of the block before is carried from `pre`, for the account or for another.
+    have before : ∀ other, ((TransactionState.ofBlock block).getAccount other).codeHash =
+        EMPTY_CODE_HASH ∨
+        ((TransactionState.ofBlock block).getAccount other).codeHash ∈
+          tx.incorporateTxIntoBlock.parent.codeWrites ∨
+        ∃ source, ((TransactionState.ofBlock block).getAccount other).codeHash =
+          ((pre.getAccountOptional source).getD EMPTY_ACCOUNT).codeHash := fun other => by
+      rcases carried.2 other with he | hb | hpre | hsource
+      · exact .inl he
+      · exact .inr (.inl (mem _ (.inr hb)))
+      · exact .inr (.inr ⟨other, hpre⟩)
+      · exact .inr (.inr hsource)
+    rcases keeps.1.codeHash address with he | hw' | heq | ⟨source, -, heq⟩
     · exact .inl he
     · exact .inr (.inl (mem _ (.inl hw')))
     · rw [heq]
-      rcases carried.2 address with he | hb | hpre
+      rcases carried.2 address with he | hb | hpre | hsource
       · exact .inl he
       · exact .inr (.inl (mem _ (.inr hb)))
-      · exact .inr (.inr hpre)
+      · exact .inr (.inr (.inl hpre))
+      · exact .inr (.inr (.inr hsource))
+    · rw [heq]
+      rcases before source with he | hb | hsource
+      · exact .inl he
+      · exact .inr (.inl hb)
+      · exact .inr (.inr (.inr hsource))
 
 /-- A call that keeps the origin and the rules carries the codes once it joins the body. -/
 private theorem Carried.join {pre : State} {body body' : BodyState} {tx : TransactionState}
@@ -494,9 +522,11 @@ private theorem Carried.applyBody {pre : State} {config : ChainConfig}
 
 /-! ## The block -/
 
-/-- Each code that a block changes meets the rules of its fork.
+/-- Each code that a block changes meets the rules of its fork, or is the code of an account before.
 
 From Pectra, it may also be a delegation indicator.
+
+From Hegotá, SETCODEFROM may give an account the code of another account, by EIP-8298.
 
 An account changes its code when it is new, or when its code hash differs from the one before. -/
 theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
@@ -506,7 +536,8 @@ theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
     (changed : ∀ before, chain.state.getAccountOptional address = some before →
       before.codeHash ≠ account.codeHash)
     {code : ByteArray} (hcode : post.getCode account.codeHash = .ok code) :
-    TxCodeRules fork code := by
+    TxCodeRules fork code ∨ ∃ source before, chain.state.getAccountOptional source = some before ∧
+      before.codeHash = account.codeHash := by
   obtain ⟨-, -, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   have carried := (carried_start chain.state).applyBody hbody
   rw [State.BlockState.getAccountOptional_applyChanges] at hpost
@@ -519,24 +550,32 @@ theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
     simp only [TransactionState.getCode, he, ↓reduceIte, Except.ok.injEq] at hcode
     subst hcode
     exact .inl ⟨fun _ _ => by simp, fun _ => by simp⟩
-  rcases carried.2 address with he | hw | hpre <;> rw [hacc] at *
-  · exact empty he
+  rcases carried.2 address with he | hw | hpre | ⟨source, hsource⟩ <;> rw [hacc] at *
+  · exact .inl (empty he)
   · by_cases he : account.codeHash = EMPTY_CODE_HASH
-    · exact empty he
+    · exact .inl (empty he)
     -- A code that the block wrote is read first.
     obtain ⟨written, hwritten⟩ := Option.isSome_iff_exists.mp
       (Std.ExtTreeMap.mem_iff_isSome_getElem?.mp hw)
     simp only [TransactionState.getCode, he, ↓reduceIte, TransactionState.ofBlock,
       Std.ExtTreeMap.getElem?_empty, hwritten, Except.ok.injEq] at hcode
     subst hcode
-    exact carried.1 _ _ hwritten
+    exact .inl (carried.1 _ _ hwritten)
   · -- The code hash before the block is excluded, so the account is new with no code.
     cases hbefore : chain.state.getAccountOptional address with
     | none =>
       rw [hbefore] at hpre
-      exact empty hpre
+      exact .inl (empty hpre)
     | some before =>
       rw [hbefore] at hpre
       exact absurd hpre.symm (changed before hbefore)
+  · -- An adopted code hash is that of an account before the block, or the empty one.
+    cases hbefore : chain.state.getAccountOptional source with
+    | none =>
+      rw [hbefore] at hsource
+      exact .inl (empty hsource)
+    | some before =>
+      rw [hbefore] at hsource
+      exact .inr ⟨source, before, hbefore, hsource.symm⟩
 
 end EthLib.Execution.Blocks

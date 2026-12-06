@@ -55,9 +55,12 @@ def nonceAfter (bal : BlockAccessList) (address : Address) (base : UInt64) : UIn
 
 /-- The code hash of an account after the block, or `base`.
 
-It is the hash of the code of its last code change in the list. -/
+It is the code hash of its last code change in the list.
+
+That is the adopted code hash, if the change has one, or else the hash of its code. -/
 def codeHashAfter (bal : BlockAccessList) (address : Address) (base : Hash32) : Hash32 :=
-  (((bal.entry? address).bind (·.codeChanges.getLast?)).map fun c => keccak256 c.code).getD base
+  (((bal.entry? address).bind (·.codeChanges.getLast?)).map fun c =>
+    c.codeHash.getD (keccak256 c.code)).getD base
 
 /-- The word at a key of an account after the block: its last change in the list, or `base`. -/
 def storageAfter (bal : BlockAccessList) (address : Address) (key : Bytes32) (base : U256) :
@@ -110,9 +113,21 @@ def balances (b : AccessListBuilder) (address : Address) : Std.ExtTreeMap UInt32
 def nonces (b : AccessListBuilder) (address : Address) : Std.ExtTreeMap UInt32 Nat :=
   (b.accounts[address]?.map (·.nonceChanges)).getD ∅
 
-/-- The code changes of an account. -/
-def codes (b : AccessListBuilder) (address : Address) : Std.ExtTreeMap UInt32 ByteArray :=
-  (b.accounts[address]?.map (·.codeChanges)).getD ∅
+/-- The code hash changes of a record: each adopted code hash, and the hash of each other code. -/
+def codeHashOf (r : AccountRecord) : Std.ExtTreeMap UInt32 Hash32 :=
+  r.adoptedCodeChanges ∪ r.codeChanges.map (γ := Hash32) fun _ code => keccak256 code
+
+/-- The code hash changes of an account. -/
+def codeHashes (b : AccessListBuilder) (address : Address) : Std.ExtTreeMap UInt32 Hash32 :=
+  (b.accounts[address]?.map codeHashOf).getD ∅
+
+/-- The code hash change of a record at a position: the hash of its code, or its adopted hash. -/
+theorem getElem?_codeHashOf (r : AccountRecord) (j : UInt32) :
+    (codeHashOf r)[j]? =
+      (r.codeChanges[j]?.map (β := Hash32) keccak256).or r.adoptedCodeChanges[j]? := by
+  unfold codeHashOf
+  rw [Std.ExtTreeMap.getElem?_union]
+  exact congrArg (Option.or · _) Std.ExtTreeMap.getElem?_map
 
 /-- The changes of the word at a key of an account. -/
 def slotChanges (b : AccessListBuilder) (address : Address) (key : Bytes32) :
@@ -233,7 +248,7 @@ private theorem FieldTracks.step {α β : Type} {view : α → β}
 
 The balance and the nonce are followed as they are.
 
-The code is followed by its hash.
+The code is followed by its hash, from the codes and the adopted code hashes.
 
 The block state when the current position began is the start of the builder. -/
 structure Tracks (b : AccessListBuilder) (base now : BlockState) : Prop where
@@ -246,7 +261,7 @@ structure Tracks (b : AccessListBuilder) (base now : BlockState) : Prop where
     ((TransactionState.ofBlock base).getAccount address).nonce
     (b.startAccount address).nonce ((TransactionState.ofBlock now).getAccount address).nonce
   /-- The builder follows each code by its hash. -/
-  code : ∀ address, FieldTracks keccak256 (b.codes address) b.index
+  code : ∀ address, FieldTracks id (b.codeHashes address) b.index
     ((TransactionState.ofBlock base).getAccount address).codeHash
     (b.startAccount address).codeHash
     ((TransactionState.ofBlock now).getAccount address).codeHash
@@ -254,18 +269,21 @@ structure Tracks (b : AccessListBuilder) (base now : BlockState) : Prop where
   storage : ∀ address key, FieldTracks id (b.slotChanges address key) b.index
     ((TransactionState.ofBlock base).getStorage address key) (b.startStorage address key)
     ((TransactionState.ofBlock now).getStorage address key)
+  /-- No position of a record holds both a code and an adopted code hash. -/
+  apart : b.CodesApart
 
 /-- A builder at its start follows the block state that it starts from. -/
 theorem Tracks.init (block : BlockState) : (init block).Tracks block block :=
   ⟨fun _ => FieldTracks.empty _ _ _, fun _ => FieldTracks.empty _ _ _,
-    fun _ => FieldTracks.empty _ _ _, fun _ _ => FieldTracks.empty _ _ _⟩
+    fun _ => FieldTracks.empty _ _ _, fun _ _ => FieldTracks.empty _ _ _, codesApart_init block⟩
 
 /-- A builder that begins a later position from the present block state still follows it. -/
 theorem Tracks.beginIndex {b : AccessListBuilder} {base now : BlockState} {index : UInt32}
     (h : b.Tracks base now) (hindex : b.index < index) :
     (b.beginIndex index now).Tracks base now :=
   ⟨fun a => (h.balance a).begin hindex, fun a => (h.nonce a).begin hindex,
-    fun a => (h.code a).begin hindex, fun a k => (h.storage a k).begin hindex⟩
+    fun a => (h.code a).begin hindex, fun a k => (h.storage a k).begin hindex,
+    h.apart.beginIndex index now⟩
 
 /-- A builder follows a block state with the same accounts and storage as one it follows. -/
 theorem Tracks.congr {b : AccessListBuilder} {base now now' : BlockState}
@@ -276,7 +294,8 @@ theorem Tracks.congr {b : AccessListBuilder} {base now now' : BlockState}
       (TransactionState.ofBlock now).getStorage address key) :
     b.Tracks base now' :=
   ⟨fun a => by rw [hacc a]; exact h.balance a, fun a => by rw [hacc a]; exact h.nonce a,
-    fun a => by rw [hacc a]; exact h.code a, fun a k => by rw [hsto a k]; exact h.storage a k⟩
+    fun a => by rw [hacc a]; exact h.code a, fun a k => by rw [hsto a k]; exact h.storage a k,
+    h.apart⟩
 
 /-! ## One call -/
 
@@ -500,6 +519,23 @@ theorem recordTransaction_index {b b' : AccessListBuilder} {tx : TransactionStat
   rw [← hb'] at this
   exact ⟨(Prod.mk.inj this).1.trans hP₃.1, (Prod.mk.inj this).2.trans hP₃.2⟩
 
+/-- A record with no changes has no code hash changes. -/
+private theorem codeHashOf_empty : codeHashOf {} = ∅ := by
+  apply Std.ExtTreeMap.ext_getElem?
+  intro j
+  rw [getElem?_codeHashOf]
+  simp
+  rfl
+
+/-- The code hash change of a record at a position: the hash of its code, or its adopted hash. -/
+private theorem bind_codeHashOf (o : Option AccountRecord) (j : UInt32) :
+    (o.bind fun r => (codeHashOf r)[j]?) =
+      ((o.bind fun r => r.codeChanges[j]?).map (β := Hash32) keccak256).or
+        (o.bind fun r => r.adoptedCodeChanges[j]?) := by
+  cases o with
+  | none => rfl
+  | some r => exact getElem?_codeHashOf r j
+
 /-- A builder that records a call it can follow then follows the block state after the call. -/
 theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockState}
     {tx : TransactionState} (h : b.Tracks base block) (hfollow : Followable block tx)
@@ -579,7 +615,8 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
       · simp only [hdata, hpoint j, hw, hold, hj, ↓reduceIte]
       · simp only [hdata, hpoint b.index, hw, ↓reduceIte]
         exact hV w hw
-  refine ⟨fun a => ?_, fun a => ?_, fun a => ?_, fun a k => ?_⟩
+  refine ⟨fun a => ?_, fun a => ?_, fun a => ?_, fun a k => ?_,
+    h.apart.recordTransaction hrecord⟩
   · -- The balance.
     simp only [hidx.1, startAccount, hidx.2]
     refine hfield id (·.balanceChanges) (·.balance)
@@ -600,15 +637,34 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
     rw [hs]
   · -- The code, by its hash.
     simp only [hidx.1, startAccount, hidx.2]
-    refine hfield keccak256 (·.codeChanges) (·.codeHash)
+    refine hfield id codeHashOf (·.codeHash)
       (fun a w => if (b.startAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash then
-        (tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption else none) a _ rfl
+        (if a ∈ tx.adoptedCode then some (w.getD EMPTY_ACCOUNT).codeHash
+          else ((tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption.map (β := Hash32)
+            keccak256))
+        else none) a _ codeHashOf_empty
       (fun _ _ _ => rfl) (fun c c' a w hi hs h j => ?_) (fun w hw => ?_) (h.code a)
-    · simp only [recordAccountWrite_code_at h j, hi]
+    · rw [bind_codeHashOf, bind_codeHashOf, recordAccountWrite_code_at h j,
+        recordAccountWrite_adopted_at h j, hi]
       unfold startAccount
       rw [hs]
+      by_cases hj : j = b.index
+      · simp only [hj, ↓reduceIte]
+        by_cases hc : ((TransactionState.ofBlock b.start).getAccount a).codeHash =
+            (w.getD EMPTY_ACCOUNT).codeHash
+        · simp only [hc, ne_eq, not_true_eq_false, false_and, ↓reduceIte]
+          rfl
+        · by_cases ha : a ∈ tx.adoptedCode
+          · simp only [hc, ha, ne_eq, not_false_eq_true, not_true_eq_false, and_false, and_self,
+              ↓reduceIte]
+            rfl
+          · simp only [hc, ha, ne_eq, not_false_eq_true, and_self, ↓reduceIte, and_false]
+            cases (tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption <;> rfl
+      · simp only [hj, ↓reduceIte]
     · by_cases hc : (b.startAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash
-      · -- The write ran, so it found the code, whose hash is the new code hash.
+      · by_cases ha : a ∈ tx.adoptedCode
+        · simp [hc, ha]
+        -- The write ran, so it found the code, whose hash is the new code hash.
         obtain ⟨i, hi, hx⟩ :=
           List.getElem_of_mem (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hw)
         obtain ⟨c, c', hc₁, hstep, -⟩ := (foldlM_ok_steps (fun _ _ => True)
@@ -616,18 +672,12 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
         have hc' := foldlM_ok_invariant _ (fun _ _ _ => accountWrite_index) hP₂ hc₁
         simp only [hx] at hstep
         obtain ⟨code, hcode⟩ := recordAccountWrite_getCode hstep
-          (by simpa only [startAccount, hc'.2] using hc)
+          (by simpa only [startAccount, hc'.2] using hc) ha
         have hcode' : tx.getCode (w.getD EMPTY_ACCOUNT).codeHash = .ok code := hcode
-        rw [hcode']
-        -- The two conditions agree; the hash type differs only by its name.
-        split <;> split <;>
-          first
-          | exact congrArg some (hfollow.code a w code hw hcode')
-          | exact absurd hc ‹_›
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hc), ite_eq_left_of_eq_true _ _ (eq_true hc),
+          ite_eq_right_of_eq_false _ _ (eq_false ha), hcode']
+        exact congrArg some (hfollow.code a w code hw hcode')
       · simp only [hc, ↓reduceIte, Option.map_none]
-        split
-        · exact absurd ‹_› hc
-        · rfl
   · -- The word at a key.
     simp only [hidx.1, startStorage, hidx.2]
     have hnow : (TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getStorage a k =
@@ -750,11 +800,117 @@ theorem Tracks.nonce_build {b : AccessListBuilder} {base now : BlockState}
       List.getLast?_map, Option.map_map]
     cases r.nonceChanges.toList.getLast? <;> rfl
 
+/-- The last entry of a map is the entry at its greatest key. -/
+private theorem getLast?_toList_of_max {α : Type} {m : Std.ExtTreeMap UInt32 α} {k : UInt32}
+    {v : α} (hk : m[k]? = some v) (hmax : ∀ j ∈ m, j ≤ k) : m.toList.getLast? = some (k, v) := by
+  have hmax' : m.maxKey? = some k := by
+    rw [Std.ExtTreeMap.maxKey?_eq_some_iff_mem_and_forall]
+    refine ⟨Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (by simp [hk]), fun j hj => ?_⟩
+    have := hmax j hj
+    simp only [Ordering.isLE_iff_ne_gt, Std.compare_eq_gt]
+    exact UInt32.not_lt.mpr this
+  rw [Std.ExtTreeMap.maxKey?_eq_getLast?_keys, ← Std.ExtTreeMap.map_fst_toList_eq_keys,
+    List.getLast?_map] at hmax'
+  obtain ⟨⟨k', w⟩, hlast, hk'⟩ := Option.map_eq_some_iff.mp hmax'
+  cases hk'
+  have hmem := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp (List.mem_of_getLast? hlast)
+  rw [hk] at hmem
+  cases hmem
+  exact hlast
+
+/-- A code change in the entry of a record is a code or an adopted code hash of the record. -/
+private theorem mem_codeChanges {r : AccountRecord} {address : Address} {c : CodeChange} :
+    c ∈ (r.toChanges address).codeChanges ↔
+      (∃ code, r.codeChanges[c.index]? = some code ∧ c = ⟨c.index, code, none⟩) ∨
+        ∃ codeHash, r.adoptedCodeChanges[c.index]? = some codeHash ∧
+          c = ⟨c.index, .empty, some codeHash⟩ := by
+  simp only [AccountRecord.toChanges, List.mem_mergeSort, List.mem_append, List.mem_map,
+    Prod.exists, Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some]
+  constructor
+  · rintro (⟨j, code, hj, rfl⟩ | ⟨j, codeHash, hj, rfl⟩)
+    · exact .inl ⟨code, hj, rfl⟩
+    · exact .inr ⟨codeHash, hj, rfl⟩
+  · rintro (⟨code, hj, hc⟩ | ⟨codeHash, hj, hc⟩)
+    · exact .inl ⟨c.index, code, hj, hc.symm⟩
+    · exact .inr ⟨c.index, codeHash, hj, hc.symm⟩
+
+/-- The code hash of the last code change in the entry of a record is its last code hash change.
+
+No position of the record may hold both a code and an adopted code hash. -/
+private theorem codeChanges_getLast? (r : AccountRecord) (address : Address)
+    (apart : r.CodesApart) :
+    (r.toChanges address).codeChanges.getLast?.map (fun c => c.codeHash.getD (keccak256 c.code)) =
+      (codeHashOf r).toList.getLast?.map (·.2) := by
+  -- Each code hash change of the record comes from a change in the entry at its position.
+  have hfrom : ∀ j ∈ codeHashOf r, ∃ d ∈ (r.toChanges address).codeChanges, d.index = j := by
+    intro j hj
+    have hs := Std.ExtTreeMap.mem_iff_isSome_getElem?.mp hj
+    rw [getElem?_codeHashOf] at hs
+    cases hc : r.codeChanges[j]? with
+    | some code => exact ⟨⟨j, code, none⟩, mem_codeChanges.mpr (.inl ⟨code, hc, rfl⟩), rfl⟩
+    | none =>
+      rw [hc] at hs
+      cases ha : r.adoptedCodeChanges[j]? with
+      | none =>
+        rw [ha] at hs
+        cases hs
+      | some codeHash =>
+        exact ⟨⟨j, .empty, some codeHash⟩, mem_codeChanges.mpr (.inr ⟨codeHash, ha, rfl⟩), rfl⟩
+  cases hl : (r.toChanges address).codeChanges.getLast? with
+  | none =>
+    rw [List.getLast?_eq_none_iff] at hl
+    cases hm : (codeHashOf r).toList.getLast? with
+    | none => rfl
+    | some p =>
+      have hmem := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp (List.mem_of_getLast? hm)
+      obtain ⟨d, hd, -⟩ := hfrom p.1
+        (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (by rw [hmem]; rfl))
+      rw [hl] at hd
+      cases hd
+  | some c =>
+    -- The entry sorts its code changes by position, so the last one is at the greatest.
+    have sorted := List.pairwise_mergeSort
+      (le := fun c d : CodeChange => decide (c.index ≤ d.index))
+      (fun _ _ _ h1 h2 => by simp only [decide_eq_true_eq] at *; exact UInt32.le_trans h1 h2)
+      (fun a b => by
+        simp only [Bool.or_eq_true, decide_eq_true_eq]
+        exact UInt32.le_total a.index b.index)
+      ((r.codeChanges.toList.map fun (index, code) => (⟨index, code, none⟩ : CodeChange)) ++
+        r.adoptedCodeChanges.toList.map fun (index, codeHash) =>
+          (⟨index, .empty, some codeHash⟩ : CodeChange))
+    obtain ⟨init, hinit⟩ := List.getLast?_eq_some_iff.mp hl
+    have hle : ∀ d ∈ (r.toChanges address).codeChanges, d.index ≤ c.index := by
+      intro d hd
+      have sorted' : ((r.toChanges address).codeChanges).Pairwise
+          (fun c d : CodeChange => decide (c.index ≤ d.index)) := sorted
+      rw [hinit] at hd sorted'
+      rcases List.mem_append.mp hd with hd | hd
+      · have := List.pairwise_append.mp sorted'
+        simpa using this.2.2 d hd c (List.mem_singleton_self c)
+      · rw [List.mem_singleton.mp hd]
+        exact UInt32.le_refl _
+    have hc := List.mem_of_getLast? hl
+    -- The record holds the code hash of that change at its position.
+    have hk : (codeHashOf r)[c.index]? = some (c.codeHash.getD (keccak256 c.code)) := by
+      rw [getElem?_codeHashOf]
+      rcases mem_codeChanges.mp hc with ⟨code, hcode, hceq⟩ | ⟨codeHash, hhash, hceq⟩
+      · rw [hcode, hceq]
+        rfl
+      · have hnone : r.codeChanges[c.index]? = none := by
+          refine Std.ExtTreeMap.getElem?_eq_none fun hmem => ?_
+          exact apart c.index hmem (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (by simp [hhash]))
+        rw [hnone, hhash, hceq]
+        rfl
+    rw [getLast?_toList_of_max hk fun j hj => by
+      obtain ⟨d, hd, rfl⟩ := hfrom j hj
+      exact hle d hd]
+    rfl
+
 /-- The list of a builder that follows the block gives each code hash as it is now.
 
-The list keeps code, not code hashes.
+The list keeps code, or an adopted code hash.
 
-So the code hash is the Keccak-256 hash of the last code in the list.
+So the code hash is the adopted hash of the last code change, or the Keccak-256 hash of its code.
 
 An account with no code change in the list keeps its code hash from `base`. -/
 theorem Tracks.codeHash_build {b : AccessListBuilder} {base now : BlockState}
@@ -763,9 +919,12 @@ theorem Tracks.codeHash_build {b : AccessListBuilder} {base now : BlockState}
       b.build.codeHashAfter address
         ((TransactionState.ofBlock base).getAccount address).codeHash := by
   rw [← (h.code address).lastOr_eq]
-  simp only [BlockAccessList.codeHashAfter, entry?_build, codes, lastOr]
-  cases b.accounts[address]? <;>
-    simp [AccountRecord.toChanges, List.getLast?_map, toList_empty] <;>
+  simp only [BlockAccessList.codeHashAfter, entry?_build, codeHashes, lastOr]
+  cases hr : b.accounts[address]? with
+  | none => simp [toList_empty]
+  | some r =>
+    simp only [Option.map_some, Option.getD_some, Option.bind_some]
+    rw [codeChanges_getLast? r address (h.apart.get hr)]
     rfl
 
 /-- The list of a builder that follows the block gives each word of storage as it is now.

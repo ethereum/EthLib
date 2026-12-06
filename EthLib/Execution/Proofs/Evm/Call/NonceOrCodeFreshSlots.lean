@@ -247,6 +247,27 @@ theorem nonceOrCodeSlots_setCode (hs : SlotsOf slots P) {tx tx' : TransactionSta
   split at h <;> exact (nonceOrCodeSlots_modifyState_of_iff hs h hcode).trans
     (nonceOrCodeSlots_congr hs (fun _ => HasNonceOrCode.congr rfl) fun _ _ _ => ⟨rfl, rfl⟩)
 
+/-- A nonempty code hash adopted at an account with a nonce or code counts the same slots.
+
+The account keeps code, and no word changes. -/
+theorem nonceOrCodeSlots_adoptCode (hs : SlotsOf slots P) {tx tx' : TransactionState}
+    {address : Address} {codeHash : EthLib.Base.Hash32} (hcode : HasNonceOrCode tx address)
+    (hne : codeHash ≠ State.EMPTY_CODE_HASH) (h : tx.adoptCode fork address codeHash = .ok tx') :
+    nonceOrCodeSlots slots tx' = nonceOrCodeSlots slots tx := by
+  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
+  obtain ⟨account, hf, hself, hother⟩ := TransactionState.modifyState_eq_ok hmid
+  have hacc := Except.ok.inj hf
+  have hcode' : ∀ other, HasNonceOrCode mid other ↔ HasNonceOrCode tx other := by
+    intro other
+    by_cases ho : other = address
+    · -- The account holds the adopted code.
+      subst ho
+      exact iff_of_true (Or.inr (by rw [hself, ← hacc]; exact hne)) hcode
+    · exact HasNonceOrCode.congr (hother other ho)
+  -- The record of the adoption changes no account and no word.
+  refine Eq.trans ?_ (nonceOrCodeSlots_modifyState_of_iff hs hmid hcode')
+  exact nonceOrCodeSlots_congr hs (fun _ => HasNonceOrCode.congr rfl) fun _ _ _ => ⟨rfl, rfl⟩
+
 /-- A touch of an account counts the same slots. -/
 theorem nonceOrCodeSlots_touchAccount (hs : SlotsOf slots P) (tx : TransactionState)
     (address : Address) :
@@ -485,6 +506,13 @@ theorem nonceOrCodeFreshSlots_setCode {tx tx' : TransactionState} {address : Add
     (h : tx.setCode fork address code = .ok tx') :
     nonceOrCodeFreshSlots tx' = nonceOrCodeFreshSlots tx :=
   nonceOrCodeSlots_setCode slotsOf_freshSlots hnonce h
+
+/-- A nonempty code hash adopted at an account with a nonce or code counts the same slots. -/
+theorem nonceOrCodeFreshSlots_adoptCode {tx tx' : TransactionState} {address : Address}
+    {codeHash : EthLib.Base.Hash32} (hcode : HasNonceOrCode tx address)
+    (hne : codeHash ≠ State.EMPTY_CODE_HASH) (h : tx.adoptCode fork address codeHash = .ok tx') :
+    nonceOrCodeFreshSlots tx' = nonceOrCodeFreshSlots tx :=
+  nonceOrCodeSlots_adoptCode slotsOf_freshSlots hcode hne h
 
 /-- A touch of an account counts the same slots. -/
 theorem nonceOrCodeFreshSlots_touchAccount (tx : TransactionState) (address : Address) :

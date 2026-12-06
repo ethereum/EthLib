@@ -8,6 +8,7 @@ public import EthLib.Execution.Proofs.Evm.Instructions.LogData
 public import EthLib.Execution.Proofs.Evm.Instructions.MemoryData
 public import EthLib.Execution.Proofs.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
+public import EthLib.Execution.Evm.Instructions.SetCodeFrom
 public import EthLib.Execution.Proofs.Evm.Instructions.StackOnly
 public import EthLib.Execution.Proofs.Evm.Instructions.Storage
 public import EthLib.Execution.Proofs.Evm.Instructions.TransientStorage
@@ -131,6 +132,15 @@ theorem createdAccounts (h : before.ReadsMore after) :
 /-- Adding reads keeps the wiped addresses. -/
 theorem storageClears (h : before.ReadsMore after) :
     after.storageClears = before.storageClears := by
+  rw [h.rest]; rfl
+
+/-- Adding reads keeps every account. -/
+theorem getAccountOptional (h : before.ReadsMore after) :
+    after.getAccountOptional = before.getAccountOptional := by
+  rw [h.rest]; rfl
+
+/-- Adding reads keeps every account, read as the empty account where there is none. -/
+theorem getAccount (h : before.ReadsMore after) : after.getAccount = before.getAccount := by
   rw [h.rest]; rfl
 
 /-- Adding reads keeps the code at every code hash. -/
@@ -312,6 +322,37 @@ theorem staticStep_accessStorageKey (evm : Evm fork Meter) (address : Address) (
   obtain ⟨_, h⟩ := accessStorageKey_snd evm address key
   exact ⟨by rw [h]; exact .refl _, by rw [h], by rw [h], by rw [h], by rw [h], by rw [h],
     by rw [h], accessesLe_accessStorageKey evm address key, by rw [h]⟩
+
+omit [GasMeter Meter] in
+/-- A source of SETCODEFROM is valid in a frame exactly when it is valid with more reads. -/
+theorem validSource_of_readsMore {a b : Evm fork Meter} (h : a.state.ReadsMore b.state)
+    (source : Address) : validSource b source = validSource a source := by
+  unfold validSource
+  simp only [h.getAccountOptional, h.getCode, h.createdAccounts]
+
+omit [GasMeter Meter] in
+/-- A valid source of SETCODEFROM exists, holds code, and was not created in the transaction. -/
+theorem validSource_eq_true {evm : Evm fork Meter} {source : Address}
+    (h : validSource evm source = .ok true) :
+    (evm.state.getAccount source).codeHash ≠ State.EMPTY_CODE_HASH ∧
+      source ∉ evm.state.createdAccounts ∧
+      ∃ code, evm.state.getCode (evm.state.getAccount source).codeHash = .ok code ∧
+        code[0]? ≠ some 0xef := by
+  unfold validSource at h
+  unfold State.TransactionState.getAccount
+  split at h
+  · cases h
+  · rename_i account hacc
+    simp only [hacc, Option.getD_some]
+    split at h
+    · cases h
+    · rename_i hne
+      cases hc : evm.state.getCode account.codeHash with
+      | error e => simp [hc, bind, Except.bind, Except.mapError] at h
+      | ok code =>
+        simp only [hc, bind, Except.bind, Except.mapError, pure, Except.pure, Except.ok.injEq,
+          Bool.and_eq_true, decide_eq_true_eq, ne_eq] at h
+        exact ⟨hne, h.2, code, rfl, h.1⟩
 
 /-- An exceptional halt is a static step. -/
 theorem staticStep_exceptionalHalt (evm : Evm fork Meter) (e : EvmError) :
@@ -571,7 +612,7 @@ theorem staticStep_instruction_of_isStatic {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (static : evm.message.isStatic = true)
     (plain : evm.message.txEnv.frame = none) (h : run evm = .ok after) : StaticStep evm after := by
-  -- The instructions that give the next frame fall in eleven groups, tried in turn.
+  -- The instructions that give the next frame fall in twelve groups, tried in turn.
   unfold instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
   · exact StaticStep.of_sameContext (stackOnlyStep_sameContext hf h)
@@ -591,8 +632,9 @@ theorem staticStep_instruction_of_isStatic {op : Op}
   · exact staticStep_transientStorageStep_of_isStatic hf static h
   rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_logOpStep_of_isStatic hf static h
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_selfdestructOpStep_of_isStatic hf static h
+  rcases orElse_eq_some hrun with hf | hf
   · by_cases hop : op = .approve
     · -- APPROVE runs only in a frame transaction.
       subst hop
@@ -604,5 +646,11 @@ theorem staticStep_instruction_of_isStatic {op : Op}
         cases hv
       · cases hf
     · exact StaticStep.of_sameContext (frameStep_sameContext hf hop h)
+  · -- SETCODEFROM fails in a static frame.
+    cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+    subst hf
+    unfold setcodefromStep at h
+    rw [ite_eq_left_of_eq_true _ _ (eq_true static)] at h
+    cases h
 
 end EthLib.Execution.Evm

@@ -141,10 +141,14 @@ structure TransactionState where
 
   A rollback keeps them. -/
   storageReads : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)
+  /-- The addresses whose code hash SETCODEFROM set last, from Hegotá.
+
+  A rollback restores them, with the code hashes. -/
+  adoptedCode : Std.ExtTreeSet Address
 
 /-- A transaction with no write yet, in a block. -/
 def TransactionState.ofBlock (block : BlockState) : TransactionState :=
-  ⟨block, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅⟩
+  ⟨block, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅⟩
 
 namespace TransactionState
 
@@ -423,6 +427,20 @@ def setCode (fork : Fork) (tx : TransactionState) (address : Address) (code : By
     { tx with codeWrites := tx.codeWrites.insert codeHash code }
   -- `sigma'[a]_c = KEC(b)`.
   tx.modifyState fork address fun account => .ok { account with codeHash := codeHash }
+
+/-- Point an address to code that the state already holds, by its code hash.
+
+From Hegotá, SETCODEFROM writes only the code hash, and the address joins those that adopted code.
+
+[EIP-8298][eip8298] adds the instruction.
+
+[eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#setcodefrom
+-/
+def adoptCode (fork : Fork) (tx : TransactionState) (address : Address) (codeHash : Hash32) :
+    Except StateError TransactionState := do
+  -- `sigma'[a]_c = source.codeHash`, with no new code stored.
+  let tx ← tx.modifyState fork address fun account => .ok { account with codeHash }
+  return { tx with adoptedCode := tx.adoptedCode.insert address }
 
 /-- Clear the nonce, the code and the storage of an address, and keep its balance.
 

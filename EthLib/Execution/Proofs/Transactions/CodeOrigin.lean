@@ -31,7 +31,7 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 /-- A record of an account read keeps the origin of the code hashes. -/
 private theorem keepsCodeOrigin_recordAccountRead (tx : TransactionState) (address : Address) :
     KeepsCodeOrigin tx (tx.recordAccountRead address) :=
-  ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
+  .of_readsMore (.recordAccountRead tx address)
 
 /-- Buying gas keeps the origin of the code hashes, since it raises a nonce and takes a fee. -/
 theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}

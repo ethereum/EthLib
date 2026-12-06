@@ -123,8 +123,10 @@ theorem nonceChangeOfJson_nonceChangeJson (c : NonceChange) :
     uint32_quantityJson,
     uint64_toDigits, pure, Except.pure]
 
-/-- Every `CodeChange` reads back from its JSON object. -/
-theorem codeChangeOfJson_codeChangeJson (c : CodeChange) :
+/-- Every `CodeChange` without an adopted code hash reads back from its JSON object.
+
+The JSON schema has no field for the code hash that SETCODEFROM adopts, from Hegotá. -/
+theorem codeChangeOfJson_codeChangeJson (c : CodeChange) (plain : c.codeHash = none) :
     codeChangeOfJson (codeChangeJson c) = .ok c := by
   let pairs : List (String × Json) := [("index", quantityJson c.index.toNat),
     ("code", dataJson c.code.data.toList)]
@@ -144,6 +146,9 @@ theorem codeChangeOfJson_codeChangeJson (c : CodeChange) :
   simp only [bind, Except.bind, f0, f1,
     uint32_quantityJson,
     bytes_dataJson, pure, Except.pure]
+  cases c
+  cases plain
+  rfl
 
 /-- A `SlotChanges` value reads back from its JSON object, including an empty change list. -/
 theorem slotChangesOfJson_slotChangesJson (c : SlotChanges) :
@@ -168,8 +173,23 @@ theorem slotChangesOfJson_slotChangesJson (c : SlotChanges) :
     storageWordOfJson_wordJson,
     array_listJson_of _ storageChangeOfJson_storageChangeJson, pure, Except.pure]
 
-/-- An `AccountChanges` value reads back from its JSON object, including empty change lists. -/
-theorem accountChangesOfJson_accountChangesJson (c : AccountChanges) :
+/-- A reader recovers each item of a list that it recovers from its JSON value. -/
+private theorem array_listJson_of_mem {α : Type} (what : String) {f : Json → Read α}
+    {g : α → Json} (items : List α) (h : ∀ x ∈ items, f (g x) = .ok x) :
+    array what f (listJson g items) = .ok items := by
+  rw [array_listJson]
+  induction items with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.mapM_cons, h x List.mem_cons_self,
+      ih fun y hy => h y (List.mem_cons_of_mem _ hy)]
+    rfl
+
+/-- An `AccountChanges` value reads back from its JSON object, including empty change lists.
+
+Its code changes must have no adopted code hash. -/
+theorem accountChangesOfJson_accountChangesJson (c : AccountChanges)
+    (plain : ∀ change ∈ c.codeChanges, change.codeHash = none) :
     accountChangesOfJson (accountChangesJson c) = .ok c := by
   let pairs : List (String × Json) := [("address", dataJson c.address.toList),
     ("storageChanges", listJson slotChangesJson c.storageChanges),
@@ -214,12 +234,16 @@ theorem accountChangesOfJson_accountChangesJson (c : AccountChanges) :
     array_listJson_of _ storageWordOfJson_wordJson,
     array_listJson_of _ balanceChangeOfJson_balanceChangeJson,
     array_listJson_of _ nonceChangeOfJson_nonceChangeJson,
-    array_listJson_of _ codeChangeOfJson_codeChangeJson, pure, Except.pure]
+    array_listJson_of_mem _ _ fun x hx => codeChangeOfJson_codeChangeJson x (plain x hx),
+    pure, Except.pure]
 
-/-- Every list reads back from the JSON writer, with all account and change orders unchanged. -/
-theorem blockAccessListOfJson_blockAccessListJson (bal : BlockAccessList) :
+/-- Every list reads back from the JSON writer, with all account and change orders unchanged.
+
+Its code changes must have no adopted code hash, which the JSON schema cannot hold. -/
+theorem blockAccessListOfJson_blockAccessListJson (bal : BlockAccessList)
+    (plain : ∀ account ∈ bal, ∀ change ∈ account.codeChanges, change.codeHash = none) :
     blockAccessListOfJson (blockAccessListJson bal) = .ok bal :=
-  array_listJson_of _ accountChangesOfJson_accountChangesJson bal
+  array_listJson_of_mem _ bal fun a ha => accountChangesOfJson_accountChangesJson a (plain a ha)
 
 namespace BlockRecord
 
@@ -271,9 +295,13 @@ theorem decode_of_rawBlockAccessList_eq_ok {r : BlockRecord} {raw : ByteArray}
   have he := mapError_ok_iff.mp he
   exact ⟨bal, hb, he, Codec.decode_encode he⟩
 
-/-- The JSON and RLP answers both read back as the retained list of the record. -/
+/-- The JSON and RLP answers both read back as the retained list of the record.
+
+The retained list must hold no adopted code hash, which the JSON schema cannot hold. -/
 theorem blockAccessList_forms {r : BlockRecord} {j : Json} {raw : ByteArray}
-    (hj : r.blockAccessList = .ok j) (hr : r.rawBlockAccessList = .ok raw) :
+    (hj : r.blockAccessList = .ok j) (hr : r.rawBlockAccessList = .ok raw)
+    (plain : ∀ bal, r.accessList = some bal →
+      ∀ account ∈ bal, ∀ change ∈ account.codeChanges, change.codeHash = none) :
     ∃ bal, r.accessList = some bal ∧ blockAccessListOfJson j = .ok bal ∧
       Codec.decode raw = .ok bal := by
   obtain ⟨bal, hb, -, hd⟩ := decode_of_rawBlockAccessList_eq_ok hr
@@ -281,8 +309,8 @@ theorem blockAccessList_forms {r : BlockRecord} {j : Json} {raw : ByteArray}
     unfold blockAccessList at hj
     rw [hb] at hj
     exact (Except.ok.inj hj).symm
-  exact ⟨bal, (retainedAccessList_eq_ok_iff.mp hb).2,
-    hj ▸ blockAccessListOfJson_blockAccessListJson bal, hd⟩
+  have hsome := (retainedAccessList_eq_ok_iff.mp hb).2
+  exact ⟨bal, hsome, hj ▸ blockAccessListOfJson_blockAccessListJson bal (plain bal hsome), hd⟩
 
 /-- A block before Glamsterdam is rejected before its retained list is read. -/
 theorem retainedAccessList_of_lt {r : BlockRecord} (h : r.fork < .glamsterdam) :
@@ -376,15 +404,19 @@ theorem blockAccessList_of_resolve {v : ChainView} {p : BlockParam} {r : BlockRe
   · exact absurd rfl hp
   · simp [hr, bind, Except.bind]
 
-/-- For a non-pending query, both answers read back as the retained list of the resolved block. -/
+/-- For a non-pending query, both answers read back as the retained list of the resolved block.
+
+That list must hold no adopted code hash, which the JSON schema cannot hold. -/
 theorem blockAccessList_forms {v : ChainView} {p : BlockParam} {j : Json} {raw : ByteArray}
     (hp : p ≠ .tag .pending) (hj : v.blockAccessList p = .ok j)
-    (hr : v.rawBlockAccessList p = .ok raw) :
+    (hr : v.rawBlockAccessList p = .ok raw)
+    (plain : ∀ r, v.resolve p = .ok (some r) → ∀ bal, r.accessList = some bal →
+      ∀ account ∈ bal, ∀ change ∈ account.codeChanges, change.codeHash = none) :
     ∃ r bal, v.resolve p = .ok (some r) ∧ r.accessList = some bal ∧
       blockAccessListOfJson j = .ok bal ∧ Codec.decode raw = .ok bal := by
   obtain ⟨r, hresolve, hraw⟩ := ofBlock_eq_ok.mp hr
   rw [blockAccessList_of_resolve hp hresolve] at hj
-  obtain ⟨bal, hb, hjson, hd⟩ := r.blockAccessList_forms hj hraw
+  obtain ⟨bal, hb, hjson, hd⟩ := r.blockAccessList_forms hj hraw (plain r hresolve)
   exact ⟨r, bal, hresolve, hb, hjson, hd⟩
 
 /-- In a valid view, a retained list of a canonical block after the lowest hashes to its header. -/
@@ -446,7 +478,9 @@ theorem Valid.call_blockAccessList_answers {v : ChainView} {checkSeal : Bool}
     {i : Nat} (hi : i + 1 < v.canonical.length)
     (hp : v.resolve p = .ok (some v.canonical[i + 1]))
     (hf : .glamsterdam ≤ v.canonical[i + 1].fork) {bal : BlockAccessList}
-    (hb : v.canonical[i + 1].accessList = some bal) :
+    (hb : v.canonical[i + 1].accessList = some bal)
+    -- The JSON schema holds no code hash that SETCODEFROM adopts, from Hegotá.
+    (plain : ∀ account ∈ bal, ∀ change ∈ account.codeChanges, change.codeHash = none) :
     ∃ raw, v.call "eth_getBlockAccessList" [j] = .ok (blockAccessListJson bal) ∧
       v.call "debug_getRawBlockAccessList" [j] = .ok (dataJson raw.data.toList) ∧
       blockAccessListOfJson (blockAccessListJson bal) = .ok bal ∧
@@ -454,7 +488,7 @@ theorem Valid.call_blockAccessList_answers {v : ChainView} {checkSeal : Bool}
       BlockAccessList.check bal v.canonical[i + 1].block.header.gasLimit = .ok () ∧
       keccak256 raw = v.canonical[i + 1].block.header.blockAccessListHash hf := by
   obtain ⟨raw, hjson, hraw, hdecode, hhash⟩ := hv.blockAccessList_answers hne hi hp hf hb
-  refine ⟨raw, ?_, ?_, blockAccessListOfJson_blockAccessListJson bal, hdecode,
+  refine ⟨raw, ?_, ?_, blockAccessListOfJson_blockAccessListJson bal plain, hdecode,
     hv.check_accessList hi hf hb, hhash⟩
   · rw [call_blockAccessList hj]
     exact hjson

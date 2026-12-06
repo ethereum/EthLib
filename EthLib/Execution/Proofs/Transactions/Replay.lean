@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.Unmarked
+public import EthLib.Execution.Proofs.Transactions.NoAccount
 public import EthLib.Execution.Proofs.Transactions.Deletion
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 
@@ -147,7 +148,11 @@ theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter
   · rename_i t hsome
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    have fr := createsFresh_processMessage hrun
+    -- A call runs code only at an account that holds code.
+    have home : first.message.code.size ≠ 0 →
+        CodeOrCreated first.state first.message.currentTarget := fun hs =>
+      .inl (codeHash_prepareFirstFrame (by rw [hsome, target t hsome]) hfirst hs)
+    have fr := createsFresh_processMessage hrun home
     refine ⟨?_, fun mem => ?_, fun hd => ?_⟩
     · rw [state_ofFrame]
       exact Nat.le_trans (hn address) (fr.nonce address)
@@ -162,7 +167,7 @@ theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter
       --
       -- The sender has no code then, by EIP-3607, and no frame runs code at its address.
       · have hd' := Nat.lt_of_not_le hd
-        refine unmarked_processMessage hrun (fun heq => ?_) (plain hd') unmarked0
+        refine unmarked_processMessage hrun home (fun heq => ?_) (plain hd') unmarked0
           (accountsToDelete_ofFrame_subset _ _ _ address mem)
         rw [hcur, target t hsome] at heq
         subst heq

@@ -132,6 +132,11 @@ theorem frameStepRules_refundKept :
     .of_keepsPlain (stepRules_keepsPlain.incrementNonce evm state hn h) fun hc => by
       unfold refundSurplus clearedRefund nonceOrCodeClearedSlots
       rw [nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hc h]
+  adoptCode evm source state hv hr h :=
+    .of_keepsPlain (stepRules_keepsPlain.adoptCode evm source state hv hr h) fun hc => by
+      -- The adopted code hash is not empty, so the account keeps code, and no slot changes.
+      unfold refundSurplus clearedRefund nonceOrCodeClearedSlots
+      rw [nonceOrCodeSlots_adoptCode slotsOf_clearedSlots hc (validSource_eq_true hv).1 h]
 
 /-- The end of a successful SELFDESTRUCT keeps the refund: it adds a refund and clears no slot. -/
 theorem refundKept_finishSelfdestruct {beneficiary : Address} {refund : Nat}
@@ -389,6 +394,10 @@ private theorem depositCode_refund {snapshot : TransactionState} {evm after : Ev
     exact .inl ⟨rfl, Option.isSome_iff_ne_none.mp hs⟩
   rename_i hok
   have hnone : evm.error = none := by simpa using hok
+  -- From Hegotá, adopted code is kept with the frame as it ended.
+  split at h
+  · cases h
+    exact .inr ⟨hnone, hnone, rfl, .inl rfl⟩
   split at h
   · cases h
     exact .inl ⟨rfl, by simp⟩
@@ -570,6 +579,7 @@ private theorem frameStepRules_counterLe (hfork : fork < .istanbul) :
   tstore _ _ _ _ := Int.le_refl _
   log _ _ hsub _ _ := by rw [CounterLe, hsub]
   incrementNonce _ _ _ _ := Int.le_refl _
+  adoptCode _ _ _ _ _ _ := Int.le_refl _
 
 /-- Before Istanbul, a step never lowers the counter, when no message that it sends does. -/
 theorem counterLe_step (hfork : fork < .istanbul) {evm : Evm fork Meter}

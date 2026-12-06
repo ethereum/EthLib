@@ -87,8 +87,9 @@ private theorem prepareFirstFrame_systemMessage {fork : Fork} {Meter : Type} [Ga
 /-- From Spurious Dragon, running a system message keeps the rebuild property. -/
 private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [GasMeter Meter]
     -- From Spurious Dragon, a created account starts at nonce 1, so it may hold storage.
-    [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork) {env : BlockEnvironment fork}
-    {block : BlockState} {target : Address} {data : ByteArray} {out : CallOutput}
+    [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork) (apart : DelegationHashesApart)
+    {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
+    {out : CallOutput}
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     (delegations : DelegationsHaveNonce (.ofBlock block))
@@ -113,7 +114,7 @@ private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [G
     dsimp only at h
     obtain ⟨ended, hended, hpure⟩ := bind_ok_iff.mp h
     cases hpure
-    obtain ⟨vended, -⟩ := processMessage_rebuildState hfork vfirst hcode
+    obtain ⟨vended, -⟩ := processMessage_rebuildState hfork apart vfirst hcode
       (.inl fun hc => Bool.noConfusion (hval.symm.trans hc.1))
       (by rw [txEnv_prepareFirstFrame hprep]; rfl) hended
     have hframe_state : ∀ {r t}, (CallOutput.ofFrame ended.val r t).state = ended.val.state := by
@@ -128,9 +129,12 @@ private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [G
 
 Each code read in the block state must have its hash.
 
-That state must hold no delegation at an account with nonce 0. -/
+That state must hold no delegation at an account with nonce 0.
+
+From Hegotá, SETCODEFROM needs that no indicator has the hash of a code not starting with 0xef. -/
 theorem systemCall_rebuildState {fork : Fork} (hfork : .spuriousDragon ≤ fork)
-    {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
+    (apart : DelegationHashesApart) {env : BlockEnvironment fork} {block : BlockState}
+    {target : Address} {data : ByteArray}
     {out : SystemCallOutput}
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
@@ -141,15 +145,17 @@ theorem systemCall_rebuildState {fork : Fork} (hfork : .spuriousDragon ≤ fork)
   split at h <;>
   · obtain ⟨call, hcall, hpure⟩ := bind_ok_iff.mp h
     cases hpure
-    exact processMessageCall_systemMessage hfork code delegations hcall
+    exact processMessageCall_systemMessage hfork apart code delegations hcall
 
 /-- From Paris, a system call on the empty block state succeeds, and the builder follows it.
 
 The call goes to the beacon roots address, which holds no code there.
 
-The empty state is ready for the rebuild before and after the call. -/
+The empty state is ready for the rebuild before and after the call.
+
+It assumes that no indicator has the hash of a code not starting with 0xef. -/
 theorem exists_rebuildReady_systemCall {fork : Fork} (hfork : .paris ≤ fork)
-    (env : BlockEnvironment fork) (data : ByteArray) :
+    (env : BlockEnvironment fork) (data : ByteArray) (apart : DelegationHashesApart) :
     ∃ (block : BlockState) (out : SystemCallOutput),
       RebuildReady ⟨∅, ∅, ∅⟩ block ∧
       systemCall env block BEACON_ROOTS_ADDRESS data = .ok out ∧
@@ -199,7 +205,7 @@ theorem exists_rebuildReady_systemCall {fork : Fork} (hfork : .paris ≤ fork)
     (target := BEACON_ROOTS_ADDRESS) (data := data) hfork hcode hpre
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
   have ready : RebuildReady ⟨∅, ∅, ∅⟩ block := RebuildReady.start hcodes hdeleg
-  have valid := systemCall_rebuildState hsd hcodes hdeleg hcall
+  have valid := systemCall_rebuildState hsd apart hcodes hdeleg hcall
   -- The empty state holds no storage, so every wipe is allowed.
   have hwipes : ∀ address, WipeAllowed ⟨∅, ∅, ∅⟩ address := fun address =>
     .inr fun key => by

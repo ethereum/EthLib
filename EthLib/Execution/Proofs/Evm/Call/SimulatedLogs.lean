@@ -67,6 +67,7 @@ private theorem stepRules_logsMatch (hfork : fork ≥ .glamsterdam) :
     rw [h]
   selfdestruct _ _ h := logsMatch_finishSelfdestruct hfork h
   incrementNonce _ _ _ _ h := h
+  adoptCode _ _ _ _ _ _ h := h
   incorporate h hc := logsMatch_incorporateChild hc (h hc)
 
 /-- From Glamsterdam, calls and creations that start with equal lists end with equal lists. -/

@@ -12,6 +12,10 @@ The one exception is the address of a creation itself, which its sender checked 
 
 No nonce drops, so an account with a nonce is never created by a message.
 
+From Hegotá, SETCODEFROM also gives code to the account that runs it, by EIP-8298.
+
+So a call must run code only at an account that holds code or was created.
+
 These facts hold at every fork, whether or not the message ends with an error.
 
 The proofs about transactions use them for the sender, which has a nonce once it pays for gas.
@@ -106,19 +110,63 @@ private theorem noNewCode_finishSelfdestruct {beneficiary : Address} {refund : N
   obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
   exact noNewCode_selfdestructTransfer hst
 
-/-- Each write of a step keeps the created accounts of its transaction.
+/-- The second state has the created accounts of the first, and only one account gains code.
 
-No step gives code to an account without code. -/
+An account other than `address` has no code in the second exactly when it has none in the first.
+
+The account at `address` keeps any code it has. -/
+def NoNewCodeBut (address : Address) (tx tx' : TransactionState) : Prop :=
+  tx'.createdAccounts = tx.createdAccounts ∧
+    (∀ other, other ≠ address → ((tx'.getAccount other).codeHash = EMPTY_CODE_HASH ↔
+      (tx.getAccount other).codeHash = EMPTY_CODE_HASH)) ∧
+    ((tx'.getAccount address).codeHash = EMPTY_CODE_HASH →
+      (tx.getAccount address).codeHash = EMPTY_CODE_HASH)
+
+/-- A run that gives code to no account gives code to none but one. -/
+theorem NoNewCode.but {tx tx' : TransactionState} (address : Address) (h : NoNewCode tx tx') :
+    NoNewCodeBut address tx tx' :=
+  ⟨h.1, fun other _ => h.2 other, (h.2 address).mp⟩
+
+/-- Two runs that each give code to no account but one do so together. -/
+theorem NoNewCodeBut.trans {address : Address} {a b c : TransactionState}
+    (hab : NoNewCodeBut address a b) (hbc : NoNewCodeBut address b c) :
+    NoNewCodeBut address a c :=
+  ⟨hbc.1.trans hab.1, fun other hne => (hbc.2.1 other hne).trans (hab.2.1 other hne),
+    fun h => hab.2.2 (hbc.2.2 h)⟩
+
+/-- An adoption of a code hash other than that of empty code gives code to its address only. -/
+private theorem noNewCodeBut_adoptCode {tx tx' : TransactionState} {address : Address}
+    {codeHash : EthLib.Base.Hash32} (hne : codeHash ≠ EMPTY_CODE_HASH)
+    (h : tx.adoptCode fork address codeHash = .ok tx') : NoNewCodeBut address tx tx' := by
+  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
+  obtain ⟨account, hf, hself, hother⟩ := TransactionState.modifyState_eq_ok hmid
+  cases hf
+  refine ⟨by have := TransactionState.createdAccounts_modifyState hmid; exact this,
+    fun other ho => ?_, fun hc => ?_⟩
+  · show (mid.getAccount other).codeHash = EMPTY_CODE_HASH ↔ _
+    rw [hother other ho]
+  · change (mid.getAccount address).codeHash = EMPTY_CODE_HASH at hc
+    rw [hself] at hc
+    exact absurd hc hne
+
+/-- Each write of a step keeps the message and the created accounts of its transaction.
+
+No step gives code to an account without code, other than the current account of the frame.
+
+From Hegotá, SETCODEFROM gives that account the code hash of a valid source, by EIP-8298. -/
 theorem stepRules_noNewCode :
-    StepRules fork (fun a b : Evm fork Meter => NoNewCode a.state b.state) where
-  trans := NoNewCode.trans
-  static h := .of_getAccount h.created (getAccount_of_staticStep h)
-  sstore _ _ _ _ h := noNewCode_setStorage h
-  tstore _ _ _ _ := ⟨rfl, fun _ => .rfl⟩
-  log _ hs _ _ _ := by rw [hs]; exact NoNewCode.refl _
-  selfdestruct _ _ h := noNewCode_finishSelfdestruct h
-  incrementNonce _ _ _ h := noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h
-  incorporate h := by rw [state_incorporateChild]; exact h
+    StepRules fork (fun a b : Evm fork Meter =>
+      b.message = a.message ∧ NoNewCodeBut a.message.currentTarget a.state b.state) where
+  trans hab hbc := ⟨hbc.1.trans hab.1, hab.2.trans (by have h := hbc.2; rw [hab.1] at h; exact h)⟩
+  static h := ⟨h.message, (NoNewCode.of_getAccount h.created (getAccount_of_staticStep h)).but _⟩
+  sstore _ _ _ _ h := ⟨rfl, (noNewCode_setStorage h).but _⟩
+  tstore _ _ _ _ := ⟨rfl, (NoNewCode.refl _).but _⟩
+  log _ hs _ hm _ := ⟨hm, by rw [hs]; exact (NoNewCode.refl _).but _⟩
+  selfdestruct _ _ h := ⟨message_finishSelfdestruct h, (noNewCode_finishSelfdestruct h).but _⟩
+  incrementNonce _ _ _ h :=
+    ⟨rfl, (noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h).but _⟩
+  adoptCode _ _ _ hv _ h := ⟨rfl, noNewCodeBut_adoptCode (validSource_eq_true hv).1 h⟩
+  incorporate h := ⟨message_incorporateChild _ _, by rw [state_incorporateChild]; exact h.2⟩
 
 /-! ## The relation -/
 
@@ -191,16 +239,69 @@ theorem CreatesFresh.of_noNewCode {allowed : Address → Prop} {a b : Transactio
   code address _ hc := (h.2 address).mpr hc
   kept address _ hc := (h.2 address).mp hc
 
-/-- Each write of a step creates only fresh accounts. -/
+/-- The account at `address` holds code, or the transaction created it. -/
+def CodeOrCreated (tx : TransactionState) (address : Address) : Prop :=
+  (tx.getAccount address).codeHash ≠ EMPTY_CODE_HASH ∨ address ∈ tx.createdAccounts
+
+/-- A run that creates only fresh accounts keeps an account that holds code or was created.
+
+The account must not be allowed to lose its code. -/
+theorem CodeOrCreated.of_createsFresh {allowed : Address → Prop} {a b : TransactionState}
+    {address : Address} (h : CreatesFresh allowed a b) (hallowed : ¬allowed address)
+    (hc : CodeOrCreated a address) : CodeOrCreated b address := by
+  rcases hc with hc | hc
+  · exact .inl fun hb => hc (h.kept address hallowed hb)
+  · exact .inr (h.created address hc)
+
+/-- A run that gives code to no account but one creates only fresh accounts.
+
+That one account must hold code or have been created already. -/
+theorem CreatesFresh.of_noNewCodeBut {address : Address} {a b : TransactionState}
+    (hn : NonceLe a b) (hp : b.parent = a.parent) (h : NoNewCodeBut address a b)
+    (home : CodeOrCreated a address) : CreatesFresh (fun _ => False) a b where
+  nonce := hn
+  parent := hp
+  created x hx := by rw [h.1]; exact hx
+  fresh x hx hnot := absurd (h.1 ▸ hx) hnot
+  code x hx hc := by
+    by_cases hxa : x = address
+    · subst hxa
+      rcases home with home | home
+      · exact absurd hc home
+      · exact absurd (by rw [h.1]; exact home) hx
+    · exact (h.2.1 x hxa).mpr hc
+  kept x _ hc := by
+    by_cases hxa : x = address
+    · subst hxa
+      exact h.2.2 hc
+    · exact (h.2.1 x hxa).mp hc
+
+omit [GasMeter Meter] in
+/-- A step that changes only reads creates only fresh accounts. -/
+theorem createsFresh_of_staticStep {a b : Evm fork Meter} (h : StaticStep a b) :
+    CreatesFresh (fun _ => False) a.state b.state :=
+  .of_noNewCode h.nonceLe h.parent (.of_getAccount h.created (getAccount_of_staticStep h))
+
+/-- Each write of a step keeps the message, and creates only fresh accounts.
+
+That needs the current account of the frame to hold code or to have been created.
+
+From Hegotá, SETCODEFROM gives code to that account, by EIP-8298. -/
 theorem stepRules_createsFresh :
-    StepRules fork (fun a b : Evm fork Meter => CreatesFresh (fun _ => False) a.state b.state) :=
+    StepRules fork (fun a b : Evm fork Meter => b.message = a.message ∧
+      (CodeOrCreated a.state a.message.currentTarget →
+        CreatesFresh (fun _ => False) a.state b.state)) :=
   have T := ((stepRules_nonceLe (fork := fork) (Meter := Meter)).and stepRules_parent).and
     stepRules_noNewCode
   have conv : ∀ {a b : Evm fork Meter},
-      (NonceLe a.state b.state ∧ b.state.parent = a.state.parent) ∧ NoNewCode a.state b.state →
-        CreatesFresh (fun _ => False) a.state b.state :=
-    fun h => .of_noNewCode h.1.1 h.1.2 h.2
-  { trans := fun hab hbc => hab.trans hbc fun _ h => h.elim
+      (NonceLe a.state b.state ∧ b.state.parent = a.state.parent) ∧
+        (b.message = a.message ∧ NoNewCodeBut a.message.currentTarget a.state b.state) →
+        b.message = a.message ∧ (CodeOrCreated a.state a.message.currentTarget →
+          CreatesFresh (fun _ => False) a.state b.state) :=
+    fun h => ⟨h.2.1, .of_noNewCodeBut h.1.1 h.1.2 h.2.2⟩
+  { trans := fun hab hbc => ⟨hbc.1.trans hab.1, fun home =>
+      (hab.2 home).trans
+        (hbc.2 (by rw [hab.1]; exact home.of_createsFresh (hab.2 home) id)) fun _ h => h.elim⟩
     static := fun h => conv (T.static h)
     sstore := fun evm key value state h =>
       conv (T.sstore evm key value state h)
@@ -209,7 +310,9 @@ theorem stepRules_createsFresh :
     selfdestruct := fun beneficiary refund h => conv (T.selfdestruct beneficiary refund h)
     incrementNonce := fun evm state hn h =>
       conv (T.incrementNonce evm state hn h)
-    incorporate := fun h => by rw [state_incorporateChild]; exact h }
+    adoptCode := fun evm source state hv hr h => conv (T.adoptCode evm source state hv hr h)
+    incorporate := fun h =>
+      ⟨message_incorporateChild _ _, by rw [state_incorporateChild]; exact h.2⟩ }
 
 /-- A successful APPROVE gives code to no account and creates no account. -/
 theorem createsFresh_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
@@ -290,6 +393,12 @@ private theorem prepareCreation_eq {state prepared : TransactionState} {address 
       fun other hne => (hother other hne).trans rfl⟩
   · cases hp
     exact ⟨rfl, fun _ _ => rfl⟩
+
+/-- A preparation of a creation adds its address to the created accounts. -/
+theorem mem_createdAccounts_prepareCreation {state prepared : TransactionState}
+    {address : Address} (hp : prepareCreation fork state address = .ok prepared) :
+    address ∈ prepared.createdAccounts :=
+  (prepareCreation_eq hp).1 ▸ Std.ExtTreeSet.mem_insert_self
 
 /-- A preparation of a creation creates only its own address.
 
@@ -410,7 +519,29 @@ theorem createsFresh_messageCode_resume {evm caller child after : Evm fork Meter
   · rw [same.code, code_incorporateChild]
     exact hcaller.2.2
 
+/-- A frame runs code only at an account that holds code or that its transaction created. -/
+abbrev CodeAtCodeOrCreated (evm : Evm fork Meter) : Prop :=
+  evm.code.size ≠ 0 → CodeOrCreated evm.state evm.message.currentTarget
+
+/-- A call that a step sends runs code only at an account that holds code or was created.
+
+The frame that sends it must run code only at such an account in the state of the caller.
+
+The caller must create only fresh accounts from that frame. -/
+theorem codeOrCreated_of_step_child {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hinv : CodeAtCodeOrCreated evm) (h : step fork evm = .ok (.child caller message resume))
+    (hcf : CreatesFresh (fun _ => False) evm.state caller.state) (call : message.target ≠ none) :
+    message.code.size ≠ 0 → CodeOrCreated caller.state message.currentTarget := fun hne => by
+  -- A call runs at the current account, or runs code only at an account with code.
+  rcases step_eq_child_staticCode h call with heq | hstatic
+  · rw [heq]
+    exact (hinv (code_size_ne_zero_of_step_child h)).of_createsFresh hcf id
+  · exact CodeOrCreated.of_createsFresh hcf id (.inl (hstatic hne))
+
 /-- Every call that returns a frame creates only fresh accounts, a creation also its own address.
+
+A call that runs code must run it at an account that holds code or was created.
 
 That holds at every fork.
 
@@ -419,65 +550,105 @@ theorem createsFresh_processMessage_induction [LawfulGasMeter Meter] (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        CreatesFresh (fun _ => False) state ended.val.state) ∧
+        (message.code.size ≠ 0 → CodeOrCreated state message.currentTarget) →
+        CreatesFresh (fun _ => False) state ended.val.state ∧ ended.val.message = message) ∧
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         CreatesFresh (· = message.currentTarget) state ended.val.state) := by
   have T := (stepRules_createsFresh (fork := fork) (Meter := Meter)).and stepRules_messageCode
-  have steps : ∀ {evm : Evm fork Meter} {result : StepResult fork Meter}, True →
-      step fork evm = .ok result →
-      StepResult.Keeps
-        (fun a b => CreatesFresh (fun _ => False) a.state b.state ∧
-          b.message = a.message ∧ b.code = a.code)
-        (ChildRelByKind
-          (fun message state _ _ ended =>
-            CreatesFresh (fun _ => False) state ended.state ∧ ended.message = message)
-          (fun message state _ _ ended =>
-            CreatesFresh (· = message.currentTarget) state ended.state))
-        evm result := by
-    intro evm result _ h
-    have r := T.step_of_approve (fun _ ha => ⟨createsFresh_approveStep ha,
+  -- Two frames keep the message and the code, and create only fresh accounts.
+  --
+  -- That needs the first to run code only at an account that holds code or was created.
+  let R : Evm fork Meter → Evm fork Meter → Prop := fun a b =>
+    b.message = a.message ∧ b.code = a.code ∧
+      (CodeAtCodeOrCreated a → CreatesFresh (fun _ => False) a.state b.state)
+  let Mcall : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop :=
+    fun message state _ _ ended =>
+      (message.code.size ≠ 0 → CodeOrCreated state message.currentTarget) →
+        CreatesFresh (fun _ => False) state ended.state ∧ ended.message = message
+  let Mcreate : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop :=
+    fun message state _ _ ended => CreatesFresh (· = message.currentTarget) state ended.state
+  have ofStatic : ∀ {a b : Evm fork Meter}, StaticStep a b → R a b :=
+    fun h => ⟨h.message, h.code, fun _ => createsFresh_of_staticStep h⟩
+  have keeps : ∀ {a b : Evm fork Meter}, CodeAtCodeOrCreated a → R a b →
+      CodeAtCodeOrCreated b := fun ha hab hs => by
+    rw [hab.1]
+    exact (ha (hab.2.1 ▸ hs)).of_createsFresh (hab.2.2 ha) id
+  have steps : ∀ {evm : Evm fork Meter} {result : StepResult fork Meter},
+      CodeAtCodeOrCreated evm → step fork evm = .ok result →
+        StepResult.Keeps R (ChildRelByKind Mcall Mcreate) evm result := by
+    intro evm result hinv h
+    -- A frame without code stops at once.
+    by_cases hsize : evm.code.size = 0
+    · have h' := h
+      unfold step stepWith at h'
+      dsimp (config := { zeta := false }) only [id] at h'
+      simp only [hsize, Nat.not_lt_zero, ↓reduceDIte, stopStep, Functor.map, Except.map,
+        Except.ok.injEq] at h'
+      subst h'
+      exact ofStatic (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
+    have home := hinv hsize
+    have r := T.step_of_approve (fun _ ha => ⟨⟨(approveStep_eq_ok ha).2.1,
+      fun _ => createsFresh_approveStep ha⟩,
       (approveStep_eq_ok ha).2.1, (approveStep_eq_ok ha).2.2.1⟩) h
     cases result with
-    | next after => exact r
+    | next after => exact ⟨r.2.1, r.2.2, fun _ => r.1.2 home⟩
     | child caller message resume =>
-      exact ⟨r.1, fun child after hres hc => createsFresh_messageCode_resume h hres r.1
-        (hc.mono (fun _ _ _ _ _ h => h.1) (fun _ _ _ _ _ h => h))⟩
-  have both := processMessage_rel_byKind (fork := fork) (Meter := Meter)
-    (R := fun a b => CreatesFresh (fun _ => False) a.state b.state ∧
-      b.message = a.message ∧ b.code = a.code)
-    (Inv := fun _ => True)
-    (Mcall := fun message state _ _ ended =>
-      CreatesFresh (fun _ => False) state ended.state ∧ ended.message = message)
-    (Mcreate := fun message state _ _ ended =>
-      CreatesFresh (· = message.currentTarget) state ended.state)
-    T.refl T.trans (fun _ _ => trivial)
-    (fun evm error _ => T.static (staticStep_exceptionalHalt evm error))
+      have hcf : CreatesFresh (fun _ => False) evm.state caller.state := r.1.1.2 home
+      refine ⟨⟨r.1.2.1, r.1.2.2, fun _ => hcf⟩, fun child after hres hc => ?_⟩
+      have hchild : ChildRelByKind (Meter := Meter)
+          (fun _ state _ _ ended => CreatesFresh (fun _ => False) state ended.state)
+          (fun message state _ _ ended =>
+            CreatesFresh (· = message.currentTarget) state ended.state)
+          caller message child := by
+        unfold ChildRelByKind ChildRel at hc ⊢
+        rcases ht : message.target with _ | target
+        · simp only [ht] at hc ⊢
+          exact hc
+        · simp only [ht] at hc ⊢
+          exact (hc (codeOrCreated_of_step_child hinv h hcf (by simp [ht]))).1
+      obtain ⟨hf, hm, hcode⟩ :=
+        createsFresh_messageCode_resume h hres ⟨hcf, r.1.2.1, r.1.2.2⟩ hchild
+      exact ⟨hm, hcode, fun _ => hf⟩
+  have both := processMessage_rel_byKind (fork := fork) (Meter := Meter) (R := R)
+    (Inv := CodeAtCodeOrCreated) (Mcall := Mcall) (Mcreate := Mcreate)
+    (fun evm => ofStatic (.refl evm))
+    (fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.1.trans hab.2.1, fun ha =>
+      (hab.2.2 ha).trans (hbc.2.2 (keeps ha hab)) fun _ h => h.elim⟩)
+    keeps
+    (fun evm error _ => ofStatic (staticStep_exceptionalHalt evm error))
     steps
-    (fun _ _ => T.sameContext ⟨rfl, rfl, rfl, rfl⟩)
-    (fun h _ => T.static (staticStep_runPrecompile h))
-    (fun {_ state _ _ _ _ ended} hentry hrun =>
-      ⟨createsFresh_rollbackOnError hentry (hrun trivial).1,
-        (message_rollbackOnError state ended).trans (hrun trivial).2.1⟩)
-    (fun hp hm hd => createsFresh_depositCode hp hm.1 (congrArg (·.currentTarget) hm.2) hd)
+    (fun _ _ => ofStatic (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩))
+    (fun h _ => ofStatic (staticStep_runPrecompile h))
+    (fun {_ state _ _ _ _ ended} hentry hrun home => by
+      -- The frame starts from the state that the message enters, which keeps the account.
+      have hstart := fun hs => (home hs).of_createsFresh (createsFresh_entered hentry) id
+      have hr := hrun hstart
+      exact ⟨createsFresh_rollbackOnError hentry (hr.2.2 hstart),
+        (message_rollbackOnError state ended).trans hr.1⟩)
+    (fun hp hm hd => by
+      -- Init code runs at the address of the creation, which the preparation created.
+      have hm := hm fun _ => .inr (mem_createdAccounts_prepareCreation hp)
+      exact createsFresh_depositCode hp hm.1 (congrArg (·.currentTarget) hm.2) hd)
     n
-  exact ⟨fun message state substate meter held hn ended h =>
-      (both.1 message state substate meter held hn ended h).1,
-    both.2⟩
+  exact both
 
 /-- A call that returns a frame creates only accounts with nonce 0 and no code at its start.
 
 It gives code to no account without code that it does not create, and takes code from none.
 
+A call that runs code must run it at an account that holds code or was created.
+
 That holds at every fork, whether or not the call ends with an error. -/
 theorem createsFresh_processMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
-    (h : processMessage fork message state substate meter held = .ok ended) :
+    (h : processMessage fork message state substate meter held = .ok ended)
+    (home : message.code.size ≠ 0 → CodeOrCreated state message.currentTarget) :
     CreatesFresh (fun _ => False) state ended.val.state :=
-  (createsFresh_processMessage_induction message.gas).1 message state substate meter held rfl
-    ended h
+  ((createsFresh_processMessage_induction message.gas).1 message state substate meter held rfl
+    ended h home).1
 
 /-- A creation that returns a frame creates only its own address and fresh accounts.
 

@@ -331,6 +331,10 @@ private theorem depositCode_slots {snapshot : TransactionState}
   · rename_i hs
     cases h
     exact .inl ⟨rfl, .inl ⟨Option.isSome_iff_ne_none.mp hs, rfl⟩⟩
+  -- An account whose init code adopted code keeps the state and the gas, by EIP-8298.
+  split at h
+  · cases h
+    exact .inr (.inl ⟨rfl, rfl⟩)
   split at h
   · cases h
     exact .inl ⟨rfl, .inr rfl⟩

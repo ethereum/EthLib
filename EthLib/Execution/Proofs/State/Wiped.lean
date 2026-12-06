@@ -83,6 +83,13 @@ theorem keptOrWiped_incrementNonce {other : Address}
     (h : tx.incrementNonce fork other = .ok tx') : KeptOrWiped address tx tx' :=
   keptOrWiped_modifyState h
 
+/-- An adoption of code keeps the storage of every address, or wipes it by a deletion. -/
+theorem keptOrWiped_adoptCode {other : Address} {codeHash : Hash32}
+    (h : tx.adoptCode fork other codeHash = .ok tx') : KeptOrWiped address tx tx' := by
+  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
+  have := keptOrWiped_modifyState (address := address) hmid
+  exact this
+
 /-- A new balance keeps the storage of every address, or wipes it by a deletion. -/
 theorem keptOrWiped_setAccountBalance {other : Address} {amount : U256}
     (h : tx.setAccountBalance fork other amount = .ok tx') : KeptOrWiped address tx tx' :=
@@ -297,6 +304,16 @@ theorem keptOrWipedEmpty_incrementNonce {other : Address}
   keptOrWipedEmpty_modifyState h fun _ account hf hn _ _ => by
     cases hf
     simp at hn
+
+/-- An adoption of a code hash that is not empty keeps the storage of `address`. -/
+theorem keptOrWipedEmpty_adoptCode {other : Address} {codeHash : Hash32}
+    (hne : codeHash ≠ EMPTY_CODE_HASH) (h : tx.adoptCode fork other codeHash = .ok tx') :
+    KeptOrWipedEmpty address tx tx' := by
+  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
+  have := keptOrWipedEmpty_modifyState (address := address) hmid
+  exact this fun _ account hf _ hc _ => by
+    cases hf
+    exact absurd hc hne
 
 /-- New code keeps the storage of `address`, or wipes it from an empty account.
 

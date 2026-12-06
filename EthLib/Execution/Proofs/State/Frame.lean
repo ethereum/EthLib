@@ -420,6 +420,14 @@ theorem parent_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address
     (h : tx.incrementNonce fork address = .ok tx') : tx'.parent = tx.parent :=
   parent_modifyState h
 
+/-- An adoption of code keeps the block of the state. -/
+theorem parent_adoptCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    {codeHash : Hash32} (h : tx.adoptCode fork address codeHash = .ok tx') :
+    tx'.parent = tx.parent := by
+  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
+  have := parent_modifyState hmid
+  exact this
+
 /-- A successful write of the code of an address keeps the block of the state. -/
 theorem parent_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') :

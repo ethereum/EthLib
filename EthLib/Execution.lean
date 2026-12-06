@@ -9,6 +9,7 @@ public import EthLib.Execution.History
 public import EthLib.Execution.Network
 public import EthLib.Execution.Rpc
 public import EthLib.Execution.State
+public import EthLib.Execution.SystemContracts
 public import EthLib.Execution.Transactions
 public import EthLib.Execution.Trie
 

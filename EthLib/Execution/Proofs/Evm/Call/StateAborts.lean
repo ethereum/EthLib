@@ -267,6 +267,15 @@ private theorem fine_selfdestructOpStep [LawfulGasMeter Meter] {op : Op}
   simp only [selfdestructStep, finishSelfdestruct]
   fine
 
+/-- SETCODEFROM is fine. -/
+private theorem fine_setcodefromOpStep [LawfulGasMeter Meter] {op : Op}
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hstep : setcodefromOpStep fork op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
+  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hstep
+  subst hstep
+  simp only [setcodefromStep, validSource]
+  fine
+
 /-- Each instruction of a frame transaction is fine. -/
 private theorem fine_frameStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -304,9 +313,11 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
   · exact fine_transientStorageStep hf evm
   rcases orElse_eq_some hrun with hf | hrun
   · exact fine_logOpStep hf evm
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact fine_selfdestructOpStep hf evm
+  rcases orElse_eq_some hrun with hf | hf
   · exact fine_frameStep hf evm
+  · exact fine_setcodefromOpStep hf evm
 
 /-! ## The calls and the creations -/
 

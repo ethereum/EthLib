@@ -431,6 +431,25 @@ theorem frameStep_covers {op : Op}
       omega
   · cases hf
 
+/-- SETCODEFROM had the gas left for its price: it pays for the source before it reads it. -/
+theorem setcodefromStep_covers {evm after : Evm fork StateGasMeter}
+    (h : setcodefromStep fork evm = .ok after) :
+    externalBaseCost fork false ≤ GasMeter.gasLeft evm.gas := by
+  unfold setcodefromStep at h
+  by_cases hs : evm.message.isStatic = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
+  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
+  obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  obtain ⟨_, h2, -⟩ := Base.bind_ok_iff.mp h
+  have := pops_covers ((gas_accessAddress _ _).trans (gas_popWord h1)) h2
+  exact Nat.le_trans (externalBaseCost_le _ _) this
+
 /-- Each instruction that gives the next frame had the gas left for its price, or halted. -/
 theorem instruction_covers {op : Op}
     {run : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
@@ -482,11 +501,15 @@ theorem instruction_covers {op : Op}
     rw [gas_popTopics h3, gas_popWord h2, gas_popWord h1] at this
     simp only [Op.constantGas, logCost] at this ⊢
     omega
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     exact selfdestructStep_covers h
+  rcases orElse_eq_some hrun with hf | hf
   · exact .inl (frameStep_covers hf h)
+  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+    subst hf
+    exact .inl (setcodefromStep_covers h)
 
 /-! ## The calls and the creations -/
 

@@ -9,7 +9,7 @@ Many facts about a message are relations between two frames, such as a block tha
 
 Most steps keep the state and the substate up to the records of their reads.
 
-Only a few writes change more: storage, transient storage, a log, SELFDESTRUCT and a nonce.
+Only a few writes change more: storage, transient storage, a log, SELFDESTRUCT, nonces, code hashes.
 
 A relation that holds of each of these holds of every step, every run and every message.
 -/
@@ -68,6 +68,13 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
   incrementNonce : ∀ (evm : Evm fork Meter) (state : TransactionState),
     (evm.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE →
     evm.state.incrementNonce fork evm.message.currentTarget = .ok state → R evm { evm with state }
+  /-- The adoption of the code hash of a valid source by the frame's account keeps the relation.
+
+  From Hegotá, SETCODEFROM makes this write. -/
+  adoptCode : ∀ (evm : Evm fork Meter) (source : Address) (state : TransactionState),
+    validSource evm source = .ok true → source ∈ evm.state.accountReads →
+    evm.state.adoptCode fork evm.message.currentTarget (evm.state.getAccount source).codeHash =
+      .ok state → R evm { evm with state }
 
 /-- The rules for a relation `R` of two frames to hold of every step other than SELFDESTRUCT.
 
@@ -118,6 +125,7 @@ theorem stepRules_messageCode :
   log _ _ _ hm hc := ⟨hm, hc⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, code_finishSelfdestruct h⟩
   incrementNonce _ _ _ _ := ⟨rfl, rfl⟩
+  adoptCode _ _ _ _ _ _ := ⟨rfl, rfl⟩
   incorporate _ := ⟨message_incorporateChild _ _, code_incorporateChild _ _⟩
 
 /-- APPROVE never succeeds in a frame of no frame transaction. -/
@@ -189,6 +197,75 @@ theorem tstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
     exact rules.trans (rules.sameContext ((popWord_sameContext h1).trans
       ((popWord_sameContext h2).trans (chargeGas_sameContext h3)))) (rules.tstore _ _ _ _)
 
+/-- A successful SETCODEFROM keeps the relation. -/
+theorem setcodefromStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
+    (h : Evm.setcodefromStep fork evm = .ok after) : R evm after := by
+  unfold Evm.setcodefromStep at h
+  -- A static frame and the frame of a system contract halt.
+  by_cases hs : evm.message.isStatic = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
+  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
+  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+  -- The pop, the access, the charge and the read of the source add only reads.
+  have c3 : StaticStep evm (recordAccountRead e3 (toAddressMasked w)) :=
+    (((StaticStep.of_sameContext (popWord_sameContext h1)).trans
+      (staticStep_accessAddress e1 _)).trans
+      (StaticStep.of_sameContext (chargeGas_sameContext h3))).trans
+      (staticStep_recordAccountRead _ _)
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  · obtain ⟨valid, hvalid, h⟩ := Base.bind_ok_iff.mp h
+    split at h
+    · -- An invalid source pushes 0 and changes nothing.
+      obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact rules.static ((c3.trans (.of_sameContext (pushWord_sameContext h4))).advance)
+    · have hv : validSource (recordAccountRead e3 (toAddressMasked w)) (toAddressMasked w) =
+          .ok true := by
+        cases valid <;> simp_all
+      obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+      have c5 : StaticStep evm (recordAccountRead e5 e5.message.currentTarget) :=
+        (c3.trans (.of_sameContext (chargeGas_sameContext h5))).trans
+          (staticStep_recordAccountRead _ _)
+      split at h
+      · -- A new code hash is written once paid.
+        obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
+        obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
+        obtain ⟨e9, h9, h⟩ := Base.bind_ok_iff.mp h
+        cases h9
+        obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+        cases h
+        refine rules.trans ?_ (rules.static (.advance (.of_sameContext (pushWord_sameContext h7))))
+        have c8 : StaticStep evm e8 := c5.trans (.of_sameContext (chargeGas_sameContext h8))
+        -- The steps after the read of the source add only reads, so the source stays valid.
+        have m8 : StaticStep (recordAccountRead e3 (toAddressMasked w)) e8 :=
+          ((StaticStep.of_sameContext (chargeGas_sameContext h5)).trans
+            (staticStep_recordAccountRead _ _)).trans
+            (.of_sameContext (chargeGas_sameContext h8))
+        have m58 : StaticStep (recordAccountRead e5 e5.message.currentTarget) e8 :=
+          .of_sameContext (chargeGas_sameContext h8)
+        refine rules.trans (rules.static c8) (rules.adoptCode e8 (toAddressMasked w) st ?_ ?_ ?_)
+        · rw [validSource_of_readsMore m8.tracker]
+          exact hv
+        · -- The source was read before the charges.
+          exact m8.tracker.accountReads _
+            ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl))
+        · rw [m58.message, m58.tracker.getAccount] at *
+          exact Base.mapError_ok_iff.mp hst
+      · obtain ⟨e9, h9, h⟩ := Base.bind_ok_iff.mp h
+        cases h9
+        obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+        cases h
+        exact rules.trans (rules.static c5)
+          (rules.static (.advance (.of_sameContext (pushWord_sameContext h7))))
+  · exact rules.static (c3.trans (staticStep_exceptionalHalt _ _))
+
 /-- Each successful instruction that gives the next frame keeps the relation.
 
 Its opcode must not be SELFDESTRUCT.
@@ -226,9 +303,10 @@ theorem instruction_of_approve (rules : FrameStepRules fork R) {op : Op}
     subst hf
     obtain ⟨log, -, -, hm, hc, hs, hsub⟩ := logStep_eq_ok h
     exact rules.log log hs hsub hm hc
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     exact absurd rfl ordinary
+  rcases orElse_eq_some hrun with hf | hf
   · by_cases hop : op = .approve
     · subst hop
       simp only [frameStep] at hf
@@ -237,6 +315,9 @@ theorem instruction_of_approve (rules : FrameStepRules fork R) {op : Op}
         exact approve _ h
       · cases hf
     · exact rules.sameContext (frameStep_sameContext hf hop h)
+  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+    subst hf
+    exact rules.setcodefromStep h
 
 /-- Each successful instruction that gives the next frame keeps the relation.
 
@@ -589,6 +670,8 @@ theorem and {S : Evm fork Meter → Evm fork Meter → Prop} (r : StepRules fork
     ⟨r.selfdestruct beneficiary refund h, s.selfdestruct beneficiary refund h⟩
   incrementNonce evm state hn h :=
     ⟨r.incrementNonce evm state hn h, s.incrementNonce evm state hn h⟩
+  adoptCode evm source state hv hr h :=
+    ⟨r.adoptCode evm source state hv hr h, s.adoptCode evm source state hv hr h⟩
   incorporate h := ⟨r.incorporate h.1, s.incorporate h.2⟩
 
 /-- A successful SELFDESTRUCT keeps the relation. -/
@@ -1160,6 +1243,17 @@ theorem step_eq_child_currentRead {evm caller : Evm fork Meter} {message : Messa
     (h : step fork evm = .ok (.child caller message resume)) :
     message.currentTarget ∈ caller.state.accountReads :=
   (sends_step h).2.2.2.1
+
+/-- A step that sends a message runs code. -/
+theorem code_size_ne_zero_of_step_child {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume)) : evm.code.size ≠ 0 := by
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
+  split at h
+  · omega
+  · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
+    cases h
 
 /-- The frame that resumes after a message has the context of the caller that takes in the child.
 

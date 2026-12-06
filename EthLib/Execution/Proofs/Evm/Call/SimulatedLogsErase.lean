@@ -677,6 +677,16 @@ private theorem selfdestructOpStep_keeps {op : Op}
   subst hstep
   exact selfdestructStep_keeps
 
+/-- The instruction of SETCODEFROM keeps the logs in front. -/
+private theorem setcodefromOpStep_keeps {op : Op}
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hstep : setcodefromOpStep fork op = some run) : Keeps run := by
+  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hstep
+  subst hstep
+  intro logs evm
+  simp only [setcodefromStep, validSource]
+  prepend_free
+
 /-- Each instruction of a frame transaction keeps the logs in front. -/
 private theorem frameStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -713,9 +723,11 @@ private theorem instruction_keeps {op : Op}
   · exact transientStorageStep_keeps hf
   rcases orElse_eq_some hrun with hf | hrun
   · exact logOpStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact selfdestructOpStep_keeps hf
+  rcases orElse_eq_some hrun with hf | hf
   · exact frameStep_keeps hf
+  · exact setcodefromOpStep_keeps hf
 
 /-! ## Calls and creations keep the logs in front -/
 

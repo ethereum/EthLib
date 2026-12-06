@@ -477,6 +477,14 @@ theorem incrementNonce_isOk (fork : Fork) (tx : TransactionState) (address : Add
     ∃ tx', tx.incrementNonce fork address = .ok tx' :=
   modifyState_isOk rfl
 
+/-- An adoption of code always succeeds. -/
+theorem adoptCode_isOk (fork : Fork) (tx : TransactionState) (address : Address)
+    (codeHash : Hash32) : ∃ tx', tx.adoptCode fork address codeHash = .ok tx' := by
+  obtain ⟨mid, hmid⟩ := modifyState_isOk (fork := fork) (tx := tx) (address := address)
+    (f := fun account => .ok { account with codeHash }) rfl
+  refine ⟨{ mid with adoptedCode := mid.adoptedCode.insert address }, ?_⟩
+  simp only [adoptCode, hmid, bind, Except.bind, pure, Except.pure]
+
 /-! ## The record of reads -/
 
 /-- A record of an account read changes no read of the state. -/
@@ -655,6 +663,28 @@ theorem createdAccounts_moveEther {fork : Fork} {tx tx' : TransactionState}
   · simp [hmid, bind, Except.bind] at h
   · simp only [hmid, bind, Except.bind] at h
     rw [createdAccounts_modifyState h, createdAccounts_modifyState hmid]
+
+/-- An adoption of code is a change of the code hash, then a record of the address.
+
+SETCODEFROM makes it, from Hegotá. -/
+theorem adoptCode_eq_ok {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    {codeHash : Hash32} (h : tx.adoptCode fork address codeHash = .ok tx') :
+    ∃ mid, tx.modifyState fork address (fun account => .ok { account with codeHash }) = .ok mid ∧
+      tx' = { mid with adoptedCode := mid.adoptedCode.insert address } := by
+  unfold adoptCode at h
+  cases hmid : tx.modifyState fork address (fun account => .ok { account with codeHash }) with
+  | error e => simp [hmid, bind, Except.bind] at h
+  | ok mid =>
+    simp only [hmid, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+    exact ⟨mid, rfl, h.symm⟩
+
+/-- An adoption of code keeps the record of the accounts that the transaction created. -/
+theorem createdAccounts_adoptCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    {codeHash : Hash32} (h : tx.adoptCode fork address codeHash = .ok tx') :
+    tx'.createdAccounts = tx.createdAccounts := by
+  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
+  have := createdAccounts_modifyState hmid
+  exact this
 
 /-- A write of storage keeps the record of the accounts that the transaction created. -/
 theorem createdAccounts_setStorage {tx tx' : TransactionState} {address : Address}

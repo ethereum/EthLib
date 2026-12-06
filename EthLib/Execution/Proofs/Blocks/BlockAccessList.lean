@@ -58,11 +58,17 @@ instance : LawfulCodec NonceChange where
 instance : LawfulCodec CodeChange where
   ofItem_toItem c := by
     show CodeChange.ofItem (CodeChange.toItem c) = _
-    simp_record_roundtrip CodeChange.ofItem CodeChange.toItem
+    obtain ⟨index, code, codeHash⟩ := c
+    cases codeHash <;> simp_record_roundtrip CodeChange.ofItem CodeChange.toItem
   toItem_of_ofItem {item c} hDecode := by
     change CodeChange.ofItem item = .ok c at hDecode
     unfold CodeChange.ofItem at hDecode
-    decode_fields_toItem hDecode 2
+    -- The item holds three fields with an adopted code hash, and two without.
+    split at hDecode
+    · rename_i a b d
+      generalize Item.list [a, b, d] = it at hDecode ⊢
+      decode_fields_toItem hDecode 3
+    · decode_fields_toItem hDecode 2
 
 instance : LawfulCodec SlotChanges where
   ofItem_toItem c := by

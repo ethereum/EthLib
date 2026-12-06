@@ -5,11 +5,11 @@ public import EthLib.Execution.Proofs.Evm.Gas.Prices
 public import EthLib.Execution.Proofs.Evm.Call.Reads
 
 /-!
-# Proofs: the instructions that read accounts, use storage, log and self-destruct follow the tables
+# Proofs: the instructions on accounts, storage, logs and code follow the tables
 
 Each one takes and leaves the words of its tables, and pays its constant price.
 
-SSTORE and SELFDESTRUCT may instead halt once they have read the state, with their words taken.
+SSTORE, SELFDESTRUCT and SETCODEFROM may instead halt once they read the state, their words taken.
 -/
 
 @[expose] public section
@@ -227,6 +227,59 @@ theorem selfdestructStep_follows {evm after : Evm fork Meter}
       exact ((((m.trans (chargeGas_moves h2)).trans (chargeStateGas_moves h3)).weaken (t' := 1)
         (l' := 0) (p' := (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE)
         (hp := by simp only [selfdestructCost]; omega)).follows rfl rfl rfl rfl)
+  · exact .halt m (Nat.le_refl _) he
+
+/-! ## SETCODEFROM -/
+
+/-- SETCODEFROM takes a word, leaves one and pays its price, or halts once it read the state. -/
+theorem setcodefromStep_follows {evm after : Evm fork Meter}
+    (h : setcodefromStep fork evm = .ok after) :
+    FollowsTables 1 1 (externalBaseCost fork false) evm after := by
+  unfold setcodefromStep at h
+  -- A static frame and the frame of a system contract halt before the pop.
+  by_cases hs : evm.message.isStatic = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
+  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
+  obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
+  have m := (((popWord_moves h1).trans (accessAddress_moves e1 (Base.toAddressMasked word))).trans
+    (chargeGas_moves h2)).trans (recordAccountRead_moves _ (Base.toAddressMasked word))
+  have le := externalBaseCost_le fork (accessAddress e1 (Base.toAddressMasked word)).1
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
+  · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
+    split at h
+    · -- An invalid source pushes 0.
+      obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact (((m.trans (pushWord_moves h3)).trans (advance_moves _ _)).weaken
+        (hp := by omega)).toFollows
+    · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+      have m4 := (m.trans (chargeGas_moves h4)).trans
+        (recordAccountRead_moves _ e4.message.currentTarget)
+      split at h
+      · -- A new code hash is written once paid, and the stack does not see it.
+        obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+        obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+        obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
+        have m8 : Moves 0 0 0 e7 e8 := by
+          cases h8
+          exact .of_eq rfl rfl rfl rfl
+        obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+        cases h
+        exact (((((m4.trans (chargeGas_moves h7)).trans m8).trans (pushWord_moves h6)).trans
+          (advance_moves _ _)).weaken (hp := by omega)).toFollows
+      · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
+        cases h8
+        obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+        cases h
+        exact (((m4.trans (pushWord_moves h6)).trans (advance_moves _ _)).weaken
+          (hp := by omega)).toFollows
   · exact .halt m (Nat.le_refl _) he
 
 end EthLib.Execution.Evm

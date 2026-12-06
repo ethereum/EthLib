@@ -347,6 +347,48 @@ theorem logs_frameStep {op : Op} {step : Evm fork Meter → Except EvmError (Evm
     · cases hf
   · exact (frameStep_sameContext hf hop h).logs
 
+/-- SETCODEFROM keeps the logs: it writes only a code hash and the state. -/
+theorem logs_setcodefromStep {evm after : Evm fork Meter}
+    (h : setcodefromStep fork evm = .ok after) : after.substate.logs = evm.substate.logs := by
+  unfold setcodefromStep at h
+  by_cases hs : evm.message.isStatic = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
+  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
+  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
+  have l2 : (recordAccountRead e2 (toAddressMasked w)).substate.logs = evm.substate.logs :=
+    (chargeGas_sameContext h2).logs.trans
+      ((logs_accessAddress e1 (toAddressMasked w)).trans (popWord_sameContext h1).logs)
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
+    split at h
+    · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact (pushWord_sameContext h3).logs.trans l2
+    obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+    have l4 : (recordAccountRead e4 e4.message.currentTarget).substate.logs =
+        evm.substate.logs := (chargeGas_sameContext h4).logs.trans l2
+    split at h
+    · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
+      cases h8
+      obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact (pushWord_sameContext h6).logs.trans ((chargeGas_sameContext h7).logs.trans l4)
+    · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
+      cases h8
+      obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact (pushWord_sameContext h6).logs.trans l4
+  · exact l2
+
 /-- Each instruction that gives the next frame raises no potential of a running frame. -/
 theorem logsPotential_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
@@ -387,8 +429,16 @@ theorem logsPotential_instruction [LawfulGasMeter Meter] {op : Op}
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     exact logsPotential_selfdestructStep h
+  rcases orElse_eq_some hf with hf | hf
   · exact logsPotential_le_of_logs (logs_frameStep hf h)
       (gasHeld_le_of_measure_lt (frameStep_measure_lt hf h running))
+  · -- SETCODEFROM keeps the logs, and pays at least 1 gas or halts.
+    have hl : after.substate.logs = evm.substate.logs := by
+      cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+      subst hf
+      exact logs_setcodefromStep h
+    exact logsPotential_le_of_logs hl
+      (gasHeld_le_of_measure_lt (setcodefromOpStep_measure_lt hf h running))
 
 /-! ## The calls and the creations
 

@@ -112,6 +112,7 @@ def stepErrorText : EvmError → String
   | .wordOverflow _ => "value above a word"
   | .unknownBlockHash _ => "block hash unknown"
   | .unavailable => "value unavailable"
+  | .codeChangeInSystemContract => "code change in system contract"
 
 /-- Memory as words of 32 bytes, the last one padded with zeros. -/
 def memoryWords (memory : ByteArray) : List Json :=

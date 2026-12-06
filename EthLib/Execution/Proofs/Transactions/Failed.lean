@@ -158,6 +158,10 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   · cases hdeposit
     exact restored
   rename_i hok
+  -- From Hegotá, an init code that adopted code ends with no error.
+  split at hdeposit
+  · cases hdeposit
+    exact absurd herr hok
   split at hdeposit
   · cases hdeposit
     exact restored

@@ -195,6 +195,33 @@ theorem keepsNonceOrCode_incrementNonce {tx tx' : TransactionState} {address : A
   · exact (HasNonceOrCode.congr (by unfold TransactionState.getAccount; rw [hother other hne])).mpr
       hnc
 
+/-- An adoption of a code hash that is not empty lowers no nonce and keeps each nonce or code. -/
+theorem keepsNonceOrCode_adoptCode {tx tx' : TransactionState} {address : Address}
+    {codeHash : EthLib.Base.Hash32} (hne : codeHash ≠ EMPTY_CODE_HASH)
+    (h : tx.adoptCode fork address codeHash = .ok tx') : KeepsNonceOrCode tx tx' := by
+  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
+  obtain ⟨account, hf, hself, hother⟩ := TransactionState.modifyState_eq_ok hmid
+  cases hf
+  refine ⟨fun other => ?_, fun other hnc => ?_⟩
+  · by_cases ho : other = address
+    · subst ho
+      show (tx.getAccount other).nonce ≤ (mid.getAccount other).nonce
+      rw [hself]
+      exact Nat.le_refl _
+    · show (tx.getAccount other).nonce ≤ (mid.getAccount other).nonce
+      rw [hother other ho]
+      exact Nat.le_refl _
+  · by_cases ho : other = address
+    · subst ho
+      right
+      show (mid.getAccount other).codeHash ≠ EMPTY_CODE_HASH
+      rw [hself]
+      exact hne
+    · show HasNonceOrCode mid other
+      unfold HasNonceOrCode
+      rw [hother other ho]
+      exact hnc
+
 /-- New code at an account with a nonce keeps each nonce or code. -/
 theorem keepsNonceOrCode_setCode {tx tx' : TransactionState} {address : Address}
     -- A creation from Spurious Dragon meets the nonce hypothesis.

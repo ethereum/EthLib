@@ -348,13 +348,14 @@ theorem accountReads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
 
 The dispatch leaves out the calls and the creations, which read accounts too.
 
-Of its own instructions, the eight that read an account or a storage slot are left out.
+Of its own instructions, the nine that read an account or a storage slot are left out.
 
 So is APPROVE, which reads the accounts it writes, by EIP-8141. -/
 theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter} (hrun : instruction fork op = some run)
     (ordinary : op ∉ [.balance, .selfbalance, .extcodesize, .extcodecopy, .extcodehash,
-      .sload, .sstore, .selfdestruct, .approve])
+      .sload, .sstore, .selfdestruct, .setcodefrom,
+      .approve])
     (h : run evm = .ok after) :
     after.state.accountReads = evm.state.accountReads ∧
       after.state.storageReads = evm.state.storageReads := by
@@ -409,10 +410,13 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
     subst hf
     obtain ⟨_, -, -, -, -, hs, -⟩ := logStep_eq_ok h
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     exact absurd (by simp) ordinary
+  rcases orElse_eq_some hrun with hf | hf
   · have hs := (frameStep_sameContext hf (fun e => ordinary (by simp [e])) h).state
     exact ⟨by rw [hs], by rw [hs]⟩
+  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+    exact absurd (by simp) ordinary
 
 end EthLib.Execution.Evm

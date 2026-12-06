@@ -184,6 +184,8 @@ def wp (fork : Fork) (runChild : MessageRunner fork Meter bound) (op : Op)
     .hegota ≤ fork ∧ Ends evm Q (frameCopy OPCODE_SIGDATACOPY_BASE FrameTxEnv.signatureData evm)
   | .txtrace => .hegota ≤ fork ∧ Ends evm Q (txtraceStep evm)
   | .eventdatacopy => .hegota ≤ fork ∧ Ends evm Q (eventdatacopyStep evm)
+  -- From Hegotá, the adoption of code by EIP-8298.
+  | .setcodefrom => Ends evm Q (setcodefromStep fork evm)
   -- The opcodes that send a message: the runner ends it, then the frame resumes.
   | .call => EndsBy runChild evm Q (callStep .call evm)
   | .callcode => EndsBy runChild evm Q (callStep .callcode evm)
@@ -227,8 +229,9 @@ theorem wp_iff_endsBy {runChild : MessageRunner fork Meter bound} {evm : Evm for
   cases op <;>
     simp only [wp, instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, frameStep, messageInstruction, callInstruction, callInstructionFor,
-      createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse, endsBy_map_next] <;>
+      selfdestructOpStep, frameStep, setcodefromOpStep, messageInstruction, callInstruction,
+      callInstructionFor, createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse,
+      endsBy_map_next] <;>
     first
     | rfl
     | (by_cases hf : Fork.homestead ≤ fork <;> simp [hf]; done)

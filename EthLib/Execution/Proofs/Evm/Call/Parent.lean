@@ -71,6 +71,7 @@ theorem stepRules_parent :
   log _ hs _ _ _ := by rw [hs]
   selfdestruct _ _ h := parent_finishSelfdestruct h
   incrementNonce _ _ _ h := TransactionState.parent_incrementNonce h
+  adoptCode _ _ _ _ _ h := TransactionState.parent_adoptCode h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A result of a step from `evm` that keeps the block of the state.

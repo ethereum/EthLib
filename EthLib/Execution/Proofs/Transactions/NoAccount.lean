@@ -39,6 +39,29 @@ private theorem codeHash_ne_of_getCode {state : TransactionState} {codeHash : Ha
   subst h
   exact size rfl
 
+/-- A call that runs at the address it calls runs code only at an account that holds code.
+
+That code is its own, or a delegation indicator. -/
+theorem codeHash_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (target : message.target = some message.currentTarget)
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    first.message.code.size ≠ 0 →
+      (first.state.getAccount first.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH := by
+  obtain ⟨_, -, _, _, code, -, -, hcode, hframe⟩ := prepareFirstFrame_call_eq_ok target h
+  -- The first message of a call runs the code of its target, or of the delegate of its target.
+  --
+  -- When that code is not empty, the target holds code: its own, or a delegation indicator.
+  rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, hd, -, -, rfl⟩
+  · exact fun size => codeHash_ne_of_getCode hcode size
+  · have size : code.size ≠ 0 := by
+      split at hd
+      · exact size_ne_zero_of_delegatedAddress hd
+      · cases hd
+    exact fun _ => codeHash_ne_of_getCode hcode size
+
 /-- A call that runs at the address it calls starts any code at a settled address. -/
 private theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
@@ -46,20 +69,8 @@ private theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
     (target : message.target = some message.currentTarget)
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    Hosts fork first.message first.state := by
-  obtain ⟨_, -, _, _, code, -, -, hcode, hframe⟩ := prepareFirstFrame_call_eq_ok target h
-  -- The first message of a call runs the code of its target, or of the delegate of its target.
-  --
-  -- When that code is not empty, the target holds code: its own, or a delegation indicator.
-  --
-  -- So the target is settled.
-  rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, hd, -, -, rfl⟩
-  · exact fun size => settled_of_getAccount (.inr (codeHash_ne_of_getCode hcode size))
-  · have size : code.size ≠ 0 := by
-      split at hd
-      · exact size_ne_zero_of_delegatedAddress hd
-      · cases hd
-    exact fun _ => settled_of_getAccount (.inr (codeHash_ne_of_getCode hcode size))
+    Hosts fork first.message first.state :=
+  fun size => settled_of_getAccount (.inr (codeHash_prepareFirstFrame target h size))
 
 /-- A message that runs at the address it calls never fails for a storage write with no account.
 

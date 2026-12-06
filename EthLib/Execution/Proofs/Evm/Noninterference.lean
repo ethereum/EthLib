@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Evm.Instructions.Storage
 public import EthLib.Execution.Proofs.Evm.Reads
 public import EthLib.Execution.Proofs.State.Agreement
 public import EthLib.Base.Proofs.Except
+public import EthLib.Base.Proofs.MapM
 
 /-!
 # Proofs: changing state outside an instruction's read
@@ -1192,6 +1193,277 @@ private theorem selfdestructStep_keeps :
       (by simp only [recordAccountRead, sg.2]; exact hcurrent) hb
     exact keepReads_keeps hag (fun err h _ => herr err h) hok h
 
+/-- The part of SETCODEFROM after the record of the source, which keeps its reads. -/
+private def setcodefromRest (fork : Base.Fork) (source : Address) (evm : Evm fork Meter) :
+    Except EvmError (Evm fork Meter) := do
+  if !(← validSource evm source) then
+    let evm ← pushWord evm 0
+    return advance evm
+  let evm ← chargeGas evm GasCosts.WARM_ACCESS
+  let current := evm.message.currentTarget
+  let evm := recordAccountRead evm current
+  let codeHash := (evm.state.getAccount source).codeHash
+  let evm ← if (evm.state.getAccount current).codeHash ≠ codeHash then do
+      let evm ← chargeGas evm GasCosts.ACCOUNT_WRITE
+      let state ← (evm.state.adoptCode fork current codeHash).mapError .state
+      pure { evm with state }
+    else pure evm
+  let evm ← pushWord evm 1
+  return advance evm
+
+private theorem setcodefromStep_eq (evm : Evm fork Meter) : setcodefromStep fork evm = (do
+    if evm.message.isStatic then throw .writeInStaticContext
+    if Blocks.isSystemContract fork evm.message.currentTarget then
+      throw .codeChangeInSystemContract
+    let (word, evm) ← popWord evm
+    let (cold, evm) := accessAddress evm (toAddressMasked word)
+    let evm ← chargeGas evm (externalBaseCost fork cold)
+    let evm := recordAccountRead evm (toAddressMasked word)
+    keepReads evm id (setcodefromRest fork (toAddressMasked word) evm)) := rfl
+
+/-- The rest of SETCODEFROM keeps the reads it starts with. -/
+private theorem accountReads_setcodefromRest {source x : Address} {evm a1 : Evm fork Meter}
+    (h : setcodefromRest fork source evm = .ok a1) (hx : x ∈ evm.state.accountReads) :
+    x ∈ a1.state.accountReads := by
+  unfold setcodefromRest at h
+  obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    rw [show (advance e3).state = evm.state from (pushWord_sameContext h3).state]
+    exact hx
+  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+  have hx4 : x ∈ (recordAccountRead e4 e4.message.currentTarget).state.accountReads := by
+    simp only [recordAccountRead, (chargeGas_sameContext h4).state]
+    exact (State.TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inr hx)
+  dsimp only at h
+  split at h
+  · -- The write of the code hash records the read of the current account, and keeps the others.
+    obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
+    cases h8
+    obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    rw [show (advance e6).state = st from (pushWord_sameContext h6).state]
+    obtain ⟨mid, hmid, rfl⟩ :=
+      State.TransactionState.adoptCode_eq_ok (Base.mapError_ok_iff.mp hst)
+    obtain ⟨_, -, hacc, -⟩ := State.TransactionState.reads_modifyState hmid
+    show x ∈ mid.accountReads
+    rw [hacc, (chargeGas_sameContext h7).state]
+    exact Std.ExtTreeSet.mem_insert.mpr (.inr hx4)
+  · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
+    cases h8
+    obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    rw [show (advance e6).state = _ from (pushWord_sameContext h6).state]
+    exact hx4
+
+omit [GasMeter Meter] in
+/-- A push and an advance move a replaced state through, and keep agreeing states. -/
+private theorem pushAdvance_keeps {evm : Evm fork Meter} {tx other : State.TransactionState}
+    (hag : AgreesOn account slot code tx other) (x : U256) :
+    (∀ err, (pushWord { evm with state := tx } x >>= fun e => pure (advance e)) = .error err →
+        (pushWord { evm with state := other } x >>= fun e => pure (advance e)) = .error err) ∧
+      ∀ a1, (pushWord { evm with state := tx } x >>= fun e => pure (advance e)) = .ok a1 →
+        ∃ a2, (pushWord { evm with state := other } x >>= fun e => pure (advance e)) = .ok a2 ∧
+          FrameAgrees account slot code a1 a2 := by
+  have hp := pushWord_withState { evm with state := tx } other x
+  rw [show ({ evm with state := other } : Evm fork Meter) =
+    { ({ evm with state := tx } : Evm fork Meter) with state := other } from rfl, hp]
+  rcases hpush : pushWord { evm with state := tx } x with e | p
+  · exact ⟨fun _ h => by cases h; rfl, fun _ h => by cases h⟩
+  · refine ⟨fun _ h => ?_, fun a1 h => ?_⟩
+    · simp only [Base.ok_bind, pure, Except.pure, reduceCtorEq] at h
+    simp only [Base.ok_bind, pure, Except.pure, Except.ok.injEq] at h
+    simp only [Base.map_ok, Base.ok_bind, pure, Except.pure, Except.ok.injEq]
+    subst h
+    refine ⟨_, rfl, rfl, ?_⟩
+    rw [show (advance p).state = tx from (pushWord_sameContext hpush).state]
+    exact hag
+
+private theorem setcodefromRest_keeps {source : Address} {evm : Evm fork Meter}
+    {other : State.TransactionState}
+    (hag : AgreesOn account slot code evm.state other) (hcodes : CodesIn account code evm.state)
+    (hsrc : account source) (hcur : account evm.message.currentTarget) :
+    (∀ err, setcodefromRest fork source evm = .error err →
+        setcodefromRest fork source { evm with state := other } = .error err) ∧
+      ∀ a1, setcodefromRest fork source evm = .ok a1 →
+        ∃ a2, setcodefromRest fork source { evm with state := other } = .ok a2 ∧
+          FrameAgrees account slot code a1 a2 := by
+  -- The validity of the source reads the source account and its code, which agree.
+  have hv : validSource { evm with state := other } source = validSource evm source := by
+    unfold validSource
+    dsimp only
+    rw [hag.getAccountOptional_eq (.inr hsrc)]
+    cases hacc : evm.state.getAccountOptional source with
+    | none => rfl
+    | some acct =>
+      dsimp only
+      have hhash : (evm.state.getAccount source).codeHash = acct.codeHash := by
+        simp [State.TransactionState.getAccount, hacc]
+      rw [hag.getCode_eq (hhash ▸ hcodes source hsrc), hag.tracker.createdAccounts]
+  unfold setcodefromRest
+  rw [hv]
+  rcases hval : validSource evm source with e | valid
+  · exact ⟨fun _ h => h, fun _ h => by cases h⟩
+  simp only [Base.ok_bind]
+  cases valid
+  · -- An invalid source pushes 0 and keeps the state.
+    split
+    · exact pushAdvance_keeps (evm := evm) hag 0
+    · rename_i hcond
+      simp at hcond
+  split
+  · rename_i hcond
+    simp at hcond
+  rw [chargeGas_withState evm other]
+  rcases hc : chargeGas evm GasCosts.WARM_ACCESS with e | g
+  · exact ⟨fun _ h => by cases h; rfl, fun _ h => by cases h⟩
+  simp only [Base.map_ok, Base.ok_bind]
+  have cg := chargeGas_sameContext hc
+  have hcur' : account g.message.currentTarget := by
+    rw [cg.message]
+    exact hcur
+  -- Both frames read the same code hashes, at the source and at the current account.
+  have hagR : AgreesOn account slot code
+      (g.state.recordAccountRead g.message.currentTarget)
+      (other.recordAccountRead g.message.currentTarget) := by
+    rw [cg.state]
+    exact hag.recordAccountRead _
+  have hsrcAcc := hagR.getAccount_eq (.inr hsrc)
+  have hcurAcc := hagR.getAccount_eq (.inr hcur')
+  have hiff : ((other.recordAccountRead g.message.currentTarget).getAccount
+      g.message.currentTarget).codeHash ≠
+      ((other.recordAccountRead g.message.currentTarget).getAccount source).codeHash ↔
+    ((g.state.recordAccountRead g.message.currentTarget).getAccount
+      g.message.currentTarget).codeHash ≠
+      ((g.state.recordAccountRead g.message.currentTarget).getAccount source).codeHash := by
+    rw [hsrcAcc, hcurAcc]
+  -- Both frames branch alike on whether the code hash changes.
+  split <;> split <;> rename_i h1 h2
+  rotate_left
+  · simp only [recordAccountRead, hiff] at h1 h2
+    contradiction
+  · simp only [recordAccountRead, hiff] at h1 h2
+    contradiction
+  rotate_left
+  · -- A changed code hash is written in both states.
+    simp only [recordAccountRead]
+    rw [hsrcAcc]
+    rw [chargeGas_withState { g with state := g.state.recordAccountRead g.message.currentTarget }
+      (other.recordAccountRead g.message.currentTarget)]
+    rcases hc2 : chargeGas { g with state := g.state.recordAccountRead g.message.currentTarget }
+        GasCosts.ACCOUNT_WRITE with e | g2
+    · exact ⟨fun _ h => by cases h; rfl, fun _ h => by cases h⟩
+    simp only [Base.map_ok, Base.ok_bind]
+    have cg2 := chargeGas_sameContext hc2
+    have hag2 : AgreesOn account slot code g2.state
+        (other.recordAccountRead g.message.currentTarget) := by
+      rw [cg2.state]
+      exact hagR
+    obtain ⟨tx1, h1⟩ := State.TransactionState.adoptCode_isOk fork g2.state
+      g.message.currentTarget
+      ((g.state.recordAccountRead g.message.currentTarget).getAccount source).codeHash
+    have hrel := hag2.adoptCode fork (.inr hcur')
+      ((g.state.recordAccountRead g.message.currentTarget).getAccount source).codeHash
+    rw [h1] at hrel
+    rcases h2 : (other.recordAccountRead g.message.currentTarget).adoptCode fork
+        g.message.currentTarget
+        ((g.state.recordAccountRead g.message.currentTarget).getAccount source).codeHash with
+      e | tx2
+    · rw [h2] at hrel
+      exact absurd hrel id
+    rw [h2] at hrel
+    have hagT : AgreesOn account slot code tx1 tx2 := hrel
+    simp only [h1, Except.mapError, Base.ok_bind, pure, Except.pure]
+    exact pushAdvance_keeps (evm := g2) hagT 1
+  · -- An equal code hash is not written.
+    simp only [recordAccountRead, pure, Except.pure, Base.ok_bind]
+    exact pushAdvance_keeps (evm := g) hagR 1
+
+private theorem setcodefromStep_keeps :
+    KeepsAgreement account slot code (setcodefromStep (Meter := Meter) fork) := by
+  intro e1 e2 hrel hcodes hcurrent
+  obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
+  by_cases static : e1.message.isStatic = true
+  · exact keeps_of_error (error := .writeInStaticContext) fun s' => by
+      simp [setcodefromStep, static, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  by_cases system : Blocks.isSystemContract fork e1.message.currentTarget = true
+  · exact keeps_of_error (error := .codeChangeInSystemContract) fun s' => by
+      simp [setcodefromStep, static, system, throw, throwThe, MonadExceptOf.throw, bind,
+        Except.bind]
+  rcases hs : e1.stack.val with _ | ⟨word, rest⟩
+  · exact keeps_of_error (error := .stackUnderflow) fun s' => by
+      simp [setcodefromStep_eq, static, system, popWord_of_nil (evm := { e1 with state := s' }) hs,
+        bind, Except.bind]
+  obtain ⟨f1, hp1, -, -⟩ := popWord_cons hs
+  rcases hacc : accessAddress f1 (toAddressMasked word) with ⟨cold, g⟩
+  have sg : g.state = e1.state ∧ g.message = e1.message := by
+    obtain ⟨_, hg⟩ := accessAddress_snd f1 (toAddressMasked word)
+    rw [hacc] at hg
+    simp only at hg
+    rw [hg]
+    exact ⟨(popWord_sameContext hp1).state, (popWord_sameContext hp1).message⟩
+  rcases hcharge : chargeGas g (externalBaseCost fork cold) with e | g2
+  · exact keeps_of_error (error := e) fun s' => by
+      have hcharge2 : chargeGas { g with state := s' } (externalBaseCost fork cold) = .error e := by
+        rw [chargeGas_withState, hcharge]
+        rfl
+      rw [setcodefromStep_eq]
+      simp only [static, system, Bool.false_eq_true, ↓reduceIte, popWord_withState, hp1,
+        Base.map_ok, Base.ok_bind, accessAddress_withState, hacc, hcharge2]
+      rfl
+  have hcharge2 : chargeGas { g with state := s } (externalBaseCost fork cold) =
+      .ok { g2 with state := s } := by
+    rw [chargeGas_withState, hcharge]
+    rfl
+  have cg2 := chargeGas_sameContext hcharge
+  have k1 : setcodefromStep fork e1 = keepReads (recordAccountRead g2 (toAddressMasked word)) id
+      (setcodefromRest fork (toAddressMasked word)
+        (recordAccountRead g2 (toAddressMasked word))) := by
+    rw [setcodefromStep_eq]
+    simp only [static, system, Bool.false_eq_true, ↓reduceIte, hp1, Base.ok_bind, hacc, hcharge]
+  have k2 : setcodefromStep fork { e1 with state := s } =
+      keepReads { recordAccountRead g2 (toAddressMasked word) with
+          state := s.recordAccountRead (toAddressMasked word) } id
+        (setcodefromRest fork (toAddressMasked word)
+          { recordAccountRead g2 (toAddressMasked word) with
+            state := s.recordAccountRead (toAddressMasked word) }) := by
+    rw [setcodefromStep_eq]
+    simp only [static, system, Bool.false_eq_true, ↓reduceIte, popWord_withState, hp1,
+      Base.map_ok, Base.ok_bind, accessAddress_withState, hacc, hcharge2]
+    rfl
+  refine ⟨fun err h nab => ?_, fun a1 h reads => ?_⟩
+  · rw [k1] at h
+    rw [(keepReads_eq_error.mp h).2] at nab
+    cases nab
+  · rw [k1] at h
+    rw [k2]
+    have hst : (recordAccountRead g2 (toAddressMasked word)).state =
+        e1.state.recordAccountRead (toAddressMasked word) := by
+      simp only [recordAccountRead, cg2.state, sg.1]
+    have hmsg : (recordAccountRead g2 (toAddressMasked word)).message = e1.message := by
+      simp only [recordAccountRead, cg2.message, sg.2]
+    -- The source is a recorded read of the result, so it is in the first set.
+    have hsrc : account (toAddressMasked word) := by
+      refine reads.account _ ?_
+      have hmem : toAddressMasked word ∈
+          (recordAccountRead g2 (toAddressMasked word)).state.accountReads := by
+        rw [hst]
+        exact (State.TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)
+      rcases keepReads_eq_ok h with hr | ⟨e, rfl⟩
+      · exact accountReads_setcodefromRest hr hmem
+      · exact hmem
+    have hag : AgreesOn account slot code
+        (recordAccountRead g2 (toAddressMasked word)).state
+        (s.recordAccountRead (toAddressMasked word)) := by
+      rw [hst]
+      exact hrel.state.recordAccountRead _
+    obtain ⟨herr, hok⟩ := setcodefromRest_keeps (fork := fork) (source := toAddressMasked word)
+      hag (by rw [hst]; exact hcodes) hsrc (by rw [hmsg]; exact hcurrent)
+    exact keepReads_keeps hag (fun err h _ => herr err h) hok h
+
 private theorem accountStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) : KeepsAgreement account slot code run := by
@@ -1417,9 +1689,13 @@ private theorem instruction_keeps {op : Op}
     subst hf
     obtain ⟨_, -, -, -, -, hs, -⟩ := logStep_eq_ok h
     exact hs
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact (selfdestructOpStep_keeps hf).plain
+  rcases orElse_eq_some hrun with hf | hf
   · exact frameStep_keeps hf
+  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+    subst hf
+    exact setcodefromStep_keeps.plain
 
 /-- Each instruction of the dispatch gives agreeing frames when it starts from agreeing frames.
 

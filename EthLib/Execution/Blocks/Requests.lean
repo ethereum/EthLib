@@ -3,6 +3,7 @@ module
 public import EthLib.Base.ByteOrder
 public import EthLib.Cryptography.Hash.Sha256
 public import EthLib.Execution.Evm.Log
+public import EthLib.Execution.SystemContracts
 
 /-!
 # `Blocks.Requests`
@@ -27,23 +28,6 @@ That EIP is in Last Call, so its rules may still change.
 namespace EthLib.Execution.Blocks
 
 open EthLib.Base
-
-/-! ## Request types -/
-
-/-- The type of the deposit requests, from EIP-6110. -/
-def DEPOSIT_REQUEST_TYPE : UInt8 := 0
-
-/-- The type of the withdrawal requests, from EIP-7002. -/
-def WITHDRAWAL_REQUEST_TYPE : UInt8 := 1
-
-/-- The type of the consolidation requests, from EIP-7251. -/
-def CONSOLIDATION_REQUEST_TYPE : UInt8 := 2
-
-/-- The type of the builder deposit requests, from EIP-8282, from Glamsterdam. -/
-def BUILDER_DEPOSIT_REQUEST_TYPE : UInt8 := 3
-
-/-- The type of the builder exit requests, from EIP-8282, from Glamsterdam. -/
-def BUILDER_EXIT_REQUEST_TYPE : UInt8 := 4
 
 /-! ## Deposits -/
 

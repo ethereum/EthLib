@@ -17,7 +17,10 @@ It names every account that the block touches, and each change that the block ma
 
 The EIP is in Last Call, so its rules may still change.
 
+From Hegotá, [EIP-8298][eip8298] records code that SETCODEFROM adopted by its hash.
+
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#rlp-encoding
+[eip8298]: https://github.com/ethereum/EIPs/blob/f4a9f9655ee88ed923ceac6cb6271820477e11c5/EIPS/eip-8298.md#block-level-access-lists
 -/
 
 @[expose] public section
@@ -51,12 +54,16 @@ structure NonceChange where
   nonce : UInt64
   deriving DecidableEq, Repr
 
-/-- The code of an account after a position in the block. -/
+/-- The code of an account after a position in the block.
+
+From Hegotá, code that SETCODEFROM adopted is recorded by its hash, with empty code. -/
 structure CodeChange where
   /-- The position in the block. -/
   index : UInt32
-  /-- The code after that position. -/
+  /-- The code after that position, or empty for adopted code. -/
   code : ByteArray
+  /-- The code hash after that position, for code that SETCODEFROM adopted, else none. -/
+  codeHash : Option Hash32 := none
   deriving DecidableEq
 
 /-- The changes of one storage slot of an account. -/
@@ -151,15 +158,29 @@ instance : Codec NonceChange := ⟨NonceChange.toItem, NonceChange.ofItem⟩
 
 namespace CodeChange
 
-/-- The item `[index, code]`. -/
-def toItem (c : CodeChange) : Item := .list [Codec.toItem c.index, Codec.toItem c.code]
+/-- The item `[index, code]`, or `[index, code, codeHash]` for adopted code, whose code is empty. -/
+def toItem (c : CodeChange) : Item :=
+  match c.codeHash with
+  | none => .list [Codec.toItem c.index, Codec.toItem c.code]
+  -- EIP-8298: the trailing element holds the adopted code hash.
+  | some codeHash => .list [Codec.toItem c.index, Codec.toItem c.code, Codec.toItem codeHash]
 
-/-- The change that an item `[index, code]` holds. -/
+/-- The change that an item `[index, code]` or `[index, code, codeHash]` holds.
+
+EIP-8298 requires empty code in the second form, which the hash of the list of a block checks. -/
 def ofItem (item : Item) : Except RlpError CodeChange := do
-  let items ← item.fields 2
-  let (index, items) ← Item.readField (α := UInt32) 2 items
-  let (code, _) ← Item.readField (α := ByteArray) 2 items
-  return ⟨index, code⟩
+  match item with
+  | .list [_, _, _] =>
+    let items ← item.fields 3
+    let (index, items) ← Item.readField (α := UInt32) 3 items
+    let (code, items) ← Item.readField (α := ByteArray) 3 items
+    let (codeHash, _) ← Item.readField (α := Hash32) 3 items
+    return ⟨index, code, some codeHash⟩
+  | _ =>
+    let items ← item.fields 2
+    let (index, items) ← Item.readField (α := UInt32) 2 items
+    let (code, _) ← Item.readField (α := ByteArray) 2 items
+    return ⟨index, code, none⟩
 
 end CodeChange
 

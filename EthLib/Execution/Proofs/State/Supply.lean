@@ -257,6 +257,14 @@ theorem supply_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address
     (h : tx.incrementNonce fork address = .ok tx') : tx'.supply = tx.supply :=
   supply_modifyState_of_balance_eq (fun _ hf => by cases hf; rfl) h
 
+/-- An adoption of code keeps the supply. -/
+theorem supply_adoptCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    {codeHash : Hash32} (h : tx.adoptCode fork address codeHash = .ok tx') :
+    tx'.supply = tx.supply := by
+  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
+  have := supply_modifyState_of_balance_eq (fun _ hf => by cases hf; rfl) hmid
+  exact this
+
 /-- A new code keeps the supply. -/
 theorem supply_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') : tx'.supply = tx.supply := by

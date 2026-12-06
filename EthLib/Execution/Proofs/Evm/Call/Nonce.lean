@@ -112,6 +112,14 @@ theorem nonceLe_incrementNonce {tx tx' : TransactionState} {address : Address}
     (h : tx.incrementNonce fork address = .ok tx') : NonceLe tx tx' :=
   nonceLe_modifyState (fun _ _ hf => by cases hf; exact Nat.le_succ _) h
 
+/-- An adoption of code lowers no nonce. -/
+theorem nonceLe_adoptCode {tx tx' : TransactionState} {address : Address}
+    {codeHash : EthLib.Base.Hash32} (h : tx.adoptCode fork address codeHash = .ok tx') :
+    NonceLe tx tx' := by
+  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
+  have := nonceLe_modifyState (fun _ _ hf => by cases hf; exact Nat.le_refl _) hmid
+  exact this
+
 /-- A new code lowers no nonce. -/
 theorem nonceLe_setCode {tx tx' : TransactionState} {address : Address} {code : ByteArray}
     (h : tx.setCode fork address code = .ok tx') : NonceLe tx tx' := by
@@ -188,6 +196,7 @@ theorem stepRules_nonceLe :
   selfdestruct _ _ h := nonceLe_finishSelfdestruct h
   -- A creation raises the nonce of the creator.
   incrementNonce _ _ _ h := nonceLe_incrementNonce h
+  adoptCode _ _ _ _ _ h := nonceLe_adoptCode h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps or raises every nonce: it consumes the nonce of the sender. -/

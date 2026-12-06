@@ -151,10 +151,9 @@ private theorem cls_popTopics (n : Nat) :
     exact fun _ => Cls.bind (cls_popWord _) fun _ _ =>
       Cls.bind (ih _) fun _ _ => Cls.pure _
 
-omit [GasMeter Meter] in
-/-- A read of code fails only for a missing code. -/
-private theorem cls_accountCode (evm : Evm fork Meter) (address : Address) :
-    Cls t o v p (accountCode evm address) := by
+/-- A lookup of code fails only for a missing code. -/
+private theorem cls_getCode (tx : TransactionState) (codeHash : Hash32) :
+    Cls t o v p ((tx.getCode codeHash).mapError EvmError.state) := by
   -- A lookup of code fails when the state lacks the code of a code hash.
   refine Cls.mapError_state fun s h => .inl ?_
   unfold State.TransactionState.getCode at h
@@ -172,11 +171,25 @@ private theorem cls_accountCode (evm : Evm fork Meter) (address : Address) :
           · cases h
             exact ⟨_, rfl⟩
 
+omit [GasMeter Meter] in
+/-- A read of code fails only for a missing code. -/
+private theorem cls_accountCode (evm : Evm fork Meter) (address : Address) :
+    Cls t o v p (accountCode evm address) :=
+  cls_getCode _ _
+
 /-- A rise of a nonce never fails. -/
 private theorem cls_incrementNonce (tx : TransactionState) (address : Address) :
     Cls t o v p ((tx.incrementNonce fork address).mapError EvmError.state) := by
   refine Cls.mapError_state fun s h => ?_
   obtain ⟨_, h'⟩ := State.TransactionState.incrementNonce_isOk fork tx address
+  rw [h'] at h
+  cases h
+
+/-- An adoption of code never fails. -/
+private theorem cls_adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
+    Cls t o v p ((tx.adoptCode fork address codeHash).mapError EvmError.state) := by
+  refine Cls.mapError_state fun s h => ?_
+  obtain ⟨_, h'⟩ := State.TransactionState.adoptCode_isOk fork tx address codeHash
   rw [h'] at h
   cases h
 
@@ -268,7 +281,9 @@ local macro "cls" : tactic =>
     | exact cls_checkGas _ _
     | exact cls_popTopics _ _
     | exact cls_accountCode _ _
+    | exact cls_getCode _ _
     | exact cls_incrementNonce _ _
+    | exact cls_adoptCode _ _ _
     | exact cls_chargeSlotStateGas _ _ _ _
     | exact cls_available _
     | exact cls_assertView _
@@ -446,6 +461,16 @@ private theorem cls_selfdestructOpStep [LawfulGasMeter Meter] {op : Op}
   exact cls_finishSelfdestruct (c2.trans (.of_sameContext
     ((chargeGas_sameContext h3).trans (chargeStateGas_sameContext h4)))) _ _
 
+/-- SETCODEFROM fails with an error of the state only for the code of its source. -/
+private theorem cls_setcodefromOpStep [LawfulGasMeter Meter] {op : Op}
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hstep : setcodefromOpStep fork op = some run) (evm : Evm fork Meter) :
+    Cls t o v p (run evm) := by
+  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hstep
+  subst hstep
+  simp only [setcodefromStep, validSource]
+  cls
+
 /-- APPROVE fails with an error of the state only in a frame transaction.
 
 APPROVE writes the state in a frame transaction, by EIP-8141, and fails only for no account. -/
@@ -528,9 +553,11 @@ private theorem cls_instruction [LawfulGasMeter Meter] {op : Op}
   · exact cls_transientStorageStep hf evm
   rcases orElse_eq_some hrun with hf | hrun
   · exact cls_logOpStep hf evm
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact cls_selfdestructOpStep hf evm
+  rcases orElse_eq_some hrun with hf | hf
   · exact cls_frameStep hf evm
+  · exact cls_setcodefromOpStep hf evm
 
 /-! ## The calls and the creations -/
 

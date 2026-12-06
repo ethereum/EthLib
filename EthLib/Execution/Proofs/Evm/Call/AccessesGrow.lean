@@ -40,6 +40,7 @@ theorem stepRules_accessesLe :
     obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
     exact ⟨fun _ h => h, fun _ _ h => h⟩
   incrementNonce _ _ _ _ := .refl _
+  adoptCode _ _ _ _ _ _ := .refl _
   -- A child that succeeds passes on its accesses, and one that fails passes on none.
   incorporate h := by
     unfold incorporateChild

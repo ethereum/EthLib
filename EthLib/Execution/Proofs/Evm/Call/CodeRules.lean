@@ -117,6 +117,7 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact .of_codeWrites (codeWrites_selfdestructTransfer hst)
   incrementNonce _ _ _ h := .of_codeWrites (codeWrites_modifyState h)
+  adoptCode _ _ _ _ _ h := .of_codeWrites (codeWrites_adoptCode h)
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE writes no code, so it keeps the rules of the written codes. -/
@@ -180,6 +181,10 @@ private theorem depositCode_cases_rules {snapshot : TransactionState}
   split at h
   · cases h
     exact .inl rfl
+  -- An account whose init code adopted code keeps the state, by EIP-8298.
+  split at h
+  · cases h
+    exact .inr (.inl rfl)
   split at h
   · cases h
     exact .inl rfl

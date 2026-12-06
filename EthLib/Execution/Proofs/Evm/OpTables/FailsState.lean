@@ -234,6 +234,31 @@ theorem selfdestructStep_fails {evm : Evm fork Meter} {e : EvmError}
     (recordAccountRead_moves _ (Base.toAddressMasked word))
   exact .of_aborts m (by omega) (keepReads_eq_error.mp h).2
 
+/-- SETCODEFROM fails by its tables. -/
+theorem setcodefromStep_fails {evm : Evm fork Meter} {e : EvmError}
+    (h : setcodefromStep fork evm = .error e) : FailsByTables 1 1 evm e := by
+  unfold setcodefromStep at h
+  -- A static frame and the frame of a system contract halt before the pop.
+  by_cases hs : evm.message.isStatic = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
+    cases h
+    exact .writeInStaticContext
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
+  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
+    cases h
+    exact .of_halts nofun nofun rfl
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
+  rcases Base.bind_eq_error h with h | ⟨⟨word, e1⟩, h1, h⟩
+  · exact .pop (.refl _) h
+  dsimp only at h
+  rcases Base.bind_eq_error h with h | ⟨_, h2, h⟩
+  · rw [chargeGas_eq_error h]
+    exact .outOfGas
+  have m := (((popWord_moves h1).trans (accessAddress_moves e1 (Base.toAddressMasked word))).trans
+    (chargeGas_moves h2)).trans (recordAccountRead_moves _ (Base.toAddressMasked word))
+  exact .of_aborts m (by omega) (keepReads_eq_error.mp h).2
+
 /-! ## Every instruction that gives the next frame -/
 
 /-- Each instruction that gives the next frame fails by its tables. -/
@@ -274,12 +299,18 @@ theorem instruction_fails {op : Op} {run : Evm fork Meter → Except EvmError (E
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
     exact logStep_fails h
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
     exact selfdestructStep_fails h
+  rcases orElse_eq_some hrun with hf | hf
   · exact frameStep_fails hf hw h
+  · cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+    subst hf
+    simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl⟩ := hw
+    exact setcodefromStep_fails h
 
 end EthLib.Execution.Evm

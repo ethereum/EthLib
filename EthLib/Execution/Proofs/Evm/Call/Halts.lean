@@ -108,8 +108,8 @@ local macro "errkept_tac" : tactic => `(tactic| (
     accessAddress, accessStorageKey, accountCode, sloadStep, sstoreStep, tloadStep, tstoreStep,
     logStep, selfdestructStep, finishSelfdestruct, checkGas, txparamStep, framedataloadStep,
     frameCopy, frameparamStep, sigparamStep,
-    assertView, txtraceStep, eventdatacopyStep, approveStep, available, bind_assoc,
-    pure_bind] at h
+    assertView, txtraceStep, eventdatacopyStep, approveStep, available, setcodefromStep,
+    bind_assoc, pure_bind] at h
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
     | (rcases keepReads_ok h with h | ⟨_, _, rfl⟩)
@@ -245,6 +245,14 @@ private theorem errKept_selfdestruct {op : Op}
   pick_tac selfdestructOpStep
   all_goals errkept_tac
 
+/-- SETCODEFROM keeps the error, or halts without abort. -/
+private theorem errKept_setcodefrom {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hf : setcodefromOpStep fork op = some f) {evm after : Evm fork Meter}
+    (h : f evm = .ok after) : ErrKept evm after := by
+  pick_tac setcodefromOpStep
+  all_goals errkept_tac
+
 /-- Each instruction of a frame transaction keeps the error, or reverts. -/
 private theorem errKept_frame {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} (hf : frameStep fork op = some f)
@@ -276,9 +284,11 @@ private theorem errKept_instruction {op : Op}
   · exact errKept_transient hf h
   rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_log hf h
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_selfdestruct hf h
+  rcases orElse_eq_some hrun with hf | hf
   · exact errKept_frame hf h
+  · exact errKept_setcodefrom hf h
 
 /-! ## Calls and creations -/
 
@@ -570,6 +580,10 @@ private theorem noAbort_depositCode [LawfulGasMeter Meter] {snapshot : Transacti
   -- A creation whose deposit fails halts for lack of gas, or for code that starts with 0xEF.
   unfold depositCode at h
   dsimp only at h
+  split at h
+  · cases h
+    exact start
+  -- From Hegotá, adopted code is kept with the frame as it ended.
   split at h
   · cases h
     exact start

@@ -378,6 +378,10 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
   split at h
   · cases h
     exact ⟨rfl, rfl, .inl rfl⟩
+  -- From Hegotá, an account that adopted code keeps the state of its init code.
+  split at h
+  · cases h
+    exact ⟨rfl, rfl, .inr (.inl rfl)⟩
   split at h
   · cases h
     exact ⟨rfl, rfl, .inl rfl⟩

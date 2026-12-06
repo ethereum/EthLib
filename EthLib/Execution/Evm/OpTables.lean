@@ -36,6 +36,8 @@ def stackWords (op : Op) (immediate : UInt8) : Option (Nat × Nat) :=
   -- EIP-7939 gives CLZ one word in and one out.
   | .iszero | .not | .clz | .balance | .calldataload | .extcodesize | .extcodehash | .blockhash
   | .blobhash | .mload | .sload | .tload => some (1, 1)
+  -- EIP-8298 gives SETCODEFROM one word in, the source, and one out, whether it is valid.
+  | .setcodefrom => some (1, 1)
   -- EIP-7843 gives SLOTNUM no word in and one out, as the other reads of the block.
   | .address | .origin | .caller | .callvalue | .calldatasize | .codesize | .gasprice
   | .returndatasize | .coinbase | .timestamp | .number | .prevrandao | .gaslimit | .chainid
@@ -126,6 +128,8 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   | .codecopy => OPCODE_CODECOPY_BASE
   | .gasprice => OPCODE_GASPRICE
   | .extcodesize | .extcodecopy => externalBaseCost fork false
+  -- The read of a warm source and its code; a valid source and a write of the code are dynamic.
+  | .setcodefrom => externalBaseCost fork false
   | .returndatasize => OPCODE_RETURNDATASIZE
   | .returndatacopy => OPCODE_RETURNDATACOPY_BASE
   | .extcodehash => extcodehashCost fork false

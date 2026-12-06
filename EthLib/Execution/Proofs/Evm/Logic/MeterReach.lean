@@ -65,7 +65,8 @@ theorem step_of_callKindOf {Meter : Type} [GasMeter Meter] {evm : Evm fork Meter
     exact step_of_messageInstruction inside decoded
       (by simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
         environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-        selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse])
+        selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse,
+        Option.orElse])
       (by simp [messageInstruction, callInstruction, callInstructionFor, HOrElse.hOrElse,
         OrElse.orElse, Option.orElse, since])
 
@@ -113,8 +114,8 @@ theorem immediateByte_range_of_ok {op : Op} {run : Evm fork Nat → Except EvmEr
   rcases reads with rfl | rfl | rfl <;> by_cases glam : Fork.glamsterdam ≤ fork <;>
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse,
-      glam] at dispatch
+      selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse,
+      Option.orElse, glam] at dispatch
   all_goals
     subst dispatch
     obtain ⟨charged, paid, rest⟩ := EthLib.Base.bind_ok_iff.mp ok
@@ -134,7 +135,8 @@ theorem instruction_isSome_of_meterSupported {op : Op}
     simp only [Op.since] at since
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, frameStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, since]
+      selfdestructOpStep, frameStep, setcodefromOpStep, HOrElse.hOrElse, OrElse.orElse,
+      Option.orElse, since]
   all_goals by_cases paris : Fork.paris ≤ fork <;> simp [paris]
 
 /-! ## The reads of a frame transaction -/
@@ -277,6 +279,63 @@ private theorem eventdatacopyStep_bridge :
   rintro _ _ rfl
   exact Sim.pure (Tracks.advance (by keep) 1)
 
+/-- The check of a source of SETCODEFROM fails only with an error of the state. -/
+private theorem validSource_ne_revert {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
+    (source : Base.Address) :
+    validSource evm source ≠ .error .revert := by
+  unfold validSource
+  split
+  · simp [pure, Except.pure]
+  · split
+    · simp [pure, Except.pure]
+    · cases evm.state.getCode _ <;> simp [Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- SETCODEFROM runs alike under the state gas meter.
+
+It pays only execution gas, and keeps its reads when it halts. -/
+private theorem setcodefromStep_bridge :
+    Bridge (fork := fork) 1 (setcodefromStep fork) (setcodefromStep fork) := by
+  intro start startMeter below
+  change KeptLifts start startMeter (start.pc + 1) _ _
+  unfold setcodefromStep
+  simp only [message_withStateGas]
+  by_cases static : start.message.isStatic = true
+  · simp only [static, ↓reduceIte]
+    exact KeptLifts.error
+  simp only [static, Bool.false_eq_true, ↓reduceIte]
+  by_cases system : Blocks.isSystemContract fork start.message.currentTarget = true
+  · simp only [system, ↓reduceIte]
+    exact KeptLifts.error
+  simp only [system, Bool.false_eq_true, ↓reduceIte]
+  refine (Tracks.init below).popWord.bindKept ?_
+  rintro ⟨w, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  split_tracks t
+  by_cases hb : fork ≥ .berlin <;> simp only [accessAddress, hb, ↓reduceIte] <;>
+  · refine (Tracks.chargeGas (by keep) _).bindKept fun _ _ t => ?_
+    split_tracks t
+    refine Tracks.keepReadsKept (by keep) (Sim.kept ?_)
+    -- The check of the source reads only the state, which both frames share.
+    refine (Sim.refl (validSource_ne_revert _ _)).bind ?_
+    rintro valid _ rfl
+    refine Sim.ite (fun _ => ?_) fun _ => ?_
+    · refine (Tracks.pushWord (by keep) _).bind fun _ _ t => ?_
+      exact Sim.pure (t.advance 1)
+    · refine (Tracks.chargeGas (by keep) _).bind fun _ _ t => ?_
+      split_tracks t
+      simp only [message_withStateGas]
+      refine Sim.ite (fun _ => ?_) fun _ => ?_
+      · -- The write of the code hash is the same change of the state in both frames.
+        refine (Tracks.chargeGas (by keep) _).bind fun _ _ t => ?_
+        split_tracks t
+        refine Sim.ofState.bind ?_
+        rintro _ _ rfl
+        refine (Sim.pure (R := Tracks start startMeter) (by keep)).bind fun _ _ t => ?_
+        refine (t.pushWord _).bind fun _ _ t => ?_
+        exact Sim.pure (t.advance 1)
+      · refine (Sim.pure (R := Tracks start startMeter) (by keep)).bind fun _ _ t => ?_
+        refine (t.pushWord _).bind fun _ _ t => ?_
+        exact Sim.pure (t.advance 1)
+
 /-- Two optional instructions that are both absent, or both present and a bridge. -/
 def Bridges (width : Nat) :
     Option (Evm fork Nat → Except EvmError (Evm fork Nat)) →
@@ -402,6 +461,13 @@ private theorem selfdestructOpStep_bridges {op : Op} (supported : meterSupported
     | trivial
     | with_reducible exact selfdestructStep_bridge
 
+private theorem setcodefromOpStep_bridges {op : Op} (supported : meterSupported op = true) :
+    Bridges (opWidth op) (setcodefromOpStep fork op) (setcodefromOpStep fork op) := by
+  table_bridges setcodefromOpStep
+  all_goals first
+    | trivial
+    | with_reducible exact setcodefromStep_bridge
+
 private theorem frameStep_bridges {op : Op} (supported : meterSupported op = true) :
     Bridges (opWidth op) (frameStep fork op) (frameStep fork op) := by
   table_bridges frameStep
@@ -425,7 +491,8 @@ theorem instruction_bridge {op : Op} {run : Evm fork Nat → Except EvmError (Ev
       (storageStep_bridges supported).orElse <|
       (transientStorageStep_bridges supported).orElse <|
       (logOpStep_bridges supported).orElse <|
-      (selfdestructOpStep_bridges supported).orElse (frameStep_bridges supported)
+      (selfdestructOpStep_bridges supported).orElse <|
+      (frameStep_bridges supported).orElse (setcodefromOpStep_bridges supported)
   rw [dispatch] at h
   cases high : instruction (Meter := StateGasMeter) fork op with
   | none => rw [high] at h; exact h.elim

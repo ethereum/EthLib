@@ -134,6 +134,15 @@ theorem settledLe_incrementNonce {tx tx' : TransactionState} {address : Address}
     (h : tx.incrementNonce fork address = .ok tx') : SettledLe fork tx tx' :=
   settledLe_modifyState_of_keeps (fun _ _ hf => by cases hf; exact ⟨Nat.le_succ _, rfl⟩) h
 
+/-- An adoption of a code hash that is not empty keeps every settled account. -/
+theorem settledLe_adoptCode {tx tx' : TransactionState} {address : Address}
+    {codeHash : EthLib.Base.Hash32}
+    (hne : codeHash ≠ EMPTY_CODE_HASH) (h : tx.adoptCode fork address codeHash = .ok tx') :
+    SettledLe fork tx tx' := by
+  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
+  have := settledLe_modifyState (fun _ hfa _ _ => by cases hfa; exact .inr hne) hmid
+  exact this
+
 /-- A new code keeps every settled account when, from Paris, its address has a nonce. -/
 theorem settledLe_setCode {tx tx' : TransactionState} {address : Address} {code : ByteArray}
     (hn : .paris ≤ fork → (tx.getAccount address).nonce ≠ 0)
@@ -226,6 +235,7 @@ theorem stepRules_settledLe :
   log _ hs _ _ _ := by rw [hs]; exact SettledLe.refl _
   selfdestruct _ _ h := settledLe_finishSelfdestruct h
   incrementNonce _ _ _ h := settledLe_incrementNonce h
+  adoptCode _ _ _ hv _ h := settledLe_adoptCode (validSource_eq_true hv).1 h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps every settled account. -/

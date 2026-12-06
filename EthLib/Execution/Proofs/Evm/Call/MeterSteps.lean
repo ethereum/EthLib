@@ -759,6 +759,56 @@ theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
         (rules.chargeStateGas_keeps h3)) :)
   · exact (rules.trans pre (rules.exhaust _) :)
 
+/-- SETCODEFROM keeps the relation. -/
+theorem setcodefromOpStep_keeps (rules : MeterRules Q) {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
+    (hf : setcodefromOpStep fork op = some f) (h : f evm = .ok after) :
+    Q evm.gas after.gas := by
+  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hf
+  subst hf
+  unfold setcodefromStep at h
+  by_cases hs : evm.message.isStatic = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
+  by_cases hc : Blocks.isSystemContract fork evm.message.currentTarget = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
+    cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
+  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
+  have pre : Q evm.gas e2.gas :=
+    rules.trans (rules.trans (rules.popWord_keeps h1)
+      (rules.accessAddress_keeps e1 (toAddressMasked w))) (rules.chargeGas_keeps h2)
+  replace pre : Q evm.gas (recordAccountRead e2 (toAddressMasked w)).gas := pre
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  · obtain ⟨valid, -, h⟩ := Base.bind_ok_iff.mp h
+    split at h
+    · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact (rules.trans pre (rules.pushWord_keeps h3) :)
+    · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+      have p4 : Q evm.gas e4.gas := rules.trans pre (rules.chargeGas_keeps h4)
+      replace p4 : Q evm.gas (recordAccountRead e4 e4.message.currentTarget).gas := p4
+      split at h
+      · obtain ⟨e7, h7, h⟩ := Base.bind_ok_iff.mp h
+        obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+        obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
+        have g8 : e8.gas = e7.gas := by
+          cases h8
+          rfl
+        obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+        cases h
+        have p7 : Q evm.gas e8.gas := g8 ▸ rules.trans p4 (rules.chargeGas_keeps h7)
+        exact (rules.trans p7 (rules.pushWord_keeps h6) :)
+      · obtain ⟨e8, h8, h⟩ := Base.bind_ok_iff.mp h
+        cases h8
+        obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+        cases h
+        exact (rules.trans p4 (rules.pushWord_keeps h6) :)
+  · exact (rules.trans pre (rules.exhaust _) :)
+
 /-! ## The instructions of a frame transaction -/
 
 /-- Each read of two words keeps the relation. -/
@@ -873,9 +923,11 @@ theorem instruction_keeps (rules : MeterRules Q) {op : Op}
   · exact rules.transientStorageStep_keeps hf h
   rcases orElse_eq_some hrun with hf | hrun
   · exact rules.logOpStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.selfdestructOpStep_keeps hf h
+  rcases orElse_eq_some hrun with hf | hf
   · exact rules.frameStep_keeps hf h
+  · exact rules.setcodefromOpStep_keeps hf h
 
 /-! ## The calls and the creations -/
 

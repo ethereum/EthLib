@@ -91,6 +91,7 @@ theorem stepRules_keptOrWiped (address : Address) :
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, fun _ => keptOrWiped_finishSelfdestruct h⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWiped_incrementNonce h⟩
+  adoptCode _ _ _ _ _ h := ⟨rfl, fun _ => keptOrWiped_adoptCode h⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
     exact h.2 hne⟩
@@ -207,6 +208,8 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
         by rw [hs]; exact .inl (.refl _ _)⟩
       incrementNonce := fun _ _ _ h => ⟨rfl, TransactionState.parent_incrementNonce h,
         readsLe_modifyState h, .inl (keptOrWiped_incrementNonce h)⟩
+      adoptCode := fun _ _ _ _ _ h => ⟨rfl, TransactionState.parent_adoptCode h,
+        readsLe_adoptCode h, .inl (keptOrWiped_adoptCode h)⟩
       incorporate := fun h => ⟨message_incorporateChild _ _,
         by rw [state_incorporateChild]; exact h.2.1, by rw [state_incorporateChild]; exact h.2.2.1,
         by rw [state_incorporateChild]; exact h.2.2.2⟩

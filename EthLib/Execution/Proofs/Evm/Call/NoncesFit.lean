@@ -117,6 +117,23 @@ private theorem nonceLe_setCode_rev {tx tx' : TransactionState} {address : Addre
     rw [hother other hne]
     exact Nat.le_refl _
 
+/-- An adoption of code raises no nonce. -/
+private theorem nonceLe_adoptCode_rev {tx tx' : TransactionState} {address : Address}
+    {codeHash : EthLib.Base.Hash32} (h : tx.adoptCode fork address codeHash = .ok tx') :
+    NonceLe tx' tx := by
+  obtain ⟨mid, hmid, rfl⟩ := TransactionState.adoptCode_eq_ok h
+  obtain ⟨account, hf, hself, hother⟩ := TransactionState.modifyState_eq_ok hmid
+  have hacc := Except.ok.inj hf
+  intro other
+  by_cases hne : other = address
+  · subst hne
+    show (mid.getAccount other).nonce ≤ _
+    rw [hself, ← hacc]
+    exact Nat.le_refl _
+  · show (mid.getAccount other).nonce ≤ _
+    rw [hother other hne]
+    exact Nat.le_refl _
+
 /-- The state that a message starts its frame from has the nonces of the state it is sent from. -/
 private theorem nonceLe_startState_rev (message : Message fork) (state : TransactionState) :
     NonceLe (startState fork message state) state := by
@@ -154,6 +171,7 @@ theorem stepRules_noncesFit :
   selfdestruct _ _ h := NoncesFit.of_nonceLe (nonceLe_finishSelfdestruct_rev h)
   -- CREATE and CREATE2 raise the nonce of the creator only when it is below the bound.
   incrementNonce _ _ hn h hfit := noncesFit_incrementNonce hfit hn h
+  adoptCode _ _ _ _ _ h := NoncesFit.of_nonceLe (nonceLe_adoptCode_rev h)
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- The address of a creation that a launch sends has nonce at most 1 in its caller. -/

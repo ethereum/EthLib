@@ -397,11 +397,19 @@ A creation that fails puts back the state `snapshot` from before it.
 
 A creation whose init code succeeds pays for the output and deploys it as code.
 
+From Hegotá, a creation whose init code adopted code by SETCODEFROM keeps it, and deploys nothing.
+
 When it cannot, it fails with no gas left, and from Byzantium with no output. -/
 def depositCode (fork : Fork) (snapshot : TransactionState) (evm : Evm fork Meter) :
     Except EvmError (Evm fork Meter) :=
   -- An init code that failed puts back the state from before the creation.
   if evm.error.isSome then .ok { evm with state := evm.state.restoreTxState snapshot }
+  -- EIP-8298, from Hegotá: an account whose init code adopted code keeps that code.
+  --
+  -- The output is then neither checked nor charged nor deployed.
+  else if fork ≥ .hegota ∧
+      (evm.state.getAccount evm.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH then
+    .ok evm
   else
     -- The code is the output of the init code.
     let code := evm.output
@@ -447,6 +455,10 @@ theorem gasHeld_depositCode_le [LawfulGasMeter Meter] {snapshot : TransactionSta
   have exhausted := LawfulGasMeter.gasHeld_exhaust evm.gas
   unfold depositCode at h
   dsimp only at h
+  split at h
+  · cases h
+    exact Nat.le_refl _
+  -- From Hegotá, an account that adopted code keeps the frame of its init code.
   split at h
   · cases h
     exact Nat.le_refl _

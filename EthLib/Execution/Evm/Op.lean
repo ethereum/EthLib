@@ -111,6 +111,8 @@ inductive Op where
   | swapn
   /-- EXCHANGE, which exchanges two items below the top, by EIP-8024. -/
   | exchange
+  /-- SETCODEFROM, which gives the current account the code of another account, by EIP-8298. -/
+  | setcodefrom
   | create
   | call
   | callcode
@@ -229,6 +231,7 @@ def toByte : Op → UInt8
   | .dupn => 0xe6
   | .swapn => 0xe7
   | .exchange => 0xe8
+  | .setcodefrom => 0xa7
   | .create => 0xf0
   | .call => 0xf1
   | .callcode => 0xf2
@@ -279,6 +282,8 @@ def since : Op → Fork
   | .sigdatacopy => .hegota
   -- EIP-7906 adds TXTRACE and EVENTDATACOPY at Hegotá.
   | .txtrace | .eventdatacopy => .hegota
+  -- EIP-8298 adds SETCODEFROM at Hegotá.
+  | .setcodefrom => .hegota
   -- Every other opcode dates from Frontier, PREVRANDAO under the name DIFFICULTY until Paris.
   | _ => .frontier
 
@@ -369,6 +374,7 @@ def decode (byte : UInt8) : Option Op :=
     | 0xe6 => some .dupn
     | 0xe7 => some .swapn
     | 0xe8 => some .exchange
+    | 0xa7 => some .setcodefrom
     | 0xf0 => some .create
     | 0xf1 => some .call
     | 0xf2 => some .callcode

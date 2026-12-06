@@ -415,11 +415,20 @@ theorem ReadsIn.of_readsLe {tx tx' : TransactionState} (h : tx.ReadsLe tx')
   ⟨fun a ha => hr.account a (h.accountReads a ha),
     fun a k hk => hr.slot a k (h.storageReads a k hk)⟩
 
-/-- With code hashes from the block or writes, each covered account has its hash in the sets. -/
+/-- With code hashes from the block or writes, each covered account has its hash in the sets.
+
+An adopted hash is that of an account the state read, so the reads must be in the sets. -/
 private theorem codesIn_of_codeOrigin {block : BlockState}
     (covers : CoversBlock block account code) {tx : TransactionState}
-    (h : CodeOrigin block tx) : CodesIn account code tx := fun a ha =>
-  (h a).imp_right (Or.imp_right fun heq => by rw [heq]; exact covers.code a ha)
+    (h : CodeOrigin block tx) (hreads : ∀ a, a ∈ tx.accountReads → account a) :
+    CodesIn account code tx := fun a ha => by
+  rcases h a with he | hw | heq | ⟨source, hs, heq⟩
+  · exact .inl he
+  · exact .inr (.inl hw)
+  · rw [heq]
+    exact .inr (.inr (covers.code a ha))
+  · rw [heq]
+    exact .inr (.inr (covers.code source (hreads source hs)))
 
 /-- Rollbacks to snapshots with the same tracker keep agreeing frames. -/
 private theorem rollbackOnError_agrees {state other : TransactionState}
@@ -484,6 +493,21 @@ private theorem depositCode_agrees {state other : TransactionState}
     rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]
     exact ⟨_, rfl, rfl, hst.restoreTxState hs⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false ‹_›)]
+  -- Both frames see the code hash of the new address, which is in the sets.
+  have hacc : s.getAccount a.message.currentTarget = a.state.getAccount a.message.currentTarget :=
+    hst.getAccount_eq (.inr ha)
+  -- An account whose init code adopted code keeps the state, by EIP-8298.
+  split at hd
+  · rename_i hadopt
+    cases hd
+    rw [ite_eq_left_of_eq_true _ _ (eq_true (show fork ≥ .hegota ∧
+      (s.getAccount a.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH by
+        rw [hacc]; exact hadopt))]
+    exact ⟨_, rfl, h⟩
+  rename_i hadopt
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (show ¬(fork ≥ .hegota ∧
+    (s.getAccount a.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH) by
+      rw [hacc]; exact hadopt))]
   split at hd
   · cases hd
     rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]
@@ -655,7 +679,8 @@ private theorem runFrame_agrees [LawfulGasMeter Meter] {block : BlockState}
     intro e2 w hagree hfit hreads
     obtain ⟨s, rfl⟩ : ∃ s, e2 = { evm with state := s } := ⟨_, hagree.rest⟩
     have aborts' : e.aborts = false := Bool.eq_false_iff.mpr aborts
-    obtain ⟨herr, -⟩ := step_agrees plain hagree (codesIn_of_codeOrigin covers hfit.1)
+    obtain ⟨herr, -⟩ := step_agrees plain hagree
+      (codesIn_of_codeOrigin covers hfit.1 fun _ ha => hreads.account _ ha)
       (hreads.account _ hfit.2)
     exact ⟨_, runFrame_of_halt (by exact running) (herr _ hstep aborts') aborts', rfl,
       hagree.state⟩
@@ -666,7 +691,8 @@ private theorem runFrame_agrees [LawfulGasMeter Meter] {block : BlockState}
     have kr : Kept a1 after := kept h
     have hcur : account evm.message.currentTarget :=
       hreads.account _ (kr.1.accountReads _ (ks.1.1.accountReads _ hfit.2))
-    obtain ⟨-, hok⟩ := step_agrees plain hagree (codesIn_of_codeOrigin covers hfit.1) hcur
+    obtain ⟨-, hok⟩ := step_agrees plain hagree (codesIn_of_codeOrigin covers hfit.1
+      fun _ ha => hreads.account _ (kr.1.accountReads _ (ks.1.1.accountReads _ ha))) hcur
     obtain ⟨r2, hr2, hsa⟩ := hok _ hstep (ReadsIn.of_readsLe kr.1 hreads)
     cases r2 with
     | child => exact hsa.elim
@@ -697,7 +723,8 @@ private theorem runFrame_agrees [LawfulGasMeter Meter] {block : BlockState}
     have hreadsC1 : ReadsIn account slot c1.state := .of_readsLe hens.1.1 hreadsChild
     have hcur : account evm.message.currentTarget :=
       hreads.account _ (kr.1.accountReads _ (ka1.1.1.accountReads _ hfit.2))
-    obtain ⟨-, hok⟩ := step_agrees plain hagree (codesIn_of_codeOrigin covers hfit.1) hcur
+    obtain ⟨-, hok⟩ := step_agrees plain hagree (codesIn_of_codeOrigin covers hfit.1
+      fun _ ha => hreads.account _ (kr.1.accountReads _ (ka1.1.1.accountReads _ ha))) hcur
     obtain ⟨r2, hr2, hsa⟩ := hok _ hstep hreadsC1
     cases r2 with
     | next => exact hsa.elim
@@ -987,7 +1014,6 @@ private theorem runPrecompile_agrees {block : BlockState} (covers : CoversBlock 
     ∃ after', runPrecompile fork address g2 = .ok (some after') ∧
       FrameAgrees account slot code after after' := by
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
-  have hcodes := codesIn_of_codeOrigin covers horigin
   unfold runPrecompile at h ⊢
   dsimp only at h ⊢
   revert h
@@ -1019,6 +1045,12 @@ private theorem runPrecompile_agrees {block : BlockState} (covers : CoversBlock 
             · cases h
             · rename_i after1 hk
               cases h
+              -- The check keeps every read of the frame, and may add that of the signer.
+              have hcodes : CodesIn account code g1.state := by
+                refine codesIn_of_codeOrigin covers horigin fun a ha => hreads a ?_
+                rcases checkSignerCode_eq_ok hk with ⟨_, -, rfl⟩ | ⟨_, _, _, -, rfl⟩
+                · exact ha
+                · exact (TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inr ha)
               obtain ⟨after', hk', hfa⟩ := checkSignerCode_agrees (account := account)
                 (slot := slot) (code := code) (b1 := { g1 with gas, output, running := false })
                 (b2 := { g1 with gas, output, running := false, state := s })

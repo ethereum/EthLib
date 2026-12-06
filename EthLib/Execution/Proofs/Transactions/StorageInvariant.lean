@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.Fresh
+public import EthLib.Execution.Proofs.Transactions.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.StorageInvariant
 public import EthLib.Execution.Proofs.Transactions.CodeRules
 public import EthLib.Execution.Proofs.Transactions.Deletion
@@ -329,7 +330,9 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code) (safe : NonceSafe address
     · rename_i t hsome
       obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      have fr := createsFresh_processMessage hrun
+      -- A call runs code only at an account that holds code.
+      have fr := createsFresh_processMessage hrun fun hs =>
+        .inl (codeHash_prepareFirstFrame (by rw [hsome, ← recipient t hsome]) hfirst hs)
       rw [hsome] at far
       rw [state_ofFrame]
       refine ⟨goodAt_processMessage hyp safe frames hrun far good1 runs1, fun mem => ?_⟩

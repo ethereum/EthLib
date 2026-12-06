@@ -170,6 +170,15 @@ private theorem incrementNonce_ne_missingCode (tx : TransactionState) (address :
     (c : Hash32) : tx.incrementNonce fork address ≠ .error (.missingCode c) :=
   modifyState_ne_missingCode (fun _ _ h => by cases h) c
 
+/-- An adoption of code fails with no missing code. -/
+private theorem adoptCode_ne_missingCode (tx : TransactionState) (address : Base.Address)
+    (codeHash c : Hash32) : tx.adoptCode fork address codeHash ≠ .error (.missingCode c) := by
+  intro h
+  unfold TransactionState.adoptCode at h
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · exact modifyState_ne_missingCode (fun _ _ h => by cases h) c h
+  · cases h
+
 /-- A move of the balance of a destroyed account fails with no missing code. -/
 private theorem selfdestructTransfer_ne_missingCode (tx : TransactionState)
     (originator beneficiary : Base.Address) (c : Hash32) :
@@ -226,6 +235,7 @@ local macro "no_miss" : tactic =>
     | exact NoMiss.mapError_state (setStorage_ne_missingCode _ _ _ _)
     | exact NoMiss.mapError_state (incrementNonce_ne_missingCode _ _)
     | exact NoMiss.mapError_state (selfdestructTransfer_ne_missingCode _ _ _)
+    | exact NoMiss.mapError_state (adoptCode_ne_missingCode _ _ _)
     | exact NoMiss.mapError_encoding _
     | split))
 
@@ -391,6 +401,56 @@ private theorem noMiss_selfdestructOpStep [LawfulGasMeter Meter] {op : Op}
   simp only [selfdestructStep, finishSelfdestruct]
   no_miss
 
+omit [GasMeter Meter] in
+/-- The check of a source of SETCODEFROM, from a state that holds every code, has none missing. -/
+private theorem noMiss_validSource {evm : Evm fork Meter} (available : HasCodes evm.state)
+    (source : Base.Address) : NoMiss (validSource evm source) := by
+  unfold validSource
+  split
+  · exact ErrorsMeet.pure _
+  · rename_i account hacc
+    split
+    · exact ErrorsMeet.pure _
+    · refine ErrorsMeet.bind ?_ fun _ _ => ErrorsMeet.pure _
+      -- The code of the source is the code of its account, which the state holds.
+      obtain ⟨code, hc⟩ := available source
+      have hget : evm.state.getAccount source = account := by
+        simp [TransactionState.getAccount, hacc]
+      rw [hget] at hc
+      intro c h
+      simp [hc, Except.mapError] at h
+
+/-- SETCODEFROM from a state that holds every code has no missing code. -/
+private theorem noMiss_setcodefromOpStep [LawfulGasMeter Meter] {op : Op}
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hstep : setcodefromOpStep fork op = some run) {evm : Evm fork Meter}
+    (available : HasCodes evm.state) : NoMiss (run evm) := by
+  cases op <;> simp only [setcodefromOpStep, Option.some.injEq, reduceCtorEq] at hstep
+  subst hstep
+  unfold setcodefromStep
+  -- A static frame and the frame of a system contract halt.
+  by_cases hs : evm.message.isStatic = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
+    intro e he c hc
+    cases he
+    cases hc
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)]
+  by_cases hsys : Blocks.isSystemContract fork evm.message.currentTarget = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hsys)]
+    intro e he c hc
+    cases he
+    cases hc
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hsys)]
+  refine ErrorsMeet.bind (noMiss_popWord _) fun ⟨w, e1⟩ h1 => ?_
+  dsimp only
+  refine ErrorsMeet.bind (noMiss_chargeGas _ _) fun e2 h2 => ?_
+  refine NoMiss.keepReads ?_
+  refine ErrorsMeet.bind (noMiss_validSource (hasCodes_static ?_ available) _) fun _ _ => ?_
+  · exact (((StaticStep.of_sameContext (popWord_sameContext h1)).trans
+      (staticStep_accessAddress e1 _)).trans (.of_sameContext (chargeGas_sameContext h2))).trans
+      (staticStep_recordAccountRead _ _)
+  · no_miss
+
 /-- Each instruction of a frame transaction has no missing code.
 
 APPROVE aborts only for no account at the nonce manager. -/
@@ -464,9 +524,11 @@ private theorem noMiss_instruction [LawfulGasMeter Meter] {op : Op}
   · exact noMiss_transientStorageStep hf evm
   rcases orElse_eq_some hrun with hf | hrun
   · exact noMiss_logOpStep hf evm
-  rcases orElse_eq_some hrun with hf | hf
+  rcases orElse_eq_some hrun with hf | hrun
   · exact noMiss_selfdestructOpStep hf evm
+  rcases orElse_eq_some hrun with hf | hf
   · exact noMiss_frameStep hf evm
+  · exact noMiss_setcodefromOpStep hf available
 
 /-! ## The calls and the creations -/
 

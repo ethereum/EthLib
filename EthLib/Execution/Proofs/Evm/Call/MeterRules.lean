@@ -96,6 +96,10 @@ theorem depositCode (rules : MeterRules Q) {snapshot : TransactionState}
   split at h
   · cases h
     exact rules.refl evm.gas
+  -- From Hegotá, adopted code is kept, and the deposit charges nothing.
+  split at h
+  · cases h
+    exact rules.refl evm.gas
   split at h
   · cases h
     exact rules.exhaust evm.gas

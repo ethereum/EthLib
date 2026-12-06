@@ -66,7 +66,8 @@ theorem instruction_or_messageInstruction_isSome {op : Op} (h : op.since ≤ for
   cases op <;> simp only [Op.since] at h <;>
     simp [instruction, messageInstruction, stackOnlyStep, controlFlowStep, memoryDataStep,
       returnOpStep, environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, frameStep, callInstruction, callInstructionFor, createInstruction, h,
+      selfdestructOpStep, frameStep, setcodefromOpStep, callInstruction, callInstructionFor,
+      createInstruction, h,
       HOrElse.hOrElse, OrElse.orElse, Option.orElse] <;>
     by_cases hp : Fork.paris ≤ fork <;> simp [hp]
 

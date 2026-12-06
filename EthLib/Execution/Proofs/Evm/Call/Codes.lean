@@ -19,10 +19,11 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork)
 open EthLib.Execution.State (TransactionState)
-open EthLib.Execution.Transactions (HasCodes HasPreCodes hasCodes_createEther
+open EthLib.Execution.Transactions (HasCodes HasPreCodes hasCodes_adoptCode hasCodes_createEther
   hasCodes_incrementNonce hasCodes_moveEther hasCodes_of_getCode hasCodes_restoreTxState
   hasCodes_setAccountBalance hasCodes_setCode hasCodes_setStorage hasCodes_touchAccount
-  hasPreCodes_modifyState hasPreCodes_moveEther hasPreCodes_of_getCode hasPreCodes_restoreTxState
+  hasPreCodes_adoptCode hasPreCodes_modifyState hasPreCodes_moveEther hasPreCodes_of_getCode
+  hasPreCodes_restoreTxState
   hasPreCodes_setCode hasPreCodes_setStorage hasPreCodes_touchAccount)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -95,6 +96,11 @@ theorem stepRules_hasCodes :
   -- A rise of a nonce keeps every code hash.
   incrementNonce _ _ _ h := ⟨TransactionState.parent_incrementNonce h,
     hasCodes_incrementNonce h, hasPreCodes_modifyState h⟩
+  -- An adoption points an account to the code of a valid source, which the state holds.
+  adoptCode _ _ _ hv _ h := ⟨TransactionState.parent_adoptCode h,
+    fun available => hasCodes_adoptCode h available (by
+      obtain ⟨-, -, code, hcode, -⟩ := validSource_eq_true hv
+      exact ⟨code, hcode⟩), hasPreCodes_adoptCode h⟩
   incorporate h := by
     rw [state_incorporateChild]
     exact h

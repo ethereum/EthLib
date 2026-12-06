@@ -176,7 +176,7 @@ theorem recordAccountWrite_extends {b b' : AccessListBuilder} {tx : TransactionS
     obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     exact keep (fun _ _ => rfl) (fun _ _ => rfl) (keep (fun _ _ => rfl) (fun _ _ => rfl)
-      (keep (fun _ _ => rfl) (fun _ _ => rfl) hid))
+      (keep (fun _ _ => rfl) (fun _ _ => rfl) (keep (fun _ _ => rfl) (fun _ _ => rfl) hid)))
 
 /-- A storage write extends the builder, and names its key in the record of its account.
 

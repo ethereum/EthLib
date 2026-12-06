@@ -144,6 +144,24 @@ theorem hasCodes_modifyState {fork : Fork} {state state' : TransactionState} {ad
   · rw [elsewhere other here]
     exact available other
 
+/-- An adoption of a code hash whose code the state holds keeps the code of each account. -/
+theorem hasCodes_adoptCode {fork : Fork} {state state' : TransactionState} {address : Address}
+    {codeHash : Hash32} (h : state.adoptCode fork address codeHash = .ok state')
+    (available : HasCodes state) (held : ∃ code, state.getCode codeHash = .ok code) :
+    HasCodes state' := by
+  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
+  obtain ⟨account, changed, atAddress, elsewhere⟩ := modifyState_eq_ok hmid
+  cases changed
+  intro other
+  show ∃ code, mid.getCode (mid.getAccount other).codeHash = .ok code
+  rw [getCode_modifyState hmid]
+  by_cases here : other = address
+  · subst other
+    rw [atAddress]
+    exact held
+  · rw [elsewhere other here]
+    exact available other
+
 /-- An account change keeps availability for every pre-transaction account. -/
 theorem hasPreCodes_modifyState {fork : Fork} {state state' : TransactionState}
     {address : Address} {f : Account → Except State.StateError Account}
@@ -154,6 +172,14 @@ theorem hasPreCodes_modifyState {fork : Fork} {state state' : TransactionState}
     simp only [getPreStateAccount, getPreStateAccountOptional, parent_modifyState h]
   rw [account, getCode_modifyState h]
   exact available other
+
+/-- An adoption of code keeps availability for every pre-transaction account. -/
+theorem hasPreCodes_adoptCode {fork : Fork} {state state' : TransactionState}
+    {address : Address} {codeHash : Hash32} (h : state.adoptCode fork address codeHash = .ok state')
+    (available : HasPreCodes state) : HasPreCodes state' := by
+  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
+  have := hasPreCodes_modifyState hmid available
+  exact this
 
 /-- A move of ether keeps the code of every current account available. -/
 theorem hasCodes_moveEther {fork : Fork} {state state' : TransactionState}

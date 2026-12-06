@@ -49,21 +49,27 @@ theorem depositCode_of_ok (hfork : .berlin ≤ fork) (hglam : fork < .glamsterda
     evm.message.currentTarget evm.output
   refine ⟨state', hset, ?_⟩
   have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun ⟨h1, h2⟩ => hprefix h1 h2
-  simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, Nat.not_lt.mpr hgas,
+  have hnh : ¬fork ≥ .hegota := fun h => hng (Nat.le_trans (by decide) h)
+  simp [depositCode, herr, hp, hng, hnh, chargeCodeDeposit, GasMeter.charge, Nat.not_lt.mpr hgas,
     maxCodeSize, gasSchedule, hsd, Nat.not_lt.mpr hsize, hset, Except.mapError, bind, Except.bind,
     pure, Except.pure]
 
 /-- From London, an output that starts with `0xEF` fails to deposit.
 
+From Hegotá, the current account must not have adopted code, which the deposit would keep.
+
 The frame then has the state from before the creation, no gas, no output and that error. -/
 theorem depositCode_of_prefix (hfork : .london ≤ fork) {snapshot : TransactionState}
     {evm : Evm fork Nat} (herr : evm.error = none)
+    (hadopted : ¬(fork ≥ .hegota ∧
+      (evm.state.getAccount evm.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH))
     (hprefix : evm.output[0]? = some 0xef) :
     depositCode fork snapshot evm = .ok { evm with
       state := evm.state.restoreTxState snapshot, gas := 0, output := .empty,
       error := some .invalidContractPrefix } := by
   have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
-  simp [depositCode, herr, hprefix, hfork, hby, GasMeter.exhaust]
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hadopted]
+  simp [hprefix, hfork, hby, GasMeter.exhaust]
 
 /-- From Berlin to before Glamsterdam, an output too long or too dear fails to deposit.
 
@@ -87,11 +93,12 @@ theorem depositCode_of_outOfGas (hfork : .berlin ≤ fork) (hglam : fork < .glam
   have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
   have hho : Fork.homestead ≤ fork := Nat.le_trans (by decide) hfork
   have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun ⟨h1, h2⟩ => hprefix h1 h2
+  have hnh : ¬fork ≥ .hegota := fun h => hng (Nat.le_trans (by decide) h)
   by_cases hg : evm.gas < evm.output.size * CODE_DEPOSIT_PER_BYTE
-  · simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, hby, hho,
+  · simp [depositCode, herr, hp, hng, hnh, chargeCodeDeposit, GasMeter.charge, hg, hby, hho,
       GasMeter.exhaust]
   · have hs : 24576 < evm.output.size := hbad.resolve_right hg
-    simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, maxCodeSize,
+    simp [depositCode, herr, hp, hng, hnh, chargeCodeDeposit, GasMeter.charge, hg, maxCodeSize,
       gasSchedule, hsd, hs, hby, GasMeter.exhaust]
 
 /-- A creation with no value and no precompile ends as its init code ends, then deposits.

@@ -173,6 +173,17 @@ theorem keepsAt_setStorage {other : Address} {key : Bytes32} {value : U256}
   .of_eq (by simp only [getAccount, getAccountOptional_setStorage h]) (getCode_setStorage h)
     (funext fun _ => getStorage_setStorage_of_ne h (.inl hne))
 
+/-- An adoption of code at another address keeps the account that holds `code`. -/
+theorem keepsAt_adoptCode {other : Address} {codeHash : EthLib.Base.Hash32}
+    (h : tx.adoptCode fork other codeHash = .ok tx') (hne : address ≠ other) :
+    KeepsAt address code tx tx' := by
+  obtain ⟨mid, hmid, rfl⟩ := adoptCode_eq_ok h
+  obtain ⟨account, -, -, hother⟩ := modifyState_eq_ok hmid
+  refine .of_eq (hother address hne) (fun _ => congrFun (getCode_modifyState hmid) _)
+    (funext fun key => ?_)
+  show mid.getStorage address key = _
+  rw [getStorage_modifyState hmid, ite_eq_right_of_eq_false _ _ (eq_false (fun h => hne h.1))]
+
 /-- New code at another address keeps the account that holds `code`, if they do not collide.
 
 A code with the hash of `code` is then `code`. -/
@@ -304,6 +315,7 @@ theorem stepRules_keepsAt (hyp : CodeHyp code) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact keepsAt_selfdestructTransfer hyp hst⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keepsAt_incrementNonce hyp h⟩
+  adoptCode _ _ _ _ _ h := ⟨rfl, fun hne => keepsAt_adoptCode h (Ne.symm hne)⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
     exact h.2 hne⟩
@@ -513,6 +525,7 @@ theorem goodAt_runFrame (hyp : CodeHyp code) (safe : NonceSafe address Inv) {bou
       tstore := fun e a k v => conv (T.tstore e a k v)
       log := fun l hs hsub hm hc => conv (T.log l hs hsub hm hc)
       incrementNonce := fun e st hn h => conv (T.incrementNonce e st hn h)
+      adoptCode := fun e src st hv hr h => conv (T.adoptCode e src st hv hr h)
       incorporate := fun h => ⟨message_incorporateChild _ _, fun hne g => by
         rw [state_incorporateChild]
         exact h.2 hne g⟩

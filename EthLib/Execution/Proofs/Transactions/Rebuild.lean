@@ -333,9 +333,12 @@ Its caller must have a nonce or code.
 
 A call must run at its recipient, as the message of a transaction does.
 
-APPROVE writes the state in a frame transaction, by EIP-8141, so those are left out. -/
+APPROVE writes the state in a frame transaction, by EIP-8141, so those are left out.
+
+From Hegotá, SETCODEFROM needs that no indicator has the hash of a code not starting with 0xef. -/
 theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
-    (hfork : .spuriousDragon ≤ fork) {block : BlockState} {chainId : Nat}
+    (hfork : .spuriousDragon ≤ fork) (apart : DelegationHashesApart) {block : BlockState}
+    {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
     (valid : RebuildState block state) (hcaller : HasNonceOrCode state message.caller)
@@ -371,14 +374,14 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
       rw [hframe]
-      exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) (.inr hcf) hplain
+      exact (processCreateMessage_rebuildState hfork apart vfirst (hdep hnone) (.inr hcf) hplain
         hrun).1
     · rename_i target hsome
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
       rw [hframe]
       have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
-      exact (processMessage_rebuildState hfork vfirst (hcode hne) (.inr hcf) hplain hrun).1
+      exact (processMessage_rebuildState hfork apart vfirst (hcode hne) (.inr hcf) hplain hrun).1
 
 /-! ## The deletions -/
 
@@ -578,7 +581,8 @@ theorem TransactionRun.messageReady [LawfulGasMeter Meter] {env : BlockEnvironme
 
 /-- From Dencun, a run of a transaction with any gas meter keeps what its end needs. -/
 private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencun ≤ fork)
-    {env : BlockEnvironment fork} {block : BlockState} {included : Included}
+    (apart : DelegationHashesApart) {env : BlockEnvironment fork} {block : BlockState}
+    {included : Included}
     {tx : Transaction} {output : TransactionOutput}
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
@@ -591,7 +595,7 @@ private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencu
   have plain := hrun.plain (allocateGas fork tx included.intrinsicGas).reservoir
   obtain ⟨-, -, -, hOutput, -, hSettle, hDeleted⟩ := hrun
   -- So do its authorizations and its message.
-  have vout := processMessageCall_rebuildState (Nat.le_trans (by decide) hfork)
+  have vout := processMessageCall_rebuildState (Nat.le_trans (by decide) hfork) apart
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
     vb hcaller htarget plain hOutput
   -- So does the settlement of the gas.
@@ -615,8 +619,11 @@ private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencu
 
 Each code read in the block state before it must have its hash.
 
-That state must hold no delegation at an account with nonce 0. -/
-theorem processTransaction_rebuildEnd (hfork : .dencun ≤ fork) {env : BlockEnvironment fork}
+That state must hold no delegation at an account with nonce 0.
+
+From Hegotá, SETCODEFROM needs that no indicator has the hash of a code not starting with 0xef. -/
+theorem processTransaction_rebuildEnd (hfork : .dencun ≤ fork) (apart : DelegationHashesApart)
+    {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
@@ -627,7 +634,7 @@ theorem processTransaction_rebuildEnd (hfork : .dencun ≤ fork) {env : BlockEnv
   split at h
   · cases h
   split at h
-  · exact runTransaction_rebuildEnd hfork code delegations h
-  · exact runTransaction_rebuildEnd hfork code delegations h
+  · exact runTransaction_rebuildEnd hfork apart code delegations h
+  · exact runTransaction_rebuildEnd hfork apart code delegations h
 
 end EthLib.Execution.Transactions

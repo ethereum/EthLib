@@ -93,6 +93,10 @@ private theorem stepRules_createdRel : StepRules fork (CreatedRel (fork := fork)
     ⟨stepRules_readsLe.incrementNonce evm state hn h,
       CreatedRead.of_readsLe (stepRules_readsLe.incrementNonce evm state hn h)
         (TransactionState.createdAccounts_modifyState h)⟩
+  adoptCode evm source state hv hr h :=
+    ⟨stepRules_readsLe.adoptCode evm source state hv hr h,
+      CreatedRead.of_readsLe (stepRules_readsLe.adoptCode evm source state hv hr h)
+        (TransactionState.createdAccounts_adoptCode h)⟩
   incorporate h := by
     unfold CreatedRel
     rw [state_incorporateChild]

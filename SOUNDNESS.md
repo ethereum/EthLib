@@ -2023,6 +2023,7 @@ These rules hold beyond one deposit, at each fork where they apply.
 A call or a creation writes only code that meets the code-size cap of its fork and, from London, the `0xEF` rule (`keepsCodeRules_processMessage`, `Proofs/Evm/Call/CodeRules.lean`).
 A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator of EIP-7702 (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
+From Hegotá, SETCODEFROM (EIP-8298) may instead give the account the code of an account before the block, which the theorem names as a second case.
 An account changes its code when it is new or when its code hash changes; a code that the state held before the block, such as one of the genesis, is out of scope.
 `Logic.processCreateMessage_eq_ok` proves that a creation with no value and no precompile ends as its init code ends, then deposits.
 `Logic.meets_of_spec_create` proves that the runner of the interpreter meets `CreatesAs` for a specification of the init code.
@@ -2456,6 +2457,13 @@ No theorem bounds the probability of that; the theorems turn each failure into a
 The theorem over chains, `BlockChain.Reaches.goodAt`, takes it for each block through the predicate of `BlockChain.Reaches`.
 `HistoryStorage.ring_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) applies it to the history storage contract of EIP-2935: from Cancun to BPO5, every slot at or above 8191 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
 It covers no fork from Glamsterdam, whose gas meter needs its own proof about the code.
+
+The rebuild of the state from a block access list makes a second assumption of this kind.
+Its invariant says that no account with nonce 0 has the code hash of a delegation indicator of EIP-7702 (`DelegationsHaveNonce`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
+From Hegotá, SETCODEFROM of EIP-8298 gives the running account the code hash of a source whose code does not start with 0xef, and that account may have nonce 0, as a contract from before Spurious Dragon does.
+Keeping the invariant then needs that no indicator, which starts with 0xef, has the Keccak-256 hash of such a code.
+`DelegationHashesApart` states that assumption, and fails only for an explicit collision of Keccak-256.
+SETCODEFROM makes it necessary: `processMessage_rebuildState`, `processTransaction_rebuildEnd`, `systemCall_rebuildState`, `exists_rebuildReady_systemCall`, `keepsFollowable_rebuildReady` and the four `stateTransition_rebuild_*` theorems of `Execution/Proofs/Blocks/BodyFollow.lean` take it as a hypothesis.
 
 ### SHA-256 precompile
 

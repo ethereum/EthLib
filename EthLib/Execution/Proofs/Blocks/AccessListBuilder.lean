@@ -77,10 +77,45 @@ theorem nodup_toList_filter (s : Std.ExtTreeSet Bytes32) (p : Bytes32 → Bool) 
     (keys.sublist (List.filter_sublist (p := p)))
   simpa [List.map_map, Function.comp_def] using sub
 
+/-- The positions of a map of changes are distinct. -/
+theorem nodup_positions {β : Type} (m : Std.ExtTreeMap UInt32 β) :
+    (m.toList.map fun p => p.1.toNat).Nodup := by
+  have keys : (m.toList.map Prod.fst).Nodup := by
+    rw [Std.ExtTreeMap.map_fst_toList_eq_keys]
+    exact Std.ExtTreeMap.nodup_keys
+  have := nodup_map_of_injective (f := UInt32.toNat) (fun _ _ h => UInt32.toNat_inj.mp h) keys
+  rw [List.map_map] at this
+  exact this
+
 /-! ## The order of each account -/
 
-/-- The entry of every account record passes the checks of one account. -/
-theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
+/-- No position of a record holds both a code and an adopted code hash. -/
+def AccountRecord.CodesApart (r : AccountRecord) : Prop :=
+  ∀ index, index ∈ r.codeChanges → index ∉ r.adoptedCodeChanges
+
+/-- No position of any record of a builder holds both a code and an adopted code hash.
+
+The builder keeps it, since an account write sets one of the two and drops the other. -/
+def AccessListBuilder.CodesApart (b : AccessListBuilder) : Prop :=
+  ∀ (address : Address) (index : UInt32),
+    (b.accounts[address]?.bind fun r : AccountRecord => r.codeChanges[index]?).isSome →
+    (b.accounts[address]?.bind fun r : AccountRecord => r.adoptedCodeChanges[index]?) = none
+
+/-- Each record of a builder whose codes are apart has its codes apart. -/
+theorem AccessListBuilder.CodesApart.get {b : AccessListBuilder} (apart : b.CodesApart)
+    {address : Address} {r : AccountRecord} (h : b.accounts[address]? = some r) :
+    r.CodesApart := by
+  intro index hc ha
+  have := apart address index (by
+    rw [h]
+    exact Std.ExtTreeMap.mem_iff_isSome_getElem?.mp hc)
+  rw [h] at this
+  exact absurd this (Option.isSome_iff_ne_none.mp (Std.ExtTreeMap.mem_iff_isSome_getElem?.mp ha))
+
+/-- The entry of an account record passes the checks of one account.
+
+No position of the record may hold both a code and an adopted code hash. -/
+theorem checkAccount_toChanges (address : Address) (r : AccountRecord) (apart : r.CodesApart) :
     checkAccount (r.toChanges address) = .ok () := by
   simp only [checkAccount, bind_unit_ok_iff, ensure_ok_iff, forM_ok_iff]
   simp only [AccountRecord.toChanges]
@@ -112,8 +147,25 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
       (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : BalanceChange)) (·.index) fun _ _ => rfl)
   · exact ascending_of_pairwise (pairwise_lt_positions _
       (fun i v => (⟨i, UInt64.ofNat v⟩ : NonceChange)) (·.index) fun _ _ => rfl)
-  · exact ascending_of_pairwise
-      (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : CodeChange)) (·.index) fun _ _ => rfl)
+  · -- The codes and the adopted code hashes sit at distinct positions.
+    have hle : (fun c d : CodeChange => decide (c.index ≤ d.index)) =
+        fun c d => decide (c.index.toNat ≤ d.index.toNat) := by
+      funext c d
+      simp [UInt32.le_iff_toNat_le]
+    rw [hle]
+    refine ascending_of_pairwise (pairwise_lt_mergeSort (fun c : CodeChange => c.index.toNat) ?_)
+    simp only [List.map_append, List.map_map, Function.comp_def]
+    refine List.nodup_append.mpr ⟨nodup_positions r.codeChanges,
+      nodup_positions r.adoptedCodeChanges, ?_⟩
+    simp only [List.mem_map, Prod.exists]
+    rintro _ ⟨i, c, hi, rfl⟩ _ ⟨j, h, hj, rfl⟩ heq
+    have hij : i = j := UInt32.toNat_inj.mp heq
+    subst hij
+    exact apart i
+      (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr
+        (by rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hi]; rfl))
+      (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr
+        (by rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hj]; rfl))
 
 /-! ## The order of the accounts -/
 
@@ -134,12 +186,13 @@ theorem checkAddresses_build (b : AccessListBuilder) : checkAddresses b.build = 
 /-- Every built list passes the order and uniqueness checks.
 
 So it passes all the checks of a list alone exactly when its size fits the gas limit. -/
-theorem check_build (b : AccessListBuilder) (gasLimit : Nat) :
+theorem check_build (b : AccessListBuilder) (apart : b.CodesApart) (gasLimit : Nat) :
     check b.build gasLimit = .ok () ↔ itemCount b.build ≤ gasLimit / ITEM_COST := by
   rw [check_eq_ok_iff, ← checkAddresses_eq_ok_iff]
   refine ⟨fun h => h.2.2, fun h => ⟨fun a ha => ?_, checkAddresses_build b, h⟩⟩
-  obtain ⟨⟨address, r⟩, -, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp ha)
+  obtain ⟨⟨address, r⟩, hmem, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp ha)
   exact checkAccount_toChanges address r
+    (apart.get (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hmem))
 
 /-! ## Changes and writes that change nothing -/
 
@@ -238,8 +291,8 @@ theorem mem_recordAccountWrite {b b' : AccessListBuilder} {tx : State.Transactio
   all_goals
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
-    exact keep _ _ _ _ _ (keep _ _ _ _ _ (keep _ _ _ _ _ (by
-      simp [record])))
+    exact keep _ _ _ _ _ (keep _ _ _ _ _ (keep _ _ _ _ _ (keep _ _ _ _ _ (by
+      simp [record]))))
 
 /-- An account write records its balance at the current position when the balance changed.
 
@@ -262,6 +315,7 @@ theorem recordAccountWrite_balance_at {b b' : AccessListBuilder} {tx : State.Tra
     cases h
     rw [setField_other (get := fun r => r.balanceChanges) (hget := by intros; rfl) (hempty := rfl),
       setField_other (get := fun r => r.balanceChanges) (hget := by intros; rfl) (hempty := rfl),
+      setField_other (get := fun r => r.balanceChanges) (hget := by intros; rfl) (hempty := rfl),
       setField_at (hfield := by intros; rfl) (hempty := rfl),
       record_id_at (get := fun r => r.balanceChanges) (hempty := rfl)]
     simp only [decide_eq_true_eq]
@@ -279,8 +333,10 @@ theorem recordAccountWrite_index {b b' : AccessListBuilder} {tx : State.Transact
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
     refine ⟨(setField_index _ _ _ _ _ _).1.trans ?_, (setField_index _ _ _ _ _ _).2.trans ?_⟩
-    · exact ((setField_index _ _ _ _ _ _).1.trans (setField_index _ _ _ _ _ _).1)
-    · exact ((setField_index _ _ _ _ _ _).2.trans (setField_index _ _ _ _ _ _).2)
+    · exact (setField_index _ _ _ _ _ _).1.trans
+        ((setField_index _ _ _ _ _ _).1.trans (setField_index _ _ _ _ _ _).1)
+    · exact (setField_index _ _ _ _ _ _).2.trans
+        ((setField_index _ _ _ _ _ _).2.trans (setField_index _ _ _ _ _ _).2)
 
 /-- An account write keeps the record of every other account. -/
 theorem recordAccountWrite_ne {b b' : AccessListBuilder} {tx : State.TransactionState}
@@ -294,7 +350,7 @@ theorem recordAccountWrite_ne {b b' : AccessListBuilder} {tx : State.Transaction
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
     rw [setField_ne _ _ _ _ _ hne, setField_ne _ _ _ _ _ hne, setField_ne _ _ _ _ _ hne,
-      record_ne _ _ hne]
+      setField_ne _ _ _ _ _ hne, record_ne _ _ hne]
 
 /-- An account write keeps the changes of every storage key. -/
 theorem recordAccountWrite_slot {b b' : AccessListBuilder} {tx : State.TransactionState}
@@ -310,6 +366,8 @@ theorem recordAccountWrite_slot {b b' : AccessListBuilder} {tx : State.Transacti
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
     rw [setField_other (get := fun r => r.storageChanges.getD key ∅) (hget := by intros; rfl)
+        (hempty := rfl),
+      setField_other (get := fun r => r.storageChanges.getD key ∅) (hget := by intros; rfl)
         (hempty := rfl),
       setField_other (get := fun r => r.storageChanges.getD key ∅) (hget := by intros; rfl)
         (hempty := rfl),
@@ -337,6 +395,7 @@ theorem recordAccountWrite_nonce_at {b b' : AccessListBuilder} {tx : State.Trans
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
     rw [setField_other (get := fun r => r.nonceChanges) (hget := by intros; rfl) (hempty := rfl),
+      setField_other (get := fun r => r.nonceChanges) (hget := by intros; rfl) (hempty := rfl),
       setField_at (hfield := by intros; rfl) (hempty := rfl),
       setField_other (get := fun r => r.nonceChanges) (hget := by intros; rfl) (hempty := rfl),
       record_id_at (get := fun r => r.nonceChanges) (hempty := rfl),
@@ -346,24 +405,28 @@ theorem recordAccountWrite_nonce_at {b b' : AccessListBuilder} {tx : State.Trans
 
 /-- An account write records its code at the current position when the code hash changed.
 
+From Hegotá, code that SETCODEFROM adopted in the transaction is recorded by its hash instead.
+
 A write that leaves it as the position found it leaves no change there.
 
 Every other position keeps its change. -/
 theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.TransactionState}
     {address : Address} {written : Option State.Account}
     (h : b.recordAccountWrite tx address written = .ok b') (index : UInt32) :
-    (b'.accounts[address]?.bind fun r => r.codeChanges[index]?) =
+    (b'.accounts[address]?.bind fun r : AccountRecord => r.codeChanges[index]?) =
       if index = b.index then
-        (if (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash then
+        (if (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash ∧
+            address ∉ tx.adoptedCode then
           (tx.getCode (written.getD State.EMPTY_ACCOUNT).codeHash).toOption else none)
-      else b.accounts[address]?.bind fun r => r.codeChanges[index]? := by
+      else b.accounts[address]?.bind fun r : AccountRecord => r.codeChanges[index]? := by
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
   all_goals
     obtain ⟨code, hcode, h⟩ := Base.bind_ok_iff.mp h
     cases h
-    rw [setField_at (hfield := by intros; rfl) (hempty := rfl),
+    rw [setField_other (get := fun r => r.codeChanges) (hget := by intros; rfl) (hempty := rfl),
+      setField_at (hfield := by intros; rfl) (hempty := rfl),
       setField_other (get := fun r => r.codeChanges) (hget := by intros; rfl) (hempty := rfl),
       setField_other (get := fun r => r.codeChanges) (hget := by intros; rfl) (hempty := rfl),
       record_id_at (get := fun r => r.codeChanges) (hempty := rfl),
@@ -373,18 +436,53 @@ theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.Transa
       show (b.record address id).startAccount address = b.startAccount address from rfl] at hc ⊢
     first | simp [hc, hcode, Except.toOption] | simp [hc]
 
-/-- An account write whose code hash changed found the new code. -/
+/-- An account write records the code hash that SETCODEFROM adopted, when the code hash changed.
+
+From Hegotá, that is the hash of code set last by SETCODEFROM in the transaction.
+
+Every other position keeps its change. -/
+theorem recordAccountWrite_adopted_at {b b' : AccessListBuilder} {tx : State.TransactionState}
+    {address : Address} {written : Option State.Account}
+    (h : b.recordAccountWrite tx address written = .ok b') (index : UInt32) :
+    (b'.accounts[address]?.bind fun r : AccountRecord => r.adoptedCodeChanges[index]?) =
+      if index = b.index then
+        (if (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash ∧
+            address ∈ tx.adoptedCode then
+          some (written.getD State.EMPTY_ACCOUNT).codeHash else none)
+      else b.accounts[address]?.bind fun r : AccountRecord => r.adoptedCodeChanges[index]? := by
+  unfold recordAccountWrite at h
+  dsimp only at h
+  split at h
+  all_goals
+    obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    rw [setField_at (hfield := by intros; rfl) (hempty := rfl),
+      setField_other (get := fun r => r.adoptedCodeChanges) (hget := by intros; rfl)
+        (hempty := rfl),
+      setField_other (get := fun r => r.adoptedCodeChanges) (hget := by intros; rfl)
+        (hempty := rfl),
+      setField_other (get := fun r => r.adoptedCodeChanges) (hget := by intros; rfl)
+        (hempty := rfl),
+      record_id_at (get := fun r => r.adoptedCodeChanges) (hempty := rfl),
+      (setField_index _ _ _ _ _ _).1, (setField_index _ _ _ _ _ _).1,
+      (setField_index _ _ _ _ _ _).1]
+    simp only [show (b.record address id).index = b.index from rfl,
+      show (b.record address id).startAccount address = b.startAccount address from rfl,
+      decide_eq_true_eq]
+
+/-- An account write whose code hash changed, by code it did not adopt, found the new code. -/
 theorem recordAccountWrite_getCode {b b' : AccessListBuilder} {tx : State.TransactionState}
     {address : Address} {written : Option State.Account}
     (h : b.recordAccountWrite tx address written = .ok b')
-    (hne : (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash) :
+    (hne : (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash)
+    (hna : address ∉ tx.adoptedCode) :
     ∃ code, tx.getCode (written.getD State.EMPTY_ACCOUNT).codeHash = .ok code := by
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
   · obtain ⟨code, hcode, -⟩ := Base.bind_ok_iff.mp h
     exact ⟨code, hcode⟩
-  · exact absurd hne ‹_›
+  · exact absurd (And.intro hne hna) ‹_›
 
 /-- Dropping the value of a slot at a position drops only that value. -/
 theorem dropSlotChange_at (changes : Std.ExtTreeMap Bytes32 (Std.ExtTreeMap UInt32 U256))
@@ -517,6 +615,98 @@ theorem mem_storageReads_recordStorageWrite {b : AccessListBuilder} {address : A
   simp only [h, ne_eq, not_true_eq_false, ↓reduceIte, Std.ExtTreeMap.getElem?_insert_self,
     Option.some.injEq, exists_eq_left']
   exact Std.ExtTreeSet.mem_insert_self
+
+/-! ## Codes and adopted code hashes stay apart -/
+
+/-- The first builder of a block has no record. -/
+theorem codesApart_init (block : State.BlockState) : (init block).CodesApart := by
+  intro address index h
+  simp [init] at h
+
+/-- Beginning a position keeps every record. -/
+theorem CodesApart.beginIndex {b : AccessListBuilder} (apart : b.CodesApart) (index : UInt32)
+    (block : State.BlockState) : (b.beginIndex index block).CodesApart :=
+  apart
+
+/-- A change of records that keeps the codes and the adopted code hashes keeps them apart. -/
+theorem CodesApart.of_keep {b b' : AccessListBuilder} (apart : b.CodesApart)
+    (hc : ∀ (address : Address) (index : UInt32),
+      (b'.accounts[address]?.bind fun r : AccountRecord => r.codeChanges[index]?) =
+        b.accounts[address]?.bind fun r : AccountRecord => r.codeChanges[index]?)
+    (ha : ∀ (address : Address) (index : UInt32),
+      (b'.accounts[address]?.bind fun r : AccountRecord => r.adoptedCodeChanges[index]?) =
+        b.accounts[address]?.bind fun r : AccountRecord => r.adoptedCodeChanges[index]?) :
+    b'.CodesApart := by
+  intro address index h
+  rw [hc] at h
+  rw [ha]
+  exact apart address index h
+
+/-- An account write keeps the codes and the adopted code hashes apart.
+
+At its position it records at most one of the two, and drops the other. -/
+theorem CodesApart.recordAccountWrite {b b' : AccessListBuilder} {tx : State.TransactionState}
+    {address : Address} {written : Option State.Account} (apart : b.CodesApart)
+    (h : b.recordAccountWrite tx address written = .ok b') : b'.CodesApart := by
+  intro other index hcode
+  by_cases hne : address = other
+  · subst hne
+    rw [recordAccountWrite_code_at h] at hcode
+    rw [recordAccountWrite_adopted_at h]
+    split
+    · rename_i hi
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hi)] at hcode
+      split at hcode
+      · rename_i hc
+        rw [ite_eq_right_of_eq_false _ _ (eq_false fun ha => hc.2 ha.2)]
+      · cases hcode
+    · rename_i hi
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hi)] at hcode
+      exact apart address index hcode
+  · rw [recordAccountWrite_ne h hne] at hcode ⊢
+    exact apart other index hcode
+
+/-- A storage write keeps the codes and the adopted code hashes apart. -/
+theorem CodesApart.recordStorageWrite {b : AccessListBuilder} (apart : b.CodesApart)
+    (address : Address) (key : Bytes32) (value : U256) :
+    (b.recordStorageWrite address key value).CodesApart :=
+  apart.of_keep
+    (fun other index => recordStorageWrite_keep _ _ other _ _ (fun r => r.codeChanges)
+      (fun _ _ _ => rfl) rfl index)
+    (fun other index => recordStorageWrite_keep _ _ other _ _ (fun r => r.adoptedCodeChanges)
+      (fun _ _ _ => rfl) rfl index)
+
+/-- A change of a record that keeps its codes and adopted code hashes keeps them apart. -/
+theorem CodesApart.record {b : AccessListBuilder} (apart : b.CodesApart) (address : Address)
+    (f : AccountRecord → AccountRecord) (hc : ∀ r, (f r).codeChanges = r.codeChanges)
+    (ha : ∀ r, (f r).adoptedCodeChanges = r.adoptedCodeChanges) :
+    (b.record address f).CodesApart :=
+  apart.of_keep
+    (fun other index => record_at_of_get _ _ other f (fun r => r.codeChanges) hc rfl index)
+    (fun other index => record_at_of_get _ _ other f (fun r => r.adoptedCodeChanges) ha rfl index)
+
+/-- Recording a call keeps the codes and the adopted code hashes apart. -/
+theorem CodesApart.recordTransaction {b b' : AccessListBuilder} {tx : State.TransactionState}
+    (apart : b.CodesApart) (h : b.recordTransaction tx = .ok b') : b'.CodesApart := by
+  unfold AccessListBuilder.recordTransaction at h
+  obtain ⟨b₃, h₃, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  rw [Std.ExtTreeMap.foldlM_eq_foldlM_toList, Std.ExtTreeMap.foldl_eq_foldl_toList,
+    Std.ExtTreeSet.foldl_eq_foldl_toList] at h₃
+  -- The reads only bring accounts in, or add read keys.
+  have a₃ : b₃.CodesApart := by
+    refine Base.foldlM_ok_invariant (fun c : AccessListBuilder => c.CodesApart)
+      (fun _ _ _ hc hx => hc.recordAccountWrite hx) ?_ h₃
+    refine List.foldlRecOn (motive := fun c : AccessListBuilder => c.CodesApart) _ _ ?_
+      fun c hc _ _ => hc.record _ _ (fun _ => rfl) (fun _ => rfl)
+    exact List.foldlRecOn (motive := fun c : AccessListBuilder => c.CodesApart) _ _ apart
+      fun c hc _ _ => hc.record _ id (fun _ => rfl) (fun _ => rfl)
+  rw [Std.ExtTreeMap.foldl_eq_foldl_toList]
+  refine List.foldlRecOn (motive := fun c : AccessListBuilder => c.CodesApart) _ _ a₃
+    fun c hc x _ => ?_
+  rw [Std.ExtTreeMap.foldl_eq_foldl_toList]
+  exact List.foldlRecOn (motive := fun c : AccessListBuilder => c.CodesApart) _ _ hc
+    fun d hd y _ => hd.recordStorageWrite _ _ _
 
 end AccessListBuilder
 

@@ -96,6 +96,9 @@ theorem stepRules_keepsPlain : StepRules fork (KeepsPlain (fork := fork) (Meter 
   incrementNonce evm state hn h :=
     ⟨stepRules_keepsNonceOrCodeFrame.incrementNonce evm state hn h,
       createsPlain_of_eq (TransactionState.createdAccounts_modifyState h)⟩
+  adoptCode evm source state hv hr h :=
+    ⟨stepRules_keepsNonceOrCodeFrame.adoptCode evm source state hv hr h,
+      createsPlain_of_eq (TransactionState.createdAccounts_adoptCode h)⟩
   incorporate h :=
     ⟨stepRules_keepsNonceOrCodeFrame.incorporate h.1, by rw [state_incorporateChild]; exact h.2⟩
 
@@ -110,17 +113,6 @@ theorem CodeAtNonceOrCode.keeps {a b : Evm fork Meter} (ha : CodeAtNonceOrCode a
   intro hs
   rw [hab.1.2.1]
   exact hab.1.1.1.2 _ (ha (hab.1.2.2 ▸ hs))
-
-/-- A step that sends a message runs code. -/
-theorem code_size_ne_zero_of_step_child {evm caller : Evm fork Meter} {message : Message fork}
-    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : step fork evm = .ok (.child caller message resume)) : evm.code.size ≠ 0 := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · omega
-  · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
-    cases h
 
 /-- A message that a step sends meets the hypothesis that its kind of message asks for.
 
