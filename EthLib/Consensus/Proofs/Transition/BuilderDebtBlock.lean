@@ -496,7 +496,8 @@ theorem ForkedBuilderDebtCovered.stateTransitionAcross (positive : preset.Paymen
     ForkedBuilderDebtCovered ⟨fork, after⟩ := by
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
   have advancedHolds := holds.processSlotsAcross positive slotsOk
-  obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+  have blockOk := run.processedOk
   exact fun gloas => (advancedHolds gloas).processBlock positive twoSlots (validatorsFit gloas)
     (buildersFit gloas) blockOk
 

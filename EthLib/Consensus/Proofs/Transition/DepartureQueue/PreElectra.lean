@@ -579,7 +579,8 @@ private theorem CountCohortStep.crossing {s t : ForkedBeaconState preset} (bound
     CountCohortStep config bound s.state t.state := by
   cases step with
   | block engine signed due ok =>
-    exact (CountedStep.block early bound (applySignedBlock_ok ok).2.1).2 counted
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    exact (CountedStep.block early bound run.processedOk).2 counted
   | slot ok =>
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
     exact (CountCohortStep.slot early bound slotOk counted).trans

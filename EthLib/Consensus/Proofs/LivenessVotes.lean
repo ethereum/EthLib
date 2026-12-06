@@ -47,7 +47,8 @@ private theorem ChainStep.justified_le {a b : ForkedBeaconState preset}
     rw [kept]
     exact first
   | block engine signed _ applied =>
-    have frame := frame_processBlock (applySignedBlock_ok applied).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have frame := frame_processBlock run.processedOk
     exact ⟨frame.invariant holds, frame.currentJustified ▸ UInt64.le_refl _⟩
 
 /-- Steps of a chain keep the invariant and do not lower the current justified epoch. -/
@@ -407,7 +408,8 @@ private theorem ChainStep.insideKept
     · exact old
     · exact absurd (atSlot ▸ below) (UInt64.lt_irrefl _)
   | block engine signed validateResult applied =>
-    have processed := (applySignedBlock_ok applied).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have processed := run.processedOk
     have frame := frame_processBlock processed
     obtain ⟨committees, count⟩ := committees_of_runKept apart (runKept_processBlock processed) same
     refine ⟨rfl, frame.currentJustified, frame.slot ▸ UInt64.le_refl _, committees, count,
@@ -686,7 +688,8 @@ private theorem of_step {honest : Finset ValidatorIndex}
         (refl _) upgraded
   | block engine signed due ok =>
     obtain ⟨-, built, -⟩ := honestStep
-    exact of_processBlock (applySignedBlock_ok ok).2.1 built.proposerSlashings
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact of_processBlock blockRun.processedOk built.proposerSlashings
       built.attesterSlashings
 
 end FlagsBack

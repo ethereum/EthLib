@@ -570,7 +570,8 @@ theorem reachable_electra_epoch {g y : ForkedBeaconState preset}
     | block engine signed due ok =>
       intro electra
       have previous := ih electra
-      have slot := (frame_processBlock (applySignedBlock_ok ok).2.1).slot
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have slot := (frame_processBlock blockRun.processedOk).slot
       simpa only [getCurrentEpoch, slot] using previous
 
 /-- A run that crosses into Electra charges the count churn before the crossing.

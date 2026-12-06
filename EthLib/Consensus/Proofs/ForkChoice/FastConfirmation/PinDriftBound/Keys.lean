@@ -1187,9 +1187,10 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
           omega
     cases step with
     | @block fork before after engine signed due ok =>
-      have kept := effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i room
-      have epoch : (getCurrentEpoch after).toNat = (getCurrentEpoch before).toNat := by
-        simp only [getCurrentEpoch, processBlock_slot (applySignedBlock_ok ok).2.1]
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have kept := effectiveKept_processBlock blockRun.processedOk i room
+      have epoch : (getCurrentEpoch blockRun.result).toNat = (getCurrentEpoch before).toNat := by
+        simp only [getCurrentEpoch, processBlock_slot blockRun.processedOk]
       refine ⟨fun balanceFloor capFloor => ?_, fun aligned downs capFloor => ?_,
         fun ceil alignedHigh startCap balanceCeil capCeil => ?_,
         fun alignedHigh startCap capC rate endEp closed =>
@@ -2399,8 +2400,9 @@ private theorem block_step {f : Fork} {e0 : Epoch} {L : List PendingConsolidatio
     {s t : BeaconState preset f}
     (ok : applySignedBlock config checks engine s signed true = .ok t)
     (started : e0 ≤ getCurrentEpoch s) (shape : Shape L e0 n s) : Shape L e0 n t := by
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
   have grown := ConsolidationQueueRise.appendStep_processBlock (Nat.le_trans (by decide) electra)
-    delay (applySignedBlock_ok ok).2.1
+    delay blockRun.processedOk
   exact shape.grow electra grown.2.2 grown.2.1 started
 
 /-- The consolidation credits of a run from X to the targets in `T` are within the caps.
@@ -2869,9 +2871,12 @@ private theorem ExitFarFrom.of_chainStep {a b : ForkedBeaconState preset}
         ⟨kept.1.of_data (upgradeNext_validators_of_electra kept.2 ok),
           Nat.le_trans kept.2 (Nat.le_of_lt post.property)⟩)
       ⟨atAdvanced, electra⟩ upgrades).1
-  | block engine signed validate ok =>
-    obtain ⟨input, last, started, operated, -, synced⟩ :=
-      processBlock_operationsInput (applySignedBlock_ok ok).2.1
+  | @block _ before after engine signed validate ok =>
+    -- The state after the block keeps its name, so the substitution below can replace it.
+    obtain ⟨blockRun, done⟩ := applySignedBlock_steps ok
+    have blockOk : processBlock config checks engine before signed.message = .ok after :=
+      done ▸ blockRun.processedOk
+    obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput blockOk
     have same := OperationsInput.validators_eq early started
     have fresh := processOperations_new_validator_epochs_unassigned operated
     intro i v large found
@@ -4029,7 +4034,8 @@ private theorem Ctx.inv {g x z y : ForkedBeaconState preset} {high : ℕ}
       | @block fork before after engine signed due ok =>
         exfalso
         apply same
-        simp only [getCurrentEpoch, processBlock_slot (applySignedBlock_ok ok).2.1]
+        obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+        simp only [getCurrentEpoch, processBlock_slot run.processedOk]
       | slot ok =>
         obtain ⟨claim', hystP⟩ := Ctx.inv_step c hz early within i v0 found0 unslashed0 activated0
           exitLate ok rest rm ins cm hyst claim (by omega)

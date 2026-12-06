@@ -406,7 +406,8 @@ private theorem rootLinks_cases_aux {first last : ForkedBeaconState preset}
         obtain ⟨zero, -⟩ := header_unfilled_of_filled filled empty
         exact ⟨before, reach, toBefore, zero ▸ hashed⟩
     | @block fork pre post engine signed validateResult applied =>
-      obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok applied
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+      have blockOk := blockRun.processedOk
       have slot := processBlock_slot blockOk
       have roots := processBlock_blockRoots blockOk
       obtain ⟨atSlot, newer, parentHashed⟩ := processBlock_parentRoot blockOk
@@ -446,7 +447,7 @@ private theorem rootLinks_cases_aux {first last : ForkedBeaconState preset}
         rw [headerEq] at rooted
         have block := BeaconBlock.hashTreeRoot_header
           (block := { signed.message with stateRoot := stateRoot }) bodyRooted
-        exact .inr (.inl ⟨fork, engine, pre, post, signed, validateResult, stateRoot, reach,
+        exact .inr (.inl ⟨fork, engine, pre, _, signed, validateResult, stateRoot, reach,
           applied, toLast, isParent, hashed, block.symm.trans rooted⟩)
 
 /-- The roots that a state records at consecutive slots, along a run of a chain. -/

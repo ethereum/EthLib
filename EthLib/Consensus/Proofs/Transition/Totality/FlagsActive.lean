@@ -722,7 +722,9 @@ theorem ChainStep.flagsActive {forked after : ForkedBeaconState preset}
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
     exact FlagsActive.of_processUpgrades (forked := ⟨_, advanced⟩)
       (holds.of_advanceSlot advancedOk) (wellFormed.of_advanceSlot advancedOk) upgraded
-  | block _ _ _ computed => exact holds.of_processBlock (applySignedBlock_ok computed).2.1
+  | block _ _ _ computed =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    exact holds.of_processBlock blockRun.processedOk
 
 /-- A run of steps of a chain keeps the pending attestations well formed.
 
@@ -740,7 +742,8 @@ theorem pendingWellFormed_of_chainSteps
       obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
       exact (held.of_advanceSlot advancedOk).of_processUpgrades upgraded
     | block _ _ _ computed =>
-      exact held.of_processBlock delay (applySignedBlock_ok computed).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+      exact held.of_processBlock delay blockRun.processedOk
 
 /-- A run of steps of a chain keeps the flags set only at active validators.
 

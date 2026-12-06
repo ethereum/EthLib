@@ -1731,7 +1731,8 @@ private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
       rw [kept, appended]
       rfl
   | block engine signed due ok =>
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    have processed := run.processedOk
     obtain ⟨sites, recorded, traced⟩ := block_indexedTrace_sites electra early processed cap
       exitCap below
       (by

@@ -550,7 +550,8 @@ theorem applySignedBlock_registryLoad_le {signed : SignedBeaconBlock preset fork
     {validateResult : Bool}
     (computed : applySignedBlock config checks engine state signed validateResult = .ok after) :
     registryLoad after ≤ registryLoad state + blockLoadBound signed.message.body := by
-  exact processBlock_registryLoad_le (applySignedBlock_ok computed).2.1
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+  exact processBlock_registryLoad_le run.processedOk
 
 /-! ## The registry alone -/
 

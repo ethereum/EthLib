@@ -1233,7 +1233,8 @@ theorem Run.syncCommittee_activation_bounded {g x : ForkedBeaconState preset}
           (fun before ok => SyncCommitteeKeys.upgradeNext before ok)
           (SyncCommitteeKeys.advanceSlot ih slotOk) upgrades
       | block engine signed _ ok =>
-        exact SyncCommitteeKeys.processBlock ih (applySignedBlock_ok ok).2.1
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        exact SyncCommitteeKeys.processBlock ih blockRun.processedOk
   exact holds altair
 
 /-- Every sync committee key in a run from genesis has an assigned activation epoch. -/
@@ -1395,7 +1396,8 @@ private theorem Run.committees_of_periods {x y : ForkedBeaconState preset}
     refine committees_step low ?_ (ih midAltair)
     cases step with
     | block engine signed _ ok =>
-      have processed := (applySignedBlock_ok ok).2.1
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      have processed := run.processedOk
       have same := SameSyncCommittees.processBlock processed
       have slot := (frame_processBlock processed).slot
       refine .inl ⟨?_, ?_, ?_⟩

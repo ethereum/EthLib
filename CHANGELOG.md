@@ -2144,6 +2144,26 @@ Not yet released.
   So the run does not help with a step that writes the state.
   No existing statement changes.
 
+- In Lean, `ApplySignedBlockRun` (`Consensus/Proofs/Transition/StateTransition.lean`) names the state after a successful application of a signed block ([#5522](https://github.com/ethereum/EthLib/issues/5522)).
+  It holds the state after the block, `processed`, with the fact of the block step, `processedOk`.
+  When the result is validated, `signatureOk` and `rootOk` state that the signature check and the state root check pass.
+  `ApplySignedBlockRun.result` is the state after the block.
+  `applySignedBlock_steps` gives a run, and `applySignedBlock_eq_result` takes a given run and states that the signed block applies and returns `run.result`.
+  `applySignedBlock_ok` keeps its statement, and is now proved from the run.
+  In `StateTransition.lean`, `stateTransition_steps` took `applySignedBlock_ok` apart by position, and `StateTransitionRun.applied` unfolded the application and read its body.
+  Both now read the run.
+  119 proofs outside `Consensus/Proofs/Transition/StateTransition.lean` took `applySignedBlock_ok` apart by position, at 132 call sites in 68 files.
+  131 of those call sites read the block step, and 1 read the state root check.
+  `applySignedBlock_of_processBlock` (`Consensus/Proofs/HonestBlock.lean`) unfolded the application and read its body.
+  These 120 proofs now cite `applySignedBlock_steps` or `applySignedBlock_eq_result`.
+  In an experiment on commit `63e68dc9`, a fork adds a Heze check after the signature check, as its own function that returns no state and fails when the state is not at the slot of the block.
+  The run gains the fact of the check.
+  The check then breaks 2 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 121 before.
+  Those 2 build a run or a signed block that applies, so each must show that the check passes.
+  A Heze step after the block step and before the state root check, as its own function that can fail and returns the state with its historical roots written, breaks 141 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 152 before.
+  Most of these proofs take the result to be the state after the block step, which the new step changes.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, the batch checks of KZG openings and of cells read the Miller lines of their two fixed G2 points instead of computing them on each call ([#2479](https://github.com/ethereum/EthLib/issues/2479)).

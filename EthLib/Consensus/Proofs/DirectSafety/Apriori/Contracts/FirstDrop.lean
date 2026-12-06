@@ -1614,7 +1614,10 @@ theorem step_decrease_of_regime
       Option.some.injEq] at two
     subst before
     subst after
-    have kept := effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i inside
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    have kept := effectiveKept_processBlock run.processedOk i inside
+    -- The result of the run is the state after the block.
+    dsimp only [ApplySignedBlockRun.result] at decreases
     omega
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgraded⟩ := bind_ok_iff.mp ok

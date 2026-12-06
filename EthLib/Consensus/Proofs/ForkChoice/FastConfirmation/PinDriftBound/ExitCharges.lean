@@ -1777,7 +1777,8 @@ theorem step_flip_epoch {m n : ForkedBeaconState preset} (step : Step config che
     exact absurd rfl
       (Internal.step_flip_not_slot (Step.slot ok) early electra i inside flat large ok)
   | @block f s t engine signed due ok =>
-    obtain ⟨-, processed, -⟩ := applySignedBlock_ok ok
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     have slot := (frame_processBlock processed).slot
     simp only [getCurrentEpoch, slot]
 

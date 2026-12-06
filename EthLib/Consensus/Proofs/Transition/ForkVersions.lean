@@ -76,8 +76,9 @@ theorem chainStep_forkVersions {property : Fork → ForkVersions → Prop}
     rw [(advanceSlot_kept advancedOk).1]
     exact holds
   | @block blockFork blockState blockAfter engine signed _ computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
-    show property blockFork blockAfter.forkVersions
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := blockRun.processedOk
+    show property blockFork blockRun.result.forkVersions
     rw [(frame_processBlock blockOk).forkVersions]
     exact holds
 

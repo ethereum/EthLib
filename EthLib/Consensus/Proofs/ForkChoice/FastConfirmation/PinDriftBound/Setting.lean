@@ -1520,8 +1520,9 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
     blockReplay_proposer_credits apart electra early (Step.balanceEvents_block early replayed)
   have bounded := step_events_bounded shared genesis (Step.block engine signed due ok) early
     replayed
-  have matchedT : BalancesMatch t :=
-    (frame_processBlock (applySignedBlock_ok ok).2.1).balancesMatch
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+  have matchedT : BalancesMatch run.result :=
+    (frame_processBlock run.processedOk).balancesMatch
       (run_justified_separated shared genesis).1.balancesMatch
   refine ⟨{signed.message.proposerIndex.toNat}, by simp,
     fun k hk => ⟨_, header, (Finset.mem_singleton.mp hk).symm⟩, fun e member i positive => ?_⟩
@@ -2122,8 +2123,9 @@ theorem credited_piece {g : ForkedBeaconState preset}
             simp only [List.map_append, List.sum_append, silent, Internal.syncDebit, ↓reduceIte,
               List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.zero_add,
               Nat.add_zero] at here
-            have matchedT : BalancesMatch t :=
-              (frame_processBlock (applySignedBlock_ok ok).2.1).balancesMatch
+            obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+            have matchedT : BalancesMatch run.result :=
+              (frame_processBlock run.processedOk).balancesMatch
                 (run_justified_separated (shared.append pre) genesis).1.balancesMatch
             obtain ⟨w, hv, mem⟩ := sync_debit_seat (i := i) altair' synced matchedT (by omega)
             have committee := (Run.snoc pre (Step.block engine signed due ok)
@@ -2305,8 +2307,9 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
       | slot ok => exact ⟨ok, rfl⟩
       | @block f before after engine signed due ok =>
         exfalso
-        have same := processBlock_slot (applySignedBlock_ok ok).2.1
-        have e : (getCurrentEpoch after).toNat = (getCurrentEpoch before).toNat := by
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        have same := processBlock_slot blockRun.processedOk
+        have e : (getCurrentEpoch blockRun.result).toNat = (getCurrentEpoch before).toNat := by
           simp only [getCurrentEpoch, same]
         have hm' : ¬ (getCurrentEpoch x.state).toNat /
             max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat <
@@ -2314,7 +2317,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
                 max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := hm
         have hv' : (getCurrentEpoch x.state).toNat /
             max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat <
-              (getCurrentEpoch after).toNat /
+              (getCurrentEpoch blockRun.result).toNat /
                 max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := hv
         rw [e] at hv'
         exact hm' hv'

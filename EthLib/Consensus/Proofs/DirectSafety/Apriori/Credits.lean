@@ -700,7 +700,8 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     exact flags _ _ _
   | @block f before after engine signed due ok =>
     have altair : .altair ≤ f := mAltair
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    have processed := run.processedOk
     have replay := Step.balanceEvents_block mEarly addedOk
     obtain ⟨read, readPer, readOk, readComputed, credits⟩ :=
       block_credits_generic mEarly altair replay

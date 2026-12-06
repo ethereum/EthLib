@@ -136,7 +136,8 @@ private theorem step_slots {before after : ForkedBeaconState preset}
       congrArg UInt64.toNat (processUpgrades_slot upgraded)
     exact ⟨by omega, by simp [Step.headers]⟩
   | block engine signed due ok =>
-    have same := (frame_processBlock (applySignedBlock_ok ok).2.1).slot
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have same := (frame_processBlock blockRun.processedOk).slot
     refine ⟨by rw [same], ?_⟩
     intro header member
     simp only [Step.headers, Option.mem_toList] at member
@@ -144,7 +145,7 @@ private theorem step_slots {before after : ForkedBeaconState preset}
     cases body : (hashTreeRoot signed.message.body).toOption <;>
       simp [body] at member
     subst header
-    exact (processBlock_parentRoot (applySignedBlock_ok ok).2.1).1
+    exact (processBlock_parentRoot blockRun.processedOk).1
 
 /-- The slot never decreases along a run. -/
 theorem _root_.EthLib.Consensus.Run.slot_le {a b : ForkedBeaconState preset}
@@ -294,7 +295,8 @@ private theorem run_header_state {g a : ForkedBeaconState preset}
       · simpa only [Run.headers, Run.hashObjects, Step.headers, List.append_nil, header] using chain
     | block engine signed due ok =>
       rename_i fork before after
-      obtain ⟨slot, later, parent⟩ := processBlock_parentRoot (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      obtain ⟨slot, later, parent⟩ := processBlock_parentRoot blockRun.processedOk
       have ready : HeaderChain (pre.hashObjects ++ (Step.block engine signed due ok).hashObjects)
           pre.headers before.latestBlockHeader := by
         rcases invariant with ⟨_, chain⟩ | ⟨_, same, _⟩
@@ -302,11 +304,11 @@ private theorem run_header_state {g a : ForkedBeaconState preset}
         · rw [same, slot] at later
           exact False.elim (UInt64.lt_irrefl _ later)
       obtain ⟨bodyRoot, bodyOk, header⟩ :=
-        latestBlockHeader_processBlock (applySignedBlock_ok ok).2.1
-      have stateRoot := (applySignedBlock_ok ok).2.2 rfl
+        latestBlockHeader_processBlock blockRun.processedOk
+      have stateRoot := blockRun.rootOk rfl
       right
       refine ⟨by simp only [header], ?_, ?_⟩
-      · simpa only [header, (frame_processBlock (applySignedBlock_ok ok).2.1).slot] using slot
+      · simpa only [header, (frame_processBlock blockRun.processedOk).slot] using slot
       · intro root hashed
         have eq : root = signed.message.stateRoot := Except.ok.inj (hashed.symm.trans stateRoot)
         subst root
@@ -378,8 +380,9 @@ private theorem run_root_chain {g a : ForkedBeaconState preset}
             using chain
     | block engine signed due ok =>
       rename_i fork before after
-      have frame := frame_processBlock (applySignedBlock_ok ok).2.1
-      have roots := processBlock_blockRoots (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have frame := frame_processBlock blockRun.processedOk
+      have roots := processBlock_blockRoots blockRun.processedOk
       have earlier : getBlockRootAtSlot before slot = .ok root := by
         simpa only [getBlockRootAtSlot_congr frame.slot roots] using read
       apply liftEarlier earlier

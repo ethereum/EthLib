@@ -136,8 +136,9 @@ theorem Step.eq_slot_of_crossing {x y : ForkedBeaconState preset} (step : Step c
   cases step with
   | slot ok => exact ⟨ok, rfl⟩
   | block engine signed due ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     exact absurd (by simp only [getCurrentEpoch, (frame_processBlock
-      (applySignedBlock_ok ok).2.1).slot]) (UInt64.ne_of_lt crossing).symm
+      blockRun.processedOk).slot]) (UInt64.ne_of_lt crossing).symm
 
 /-- A run is a sequence of steps of a chain. -/
 theorem Run.chainSteps {x y : ForkedBeaconState preset} (run : Run config checks x y) :
@@ -197,7 +198,8 @@ theorem ChainStep.epoch_le_succ {a b : ForkedBeaconState preset}
     rw [Nat.succ_div]
     split <;> omega
   | block engine signed validate ok =>
-    simp only [getCurrentEpoch, (frame_processBlock (applySignedBlock_ok ok).2.1).slot]
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    simp only [getCurrentEpoch, (frame_processBlock blockRun.processedOk).slot]
     exact Nat.le_succ _
 
 /-- A run from an epoch to a later one has a slot step that leaves a given epoch between them. -/
@@ -452,16 +454,17 @@ private theorem Run.blockCount_le {first last : ForkedBeaconState preset}
       simp only [Run.blockCount]
       split at ih <;> split <;> omega
     | @block fork before after engine signed due ok =>
-      have processed := (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have processed := blockRun.processedOk
       obtain ⟨atSlot, newer, -⟩ := processBlock_parentRoot processed
       obtain ⟨_, _, kept⟩ := latestBlockHeader_processBlock processed
       have slot := (frame_processBlock processed).slot
       -- The block uses the free slot of the state before it, and leaves none after it.
       have free : before.latestBlockHeader.slot < before.slot := atSlot ▸ newer
-      have spent : ¬ after.latestBlockHeader.slot < after.slot := by
+      have spent : ¬ blockRun.result.latestBlockHeader.slot < blockRun.result.slot := by
         rw [kept, slot, ← atSlot]
         exact UInt64.lt_irrefl _
-      have slotNat : after.slot.toNat = before.slot.toNat := congrArg UInt64.toNat slot
+      have slotNat : blockRun.result.slot.toNat = before.slot.toNat := congrArg UInt64.toNat slot
       simp only [Run.blockCount, spent, ↓reduceIte]
       simp only [free, ↓reduceIte] at ih
       omega

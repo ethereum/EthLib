@@ -1106,7 +1106,8 @@ theorem RegistryLifecycle.chainStep {first last : ForkedBeaconState preset}
       (fun before ok => before.trans (registryLifecycle_upgradeNext ok)) (.refl advanced) upgrades
     exact (registryLifecycle_advanceSlot slotOk).trans rest
   | block engine signed validate ok =>
-    exact registryLifecycle_processBlock (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact registryLifecycle_processBlock blockRun.processedOk
 
 /-- A run preserves the assigned epochs of every existing registry entry. -/
 theorem Run.registryLifecycle {first last : ForkedBeaconState preset}
@@ -1497,7 +1498,8 @@ theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
         UnassignedKept.of_data (upgradeNext_validators_of_electra held.1 next) _ held.2⟩)
       ⟨electra, newUnassigned_advanceSlot slotOk⟩ upgrades).2
   | block engine signed due ok =>
-    exact newUnassigned_processBlock early (applySignedBlock_ok ok).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    exact newUnassigned_processBlock early run.processedOk
 
 /-- Once the exit of a validator is set, its withdrawable epoch only rises.
 

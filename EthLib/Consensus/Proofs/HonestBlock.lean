@@ -1027,8 +1027,9 @@ theorem applySignedBlock_of_processBlock [LawfulSszType (BeaconState preset fork
   have same : processBlock config .bls engine state { block with stateRoot := root } =
       processBlock config .bls engine state block := rfl
   refine ⟨root, signature, rooted, signatureOk, ?_⟩
-  unfold applySignedBlock checkBlockSignature checkStateRoot
-  simp only [verified, same, processed, rooted, liftSsz, Except.mapError, ensure, bind,
-    Except.bind, pure, Except.pure, ↓reduceIte]
+  -- The signature verifies, the block runs, and the state after it has the root of the block.
+  exact applySignedBlock_eq_result
+    { signatureOk := fun _ => verified, processed := after, processedOk := same.trans processed,
+      rootOk := fun _ => rooted }
 
 end EthLib.Consensus

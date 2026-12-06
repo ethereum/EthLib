@@ -634,7 +634,8 @@ private theorem Kept.step {x y : ForkedBeaconState preset} (step : Step config c
       (property := fun u => Kept config checks inputs advanced u.state)
       (fun held stepOk => held.trans (.upgradeNext stepOk)) (.refl _) upgraded
   | block _ signed _ computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := blockRun.processedOk
     exact .processBlock blockOk sub
 
 /-- A run whose deposits are among the inputs. -/

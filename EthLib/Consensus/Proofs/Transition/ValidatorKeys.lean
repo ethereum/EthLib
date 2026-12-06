@@ -148,7 +148,8 @@ private theorem keys_chainStep {forked after : ForkedBeaconState preset}
     obtain ⟨first, firstDistinct⟩ := keys_advanceSlot advancedOk
     exact ⟨first.trans kept, distinct ∘ firstDistinct⟩
   | block engine signed validateResult computed =>
-    obtain ⟨-, blockOk, -⟩ := applySignedBlock_ok computed
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := blockRun.processedOk
     -- A deposit to a key that a validator has adds no validator.
     --
     -- A deposit to a key that no validator has adds at most one validator.

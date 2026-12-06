@@ -1093,8 +1093,9 @@ theorem Run.effectiveKept_of_same_epoch {x y : ForkedBeaconState preset}
     (_same : getCurrentEpoch y.state = getCurrentEpoch x.state) :
     EffectiveKept x.state y.state :=
   Run.induction_of_same_epoch (fun z _ => EffectiveKept x.state z.state) (EffectiveKept.refl _)
-    (fun _ _ _ ok pre prior =>
-      EffectiveKept.trans prior (effectiveKept_processBlock (applySignedBlock_ok ok).2.1)
+    (fun _ _ _ ok pre prior => by
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      exact EffectiveKept.trans prior (effectiveKept_processBlock run.processedOk)
         pre.registryLifecycle.size_le)
     (fun _ _ lastEq cachedOk _ prior => by
       subst lastEq
@@ -1135,10 +1136,11 @@ private theorem balanceDrift_gain {x y : ForkedBeaconState preset}
     obtain ⟨initial, path⟩ := Run.balancePath_last pre
     cases step with
     | @block fork before after engine signed due ok =>
-      have kept := effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i inside
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      have kept := effectiveKept_processBlock run.processedOk i inside
       have credits : pathCredits i (pre.snoc (.block engine signed due ok)).balancePath =
           pathCredits i pre.balancePath +
-            (actualBalanceAt ⟨fork, after⟩ i - actualBalanceAt ⟨fork, before⟩ i) := by
+            (actualBalanceAt ⟨fork, run.result⟩ i - actualBalanceAt ⟨fork, before⟩ i) := by
         simp only [Run.balancePath, Step.balancePath, path, List.append_assoc]
         simp only [List.cons_append, List.nil_append]
         rw [balanceDrift_credits_append]
@@ -1355,7 +1357,8 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
       floor p (List.mem_append_right _ member)
     cases step with
     | @block fork before after engine signed due ok =>
-      rw [effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      rw [effectiveKept_processBlock blockRun.processedOk i
         (Array.getElem?_eq_some_iff.mp located).1]
       exact prior
     | slot ok =>
@@ -1499,7 +1502,8 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_eq_of_balanceBand
       band p (List.mem_append_right _ member)
     cases step with
     | @block fork before after engine signed due ok =>
-      rw [effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      rw [effectiveKept_processBlock run.processedOk i
         (Array.getElem?_eq_some_iff.mp located).1]
       exact prior
     | slot ok =>
@@ -1650,7 +1654,8 @@ private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
       fun p q sub => escape p q (sub.trans (List.sublist_append_left _ _))
     cases step with
     | @block fork before after engine signed due ok =>
-      rw [effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      rw [effectiveKept_processBlock run.processedOk i
         (Array.getElem?_eq_some_iff.mp located).1]
       refine ⟨prior.1, fun above => ?_⟩
       obtain ⟨p, member, peak, capped⟩ := prior.2 above
@@ -2322,9 +2327,10 @@ private theorem balanceDrift_admission_step {g x y : ForkedBeaconState preset}
     simp only [actualBalanceAt, missing, Option.map_none, Option.getD_none]
   cases step with
   | block engine signed due ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     have funded := admissionFunded_block early matched
       (fun altair => (run.syncCommittee_keys genesis altair).1)
-      (applySignedBlock_ok ok).2.1 i absent
+      blockRun.processedOk i absent
     simp only [Step.balancePath, pathCredits, zero, Nat.sub_zero, Nat.add_zero]
     exact max_le funded (Nat.le_refl _)
   | slot ok =>
@@ -2472,7 +2478,8 @@ private theorem effective_origin_step {m n : ForkedBeaconState preset}
     effectiveAt n i = effectiveAt m i ∨ effectiveAt n i ≤ actualBalanceAt n i := by
   cases step with
   | block engine signed due ok =>
-    exact .inl (effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i inside)
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact .inl (effectiveKept_processBlock blockRun.processedOk i inside)
   | slot ok =>
     obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
     obtain rfl := processUpgrades_eq_of_window (z := ⟨m.fork, next⟩) upgraded stable

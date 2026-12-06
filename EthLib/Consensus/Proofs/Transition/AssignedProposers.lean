@@ -159,8 +159,9 @@ private theorem assignedProposers_chainStep {x y : ForkedBeaconState preset}
       (fun before stepOk => assignedProposers_upgradeNext before stepOk)
       (assignedProposers_advanceSlot held advancedOk) upgraded
   | block engine signed validated ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     exact held.transfer (RegistryLifecycle.chainStep (.block engine signed validated ok))
-      (fun late => ⟨late, congrFun (processBlock_proposerLookahead (applySignedBlock_ok ok).2.1)
+      (fun late => ⟨late, congrFun (processBlock_proposerLookahead blockRun.processedOk)
         late⟩)
 
 /-- Along a run from a genesis of deposits, each proposer of the lookahead is assigned.

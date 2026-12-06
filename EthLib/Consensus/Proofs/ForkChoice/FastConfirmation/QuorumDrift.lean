@@ -92,7 +92,8 @@ private theorem run_boundaryEpoch {g : ForkedBeaconState preset}
         exact ⟨boundary, fun atStart => absurd atStart first, epochLast, banded, toBoundary,
           ⟨extended⟩⟩
     | block engine signed due ok =>
-      have kept := processBlock_slot (applySignedBlock_ok ok).2.1
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have kept := processBlock_slot blockRun.processedOk
       obtain ⟨boundary, atSlot, epoch, banded, first, ⟨rest⟩⟩ := ih altair
       exact ⟨boundary, fun atStart => (atSlot (kept ▸ atStart)).trans kept.symm,
         epoch.trans (by simp only [getCurrentEpoch, kept]), banded, first,

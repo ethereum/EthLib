@@ -188,7 +188,8 @@ private theorem LookaheadActive.chainStep
       (forked := ⟨x.fork, advanced⟩) (property := fun u => LookaheadActive u.state)
       (fun held stepOk => held.upgradeNext stepOk) (h.advanceSlot covers advancedOk) upgraded
   | block engine signed validated ok =>
-    exact h.processBlock covers (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact h.processBlock covers blockRun.processedOk
 
 /-- Along a run from genesis, each proposer of the lookahead is active in its epoch.
 

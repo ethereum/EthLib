@@ -224,9 +224,10 @@ private theorem ChainStep.proposerLookaheadShifted {x y : ForkedBeaconState pres
       ⟨Nat.le_refl _, proposerLookaheadShifted_advanceSlot advancedOk⟩ upgraded).2
   | @block _ state after engine signed validated ok =>
     -- A block keeps the slot and the lookahead.
-    have frame := frame_processBlock (applySignedBlock_ok ok).2.1
-    have look := processBlock_proposerLookahead (applySignedBlock_ok ok).2.1
-    have epoch : getCurrentEpoch after = getCurrentEpoch state := by
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have frame := frame_processBlock blockRun.processedOk
+    have look := processBlock_proposerLookahead blockRun.processedOk
+    have epoch : getCurrentEpoch blockRun.result = getCurrentEpoch state := by
       simp only [getCurrentEpoch, frame.slot]
     unfold ProposerLookaheadShifted currentEpochStart
     refine ⟨Nat.le_of_eq (by dsimp only; rw [epoch]), fun early _ _ _ _ => ?_⟩

@@ -942,7 +942,8 @@ private theorem chainStep {first last : ForkedBeaconState preset}
           slot.upper holds.2.2.2.2.1, slot.activated holds.1 holds.2.2.2.2.2⟩)
       upgrades
   | block engine signed validate ok =>
-    have block := Kept.processBlock (applySignedBlock_ok ok).2.1
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+    have block := Kept.processBlock run.processedOk
     exact ⟨block.3 holds.1, block.1 holds.2.1, block.2 holds.2.2.1,
       block.eligible holds.2.2.2.1, block.upper holds.2.2.2.2.1,
       block.activated holds.1 holds.2.2.2.2.2⟩

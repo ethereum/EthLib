@@ -376,14 +376,15 @@ private theorem exists_blockPhase {fork : Fork}
   by_cases proposed : u.slot ∈ proposals
   · obtain ⟨after, engine, signed, due, ok, honestStep, gathers⟩ :=
       propose u run honestRun blocksRun same proposed fresh
-    have processed := (applySignedBlock_ok ok).2.1
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
     have frame := frame_processBlock processed
     obtain ⟨atSlot, -, -⟩ := processBlock_parentRoot processed
     obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock processed
-    have sameAfter : getCurrentEpoch after = getCurrentEpoch u := by
+    have sameAfter : getCurrentEpoch blockRun.result = getCurrentEpoch u := by
       simp only [getCurrentEpoch, frame.slot]
     obtain ⟨committees, count⟩ := committees_of_runKept apart runKept same
-    refine ⟨after, run.snoc (.block engine signed due ok), honestRun.snoc honestStep,
+    refine ⟨blockRun.result, run.snoc (.block engine signed due ok), honestRun.snoc honestStep,
       blocksRun.snoc (step := .block engine signed due ok) proposed, frame.slot,
       ?_, ⟨sameAfter.trans same, runKept.trans (runKept_processBlock processed),
         frame.currentJustified.trans justified, frame.justificationBits.trans bits, ?_⟩⟩

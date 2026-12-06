@@ -247,7 +247,8 @@ private theorem kept_block {fork : Fork} {a t : BeaconState preset fork}
     {ok : applySignedBlock config checks engine a signed true = .ok t}
     (matched : BalancesMatch a) :
     RegistryKept a t := by
-  have processed := (applySignedBlock_ok ok).2.1
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+  have processed := blockRun.processedOk
   have frame := frame_processBlock processed
   refine ⟨registryLifecycle_processBlock processed, .of_frame frame, ?_⟩
   exact Run.withdrawableKept_of_same_epoch (Run.nil.snoc (Step.block engine signed due ok))
