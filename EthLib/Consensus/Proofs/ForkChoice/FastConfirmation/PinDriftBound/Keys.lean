@@ -3421,7 +3421,7 @@ private theorem Ctx.ratio {g x : ForkedBeaconState preset} {high : ℕ}
       stakeFloorAt config x high s := PinDrift.Internal.stakeFloorAt_anti inside
   have mono : stakeCeilingAt config x high 0 ≤
       stakeCeilingAt config x high (high + 1 - (getCurrentEpoch x.state).toNat) :=
-    PinDrift.Internal.stakeCeilingAt_mono c.electra (Nat.zero_le _)
+    PinDrift.Internal.stakeCeilingAt_mono (Nat.zero_le _)
   omega
 
 /-- The debits of key `i` in a list of events: its sync debits and its partial payments. -/
@@ -3582,8 +3582,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
         UInt64.lt_iff_toNat_lt.mpr (by omega)
       rw [ite_eq_left ⟨lt, total, totalOk⟩]
       have bounds := PinDrift.Internal.total_within_guard c.shared c.genesis c.parameters c.caps
-        c.aligned c.twoSlots
-        c.electra c.guard z'x z'Early (by omega) totalOk
+        c.aligned c.twoSlots c.guard z'x z'Early (by omega) totalOk
       have ixeq : ix x z' = (getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat := by
         simp only [ix]
         omega

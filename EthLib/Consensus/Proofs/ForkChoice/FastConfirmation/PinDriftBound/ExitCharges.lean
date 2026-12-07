@@ -1204,32 +1204,39 @@ private theorem rate_arith {I c M T S : ℕ} (scale : 2 ^ 35 ≤ I * c) (size : 
     exact (Nat.lt_mul_div_succ (I * c) bpos).trans_eq (Nat.mul_comm _ _)
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- From Electra and before Gloas, take a state reached from a guarded state in its window.
+/-- Under the pin's guard, the previous-epoch stake of a state in the window is within the band.
 
-Its previous epoch's active stake is within three halves of its total. -/
+Twice it is at most three times the state's total, before Gloas.
+
+The guard never holds before Altair, so the bound says nothing there. -/
 private theorem prevStake_band_of_guard {g x z : ForkedBeaconState preset} {high : ℕ}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (electra : .pectra ≤ x.fork) (guard : aprioriGuardAt config x high)
+    (guard : pinGuardAt config x high)
     (toZ : Run config checks x z) (zEarly : z.fork < .glamsterdam)
     (zWithin : (getCurrentEpoch z.state).toNat ≤ high + 1) {total : Gwei}
     (totalOk : getTotalActiveBalance z.state = .ok total) :
     2 * ∑ i ∈ (getActiveValidatorIndices z.state (getPreviousEpoch z.state)).toFinset,
         effectiveAt z i.toNat ≤ 3 * total.toNat := by
-  have ratio := Internal.ratio_of_guard electra guard
+  have ratio := Internal.ratio_of_pinGuard guard
   obtain ⟨low, -⟩ := Internal.total_within_guard shared genesis parameters caps aligned twoSlots
-    electra
-    guard toZ zEarly zWithin totalOk
-  obtain ⟨-, previous, -⟩ := ceilingFloor_electra shared toZ high
-    ⟨genesis, parameters, caps, aligned, zEarly, zWithin, guard⟩ twoSlots electra
+    guard.1 toZ zEarly zWithin totalOk
   have index : ix x z ≤ high + 1 - (getCurrentEpoch x.state).toNat := by
     simp only [ix]
     omega
-  have mono := Internal.stakeCeilingAt_mono (config := config) (x := x) (high := high) electra index
+  have mono := Internal.stakeCeilingAt_mono (config := config) (x := x) (high := high) index
   have anti := Internal.stakeFloorAt_anti (config := config) (x := x) (high := high) index
-  simp only [stakeCeilingAt, stakeFloorAt] at low previous mono anti ratio ⊢
-  omega
+  by_cases electra : .pectra ≤ x.fork
+  · -- From Electra the previous-epoch stake fits the ceiling alone.
+    obtain ⟨-, previous, -⟩ := ceilingFloor_electra shared toZ high
+      ⟨genesis, parameters, caps, aligned, zEarly, zWithin, guard.1⟩ twoSlots electra
+    omega
+  · -- Before Electra it also counts the stake active only at the previous epoch of `x`.
+    obtain ⟨-, previous, -⟩ := DirectSafety.ceilingFloor shared toZ high
+      ⟨genesis, parameters, caps, aligned, zEarly, zWithin, guard.1⟩ twoSlots
+    have before := guard.2 (Nat.lt_of_not_le electra)
+    omega
 
 private theorem quarter_toNat (T : Gwei) :
     ((if 18 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ T.toNat then T / 4
@@ -1270,7 +1277,7 @@ theorem rate_of_guard
       effectiveAt (⟨fork, m⟩ : ForkedBeaconState preset) i.toNat ≤ 3 * total.toNat := by
     rcases which with rfl | rfl
     · exact prevStake_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
-        electra h.guard toM h.early inside totalOk
+        (pinGuardAt_of_electra electra h.guard) toM h.early inside totalOk
     · have current := le_max_right preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (stake (fun index => balanceAt m index.toNat)
           (getActiveValidatorIndices m (getCurrentEpoch m)).toFinset)

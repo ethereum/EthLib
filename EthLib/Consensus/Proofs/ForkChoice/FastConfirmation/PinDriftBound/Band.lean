@@ -8,6 +8,7 @@ import EthLib.Consensus.Proofs.Transition.SlashedFlags
 import EthLib.Consensus.Proofs.Transition.LookaheadActive
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Ownership
+public import EthLib.Consensus.Proofs.DirectSafety.CeilingFloor
 import Mathlib.Algebra.Order.Floor.Div
 
 /-!
@@ -458,21 +459,58 @@ section Band
 
 open DirectSafety.Apriori
 
+/-- The guard of the pin at a state: the a priori guard, and a ratio before Electra.
+
+Before Electra the a priori guard asks no ratio of the ceiling to the floor.
+
+So the pin bounds twice the window's last ceiling plus twice the previous-only stake.
+
+The bound is three times the window's last floor.
+
+The previous-only stake is active at the epoch before the state's but not at the state's epoch.
+
+Like the a priori guard, it never holds before Altair. -/
+def pinGuardAt (config : Config) (x : ForkedBeaconState preset) (high : ℕ) : Prop :=
+  aprioriGuardAt config x high ∧
+    (x.fork < .pectra →
+      2 * (stakeCeilingAt config x high (high + 1 - (getCurrentEpoch x.state).toNat) +
+          DirectSafety.Apriori.previousOnlyStake x) ≤
+        3 * stakeFloorAt config x high (high + 1 - (getCurrentEpoch x.state).toNat))
+
+/-- From Electra the pin's guard is the a priori guard. -/
+theorem pinGuardAt_of_electra {x : ForkedBeaconState preset} {high : ℕ}
+    (electra : .pectra ≤ x.fork) (guard : aprioriGuardAt config x high) :
+    pinGuardAt config x high :=
+  ⟨guard, fun before => absurd electra (Nat.not_le_of_lt before)⟩
+
 namespace PinDrift.Internal
 
-/-- From Electra, the ceiling of a window grows with the epoch of the window. -/
-theorem stakeCeilingAt_mono {x : ForkedBeaconState preset} {high : ℕ}
-    (electra : .pectra ≤ x.fork) {s t : ℕ} (le : s ≤ t) :
+/-- The ceiling of a window grows with the epoch of the window, at every fork.
+
+Up to the epochs before Electra it is the count path times the activation balance.
+
+After them each epoch adds a nonnegative term. -/
+theorem stakeCeilingAt_mono {x : ForkedBeaconState preset} {high : ℕ} {s t : ℕ} (le : s ≤ t) :
     stakeCeilingAt config x high s ≤ stakeCeilingAt config x high t := by
-  have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
-  have zero : preElectraEpochs config x high = 0 := by simp [preElectraEpochs, notBefore]
   induction le with
   | refl => exact Nat.le_refl _
-  | step _ ih =>
+  | @step m _ ih =>
     refine ih.trans ?_
-    simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, zero, Nat.lt_irrefl, false_and,
-      ↓reduceIte]
-    omega
+    by_cases inPath : 0 < preElectraEpochs config x high ∧ m + 1 ≤ preElectraEpochs config x high
+    · cases m with
+      | zero =>
+        simp [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, inPath, activeCountPath]
+        exact Nat.mul_le_mul_left _ (Nat.le_add_right _ _)
+      | succ m =>
+        have prev : 0 < preElectraEpochs config x high ∧ m + 1 ≤ preElectraEpochs config x high :=
+          ⟨inPath.1, by omega⟩
+        simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, inPath, prev, and_self,
+          ↓reduceIte]
+        exact Nat.mul_le_mul_left _ (countPath_monotone config _ (Nat.le_succ _))
+    · conv_rhs => simp only [stakeCeilingAt, stakeCeilingAtWith, stakeCeilingWith, inPath,
+        ↓reduceIte]
+      simp only [stakeCeilingAt, stakeCeilingAtWith]
+      omega
 
 /-- The floor of a window falls with the epoch of the window. -/
 theorem stakeFloorAt_anti {x : ForkedBeaconState preset} {high : ℕ} {s t : ℕ}
@@ -499,29 +537,41 @@ theorem ratio_of_guard {x : ForkedBeaconState preset} {high : ℕ}
     (by unfold driftHorizon; omega)
   simpa [stakeCeilingAt, stakeCeilingAtWith, stakeFloorAt, stakeFloorAtWith, zero] using ratio
 
-/-- From Electra and before Gloas, take a state reached from a guarded state within its window.
+/-- Under the pin's guard, twice the window's last ceiling is at most three times its last floor.
+
+It holds at every fork. -/
+theorem ratio_of_pinGuard {x : ForkedBeaconState preset} {high : ℕ}
+    (guard : pinGuardAt config x high) :
+    2 * stakeCeilingAt config x high (high + 1 - (getCurrentEpoch x.state).toNat) ≤
+      3 * stakeFloorAt config x high (high + 1 - (getCurrentEpoch x.state).toNat) := by
+  by_cases electra : .pectra ≤ x.fork
+  · exact ratio_of_guard electra guard.1
+  have ratio := guard.2 (Nat.lt_of_not_le electra)
+  omega
+
+/-- Before Gloas, take a state reached from a guarded state within its window.
 
 Its total is between the floor and the ceiling of the window at the state's index. -/
 theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (electra : .pectra ≤ x.fork) (guard : aprioriGuardAt config x high)
+    (guard : aprioriGuardAt config x high)
     (run : Run config checks x z) (early : z.fork < .glamsterdam)
     (within : (getCurrentEpoch z.state).toNat ≤ high + 1) {total : Gwei}
     (totalOk : getTotalActiveBalance z.state = .ok total) :
     stakeFloorAt config x high (ix x z) ≤ total.toNat ∧
       total.toNat ≤ stakeCeilingAt config x high (ix x z) := by
-  obtain ⟨ceiling, -, floor⟩ := ceilingFloor_electra shared run high
-    ⟨genesis, parameters, caps, aligned, early, within, guard⟩ twoSlots electra
-  have unit := (ceiling_unit_of_guard shared genesis aligned electra guard).trans
-    (PinDrift.Internal.stakeCeilingAt_mono electra (Nat.zero_le (ix x z)))
+  obtain ⟨ceiling, -, floor⟩ := DirectSafety.ceilingFloor shared run high
+    ⟨genesis, parameters, caps, aligned, early, within, guard⟩ twoSlots
+  have unit := (DirectSafety.increment_le_ceiling_of_guard shared genesis caps aligned guard).trans
+    (stakeCeilingAt_mono (Nat.zero_le (ix x z)))
   refine ⟨floor total totalOk, ?_⟩
   obtain ⟨-, -, value⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)
   rw [value]
   exact max_le unit ceiling
 
-/-- From Electra and before Gloas, take two states reached from a guarded state in its window.
+/-- Before Gloas, take two states reached from a state in its window, under the pin's guard.
 
 Their totals are within three halves of each other.
 
@@ -530,7 +580,7 @@ theorem total_band_of_guard {g x y z : ForkedBeaconState preset} {high : ℕ}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (electra : .pectra ≤ x.fork) (guard : aprioriGuardAt config x high)
+    (guard : pinGuardAt config x high)
     (toY : Run config checks x y) (yEarly : y.fork < .glamsterdam)
     (yWithin : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (toZ : Run config checks x z) (zEarly : z.fork < .glamsterdam)
@@ -539,19 +589,16 @@ theorem total_band_of_guard {g x y z : ForkedBeaconState preset} {high : ℕ}
     (zOk : getTotalActiveBalance z.state = .ok zTotal) :
     2 * zTotal.toNat ≤ 3 * yTotal.toNat := by
   -- The guard asks that twice the last ceiling be at most three times the last floor.
-  have ratio := PinDrift.Internal.ratio_of_guard electra guard
+  have ratio := PinDrift.Internal.ratio_of_pinGuard guard
   -- Both totals lie between the window's last floor and ceiling.
   obtain ⟨yLow, -⟩ := PinDrift.Internal.total_within_guard shared genesis parameters caps aligned
-    twoSlots electra
-    guard toY yEarly yWithin yOk
+    twoSlots guard.1 toY yEarly yWithin yOk
   obtain ⟨-, zHigh⟩ := PinDrift.Internal.total_within_guard shared genesis parameters caps aligned
-    twoSlots electra
-    guard toZ zEarly zWithin zOk
+    twoSlots guard.1 toZ zEarly zWithin zOk
   -- Both indices are at most the window's last index.
   have yAnti := PinDrift.Internal.stakeFloorAt_anti (config := config) (x := x) (high := high)
     (show ix x y ≤ high + 1 - (getCurrentEpoch x.state).toNat by simp only [ix]; omega)
   have zMono := PinDrift.Internal.stakeCeilingAt_mono (config := config) (x := x) (high := high)
-    electra
     (show ix x z ≤ high + 1 - (getCurrentEpoch x.state).toNat by simp only [ix]; omega)
   omega
 
@@ -726,7 +773,7 @@ theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
   have ratio := PinDrift.Internal.ratio_of_guard electra guard
   -- The ceiling is at least an increment, and the floor falls with the epoch of the window.
   have unit := (ceiling_unit_of_guard shared genesis aligned electra guard).trans
-    (PinDrift.Internal.stakeCeilingAt_mono electra (Nat.zero_le (high + 1 - (getCurrentEpoch
+    (PinDrift.Internal.stakeCeilingAt_mono (Nat.zero_le (high + 1 - (getCurrentEpoch
       x.state).toNat)))
   have anti := PinDrift.Internal.stakeFloorAt_anti (config := config) (x := x) (high := high)
     (Nat.zero_le (high + 1 - (getCurrentEpoch x.state).toNat))

@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `pinGuardAt` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) is the a priori guard plus, before Electra, a ratio of the stake ceiling with the previous-only stake to the floor; `PinDrift.Internal.ratio_of_pinGuard` holds at every fork where the guard can hold, and `stakeCeilingAt_mono` now holds at every fork with no premise (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+
 - In Lean, `Execution.segmentMembers_cover_of_run` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) states the cover of a one-confirmed segment of a call's head chain from the premises of the run of calls that `callInvariant_of_run` reads, without the calls' obligations, and the segment's premises, with `MemberObligations` for its members (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 
 - In Lean, `extcodesizeStep_of_gasLeft_lt`, `extcodesizeStep_paid`, `extcodecopyStep_of_gasLeft_lt` and `extcodecopyStep_paid` (`Execution/Proofs/Evm/ExternalCodeReads.lean`) state when EXTCODESIZE and EXTCODECOPY read their address from Glamsterdam.
@@ -2232,6 +2234,8 @@ Not yet released.
 
 
 ### Changes that break callers
+
+- In Lean, `PinDrift.Internal.stakeCeilingAt_mono` and `total_within_guard` no longer take `electra`, and `total_band_of_guard` takes `pinGuardAt` in place of `electra` and the a priori guard; `pinGuardAt_of_electra` gives it from Electra.
 
 - In Lean, `step_balance_le_events` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) drops its unused hypothesis that the fork is before Gloas: the balance events of a step chain at every fork since `Step.balanceChain` lost that hypothesis.
 
