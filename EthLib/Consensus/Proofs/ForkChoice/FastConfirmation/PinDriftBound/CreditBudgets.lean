@@ -3702,7 +3702,7 @@ The run `pre` leads from `b` to the split, and both are in the same epoch.
 At most one block of `pre` is proposed in each of the epoch's slots. -/
 private theorem pre_credit_seat (genesis : Genesis config checks g)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (altair : .altair ≤ fork) (early : fork < .glamsterdam)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
@@ -3711,8 +3711,7 @@ private theorem pre_credit_seat (genesis : Genesis config checks g)
     ∃ B : Finset ℕ, B.card ≤ preset.SLOTS_PER_EPOCH.toNat ∧
       ∀ i, 0 < Internal.grossScan i highC pre → i ∈ B ∨ ∃ w, split.validators.data[i]? = some w ∧
         w.pubkey ∈
-          (split.currentSyncCommittee (Nat.le_trans (by decide) electra)).value.pubkeys.toList := by
-  have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
+          (split.currentSyncCommittee altair).value.pubkeys.toList := by
   have samePeriod : (getCurrentEpoch split).toNat /
       max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
       (getCurrentEpoch b).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := by
@@ -3799,7 +3798,6 @@ theorem cut_disjoint (h : Setting config checks g split fin pulled anc counted V
 
 /-- The bands of the classes, the charged newly slashed and the cut keys fit the seats and slots. -/
 theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (high highC : ℕ)
@@ -3867,7 +3865,7 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
   have dKS : Disjoint (Internal.cutKeys config pulled anc fin split) (newlySlashed pulled counted
     split) :=
     Finset.disjoint_of_subset_right (fun v hv => by simp [Finset.mem_union, hv]) cutApart
-  obtain ⟨B, cardB, creditB⟩ := pre_credit_seat h.genesis h.parameters.lookahead electra h.early
+  obtain ⟨B, cardB, creditB⟩ := pre_credit_seat h.genesis h.parameters.lookahead h.altair h.early
     (Internal.Setting.delay h) (by have := h.twoSlots; omega) toB pre sameEpoch highC
   have altairF : .altair ≤ fork := h.altair
   have whistleblower := h.facts.whistleblower fork

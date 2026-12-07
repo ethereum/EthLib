@@ -1848,7 +1848,6 @@ theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config check
 
 It is at most the pin's leak rate at the key's effective balance there. -/
 theorem passRate_le_leakAt (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {m : BeaconState preset fork} (toM : Run config checks ⟨fork, fin⟩ ⟨fork, m⟩)
     (inside : (getCurrentEpoch m).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
     {total : Gwei} (totalOk : getTotalActiveBalance m = .ok total)
@@ -1893,7 +1892,7 @@ theorem passRate_le_leakAt (h : Setting config checks g split fin pulled anc cou
       omega
     | some score =>
       have grown := DirectSafety.Apriori.Internal.runScore_le_start toM altair
-        (.inl electra) altair (i := v) read
+        (if e : .pectra ≤ fork then .inl e else .inr (Nat.lt_of_not_le e)) altair (i := v) read
       simp only [Option.map_some, Option.getD_some]
       rw [Nat.add_mul, Nat.one_mul] at times
       simp only at grown

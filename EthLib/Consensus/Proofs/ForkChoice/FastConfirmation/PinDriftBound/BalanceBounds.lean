@@ -1767,7 +1767,7 @@ theorem debits_le_top (h : Setting config checks g split fin pulled anc counted 
       obtain ⟨pq, pqOk⟩ :=
         Internal.quarter_base_ok h.facts perOk ((getTotalActiveBalance pulled).toOption.getD 0)
       exact
-          (Internal.passRate_le_leakAt h electra (fromFin.append pre) startE totalOk pqOk
+          (Internal.passRate_le_leakAt h (fromFin.append pre) startE totalOk pqOk
               v.toNat).trans
         (Internal.leakAt_mono config pulled anc fin v.toNat (below pre post cut)))
     replayed
@@ -2452,7 +2452,6 @@ private theorem leak_linear (inc pi score depth bias quotient : ℕ) (incPos : 0
 
 /-- The pass premise of the potential floor, from a rate that is linear in aligned balances. -/
 private theorem pass_of_leak (h : Setting config checks g split fin pulled anc counted V)
-    (electra : .pectra ≤ fork)
     {e : BeaconState preset fork} (whole : Run config checks ⟨fork, fin⟩ ⟨fork, e⟩)
     (near : (getCurrentEpoch e).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
     (i : ValidatorIndex) (initial : ∃ val, fin.validators.data[i.toNat]? = some val)
@@ -2489,7 +2488,7 @@ private theorem pass_of_leak (h : Setting config checks g split fin pulled anc c
   obtain ⟨T, perIncrement, totalOk, perOk⟩ := total
   obtain ⟨pq, pqOk⟩ :=
     Internal.quarter_base_ok h.facts perOk ((getTotalActiveBalance pulled).toOption.getD 0)
-  have rate := Internal.passRate_le_leakAt h electra pre startE totalOk pqOk i.toNat
+  have rate := Internal.passRate_le_leakAt h pre startE totalOk pqOk i.toNat
   exact rate.trans (leaky _ (Nat.dvd_of_mod_eq_zero
     (((shared.append pre).invariant h.genesis.invariant).effective_aligned h.aligned i.toNat)))
 
@@ -2643,7 +2642,7 @@ private theorem exitQ_potential (h : Setting config checks g split fin pulled an
         actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) v.toNat)
       ((before.map (Internal.syncDebit v.toNat)).sum + (before.map (floorPartialDebit v)).sum))
     (by omega)
-    (pass_of_leak h electra pre near v ⟨val, initial⟩ ρn ρd leaky)
+    (pass_of_leak h pre near v ⟨val, initial⟩ ρn ρd leaky)
     (fun a D k hk hD closed => by
       have mono : ρd - ρn * ((getCurrentEpoch counted).toNat - (getCurrentEpoch fin).toNat) ≤
           ρd - ρn * k :=
@@ -2993,7 +2992,7 @@ private theorem floorC_margin (h : Setting config checks g split fin pulled anc 
   have partialLe := run_partials_le_due h electra (fromFin.append tailC) nearC i replayed
   refine ⟨effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat -
     actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat, by omega,
-    pass_of_leak h electra (fromFin.append tailC) nearC i ⟨val, initial⟩ ρn ρd leaky,
+    pass_of_leak h (fromFin.append tailC) nearC i ⟨val, initial⟩ ρn ρd leaky,
     fun a D k hk hD closed => ?_⟩
   rw [← hbase0] at closed
   have bound := margin_arith ρn ρd k
@@ -3074,7 +3073,7 @@ private theorem floorC_margin_slash (h : Setting config checks g split fin pulle
   have quarter := h.facts.quarterBand
   refine ⟨effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat -
     actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat, by omega,
-    pass_of_leak h electra (fromFin.append tailC) nearC i ⟨val, initial⟩ ρn ρd leaky,
+    pass_of_leak h (fromFin.append tailC) nearC i ⟨val, initial⟩ ρn ρd leaky,
     fun a D k hk hD closed => ?_⟩
   rw [← hbase0] at closed
   have finEq : balanceAt fin i.toNat =

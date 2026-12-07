@@ -1512,7 +1512,7 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
       (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
   have finalized := UInt64.le_iff_toNat_le.mp h.finalized
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
-  have seats := Internal.bands_seats h electra fromFin tail tailC high highC endEpoch endEpochC toB
+  have seats := Internal.bands_seats h fromFin tail tailC high highC endEpoch endEpochC toB
       pre
     sameEpoch
     replayed replayedF replayedC replayedP
@@ -1579,7 +1579,7 @@ theorem budget_branchR (h : Setting config checks g split fin pulled anc counted
           have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
           omega
         obtain ⟨_, recorded, -⟩ := step.slashed_activated
-          (by rw [mFork]; exact Nat.le_trans (by decide) electra)
+          (by rw [mFork]; exact h.altair)
           (Nat.lt_of_le_of_lt (fork_le_of_chainSteps after.chainSteps) h.early)
           h.caps (Internal.Setting.delay h) finite v.toNat
           (fun u read => by simp [found] at read) (by simp [found, foundN, slashedN])
