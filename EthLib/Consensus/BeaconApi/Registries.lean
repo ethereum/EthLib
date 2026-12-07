@@ -161,7 +161,7 @@ def stateValidators (state : BeaconState preset fork) (ids : List ValidatorId)
     let validator ← state.validators.data[index.toNat]?
     -- An index with no balance in the state gives no entry.
     let balance ← state.balances.data[index.toNat]?
-    -- The status document writes each condition at the current epoch, read as that of the state.
+    -- The schema writes each condition at the current epoch, the epoch of the state.
     let status := validatorStatus validator balance (getCurrentEpoch state)
     -- The validators endpoint: only a validator whose status passes the filter.
     if filter.passes status then some { index, balance, status, validator } else none
